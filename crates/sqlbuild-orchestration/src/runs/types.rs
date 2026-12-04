@@ -50,7 +50,18 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
 
     /// Every value each selector type takes here, with its node count; `snapshot_id` is left for the caller.
     fn vocabulary(&self) -> SelectionVocabulary;
+
+    /// When `command` is a build whose only selector is `job:<group>` or `job:<group>,<narrowing>`: the group and, for each member that selects a node, its name and the command naming it in the group's place; `None` for any other command, or why the command is refused.
+    fn group_member_commands(
+        &self,
+        _command: &[String],
+    ) -> Result<Option<GroupMemberCommands>, String> {
+        Ok(None)
+    }
 }
+
+/// A group and each of its members with the command that builds that member alone.
+pub type GroupMemberCommands = (String, Vec<(String, Vec<String>)>);
 
 /// Which runs of one location and target to list.
 #[derive(Clone, Debug)]

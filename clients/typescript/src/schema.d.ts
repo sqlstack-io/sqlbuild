@@ -3417,6 +3417,8 @@ export interface components {
             };
             /** @enum {string} */
             kind: "plan";
+            /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
+            members?: components["schemas"]["PlanMember"][];
             selection: string[];
             settings: Record<string, never>;
         } | {
@@ -4205,6 +4207,19 @@ export interface components {
         /** @description A planned model's diff text, stored beside its plan document. */
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
+        };
+        /** @description One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin. */
+        PlanMember: {
+            job: string;
+            jobs?: {
+                [key: string]: components["schemas"]["PinnedJob"];
+            };
+            selection: string[];
+            /**
+             * Format: int32
+             * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
+             */
+            stage: number;
         };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {
@@ -8953,6 +8968,8 @@ export interface operations {
             query: {
                 /** @description The planned model whose diff to read */
                 model: string;
+                /** @description The member the model was planned in; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {
@@ -9007,6 +9024,8 @@ export interface operations {
                 limit?: number;
                 /** @description Only rows whose name contains this, ignoring case */
                 name?: string;
+                /** @description The member whose plan to page; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {

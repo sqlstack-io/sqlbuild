@@ -1,6 +1,6 @@
 //! A completion is immutable; only the current unexpired claim may publish its result, redacted.
 
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
@@ -8,6 +8,7 @@ use crate::platform::_helpers::location::republish_status::published_here;
 use crate::platform::_helpers::plans::plan_diffs::{
     split_plan_diffs, store_plan_diffs, valid_plan_diffs,
 };
+use crate::platform::_helpers::plans::plan_members::{plan_shaped, redacted_plan};
 use crate::platform::constants::{MAX_PUBLISH_ERROR_CHARS, PLAN_DOCUMENT_BYTES};
 use crate::platform::main::installation::require_instance::require_instance;
 use crate::platform::main::work::read_location_work::read_location_work;
@@ -101,19 +102,7 @@ fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
         *error = redact_error_text(error);
     }
     if let LocationWorkOutcome::Plan { document, .. } = &mut result.outcome {
-        let texts = ["/error/message", "/error/help"]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(
-                (0..document["warnings"].as_array().map_or(0, Vec::len))
-                    .map(|index| format!("/warnings/{index}/message")),
-            )
-            .collect::<Vec<_>>();
-        for pointer in texts {
-            if let Some(Value::String(text)) = document.pointer_mut(&pointer) {
-                *text = redact_error_text(text);
-            }
-        }
+        *document = redacted_plan(std::mem::take(document));
     }
     result
 }
@@ -128,10 +117,8 @@ fn valid_outcome(work: &LocationWork, outcome: &LocationWorkOutcome) -> bool {
         (LocationWork::Republish { .. }, LocationWorkOutcome::PublishFailed { error, .. }) => {
             !error.trim().is_empty()
         }
-        (LocationWork::Plan { .. }, LocationWorkOutcome::Plan { document, .. }) => {
-            document
-                .as_object()
-                .is_some_and(|plan| plan.contains_key("models") || plan.contains_key("error"))
+        (LocationWork::Plan { members, .. }, LocationWorkOutcome::Plan { document, .. }) => {
+            plan_shaped(document, members)
                 && serde_json::to_vec(document)
                     .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
         }

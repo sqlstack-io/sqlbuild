@@ -579,6 +579,15 @@ pub(crate) struct SqliteReclaimTestCase {
     pub(crate) expected_mode: i64,
 }
 
+pub(crate) struct GroupPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member's job, stage and frozen nodes, in the group's order.
+    pub(crate) expected_members: &'static [(&'static str, u32, &'static [&'static str])],
+    /// The failed member's error as the summary shows it, its warehouse secret redacted.
+    pub(crate) expected_member_error: &'static str,
+}
+
 pub(crate) struct PlanDiffTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

@@ -3,8 +3,17 @@
 use std::sync::Arc;
 
 use crate::runs::models::{CommandPlan, SelectionProblem, SelectionVocabulary};
-use crate::runs::types::{PastRuns, PreparedPublication};
+use crate::runs::types::{GroupMemberCommands, PastRuns, PreparedPublication};
 use crate::store::errors::ControlError;
+
+/// [`PreparedPublication::group_member_commands`] off the async workers.
+pub(in crate::runs) async fn group_members_off_worker(
+    prepared: &Arc<dyn PreparedPublication>,
+    command: &[String],
+) -> Result<Result<Option<GroupMemberCommands>, String>, ControlError> {
+    let (prepared, command) = (Arc::clone(prepared), command.to_vec());
+    Ok(tokio::task::spawn_blocking(move || prepared.group_member_commands(&command)).await?)
+}
 
 /// [`PreparedPublication::plan`] off the async workers.
 pub(in crate::runs) async fn plan_off_worker(

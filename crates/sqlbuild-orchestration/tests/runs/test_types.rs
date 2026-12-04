@@ -274,6 +274,30 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         Ok(selected.difference(&excluded).cloned().collect())
     }
 
+    /// `build job:<group>` alone: each member as `build job:<member>`.
+    fn group_member_commands(
+        &self,
+        command: &[String],
+    ) -> Result<Option<crate::runs::types::GroupMemberCommands>, String> {
+        let group = match command {
+            [verb, token] if verb == "build" => token.strip_prefix("job:"),
+            _ => None,
+        };
+        let members = group.and_then(|group| Some((group, self.jobs.groups.get(group)?)));
+        Ok(members.map(|(group, members)| {
+            let commands = members
+                .iter()
+                .map(|member| {
+                    (
+                        member.clone(),
+                        vec!["build".into(), format!("job:{member}")],
+                    )
+                })
+                .collect();
+            (group.to_owned(), commands)
+        }))
+    }
+
     /// One entry per published kind.
     fn vocabulary(&self) -> crate::runs::models::SelectionVocabulary {
         let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();

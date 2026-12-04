@@ -13,6 +13,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    GroupPreviewTestCase,
     JobPreviewRunTestCase,
     LoaderWarehouseTestCase,
     LocationWarehouseTestCase,
@@ -21,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     WarehouseFailureTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    GROUP_PROJECT_FILES,
     JOB_PROJECT_FILES,
     LOADER_PROJECT_FILES,
     REPORTS_PROJECT_FILES,
@@ -36,6 +38,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     job_settings_location,
     loader_warehouses,
     planned_actions,
+    planned_members,
     preview,
     warehouse_switches,
 )
@@ -346,3 +349,40 @@ def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_i
         switches,
         duckdb_rows(location.project / "warehouse.duckdb", "SELECT DISTINCT amount FROM orders"),
     ) == ("failed", True, [], [(1,)]), (run, output)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        GroupPreviewTestCase(
+            description="members on different warehouses reaching one seed preview one by one",
+            command=("build", "--select", "job:nightly_job_group"),
+            expected_cli_error="S027",
+            expected_members=[
+                ("orders_job", 0, ["orders", "raw_orders"], "ORDERS_WH"),
+                ("refunds_job", 0, ["raw_orders", "refunds"], "REFUNDS_WH"),
+                ("reports_job", 1, ["order_summary"], None),
+            ],
+        ),
+        GroupPreviewTestCase(
+            description="a narrowed group previews only the members the narrowing keeps",
+            command=("build", "--select", "job:nightly_job_group,orders"),
+            expected_cli_error=None,
+            expected_members=[("orders_job", 0, ["orders"], "ORDERS_WH")],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_whose_members_set_different_warehouses_when_previewed_then_each_member_plans_alone(
+    test_case: GroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command: list[str] = list(test_case.command)
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES) as location:
+        previewed: dict[str, Any] = preview(location, command)
+        planned: dict[str, Any] = cli_plan(location.project, command)
+        log: str = location.log.read_text()
+    assert error_code(planned) == test_case.expected_cli_error, planned
+    members: list[tuple[str, int, list[str], str | None]] = planned_members(previewed)
+    assert members == test_case.expected_members, (previewed, log)
+    assert all(error_code(member["document"]) is None for member in previewed["members"]), previewed

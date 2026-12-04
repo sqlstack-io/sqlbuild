@@ -203,6 +203,46 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.session_warehouse = current_session_warehouse\n"
 )
 
+GROUP_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\n'
+    ),
+    "sql/seeds/raw_orders.csv": "id\n1\n2\n",
+    "sql/seeds/raw_orders.yml": (
+        "seeds:\n  - name: raw_orders\n    description: Raw orders.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders")\n'
+    ),
+    "sql/models/refunds.sql": (
+        "MODEL (description 'Refunds.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/order_summary.sql": (
+        "MODEL (description 'Orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("orders")\n'
+    ),
+    "orchestration/jobs/reports_job.toml": (
+        'name = "reports_job"\ndescription = "Count the orders."\nselect = "order_summary"\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders and what they read."\nselect = "+orders"\n'
+        '[settings]\nwarehouse = "ORDERS_WH"\n'
+    ),
+    "orchestration/jobs/refunds_job.toml": (
+        'name = "refunds_job"\ndescription = "Refunds and what they read."\n'
+        'select = "+refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
+    ),
+    "orchestration/job_groups/nightly_job_group.toml": (
+        'name = "nightly_job_group"\ndescription = "Orders and refunds, then the order summary."\n'
+        'jobs = ["reports_job", "orders_job", "refunds_job"]\n'
+    ),
+}
+
 
 class JobSettingsLocation(NamedTuple):
     api: SnapshotApi
@@ -378,6 +418,20 @@ def planned_actions(document: dict[str, Any]) -> dict[str, tuple[str, str]]:
     return {
         model["name"]: (model["action"], model["reason"]) for model in document.get("models", [])
     }
+
+
+def planned_members(document: dict[str, Any]) -> list[tuple[str, int, list[str], str | None]]:
+    """Each member of a group plan: its job, stage, planned models and seeds, and its warehouse."""
+    members: list[tuple[str, int, list[str], str | None]] = []
+    for member in document["members"]:
+        plan: dict[str, Any] = member["document"]
+        names: list[str] = [model["name"] for model in plan.get("models", [])]
+        names.extend(seed["name"] for seed in plan.get("seeds", []))
+        warehouses: list[str] = [used["name"] for used in plan.get("job_warehouses", {}).values()]
+        members.append(
+            (member["job"], member["stage"], sorted(names), next(iter(warehouses), None))
+        )
+    return members
 
 
 def job_keys(document: dict[str, Any]) -> dict[str, Any]:

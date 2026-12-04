@@ -74,3 +74,13 @@ pub(super) struct RunSelectorIdsTestCase {
     pub(super) texts: &'static [&'static str],
     pub(super) expected_ids: &'static [&'static str],
 }
+
+/// Each member a group build splits into, with the command that builds it alone.
+pub(crate) type ExpectedMemberCommands = &'static [(&'static str, &'static [&'static str])];
+
+pub(crate) struct GroupMemberCommandTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    /// The group and each member that selects a node, with its command; `None` when the command is no build of one group.
+    pub(crate) expected_commands: Option<(&'static str, ExpectedMemberCommands)>,
+}

@@ -11,8 +11,8 @@ use crate::api::tests::plans_helpers::{
     register_instance, run_rows, writer_hold_end,
 };
 use crate::api::tests::test_types::{
-    PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase, PlanTimingsReadTestCase,
-    StalledPlanTestCase, StalledWatchdogTestCase, WriterHoldStallTestCase,
+    GroupPlanTestCase, PlanDiffTestCase, PlanLoadFailureTestCase, PlanTestCase,
+    PlanTimingsReadTestCase, StalledPlanTestCase, StalledWatchdogTestCase, WriterHoldStallTestCase,
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -36,7 +36,7 @@ use crate::platform::models::{
     LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRequest, PlanRowSection,
     PlanRowsQuery, PlanTimingStep, PlanTimings, WorkProgress,
 };
-use crate::runs::tests::helpers::snapshot;
+use crate::runs::tests::helpers::{group_snapshot, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -263,6 +263,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     fresh: false,
                     jobs: Default::default(),
                     given: Default::default(),
+                    members: Vec::new(),
                 },
             };
             assert!(
@@ -492,6 +493,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                         offset: Some(offset),
                         limit: Some(1),
                         name: None,
+                        member: None,
                     },
                 )
             };
@@ -525,7 +527,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 description = test_case.description
             );
             assert!(
-                read_person_plan_diff(store, (&context, viewer), (plan, "orders"))
+                read_person_plan_diff(store, (&context, viewer), (plan, (None, "orders")))
                     .await
                     .expect("diff")
                     .is_none(),
@@ -645,6 +647,7 @@ fn given_a_plan_whose_document_left_diffs_out_when_read_then_pages_count_them_an
                         offset: Some(0),
                         limit: Some(50),
                         name: name.map(str::to_owned),
+                        member: None,
                     },
                 )
             };
@@ -657,13 +660,13 @@ fn given_a_plan_whose_document_left_diffs_out_when_read_then_pages_count_them_an
                 .await
                 .expect("rows")
                 .expect("planned");
-            let detached_diff = read_person_plan_diff(store, reader, (plan, "orders_123"))
+            let detached_diff = read_person_plan_diff(store, reader, (plan, (None, "orders_123")))
                 .await
                 .expect("diff");
-            let config_diff = read_person_plan_diff(store, reader, (plan, "customers"))
+            let config_diff = read_person_plan_diff(store, reader, (plan, (None, "customers")))
                 .await
                 .expect("diff");
-            let missing = read_person_plan_diff(store, reader, (plan, "nowhere"))
+            let missing = read_person_plan_diff(store, reader, (plan, (None, "nowhere")))
                 .await
                 .expect("diff");
             let stored = read_person_plan(store, reader, plan)
@@ -741,7 +744,7 @@ fn given_a_plan_whose_document_left_diffs_out_when_read_then_pages_count_them_an
                         .await
                         .expect("plan")
                         .is_none(),
-                    read_person_plan_diff(store, reader, (plan, "orders_123"))
+                    read_person_plan_diff(store, reader, (plan, (None, "orders_123")))
                         .await
                         .expect("diff")
                         .is_none(),
@@ -1521,5 +1524,323 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             futures_util::future::OptionFuture::from(other.map(close_store)).await;
             close_test_store(fixture).await;
         }));
+    }
+}
+
+#[test]
+fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_own_in_the_groups_order()
+ {
+    let test_cases = [
+        GroupPlanTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_members: &[
+                ("staging_job", 0, &["customers"]),
+                ("stock_job", 0, &["inventory"]),
+                ("marts_job", 1, &["orders"]),
+            ],
+            expected_member_error: "connect failed: db_password=[REDACTED]",
+        },
+        GroupPlanTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_members: &[
+                ("staging_job", 0, &["customers"]),
+                ("stock_job", 0, &["inventory"]),
+                ("marts_job", 1, &["orders"]),
+            ],
+            expected_member_error: "connect failed: db_password=[REDACTED]",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("bootstrap");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            let mut input = group_snapshot(
+                location,
+                &[
+                    ("staging_job", "customers", &[]),
+                    ("marts_job", "orders", &["staging_job"]),
+                    ("stock_job", "inventory", &[]),
+                ],
+            );
+            input.documents.get_mut("jobs").expect("jobs")["staging_job"]["settings"] =
+                json!({"warehouse": "STAGING_XS"});
+            input.documents.get_mut("jobs").expect("jobs")["marts_job"]["settings"] =
+                json!({"warehouse": "MARTS_L"});
+            publish_snapshot(store, &input).await.expect("publish");
+            let poll = register_instance(store, location).await;
+            let owner = (&context, admin);
+
+            let single = plan_request(&["build", "job:marts_job"]);
+            ask(store, owner, location, &single)
+                .await
+                .expect("plan one job");
+            let claimed = claim_location_work(store, location, &poll)
+                .await
+                .expect("claim")
+                .expect("job plan");
+            let LocationWork::Plan { members, .. } = &claimed.request.work else {
+                panic!(
+                    "{description}: plan work",
+                    description = test_case.description
+                );
+            };
+            assert!(
+                members.is_empty(),
+                "{description}: one job is one plan",
+                description = test_case.description
+            );
+            let finished = LocationWorkResult {
+                claim_id: claimed.claim_id,
+                session_id: poll.session_id,
+                outcome: LocationWorkOutcome::Plan {
+                    document: json!({"models": [], "warnings": []}),
+                    diffs: BTreeMap::new(),
+                },
+            };
+            complete_location_work(store, (location, single.request_id), &finished)
+                .await
+                .expect("complete one job");
+            let single_rows = read_person_plan_rows(
+                store,
+                owner,
+                (location, "development", single.request_id),
+                PlanRowsQuery {
+                    section: PlanRowSection::RoutineModels,
+                    offset: None,
+                    limit: None,
+                    name: None,
+                    member: Some("marts_job".into()),
+                },
+            )
+            .await;
+            assert!(
+                matches!(single_rows, Err(ControlError::Invalid(message)) if message.contains("only a group's plan")),
+                "{description}: a member of a plan that is not a group's is refused",
+                description = test_case.description
+            );
+
+            let request = plan_request(&["build", "job:nightly_job_group"]);
+            ask(store, owner, location, &request)
+                .await
+                .expect("plan group");
+            let claimed = claim_location_work(store, location, &poll)
+                .await
+                .expect("claim")
+                .expect("group plan");
+            let LocationWork::Plan {
+                selection, members, ..
+            } = &claimed.request.work
+            else {
+                panic!(
+                    "{description}: plan work",
+                    description = test_case.description
+                );
+            };
+            let planned: Vec<(&str, u32, Vec<&str>)> = members
+                .iter()
+                .map(|member| {
+                    (
+                        member.job.as_str(),
+                        member.stage,
+                        member.selection.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect();
+            let expected: Vec<(&str, u32, Vec<&str>)> = test_case
+                .expected_members
+                .iter()
+                .map(|(job, stage, nodes)| (*job, *stage, nodes.to_vec()))
+                .collect();
+            assert_eq!(
+                planned,
+                expected,
+                "{description}: each member alone, in the group's order",
+                description = test_case.description
+            );
+            assert_eq!(
+                selection.iter().map(String::as_str).collect::<Vec<_>>(),
+                ["customers", "inventory", "orders"],
+                "{description}: the request holds every member's nodes",
+                description = test_case.description
+            );
+
+            let member_plan = |models: serde_json::Value| json!({"models": models, "warnings": []});
+            let changed =
+                json!([{"name": "orders", "action": "create_table", "reason": "query_changed"}]);
+            let incomplete = LocationWorkResult {
+                claim_id: claimed.claim_id,
+                session_id: poll.session_id,
+                outcome: LocationWorkOutcome::Plan {
+                    document: json!({"members": [
+                        {"job": "staging_job", "stage": 0, "document": member_plan(json!([]))},
+                    ]}),
+                    diffs: BTreeMap::new(),
+                },
+            };
+            assert!(
+                complete_location_work(store, (location, request.request_id), &incomplete)
+                    .await
+                    .is_err(),
+                "{description}: a group plan answers every member",
+                description = test_case.description
+            );
+            let diffs: BTreeMap<String, PlanModelDiff> = [(
+                "marts_job\torders".to_owned(),
+                PlanModelDiff {
+                    query_diff: Some(vec!["-select 1".into(), "+select 2".into()]),
+                    config_diff: None,
+                },
+            )]
+            .into();
+            let result = LocationWorkResult {
+                claim_id: claimed.claim_id,
+                session_id: poll.session_id,
+                outcome: LocationWorkOutcome::Plan {
+                    document: json!({"members": [
+                        {"job": "staging_job", "stage": 0, "document": member_plan(json!([]))},
+                        {"job": "stock_job", "stage": 0, "document":
+                            {"error": {"code": "plan_failed", "message": "connect failed: db_password=orders-pass", "help": null}}},
+                        {"job": "marts_job", "stage": 1, "document": member_plan(changed)},
+                    ]}),
+                    diffs,
+                },
+            };
+            assert!(
+                complete_location_work(store, (location, request.request_id), &result)
+                    .await
+                    .expect("complete group"),
+                "{description}: the group plan is stored",
+                description = test_case.description
+            );
+            let plan = (location, "development", request.request_id);
+
+            let summary = read_person_plan_summary(store, owner, plan)
+                .await
+                .expect("summary")
+                .expect("planned");
+            let Some(LocationWorkOutcome::Plan { document, .. }) = summary.outcome else {
+                panic!(
+                    "{description}: a plan outcome",
+                    description = test_case.description
+                );
+            };
+            let members = document["members"].as_array().expect("members");
+            assert_eq!(
+                members
+                    .iter()
+                    .map(|member| (
+                        member["job"].as_str().unwrap_or_default(),
+                        member["stage"].as_u64().unwrap_or(9),
+                        member.get("summary").is_some(),
+                        member["error"]["message"].as_str(),
+                    ))
+                    .collect::<Vec<_>>(),
+                [
+                    ("staging_job", 0, true, None),
+                    ("stock_job", 0, false, Some(test_case.expected_member_error)),
+                    ("marts_job", 1, true, None),
+                ],
+                "{description}: each member's summary, or its failure",
+                description = test_case.description
+            );
+            assert!(
+                members[2]["summary"]["sections"]
+                    .as_array()
+                    .is_some_and(|sections| !sections.is_empty()),
+                "{description}: a member's summary counts its sections, as a plan's does",
+                description = test_case.description
+            );
+
+            let rows = |member: Option<&str>| {
+                read_person_plan_rows(
+                    store,
+                    owner,
+                    plan,
+                    PlanRowsQuery {
+                        section: PlanRowSection::QueryChanged,
+                        offset: None,
+                        limit: None,
+                        name: None,
+                        member: member.map(str::to_owned),
+                    },
+                )
+            };
+            let marts = rows(Some("marts_job"))
+                .await
+                .expect("rows")
+                .expect("member");
+            assert_eq!(
+                (marts.total, marts.rows[0]["name"].as_str()),
+                (1, Some("orders")),
+                "{description}: a member's rows",
+                description = test_case.description
+            );
+            let staging = rows(Some("staging_job"))
+                .await
+                .expect("rows")
+                .expect("member");
+            assert_eq!(
+                staging.total,
+                0,
+                "{description}: another member's rows are its own",
+                description = test_case.description
+            );
+            assert!(
+                rows(Some("nobody")).await.expect("rows").is_none(),
+                "{description}: no rows of a member the group lacks",
+                description = test_case.description
+            );
+            assert!(
+                matches!(rows(None).await, Err(ControlError::Invalid(message)) if message.contains("name the member")),
+                "{description}: a group plan's rows name the member",
+                description = test_case.description
+            );
+
+            let diff = read_person_plan_diff(store, owner, (plan, (Some("marts_job"), "orders")))
+                .await
+                .expect("diff")
+                .expect("member diff");
+            assert_eq!(
+                (diff.model.as_str(), diff.diff.query_diff.as_deref()),
+                (
+                    "orders",
+                    Some(&["-select 1".to_owned(), "+select 2".to_owned()][..])
+                ),
+                "{description}: a member's diff, under its model's name",
+                description = test_case.description
+            );
+            assert!(
+                read_person_plan_diff(store, owner, (plan, (Some("staging_job"), "orders")))
+                    .await
+                    .expect("diff")
+                    .is_none(),
+                "{description}: another member planned no diff of it",
+                description = test_case.description
+            );
+            assert!(
+                read_person_plan_diff(store, owner, (plan, (None, "orders")))
+                    .await
+                    .is_err(),
+                "{description}: a group plan's diff names the member",
+                description = test_case.description
+            );
+        });
     }
 }

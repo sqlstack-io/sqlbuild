@@ -8,7 +8,7 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::adhoc::tests::helpers::{expected_pins, nightly_pin, resource, weekly_pin};
-use crate::adhoc::tests::test_types::JobPinTestCase;
+use crate::adhoc::tests::test_types::{GroupMemberCommandTestCase, JobPinTestCase};
 
 #[test]
 fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gives_settings_to() {
@@ -196,6 +196,119 @@ fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gi
         assert_eq!(
             planned,
             expected_pins(test_case.expected_plan),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_gets_the_command_naming_it()
+ {
+    let keys =
+        |keys: &[&str]| -> BTreeSet<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
+    let jobs = PublishedJobs {
+        selections: BTreeMap::from([
+            (
+                "nightly".to_owned(),
+                keys(&["model:order_totals", "model:orders"]),
+            ),
+            ("weekly".to_owned(), keys(&["model:customers"])),
+            (
+                "reports".to_owned(),
+                keys(&["model:customers", "model:order_totals", "model:orders"]),
+            ),
+        ]),
+        groups: BTreeMap::from([(
+            "reports".to_owned(),
+            vec!["nightly".to_owned(), "weekly".to_owned()],
+        )]),
+        ..Default::default()
+    };
+    let publication = adhoc_planner().prepare(
+        vec![
+            resource("model:orders", &[], &["daily"], None),
+            resource("model:order_totals", &["model:orders"], &["daily"], None),
+            resource("model:customers", &[], &[], None),
+        ],
+        jobs,
+    );
+    let test_cases = [
+        GroupMemberCommandTestCase {
+            description: "a group by --select keeps the other flags",
+            command: &["build", "--select", "job:reports", "--full-refresh"],
+            expected_commands: Some((
+                "reports",
+                &[
+                    (
+                        "nightly",
+                        &["build", "--select", "job:nightly", "--full-refresh"],
+                    ),
+                    (
+                        "weekly",
+                        &["build", "--select", "job:weekly", "--full-refresh"],
+                    ),
+                ],
+            )),
+        },
+        GroupMemberCommandTestCase {
+            description: "a positional group",
+            command: &["build", "job:reports"],
+            expected_commands: Some((
+                "reports",
+                &[
+                    ("nightly", &["build", "job:nightly"]),
+                    ("weekly", &["build", "job:weekly"]),
+                ],
+            )),
+        },
+        GroupMemberCommandTestCase {
+            description: "a narrowed group leaves out a member the narrowing empties",
+            command: &["build", "--select", "job:reports,tag:daily"],
+            expected_commands: Some((
+                "reports",
+                &[("nightly", &["build", "--select", "job:nightly,tag:daily"])],
+            )),
+        },
+        GroupMemberCommandTestCase {
+            description: "a job that is not a group",
+            command: &["build", "--select", "job:nightly"],
+            expected_commands: None,
+        },
+        GroupMemberCommandTestCase {
+            description: "a group beside another selector is one build",
+            command: &["build", "--select", "job:reports", "model:customers"],
+            expected_commands: None,
+        },
+        GroupMemberCommandTestCase {
+            description: "a group to seed is not a build",
+            command: &["seed", "--select", "job:reports"],
+            expected_commands: None,
+        },
+    ];
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|token| (*token).to_owned())
+            .collect();
+        let expected = test_case.expected_commands.map(|(group, members)| {
+            (
+                group.to_owned(),
+                members
+                    .iter()
+                    .map(|(member, argv)| {
+                        (
+                            (*member).to_owned(),
+                            argv.iter().map(|token| (*token).to_owned()).collect(),
+                        )
+                    })
+                    .collect::<Vec<(String, Vec<String>)>>(),
+            )
+        });
+        assert_eq!(
+            publication.group_member_commands(&command),
+            Ok(expected),
             "{}",
             test_case.description
         );
