@@ -1,5 +1,7 @@
 //! The target's non-secret connection settings and effective warehouses, published with each snapshot for the Connections and location pages.
 
+use std::path::PathBuf;
+
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
@@ -55,14 +57,20 @@ fn text_settings(config: &Bound<'_, PyDict>) -> PyResult<Map<String, Value>> {
     Ok(settings)
 }
 
-/// The target's local database files, which a snapshot's file copy leaves out; a connection that cannot be resolved here names none.
+/// The target's local database and Recall store files, which a snapshot's file copy leaves out; a connection that cannot be resolved here names none.
 pub(super) fn target_database_files(
     project: &ProjectAdapter<'_>,
     selected_target: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<String>> {
     let py: Python<'_> = selected_target.py();
     match resolved_connection(project, selected_target) {
-        Ok(config) => local_database_files(&project.adapter, &config),
+        Ok(config) => local_database_files(
+            (&project.adapter, &config),
+            (
+                &project.project_dir.extract::<PathBuf>()?,
+                selected_target.extract()?,
+            ),
+        ),
         Err(error) if error.is_instance_of::<PyException>(py) => Ok(Vec::new()),
         Err(error) => Err(error),
     }

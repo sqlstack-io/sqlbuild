@@ -82,15 +82,18 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                 let output = if let Some(publication) = publication {
                     let generation: i64 = publication.generation;
                     options.set_item("generation", generation)?;
+                    options.set_item("unchanged_digest", publication.unchanged_digest.clone())?;
                     let arguments = location_arguments(py, Some(options.clone()))?;
                     held = None;
                     discover_for_publication(&arguments, publication)?;
                     let mut error_text: Option<String> = None;
+                    let mut digest: Option<String> = None;
                     let (published, rules) =
                         match with_set_retries(|| publish_location(py, &arguments)) {
-                            Ok(Ok((published, project, _))) => {
-                                held = Some(project);
-                                (Some(published), None)
+                            Ok(Ok(location)) => {
+                                held = Some(location.project);
+                                digest = Some(location.digest);
+                                (location.published, None)
                             }
                             Ok(Err(rules)) => (None, Some(rules)),
                             Err(error) => {
@@ -114,6 +117,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                         "discovered": discovered,
                         "discover_files": discover_files,
                         "error": error_text,
+                        "digest": digest,
                     }))
                 } else if request.get(SINK_DELIVERIES_REQUEST).is_some() {
                     serde_json::to_string(&sink_delivery_totals(py)?)

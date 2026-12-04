@@ -294,6 +294,7 @@ pub(super) fn discovered_load(ids: &[&str]) -> crate::native_commands::models::L
         .into(),
         discover_files: [("orders_plan".to_owned(), PLAN_FILE.to_owned())].into(),
         error: None,
+        digest: None,
     }
 }
 

@@ -8,6 +8,7 @@ use sqlbuild_cache::project_snapshot::main::project_snapshot_rules::project_snap
 use sqlbuild_cache::project_snapshot::main::snapshot_project_files::snapshot_project_files;
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
 use sqlbuild_core::git_revisions::main::head_commit::head_commit;
+use sqlbuild_recall::settings::main::recall_store_file::recall_store_file;
 use sqlbuild_rules::project_tree::main::project_real_path::project_real_path;
 use tokio::time::Instant;
 
@@ -45,6 +46,8 @@ pub(crate) fn location_watch(root: &Path) -> LocationWatch {
         checked: false,
         republish: None,
         lookups: GenerationLookups::default(),
+        edited: false,
+        published: None,
     }
 }
 
@@ -81,6 +84,10 @@ pub(crate) fn observe_location_inputs(
     if watch.attempted.is_some() && watch.changed_at.elapsed() < Duration::from_millis(250) {
         return (watch, false);
     }
+    watch.edited = watch
+        .attempted
+        .as_ref()
+        .is_some_and(|attempted| *attempted != watch.observed);
     watch.attempted = Some(watch.observed.clone());
     (watch, true)
 }
@@ -127,6 +134,19 @@ pub(crate) fn location_files(
     }
     stamps.sort_by(|left, right| left.relative_path.cmp(&right.relative_path));
     stamps
+}
+
+/// A location's first watch, leaving out `target`'s Recall store so recording commands never prompt a recompile.
+pub(crate) fn first_location_watch(root: &Path, target: &str) -> LocationWatch {
+    let recall_store: Vec<String> = recall_store_file(root, Some(target.to_owned()))
+        .map(|path| path.to_string_lossy().into_owned())
+        .into_iter()
+        .collect();
+    exclude_location_databases(
+        root,
+        location_database_files(root, recall_store),
+        location_watch(root),
+    )
 }
 
 /// Apply resolved exclusions to retained observations, never a fresh snapshot of possible source edits.

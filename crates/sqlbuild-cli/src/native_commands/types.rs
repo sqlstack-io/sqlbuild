@@ -11,9 +11,9 @@ pub(crate) type Settled = (
     Option<(Vec<WarehouseStateLocation>, i64)>,
 );
 
-/// The next compile, or why no generation number was issued, with the metadata sync and the inputs it saw.
+/// The next compile, `None` when it matched the last publication and published nothing, or why no generation number was issued, with the metadata sync and the inputs it saw.
 pub(crate) type NextGeneration = (
-    Result<(LoadOutcome, i64), String>,
+    Result<(Option<LoadOutcome>, i64), String>,
     Option<LocationMetadataSync>,
     Option<Vec<sqlbuild_cache::project_snapshot::models::PathStamp>>,
 );

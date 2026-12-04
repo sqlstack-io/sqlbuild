@@ -35,10 +35,11 @@ Each step shows a spinner and its elapsed time while it runs, and its finished l
 screen. The live part of the screen, the running steps and the key line, is never taller than the
 terminal. The location compiles the project, runs its [Rules](/docs/concepts/rules), and publishes
 it to the server. When you save a model, orchestration file or other project input, it compiles
-and publishes again, so the UI and the next run use the new version. Each change, publication,
-failure and run gets one line above the key line, wrapped rather than cut off. A compile error or
-a Rule finding leaves the previous version published and is shown in full: what failed, where, why
-and how to fix it.
+again and publishes if the compiled project changed, so the UI and the next run use the new
+version; a save that compiles to the published version, such as a touched file, publishes nothing.
+Each change, publication, failure and run gets one line above the key line, wrapped rather than
+cut off. A compile error or a Rule finding leaves the previous version published and is shown in
+full: what failed, where, why and how to fix it.
 
 ## Options
 
@@ -212,8 +213,9 @@ sqb dev --triggers
 ## Warehouse cost
 
 While it runs, the location reads what has been built back from the warehouse after each
-publication, after each run and at least every 30 minutes. In `sqb dev` every saved change is a
-publication. These reads never write to the warehouse; what they cost depends on the adapter:
+publication, after each run and at least every 30 minutes. In `sqb dev` every saved change that
+alters the compiled project is a publication. These reads never write to the warehouse; what they
+cost depends on the adapter:
 
 | Adapter | What a sync costs |
 | --- | --- |

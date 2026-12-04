@@ -347,6 +347,7 @@ fn given_a_request_waiting_on_a_check_when_the_grace_passes_then_only_an_unfinis
                         .send(LocationRuntimeRequest::Publish(LocationCompileRequest {
                             generation: generation as i64,
                             python_sources: Vec::new(),
+                            unchanged_digest: None,
                             reply,
                         }))
                         .await

@@ -16,6 +16,7 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import PUBLISHABLE_FILES
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     LocationDatabaseTestCase,
+    LocationRecallStoreTestCase,
     LocationReloadTestCase,
     LocationShutdownTestCase,
 )
@@ -381,3 +382,93 @@ def test_given_a_location_using_a_local_database_when_it_is_created_and_written_
                 assert current_snapshot(api, "development")["record"] == baseline["record"]
             time.sleep(1)
             assert current_snapshot(api, "development")["record"] == baseline["record"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocationRecallStoreTestCase(
+            description="a SQLite Recall store inside the project",
+            store_path="recall-store.sqlite3",
+            touched="sql/models/orders.sql",
+            quiet_seconds=12,
+            expected_compiles_while_quiet=1,
+            expected_restart_generation=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_recall_store_inside_the_project_when_serving_then_only_startup_and_real_changes_publish(
+    test_case: LocationRecallStoreTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=PUBLISHABLE_FILES
+        | {
+            "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
+            + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            + f'\n[connections.history]\nadapter = "sqlite"\npath = "{test_case.store_path}"\n'
+            + '\n[recall]\nwrite_connection = "history"\nread_connection = "history"\n'
+            + '\n[targets.development]\nschema = "main"\nconnection = "local"\n',
+        },
+    )
+    with snapshot_api(tmp_path / "control") as api:
+        monkeypatch.setenv("SQLBUILD_LOCATION_TOKEN", api.bearer)
+        arguments: list[str] = [
+            str(Path(sys.executable).with_name("sqb")),
+            "--project-dir",
+            str(project),
+            "location",
+            "serve",
+            "--server",
+            api.url,
+            "--location-id",
+            api.location_id,
+            "--target",
+            "development",
+        ]
+        log: Path = tmp_path / "location.log"
+        with location_process(arguments, log, tmp_path / "publications.jsonl") as process:
+            baseline: dict[str, Any] = wait_for_generation(api, "development", 1, process, log)
+            _ = wait_for_location_health(
+                api,
+                "development",
+                {"kind": "connection", "generation": 1, "healthy": True},
+                process,
+                log,
+            )
+            time.sleep(test_case.quiet_seconds)
+            quiet: dict[str, Any] = current_snapshot(api, "development")
+            quiet_compiles: int = log.read_text().count("Compiling location generation")
+            touched: Path = project / test_case.touched
+            os.utime(touched, ns=(time.time_ns(), time.time_ns() + 1_000_000_000))
+            wait_for_log(process, log, "nothing was published")
+            after_touch: dict[str, Any] = current_snapshot(api, "development")
+        first_run: str = log.read_text()
+        restart_log: Path = tmp_path / "restarted.log"
+        with location_process(arguments, restart_log, tmp_path / "restarted.jsonl") as process:
+            restarted: dict[str, Any] = wait_for_generation(
+                api, "development", test_case.expected_restart_generation, process, restart_log
+            )
+
+    kept: Path = (
+        project / ".sqlbuild" / "snapshots" / api.location_id / baseline["record"]["snapshot_id"]
+    )
+    assert (
+        (project / test_case.store_path).is_file(),
+        quiet["record"],
+        quiet_compiles,
+        kept.is_dir(),
+        "could not be kept" in first_run,
+        after_touch["record"],
+        restarted["record"]["manifest_digest"],
+    ) == (
+        True,
+        baseline["record"],
+        test_case.expected_compiles_while_quiet,
+        True,
+        False,
+        baseline["record"],
+        baseline["record"]["manifest_digest"],
+    ), first_run

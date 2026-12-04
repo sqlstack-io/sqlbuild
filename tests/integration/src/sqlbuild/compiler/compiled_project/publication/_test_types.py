@@ -107,6 +107,19 @@ class LocationDatabaseTestCase:
 
 
 @dataclass(frozen=True)
+class LocationRecallStoreTestCase:
+    description: str
+    store_path: str
+    # A watched file whose modification time changes while its content does not.
+    touched: str
+    quiet_seconds: float
+    # Only the startup compile runs while recording commands write the store.
+    expected_compiles_while_quiet: int
+    # A restart mints the next generation even though its digest is unchanged.
+    expected_restart_generation: int
+
+
+@dataclass(frozen=True)
 class LocationWorkTestCase:
     description: str
     database: str
@@ -1269,6 +1282,9 @@ class PinnedVersionFilesTestCase:
     # The local database file, created before version 1 publishes; a name without the
     # `.duckdb` suffix is walked as content.
     database_file: str = "warehouse.duckdb"
+    # Configuration appended to the project file after `[targets.development]`, such as a Recall
+    # store inside the project.
+    project_settings: str = ""
 
 
 @dataclass(frozen=True)

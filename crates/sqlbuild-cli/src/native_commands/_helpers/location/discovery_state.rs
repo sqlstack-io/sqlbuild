@@ -51,6 +51,7 @@ impl LocationDiscovery {
             rediscover,
             previous: self.sets.clone(),
             seed: !self.published,
+            unchanged_digest: None,
         }
     }
 

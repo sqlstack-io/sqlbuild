@@ -57,6 +57,18 @@ def hold(ctx: AssetContext) -> None:
             database_file="warehouse.db",
         ),
         PinnedVersionFilesTestCase(
+            description="a pinned member starts from its version's file copy while every command records into a SQLite Recall store inside the project",
+            keep_copy=True,
+            expected_marts_status="success",
+            expected_reason="",
+            warehouse_query="SELECT amount FROM totals",
+            expected_rows=[(11,)],
+            project_settings=(
+                'connection = "local"\n[connections.history]\nadapter = "sqlite"\npath = "recall-store.sqlite3"\n'
+                '[recall]\nwrite_connection = "history"\nread_connection = "history"\n'
+            ),
+        ),
+        PinnedVersionFilesTestCase(
             description="without its version's file copy the member refuses the changed project",
             keep_copy=False,
             expected_marts_status="failed",
@@ -84,7 +96,7 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
         | {
             "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n'
             f'[connections.local]\ndatabase = "{test_case.database_file}"\n'
-            '[targets.development]\nschema = "main"\n'
+            '[targets.development]\nschema = "main"\n' + test_case.project_settings
         },
         default_job_files={},
         warehouse_setup=lambda path: duckdb.connect(

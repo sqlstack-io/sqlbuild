@@ -378,17 +378,18 @@ fn development_location_role(
     ))
 }
 
-/// Request one publication without transferring interpreter ownership to a cancellable future.
+/// Request one publication without transferring interpreter ownership to a cancellable future; `Some(None)` when the compile matched `unchanged_digest` and published nothing.
 pub(crate) async fn compile_generation(
     (requests, dev_events): (&mpsc::Sender<LocationRuntimeRequest>, bool),
-    generation: i64,
+    (generation, unchanged_digest): (i64, Option<String>),
     sources: &[sqlbuild_cache::project_snapshot::models::PathStamp],
     stopped: impl Future<Output = Result<(), ControlError>>,
-) -> Result<Option<LoadOutcome>, ControlError> {
+) -> Result<Option<Option<LoadOutcome>>, ControlError> {
     let (reply, publication) = oneshot::channel();
     requests
         .send(LocationRuntimeRequest::Publish(LocationCompileRequest {
             generation,
+            unchanged_digest,
             python_sources: sources
                 .iter()
                 .filter(|stamp| stamp.relative_path.ends_with(".py"))
@@ -419,9 +420,15 @@ pub(crate) async fn compile_generation(
                 discovered: Default::default(),
                 discover_files: Default::default(),
                 error: Some(error),
+                digest: None,
             }
         }
     };
+    let digest: Option<String> = load.digest.clone();
+    if load.published.is_none() && load.rules.is_none() && load.error.is_none() && digest.is_some()
+    {
+        return Ok(Some(None));
+    }
     let Some(PublishedGeneration {
         record,
         refresh_at: refresh,
@@ -437,7 +444,7 @@ pub(crate) async fn compile_generation(
         let error: String = rules_text.or(load.error).unwrap_or_else(|| {
             "the compile failed; the location's output has the error".to_owned()
         });
-        return Ok(Some(Err((load.rules, error))));
+        return Ok(Some(Some(Err((load.rules, error)))));
     };
     let refresh_at = refresh
         .map(|deadline| Instant::now() + (deadline - Utc::now()).to_std().unwrap_or_default());
@@ -458,12 +465,13 @@ pub(crate) async fn compile_generation(
             record.snapshot_id
         )));
     }
-    Ok(Some(Ok(LoadedGeneration {
+    Ok(Some(Some(Ok(LoadedGeneration {
         refresh_at,
         state_locations: locations,
         secrets: (missing_secrets, secrets_needed_by),
         snapshot_id: record.snapshot_id,
-    })))
+        digest: digest.unwrap_or(record.manifest_digest),
+    }))))
 }
 
 /// Under `sqb dev`, tell the screen a generation failed; the last good generation keeps serving.
@@ -1881,9 +1889,13 @@ pub(crate) async fn finish_compile(
     .await
 }
 
-/// Close the metadata reader, take the next generation number and compile it; `None` inside when no number was issued.
+/// Close the metadata reader, take the next generation number and compile it, publishing nothing when it matches `unchanged_digest`; `None` inside when no number was issued.
 pub(crate) async fn compile_next_generation(
-    (options, bearer, requests): (&LocationServe, &str, &mpsc::Sender<LocationRuntimeRequest>),
+    ((options, bearer), requests, unchanged_digest): (
+        (&LocationServe, &str),
+        &mpsc::Sender<LocationRuntimeRequest>,
+        Option<String>,
+    ),
     (metadata, compiled_inputs, observed): (
         Option<LocationMetadataSync>,
         Option<Vec<PathStamp>>,
@@ -1909,13 +1921,16 @@ pub(crate) async fn compile_next_generation(
         &format!("Compiling location generation {generation} in an isolated interpreter...\n"),
     )]));
     let compiled_inputs = note_compiled_inputs(options, compiled_inputs, observed);
-    let load: Option<LoadOutcome> = compile_generation(
+    let Some(load): Option<Option<LoadOutcome>> = compile_generation(
         (requests, options.dev_events),
-        generation,
+        (generation, unchanged_digest),
         observed,
         stopped.as_mut(),
     )
-    .await?;
+    .await?
+    else {
+        return Ok(None);
+    };
     if let Some(Ok(loaded)) = &load
         && options.image_id.is_none()
     {
@@ -1936,7 +1951,7 @@ pub(crate) async fn compile_next_generation(
             )]));
         }
     }
-    Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
+    Ok(Some((Ok((load, generation)), metadata, compiled_inputs)))
 }
 
 /// The safety sync interval from the flag, then the environment, then the project; `None` when unset.

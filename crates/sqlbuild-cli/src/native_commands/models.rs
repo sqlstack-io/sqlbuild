@@ -322,6 +322,10 @@ pub(crate) struct LocationWatch {
     pub(crate) republish: Option<PendingRepublish>,
     /// The generation lookups, whose failures in a row become a reported failed load.
     pub(crate) lookups: GenerationLookups,
+    /// Whether the compile about to run was prompted by changed inputs rather than startup, a retry or a request.
+    pub(crate) edited: bool,
+    /// The generation this process last published and its manifest digest.
+    pub(crate) published: Option<(i64, String)>,
 }
 
 /// What one compile published, for the watcher and any republish it owes.
@@ -332,6 +336,7 @@ pub(crate) struct LoadedGeneration {
         Vec<sqlbuild_orchestration::warehouse_metadata::models::WarehouseStateLocation>,
     pub(crate) secrets: crate::native_commands::types::GenerationSecrets,
     pub(crate) snapshot_id: uuid::Uuid,
+    pub(crate) digest: String,
 }
 
 /// A bounded supervisor request; dropping the reply cancels and reaps an active compiler.
@@ -339,6 +344,8 @@ pub(crate) struct LoadedGeneration {
 pub(crate) struct LocationCompileRequest {
     pub(crate) generation: i64,
     pub(crate) python_sources: Vec<PathStamp>,
+    /// The digest of the last publication when only watched files changed, so a compile matching it publishes nothing.
+    pub(crate) unchanged_digest: Option<String>,
     pub(crate) reply: tokio::sync::oneshot::Sender<Result<LocationLoad, String>>,
 }
 
@@ -353,6 +360,9 @@ pub(crate) struct LocationLoad {
     pub(crate) discover_files: std::collections::BTreeMap<String, String>,
     /// Why nothing was published, redacted; null after a publication or a rules failure.
     pub(crate) error: Option<String>,
+    /// The compile's manifest digest; with no publication, the compile matched the last one and nothing was published.
+    #[serde(default)]
+    pub(crate) digest: Option<String>,
 }
 
 /// A `{"plan": {"argv", "copy"}}` request for the runtime interpreter, answered with its reply.

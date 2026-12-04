@@ -97,11 +97,12 @@ async fn publish(
 ) -> Result<(Option<LocationCompiler>, bool), ControlError> {
     let compiler: Option<LocationCompiler> =
         restarted_for_changes(options, compiler, &request.python_sources).await?;
-    let publication = discovery.publish_request(
+    let mut publication = discovery.publish_request(
         request.generation,
         (before, &request.python_sources),
         republish.borrow().rediscovers,
     );
+    publication.unchanged_digest = request.unchanged_digest.take();
     let mut active = match compiler {
         Some(active) => active,
         None => open_location_runtime(options, script, request.python_sources.clone())?,

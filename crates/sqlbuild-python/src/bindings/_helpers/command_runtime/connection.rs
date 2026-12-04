@@ -2,7 +2,7 @@
 
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use pyo3::prelude::{
@@ -31,6 +31,7 @@ use sqlbuild_python_front::compile_attachment::main::build_effective_connection_
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
+use sqlbuild_recall::settings::main::recall_store_file::recall_store_file;
 
 const ATTACH_KEY: &str = "attach";
 const ATTACH_PATH_KEY: &str = "path";
@@ -224,15 +225,18 @@ fn local_attach_file<'py>(mapping: &Bound<'py, PyDict>) -> PyResult<Option<Bound
     }))
 }
 
-/// Use the resolved adapter connection, including local attachments, not authored TOML guesses.
+/// The files the target's commands write in place: its databases from the resolved adapter connection, including local attachments, not authored TOML guesses, and the SQLite file Recall records each command into.
 pub(crate) fn local_database_files(
-    adapter: &Bound<'_, PyAny>,
-    config: &Bound<'_, PyDict>,
+    (adapter, config): (&Bound<'_, PyAny>, &Bound<'_, PyDict>),
+    (project_dir, selected_target): (&Path, Option<String>),
 ) -> PyResult<Vec<String>> {
+    let mut files: Vec<String> = recall_store_file(project_dir, selected_target)
+        .map(|path| path.to_string_lossy().into_owned())
+        .into_iter()
+        .collect();
     let Some(key) = local_database_path_key(adapter)? else {
-        return Ok(Vec::new());
+        return Ok(files);
     };
-    let mut files: Vec<String> = Vec::new();
     if let Some(value) = config.get_item(&key)?
         && let Ok(file) = value.extract::<String>()
         && !file.is_empty()

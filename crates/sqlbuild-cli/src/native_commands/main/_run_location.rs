@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::paths::{
-    exclude_location_databases, location_watch, observe_location_inputs,
+    exclude_location_databases, first_location_watch, observe_location_inputs,
 };
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::compile_turn::compile_turn;
@@ -81,7 +81,7 @@ async fn watch_location(
         &watch::Sender<DevControlState>,
     ),
 ) -> Result<(), ControlError> {
-    let mut watch = location_watch(&options.project_dir);
+    let mut watch = first_location_watch(&options.project_dir, &options.target);
     let mut recompiles: u64 = 0;
     let mut compiled_inputs: Option<Vec<PathStamp>> = None;
     let mut deferred_sync: Option<(Vec<WarehouseStateLocation>, i64)> = None;

@@ -96,6 +96,9 @@ pub struct DiscoveryPublishRequest {
     pub previous: DiscoveredSets,
     /// Whether a set that fails with no result of its own reads its last good one from the server.
     pub seed: bool,
+    /// The manifest digest of the location's last publication when only watched files changed; a compile with the same digest is not published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unchanged_digest: Option<String>,
 }
 
 /// A location's `check_every` request: call one discover function again without publishing.

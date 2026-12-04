@@ -30,19 +30,20 @@ use sqlbuild_python_compile::provider_check::main::key_secret_blocks::key_secret
 use crate::bindings::_helpers::location_command::constants::EXECUTE_ACTION;
 use crate::bindings::_helpers::location_command::constants::PUBLISH_ACTION;
 use crate::bindings::_helpers::location_command::load_rules::load_rules;
+use crate::bindings::_helpers::location_command::models::PublishedLocation;
 use crate::bindings::_helpers::location_command::runtime::run_runtime;
 use crate::bindings::_helpers::location_command::snapshot::build_orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot::orchestration_snapshot;
 use crate::bindings::_helpers::location_command::snapshot_connection::{
     add_connection, target_database_files,
 };
-use crate::bindings::_helpers::location_command::types::PublishedLocation;
 use crate::bindings::_helpers::location_command::worker::blocked_nodes;
 use crate::bindings::_helpers::location_command::worker::execute_worker;
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use crate::bindings::_helpers::query_command::project::ProjectInputs;
 use crate::bindings::_helpers::query_command::project::project_adapter;
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
+use sqlbuild_orchestration::snapshots::main::publication::manifest_digest::manifest_digest;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -229,7 +230,13 @@ pub(super) fn location_arguments<'py>(
                 "generation",
                 "server_url",
             ],
-            &["image_id", "action", "run_id", "claim_id"],
+            &[
+                "image_id",
+                "action",
+                "run_id",
+                "claim_id",
+                "unchanged_digest",
+            ],
         ),
     )
 }
@@ -374,6 +381,20 @@ pub(super) fn publish_location<'py>(
             );
         }
     }
+    let digest: String = manifest_digest(&snapshot.input)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    if arguments
+        .value("unchanged_digest")?
+        .extract::<Option<String>>()?
+        .is_some_and(|unchanged| unchanged == digest)
+    {
+        return Ok(Ok(PublishedLocation {
+            published: None,
+            project: (project.discovered, compiled),
+            database_files,
+            digest,
+        }));
+    }
     status(py, "Publishing location snapshot...")?;
     steps(py, &[(DevPhase::Publish, DevStepState::Started)], None)?;
     let record = snapshot.publication(
@@ -391,17 +412,18 @@ pub(super) fn publish_location<'py>(
         })?;
     status(py, "Location snapshot published.")?;
     steps(py, &[(DevPhase::Publish, DevStepState::Finished)], None)?;
-    Ok(Ok((
-        PublishedGeneration {
+    Ok(Ok(PublishedLocation {
+        published: Some(PublishedGeneration {
             record,
             refresh_at,
             state_locations: locations.into_iter().collect(),
             missing_secrets,
             secrets_needed_by,
-        },
-        (project.discovered, compiled),
+        }),
+        project: (project.discovered, compiled),
         database_files,
-    )))
+        digest,
+    }))
 }
 
 /// One-shot publication and the supervisor's private stdio runtime share the same compiler path.
@@ -480,15 +502,22 @@ pub(crate) fn run_location<'py>(
                 rediscover: None,
                 previous: Default::default(),
                 seed: true,
+                unchanged_digest: None,
             },
         )?;
-        let (PublishedGeneration { record, .. }, _, database_files) =
-            with_set_retries(|| publish_location(py, &arguments))?.map_err(|failure| {
-                PyValueError::new_err(format!(
-                    "Compile failed: {} rule findings",
-                    failure.finding_count
-                ))
-            })?;
+        let PublishedLocation {
+            published,
+            database_files,
+            ..
+        } = with_set_retries(|| publish_location(py, &arguments))?.map_err(|failure| {
+            PyValueError::new_err(format!(
+                "Compile failed: {} rule findings",
+                failure.finding_count
+            ))
+        })?;
+        let PublishedGeneration { record, .. } = published.ok_or_else(|| {
+            PyValueError::new_err("a one-shot publication is never compared with an earlier one")
+        })?;
         if let Some((directory, stamps)) = kept_files {
             let local_files = location_database_files(&directory, database_files);
             let stamps = without_location_databases(stamps, &directory, &local_files);
