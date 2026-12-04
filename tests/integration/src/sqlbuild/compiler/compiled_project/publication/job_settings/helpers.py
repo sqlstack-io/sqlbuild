@@ -175,14 +175,16 @@ STAGED_CUSTOMERS_FILES: dict[str, str] = {
         'SELECT customer_id FROM __source("raw_customers")\n'
     ),
 }
-# The job project whose warehouse job names a warehouse whose variable the location leaves unset.
+# The job project whose warehouse job rebuilds orders at amount 7 on a warehouse whose
+# variable the location leaves unset.
 REPORTS_PROJECT_FILES: dict[str, str] = {
     **JOB_PROJECT_FILES,
     "sqlbuild_project.toml": JOB_PROJECT_FILES["sqlbuild_project.toml"]
     + '[targets.development.warehouses]\nreports = "${ENV:SQB_EXAMPLE_REPORTS_WH}"\n',
     "orchestration/jobs/warehouse_job.toml": (
         'name = "warehouse_job"\ndescription = "Orders on the reports warehouse."\n'
-        'select = "orders"\n[settings]\nwarehouse = "reports"\n'
+        'select = "orders"\n'
+        '[settings]\nwarehouse = "reports"\nfull_refresh = true\nvars = { amount = "7" }\n'
     ),
 }
 # DuckDB with a session warehouse that logs each switch, showing the warehouse each node ran on.

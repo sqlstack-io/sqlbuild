@@ -340,8 +340,9 @@ def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_i
         run: dict[str, Any] = job_run(location, test_case.job_key)
         switches: list[str] = warehouse_switches(log.read_text())
         output: str = location.scheduler_log.read_text()
-    assert (run["status"], test_case.expected_error in output, switches) == (
-        "failed",
-        True,
-        [],
-    ), (run, output)
+    assert (
+        run["status"],
+        test_case.expected_error in output,
+        switches,
+        duckdb_rows(location.project / "warehouse.duckdb", "SELECT DISTINCT amount FROM orders"),
+    ) == ("failed", True, [], [(1,)]), (run, output)
