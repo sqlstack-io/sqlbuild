@@ -2229,6 +2229,11 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
 
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """The type a seed column declared as `column_type` is created with when the seed loads."""
+
+        return column_type
+
     def render_set_difference_operator(self) -> str:
         """Render the generic SQL set-difference operator."""
 

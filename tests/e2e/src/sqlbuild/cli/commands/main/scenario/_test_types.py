@@ -391,3 +391,13 @@ class LocalFixtureTypeTestCase:
     values: tuple[str, str]
     expected_returncode: int
     expected_fragment: str
+
+
+@dataclass(frozen=True)
+class LocalSeedScenarioTestCase:
+    """A scenario over a seed it doesn't mock, run locally, and what the run reports."""
+
+    description: str
+    scenario: str
+    expected_exit_code: int
+    expected_texts: tuple[str, ...]

@@ -16,6 +16,7 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::compile_outputs::main::orjson_sorted::orjson_sorted;
 use sqlbuild_python_base::compile_outputs::main::orjson_value::orjson_value;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::types::RecordId;
 
 const ALGORITHM_FINGERPRINT: &str = "sql-test-artifact-v5-orjson-blake3-identity";
@@ -115,6 +116,25 @@ fn model_identity_payload(model: &Bound<'_, PyAny>) -> PyResult<String> {
     ]))
 }
 
+/// What a test reading the seed's file as its mock depends on: columns, CSV settings and the file.
+fn seed_identity(seed: &Bound<'_, PyAny>) -> PyResult<String> {
+    let entry: Bound<'_, PyAny> = field(seed, "schema_entry")?;
+    let path: PathBuf = field(&field(seed, "seed_file")?, "file_path")?.extract()?;
+    let file: String = match std::fs::metadata(&path) {
+        Ok(metadata) => format!(
+            "{} bytes, modified {:?}",
+            metadata.len(),
+            metadata.modified().ok()
+        ),
+        Err(error) => error.to_string(),
+    };
+    Ok(format!(
+        "{} {} {file}",
+        field(&entry, "columns")?.repr()?,
+        field(&entry, "csv_settings")?.repr()?
+    ))
+}
+
 /// Hash adapter and model inputs once for every test artifact identity.
 pub(crate) fn identity_context<'py>(
     project: &Bound<'py, PyAny>,
@@ -132,6 +152,11 @@ pub(crate) fn identity_context<'py>(
                 .getattr("qualified_name")?
                 .extract()?,
         ));
+    }
+    let mut seeds: Vec<(String, String)> = Vec::new();
+    for seed in field(project, "seeds")?.try_iter()? {
+        let seed: Bound<'py, PyAny> = seed?;
+        seeds.push((field(&seed, "name")?.extract()?, seed_identity(&seed)?));
     }
     let version_tuple: Bound<'py, PyAny> = py
         .import("platform")?
@@ -185,6 +210,7 @@ pub(crate) fn identity_context<'py>(
             json_field(project, "effective_target_schema")?,
         ),
         ("function_locations", sorted_pairs(functions)),
+        ("seed_files", sorted_pairs(seeds)),
     ]);
     let mut names: Vec<String> = Vec::new();
     let mut payloads: Vec<String> = Vec::new();

@@ -81,6 +81,8 @@ class LocalConversion:
     time_zone: str | None = None
     model_files: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     scenario_files: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    seed_files: Mapping[str, str] = field(default_factory=dict)
+    """Each seed's CSV file as the project spells it, such as `sql/seeds/currencies.csv`."""
 
 
 @dataclass(frozen=True)

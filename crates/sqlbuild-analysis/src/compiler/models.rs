@@ -34,6 +34,31 @@ pub struct SqlTestPlanBatch {
     pub lexical_syntax: LexicalSyntax,
     #[serde(default)]
     pub max_unit_test_real_models: Option<usize>,
+    /// The project's seeds, which a test that does not mock one reads from its file.
+    #[serde(default)]
+    pub seeds: Vec<SqlTestPlanSeed>,
+}
+
+/// A project seed as a SQL unit test reads it from its CSV file when the test does not mock it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlTestPlanSeed {
+    pub name: String,
+    /// The CSV file as the project spells it, such as `sql/seeds/currencies.csv`.
+    pub path: String,
+    pub file_path: std::path::PathBuf,
+    /// Each column's name as the CSV header and the seed's YAML spell it, and its declared type.
+    pub columns: Vec<(String, Option<String>)>,
+    pub delimiter: Option<String>,
+    pub quotechar: Option<String>,
+    pub escapechar: Option<String>,
+    pub doublequote: Option<bool>,
+    pub skipinitialspace: Option<bool>,
+    pub encoding: Option<String>,
+    /// The CSV values read as NULL in every column.
+    pub null_values: Vec<String>,
+    /// The CSV values read as NULL in one column, by column name.
+    pub column_null_values: BTreeMap<String, Vec<String>>,
 }
 
 /// The tests whose model chains to resolve; chain ordering reads only declared dependencies.
