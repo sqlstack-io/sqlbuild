@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString};
 use sqlbuild_core::clone_text::main::clone_relation_flow_text::clone_relation_flow_text;
 use sqlbuild_core::clone_text::models::FingerprintProgress;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -15,6 +15,7 @@ use crate::bindings::_helpers::clone::clone_progress::{
 };
 use sqlbuild_analysis::fingerprint_storage::constants::{NODE_TYPE_MODEL, NODE_TYPE_SEED};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -23,6 +24,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::command_runtime::main::resolve_clone_concurrency::resolve_clone_concurrency;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::native_host::main::append_replaced_consumption::append_replaced_consumption;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
@@ -184,6 +186,7 @@ fn execution_input<'py>(
     invocation: &Invocation<'py>,
     (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (hard_copy, on_item): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (limit, connect): (i64, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
     let project: Bound<'py, PyAny> = native_field(pipeline, "destination_project")?;
@@ -259,6 +262,8 @@ fn execution_input<'py>(
             PyBool::new(py, allow_decrease).to_owned().into_any(),
         ),
         ("on_item", on_item),
+        ("concurrency", PyInt::new(py, limit).into_any()),
+        ("connect", connect),
     ]);
     call_with(&host_entry(py, ExecutorHost::CloneExecutionInput)?, &fields)
 }
@@ -376,7 +381,7 @@ pub(crate) fn forget_replaced_consumption(
 pub(crate) fn execute_clone_plan<'py>(
     request: &Bound<'py, PyAny>,
     invocation: &Invocation<'py>,
-    (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (pipeline, config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, f64)> {
     let py: Python<'py> = pipeline.py();
     let started: Instant = Instant::now();
@@ -398,6 +403,14 @@ pub(crate) fn execute_clone_plan<'py>(
         },
     )?;
     let executed: PyResult<Bound<'py, PyAny>> = (|| {
+        let limit: i64 = resolve_clone_concurrency(
+            &native_field(request, "concurrency")?,
+            &invocation.discovered,
+            PyString::new(py, &invocation.destination).as_any(),
+        )?
+        .limit;
+        let connect: Bound<'py, PyAny> = imported(py, "functools", "partial")?
+            .call1((invocation.adapter.getattr("connect")?, config))?;
         let input: Bound<'py, PyAny> = execution_input(
             invocation,
             (pipeline, connection),
@@ -405,6 +418,7 @@ pub(crate) fn execute_clone_plan<'py>(
                 native_field(request, "hard_copy")?,
                 printer.into_bound(py).into_any(),
             ),
+            (limit, connect),
         )?;
         call_with(
             &host_entry(py, ExecutorHost::ExecuteClone)?,

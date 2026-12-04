@@ -6758,6 +6758,7 @@ class CloneCommandRequest(NativeRecord):
     json_output_path: Path | None
     event_output_path: Path | None
     discovered_inputs: DiscoveredProjectInputs | None
+    concurrency: int | None
     def __init__(
         self,
         project_dir: Path | None,
@@ -6773,6 +6774,7 @@ class CloneCommandRequest(NativeRecord):
         json_output_path: Path | None = None,
         event_output_path: Path | None = None,
         discovered_inputs: DiscoveredProjectInputs | None = None,
+        concurrency: int | None = None,
     ) -> None: ...
 
 class PlanSafetyGates(NativeRecord):
@@ -12564,6 +12566,7 @@ class ProjectConfig(NativeRecord):
     event_sinks: SinksConfig
     env_file: str | None
     extra_paths: tuple[str, ...]
+    setting_keys: frozenset[str]
     def __init__(
         self,
         name: str,
@@ -12594,6 +12597,7 @@ class ProjectConfig(NativeRecord):
         event_sinks: SinksConfig = ...,
         env_file: str | None = ...,
         extra_paths: tuple[str, ...] = ...,
+        setting_keys: frozenset[str] = ...,
     ) -> None: ...
 
 class LocalConfig(NativeRecord):

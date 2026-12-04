@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any, ClassVar
 
 from sqlbuild._native import (
+    CloneSourcePlanEntry,
     CompiledModel,
     CompiledObjectKey,
     CompiledProject,
@@ -112,6 +114,70 @@ class FakeCloneAdapter(BaseAdapter):
 
     def render_create_function(self, **kwargs: Any) -> tuple[str, ...]:
         return (f"CREATE FUNCTION {kwargs['destination']}",)
+
+
+def _no_wait() -> None:
+    return None
+
+
+class GatedCloneAdapter(FakeCloneAdapter):
+    """Holds table clones until `parties` run, plus a grace period; records events and peak."""
+
+    def __init__(self, *, origin_names: tuple[str, ...], parties: int) -> None:
+        super().__init__(supports_zero_copy=True, origin_names=origin_names)
+        self._parties: int = parties
+        self._released: threading.Event = threading.Event()
+        self._lock: threading.Lock = threading.Lock()
+        self._clones: int = 0
+        self.peak: int = 0
+        self.opened: int = 0
+        self.events: list[tuple[str, str]] = []
+
+    def connect(self, config: dict[str, Any]) -> object:
+        del config
+        with self._lock:
+            self.opened += 1
+        return object()
+
+    def _execute(self, connection: Any, sql: str) -> None:
+        with self._lock:
+            self.used_connections.append(connection)
+            self.executed_statements.append(sql)
+            self.events.append(("start", sql))
+        {True: self._hold, False: _no_wait}[" CLONE " in sql]()
+        with self._lock:
+            self.events.append(("end", sql))
+
+    def _hold(self) -> None:
+        with self._lock:
+            self._clones += 1
+            self.peak = max(self.peak, self._clones)
+            reached: bool = self._clones >= self._parties
+        {True: self._release_soon, False: _no_wait}[reached]()
+        _ = self._released.wait(timeout=10)
+        with self._lock:
+            self._clones -= 1
+
+    def _release_soon(self) -> None:
+        threading.Timer(0.3, self._released.set).start()
+
+
+def event_positions(events: list[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """Where each start or end of a statement falls among the recorded events."""
+    return {event: index for index, event in enumerate(events)}
+
+
+def build_clone_source_entry(*, schema: str, name: str) -> CloneSourcePlanEntry:
+    return CloneSourcePlanEntry(
+        key=CompiledObjectKey(resource_type=CompiledResourceType.SOURCE, name=name),
+        name=name,
+        destination=CompiledRelationLocation(
+            database=None,
+            schema=schema,
+            name=name,
+            qualified_name=f"{schema}.{name}",
+        ),
+    )
 
 
 def build_clone_model_entry(*, schema: str, name: str) -> ModelPlanEntry:

@@ -349,6 +349,7 @@ const CLONE_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("json_output_path", FieldDefault::None),
         FieldSpec::new("event_output_path", FieldDefault::None),
         FieldSpec::new("discovered_inputs", FieldDefault::None),
+        FieldSpec::new("concurrency", FieldDefault::None),
     ],
 };
 const DBT_SQLBUILD_WORK_CONTEXT: RecordSpec = RecordSpec {
