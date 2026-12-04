@@ -12,3 +12,11 @@ class StorageLockTestCase:
     description: str
     script: str
     expected_stdout: str
+
+
+@dataclass(frozen=True)
+class InterruptedLoggingTestCase:
+    """The logging installed while the main thread is interrupted: `debug console` or `capture`."""
+
+    description: str
+    routes: str

@@ -11,6 +11,19 @@ from sqlbuild._native import shared_transient_line_coordinator
 class DynamicStderrHandler(logging.StreamHandler):
     """Stream handler that follows the current stderr and keeps clear of live progress lines."""
 
+    def handle(self, record: logging.LogRecord) -> bool:
+        """Filter and emit without the handler lock; the line coordinator serialises writes.
+
+        `logging.Handler.handle` takes its lock before its `try`, so a KeyboardInterrupt landing
+        in between, from Ctrl+C or SIGTERM, would leave it held and hang every other thread that
+        logs."""
+
+        filtered: logging.LogRecord | bool = self.filter(record)
+        if not filtered:
+            return False
+        self.emit(filtered if isinstance(filtered, logging.LogRecord) else record)
+        return True
+
     def emit(self, record: logging.LogRecord) -> None:
         self.stream = sys.stderr
         try:
