@@ -1364,7 +1364,12 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "timeout_seconds": 60,
                     "when": {
                         "kind": "platform_event",
-                        "kinds": ["tick_overdue", "location_broken", "launch_failed"],
+                        "kinds": [
+                            "tick_overdue",
+                            "location_broken",
+                            "launch_failed",
+                            "recall_run_lost",
+                        ],
                     },
                     "minimum_interval_seconds": 7,
                     "default_status": "paused",

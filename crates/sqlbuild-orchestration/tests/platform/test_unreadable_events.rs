@@ -150,10 +150,17 @@ fn given_an_unreadable_run_failure_before_good_events_when_webhooks_and_sensors_
             });
             let sink = connect_webhook(&endpoint, WebhookSource::Platform).expect("webhook");
             let problems = || async {
-                read_person_problems(store, admin, DefaultRole::None)
-                    .await
-                    .expect("problems")
-                    .skipped_events
+                read_person_problems(
+                    store,
+                    admin,
+                    (
+                        DefaultRole::None,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
+                )
+                .await
+                .expect("problems")
+                .skipped_events
             };
             // Each reader reads every stored event; the sensor's step returns the runs it started.
             let mut steps: [std::pin::Pin<Box<dyn std::future::Future<Output = usize> + '_>>; 2] = [

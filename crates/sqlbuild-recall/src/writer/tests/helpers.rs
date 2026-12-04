@@ -815,7 +815,7 @@ pub(crate) fn close_with_slow_final_rows(shutdown: Duration, delay: Duration) ->
 }
 
 /// A SQLite store holding the invocations rows of `stored` invocations, and how long asking which of `asked` IDs it holds took, with the answer's size.
-pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (std::time::Duration, usize) {
+pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (u64, usize) {
     let directory = tempfile::tempdir().expect("a temporary directory can be created");
     let store = open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
         .expect("the store opens");
@@ -846,8 +846,23 @@ pub(crate) fn delivered_lookup(stored: usize, asked: usize) -> (std::time::Durat
     let ids: Vec<String> = (0..asked)
         .map(|index| format!("worker/claim-{:06}/session", index * 2))
         .collect();
-    let started = std::time::Instant::now();
+    let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counter = std::sync::Arc::clone(&steps);
+    store.connection.progress_handler(
+        DELIVERED_LOOKUP_STEP,
+        Some(move || {
+            counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            false
+        }),
+    );
     let held = crate::writer::main::delivered_invocations::delivered_invocations(&store, &ids)
         .expect("the lookup runs");
-    (started.elapsed(), held.len())
+    store.connection.progress_handler(0, None::<fn() -> bool>);
+    (
+        steps.load(std::sync::atomic::Ordering::Relaxed) * DELIVERED_LOOKUP_STEP as u64,
+        held.len(),
+    )
 }
+
+/// SQLite VM instructions between progress callbacks while counting a lookup's instructions.
+const DELIVERED_LOOKUP_STEP: i32 = 100;

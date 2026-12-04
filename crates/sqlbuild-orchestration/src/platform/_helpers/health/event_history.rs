@@ -142,6 +142,16 @@ fn person_event(
             location_id,
             target,
             ..
+        }
+        | PlatformEvent::RecallRunLost {
+            location_id,
+            target,
+            ..
+        }
+        | PlatformEvent::RecallPruneSoon {
+            location_id,
+            target,
+            ..
         } => Some((*location_id, target.clone())),
         PlatformEvent::UnreadableEventSkipped {
             location_id,

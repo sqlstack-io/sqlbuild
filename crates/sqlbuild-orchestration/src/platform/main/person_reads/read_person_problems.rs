@@ -8,6 +8,7 @@ use crate::authorization::main::decisions::person_holds_target::person_holds_tar
 use crate::credentials::models::{Action, DefaultRole};
 use crate::platform::_helpers::health::problems::{late_ticks, scan_problems};
 use crate::platform::models::PlatformProblems;
+use crate::runs::models::RunLogRetention;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
@@ -15,9 +16,9 @@ use crate::store::models::ControlStore;
 pub async fn read_person_problems(
     store: &ControlStore,
     principal_id: Uuid,
-    default_role: DefaultRole,
+    (default_role, retention): (DefaultRole, RunLogRetention),
 ) -> Result<PlatformProblems, ControlError> {
-    let scan = scan_problems(store).await?;
+    let scan = scan_problems(store, retention).await?;
     let mut listed: BTreeSet<(Uuid, String)> = BTreeSet::new();
     for (location_id, target) in scan
         .broken
@@ -47,6 +48,11 @@ pub async fn read_person_problems(
             scan.recall_backlogs
                 .iter()
                 .map(|backlog| (backlog.location_id, backlog.target.clone())),
+        )
+        .chain(
+            scan.recall_losses
+                .iter()
+                .map(|loss| (loss.location_id, loss.target.clone())),
         )
         .chain(scan.late_targets.iter().cloned())
         .chain(
@@ -126,6 +132,11 @@ pub async fn read_person_problems(
             .recall_backlogs
             .into_iter()
             .filter(|backlog| listed.contains(&(backlog.location_id, backlog.target.clone())))
+            .collect(),
+        recall_losses: scan
+            .recall_losses
+            .into_iter()
+            .filter(|loss| listed.contains(&(loss.location_id, loss.target.clone())))
             .collect(),
         failing_forwarding: Vec::new(),
         low_calendars: scan
