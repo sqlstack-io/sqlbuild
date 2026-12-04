@@ -16,7 +16,8 @@ class StorageLockTestCase:
 
 @dataclass(frozen=True)
 class InterruptedLoggingTestCase:
-    """The logging installed while the main thread is interrupted: `debug console` or `capture`."""
+    """The main thread's logging, `debug console` or `capture`, and its work when interrupted."""
 
     description: str
     routes: str
+    main_work: str

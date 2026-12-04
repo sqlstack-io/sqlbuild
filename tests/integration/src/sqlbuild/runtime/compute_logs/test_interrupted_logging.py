@@ -16,10 +16,11 @@ from tests.integration.src.sqlbuild.runtime.compute_logs._test_types import (
 _DEADLOCK_TIMEOUT_SECONDS: int = 120
 
 # SIGTERM stops a build by interrupting its main thread with SIGINT, a KeyboardInterrupt at
-# whatever line it runs. The program interrupts a main thread that logs progress without pause,
-# one interrupt at a time and only once the thread is inside its `try`, then runs a DuckDB
-# statement on another thread, which logs its SQL. An interrupt that left a logging lock held
-# hangs it. The window is a few bytecodes per record, so it takes many interrupts to hit.
+# whatever line it runs. The program interrupts a main thread that logs progress, or looks up a
+# logger, without pause, one interrupt at a time and only once the thread is inside its `try`,
+# then runs a DuckDB statement on another thread, which logs its SQL. An interrupt that left a
+# handler lock or logging's module lock held hangs it. The window is a few bytecodes per call,
+# so it takes many interrupts to hit.
 _INTERRUPTED_WHILE_LOGGING: str = dedent(
     """
     import logging
@@ -43,7 +44,7 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
     )
 
     INTERRUPTS = 1000
-    routes, project_dir = sys.argv[1], Path(sys.argv[2])
+    routes, main_work, project_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
     # Python's own Ctrl+C handling, as sqb has it, even when the test runner ignores SIGINT.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     # Hand the GIL over at once, so the interrupter is not left waiting on the logging thread.
@@ -66,13 +67,17 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
         connection = adapter.connect({"database": ":memory:"})
         adapter.execute(connection=connection, sql="SELECT 1")
         progress.info("orders step started")
+        if main_work == "logger lookups":
+            work = lambda: logging.getLogger("orders_sync")
+        else:
+            work = lambda: progress.info("orders step still running")
         threading.Thread(target=interrupt_as_sigterm_does, daemon=True).start()
         handled = 0
         while handled < INTERRUPTS:
             try:
                 armed[0] = handled + 1
                 while True:
-                    progress.info("orders step still running")
+                    work()
             except KeyboardInterrupt:
                 handled += 1
         rows = []
@@ -117,12 +122,19 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
     "test_case",
     (
         InterruptedLoggingTestCase(
-            description="the --debug console",
+            description="logging to the --debug console",
             routes="debug console",
+            main_work="records",
         ),
         InterruptedLoggingTestCase(
-            description="compute log capture",
+            description="logging to compute log capture",
             routes="capture",
+            main_work="records",
+        ),
+        InterruptedLoggingTestCase(
+            description="looking up a logger",
+            routes="capture",
+            main_work="logger lookups",
         ),
     ),
     ids=lambda case: case.description,
@@ -133,7 +145,14 @@ def test_given_main_thread_interrupted_while_logging_when_a_statement_runs_then_
     # Console lines are discarded: writing them anywhere slower would hide the window.
     try:
         completed: subprocess.CompletedProcess[str] = subprocess.run(
-            [sys.executable, "-c", _INTERRUPTED_WHILE_LOGGING, test_case.routes, str(tmp_path)],
+            [
+                sys.executable,
+                "-c",
+                _INTERRUPTED_WHILE_LOGGING,
+                test_case.routes,
+                test_case.main_work,
+                str(tmp_path),
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
