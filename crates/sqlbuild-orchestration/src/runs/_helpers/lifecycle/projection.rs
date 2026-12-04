@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::claims::release_nodes;
-use crate::runs::_helpers::lifecycle::nodes::project_node;
+use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned_nodes};
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::constants::WORKER_LOST_ERROR_CODE;
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome, RunRequest};
@@ -72,6 +72,9 @@ pub(crate) async fn project_run_state(
         | RunChange::SinkDeliveries { .. } => {}
         RunChange::NodeStarted { .. } | RunChange::NodeFinished { .. } => {
             return project_node(transaction, request, &state.node_counts_json).await;
+        }
+        RunChange::NodesPlanned { node_keys } => {
+            return project_planned_nodes(transaction, request.run_id, node_keys).await;
         }
         RunChange::NodeLog {
             node_key,
@@ -226,7 +229,7 @@ pub(crate) async fn project_run_state(
 }
 
 /// How many of the run's nodes are in each status.
-async fn count_nodes(
+pub(crate) async fn count_nodes(
     transaction: ControlTransaction,
     run_id: uuid::Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {

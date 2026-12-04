@@ -10,7 +10,7 @@ use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::{
-    NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand,
+    NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand, RunOutcome,
 };
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::{
@@ -102,6 +102,81 @@ const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
     ("customers", "success", Some("cloned")),
     ("orders", "warn", Some("missing_in_origin")),
 ];
+
+/// The run reports of plans narrowing a run to the nodes they hold, the same on either backend.
+fn planned_node_cases(backend: Backend) -> [NodeActionsTestCase; 4] {
+    let sqlite = matches!(backend, Backend::Sqlite);
+    let name = |on_sqlite, on_postgres| if sqlite { on_sqlite } else { on_postgres };
+    let refused = |description, command, planned, expected_refusal| NodeActionsTestCase {
+        description,
+        backend,
+        command,
+        selection: &["customers"],
+        reports: &[],
+        planned: Some(planned),
+        finished: None,
+        expected_nodes: &[("customers", "pending", None)],
+        expected_refusal: Some(expected_refusal),
+    };
+    [
+        NodeActionsTestCase {
+            description: name(
+                "SQLite: clone: nodes outside the plan leave the run, which then succeeds",
+                "PostgreSQL: clone: nodes outside the plan leave the run, which then succeeds",
+            ),
+            backend,
+            command: RunCommand::Clone,
+            selection: &["customers", "inventory", "orders"],
+            reports: CLONE_REPORTS,
+            planned: Some(&["customers", "orders"]),
+            finished: Some(RunOutcome::Warn),
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: name(
+                "SQLite: janitor: planned objects join the run and the unreported one is not run",
+                "PostgreSQL: janitor: planned objects join the run and the unreported one is not run",
+            ),
+            backend,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: &[(
+                "relation:analytics.old_orders",
+                NodeOutcome::Success,
+                NodeAction::Deleted,
+            )],
+            planned: Some(&[
+                "relation:analytics.old_inventory",
+                "relation:analytics.old_orders",
+            ]),
+            finished: Some(RunOutcome::Failed),
+            expected_nodes: &[
+                ("relation:analytics.old_inventory", "not_run", None),
+                ("relation:analytics.old_orders", "success", Some("deleted")),
+            ],
+            expected_refusal: None,
+        },
+        refused(
+            name(
+                "SQLite: clone: a plan outside the selection is refused",
+                "PostgreSQL: clone: a plan outside the selection is refused",
+            ),
+            RunCommand::Clone,
+            &["customers", "inventory"],
+            "node is outside the frozen run selection",
+        ),
+        refused(
+            name(
+                "SQLite: build: a planned node set is refused",
+                "PostgreSQL: build: a planned node set is refused",
+            ),
+            RunCommand::Build,
+            &["customers"],
+            "only clone and janitor runs report their planned nodes",
+        ),
+    ]
+}
 
 #[test]
 fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_progress_no_change_and_not_run_read_back()
@@ -367,6 +442,8 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Janitor,
             selection: &[],
             reports: JANITOR_REPORTS,
+            planned: None,
+            finished: None,
             expected_nodes: JANITOR_NODES,
             expected_refusal: None,
         },
@@ -376,6 +453,8 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Clone,
             selection: &["customers", "orders"],
             reports: CLONE_REPORTS,
+            planned: None,
+            finished: None,
             expected_nodes: CLONE_NODES,
             expected_refusal: None,
         },
@@ -385,6 +464,8 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Clone,
             selection: &["customers"],
             reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            planned: None,
+            finished: None,
             expected_nodes: &[("customers", "pending", None)],
             expected_refusal: Some("node is outside the frozen run selection"),
         },
@@ -394,6 +475,8 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Janitor,
             selection: &[],
             reports: JANITOR_REPORTS,
+            planned: None,
+            finished: None,
             expected_nodes: JANITOR_NODES,
             expected_refusal: None,
         },
@@ -403,6 +486,8 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Clone,
             selection: &["customers", "orders"],
             reports: CLONE_REPORTS,
+            planned: None,
+            finished: None,
             expected_nodes: CLONE_NODES,
             expected_refusal: None,
         },
@@ -412,10 +497,15 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             command: RunCommand::Clone,
             selection: &["customers"],
             reports: &[("inventory", NodeOutcome::Success, NodeAction::Cloned)],
+            planned: None,
+            finished: None,
             expected_nodes: &[("customers", "pending", None)],
             expected_refusal: Some("node is outside the frozen run selection"),
         },
-    ];
+    ]
+    .into_iter()
+    .chain(planned_node_cases(Backend::Sqlite))
+    .chain(planned_node_cases(Backend::Postgres));
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(test_case.backend).await else {
@@ -449,20 +539,34 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };
-            let changes = std::iter::once(RunChange::Started).chain(test_case.reports.iter().map(
-                |(node, outcome, action)| RunChange::NodeFinished {
-                    node_key: (*node).into(),
-                    outcome: *outcome,
-                    rows_affected: None,
-                    table_rows: None,
-                    no_change_reason: None,
-                    error_code: None,
-                    skipped_because_of: None,
-                    error_message: None,
-                    phase: None,
-                    action: Some(*action),
-                },
-            ));
+            let planned = test_case.planned.map(|nodes| RunChange::NodesPlanned {
+                node_keys: nodes.iter().map(|node| (*node).to_owned()).collect(),
+            });
+            let finished = test_case.finished.map(|outcome| RunChange::Finished {
+                outcome,
+                reason: String::new(),
+                exit_code: Some(i64::from(outcome != RunOutcome::Warn)),
+            });
+            let reports =
+                test_case
+                    .reports
+                    .iter()
+                    .map(|(node, outcome, action)| RunChange::NodeFinished {
+                        node_key: (*node).into(),
+                        outcome: *outcome,
+                        rows_affected: None,
+                        table_rows: None,
+                        no_change_reason: None,
+                        error_code: None,
+                        skipped_because_of: None,
+                        error_message: None,
+                        phase: None,
+                        action: Some(*action),
+                    });
+            let changes = std::iter::once(RunChange::Started)
+                .chain(planned)
+                .chain(reports)
+                .chain(finished);
             let mut refusal: Option<String> = None;
             for change in changes {
                 let result = change_run(

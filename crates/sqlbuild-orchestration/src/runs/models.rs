@@ -1067,6 +1067,10 @@ pub enum RunChange {
     ClaimsReleased {
         node_keys: BTreeSet<String>,
     },
+    /// The nodes a clone or janitor run planned once its plan was ready: every other node still pending leaves the run, and a janitor run adds the planned objects it had not listed.
+    NodesPlanned {
+        node_keys: BTreeSet<String>,
+    },
     /// How many error-severity audit failures a build let through; sent just before `Finished`.
     AuditFailuresIgnored {
         count: u32,
@@ -1106,6 +1110,7 @@ impl RunChange {
                 | Self::CheckFinished { .. }
                 | Self::Compiled { .. }
                 | Self::ClaimsReleased { .. }
+                | Self::NodesPlanned { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
         )
@@ -1129,6 +1134,7 @@ impl RunChange {
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => "run_terminated",
             Self::ClaimsReleased { .. } => "run_claims_released",
+            Self::NodesPlanned { .. } => "run_nodes_planned",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
         }

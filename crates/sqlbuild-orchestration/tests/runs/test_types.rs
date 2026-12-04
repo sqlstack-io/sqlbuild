@@ -739,9 +739,13 @@ pub(crate) struct NodeActionsTestCase {
         crate::runs::models::NodeOutcome,
         crate::runs::models::NodeAction,
     )],
+    /// The nodes a clone or janitor plan holds, reported before any node finishes.
+    pub(crate) planned: Option<&'static [&'static str]>,
+    /// How the run ends after its reports; `None` leaves it running.
+    pub(crate) finished: Option<crate::runs::models::RunOutcome>,
     /// Each listed node's key, status and action, in key order.
     pub(crate) expected_nodes: &'static [(&'static str, &'static str, Option<&'static str>)],
-    /// The error of a report the run refuses, for a node outside a build's selection.
+    /// The error of a change the run refuses, such as a node outside a clone's selection.
     pub(crate) expected_refusal: Option<&'static str>,
 }
 

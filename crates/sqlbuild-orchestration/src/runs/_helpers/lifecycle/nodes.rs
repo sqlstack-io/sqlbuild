@@ -1,10 +1,11 @@
 //! Node lifecycle projections adjust bounded counters instead of rescanning nodes per event.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
-use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
+use crate::runs::_helpers::lifecycle::projection::count_nodes;
+use crate::runs::constants::{NODE_PENDING, NODE_RUNNING, NODES_PER_STATEMENT};
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -101,12 +102,96 @@ pub(crate) async fn project_node(
     Ok(transaction)
 }
 
+/// Narrows a clone or janitor run to the nodes its plan holds: every other pending node leaves the run, and a janitor run adds the planned objects it had not listed.
+pub(crate) async fn project_planned_nodes(
+    transaction: ControlTransaction,
+    run_id: uuid::Uuid,
+    planned: &BTreeSet<String>,
+) -> Result<ControlTransaction, ControlError> {
+    let (mut transaction, frozen) = frozen_request(transaction, run_id).await?;
+    match frozen.command {
+        RunCommand::Clone => {
+            if !planned.is_subset(&frozen.selection) {
+                return Err(ControlError::Invalid(
+                    "node is outside the frozen run selection".into(),
+                ));
+            }
+        }
+        RunCommand::Janitor => {}
+        _ => {
+            return Err(ControlError::Invalid(
+                "only clone and janitor runs report their planned nodes".into(),
+            ));
+        }
+    }
+    let rows;
+    (transaction, rows) = query(
+        transaction,
+        "SELECT node_key, status FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let mut listed: BTreeSet<String> = BTreeSet::new();
+    let mut unplanned: Vec<String> = Vec::new();
+    for row in &rows {
+        let Some(node) = row.get("node_key").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        listed.insert(node.to_owned());
+        if !planned.contains(node)
+            && row.get("status").and_then(serde_json::Value::as_str) == Some(NODE_PENDING)
+        {
+            unplanned.push(node.to_owned());
+        }
+    }
+    for chunk in unplanned.chunks(NODES_PER_STATEMENT) {
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "DELETE FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='{NODE_PENDING}' AND node_key IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Id(run_id))
+                .chain(chunk.iter().cloned().map(Parameter::Text))
+                .collect(),
+        )
+        .await?;
+    }
+    if frozen.command == RunCommand::Janitor {
+        for node in planned.difference(&listed) {
+            transaction = insert_janitor_node(transaction, run_id, node).await?;
+        }
+    }
+    let counts;
+    (transaction, counts) = count_nodes(transaction, run_id).await?;
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
+        vec![Parameter::Json(json!(counts)), Parameter::Id(run_id)],
+    )
+    .await?;
+    Ok(transaction)
+}
+
 /// Adds an object a janitor found as it went as a pending node; any other run reports only the nodes it froze.
 async fn discovered_object(
     transaction: ControlTransaction,
     run_id: uuid::Uuid,
     node: &str,
 ) -> Result<ControlTransaction, ControlError> {
+    let (transaction, frozen) = frozen_request(transaction, run_id).await?;
+    if frozen.command != RunCommand::Janitor {
+        return Err(ControlError::Invalid(
+            "node is outside the frozen run selection".into(),
+        ));
+    }
+    insert_janitor_node(transaction, run_id, node).await
+}
+
+async fn frozen_request(
+    transaction: ControlTransaction,
+    run_id: uuid::Uuid,
+) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let (transaction, runs) = query(
         transaction,
         "SELECT request_json FROM sqb_runs WHERE run_id=$1",
@@ -118,11 +203,14 @@ async fn discovered_object(
     };
     let frozen: RunRequest = serde_json::from_value(run["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    if frozen.command != RunCommand::Janitor {
-        return Err(ControlError::Invalid(
-            "node is outside the frozen run selection".into(),
-        ));
-    }
+    Ok((transaction, frozen))
+}
+
+async fn insert_janitor_node(
+    transaction: ControlTransaction,
+    run_id: uuid::Uuid,
+    node: &str,
+) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = query(
         transaction,
         "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
