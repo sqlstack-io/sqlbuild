@@ -34,8 +34,8 @@ describe('view summary', () => {
 		});
 	});
 
-	it('summarises only the nodes drawn for picked nodes or the out-of-date filter', () => {
+	it('summarises only the nodes drawn for a selection or the out-of-date filter', () => {
 		expect(shownNodes(nodes, { staleOnly: true }).map((n) => n.key)).toEqual(['model:orders', 'model:customers', 'model:order_view']);
-		expect(viewSummary(shownNodes(nodes, { picked: new Set(['model:orders']) })).total).toBe(1);
+		expect(viewSummary(shownNodes(nodes, { selected: new Set(['model:orders']) })).total).toBe(1);
 	});
 });

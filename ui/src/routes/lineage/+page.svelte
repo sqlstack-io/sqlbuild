@@ -47,7 +47,7 @@
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
 	import { MAX_DRAWN, expandAll, folderBoxId, folderCardId, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderTree } from '$lib/lineage/folder-graph';
-	import { NODES_PARAM, coveredFolders, folderTerms, holdsTerms, inSelection, lineageGraph, parseNodes, shownNodes, withTerms } from '$lib/lineage/folder-selection';
+	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 
 	let browserOpen = $state(false);
@@ -92,9 +92,6 @@
 	const tree = $derived<FolderTree>(folderTree(catalog.data ?? []));
 	// The side list's folder tree opens and closes on its own; its chevrons never change what is drawn.
 	let treeOpen = $state<ReadonlySet<string>>(new Set());
-	// Nodes picked elsewhere, such as a provider's code from its Used by tab, drawn on their own with stubs
-	// for lineage outside them. Kept in the URL; picking a folder replaces them.
-	let pickedNodes = $state<string[]>([]);
 	// "Show the N out of date" from the too-many card: only nodes that are out of date.
 	let staleOnly = $state(false);
 	// "Pick folders" highlights the side list until a folder is picked.
@@ -109,9 +106,10 @@
 	};
 	/** The folders the selection is made of, drawn as boxes as a folder picked in the tree is; none when it holds nodes outside them. */
 	const scopeFolders = $derived(selection.active && selection.keys ? coveredFolders(tree, selection.keys) : []);
+	// A narrowed graph draws a stub per folder and direction for lineage leading off it; a stub's click adds its folder to the selection.
 	const graphOf = (all: CatalogNode[]) => {
-		const data = selectionNodes(all);
-		return lineageGraph(data, { grouped, open: expanded, scope: scopeFolders, picked: new Set(pickedNodes), staleOnly, tree: folderTree(data), kept: keptClosed, onclose: closeFolder, onadd: addFolder });
+		const keys = selection.active ? selection.keys : null;
+		return lineageGraph(all, { grouped, open: expanded, scope: scopeFolders, selected: keys ?? undefined, staleOnly, tree: folderTree(all), kept: keptClosed, onclose: closeFolder, onadd: addFolder });
 	};
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. */
 	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
@@ -146,9 +144,8 @@
 						initialised = true;
 						const focus = latest.find((n) => n.key === initialFocus) ?? null;
 						const latestTree = folderTree(latest);
-						pickedNodes = parseNodes(page.url.searchParams.get(NODES_PARAM), new Set(latest.map((n) => n.key)));
 						// The same rule at every scope: drawn by folder when the scope is large.
-						grouped = opensByFolder(shownNodes(selectionNodes(latest), { picked: new Set(pickedNodes) }).length);
+						grouped = opensByFolder(selectionNodes(latest).length);
 						if (focus) {
 							expanded = withFoldersOpen(latestTree, focus.key, expanded);
 							treeOpen = withFoldersOpen(latestTree, focus.key, treeOpen);
@@ -221,12 +218,12 @@
 
 	/** Whether the scope draws by folder, as the default view decides for the whole project. */
 	function scopeOpensByFolder(): boolean {
-		return opensByFolder(shownNodes(selectionNodes(catalogNodes), { picked: new Set(pickedNodes), staleOnly }).length);
+		return opensByFolder(shownNodes(selectionNodes(catalogNodes), { staleOnly }).length);
 	}
 	// "Expand all" opens every folder in the scope up to the drawing cap; this says where it stopped.
 	let expandNote = $state('');
 	function expandEverything() {
-		const result = expandAll(scopeTree(), expanded, pickedNodes.length ? [] : scopeFolders);
+		const result = expandAll(scopeTree(), expanded, scopeFolders);
 		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders; opening more would draw over ${MAX_DRAWN.toLocaleString('en')} cards`;
 		regroup({ expanded: result.open });
 	}
@@ -236,31 +233,20 @@
 	}
 	/** The folder tree of what the scope draws, as the graph builds it. */
 	function scopeTree(): FolderTree {
-		const shown = shownNodes(selectionNodes(catalogNodes), { picked: new Set(pickedNodes), staleOnly });
+		const shown = shownNodes(selectionNodes(catalogNodes), { staleOnly });
 		return shown.length === catalogNodes.length ? tree : folderTree(shown);
 	}
-	/** Draws the picked nodes and keeps them in the URL. */
-	function setPickedNodes(next: string[]) {
-		pickedNodes = next;
-		const url = new URL(page.url);
-		if (next.length) url.searchParams.set(NODES_PARAM, next.join(','));
-		else url.searchParams.delete(NODES_PARAM);
-		regroup({ fit: true });
-		return url.search !== page.url.search ? goto(url, { replaceState: true, noScroll: true, keepFocus: true }) : Promise.resolve();
-	}
-	/** A stub's click: adds its folder's nodes to the picked nodes. */
+	/** A stub's click: adds its folder to the selection. */
 	function addFolder(folder: string) {
-		const add = catalogNodes.filter((n) => inSelection(tree, n.key, [folder])).map((n) => n.key);
-		void setPickedNodes([...new Set([...pickedNodes, ...add])]);
+		void setSelect(withTerms(selection.select, termsOf(folder), true));
 	}
 	// The side tree writes the selection: a folder stands for the terms that select exactly its nodes.
 	const termsOf = $derived(folderTerms(catalog.data ?? [], tree));
 	const folderTicked = (folder: string) => holdsTerms(selection.select, termsOf(folder));
-	/** Sets the selection's text; nodes picked elsewhere give way to it. */
+	/** Sets the selection's text. */
 	async function setSelect(select: string) {
 		pickHighlight = false;
 		expandNote = '';
-		if (pickedNodes.length) await setPickedNodes([]);
 		selection.select = select;
 		selection.exclude = '';
 	}
@@ -468,7 +454,7 @@
 	const changedLabel = $derived(changedBuildLabel(changedCounts, 'bar'));
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */
-	const selectionLabel = $derived(pickedNodes.length ? plural(pickedNodes.length, 'picked node') : staleOnly ? `${outOfDateCount.toLocaleString('en')} out of date` : '');
+	const selectionLabel = $derived(staleOnly ? `${outOfDateCount.toLocaleString('en')} out of date` : '');
 	const statusOptions: { value: StatusFilter; label: string }[] = [
 		{ value: 'stale', label: 'Stale' },
 		{ value: 'changed', label: 'Stale · changed' },
@@ -477,18 +463,17 @@
 	];
 	const byStatus = $derived(countBy(catalogNodes, (c) => statusOptions.filter((o) => matchesFilterStatus(c, o.value)).map((o) => o.value)));
 	// The sidebar's summary with nothing selected: the nodes drawn, and what narrows or dims them.
-	const inView = $derived(viewSummary(shownNodes(selectionNodes(catalogNodes), { picked: new Set(pickedNodes), staleOnly })));
+	const inView = $derived(viewSummary(shownNodes(selectionNodes(catalogNodes), { staleOnly })));
 	/** The open box picked by a click inside it: its folder, and what the drawn graph holds in it. */
 	const pickedFolder = $derived.by(() => {
 		const box = pickedBox ? nodes.find((n) => n.id === pickedBox) : undefined;
 		if (!box) return null;
 		const folder = String(box.data.folder);
-		const inside = shownNodes(selectionNodes(catalogNodes), { picked: new Set(pickedNodes), staleOnly }).filter((c) => `${folderOf(c)}/`.startsWith(`${folder}/`));
+		const inside = shownNodes(selectionNodes(catalogNodes), { staleOnly }).filter((c) => `${folderOf(c)}/`.startsWith(`${folder}/`));
 		return { folder, summary: viewSummary(inside) };
 	});
 	const activeFilters = $derived(
 		[
-			pickedNodes.length ? plural(pickedNodes.length, 'picked node') : '',
 			staleOnly ? 'Only nodes out of date' : '',
 			selection.active ? `Selection: ${selection.select || 'every node'}${selection.exclude ? ` except ${selection.exclude}` : ''}` : '',
 			statusFilter.length ? `Status: ${statusFilter.map((f) => statusOptions.find((o) => o.value === f)?.label ?? f).join(', ')} (others dimmed)` : ''
@@ -499,7 +484,7 @@
 	// from the catalog, as an edge to a closed folder doesn't name the node it reaches
 	const nameOf = (id: string) => String(nodes.find((n) => n.id === id)?.data.name ?? id);
 	// A narrowed graph leaves out neighbours and draws stubs in their place, so it lists from the catalog too.
-	const fromCatalog = $derived(grouped || selection.active || pickedNodes.length > 0 || staleOnly);
+	const fromCatalog = $derived(grouped || selection.active || staleOnly);
 	const upstream = $derived(
 		!primary ? [] : fromCatalog ? (catalogByKey.get(primary.id)?.upstream ?? []) : edges.filter((e) => e.target === primary.id).map((e) => nameOf(e.source))
 	);
@@ -531,8 +516,7 @@
 			const outsideStale = staleOnly && !listedNode.stale?.length;
 			if (outsideStale) staleOnly = false;
 			const own = tree.chains.get(id)?.at(-1);
-			if (pickedNodes.length && !pickedNodes.includes(id)) setPickedNodes([...pickedNodes, id]);
-			else if (outsideSelection && own) await setSelect(withTerms(selection.select, termsOf(own), true));
+			if (outsideSelection && own) await setSelect(withTerms(selection.select, termsOf(own), true));
 			else if (outsideStale) regroup({ fit: true });
 		}
 		await selectModel(id, true);
