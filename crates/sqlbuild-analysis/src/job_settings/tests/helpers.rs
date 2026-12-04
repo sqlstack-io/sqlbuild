@@ -128,6 +128,7 @@ fn selections() -> BTreeMap<String, JobSelection> {
     let job = |select: &[&str]| JobSelection::Job {
         select: texts(select),
         exclude: Vec::new(),
+        written: None,
     };
     BTreeMap::from([
         ("orders_job".to_owned(), job(&["+orders"])),
@@ -189,8 +190,14 @@ fn function_graph() -> ProjectGraph {
 }
 
 /// Jobs over [`function_graph`], each with its selectors and settings.
-fn function_jobs() -> [(&'static str, &'static [&'static str], Json); 8] {
+fn function_jobs() -> [(&'static str, &'static [&'static str], Json); 9] {
     [
+        // A frozen run of a job written as `orders`, whose node names include the UDF it needs.
+        (
+            "orders_frozen",
+            &["orders", "parse_ts"],
+            json!({"warehouse": "LARGE"}),
+        ),
         (
             "orders_medium",
             &["+orders"],
@@ -222,15 +229,17 @@ fn function_jobs() -> [(&'static str, &'static [&'static str], Json); 8] {
     ]
 }
 
-/// What selecting `select` gives each node of [`function_graph`]'s jobs.
+/// What selecting `select` gives each node of [`function_graph`]'s jobs; `orders_frozen` was written as `orders`.
 pub(super) fn function_settings(select: &[&str]) -> Result<NodeJobSettings, NodeJobSettingsError> {
     let jobs = function_jobs();
     let selections: BTreeMap<String, JobSelection> = jobs
         .iter()
         .map(|(name, select, _)| {
+            let written = (*name == "orders_frozen").then(|| (texts(&["orders"]), Vec::new()));
             let selection = JobSelection::Job {
                 select: texts(select),
                 exclude: Vec::new(),
+                written,
             };
             ((*name).to_owned(), selection)
         })

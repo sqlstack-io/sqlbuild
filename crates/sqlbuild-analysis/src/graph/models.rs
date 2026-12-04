@@ -62,16 +62,19 @@ pub struct RunResults {
 /// What one job or job group selects: its own selector tokens, its member jobs, or resolved keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobSelection {
+    /// A job's selector tokens, and where they are not as written, such as a frozen run's node names, its `(select, exclude)` as written, which decide the functions that take its settings.
     Job {
         select: Vec<String>,
         exclude: Vec<String>,
+        written: Option<(Vec<String>, Vec<String>)>,
     },
     Group {
         members: Vec<String>,
     },
-    /// A selection already resolved, such as a published job's.
+    /// A selection already resolved, such as a published job's, with its `(select, exclude)` as written where known; without them, every function it selects takes its settings.
     Resolved {
         keys: Vec<ObjectKey>,
+        written: Option<(Vec<String>, Vec<String>)>,
     },
     /// A job that selects no nodes, such as a janitor job; naming it is an error that says why.
     Unselectable {

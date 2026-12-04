@@ -26,8 +26,10 @@ pub(crate) fn attach_with(
     let mut resolved: BTreeMap<String, Result<Keys, SelectorError>> = BTreeMap::new();
     for (name, selection) in &catalog {
         let keys: Result<Keys, SelectorError> = match selection {
-            JobSelection::Job { select, exclude } => resolve_job(&graph, select, exclude),
-            JobSelection::Resolved { keys } => Ok(keys.iter().cloned().collect()),
+            JobSelection::Job {
+                select, exclude, ..
+            } => resolve_job(&graph, select, exclude),
+            JobSelection::Resolved { keys, .. } => Ok(keys.iter().cloned().collect()),
             JobSelection::Unselectable { reason } => Err(SelectorError {
                 code: UNMAPPED_KIND_CODE,
                 message: format!("job '{name}' selects no nodes: {reason}"),
@@ -59,45 +61,60 @@ pub(crate) fn attach_with(
             resolved.insert(name.clone(), failure.map_or(Ok(keys), Err));
         }
     }
-    let functions: BTreeMap<String, Keys> = catalog
-        .iter()
-        .filter_map(|(name, selection)| match selection {
-            JobSelection::Job { select, exclude } => {
-                Some((name.clone(), named_functions(&graph, select, exclude)))
+    let mut functions: BTreeMap<String, Keys> = BTreeMap::new();
+    for (name, selection) in &catalog {
+        let (select, exclude) = match selection {
+            JobSelection::Job {
+                written: Some((select, exclude)),
+                ..
             }
-            _ => None,
-        })
-        .collect();
+            | JobSelection::Job {
+                select, exclude, ..
+            }
+            | JobSelection::Resolved {
+                written: Some((select, exclude)),
+                ..
+            } => (select, exclude),
+            _ => continue,
+        };
+        let selects_functions: bool = resolved
+            .get(name)
+            .is_some_and(|keys| keys.as_ref().is_ok_and(|keys| keys.iter().any(is_function)));
+        if selects_functions {
+            functions.insert(name.clone(), named_functions(&graph, select, exclude));
+        }
+    }
     graph.jobs = Some(resolved);
     graph.job_functions = Some(functions);
     graph
 }
 
 /// The functions `select` names, less those `exclude` reaches, without `+` or a path walking the graph to them; a function a selection only needs, or reaches upstream, is not among them.
-pub(crate) fn named_functions(graph: &ProjectGraph, select: &[String], exclude: &[String]) -> Keys {
-    let reached = |tokens_of: Vec<String>| -> Keys {
-        tokens_of
-            .iter()
-            .filter_map(|token| tokens(graph, std::slice::from_ref(token)).ok())
-            .flatten()
-            .collect()
-    };
-    let split = |selectors: &[String]| -> Vec<String> {
-        selectors
-            .iter()
-            .flat_map(|selector| selector.split_whitespace().map(str::to_owned))
-            .collect()
-    };
-    let excluded: Keys = reached(split(exclude));
-    reached(
-        split(select)
-            .iter()
-            .filter_map(|token| unwalked(token))
-            .collect(),
-    )
-    .into_iter()
-    .filter(|key| is_function(key) && !excluded.contains(key))
-    .collect()
+fn named_functions(graph: &ProjectGraph, select: &[String], exclude: &[String]) -> Keys {
+    let mut named: Vec<String> = Vec::new();
+    for selector in select {
+        named.extend(selector.split_whitespace().filter_map(unwalked));
+    }
+    let excluded: Keys = sql_keys(graph, exclude);
+    sql_keys(graph, &named)
+        .into_iter()
+        .filter(|key| is_function(key) && !excluded.contains(key))
+        .collect()
+}
+
+/// The keys of each token the SQL graph resolves. The job these tokens come from has resolved, so a token the SQL graph cannot resolve names Python nodes, never a function.
+fn sql_keys(graph: &ProjectGraph, selectors: &[String]) -> Keys {
+    let mut keys: Keys = Keys::new();
+    for token in selectors
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+    {
+        match tokens(graph, &[token.to_owned()]) {
+            Ok(resolved) => keys.extend(resolved),
+            Err(SelectorError { .. }) => continue,
+        }
+    }
+    keys
 }
 
 /// `token` with each part's `+` markers removed, or `None` when a part is a path, which walks the graph.

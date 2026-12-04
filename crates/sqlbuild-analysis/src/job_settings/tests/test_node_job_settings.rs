@@ -309,6 +309,17 @@ fn given_jobs_reaching_a_function_when_resolving_then_only_a_job_naming_it_gives
             expected_job_limits: BTreeMap::new(),
         },
         NodeJobSettingsTestCase {
+            description: "a frozen run naming the UDF it needs follows the job's selectors as written",
+            select: &["job:orders_frozen job:parse_medium"],
+            exclude: &[],
+            expected_node_jobs: BTreeMap::from([
+                ("orders", vec!["orders_frozen"]),
+                ("parse_ts", vec!["parse_medium"]),
+            ]),
+            expected_values: BTreeMap::from([("orders", large()), ("parse_ts", medium())]),
+            expected_job_limits: BTreeMap::new(),
+        },
+        NodeJobSettingsTestCase {
             description: "a seed a job's + reaches still takes its full refresh",
             select: &["job:orders_refresh"],
             exclude: &[],

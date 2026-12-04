@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::_helpers::selectors::is_function;
+use crate::graph::constants::{TABLE_FUNCTION_RESOURCE, UDF_RESOURCE};
 use crate::graph::errors::SelectorError;
 use crate::graph::models::ProjectGraph;
 use crate::job_settings::_helpers::tokens::token_jobs;
@@ -51,7 +51,8 @@ pub(crate) fn node_jobs(
                 .as_ref()
                 .and_then(|functions| functions.get(job));
             let takes_settings = |key: &ObjectKey| {
-                !is_function(key) || named.is_none_or(|named| named.contains(key))
+                (key.0 != UDF_RESOURCE && key.0 != TABLE_FUNCTION_RESOURCE)
+                    || named.is_none_or(|named| named.contains(key))
             };
             for key in selected.intersection(own).filter(|key| takes_settings(key)) {
                 let jobs: &mut Vec<String> = node_jobs.entry(key.clone()).or_default();

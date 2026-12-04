@@ -8,7 +8,7 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::adhoc::tests::helpers::{expected_pins, nightly_pin, resource, weekly_pin};
-use crate::adhoc::tests::test_types::JobPinTestCase;
+use crate::adhoc::tests::test_types::{FunctionPinTestCase, JobPinTestCase};
 
 #[test]
 fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gives_settings_to() {
@@ -238,32 +238,35 @@ fn given_jobs_reaching_a_function_when_planned_then_only_a_job_naming_it_gives_i
         jobs.written.insert(name.to_owned(), written);
     }
     let pin = |selection: &[&str], warehouse: &str| json!({"selection": selection, "settings": {"warehouse": warehouse}});
-    let test_cases: [(&str, &[&str], Result<Value, &str>); 2] = [
-        (
-            "two jobs whose + reaches one UDF on different warehouses pin only their models",
-            &["job:orders_medium", "job:refunds_large"],
-            Ok(json!({
+    let test_cases = [
+        FunctionPinTestCase {
+            description: "two jobs whose + reaches one UDF on different warehouses pin only their models",
+            select: &["job:orders_medium", "job:refunds_large"],
+            expected_plan: Ok(json!({
                 "orders_medium": pin(&["model:orders"], "MEDIUM"),
                 "refunds_large": pin(&["model:refunds"], "LARGE"),
             })),
-        ),
-        (
-            "two jobs naming one UDF on different warehouses are refused with S027",
-            &["job:parse_medium", "job:parse_large"],
-            Err("S027: udf:parse_ts is selected through jobs parse_medium and parse_large"),
-        ),
+        },
+        FunctionPinTestCase {
+            description: "two jobs naming one UDF on different warehouses are refused with S027",
+            select: &["job:parse_medium", "job:parse_large"],
+            expected_plan: Err(
+                "S027: udf:parse_ts is selected through jobs parse_medium and parse_large",
+            ),
+        },
     ];
     let publication = adhoc_planner().prepare(resources.to_vec(), jobs);
-    for (description, select, expected) in test_cases {
+    for test_case in test_cases {
         let mut command: Vec<String> = vec!["build".to_owned(), "--select".to_owned()];
-        command.extend(select.iter().map(|token| (*token).to_owned()));
+        command.extend(test_case.select.iter().map(|token| (*token).to_owned()));
         let planned: Result<Value, String> = publication
             .plan(&command, &PastRuns::new())
             .map(|plan| json!(plan.jobs));
         assert_eq!(
             planned.map_err(|refusal| refusal.split(',').next().unwrap_or_default().to_owned()),
-            expected.map_err(str::to_owned),
-            "{description}"
+            test_case.expected_plan.map_err(str::to_owned),
+            "{}",
+            test_case.description
         );
     }
 }
