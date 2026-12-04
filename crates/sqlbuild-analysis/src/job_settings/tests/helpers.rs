@@ -164,7 +164,103 @@ pub(super) fn resolved_settings(
     select: &[&str],
     exclude: &[&str],
 ) -> Result<NodeJobSettings, NodeJobSettingsError> {
-    let graph: ProjectGraph = graph_with_jobs();
+    settings_over((graph_with_jobs(), declared()), select, exclude)
+}
+
+/// Seed `countries` feeds `stg_orders`, which feeds `orders`; UDF `parse_ts` feeds `orders` and `refunds`.
+fn function_graph() -> ProjectGraph {
+    let resource = |kind: &str, name: &str, deps: &[(&str, &str)]| GraphResource {
+        key: key(kind, name),
+        deps: deps.iter().map(|(kind, name)| key(kind, name)).collect(),
+        tags: Vec::new(),
+        folder: None,
+    };
+    build_project_graph(&[
+        resource("seed", "countries", &[]),
+        resource("udf", "parse_ts", &[]),
+        resource("model", "stg_orders", &[("seed", "countries")]),
+        resource(
+            "model",
+            "orders",
+            &[("model", "stg_orders"), ("udf", "parse_ts")],
+        ),
+        resource("model", "refunds", &[("udf", "parse_ts")]),
+    ])
+}
+
+/// Jobs over [`function_graph`], each with its selectors and settings.
+fn function_jobs() -> [(&'static str, &'static [&'static str], Json); 8] {
+    [
+        (
+            "orders_medium",
+            &["+orders"],
+            json!({"warehouse": "MEDIUM"}),
+        ),
+        (
+            "refunds_large",
+            &["+refunds"],
+            json!({"warehouse": "LARGE"}),
+        ),
+        (
+            "parse_medium",
+            &["kind:function"],
+            json!({"warehouse": "MEDIUM"}),
+        ),
+        ("parse_large", &["parse_ts"], json!({"warehouse": "LARGE"})),
+        (
+            "orders_refresh",
+            &["+orders"],
+            json!({"full_refresh": true}),
+        ),
+        (
+            "stg_medium",
+            &["stg_orders"],
+            json!({"warehouse": "MEDIUM"}),
+        ),
+        ("stg_large", &["stg_orders"], json!({"warehouse": "LARGE"})),
+        ("orders_large", &["orders"], json!({"warehouse": "LARGE"})),
+    ]
+}
+
+/// What selecting `select` gives each node of [`function_graph`]'s jobs.
+pub(super) fn function_settings(select: &[&str]) -> Result<NodeJobSettings, NodeJobSettingsError> {
+    let jobs = function_jobs();
+    let selections: BTreeMap<String, JobSelection> = jobs
+        .iter()
+        .map(|(name, select, _)| {
+            let selection = JobSelection::Job {
+                select: texts(select),
+                exclude: Vec::new(),
+            };
+            ((*name).to_owned(), selection)
+        })
+        .collect();
+    let declared: BTreeMap<String, DeclaredRun> = jobs
+        .into_iter()
+        .map(|(name, _, settings)| {
+            let run = DeclaredRun::Job {
+                settings: settings
+                    .as_object()
+                    .map(|object| object.clone().into_iter().collect())
+                    .unwrap_or_default(),
+                retry: None,
+            };
+            (name.to_owned(), run)
+        })
+        .collect();
+    settings_over(
+        (attach_jobs(function_graph(), selections), declared),
+        select,
+        &[],
+    )
+}
+
+/// What selecting `select` minus `exclude` gives each node of `graph`'s `declared` jobs.
+fn settings_over(
+    (graph, declared): (ProjectGraph, BTreeMap<String, DeclaredRun>),
+    select: &[&str],
+    exclude: &[&str],
+) -> Result<NodeJobSettings, NodeJobSettingsError> {
     let token_nodes = |token: &str, exclude: &[String]| {
         let excluded: BTreeSet<ObjectKey> = resolve_selector_tokens(&graph, exclude)?
             .into_iter()
@@ -178,7 +274,7 @@ pub(super) fn resolved_settings(
     node_job_settings(
         &graph,
         (&texts(select), &texts(exclude)),
-        &declared(),
+        &declared,
         &token_nodes,
     )
 }

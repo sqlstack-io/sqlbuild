@@ -5,7 +5,9 @@ use serde_json::json;
 use crate::job_settings::_helpers::node_values::node_values;
 use crate::job_settings::errors::NodeJobSettingsError;
 use crate::job_settings::models::NodeJobSettings;
-use crate::job_settings::tests::helpers::{declared, resolved_settings, strings};
+use crate::job_settings::tests::helpers::{
+    declared, function_settings, resolved_settings, strings,
+};
 use crate::job_settings::tests::test_types::{
     JobSelectorFailureTestCase, NodeJobConflictTestCase, NodeJobSettingsTestCase,
     PythonNodeValuesTestCase,
@@ -261,10 +263,135 @@ fn given_a_python_node_in_named_jobs_when_resolving_then_it_takes_only_their_war
         let conflict: Option<&str> = resolved
             .as_ref()
             .err()
+            .and_then(|conflicts| conflicts.first())
             .map(|conflict| conflict.message.as_str());
         assert_eq!(
             (values, retry, conflict),
             (test_case.expected_values, None, test_case.expected_conflict),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_jobs_reaching_a_function_when_resolving_then_only_a_job_naming_it_gives_it_settings() {
+    let medium = || BTreeMap::from([("warehouse", json!("MEDIUM"))]);
+    let large = || BTreeMap::from([("warehouse", json!("LARGE"))]);
+    let test_cases = [
+        NodeJobSettingsTestCase {
+            description: "two jobs whose + reaches one UDF on different warehouses don't give it either",
+            select: &["job:orders_medium job:refunds_large"],
+            exclude: &[],
+            expected_node_jobs: BTreeMap::from([
+                ("countries", vec!["orders_medium"]),
+                ("orders", vec!["orders_medium"]),
+                ("refunds", vec!["refunds_large"]),
+                ("stg_orders", vec!["orders_medium"]),
+            ]),
+            expected_values: BTreeMap::from([
+                ("countries", medium()),
+                ("orders", medium()),
+                ("refunds", large()),
+                ("stg_orders", medium()),
+            ]),
+            expected_job_limits: BTreeMap::new(),
+        },
+        NodeJobSettingsTestCase {
+            description: "a job naming the UDF gives it its warehouse beside a job whose + reaches it",
+            select: &["job:parse_medium job:refunds_large"],
+            exclude: &[],
+            expected_node_jobs: BTreeMap::from([
+                ("parse_ts", vec!["parse_medium"]),
+                ("refunds", vec!["refunds_large"]),
+            ]),
+            expected_values: BTreeMap::from([("parse_ts", medium()), ("refunds", large())]),
+            expected_job_limits: BTreeMap::new(),
+        },
+        NodeJobSettingsTestCase {
+            description: "a seed a job's + reaches still takes its full refresh",
+            select: &["job:orders_refresh"],
+            exclude: &[],
+            expected_node_jobs: BTreeMap::from([
+                ("countries", vec!["orders_refresh"]),
+                ("orders", vec!["orders_refresh"]),
+                ("stg_orders", vec!["orders_refresh"]),
+            ]),
+            expected_values: BTreeMap::from([
+                ("countries", BTreeMap::from([("full_refresh", json!(true))])),
+                ("orders", BTreeMap::from([("full_refresh", json!(true))])),
+                (
+                    "stg_orders",
+                    BTreeMap::from([("full_refresh", json!(true))]),
+                ),
+            ]),
+            expected_job_limits: BTreeMap::new(),
+        },
+        NodeJobSettingsTestCase {
+            description: "a function and a seed two jobs only build on take neither's warehouse",
+            select: &["job:stg_medium job:orders_large"],
+            exclude: &[],
+            expected_node_jobs: BTreeMap::from([
+                ("orders", vec!["orders_large"]),
+                ("stg_orders", vec!["stg_medium"]),
+            ]),
+            expected_values: BTreeMap::from([("orders", large()), ("stg_orders", medium())]),
+            expected_job_limits: BTreeMap::new(),
+        },
+    ];
+    for test_case in test_cases {
+        let resolved: NodeJobSettings =
+            function_settings(test_case.select).expect(test_case.description);
+        let node_jobs: BTreeMap<&str, Vec<&str>> = resolved
+            .node_jobs
+            .iter()
+            .map(|(key, jobs)| (key.1.as_str(), jobs.iter().map(String::as_str).collect()))
+            .collect();
+        let values: BTreeMap<&str, BTreeMap<&str, serde_json::Value>> = resolved
+            .values
+            .iter()
+            .map(|(key, values)| {
+                let values = values
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), value.clone()))
+                    .collect();
+                (key.1.as_str(), values)
+            })
+            .collect();
+        assert_eq!(
+            (node_jobs, values),
+            (test_case.expected_node_jobs, test_case.expected_values),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_jobs_naming_nodes_differently_when_resolving_then_every_conflict_is_reported() {
+    let test_cases = [
+        NodeJobConflictTestCase {
+            description: "two jobs naming one UDF on different warehouses",
+            select: &["job:parse_medium job:parse_large"],
+            expected_message: "udf:parse_ts is selected through jobs parse_medium and parse_large, \
+                 which set warehouse differently (\"MEDIUM\" and \"LARGE\")",
+        },
+        NodeJobConflictTestCase {
+            description: "a model and a UDF, each named by two jobs, are both listed",
+            select: &["job:parse_medium job:parse_large job:stg_medium job:stg_large"],
+            expected_message: "model:stg_orders is selected through jobs stg_medium and stg_large, \
+                 which set warehouse differently (\"MEDIUM\" and \"LARGE\")\n\
+                 udf:parse_ts is selected through jobs parse_medium and parse_large, which set \
+                 warehouse differently (\"MEDIUM\" and \"LARGE\")",
+        },
+    ];
+    for test_case in test_cases {
+        let Err(NodeJobSettingsError::Conflict(conflict)) = function_settings(test_case.select)
+        else {
+            panic!("{}: expected a conflict", test_case.description);
+        };
+        assert_eq!(
+            conflict.message, test_case.expected_message,
             "{}",
             test_case.description
         );

@@ -40,6 +40,8 @@ pub struct ProjectGraph {
     pub(crate) name_index: HashMap<String, usize>,
     /// Each job and job group's resolved selection, or why it fails; `None` until a command attaches jobs.
     pub jobs: Option<BTreeMap<String, Result<BTreeSet<ObjectKey>, SelectorError>>>,
+    /// The functions each job's selectors name without walking the graph, which alone take its settings; a job absent here gives them to every function it selects.
+    pub job_functions: Option<BTreeMap<String, BTreeSet<ObjectKey>>>,
     /// The audit names `audit:` selects; `None` where a command cannot select audits.
     pub audits: Option<BTreeSet<String>>,
     /// What each run named by `run:`, `failed:` or `skipped:` selected, by the ID as typed; `None` until a command attaches them.
