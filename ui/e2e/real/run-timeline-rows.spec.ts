@@ -1,0 +1,156 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { RealServer } from './server';
+
+// A run's timeline draws only the rows on screen, so a large run draws as many as a small one: a job of
+// 500 views and a group whose one job builds 3,500, all generated into the served project and built by
+// the real worker. Scrolling each timeline from top to bottom draws a bounded number of rows and runs no
+// main-thread task over 50 ms. The timeline beside a group run's tree column reaches every node it is
+// given, where it used to stop at the first 300.
+test.describe.configure({ mode: 'serial' });
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const SMALL = 500;
+const LARGE = 3_500;
+/** Every timeline row is 32 px; 8 more are drawn either side of the window, and the Preparing row stays. */
+const ROW = 32;
+const OVERSCAN = 8;
+
+let server: RealServer;
+const ended = (status: string | undefined) => status !== undefined && !['queued', 'launched', 'running'].includes(status);
+
+test.beforeAll(async () => {
+	test.setTimeout(300_000);
+	server = new RealServer({ projectToml: '[path_defaults.bulk]\nmaterialized = "view"\n' });
+	for (let i = 0; i < LARGE; i++) {
+		const folder = join(server.dir, 'sql', 'models', 'bulk', i < SMALL ? 'small' : 'large');
+		if (i === 0 || i === SMALL) mkdirSync(folder, { recursive: true });
+		const name = `bulk_${String(i).padStart(4, '0')}`;
+		writeFileSync(join(folder, `${name}.sql`), `MODEL (\n  description "Bulk view ${i}",\n  columns (\n    id (type INTEGER),\n  ),\n);\n\nSELECT ${i} AS id\n`);
+	}
+	const jobs = join(server.dir, 'orchestration');
+	writeFileSync(join(jobs, 'jobs', 'bulk_small_job.toml'), `name = "bulk_small_job"\ndescription = "${SMALL} views"\nselect = "path:sql/models/bulk/small"\n`);
+	writeFileSync(join(jobs, 'jobs', 'bulk_job.toml'), `name = "bulk_job"\ndescription = "${LARGE} views"\nselect = "path:sql/models/bulk"\n`);
+	writeFileSync(join(jobs, 'job_groups', 'bulk_job_group.toml'), `name = "bulk_job_group"\ndescription = "The ${LARGE} views as one job"\njobs = ["bulk_job"]\n`);
+	await server.up();
+});
+
+test.afterAll(async () => {
+	await server?.down();
+});
+
+test.beforeEach(async ({ page }) => {
+	// Main-thread tasks over 50 ms, from the first script on, and the page's reads still unanswered.
+	await page.addInitScript(() => {
+		const tasks: { ms: number; start: number }[] = [];
+		const reads = { open: 0, last: performance.now() };
+		Object.assign(window, { __longTasks: tasks, __reads: reads });
+		const fetch = window.fetch.bind(window);
+		window.fetch = (...args) => {
+			reads.open++;
+			return fetch(...args).finally(() => {
+				reads.open--;
+				reads.last = performance.now();
+			});
+		};
+		new PerformanceObserver((list) => tasks.push(...list.getEntries().map((e) => ({ ms: Math.round(e.duration), start: e.startTime })))).observe({ type: 'longtask', buffered: true });
+	});
+});
+
+/**
+ * Waits until the page has read the run: no read unanswered and none answered for the last second. The
+ * guard measures scrolling, so it starts after the run's events have arrived and been taken in.
+ */
+async function settled(page: Page) {
+	await page.waitForFunction(() => {
+		const reads = (window as unknown as { __reads: { open: number; last: number } }).__reads;
+		return reads.open === 0 && performance.now() - reads.last > 1_000;
+	}, undefined, { timeout: 120_000, polling: 250 });
+}
+
+/**
+ * Scrolls the timeline from top to bottom a window at a time, two frames apart, and reports the most rows
+ * drawn at once, the window's height, the long tasks while scrolling, and whether the last row is drawn
+ * at the bottom of the window once scrolled to the end.
+ */
+async function sweep(page: Page) {
+	return page.evaluate(async (row) => {
+		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
+		const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		scroller.scrollTop = 0;
+		await frames();
+		const tasks = (window as unknown as { __longTasks: { ms: number; start: number }[] }).__longTasks;
+		tasks.length = 0;
+		performance.mark('sweep');
+		let most = 0;
+		for (;;) {
+			most = Math.max(most, scroller.querySelectorAll('.row').length);
+			if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break;
+			scroller.scrollTop += scroller.clientHeight;
+			await frames();
+		}
+		const t0 = performance.getEntriesByName('sweep').at(-1)?.startTime ?? 0;
+		// When each long task started in the sweep, and which reads answered during it, to tell scrolling from data arriving.
+		const fetched = performance
+			.getEntriesByType('resource')
+			.filter((e) => (e as PerformanceResourceTiming).responseEnd >= t0 && e.name.includes('/api/'))
+			.map((e) => `${Math.round((e as PerformanceResourceTiming).responseEnd - t0)}ms ${new URL(e.name).pathname.split('/').slice(-2).join('/')}`);
+		const rows = scroller.querySelectorAll('.row');
+		const bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
+		const windowBottom = scroller.getBoundingClientRect().bottom;
+		return { most, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
+	}, ROW);
+}
+
+/** The most rows a window of `height` px draws: those it shows, the overscan either side, and the Preparing row. */
+const bound = (height: number) => Math.ceil(height / ROW) + 2 * OVERSCAN + 2;
+
+async function runToEnd(target: string): Promise<string> {
+	const runId = server.startGroupRun(target);
+	await server.until(`${target} to end`, async () => ended(await server.status(runId)), 600_000);
+	expect(await server.status(runId)).toBe('success');
+	return runId;
+}
+
+let groupRunId = '';
+
+test('a single job timeline draws rows bounded by its height for 500 and 3,500 nodes, with no long tasks while scrolling', async ({ page }) => {
+	test.setTimeout(900_000);
+	const small = await runToEnd('bulk_small_job');
+	groupRunId = await runToEnd('bulk_job_group');
+	const large = (await server.members(groupRunId)).find((run) => run.job_key === 'bulk_job')!.run_id;
+
+	const swept: Record<string, Awaited<ReturnType<typeof sweep>>> = {};
+	for (const [label, runId, count] of [['500', small, SMALL], ['3,500', large, LARGE]] as const) {
+		await page.goto(`${server.uiUrl}/runs/${runId}`);
+		await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 60_000 });
+		await settled(page);
+		swept[label] = await sweep(page);
+		test.info().annotations.push({ type: `${label} nodes`, description: JSON.stringify(swept[label]) });
+		// The list is as tall as every row, so every node can be scrolled to.
+		expect(swept[label].scrollHeight).toBeGreaterThanOrEqual(count * ROW);
+		expect(swept[label].lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
+		expect(swept[label].most).toBeLessThanOrEqual(bound(swept[label].height));
+	}
+	await page.screenshot({ path: test.info().outputPath('single-job-3500.png') });
+	expect(swept['3,500'].longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
+});
+
+test("the timeline beside a group run's tree column reaches every node, drawing only those on screen", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('sqlbuild.run.treeColumn', '1'));
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 60_000 });
+	// Narrowing the tree to every bulk view puts all 3,500 beside it.
+	await page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' }).fill('bulk_');
+	await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText(/The first \d+ of/)).toHaveCount(0);
+	await settled(page);
+	const swept = await sweep(page);
+	test.info().annotations.push({ type: 'tree column, 3,500 nodes', description: JSON.stringify(swept) });
+	await page.screenshot({ path: test.info().outputPath('tree-column-3500.png') });
+	expect(swept.scrollHeight).toBeGreaterThanOrEqual(LARGE * ROW);
+	expect(swept.lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
+	expect(swept.most).toBeLessThanOrEqual(bound(swept.height));
+	expect(swept.longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
+});

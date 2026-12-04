@@ -158,6 +158,28 @@
 		});
 	});
 
+	// Only the rows on screen are drawn, with a few either side, so a large run draws as many rows as a
+	// small one. Every row is ROW high and the rows start below the axis and the Preparing row, so the
+	// rows above the window are one padding of the full-height list.
+	const ROW = 32;
+	const OVERSCAN = 8;
+	const AXIS = 28;
+	let scrollTop = $state(0);
+	let viewHeight = $state(600);
+	const rowsTop = $derived(AXIS + (preparing ? ROW : 0));
+	const first = $derived(Math.max(0, Math.floor((scrollTop - rowsTop) / ROW) - OVERSCAN));
+	const last = $derived(Math.min(rows.length, Math.ceil((scrollTop - rowsTop + viewHeight) / ROW) + OVERSCAN));
+	const inView = $derived(rows.slice(first, last));
+	let frame = 0;
+	function onscroll(e: Event & { currentTarget: HTMLDivElement }) {
+		scrolledX = e.currentTarget.scrollLeft > 1;
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			if (ganttEl) scrollTop = ganttEl.scrollTop;
+		});
+	}
+
 	/** What a clone or janitor run did to the node, where its status doesn't already say it. */
 	const actionOf = (n: RunNode) => (n.action ? nodeActionLabel[n.action] : null);
 
@@ -187,7 +209,7 @@
 
 <div class="pane">
 	<div bind:this={measureEl} class="probe"></div>
-	<div bind:this={ganttEl} class="sb-scroll scroller" class:select-none={gutterDragging} onscroll={(e) => (scrolledX = e.currentTarget.scrollLeft > 1)}>
+	<div bind:this={ganttEl} class="sb-scroll scroller" class:select-none={gutterDragging} bind:clientHeight={viewHeight} {onscroll}>
 		<!-- Bars are placed by their times in seconds and one --pps (pixels per second), so zooming changes one value, not every bar. -->
 		<div class="content" style:width="{gutterW + trackW + 24}px" style:--pps={pxPerSec} style:--track-w="{trackW}px">
 			<div class="grid" style:left="{gutterW}px" style:width="{trackW}px">
@@ -226,7 +248,8 @@
 					</span>
 				</div>
 			{/if}
-			{#each rows as row (row.type === 'group' ? `g-${row.group.runId}` : `${row.node.runId}-${row.node.nodeKey}`)}
+			<div class="rows" style:height="{rows.length * ROW}px" style:padding-top="{first * ROW}px">
+			{#each inView as row (row.type === 'group' ? `g-${row.group.runId}` : `${row.node.runId}-${row.node.nodeKey}`)}
 				{#if row.type === 'group'}
 					<div class="row group-row">
 						<div class="gutter cell" class:shadow={scrolledX} style:width="{gutterW}px">
@@ -285,6 +308,7 @@
 					</div>
 				{/if}
 			{/each}
+			</div>
 		</div>
 	</div>
 </div>
@@ -428,8 +452,8 @@
 		background: var(--primary);
 		content: '';
 	}
-	/* Rows out of view are neither laid out nor painted, so scrolling a long run, or zooming it out, only
-	   draws the rows on screen; each row's sticky name cell would otherwise be its own compositor layer. */
+	/* The overscan rows out of view are neither laid out nor painted; each row's sticky name cell would
+	   otherwise be its own compositor layer. */
 	.row {
 		position: relative;
 		display: flex;
