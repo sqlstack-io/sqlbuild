@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -52,6 +53,10 @@ class CloneExecutionInput:
     destination_transient_models: frozenset[str] = frozenset()
     allow_namespace_retention_decrease: bool = False
     on_item: CloneItemCallback | None = None
+    concurrency: int = 1
+    """The most relations cloned at once; each runs on its own destination connection."""
+    connect: Callable[[], Any] | None = None
+    """Opens another destination connection for a concurrent worker; none keeps the clone serial."""
 
 
 @dataclass(frozen=True)

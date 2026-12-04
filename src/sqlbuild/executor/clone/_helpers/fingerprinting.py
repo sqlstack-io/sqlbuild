@@ -271,3 +271,45 @@ def _lookup_origin_fingerprint(
     if fingerprint_set is None:
         return None
     return (fingerprint_set.fingerprints_by_identity or {}).get((node_type, entry.name))
+
+
+def older_origin_tables(
+    *,
+    origin_model_entries: tuple[ModelPlanEntry, ...],
+    destination_model_entries: tuple[ModelPlanEntry, ...],
+    adapter: BaseAdapter,
+    connection: Any,
+) -> frozenset[str]:
+    """Tables whose origin was last built at a definition other than the destination's code.
+
+    An origin with no recorded definition, or a destination entry without a definition hash,
+    is not counted: the clone cannot tell, so views over it are attempted as usual.
+    """
+
+    current: dict[str, str] = {
+        entry.name: entry.fingerprint_definition_hash
+        for entry in destination_model_entries
+        if entry.materialization_type != MaterializationType.VIEW
+        and entry.fingerprint_definition_hash is not None
+    }
+    origins: tuple[ModelPlanEntry, ...] = tuple(
+        entry for entry in origin_model_entries if entry.name in current
+    )
+    if not origins:
+        return frozenset()
+    fingerprint_sets: dict[tuple[str | None, str], FingerprintSet] = (
+        _read_origin_fingerprint_sets(
+            origin_entries=origins, adapter=adapter, connection=connection
+        )
+    )
+    older: set[str] = set()
+    entry: ModelPlanEntry
+    for entry in origins:
+        recorded: Fingerprint | None = _lookup_origin_fingerprint(
+            node_type=NODE_TYPE_MODEL,
+            entry=entry,
+            origin_fingerprint_sets=fingerprint_sets,
+        )
+        if recorded is not None and recorded.definition_hash != current[entry.name]:
+            older.add(entry.name)
+    return frozenset(older)

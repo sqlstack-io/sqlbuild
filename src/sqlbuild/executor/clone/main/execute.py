@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import Any
+
 from sqlbuild._native import (
     CloneSourcePlanEntry,
     CompiledObjectKey,
@@ -13,15 +16,18 @@ from sqlbuild.adapter.contract.models import RelationLookup
 from sqlbuild.executor.clone._helpers.canonical_progress import clone_item_enrichment
 from sqlbuild.executor.clone._helpers.execution_items import (
     execute_clone_destination_item,
+    stale_input_result,
 )
+from sqlbuild.executor.clone._helpers.fingerprinting import older_origin_tables
 from sqlbuild.executor.clone._helpers.inspection import build_clone_relation_lookup
 from sqlbuild.executor.clone._helpers.lifecycle import finish_clone, prepare_clone_destination
+from sqlbuild.executor.clone._helpers.scheduling import CloneEntry, reads_inputs, run_clone_items
 from sqlbuild.executor.clone.models import (
     CloneExecutionInput,
     CloneExecutionResult,
     CloneItemResult,
 )
-from sqlbuild.executor.clone.types import CloneStatus
+from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
@@ -52,7 +58,6 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
     origin_sources_by_name: dict[str, CloneSourcePlanEntry] = {
         entry.name: entry for entry in inputs.source_entries.origin
     }
-    results: list[CloneItemResult] = []
     destination_entries: tuple[
         CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry | FunctionPlanEntry, ...
     ] = (
@@ -110,8 +115,41 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
     origins_by_key: dict[
         CompiledObjectKey, CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry
     ] = {destination.key: origin for destination, origin in clonable_entries}
+    older_tables: frozenset[str] = (
+        older_origin_tables(
+            origin_model_entries=inputs.origin_model_entries,
+            destination_model_entries=inputs.destination_model_entries,
+            adapter=inputs.adapter,
+            connection=inputs.destination_connection,
+        )
+        if inputs.query_change_tracking
+        else frozenset()
+    )
+    stale: dict[CompiledObjectKey, str] = {}
+    order: dict[CompiledObjectKey, int] = {
+        entry.key: index for index, entry in enumerate(ordered_destination_entries)
+    }
     total: int = len(ordered_destination_entries)
-    for index, destination_entry in enumerate(ordered_destination_entries, start=1):
+    completed: list[tuple[int, CloneItemResult]] = []
+
+    def gate(destination_entry: CloneEntry) -> CloneItemResult | None:
+        if not reads_inputs(destination_entry):
+            return None
+        return stale_input_result(
+            destination_entry=destination_entry,
+            origin_relation=(
+                origin.destination.qualified_name
+                if (origin := origins_by_key.get(destination_entry.key)) is not None
+                else None
+            ),
+            stale_inputs=tuple(
+                stale[dependency]
+                for dependency in inputs.upstream_deps.get(destination_entry.key, ())
+                if dependency in stale
+            ),
+        )
+
+    def execute(destination_entry: CloneEntry, connection: Any) -> CloneItemResult:
         resource_kind: str = str(destination_entry.key.resource_type)
         with clone_item_enrichment(
             resource_name=destination_entry.name, enabled=inputs.on_item is not None
@@ -124,21 +162,47 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
             ) as lifecycle:
                 item_result: CloneItemResult = execute_clone_destination_item(
                     destination_entry=destination_entry,
-                    inputs=inputs,
+                    inputs=replace(inputs, destination_connection=connection),
                     origins_by_key=origins_by_key,
                     relation_lookup=relation_lookup,
-                    available_keys=available_keys,
+                    available_keys=set(available_keys),
                 )
                 if item_result.status == CloneStatus.FAILED:
                     lifecycle.failed(error_code="clone_item_failed")
-        results.append(item_result)
-        available_keys = _updated_available_keys(
+        return item_result
+
+    def finished(destination_entry: CloneEntry, item_result: CloneItemResult) -> None:
+        completed.append((order[destination_entry.key], item_result))
+        _ = _updated_available_keys(
             available_keys=available_keys,
             destination_entry=destination_entry,
             item_result=item_result,
         )
+        if item_result.action == CloneAction.SKIPPED_STALE_INPUT:
+            stale[destination_entry.key] = (
+                f"{destination_entry.name}, skipped because it reads an older input"
+            )
+        elif (
+            item_result.status == CloneStatus.SUCCESS
+            and item_result.action in {CloneAction.CLONED, CloneAction.COPIED}
+            and destination_entry.name in older_tables
+            and isinstance(destination_entry, ModelPlanEntry)
+        ):
+            stale[destination_entry.key] = (
+                f"{destination_entry.name}, cloned from {item_result.origin_relation} "
+                "at an older definition"
+            )
         if inputs.on_item is not None:
-            inputs.on_item(index=index, total=total, item=item_result)
+            inputs.on_item(index=len(completed), total=total, item=item_result)
+
+    run_clone_items(
+        entries=ordered_destination_entries,
+        inputs=inputs,
+        gate=gate,
+        execute=execute,
+        finished=finished,
+    )
+    results: list[CloneItemResult] = [item for _, item in sorted(completed, key=lambda pair: pair[0])]
 
     return finish_clone(results=results, inputs=inputs)
 

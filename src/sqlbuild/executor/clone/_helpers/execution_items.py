@@ -146,6 +146,28 @@ def execute_clone_destination_item(
     )
 
 
+def stale_input_result(
+    *,
+    destination_entry: ModelPlanEntry | FunctionPlanEntry,
+    origin_relation: str | None,
+    stale_inputs: tuple[str, ...],
+) -> CloneItemResult | None:
+    """A view's skip, without running its SQL, when it reads an input older than this version."""
+
+    if not stale_inputs:
+        return None
+    return CloneItemResult(
+        name=destination_entry.name,
+        action=CloneAction.SKIPPED_STALE_INPUT,
+        status=CloneStatus.WARNING,
+        message=(
+            f"skipped: reads {'; '.join(stale_inputs)}; the next build recreates it"
+        ),
+        origin_relation=origin_relation,
+        destination_relation=destination_entry.destination.qualified_name,
+    )
+
+
 def _with_destination_retention(
     *, result: CloneItemResult, inputs: CloneExecutionInput
 ) -> CloneItemResult:

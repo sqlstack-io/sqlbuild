@@ -32,4 +32,5 @@ class CloneAction(StrEnum):
     RECREATED_FUNCTION = "recreated_function"
     WARNING_MISSING_SOURCE = "warning_missing_source"
     SKIPPED_MISSING_DEPENDENCY = "skipped_missing_dependency"
+    SKIPPED_STALE_INPUT = "skipped_stale_input"
     FAILED = "failed"
