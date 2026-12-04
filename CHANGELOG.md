@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.296.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.0...v0.296.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* an interrupt can no longer leave a logging lock held and hang a stopped build ([#1890](https://github.com/sqlstack-io/sqlbuild/issues/1890)) ([7bd64d2](https://github.com/sqlstack-io/sqlbuild/commit/7bd64d247151f599508424ce6b4be84e9e179ad3))
+
 ## [0.296.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.1...v0.296.0) (2026-12-04)
 
 
