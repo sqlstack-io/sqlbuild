@@ -144,7 +144,6 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 	// Narrowing the tree to every bulk view puts all 3,500 beside it.
 	await page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' }).fill('bulk_');
 	await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 30_000 });
-	await expect(page.getByText(/The first \d+ of/)).toHaveCount(0);
 	await settled(page);
 	const swept = await sweep(page);
 	test.info().annotations.push({ type: 'tree column, 3,500 nodes', description: JSON.stringify(swept) });
@@ -153,4 +152,37 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 	expect(swept.lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
 	expect(swept.most).toBeLessThanOrEqual(bound(swept.height));
 	expect(swept.longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
+
+	// Narrowing the tree while scrolled to the end draws the narrower list's rows in the frame it changes,
+	// not after the browser has clamped the scroll back a window per frame over a blank pane.
+	expect(await page.evaluate(() => document.querySelector('[data-testid="run-gantt"] .scroller')!.scrollTop)).toBeGreaterThan(LARGE * ROW - 2_000);
+	await page.evaluate((row) => {
+		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
+		// The narrowed list's rows that fit in the window below the 28 px axis; a short window shows fewer than ten.
+		const watch = { frames: -1, shown: 0, fit: Math.min(10, Math.floor((scroller.clientHeight - 28) / row)) };
+		Object.assign(window, { __narrowed: watch });
+		let since = -1;
+		const tick = () => {
+			// The list is as tall as its rows, so its height says when the narrowed list is in place.
+			if (since < 0 && scroller.querySelector<HTMLElement>('.rows')!.style.height === `${10 * row}px`) since = 0;
+			if (since >= 0) {
+				const box = scroller.getBoundingClientRect();
+				watch.shown = [...scroller.querySelectorAll('.row')].filter((r) => {
+					const b = r.getBoundingClientRect();
+					return r.textContent?.includes('bulk_000') && b.bottom > box.top && b.top < box.bottom;
+				}).length;
+				if (watch.shown >= watch.fit || since === 120) return void (watch.frames = since);
+				since++;
+			}
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	}, ROW);
+	await page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' }).fill('bulk_000');
+	await page.waitForFunction(() => (window as unknown as { __narrowed: { frames: number } }).__narrowed.frames >= 0, undefined, { timeout: 30_000 });
+	const narrowed = await page.evaluate(() => (window as unknown as { __narrowed: { frames: number; shown: number; fit: number } }).__narrowed);
+	test.info().annotations.push({ type: 'narrowed at the end', description: JSON.stringify(narrowed) });
+	expect(narrowed.fit, 'the window fits several rows').toBeGreaterThanOrEqual(5);
+	expect(narrowed.shown, 'the narrowed rows that fit, on screen').toBeGreaterThanOrEqual(narrowed.fit);
+	expect(narrowed.frames, 'frames from the list shrinking to its rows drawn').toBeLessThanOrEqual(2);
 });

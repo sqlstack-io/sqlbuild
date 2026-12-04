@@ -167,8 +167,11 @@
 	let scrollTop = $state(0);
 	let viewHeight = $state(600);
 	const rowsTop = $derived(AXIS + (preparing ? ROW : 0));
-	const first = $derived(Math.max(0, Math.floor((scrollTop - rowsTop) / ROW) - OVERSCAN));
-	const last = $derived(Math.min(rows.length, Math.ceil((scrollTop - rowsTop + viewHeight) / ROW) + OVERSCAN));
+	// Where the window will be once the browser clamps a scroll left past the end of a list that just got
+	// shorter, so its last rows are drawn at once rather than after a scroll event for every window between.
+	const top = $derived(Math.max(0, Math.min(scrollTop, rowsTop + rows.length * ROW - viewHeight)));
+	const first = $derived(Math.max(0, Math.floor((top - rowsTop) / ROW) - OVERSCAN));
+	const last = $derived(Math.min(rows.length, Math.ceil((top - rowsTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(rows.slice(first, last));
 	let frame = 0;
 	function onscroll(e: Event & { currentTarget: HTMLDivElement }) {
@@ -504,7 +507,6 @@
 		background: var(--primary);
 	}
 	.group-row {
-		height: 28px;
 		background: var(--sb-surface-low);
 	}
 	.group-row .cell {
