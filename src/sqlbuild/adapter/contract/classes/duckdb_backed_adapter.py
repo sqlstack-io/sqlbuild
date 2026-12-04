@@ -110,6 +110,8 @@ from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.user_code.main.user_code_spec import user_code_spec
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
+_LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.duckdb")
+
 
 class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     """Shared adapter implementation for DuckDB-backed connections."""
@@ -149,7 +151,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             if type(error).__name__ != DUCKDB_INTERNAL_ERROR_CLASS_NAME:
                 raise
             log_debug_event(
-                logger=logging.getLogger("sqlbuild.adapter.duckdb"),
+                logger=_LOGGER,
                 message="DuckDB could not store a SQL test output; comparing inline",
                 sqlbuild_error=DiagnosticRecordRedactor.text(str(error)),
             )
@@ -1157,7 +1159,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     def _execute(self, *, connection: Any, sql: str) -> Any:
         """Execute a SQL statement against a DuckDB connection."""
 
-        log_sql(logger=logging.getLogger("sqlbuild.adapter.duckdb"), sql=sql)
+        log_sql(logger=_LOGGER, sql=sql)
         return connection.execute(sql)
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:

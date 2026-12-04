@@ -32,6 +32,15 @@ class ComputeDiagnosticLogHandler(logging.Handler):
         self._include_sql_text: bool = include_sql_text
         self._failed: bool = False
 
+    def handle(self, record: logging.LogRecord) -> bool:
+        """Emit without the handler lock, which an interrupt can strand; storage locks appends."""
+
+        filtered: logging.LogRecord | bool = self.filter(record)
+        if not filtered:
+            return False
+        self.emit(filtered if isinstance(filtered, logging.LogRecord) else record)
+        return True
+
     def emit(self, record: logging.LogRecord) -> None:
         """Convert eligible records while excluding SQL and arbitrary parameter fields."""
 

@@ -204,7 +204,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|clients/typescript/*|.github/workflows/verify.yml|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
@@ -1457,7 +1457,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Start a PostgreSQL server for the control databases
         run: |
           sudo systemctl start postgresql.service
@@ -1505,7 +1505,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Start a PostgreSQL server for the control databases
         run: |
           sudo systemctl start postgresql.service
@@ -1581,8 +1581,7 @@ jobs:
       - name: Build the static bundle sqb server embeds
         # With source maps, which the work budgets read to leave the mock client's calls out.
         run: npm run build -- --sourcemap
-      - name: Install the layout test's browser
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Layout test (every page with awkward mock data at 1440 and 1920 px)
         run: npx playwright test --project=layout
       - name: Work budgets (layouts, restyles, DOM changes and reads per interaction, counted)
@@ -1609,8 +1608,7 @@ jobs:
         run: npm ci
       - name: Build the static bundle sqb server embeds
         run: npm run build
-      - name: Install the timing test's browser
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Time the slow paths (graph gestures, Checks reopen, plan sections)
         shell: bash
         run: |
