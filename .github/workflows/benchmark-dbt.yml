@@ -95,8 +95,7 @@ jobs:
           mkdir -p "$WORK" "$RESULTS"
           sqlbuild_spec=sqlbuild${SQLBUILD_VERSION:+==$SQLBUILD_VERSION}
           uv venv -q -p 3.12 "$WORK/venv-sqb"
-          # DuckDB 2 writes a database file that dbt v2's bundled DuckDB can't open.
-          uv pip install -q -p "$WORK/venv-sqb/bin/python" "$sqlbuild_spec" pytest "duckdb<2"
+          uv pip install -q -p "$WORK/venv-sqb/bin/python" "$sqlbuild_spec" pytest duckdb
           uv venv -q -p 3.12 "$WORK/venv-dbt2"
           uv pip install -q -p "$WORK/venv-dbt2/bin/python" "dbt==$DBT_VERSION"
           # dbt Core is a reference only; install it when a core_* variant is requested.
