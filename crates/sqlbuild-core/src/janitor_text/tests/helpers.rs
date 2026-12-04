@@ -6,6 +6,7 @@ use crate::janitor_text::models::{
 /// A direct-mode plan for `dev` that archives one relation and deletes one archive.
 pub(super) fn direct_archive_plan() -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         target_name: Some("dev".to_owned()),
         retention_days: 14,
         direct_mode: true,
@@ -41,6 +42,7 @@ pub(super) fn item(
 /// A direct-mode plan archiving `count` relations, with `skipped` objects for two reasons.
 pub(super) fn large_plan(count: usize, skipped: usize) -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         target_name: Some("dev".to_owned()),
         retention_days: 14,
         direct_mode: true,
@@ -67,6 +69,7 @@ pub(super) fn large_plan(count: usize, skipped: usize) -> JanitorPlanText {
 /// A plan with `count` live old-name views expiring on one day.
 pub(super) fn old_name_plan(count: usize) -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         old_name_live: (0..count)
             .map(|index| OldNameViewText {
                 name: format!("dev.orders_v{index:02}"),
@@ -123,6 +126,7 @@ const CHAINS_NOT_FOLLOWED: &str = "view chains not followed: grant SNOWFLAKE.OBJ
 /// A plan for `dev` whose usage was checked over `7d`.
 fn checked_plan(keep_in_use: bool) -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         target_name: Some("dev".to_owned()),
         retention_days: 14,
         direct_mode: true,
@@ -141,6 +145,7 @@ fn checked_plan(keep_in_use: bool) -> JanitorPlanText {
 /// A checked plan archiving every usage candidate, in use or not.
 pub(super) fn usage_plan() -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         archive_candidates: usage_candidates().to_vec(),
         ..checked_plan(false)
     }
@@ -153,6 +158,7 @@ pub(super) fn via_usage_plan() -> JanitorPlanText {
         .map(|grain| format!("dev.orders_{grain}"))
         .collect();
     JanitorPlanText {
+        nodes: Vec::new(),
         archive_candidates: vec![
             ArchiveCandidateText {
                 name: "dev.orders_base".to_owned(),
@@ -180,6 +186,7 @@ pub(super) fn via_usage_plan() -> JanitorPlanText {
 /// A checked plan whose usage source could not follow view chains.
 pub(super) fn chains_unfollowed_plan() -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         archive_candidates: usage_candidates().to_vec(),
         usage_check: Some(UsageCheckText {
             checked: true,
@@ -195,6 +202,7 @@ pub(super) fn chains_unfollowed_plan() -> JanitorPlanText {
 pub(super) fn kept_usage_plan() -> JanitorPlanText {
     let [view, table, unread] = usage_candidates();
     JanitorPlanText {
+        nodes: Vec::new(),
         archive_candidates: vec![unread],
         kept_in_use: vec![view, table],
         ..checked_plan(true)
@@ -204,6 +212,7 @@ pub(super) fn kept_usage_plan() -> JanitorPlanText {
 /// A plan whose usage was not checked because the adapter has no usage source.
 pub(super) fn unchecked_plan() -> JanitorPlanText {
     JanitorPlanText {
+        nodes: Vec::new(),
         usage_check: Some(UsageCheckText {
             checked: false,
             reason: Some("unsupported adapter".to_owned()),

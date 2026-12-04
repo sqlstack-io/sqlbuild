@@ -30,6 +30,16 @@ class JanitorCleanupE2ETestCase:
 
 
 @dataclass(frozen=True)
+class JanitorDryRunE2ETestCase:
+    """A janitor dry run over the cleanup fixture, then the real cleanup it planned."""
+
+    description: str
+    expected_nodes: tuple[str, ...]
+    expected_stdout_fragments: tuple[str, ...]
+    expected_archived_original_names: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class JanitorSourceOverlapE2ETestCase:
     """Test case for fail-closed source and managed schema overlap."""
 

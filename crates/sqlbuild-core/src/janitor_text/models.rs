@@ -107,6 +107,8 @@ pub struct JanitorPlanText {
     pub usage_check: Option<UsageCheckText>,
     /// In-use relations kept instead of archived.
     pub kept_in_use: Vec<ArchiveCandidateText>,
+    /// The run nodes the plan acts on, as a server run records them.
+    pub nodes: Vec<String>,
 }
 
 /// How many items one janitor run changed.
@@ -193,6 +195,8 @@ pub enum JanitorOutcome {
     Disabled,
     /// An inspection-only `--as` preview.
     Previewed,
+    /// A `--dry-run` plan that changed nothing.
+    Planned,
     /// Active sources block every action.
     Blocked,
     /// The plan changes nothing.
@@ -210,6 +214,7 @@ impl JanitorOutcome {
         match self {
             Self::Disabled => "disabled",
             Self::Previewed => "previewed",
+            Self::Planned => "planned",
             Self::Blocked => "blocked",
             Self::NothingToDo => "nothing_to_do",
             Self::Cancelled => "cancelled",

@@ -7028,6 +7028,7 @@ class JanitorCommandRequest(NativeRecord):
     as_target: str | None
     verbose: bool
     json_output: bool
+    dry_run: bool
     def __init__(
         self,
         project_dir: Path | None,
@@ -7041,6 +7042,7 @@ class JanitorCommandRequest(NativeRecord):
         as_target: str | None = None,
         verbose: bool = False,
         json_output: bool = False,
+        dry_run: bool = False,
     ) -> None: ...
 
 class LoadCommandRequest(NativeRecord):

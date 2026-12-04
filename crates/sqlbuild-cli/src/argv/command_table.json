@@ -7685,6 +7685,18 @@
         "group": 1
        },
        {
+        "kind": "store_true",
+        "options": [
+         "--dry-run"
+        ],
+        "dest": "dry_run",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "print the cleanup plan without changing the warehouse",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [
          "--target"

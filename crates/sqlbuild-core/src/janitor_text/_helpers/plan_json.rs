@@ -183,6 +183,7 @@ pub(crate) fn plan_payload(plan: &JanitorPlanText) -> JsonValue {
             "kept_in_use",
             JsonValue::Array(plan.kept_in_use.iter().map(kept_candidate).collect()),
         ),
+        ("nodes", texts(&plan.nodes)),
         (
             "archives_to_delete",
             JsonValue::Array(

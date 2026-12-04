@@ -1529,6 +1529,10 @@ paths = ["crates/sqlbuild-analysis/src/type_system/models.rs", "crates/sqlbuild-
 reason = "Enum-to-string match tables: each lists its own variants and the wire or table names they pin."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-core/src/janitor_text/models.rs", "crates/sqlbuild-core/src/models.rs", "crates/sqlbuild-discovery/src/declaration_files/models.rs", "crates/sqlbuild-scopes/src/scope_index/models.rs"]
+reason = "JanitorOutcome::value names the statuses of `sqb janitor --json`, and the others name their own declaration and diagnostic kinds; only the eight-arm variant-to-string match shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/semantic_validation/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs", "crates/sqlbuild-orchestration/src/credentials/models.rs"]
 reason = "Hand-written Debug implementations that each choose which of their own fields to show, so secrets and large catalogs stay out of logs."
 

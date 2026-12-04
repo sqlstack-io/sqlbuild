@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from textwrap import dedent
@@ -12,6 +13,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.janitor._test_types import (
     JanitorCleanupE2ETestCase,
     JanitorDirectStatePruningE2ETestCase,
     JanitorDisabledE2ETestCase,
+    JanitorDryRunE2ETestCase,
     JanitorInvalidConfigE2ETestCase,
     JanitorNonInteractiveE2ETestCase,
     JanitorSourceOverlapE2ETestCase,
@@ -20,6 +22,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.janitor.helpers import (
     create_direct_state_history,
     create_janitor_demo_relations,
     create_janitor_scenario_relations,
+    janitor_end_state,
     prepare_janitor_project,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -156,6 +159,99 @@ def test_given_stale_relations_when_running_direct_janitor_then_it_archives_trac
     assert "Eligible expired VDEs" not in janitor_result.stdout
     assert "Eligible state backups" not in janitor_result.stdout
     assert "Eligible expired locks" not in janitor_result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        JanitorDryRunE2ETestCase(
+            description=(
+                "a dry run prints the plan, changes nothing and plans exactly the nodes the "
+                "approved cleanup then acts on"
+            ),
+            expected_nodes=(
+                "relation:main.janitor_tracked_extra",
+                "state:main._sqlbuild_consumption",
+                "state:main._sqlbuild_fingerprints",
+            ),
+            expected_stdout_fragments=(
+                "relations to archive   1",
+                "Dry run: nothing was changed.",
+            ),
+            expected_archived_original_names=("janitor_tracked_extra",),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_stale_relations_when_dry_running_janitor_then_it_plans_the_cleanup_and_changes_nothing(
+    test_case: JanitorDryRunE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_janitor_project(
+        tmp_path=tmp_path,
+        project_name="janitor_dry_run_project",
+        janitor_config=dedent(
+            """
+              enabled = true
+              retention_days = 0
+              exclude_patterns = ["partition_*"]
+            """
+        ),
+    )
+    db_path: Path = project_dir / "janitor.duckdb"
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--full-refresh"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    create_janitor_demo_relations(db_path=db_path)
+    state_before: tuple[tuple[object, ...], ...] = janitor_end_state(db_path=db_path, schemas=())
+
+    printed: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--dry-run", "--auto-approve"), project_dir=project_dir
+    )
+    planned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--dry-run", "--auto-approve", "--json"),
+        project_dir=project_dir,
+    )
+    state_after_dry_runs: tuple[tuple[object, ...], ...] = janitor_end_state(
+        db_path=db_path, schemas=()
+    )
+    applied: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "janitor", "--auto-approve", "--json"), project_dir=project_dir
+    )
+
+    assert (printed.returncode, planned.returncode, state_after_dry_runs) == (
+        0,
+        0,
+        state_before,
+    ), printed.stdout + printed.stderr + planned.stderr
+    assert {
+        fragment: fragment in printed.stdout for fragment in test_case.expected_stdout_fragments
+    } == dict.fromkeys(test_case.expected_stdout_fragments, True), printed.stdout
+    plan_document: dict[str, dict[str, object]] = json.loads(planned.stdout)
+    applied_document: dict[str, dict[str, object]] = json.loads(applied.stdout)
+    assert (
+        plan_document["status"],
+        plan_document["plan"]["nodes"],
+        applied.returncode,
+        applied_document["status"],
+        applied_document["plan"]["nodes"],
+    ) == (
+        "planned",
+        list(test_case.expected_nodes),
+        0,
+        "completed",
+        list(test_case.expected_nodes),
+    ), applied.stdout + applied.stderr
+    original_name: str
+    for original_name in test_case.expected_archived_original_names:
+        assert query_duckdb(
+            db_path=db_path,
+            sql=(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                f"WHERE table_name LIKE '_sqb_archive__%__{original_name}'"
+            ),
+        ) == [(1,)]
 
 
 @pytest.mark.parametrize(

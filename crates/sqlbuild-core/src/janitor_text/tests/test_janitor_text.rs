@@ -21,6 +21,7 @@ fn given_plan_when_prompting_then_phrase_counts_every_action() {
         ConfirmationTestCase {
             description: "state pruning counts items and zero retention skips age checks",
             plan: JanitorPlanText {
+                nodes: Vec::new(),
                 target_name: None,
                 retention_days: 0,
                 state_prunes: vec![("main._sqlbuild_fingerprints".to_owned(), 2)],

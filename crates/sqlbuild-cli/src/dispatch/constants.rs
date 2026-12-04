@@ -539,7 +539,7 @@ pub(crate) const LOCATION_ROUTE: Route = routed(
     },
 );
 
-const JANITOR_FIELDS: [Field; 11] = [
+const JANITOR_FIELDS: [Field; 12] = [
     PROJECT_DIR,
     NO_COLOR,
     same("auto_approve"),
@@ -554,6 +554,7 @@ const JANITOR_FIELDS: [Field; 11] = [
     same("as_target"),
     same("verbose"),
     JSON_OUTPUT,
+    same("dry_run"),
 ];
 const JANITOR_ARGUMENTS: [Field; 1] = [request(class("JanitorCommandRequest"), &JANITOR_FIELDS)];
 pub(crate) const JANITOR_ROUTE: Route = routed(

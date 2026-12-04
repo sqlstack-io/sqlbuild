@@ -283,6 +283,7 @@ pub(crate) fn janitor_plan_text(plan: &Bound<'_, PyAny>) -> PyResult<JanitorPlan
     }
     let views: Bound<'_, PyAny> = native_field(plan, "old_name_views")?;
     Ok(JanitorPlanText {
+        nodes: janitor_node_keys(plan)?.into_iter().collect(),
         target_name: native_field(plan, "target_name")?.extract()?,
         retention_days: native_field(plan, "retention_days")?.extract()?,
         direct_mode: native_field(plan, "direct_mode")?.is_truthy()?,

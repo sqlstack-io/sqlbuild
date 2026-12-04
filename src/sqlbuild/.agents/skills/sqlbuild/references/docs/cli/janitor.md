@@ -52,6 +52,7 @@ sqb janitor [flags]
 | `--target <name>` | Clean another configured target using its connection and schemas |
 | `--as <name>` | Preview another target's cleanup through the active connection (read-only; incompatible with `--auto-approve`) |
 | `--auto-approve` | Execute without interactive confirmation |
+| `--dry-run` | Print the cleanup plan and change nothing; exits before confirmation, even with `--auto-approve` |
 | `--retention-days N` | Override `retention_days` for this run |
 | `--direct-state-history-versions N` | Override retained state-history rows per identity |
 | `--keep-in-use` | Skip archiving relations read within `in_use_window` ([Relations in use](#relations-in-use)) |
@@ -163,8 +164,9 @@ Snowflake, BigQuery, and Databricks, actions run concurrently up to the target's
 ## Output and audit record
 
 Previews cap each section at 10 items unless `--verbose` is passed. With `--json`, stdout emits
-`status` (`completed`, `failed`, `cancelled`, `blocked`, `nothing_to_do`, `previewed`,
-`disabled`), `plan` (with per-relation `in_use`), `usage_check`, `result`, and `error`.
+`status` (`completed`, `failed`, `cancelled`, `blocked`, `nothing_to_do`, `planned` for
+`--dry-run`, `previewed`, `disabled`), `plan` (with per-relation `in_use` and the `nodes` the
+cleanup acts on), `usage_check`, `result`, and `error`.
 
 ### Audit record
 
@@ -177,6 +179,7 @@ archive names back when restoring).
 ```bash
 sqb janitor                        # preview and prompt
 sqb janitor --auto-approve         # apply without prompting
+sqb janitor --dry-run              # print the plan without changing anything
 sqb janitor --as prod              # read-only preview of prod via active connection
 sqb janitor --target prod          # clean prod target
 sqb janitor --keep-in-use          # skip relations queried within in_use_window

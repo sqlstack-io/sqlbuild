@@ -14,6 +14,7 @@ use sqlbuild_core::janitor_text::main::format_janitor_json::format_janitor_json;
 use sqlbuild_core::janitor_text::main::janitor_confirmation_phrase::janitor_confirmation_phrase;
 use sqlbuild_core::janitor_text::main::janitor_confirmation_prompt::janitor_confirmation_prompt;
 use sqlbuild_core::janitor_text::main::janitor_disabled_text::janitor_disabled_text;
+use sqlbuild_core::janitor_text::main::janitor_dry_run_complete_text::janitor_dry_run_complete_text;
 use sqlbuild_core::janitor_text::main::janitor_item_counts::janitor_item_counts;
 use sqlbuild_core::janitor_text::main::janitor_nothing_to_do_text::janitor_nothing_to_do_text;
 use sqlbuild_core::janitor_text::main::janitor_plan_has_work::janitor_plan_has_work;
@@ -41,8 +42,8 @@ use crate::bindings::_helpers::janitor::janitor_phases::compile_janitor_project;
 use crate::bindings::_helpers::janitor::janitor_phases::connect_janitor_warehouse;
 use crate::bindings::_helpers::janitor::janitor_phases::execute_janitor_cleanup;
 use crate::bindings::_helpers::janitor::janitor_phases::output_stream;
+use crate::bindings::_helpers::janitor::janitor_plan::janitor_plan_text;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
-use crate::bindings::_helpers::janitor::janitor_plan::{janitor_node_keys, janitor_plan_text};
 use crate::bindings::_helpers::janitor::janitor_progress::JanitorProgressPrinter;
 use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
@@ -349,8 +350,13 @@ fn clean(
         )?;
         return Ok(blocked);
     }
+    if native_field(request, "dry_run")?.is_truthy()? {
+        write(&stream, &janitor_dry_run_complete_text(style))?;
+        write_json((request, Some(&plan)), JanitorOutcome::Planned, None, None)?;
+        return Ok(blocked);
+    }
     if let Some(worker) = worker {
-        worker.plan_nodes(request.py(), janitor_node_keys(&planning)?)?;
+        worker.plan_nodes(request.py(), plan.nodes.iter().cloned().collect())?;
     }
     if blocked != 0 {
         write_json((request, Some(&plan)), JanitorOutcome::Blocked, None, None)?;
