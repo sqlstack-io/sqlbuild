@@ -6,6 +6,7 @@ import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
 import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
+import { longestPaths, setRankedEdges } from './layout';
 
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */
@@ -128,16 +129,9 @@ function wrapColumns(ids: string[], pairs: ReadonlyArray<readonly [string, strin
 	const preds = new Map<string, string[]>();
 	for (const [s, t] of pairs) preds.set(t, [...(preds.get(t) ?? []), s]);
 	// Each node's rank before wrapping: the longest path to it.
-	const depth = new Map<string, number>();
-	const depthOf = (id: string): number => {
-		if (depth.has(id)) return depth.get(id)!;
-		depth.set(id, 0); // A cycle ends here rather than looping; dagre breaks it for the drawing.
-		const d = Math.max(-1, ...(preds.get(id) ?? []).map(depthOf)) + 1;
-		depth.set(id, d);
-		return d;
-	};
+	const depth = longestPaths(ids, pairs);
 	const columns = new Map<number, string[]>();
-	for (const id of ids) columns.set(depthOf(id), [...(columns.get(depthOf(id)) ?? []), id]);
+	for (const id of ids) columns.set(depth.get(id)!, [...(columns.get(depth.get(id)!) ?? []), id]);
 
 	const max = maxColumnCards(ids.length);
 	const rank = new Map<string, number>();
@@ -159,9 +153,6 @@ function wrapColumns(ids: string[], pairs: ReadonlyArray<readonly [string, strin
 	return { rank, holds, wrapped };
 }
 
-/** The hidden node every source hangs off; never drawn, and not an item. */
-const ROOT = '\u0000root';
-
 /**
  * Lays `items` out left to right from the origin, wrapping tall columns. Dagre staggers the columns
  * a tall one wrapped into, lining each up with what it reads, so a graph that wrapped then stacks
@@ -173,16 +164,9 @@ export function layoutLayer(items: Item[], pairs: ReadonlyArray<readonly [string
 	g.setGraph({ rankdir: 'LR', ranksep: 64, nodesep, marginx: 0, marginy: 0 });
 	g.setDefaultEdgeLabel(() => ({}));
 	for (const item of items) g.setNode(item.id, { width: item.width, height: item.height });
-	const { rank, holds, wrapped } = wrapColumns(items.map((i) => i.id), pairs);
-	// Each card's column is its rank, the longest path to it: every edge is as long as the ranks it spans,
-	// so dagre cannot shorten one by moving a source right. A hidden root before every card that waits
-	// for nothing puts the sources of separate chains in the first column together.
-	for (const [s, t] of pairs) g.setEdge(s, t, { minlen: Math.max(1, rank.get(t)! - rank.get(s)!) });
-	for (const [s, t] of holds) if (!g.hasEdge(s, t)) g.setEdge(s, t, { minlen: rank.get(t)! - rank.get(s)! });
-	if (items.length > 1) {
-		g.setNode(ROOT, { width: 0, height: 0 });
-		for (const item of items) if (!g.inEdges(item.id)?.length) g.setEdge(ROOT, item.id, { minlen: 1 + rank.get(item.id)! });
-	}
+	const ids = items.map((i) => i.id);
+	const { rank, holds, wrapped } = wrapColumns(ids, pairs);
+	setRankedEdges(g, ids, [...pairs, ...holds], rank);
 	dagre.layout(g);
 
 	const rects = new Map(items.map((i) => {
