@@ -18,6 +18,7 @@ use crate::semantic_checks::constants::{
     OPERAND_PATTERN, QUALIFIER_PATTERN, TEMPORAL_OPERAND_PATTERN, TYPE_CODES, UNKNOWN_COLUMN_CODE,
 };
 use crate::semantic_checks::models::{CompletedDiagnostic, SemanticFailure, SemanticLocation};
+use crate::semantic_validation::main::case_only_note::case_only_note;
 
 /// A diagnostic located past the model's authored lines, where Python raised `IndexError`.
 const OUTSIDE_AUTHORED_LINES: &str = "a diagnostic line outside the model's authored SQL";
@@ -129,7 +130,12 @@ pub(crate) fn explain_model(
             .unwrap_or_default();
         help = closest_column(&name, columns)?
             .filter(|suggestion| !suggestion.is_empty())
-            .map(|suggestion| format!("did you mean '{suggestion}'?"));
+            .map(
+                |suggestion| match (&table, suggestion.eq_ignore_ascii_case(&name)) {
+                    (Some(table), true) => case_only_note(&name, table, suggestion),
+                    _ => format!("did you mean '{suggestion}'?"),
+                },
+            );
         message = format!("Unknown column '{name}'");
         if let Some(table) = &table {
             message.push_str(&format!(" in {table}"));

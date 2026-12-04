@@ -104,3 +104,21 @@ class DeltaCompileTestCase:
     description: str
     depends_on: str
     expected_line: str
+
+
+@dataclass(frozen=True)
+class ExistingNamesTestCase:
+    """A load into a `raw` schema another tool may have filled, and the table it leaves there."""
+
+    description: str
+    existing: tuple[str, ...]
+    sources_yml: str
+    args: tuple[str, ...]
+    expected_exit: int
+    expected_table: str
+    expected_columns: tuple[str, ...]
+    expected_row: tuple[Any, ...] = ()
+    expected_fragment: str = ""
+    files: tuple[tuple[str, str], ...] = ()
+    landed: str = ""
+    model: str = ""

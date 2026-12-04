@@ -204,6 +204,38 @@ load's connection, and fails when:
 With a pattern or a `table_name` template, the plan checks the rest once SQLLoad has listed the
 tables, and fails with `S304`.
 
+**Loading into an existing table.** A load or loader writing a table another tool created keeps
+that table's names: rows land in its columns under their stored spellings, and only new columns
+take the load's naming. The table and its columns are found by the warehouse's own rules for
+names, and a source's `table:` reads the same table:
+
+| Warehouse | `raw_scores` loads into and reads |
+| --- | --- |
+| DuckDB, MotherDuck | the table of that name in any case, such as `RAW_SCORES` |
+| Snowflake | `RAW_SCORES`, as an unquoted name resolves |
+| Postgres | `raw_scores`, as an unquoted name resolves |
+| BigQuery, ClickHouse | the table of exactly that name |
+
+Declare a source column as the warehouse stores it. On Snowflake, `x_return_rate:mean` and the
+stored `X_RETURN_RATE:MEAN` are different columns, so a model reading the stored name fails
+`B002`, which names both spellings:
+
+```yaml
+columns:
+  - name: "X_RETURN_RATE:MEAN"
+    type: DOUBLE
+```
+
+Details:
+
+- Two load columns that differ only in case (`Score` and `SCORE`) fail `plan`, naming both; give
+  one of them a name of its own.
+- An existing table with several spellings of the load's table name that differ only in case fails
+  `plan`, naming them.
+- A `files` load with `write_strategy: append` into a table without SQLLoad's
+  `_sqlload_source_file` column can't tell which files are loaded, so it fails. Run it once with
+  `--reload`, which rebuilds the table with that column.
+
 **Planning and building.** A load is one node in the graph, upstream of the sources it fills.
 `sqb plan` shows SQLLoad's plan of each load it runs, the routes, column types and write
 strategies `sqlload plan` prints, and `sqb build` runs each load before the models that read its
