@@ -70,6 +70,24 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		expect(at('a2').right).toBeLessThan(at('c2').left);
 	});
 
+	it('starts a card whose every wait dagre turns round to break a loop with the sources', () => {
+		// p1 → q → p2 → p1: to draw the loop dagre reverses one wait, so one of these cards waits for nothing.
+		const loop = [card('P'), card('p1', 'P'), card('p2', 'P'), card('q'), card('x')];
+		const at = spans(layoutCompound(loop, [link('p1', 'q'), link('q', 'p2'), link('p2', 'p1')], { size, nodesep: 24 }));
+		const lefts = ['p1', 'p2', 'q'].map((id) => at(id).left);
+		expect(Math.min(...lefts)).toBe(at('x').left);
+	});
+
+	it('lays out a box holding a chain of 300 cards that waits on another box both ways', () => {
+		// dagre orders its columns by a recursive walk as deep as the longest chain of its hidden nodes, a
+		// few columns per wait here: about 600 cards in a chain exceed the stack. This keeps the limit well above 300.
+		const chain = [card('D'), ...Array.from({ length: 300 }, (_, i) => card(`d${i}`, 'D')), card('E'), card('e', 'E')];
+		const waits = [...Array.from({ length: 299 }, (_, i) => link(`d${i}`, `d${i + 1}`)), link('d0', 'e'), link('e', 'd299')];
+		const at = spans(layoutCompound(chain, waits, { size, nodesep: 24 }));
+		expect(at('d0').right).toBeLessThan(at('e').left);
+		expect(at('e').right).toBeLessThan(at('d299').left);
+	});
+
 	it('lays a wait between two large boxes out with one pair per card, not one per pair of cards', () => {
 		// Two boxes of unconnected cards, a dashed wait from one to the other, and the loop that forces the fallback.
 		const many = (box: string, n: number) => [card(box), ...Array.from({ length: n }, (_, i) => card(`${box}${i}`, box))];
