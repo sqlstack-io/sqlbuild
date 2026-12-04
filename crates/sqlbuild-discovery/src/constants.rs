@@ -58,7 +58,7 @@ pub const LOCAL_AUDIT_ROLE_DIRECTORY: &str = "_audits";
 /// The singular audit directory below an audit role.
 pub const SINGULAR_AUDIT_DIRECTORY: &str = "singular";
 /// Header keys a `MODEL` statement accepts, sorted by code point.
-pub const SQL_MODEL_HEADER_KEYS: [&str; 78] = [
+pub const SQL_MODEL_HEADER_KEYS: [&str; 79] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -137,6 +137,7 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 78] = [
     "updated_at",
     "valid_from_column",
     "valid_to_column",
+    "warehouse",
 ];
 /// `MODEL` header keys that were removed and fail with a dedicated message.
 pub const REMOVED_SQL_MODEL_HEADER_KEYS: [&str; 1] = ["run_despite_unchanged"];

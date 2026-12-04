@@ -1261,9 +1261,16 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
             };
             let (_running, idle) = tokio::sync::watch::channel(false);
             set_database_clock(start + chrono::TimeDelta::seconds(85));
-            scan_health(store, &ServerHealth::new("test", false), &idle)
-                .await
-                .expect("scan while a location may still take it");
+            scan_health(
+                store,
+                (
+                    &ServerHealth::new("test", false),
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+                &idle,
+            )
+            .await
+            .expect("scan while a location may still take it");
             assert_eq!(
                 stored().await,
                 (None, None),
@@ -1271,9 +1278,16 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
                 test_case.description
             );
             set_database_clock(start + chrono::TimeDelta::seconds(95));
-            scan_health(store, &ServerHealth::new("test", false), &idle)
-                .await
-                .expect("scan after the silence");
+            scan_health(
+                store,
+                (
+                    &ServerHealth::new("test", false),
+                    crate::runs::models::RunLogRetention::default(),
+                ),
+                &idle,
+            )
+            .await
+            .expect("scan after the silence");
             let failed = stored().await;
             let Some(LocationWorkOutcome::Plan { document, .. }) =
                 failed.1.as_ref().map(|result| &result.outcome)

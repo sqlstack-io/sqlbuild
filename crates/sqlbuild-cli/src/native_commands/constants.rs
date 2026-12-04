@@ -315,9 +315,6 @@ pub(crate) const RECALL_DELIVERY_FIRST_PASS: std::time::Duration =
 /// Time between a location's Recall delivery passes.
 pub(crate) const RECALL_DELIVERY_INTERVAL: std::time::Duration =
     std::time::Duration::from_secs(5 * 60);
-/// The longest a delivery pass may take to reply: its copy budget, plus listing and the store's own checks.
-pub(crate) const RECALL_DELIVERY_REPLY_SECONDS: std::time::Duration =
-    std::time::Duration::from_secs(5 * 60);
 /// The largest delivery reply read; a report is a few hundred bytes.
 pub(crate) const RECALL_DELIVERY_REPLY_BYTES: u64 = 64 * 1024;
 

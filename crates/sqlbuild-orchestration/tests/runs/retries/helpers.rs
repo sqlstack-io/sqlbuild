@@ -16,9 +16,9 @@ use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
-/// The worker of `claim` reports `change`.
+/// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
-    change_run(
+    Box::pin(change_run(
         store,
         RunAuthority::Worker {
             run_id: claim.request.run_id,
@@ -30,7 +30,7 @@ pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunCh
             claim_id: Some(claim.claim_id),
             change,
         },
-    )
+    ))
     .await
     .expect("worker fact");
 }

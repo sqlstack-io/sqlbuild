@@ -35,6 +35,7 @@ pub(super) fn validation_outcome(
         query_sql,
         retention_unmanaged: true,
         table_type_declared: false,
+        unnamed_warehouse_targets: true,
     };
     let entries: Vec<(Value, Value)> = config
         .into_iter()
@@ -81,6 +82,11 @@ pub(super) fn project() -> ProjectValidationFacts {
         functions: names(&["cents", "order_lines"]),
         table_functions: names(&["order_lines"]),
         adapter: Some("snowflake".to_owned()),
+        warehouse_names: [(
+            "prod".to_owned(),
+            ["large", "small"].into_iter().map(str::to_owned).collect(),
+        )]
+        .into(),
     }
 }
 

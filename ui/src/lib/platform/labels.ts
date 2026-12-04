@@ -90,6 +90,9 @@ export const eventKindLabel: Record<PlatformEventKind, string> = {
 	warehouse_sync_failed: 'Warehouse sync failing',
 	event_sink_failed: 'Event sink losing events',
 	event_forwarding_failed: 'Event forwarding failing',
+	recall_backlog: 'Recall copies waiting',
+	recall_prune_soon: 'Recall copies near deletion',
+	recall_run_lost: 'Runs lost before Recall',
 	unreadable_event: 'Problem couldn’t be read',
 	heartbeat: 'Server heartbeat'
 };
@@ -369,7 +372,9 @@ const verdictLabel: Record<LocationVerdictFact['fact'], string> = {
 	schedule_overdue: eventKindLabel.tick_overdue,
 	trigger_skipped: eventKindLabel.trigger_skipped,
 	sink_failing: eventKindLabel.event_sink_failed,
-	recall_backlog: 'Recall copies waiting',
+	recall_prune_soon: eventKindLabel.recall_prune_soon,
+	recall_runs_lost: eventKindLabel.recall_run_lost,
+	recall_backlog: eventKindLabel.recall_backlog,
 	calendar_low: eventKindLabel.calendar_horizon_low,
 	calendar_times_dropped: eventKindLabel.calendar_times_dropped,
 	sensor_rechecked: eventKindLabel.sensor_rechecked,

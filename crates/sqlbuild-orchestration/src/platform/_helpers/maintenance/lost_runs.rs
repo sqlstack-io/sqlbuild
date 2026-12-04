@@ -1,0 +1,101 @@
+//! Runs whose log retention deletes before the target's Recall store holds them, recorded once each so the gap in the store is known.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use uuid::Uuid;
+
+use crate::platform::constants::{RECALL_DELIVERY_KIND, RECALL_DELIVERY_REPLY_SECONDS};
+use crate::platform::main::health::record_trigger_problem::record_trigger_problem;
+use crate::platform::models::{ExpiredClaim, LocationHealth, LocationSinkRow, PlatformEvent};
+use crate::store::errors::ControlError;
+use crate::store::main::query_records::query_records;
+use crate::store::models::{ControlTransaction, Parameter};
+
+/// A pass that copied everything it could.
+const SUCCEEDED: &str = "payload->'report'->'health'->>'error' IS NULL";
+/// A pass that counted what the store lacked, including one that stopped after counting; one that could not read the store counts every listed run as missing.
+const COUNTED: &str = "(payload->'report'->'health'->>'error' IS NULL \
+     OR payload->'report'->'health'->>'oldest_missing_at' IS NOT NULL)";
+
+/// Record each expired run of a target that copies Recall to its own store and that neither its latest successful report nor its latest counting report, made after the run ended, shows as held. A pass copies the oldest run first and a store only gains rows, so a report holds every run that ended before its oldest missing one; the latest successful report keeps a store that broke since from losing runs it held, and with no report the run is lost.
+pub(crate) async fn record_lost_runs(
+    mut transaction: ControlTransaction,
+    expired: &[ExpiredClaim],
+) -> Result<ControlTransaction, ControlError> {
+    let mut reports: BTreeMap<(Uuid, String), Vec<LocationSinkRow>> = BTreeMap::new();
+    for claim in expired.iter().filter(|claim| claim.delivering == 1) {
+        let key = (claim.location_id, claim.target.clone());
+        if !reports.contains_key(&key) {
+            let since = expired
+                .iter()
+                .filter(|other| {
+                    other.location_id == claim.location_id && other.target == claim.target
+                })
+                .map(|other| other.ended_at)
+                .min()
+                .unwrap_or(claim.ended_at);
+            let mut latest: Vec<LocationSinkRow> = Vec::new();
+            for counted in [SUCCEEDED, COUNTED] {
+                let report;
+                (transaction, report) = latest_report(transaction, (&key, counted), since).await?;
+                latest.extend(report);
+            }
+            reports.insert(key.clone(), latest);
+        }
+        if reports
+            .get(&key)
+            .is_some_and(|latest| latest.iter().any(|report| held(report, claim.ended_at)))
+        {
+            continue;
+        }
+        let lost = PlatformEvent::RecallRunLost {
+            location_id: claim.location_id,
+            target: claim.target.clone(),
+            run_id: claim.run_id,
+            job_key: claim.job_key.clone(),
+            ended_at: claim.ended_at,
+        };
+        transaction = record_trigger_problem(transaction, (lost, None, None)).await?;
+    }
+    Ok(transaction)
+}
+
+/// Whether the report's pass listed the run and counted no missing run that ended as early as it did; the pass listed its runs no earlier than its reply bound before the report arrived, so a run that ended after that may have been missing from its listing.
+fn held(report: &LocationSinkRow, ended_at: DateTime<Utc>) -> bool {
+    if report.occurred_at - TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS)) <= ended_at
+    {
+        return false;
+    }
+    match report.payload.report.health {
+        LocationHealth::RecallDelivery {
+            oldest_missing_at, ..
+        } => oldest_missing_at.is_none_or(|oldest| oldest > ended_at),
+        _ => false,
+    }
+}
+
+/// The target's newest delivery report since `since` that matches `counted`.
+async fn latest_report(
+    transaction: ControlTransaction,
+    ((location_id, target), counted): (&(Uuid, String), &str),
+    since: DateTime<Utc>,
+) -> Result<(ControlTransaction, Option<LocationSinkRow>), ControlError> {
+    let (transaction, rows): (ControlTransaction, Vec<LocationSinkRow>) = query_records(
+        transaction,
+        &format!(
+            "SELECT occurred_at, payload FROM recall_events WHERE event_type='location_health' \
+             AND occurred_at>$1 AND payload->>'location_id'=$2 AND payload->'report'->>'target'=$3 \
+             AND payload->'report'->'health'->>'kind'=$4 AND {counted} \
+             ORDER BY storage_id DESC LIMIT 1"
+        ),
+        vec![
+            Parameter::Time(since),
+            Parameter::Text(location_id.to_string()),
+            Parameter::Text(target.clone()),
+            Parameter::Text(RECALL_DELIVERY_KIND.to_owned()),
+        ],
+    )
+    .await?;
+    Ok((transaction, rows.into_iter().next()))
+}

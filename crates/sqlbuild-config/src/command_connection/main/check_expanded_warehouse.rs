@@ -20,13 +20,13 @@ pub fn check_expanded_warehouse(
         code: Some(WAREHOUSE_ERROR_CODE),
         message: format!(
             "{} [{section}] {} resolves to {}, which is not a valid Snowflake warehouse identifier",
-            authored.file_name,
-            authored.group,
+            authored.warehouse_file,
+            authored.name,
             python_str_repr(warehouse)
         ),
         help: Some(format!(
             "to use an unquoted identifier (or a double-quoted one such as \"Adhoc WH\"), set this in {}:\n{SETTING_SNIPPET_INDENT}[{section}]\n{SETTING_SNIPPET_INDENT}{} = \"ADHOC_WH\"",
-            authored.file_name, authored.group
+            authored.warehouse_file, authored.name
         )),
     })
 }

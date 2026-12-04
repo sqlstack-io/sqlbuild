@@ -10,7 +10,6 @@ from sqlbuild._native import (
     LocalConfig,
     ProjectConfig,
     TargetConfig,
-    TargetWarehousesConfig,
 )
 from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     CommandWarehouseResolutionTestCase,
@@ -29,12 +28,11 @@ def build_warehouse_discovered_inputs(
             default_target="dev",
             connections={"main": dict(test_case.connection)},
             targets={
-                "dev": TargetConfig(
-                    connection_name="main", warehouses=test_case.project_warehouses
-                ),
+                "dev": TargetConfig(connection_name="main", **test_case.project_target),
                 "prod": TargetConfig(
                     connection_name="main",
-                    warehouses=TargetWarehousesConfig(build="PROD_BUILD_WH"),
+                    warehouses={"build": "PROD_BUILD_WH"},
+                    build_warehouse="build",
                 ),
             },
         ),

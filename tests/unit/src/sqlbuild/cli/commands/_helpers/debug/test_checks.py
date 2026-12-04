@@ -30,16 +30,17 @@ warehouse = "ANALYTICS_WH"
 [targets.dev]
 connection = "main"
 schema = "DEV"
+query_warehouse = "adhoc"
 
 [targets.dev.warehouses]
-query = "${adhoc_wh}"
+adhoc = "${adhoc_wh}"
 """.strip(),
             cli_vars={"adhoc_wh": "VAR_ADHOC_WH"},
             expected_lines=(
                 (
                     "query warehouse",
                     "VAR_ADHOC_WH",
-                    "sqlbuild_project.toml [targets.dev.warehouses] query",
+                    'sqlbuild_project.toml [targets.dev] query_warehouse = "adhoc"',
                 ),
                 ("build warehouse", "ANALYTICS_WH", "connection warehouse"),
                 ("warehouse", "VAR_ADHOC_WH", ""),

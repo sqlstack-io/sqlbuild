@@ -566,7 +566,6 @@ native_id_names! {
         RecordId::TargetConfig => "TargetConfig",
         RecordId::TargetDiffConfig => "TargetDiffConfig",
         RecordId::TargetSettings => "TargetSettings",
-        RecordId::TargetWarehousesConfig => "TargetWarehousesConfig",
         RecordId::TestCommandRequest => "TestCommandRequest",
         RecordId::TestInvocation => "TestInvocation",
         RecordId::ThresholdOverride => "ThresholdOverride",

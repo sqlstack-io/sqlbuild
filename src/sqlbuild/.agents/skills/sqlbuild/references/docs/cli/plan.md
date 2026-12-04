@@ -44,7 +44,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | `--timings` | Print per-step planning durations ([Timings](#timings)) |
 | `--json` | Emit structured JSON plan |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Output
 
@@ -76,6 +76,12 @@ Seeds (1)
 - **JSON (`--json`):** Includes per-model `reason` (`function_changed`, `renamed`,
   `planning_error`, etc.), `query_diff`, `config_diff`, `schema_findings`, `migrations`, `loads`,
   `audits_not_run`, and `cant_run`.
+- **Warehouses:** Names the warehouse of each named job and each model with its own `warehouse`,
+  such as `Nodes of job nightly_orders run on warehouse LARGE_WH (large)` and
+  `Model orders runs on warehouse LARGE_WH (large)`. `--json` maps each job under `job_warehouses`,
+  and each model under `model_warehouses`, to its `name` and `warehouse`. When the adapter has no
+  warehouse, `warehouse` is `null` and `not_applied` gives the reason
+  ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)).
 - **Missing provider secrets:** Lists blocked providers, unset variables, affected nodes, and
   readers under **Can't run** (`cant_run` in `--json`; see
   [Secrets](../concepts/python-nodes/providers.md#plans-and-runs)).

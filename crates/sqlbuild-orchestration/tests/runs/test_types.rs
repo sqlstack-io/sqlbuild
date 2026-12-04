@@ -533,8 +533,8 @@ pub(crate) struct RetryChainTestCase {
 pub(crate) struct RunLogRetentionTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Missing counts of the Recall delivery reports the target sends before pruning; any report keeps runs by age alone.
-    pub(crate) delivery_reports: &'static [u64],
+    /// The Recall delivery reports the target sends before pruning, as runs missing, hours since the oldest of them ended, minutes since the report, and the pass's error; any report keeps runs by age alone.
+    pub(crate) delivery_reports: &'static [(u64, Option<i64>, i64, Option<&'static str>)],
     /// Where in the fixture this case's expectations are, as a JSON pointer.
     pub(crate) expectations: &'static str,
     pub(crate) expected_artifacts: i64,
@@ -1087,10 +1087,13 @@ pub(crate) type WarehouseRequest = (
 pub(crate) struct RunWarehousesTestCase {
     pub(crate) description: &'static str,
     pub(crate) requests: &'static [WarehouseRequest],
-    /// Each warehouse listed: its job, its name and what set it.
+    /// Whether the versions' adapter has session warehouses; one without publishes none.
+    pub(crate) session_warehouses: bool,
+    /// Each warehouse listed: its job, the warehouse, the target's name for it and what set it.
     pub(crate) expected_warehouses: &'static [(
         Option<&'static str>,
         &'static str,
+        Option<&'static str>,
         crate::snapshots::models::WarehouseOrigin,
     )],
 }
