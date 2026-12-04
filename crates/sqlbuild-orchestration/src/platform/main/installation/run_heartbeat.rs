@@ -1,0 +1,52 @@
+//! A process that runs no platform maintenance, such as a standalone scheduler, still checks in as a server.
+
+use std::time::Duration;
+
+use tokio::sync::watch;
+use uuid::Uuid;
+
+use crate::health::main::control_outage::control_outage;
+use crate::health::models::ServerHealth;
+use crate::platform::_helpers::maintenance::watchdog::heartbeat;
+use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
+use crate::store::models::{ControlStore, TransactionMode};
+
+/// Records `server`'s heartbeat every 30 seconds until shutdown, riding out control database outages.
+pub async fn run_heartbeat(
+    store: &ControlStore,
+    server: &ServerHealth,
+    mut shutdown: watch::Receiver<bool>,
+) -> Result<(), ControlError> {
+    while !*shutdown.borrow() {
+        match check_in(store, server).await {
+            Ok(()) => {}
+            Err(error) if control_outage(&error) => {}
+            Err(error) => return Err(error),
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(30)) => {},
+            result = shutdown.changed() => { if result.is_err() { break; } },
+        }
+    }
+    Ok(())
+}
+
+async fn check_in(store: &ControlStore, server: &ServerHealth) -> Result<(), ControlError> {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Write).await?,
+        "SELECT installation_id FROM sqb_installation WHERE singleton=1",
+        vec![],
+    )
+    .await?;
+    let row = rows
+        .into_iter()
+        .next()
+        .ok_or_else(|| ControlError::Invalid("control store has no installation".into()))?;
+    let installation_id = serde_json::from_value::<Uuid>(row["installation_id"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    commit(heartbeat(transaction, installation_id, server).await?).await?;
+    Ok(())
+}

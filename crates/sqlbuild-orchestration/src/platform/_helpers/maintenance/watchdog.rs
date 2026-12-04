@@ -79,27 +79,33 @@ pub(crate) async fn scan_health(
     if *shutdown.borrow() {
         return Ok(());
     }
-    let scheduler = server.state().scheduler.is_some();
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (transaction, store_bytes) = store_bytes(transaction).await?;
-    commit(
-        observe(
-            transaction,
-            health.installation_id,
-            (
-                PlatformEvent::Heartbeat {
-                    replica_id: server.server_id,
-                    store_bytes,
-                    scheduler: Some(scheduler),
-                    version: Some(server.version.clone()),
-                },
-                None,
-            ),
-        )
-        .await?,
-    )
-    .await?;
+    commit(heartbeat(transaction, health.installation_id, server).await?).await?;
     Ok(())
+}
+
+/// Records `server`'s check-in for this 30-second window: its ID, role, version and the store's size.
+pub(crate) async fn heartbeat(
+    transaction: ControlTransaction,
+    installation_id: Uuid,
+    server: &ServerHealth,
+) -> Result<ControlTransaction, ControlError> {
+    let scheduler = server.state().scheduler.is_some();
+    let (transaction, store_bytes) = store_bytes(transaction).await?;
+    observe(
+        transaction,
+        installation_id,
+        (
+            PlatformEvent::Heartbeat {
+                replica_id: server.server_id,
+                store_bytes,
+                scheduler: Some(scheduler),
+                version: Some(server.version.clone()),
+            },
+            None,
+        ),
+    )
+    .await
 }
 
 async fn scan_trigger_page(
