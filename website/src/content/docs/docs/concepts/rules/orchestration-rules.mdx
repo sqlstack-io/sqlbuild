@@ -13,10 +13,10 @@ description = "Orders and their daily totals"
 select = "stg_orders stg_payments int_orders order_totals"
 ```
 
-```text
-error[SQBRORCHESTRATION101]: job 'nightly_orders_job' names 4 nodes in its selection (limit 3)
-  --> orchestration/jobs/nightly_orders_job.toml:3:10
-  = help: If these nodes are one pipeline, select its folder or a tag. If the job deliberately targets exactly these nodes, add an exact rule exception for this file with a reason.
+```ansi
+[31merror[SQBRORCHESTRATION101]: job 'nightly_orders_job' names 4 nodes in its selection (limit 3)[0m
+  [2m-->[0m orchestration/jobs/nightly_orders_job.toml:3:10
+  [2m= help:[0m If these nodes are one pipeline, select its folder or a tag. If the job deliberately targets exactly these nodes, add an exact rule exception for this file with a reason.
 ```
 
 ```toml
@@ -84,8 +84,8 @@ call that name holds.
 
 A reported condition names what the Rule could not resolve:
 
-```text
-error[SQBRORCHESTRATION101]: sensor 'on_orders_built_sensor' has a condition the rule cannot resolve: `landed_after(...)` is a function call, so the nodes it selects cannot be counted
+```ansi
+[31merror[SQBRORCHESTRATION101]: sensor 'on_orders_built_sensor' has a condition the rule cannot resolve: `landed_after(...)` is a function call, so the nodes it selects cannot be counted[0m
 ```
 
 To keep a condition the Rule cannot count, add an exact rule exception for the sensor's file with a

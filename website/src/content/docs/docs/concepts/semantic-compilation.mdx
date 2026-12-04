@@ -6,16 +6,16 @@ description: "Offline reference, semantic and type checks that sqb compile runs 
 `sqb compile` checks your SQL before anything runs in the warehouse: unknown columns, wrong types,
 misspelled functions, invalid grouping, and more. It works offline, from your project alone.
 
-```text
-error[B002]: Unknown column 'qty' in stg_orders (as o)
+```ansi
+[31merror[B002]: Unknown column 'qty' in stg_orders (as o)[0m
   model: fact_orders
-  --> sql/models/marts/fact_orders.sql:16:5
-     |
-  16 |   o.qty,
-     |     ^^^
-  = note: stg_orders has: quantity, status, waffle_type_id, customer_id, order_id, ordered_at
-  = note: 2 downstream uses of fact_orders.quantity were not checked because of this error
-  = help: did you mean 'quantity'?
+  [2m-->[0m sql/models/marts/fact_orders.sql:16:5
+[2m     |[0m
+[2m  16 |[0m   o.qty,
+[2m     |[0m     [31m^^^[0m
+  [2m= note:[0m stg_orders has: quantity, status, waffle_type_id, customer_id, order_id, ordered_at
+  [2m= note:[0m 2 downstream uses of fact_orders.quantity were not checked because of this error
+  [2m= help:[0m did you mean 'quantity'?
 ```
 
 ## Closed and open inputs

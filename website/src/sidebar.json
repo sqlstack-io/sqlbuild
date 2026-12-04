@@ -14,7 +14,10 @@
 					"docs/concepts/dbt-compatibility/adding-sqlbuild-models"
 				]
 			},
-			"docs/feature-comparison",
+			{
+				"label": "Compare",
+				"items": ["docs/compare/dbt", "docs/feature-comparison"]
+			},
 			"docs/roadmap",
 			"docs/benchmarks"
 		]

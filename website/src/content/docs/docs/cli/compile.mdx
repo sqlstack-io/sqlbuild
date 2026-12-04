@@ -13,16 +13,16 @@ offline without connecting to the warehouse. Exits `1` on any error.
 sqb compile
 ```
 
-```
-Compile ready  12 models
+```ansi
+[34mCompile ready[0m  [2m12 models[0m
 
-└── fact_orders                        FAIL 13 columns
+[2m└──[0m fact_orders                        [31mFAIL[0m[2m 13 columns[0m
 
-error[K001]: declared column 'customer_id' was not found in statically inferred output
-  ...
+[31merror[K001]: declared column 'customer_id' was not found in statically inferred output[0m
+[2m  ...[0m
 
-✗ Project compiled  12 models, 1 seed, 2 functions, 1 error, 0 warnings
-  Wrote: target/compiled/
+[31m✗[0m [31mProject compiled[0m  [2m12 models, 1 seed, 2 functions, 1 error, 0 warnings[0m
+  [2mWrote:[0m target/compiled/
 ```
 
 Only failing models are listed by default; `--verbose` lists every model (`OK` or `FAIL`).

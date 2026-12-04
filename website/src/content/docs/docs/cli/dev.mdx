@@ -12,15 +12,15 @@ then open the web UI at the address in the ready box:
 sqb dev
 ```
 
-```text
+```ansi
 sqb dev  shop · target dev · sqb 0.256.0
-✓ Opened control store    0.0s   sqlite
-✓ Started UI server       0.1s   http://127.0.0.1:8000
-✓ Started scheduler       0.0s   triggers start paused
-✓ Discovered project      0.6s   4 python nodes, 38 models
-✓ Compiled project        0.4s
-✓ Published snapshot      0.1s   snapshot 01a1d7ff
-✓ Connected warehouse     0.3s   duckdb
+[32m✓[0m Opened control store    [2m0.0s   sqlite[0m
+[32m✓[0m Started UI server       [2m0.1s   http://127.0.0.1:8000[0m
+[32m✓[0m Started scheduler       [2m0.0s   triggers start paused[0m
+[32m✓[0m Discovered project      [2m0.6s   4 python nodes, 38 models[0m
+[32m✓[0m Compiled project        [2m0.4s[0m
+[32m✓[0m Published snapshot      [2m0.1s   snapshot 01a1d7ff[0m
+[32m✓[0m Connected warehouse     [2m0.3s   duckdb[0m
 ╭─ ready ────────────────────────────────────────────────────────────────────╮
 │ UI         http://127.0.0.1:8000                                           │
 │ Project    shop · ~/src/shop · target dev                                  │
@@ -182,14 +182,14 @@ With `--plain`, on Windows, with `TERM=dumb`, when `CI` or `SQLBUILD_NO_PROGRESS
 stdout or stderr is not a terminal, `sqb dev` appends lines and never redraws: no spinners, no
 keys and no colour. Only finished steps are printed. `NO_COLOR` turns colour off and nothing else.
 
-```text
+```ansi
 sqb dev  shop · target dev · sqb 0.256.0
-✓ Opened control store    0.0s   sqlite
-✓ Started UI server       0.1s   http://127.0.0.1:8000
-✓ Discovered project      0.6s   4 python nodes, 38 models
-✓ Published snapshot      0.1s   snapshot 01a1d7ff
-✓ Connected warehouse     0.3s   duckdb
-✓ ready  http://127.0.0.1:8000
+[32m✓[0m Opened control store    [2m0.0s   sqlite[0m
+[32m✓[0m Started UI server       [2m0.1s   http://127.0.0.1:8000[0m
+[32m✓[0m Discovered project      [2m0.6s   4 python nodes, 38 models[0m
+[32m✓[0m Published snapshot      [2m0.1s   snapshot 01a1d7ff[0m
+[32m✓[0m Connected warehouse     [2m0.3s   duckdb[0m
+[32m✓[0m ready  [2mhttp://127.0.0.1:8000[0m
   warehouse  duckdb · database /work/shop/warehouse.duckdb
   location   01a1d7ff-0b3a-7631-ba35-e44d44d072f2
   triggers   3 paused

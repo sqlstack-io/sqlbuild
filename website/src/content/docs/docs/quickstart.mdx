@@ -31,35 +31,35 @@ Preview what SQLBuild will do:
 sqb plan
 ```
 
-```
-Plan ready  15 selected, 2 sources to load
+```ansi
+[34mPlan ready[0m  [2m15 selected, 2 sources to load[0m
 
-Sources to load (2)
-├── raw__customers                     table
-└── raw__orders                        delete_insert (cursor: ordered_at)
+Sources to load [2m(2)[0m
+[2m├──[0m raw__customers                     [2mtable[0m
+[2m└──[0m raw__orders                        [2mdelete_insert (cursor: ordered_at)[0m
 
-Changed functions (2)
-├── table_fn__customer_orders          table function
-└── udf__is_completed_order            sql udf
+Changed functions [2m(2)[0m
+[2m├──[0m table_fn__customer_orders          [2mtable function[0m
+[2m└──[0m udf__is_completed_order            [2msql udf[0m
 
-First run (12)
-├── stg_customers                      view
-├── stg_payments                       view
-├── stg_orders                         view
-├── daily_order_partitioned            partition_tracked (custom)
-├── daily_revenue                      table
-├── dim_customers                      table
-├── fact_orders                        table
-├── customer_status_snapshot           merge (timestamp)
-├── hourly_order_activity              delete_insert (timestamp, microbatch)
-├── daily_activity_rollup              delete_insert (timestamp, microbatch)
-├── hourly_activity_with_daily_context delete_insert (timestamp, microbatch)
-└── order_status_index                 delete_insert (integer)
+First run [2m(12)[0m
+[2m├──[0m stg_customers                      [2mview[0m
+[2m├──[0m stg_payments                       [2mview[0m
+[2m├──[0m stg_orders                         [2mview[0m
+[2m├──[0m daily_order_partitioned            [2mpartition_tracked (custom)[0m
+[2m├──[0m daily_revenue                      [2mtable[0m
+[2m├──[0m dim_customers                      [2mtable[0m
+[2m├──[0m fact_orders                        [2mtable[0m
+[2m├──[0m customer_status_snapshot           [2mmerge (timestamp)[0m
+[2m├──[0m hourly_order_activity              [2mdelete_insert (timestamp, microbatch)[0m
+[2m├──[0m daily_activity_rollup              [2mdelete_insert (timestamp, microbatch)[0m
+[2m├──[0m hourly_activity_with_daily_context [2mdelete_insert (timestamp, microbatch)[0m
+[2m└──[0m order_status_index                 [2mdelete_insert (integer)[0m
 
-Seeds (1)
-└── waffle_types  (first_run)
+Seeds [2m(1)[0m
+[2m└──[0m waffle_types  [2m(first_run)[0m
 
-✓ Plan complete  15 selected, 2 sources to load
+[32m✓[0m Plan complete  [2m15 selected, 2 sources to load[0m
 ```
 
 `raw__customers` and `raw__orders` are loaded by a Python loader (`python/nodes/loaders/waffle_sources/loaders.py`) at the start of the build; `raw__payments` is an inline expression in `sql/sources/raw.yml`. Incremental models also list their cursor and window under their row; they are omitted here.
@@ -74,28 +74,28 @@ sqb build
 
 SQLBuild materializes all models in DAG order. SQL unit tests run before their target models. Error-severity audits run against a staging table before promotion - if any fail, the production table is untouched:
 
-```
-Execution  sqb build  (concurrency: 1)
+```ansi
+Execution  [2msqb build  (concurrency: 1)[0m
 
-   1/17  source    raw__customers                                        OK     0.05s  rows=5
-   2/17  source    raw__orders                                           OK     0.03s  rows=10
+   1/17  [2msource[0m    raw__customers                                        [32mOK[0m     [2m0.05s[0m  rows=5
+   2/17  [2msource[0m    raw__orders                                           [32mOK[0m     [2m0.03s[0m  rows=10
 
-   3/17  seed      waffle_types                                          OK     0.03s
-   4/17  view      stg_customers                                         OK     0.02s
-           audit     not_null (customer_id)                              PASS
-           audit     unique (customer_id)                                PASS
-           audit     not_null (email)                                    PASS
-   ...
-  13/17  table     hourly_order_activity  (delete_insert)                OK     0.24s
-         5 batches (1d)    range 2026-03-31T09:00:00 → 2026-04-04T14:00:00    8 rows
-           audit (d) orders_placed_is_non_negative                       PASS  5/5
-           audit (d) not_null (activity_hour)                            PASS  5/5
-           audit (f) orders_placed_is_non_negative                       PASS
-           audit (f) not_null (activity_hour)                            PASS
-   ...
+   3/17  [2mseed[0m      waffle_types                                          [32mOK[0m     [2m0.03s[0m
+   4/17  [2mview[0m      stg_customers                                         [32mOK[0m     [2m0.02s[0m
+           [2maudit[0m     not_null (customer_id)                              [32mPASS[0m
+           [2maudit[0m     unique (customer_id)                                [32mPASS[0m
+           [2maudit[0m     not_null (email)                                    [32mPASS[0m
+[2m   ...[0m
+  13/17  [2mtable[0m     hourly_order_activity  (delete_insert)                [32mOK[0m     [2m0.24s[0m
+[2m         5 batches (1d)    range 2026-03-31T09:00:00 → 2026-04-04T14:00:00    8 rows[0m
+           [2maudit (d)[0m orders_placed_is_non_negative                       [32mPASS[0m  5/5
+           [2maudit (d)[0m not_null (activity_hour)                            [32mPASS[0m  5/5
+           [2maudit (f)[0m orders_placed_is_non_negative                       [32mPASS[0m
+           [2maudit (f)[0m not_null (activity_hour)                            [32mPASS[0m
+[2m   ...[0m
 
-Checks  PASS=82  WARN=0  FAIL=0  INSUFFICIENT=0  TOTAL=82
-✓ Completed successfully  PASS=17  WARN=0  FAIL=0  SKIP=0  TOTAL=17  (2.13s)
+[2mChecks[0m  [2mPASS=[0m[32m82[0m  [2mWARN=[0m[33m0[0m  [2mFAIL=[0m[31m0[0m  [2mINSUFFICIENT=[0m[34m0[0m  [2mTOTAL=[0m[34m82[0m
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m17[0m  [2mWARN=[0m[33m0[0m  [2mFAIL=[0m[31m0[0m  [2mSKIP=[0m[2m0[0m  [2mTOTAL=[0m[34m17[0m  [2m(2.13s)[0m
 ```
 
 Notice `audit (d)` and `audit (f)` on incremental models - these are delta-phase and final-phase audits. Delta audits validate each batch before DML is applied; final audits run against the target after promotion.
@@ -108,35 +108,35 @@ Run the plan again to see the steady-state:
 sqb plan
 ```
 
-```
-Plan ready  15 selected, 2 sources to load
+```ansi
+[34mPlan ready[0m  [2m15 selected, 2 sources to load[0m
 
-Sources to load (2)
-├── raw__customers                     table
-└── raw__orders                        delete_insert (cursor: ordered_at)
+Sources to load [2m(2)[0m
+[2m├──[0m raw__customers                     [2mtable[0m
+[2m└──[0m raw__orders                        [2mdelete_insert (cursor: ordered_at)[0m
 
-Models (12)
-├── stg_customers                      view
-├── stg_payments                       view
-├── stg_orders                         view
-├── daily_order_partitioned            partition_tracked (custom)
-├── daily_revenue                      table
-├── dim_customers                      table
-├── fact_orders                        table
-├── customer_status_snapshot           merge (timestamp)
-├── hourly_order_activity              delete_insert (timestamp, microbatch)
-├── daily_activity_rollup              delete_insert (timestamp, microbatch)
-├── hourly_activity_with_daily_context delete_insert (timestamp, microbatch)
-└── order_status_index                 delete_insert (integer)
+Models [2m(12)[0m
+[2m├──[0m stg_customers                      [2mview[0m
+[2m├──[0m stg_payments                       [2mview[0m
+[2m├──[0m stg_orders                         [2mview[0m
+[2m├──[0m daily_order_partitioned            [2mpartition_tracked (custom)[0m
+[2m├──[0m daily_revenue                      [2mtable[0m
+[2m├──[0m dim_customers                      [2mtable[0m
+[2m├──[0m fact_orders                        [2mtable[0m
+[2m├──[0m customer_status_snapshot           [2mmerge (timestamp)[0m
+[2m├──[0m hourly_order_activity              [2mdelete_insert (timestamp, microbatch)[0m
+[2m├──[0m daily_activity_rollup              [2mdelete_insert (timestamp, microbatch)[0m
+[2m├──[0m hourly_activity_with_daily_context [2mdelete_insert (timestamp, microbatch)[0m
+[2m└──[0m order_status_index                 [2mdelete_insert (integer)[0m
 
-Functions (2)
-├── table_fn__customer_orders          table function
-└── udf__is_completed_order            sql udf
+Functions [2m(2)[0m
+[2m├──[0m table_fn__customer_orders          [2mtable function[0m
+[2m└──[0m udf__is_completed_order            [2msql udf[0m
 
-Seeds (1)
-└── waffle_types  (current)
+Seeds [2m(1)[0m
+[2m└──[0m waffle_types  [2m(current)[0m
 
-✓ Plan complete  15 selected, 2 sources to load
+[32m✓[0m Plan complete  [2m15 selected, 2 sources to load[0m
 ```
 
 The models and functions are in place, and the seed is current. The two loader-managed sources load on every build.

@@ -16,6 +16,11 @@ function theme(name, type, c) {
 			'titleBar.border': c.line,
 			'terminal.background': c.bg,
 			'terminal.foreground': c.fg,
+			// Terminal output uses the site's success and error colours, as on the homepage.
+			'terminal.ansiRed': c.error,
+			'terminal.ansiGreen': c.success,
+			'terminal.ansiYellow': c.warning,
+			'terminal.ansiBlue': c.primary,
 		},
 		tokenColors: [
 			{ scope: ['comment', 'punctuation.definition.comment'], settings: { foreground: c.comment } },
@@ -53,6 +58,9 @@ export const sqlbuildDark = theme('sqlbuild-dark', 'dark', {
 	comment: '#5c606b',
 	function: '#c79bf0',
 	type: '#4dd6c4',
+	success: '#54cf8e',
+	warning: '#f0c267',
+	error: '#f47089',
 });
 
 export const sqlbuildLight = theme('sqlbuild-light', 'light', {
@@ -66,4 +74,7 @@ export const sqlbuildLight = theme('sqlbuild-light', 'light', {
 	comment: '#8a909c',
 	function: '#7c3aed',
 	type: '#0f766e',
+	success: '#16825c',
+	warning: '#aa6c16',
+	error: '#c74757',
 });

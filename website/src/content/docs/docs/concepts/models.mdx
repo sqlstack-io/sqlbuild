@@ -40,14 +40,14 @@ The header controls how SQLBuild builds, validates, and documents the model. The
 
 Write the name as exactly one double-quoted string, with no spaces or comments inside the parentheses. `__dbt_ref("package", "name")` is the only call that takes two names. Compile rejects any other form, such as `__ref(stg_orders)`, `__ref('stg_orders')` or `__ref( /* upstream */ "stg_orders")`, with a `P012` error at the call that shows the corrected call:
 
-```text
-error[P012]: __ref(stg_orders) is not a valid __ref() call
+```ansi
+[31merror[P012]: __ref(stg_orders) is not a valid __ref() call[0m
   model: fact_orders
-  --> sql/models/marts/fact_orders.sql:24:6
-     |
-  24 | FROM __ref(stg_orders) o
-     |      ^^^^^^^^^^^^^^^^^
-  = help: __ref() takes exactly one double-quoted name, with no comments or extra spaces inside the parentheses: __ref("stg_orders")
+  [2m-->[0m sql/models/marts/fact_orders.sql:24:6
+[2m     |[0m
+[2m  24 |[0m FROM __ref(stg_orders) o
+[2m     |[0m      [31m^^^^^^^^^^^^^^^^^[0m
+  [2m= help:[0m __ref() takes exactly one double-quoted name, with no comments or extra spaces inside the parentheses: __ref("stg_orders")
 ```
 
 One compile reports every rejected call. When a macro returns the rejected call, the error points at the macro and shows how to pass the reference in instead, for example `@py.staged_orders(__ref("stg_orders"))`. The same rule applies inside test and scenario files, including `__assert__` CTEs.

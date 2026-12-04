@@ -100,8 +100,8 @@ run on its own warehouse while other nodes and bookkeeping use the `build_wareho
 Compile checks the name against every target the job may run in: its `targets`, or every target
 when it lists none. A target that doesn't define the name fails at the setting:
 
-```text
-error[C261]: orchestration/jobs/nightly_orders.toml:6:13: job nightly_orders names warehouse 'ordrs', which target prod does not define
+```ansi
+[31merror[C261]: orchestration/jobs/nightly_orders.toml:6:13: job nightly_orders names warehouse 'ordrs', which target prod does not define[0m
 ```
 
 `--warehouse` overrides all job warehouses for that invocation. Two named jobs giving the same
@@ -121,8 +121,8 @@ The model's warehouse wins over the warehouse of the job that selects it, and `-
 overrides both. Compile checks the name against every target. A target that doesn't define it
 fails, including a target that defines no names:
 
-```text
-error[C261]: model 'orders' names warehouse 'larg', which target prod does not define
+```ansi
+[31merror[C261]: model 'orders' names warehouse 'larg', which target prod does not define[0m
 ```
 
 Setting a model's `warehouse` doesn't plan a rebuild of the model.

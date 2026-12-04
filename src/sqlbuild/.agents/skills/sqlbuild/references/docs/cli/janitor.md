@@ -25,7 +25,7 @@ archives once their retention window passes, prompting for confirmation before c
 sqb janitor
 ```
 
-```
+```text
 Archiving 3 relations...
   1/3  archived  analytics.old_orders -> analytics._sqb_archive__20261022t101500z__old_orders        OK  0.21s
   ...
