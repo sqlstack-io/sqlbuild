@@ -311,10 +311,22 @@ fn published(mut screen: DevScreen, snapshot_id: &str, now: Instant, clock: &str
     (screen, lines)
 }
 
-/// Changed inputs compiled to the published snapshot: one event line, and those changes no longer count toward the next publication.
+/// Changed inputs compiled to the published snapshot: one event line, and those changes no longer count toward the next publication; before ready, the publish step is done again.
 fn unchanged(mut screen: DevScreen, clock: &str) -> Printed {
     screen.generation_started = None;
     screen.pending_changes = 0;
+    if !screen.ready {
+        let serving: String = screen.serving.clone().unwrap_or_default();
+        if let Some(row) = screen
+            .steps
+            .iter_mut()
+            .find(|row| row.step == DevStep::Publish)
+        {
+            row.state = PhaseState::Ok;
+            row.detail = format!("snapshot {serving}");
+        }
+        return (screen, Vec::new());
+    }
     let detail: String = screen
         .serving
         .as_ref()

@@ -1,10 +1,11 @@
 use crate::dev_screen::models::ScreenAction;
 use crate::dev_screen::tests::helpers::{
     close_interrupted, close_not_started, connecting, failed_compile, interrupted, layout_problems,
-    play, ready, removed_key, signing_in, still_running, unchanged_then_published,
+    play, ready, removed_key, signing_in, still_running, unchanged_before_ready,
+    unchanged_then_published,
 };
 use crate::dev_screen::tests::test_types::{
-    KeyTestCase, LayoutTestCase, ScreenTestCase, UnchangedTestCase,
+    KeyTestCase, LayoutTestCase, ScreenTestCase, UnchangedBeforeReadyTestCase, UnchangedTestCase,
 };
 
 const SHORT: Option<(usize, usize)> = Some((80, 10));
@@ -350,6 +351,25 @@ fn given_a_save_that_compiles_to_the_published_snapshot_when_shown_then_only_lat
                 .all(|line| shown.contains(line))
                 && !shown.contains(test_case.expected_absent),
             "{}: {shown}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_save_before_ready_that_compiles_to_the_published_snapshot_when_shown_then_publishing_is_not_waiting()
+ {
+    let test_cases = [UnchangedBeforeReadyTestCase {
+        description: "a save while the warehouse connects",
+        expected_absent: "Publish snapshot",
+    }];
+    for test_case in test_cases {
+        let viewport: String = play(TALL, unchanged_before_ready(), still_running)
+            .viewport
+            .join("\n");
+        assert!(
+            !viewport.contains(test_case.expected_absent),
+            "{}: {viewport}",
             test_case.description
         );
     }

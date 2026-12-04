@@ -377,6 +377,27 @@ pub(super) fn unchanged_then_published() -> Vec<ScreenMessage> {
     messages
 }
 
+/// Start-up while the warehouse connects, then a save that compiles to the published snapshot.
+pub(super) fn unchanged_before_ready() -> Vec<ScreenMessage> {
+    let mut messages: Vec<ScreenMessage> = connecting();
+    messages.extend([
+        ScreenMessage::Child(DevEvent::Changed {
+            paths: vec!["sql/models/orders.sql".to_owned()],
+            more: 0,
+        }),
+        step(DevPhase::Discover, DevStepState::Started, None),
+        step(
+            DevPhase::Discover,
+            DevStepState::Finished,
+            Some("118 models"),
+        ),
+        step(DevPhase::Compile, DevStepState::Started, None),
+        step(DevPhase::Compile, DevStepState::Finished, Some("0 errors")),
+        ScreenMessage::Child(DevEvent::Unchanged { generation: 1 }),
+    ]);
+    messages
+}
+
 /// Start-up that publishes discovered sets summarised as `summary`, through the ready box.
 pub(super) fn discovered(summary: &str) -> Vec<ScreenMessage> {
     let mut messages: Vec<ScreenMessage> = signing_in();

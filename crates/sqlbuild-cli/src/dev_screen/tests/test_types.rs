@@ -138,6 +138,12 @@ pub(super) struct UnchangedTestCase {
     pub(super) expected_absent: &'static str,
 }
 
+/// A save before the ready box that compiles to the published snapshot: what the live rows must not list.
+pub(super) struct UnchangedBeforeReadyTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_absent: &'static str,
+}
+
 pub(super) struct ExposureTestCase {
     pub(super) description: &'static str,
     pub(super) size: Option<(usize, usize)>,
