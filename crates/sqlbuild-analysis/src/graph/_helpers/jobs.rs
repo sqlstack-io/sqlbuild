@@ -74,7 +74,7 @@ pub(crate) fn attach_with(
 }
 
 /// The functions `select` names, less those `exclude` reaches, without `+` or a path walking the graph to them; a function a selection only needs, or reaches upstream, is not among them.
-fn named_functions(graph: &ProjectGraph, select: &[String], exclude: &[String]) -> Keys {
+pub(crate) fn named_functions(graph: &ProjectGraph, select: &[String], exclude: &[String]) -> Keys {
     let reached = |tokens_of: Vec<String>| -> Keys {
         tokens_of
             .iter()

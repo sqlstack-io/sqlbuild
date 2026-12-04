@@ -512,6 +512,8 @@ pub struct PublishedJobs {
     pub selections: BTreeMap<String, BTreeSet<String>>,
     pub groups: BTreeMap<String, Vec<String>>,
     pub settings: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    /// Each job's selector and exclude tokens as written, where its snapshot recorded them.
+    pub written: BTreeMap<String, (Vec<String>, Vec<String>)>,
 }
 
 /// The `sqb build` selectors one run of a job was narrowed with.

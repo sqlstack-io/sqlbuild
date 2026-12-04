@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use sqlbuild_analysis::definition_changes::constants::PYTHON_NODE_KINDS;
 use sqlbuild_analysis::graph::constants::AUDIT_KIND;
+use sqlbuild_analysis::graph::main::attach_job_functions::attach_job_functions;
 use sqlbuild_analysis::graph::main::attach_jobs::attach_jobs;
 use sqlbuild_analysis::graph::main::build_project_graph::build_project_graph;
 use sqlbuild_analysis::graph::models::{GraphResource, JobSelection, ProjectGraph};
@@ -129,9 +130,12 @@ impl IndexedPublication {
     /// The SQL graph with jobs attached, their Python nodes kept only when the command runs Python.
     pub(crate) fn graph_with_jobs(&self, include_python: bool) -> &ProjectGraph {
         self.with_jobs[usize::from(include_python)].get_or_init(|| {
-            attach_jobs(
-                self.graph.clone(),
-                published_jobs(&self.jobs, include_python),
+            attach_job_functions(
+                attach_jobs(
+                    self.graph.clone(),
+                    published_jobs(&self.jobs, include_python),
+                ),
+                &self.jobs.written,
             )
         })
     }

@@ -168,6 +168,20 @@ async fn read_publication(
             .iter()
             .map(|(name, group)| (name.clone(), group.jobs.keys().cloned().collect()))
             .collect(),
+        written: definitions
+            .jobs
+            .iter()
+            .filter_map(|(name, job)| {
+                let tokens = |text: &Option<String>| -> Vec<String> {
+                    text.iter()
+                        .flat_map(|text| text.split_whitespace().map(str::to_owned))
+                        .collect()
+                };
+                job.select
+                    .as_ref()
+                    .map(|_| (name.clone(), (tokens(&job.select), tokens(&job.exclude))))
+            })
+            .collect(),
         settings: definitions
             .jobs
             .into_iter()

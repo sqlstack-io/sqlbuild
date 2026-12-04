@@ -1,4 +1,5 @@
 pub mod attach_audits_and_runs;
+pub mod attach_job_functions;
 pub mod attach_jobs;
 pub mod attach_jobs_with;
 pub mod build_project_graph;
