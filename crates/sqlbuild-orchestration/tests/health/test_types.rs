@@ -68,6 +68,13 @@ pub(crate) struct PoolTimeoutTestCase {
     pub(crate) expected_cause: Option<(ControlCauseCase, &'static str, bool)>,
 }
 
+pub(crate) struct ProtocolErrorTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) message: &'static str,
+    /// The cause's case, and whether health waits it out as the database being unavailable.
+    pub(crate) expected_cause: (ControlCauseCase, bool),
+}
+
 pub(crate) struct ForeignErrorTestCase {
     pub(crate) description: &'static str,
     pub(crate) error: fn() -> ControlError,

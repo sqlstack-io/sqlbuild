@@ -4,6 +4,7 @@ use chrono::TimeDelta;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use crate::health::models::ServerHealth;
 use crate::platform::_helpers::health::observations::{observe, observe_episode};
 use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
@@ -29,7 +30,7 @@ const OUTAGE_WARNED: &str = "SELECT 1 AS present FROM recall_events WHERE event_
 
 pub(crate) async fn scan_health(
     store: &ControlStore,
-    (replica_id, retention): (Uuid, RunLogRetention),
+    (server, retention): (&ServerHealth, RunLogRetention),
     shutdown: &watch::Receiver<bool>,
 ) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
@@ -84,6 +85,7 @@ pub(crate) async fn scan_health(
     if *shutdown.borrow() {
         return Ok(());
     }
+    let scheduler = server.state().scheduler.is_some();
     let transaction = begin(store, TransactionMode::Write).await?;
     let transaction = observe_prunes_soon(transaction, health.installation_id, retention).await?;
     let (transaction, store_bytes) = store_bytes(transaction).await?;
@@ -93,8 +95,10 @@ pub(crate) async fn scan_health(
             health.installation_id,
             (
                 PlatformEvent::Heartbeat {
-                    replica_id,
+                    replica_id: server.server_id,
                     store_bytes,
+                    scheduler: Some(scheduler),
+                    version: Some(server.version.clone()),
                 },
                 None,
             ),

@@ -89,6 +89,9 @@ async fn changed_build(
         Some(ChangedBuild {
             generation: row["generation"].as_i64().unwrap_or_default(),
             reported_at: serde_json::from_value(row["reported_at"].clone()).map_err(invalid)?,
+            never_built: report.never_built,
+            loads: report.loads,
+            python_assets: report.python_assets,
             changed: report.changed,
             downstream: report.downstream,
             failing: report.failing,

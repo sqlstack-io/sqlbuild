@@ -18,6 +18,7 @@ use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -1263,7 +1264,7 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
             scan_health(
                 store,
                 (
-                    Uuid::now_v7(),
+                    &ServerHealth::new("test", false),
                     crate::runs::models::RunLogRetention::default(),
                 ),
                 &idle,
@@ -1280,7 +1281,7 @@ fn given_a_stalled_plan_nobody_reads_when_the_watchdog_scans_then_its_failure_is
             scan_health(
                 store,
                 (
-                    Uuid::now_v7(),
+                    &ServerHealth::new("test", false),
                     crate::runs::models::RunLogRetention::default(),
                 ),
                 &idle,

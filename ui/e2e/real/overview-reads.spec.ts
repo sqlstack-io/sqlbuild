@@ -3,12 +3,13 @@ import { RealServer } from './server';
 
 // The Overview on a real server while a group run is under way: every API read the page makes, the shell's
 // included, is counted, never timed. The run is held on hold_job's node, so the server keeps sending what a
-// live run sends (heartbeats, its job runs' progress) while nothing ends. Measured when the shared reads were
-// first held between signals: 29–32 reads on a first load (68 before), the most when the node listing lands after
-// the page's first read, and 12–14 in 30 s under way (24 before). The budgets leave a read or three for when a
-// signal lands; they only go down.
-const FIRST_LOAD_READS = 34;
-const LIVE_HALF_MINUTE_READS = 16;
+// live run sends (heartbeats, its job runs' progress) while nothing ends. The change feed is held shut until
+// the first load settles, so that count is the page's own reads, once each: 16, the same every time. Opening
+// the feed brings the server's resync, which reads every query once more, then the run's signals and the
+// shell's 30 s poll: 22–24 reads in the half minute after. Before the feed was held, the resync and signals
+// raced the first load's end, so it counted 29–38. The budgets only go down.
+const FIRST_LOAD_READS = 18;
+const LIVE_HALF_MINUTE_READS = 26;
 
 let server: RealServer;
 
@@ -46,6 +47,12 @@ test('the Overview follows a live group run in a few reads, and still sees it en
 	});
 
 	const reads = apiReads(page);
+	let openFeed = () => {};
+	const feedHeld = new Promise<void>((resolve) => (openFeed = resolve));
+	await page.route(/\/targets\/[^/]+\/changes$/, async (route) => {
+		await feedHeld;
+		await route.continue();
+	});
 	await page.goto(server.uiUrl);
 	await expect(page.locator('.metric-strip')).toBeVisible({ timeout: 30_000 });
 	await expect.poll(async () => {
@@ -56,8 +63,9 @@ test('the Overview follows a live group run in a few reads, and still sees it en
 	const first = reads.since(0);
 	expect(total(first), `first load: ${JSON.stringify(first)}`).toBeLessThanOrEqual(FIRST_LOAD_READS);
 
-	// Half a minute of the run under way, which takes in the shell's 30 s poll once.
+	// Half a minute of the run under way, with the feed open, which takes in the shell's 30 s poll once.
 	const from = reads.count();
+	openFeed();
 	await page.waitForTimeout(30_000);
 	const live = reads.since(from);
 	expect(total(live), `a live half minute: ${JSON.stringify(live)}`).toBeLessThanOrEqual(LIVE_HALF_MINUTE_READS);

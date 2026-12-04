@@ -689,11 +689,11 @@ export class MockPlatformApi implements PlatformApi {
 		const failing = events === 'all';
 		return this.#ctx.reply({
 			scheduler: {
-				lease: noLeader ? null : { holder: 'sqb-server-1', acquiredAt: ago(2 * 1440 + 29), renewedAt: new Date(Date.now() - 4000).toISOString(), expiresAt: ahead(26) },
+				lease: noLeader ? null : { holder: '019a3c4e-0000-7000-8000-00000000a1b2', epoch: 3, expiresAt: ahead(26) },
 				instances: [
-					{ instanceId: 'sqb-server-1', version: this.#ctx.serverVersion, schedulerEnabled: true, startedAt: ago(2 * 1440 + 31), lastSeenAt: noLeader ? ago(3) : ago(0.05) },
-					{ instanceId: 'sqb-server-2', version: this.#ctx.serverVersion, schedulerEnabled: true, startedAt: ago(2 * 1440 + 28), lastSeenAt: ago(0.1) },
-					{ instanceId: 'sqb-server-api-1', version: this.#ctx.serverVersion, schedulerEnabled: false, startedAt: ago(5 * 1440), lastSeenAt: ago(0.1) }
+					{ instanceId: '019a3c4e-0000-7000-8000-00000000a1b2', version: this.#ctx.serverVersion, schedulerEnabled: true, lastSeenAt: noLeader ? ago(3) : ago(0.05) },
+					{ instanceId: '019a3c4e-0000-7000-8000-00000000c3d4', version: this.#ctx.serverVersion, schedulerEnabled: true, lastSeenAt: ago(0.1) },
+					{ instanceId: '019a3c4e-0000-7000-8000-00000000e5f6', version: this.#ctx.serverVersion, schedulerEnabled: false, lastSeenAt: ago(0.1) }
 				]
 			},
 			heartbeat: { intervalSeconds: 60, lastEmittedAt: beat },

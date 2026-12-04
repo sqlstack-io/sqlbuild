@@ -7,7 +7,9 @@ use crate::health::constants::{
     TOO_MANY_CONNECTIONS_CODE,
 };
 use crate::health::models::ControlCauseCase;
-use crate::store::constants::{IDLE_IN_TRANSACTION_CODE, QUERY_CANCELED_CODE};
+use crate::store::constants::{
+    CLOSED_BEFORE_SSL_ANSWER, IDLE_IN_TRANSACTION_CODE, QUERY_CANCELED_CODE,
+};
 
 /// A database error's case; a pool that waited with room to spare was trying to connect, as sqlx retries a refused connection until the wait ends.
 pub(crate) fn database_case(error: &sqlx_core::Error, pool_full: bool) -> ControlCauseCase {
@@ -16,6 +18,9 @@ pub(crate) fn database_case(error: &sqlx_core::Error, pool_full: bool) -> Contro
             ControlCauseCase::NameLookup
         }
         sqlx_core::Error::Io(_) => ControlCauseCase::Unreachable,
+        sqlx_core::Error::Protocol(message) if message.starts_with(CLOSED_BEFORE_SSL_ANSWER) => {
+            ControlCauseCase::Unreachable
+        }
         sqlx_core::Error::PoolTimedOut if pool_full => ControlCauseCase::PoolExhausted,
         sqlx_core::Error::PoolTimedOut => ControlCauseCase::Unreachable,
         sqlx_core::Error::Database(error) => error

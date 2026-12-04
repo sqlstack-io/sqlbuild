@@ -1,5 +1,7 @@
 //! A location reports what the default `sqb build --changed` runs; the server keeps the newest per target and serves it with the node states.
 
+use std::collections::HashSet;
+
 use serde_json::json;
 use uuid::Uuid;
 
@@ -16,14 +18,22 @@ pub async fn report_changed_build(
     (location_id, target): (Uuid, &str),
     report: &ChangedBuildReport,
 ) -> Result<(), ControlError> {
-    if report
-        .changed
+    let listed: Vec<&String> = report
+        .never_built
         .iter()
+        .chain(&report.loads)
+        .chain(&report.python_assets)
+        .chain(&report.changed)
         .chain(&report.downstream)
-        .any(|key| !key.contains(':'))
-    {
+        .collect();
+    if listed.iter().any(|key| !key.contains(':')) {
         return Err(ControlError::Invalid(
             "changed build nodes must be kind:name keys".into(),
+        ));
+    }
+    if listed.iter().collect::<HashSet<_>>().len() != listed.len() {
+        return Err(ControlError::Invalid(
+            "a changed build lists each node once".into(),
         ));
     }
     if report.failing.as_ref().is_some_and(|reason| {
@@ -40,6 +50,9 @@ pub async fn report_changed_build(
     )
     .await?;
     let nodes = ChangedBuildNodes {
+        never_built: report.never_built.clone(),
+        loads: report.loads.clone(),
+        python_assets: report.python_assets.clone(),
         changed: report.changed.clone(),
         downstream: report.downstream.clone(),
         failing: report.failing.clone(),

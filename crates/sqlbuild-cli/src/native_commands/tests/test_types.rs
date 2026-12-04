@@ -283,7 +283,8 @@ pub(super) struct SyncCompletionTestCase {
 pub(super) struct ChangedBuildNodesTestCase {
     pub(super) description: &'static str,
     pub(super) document: serde_json::Value,
-    pub(super) expected_nodes: Result<(Vec<&'static str>, Vec<&'static str>), &'static str>,
+    /// Never built, loads, Python assets, changed and downstream.
+    pub(super) expected_nodes: Result<[&'static [&'static str]; 5], &'static str>,
 }
 
 pub(super) struct LineResetTestCase {

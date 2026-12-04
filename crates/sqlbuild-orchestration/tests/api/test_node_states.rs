@@ -12,13 +12,14 @@ use crate::api::tests::changes_helpers::{next_notice, next_topic, opened, reques
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::node_states_helpers::{builds, notices, orders_snapshot, reader};
 use crate::api::tests::test_types::{
-    ChangedBuildTestCase, HeldTargetTestCase, NodeStatesTestCase, PushedStatesTestCase,
+    ChangedBuildTestCase, HeldTargetTestCase, NodeStatesTestCase, OlderChangedBuildTestCase,
+    PushedStatesTestCase,
 };
 use crate::credentials::tests::role_helpers::role_fixture;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::main::start_node_states::start_node_states;
-use crate::node_states::models::ChangedBuildReport;
+use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, ChangedBuildReport};
 use crate::platform::main::health::location_health::location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport, LocationState};
@@ -360,6 +361,9 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             let report = |generation: i64, changed: &[&str]| ChangedBuildReport {
                 session_id,
                 generation,
+                never_built: Vec::new(),
+                loads: Vec::new(),
+                python_assets: Vec::new(),
                 changed: changed.iter().map(|key| (*key).to_owned()).collect(),
                 downstream: vec!["model:customers".into()],
                 failing: None,
@@ -367,6 +371,9 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             let failing = |reason: String| ChangedBuildReport {
                 session_id,
                 generation: 2,
+                never_built: Vec::new(),
+                loads: Vec::new(),
+                python_assets: Vec::new(),
                 changed: Vec::new(),
                 downstream: Vec::new(),
                 failing: Some(reason),
@@ -386,7 +393,7 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             );
             assert_eq!(
                 changed_build().await,
-                json!({"generation": 2, "changed": ["model:orders"], "downstream": ["model:customers"]}),
+                json!({"generation": 2, "never_built": [], "loads": [], "python_assets": [], "changed": ["model:orders"], "downstream": ["model:customers"]}),
                 "{}: served with the node states",
                 test_case.description
             );
@@ -400,7 +407,7 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             next_notice(&mut feed).await.expect("node status");
             assert_eq!(
                 changed_build().await,
-                json!({"generation": 2, "changed": [], "downstream": [], "failing": "Model orders cannot plan a full rebuild"}),
+                json!({"generation": 2, "never_built": [], "loads": [], "python_assets": [], "changed": [], "downstream": [], "failing": "Model orders cannot plan a full rebuild"}),
                 "{}: a failed plan replaces the count with its reason",
                 test_case.description
             );
@@ -452,19 +459,34 @@ fn given_changed_build_reports_when_people_read_node_states_then_only_the_curren
             let partial = ChangedBuildReport {
                 session_id,
                 generation: 2,
+                never_built: Vec::new(),
+                loads: Vec::new(),
+                python_assets: Vec::new(),
                 changed: vec!["model:totals".into()],
                 downstream: Vec::new(),
                 failing: Some(
                     "Can't plan 1 model: orders: model 'orders' sets full_refresh false".into(),
                 ),
             };
+            let overlapping = ChangedBuildReport {
+                never_built: vec!["model:totals".into()],
+                ..partial.clone()
+            };
+            assert!(
+                matches!(
+                    report_changed_build(store, (location, "development"), &overlapping).await,
+                    Err(ControlError::Invalid(_))
+                ),
+                "{}: a node listed under two reasons is refused",
+                test_case.description
+            );
             report_changed_build(store, (location, "development"), &partial)
                 .await
                 .expect("partial changed build");
             next_notice(&mut feed).await.expect("node status");
             assert_eq!(
                 changed_build().await,
-                json!({"generation": 2, "changed": ["model:totals"], "downstream": [], "failing": "Can't plan 1 model: orders: model 'orders' sets full_refresh false"}),
+                json!({"generation": 2, "never_built": [], "loads": [], "python_assets": [], "changed": ["model:totals"], "downstream": [], "failing": "Can't plan 1 model: orders: model 'orders' sets full_refresh false"}),
                 "{}: a plan with models it couldn't plan keeps the rest and names those models",
                 test_case.description
             );
@@ -681,5 +703,67 @@ fn given_held_node_states_when_a_signal_names_their_target_then_only_watched_tar
             task.abort();
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_a_changed_build_from_before_its_reason_lists_when_read_then_the_new_lists_are_empty() {
+    let test_cases = [
+        OlderChangedBuildTestCase {
+            description: "a report from an older location",
+            written: || json!({"session_id": Uuid::nil(), "generation": 2, "changed": ["model:orders"], "downstream": ["model:customers"]}),
+            read: |written| {
+                let report: ChangedBuildReport = serde_json::from_value(written).expect("report");
+                [
+                    report.never_built,
+                    report.loads,
+                    report.python_assets,
+                    report.changed,
+                    report.downstream,
+                ]
+            },
+            expected_lists: [&[], &[], &[], &["model:orders"], &["model:customers"]],
+        },
+        OlderChangedBuildTestCase {
+            description: "a changed build an older server stored",
+            written: || json!({"changed": ["model:orders"], "downstream": ["model:customers"]}),
+            read: |written| {
+                let nodes: ChangedBuildNodes = serde_json::from_value(written).expect("stored");
+                [
+                    nodes.never_built,
+                    nodes.loads,
+                    nodes.python_assets,
+                    nodes.changed,
+                    nodes.downstream,
+                ]
+            },
+            expected_lists: [&[], &[], &[], &["model:orders"], &["model:customers"]],
+        },
+        OlderChangedBuildTestCase {
+            description: "a changed build an older server serves",
+            written: || json!({"generation": 2, "reported_at": "2026-12-03T08:00:00Z", "changed": ["model:orders"], "downstream": []}),
+            read: |written| {
+                let build: ChangedBuild = serde_json::from_value(written).expect("served");
+                [
+                    build.never_built,
+                    build.loads,
+                    build.python_assets,
+                    build.changed,
+                    build.downstream,
+                ]
+            },
+            expected_lists: [&[], &[], &[], &["model:orders"], &[]],
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            (test_case.read)((test_case.written)()),
+            test_case.expected_lists.map(|keys| keys
+                .iter()
+                .map(|key| (*key).to_owned())
+                .collect::<Vec<String>>()),
+            "{}",
+            test_case.description
+        );
     }
 }

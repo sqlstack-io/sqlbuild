@@ -534,6 +534,15 @@ pub(crate) struct ChangedBuildTestCase {
     pub(crate) expected_before_plan: serde_json::Value,
 }
 
+/// A changed build written before its never-built, load and Python lists, read by this version.
+pub(crate) struct OlderChangedBuildTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) written: fn() -> serde_json::Value,
+    /// Reads the five lists in order: never built, loads, Python assets, changed, downstream.
+    pub(crate) read: fn(serde_json::Value) -> [Vec<String>; 5],
+    pub(crate) expected_lists: [&'static [&'static str]; 5],
+}
+
 pub(crate) struct HeldTargetTestCase {
     pub(crate) description: &'static str,
     pub(crate) watched: bool,

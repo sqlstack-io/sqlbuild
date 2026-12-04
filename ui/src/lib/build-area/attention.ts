@@ -66,11 +66,8 @@ export function staleSentence(changed: string[], behind: string[], neverBuilt: s
 	return `${counts}. Including ${all.slice(0, STALE_NAMES_SHOWN).join(', ')} and ${all.length - STALE_NAMES_SHOWN} more.`;
 }
 
-/**
- * `changedBuild` is what the location planned `sqb build --changed` to run, when it has; `neverBuilt` tells
- * holds those of its nodes never built, which that build counts apart from the changed ones.
- */
-export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null, neverBuilt: ReadonlySet<string> = new Set()): AttentionView {
+/** `changedBuild` is what the location planned `sqb build --changed` to run, when it has. */
+export function attentionView(item: AttentionItem, now: number, changedBuild: ChangedBuild | null = null): AttentionView {
 	switch (item.kind) {
 		case 'run_problem':
 			return {
@@ -105,11 +102,9 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 		}
 		case 'stale_models': {
 			// The sentence counts what the build button runs: the location's plan of what changed, when it has one.
-			const planned = item.changed.length ? (changedBuild?.changed ?? []) : [];
-			const fresh: string[] = [];
-			const plannedChanged: string[] = [];
-			for (const key of planned) (neverBuilt.has(key) ? fresh : plannedChanged).push(key);
-			const changed = planned.length ? plannedChanged : item.changed;
+			const plan = item.changed.length && (changedBuild?.changed.length || changedBuild?.neverBuilt.length) ? changedBuild : null;
+			const fresh = plan?.neverBuilt ?? [];
+			const changed = plan?.changed ?? item.changed;
 			// The title counts what the catalog's out-of-date filter lists, which leaves never-built nodes out.
 			const all = [...new Set([...item.changed, ...item.behind])];
 			return {
@@ -122,7 +117,7 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				action: 'View in catalog',
 				consequences: [],
 				build: item.changed.length
-					? { ...changedBuildLabel(changedBuildCounts(new Set(item.changed).size, changedBuild, neverBuilt), 'banner'), href: CHANGED_PLAN_HREF, variant: 'stale' as const }
+					? { ...changedBuildLabel(changedBuildCounts(new Set(item.changed).size, changedBuild), 'banner'), href: CHANGED_PLAN_HREF, variant: 'stale' as const }
 					: { label: `Rebuild ${all.length}`, extra: null, tooltip: null, href: planHref(all), variant: 'stale-outline' }
 			};
 		}
@@ -236,10 +231,9 @@ function consequenceOf(item: AttentionItem, view: AttentionView): Consequence {
 export function attentionViews(
 	items: AttentionItem[],
 	now: number,
-	changedBuild: ChangedBuild | null = null,
-	neverBuilt: ReadonlySet<string> = new Set()
+	changedBuild: ChangedBuild | null = null
 ): { item: AttentionItem; view: AttentionView }[] {
-	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild, neverBuilt) }));
+	const viewed = items.map((item) => ({ item, view: attentionView(item, now, changedBuild) }));
 	const byKey = new Map(viewed.map((v) => [v.view.key, v]));
 	const shown = viewed.filter(({ item, view }) => {
 		const cause = byKey.get(causeOf(item, items) ?? '');

@@ -72,11 +72,7 @@ class _AuditResultPublisher:
 
     @property
     def available(self) -> bool:
-        return (
-            self.identity is not None
-            and self.identity.run_id is not None
-            and self.schema is not None
-        )
+        return self.identity is not None and self.identity.run_id is not None
 
     def publish(self, results: tuple[AuditExecutionResult, ...]) -> None:
         """Build and publish records for newly confirmed, non-reused results."""
@@ -116,7 +112,7 @@ class _AuditResultPublisher:
         return tuple(records)
 
     def _build(self, result: AuditExecutionResult) -> AuditResultRecord | None:
-        if self.build_error is not None or self.identity is None or self.schema is None:
+        if self.build_error is not None or self.identity is None:
             return None
         try:
             entry: AuditPlanEntry | None = next(
@@ -204,7 +200,7 @@ def project_audit_result_batch_impl(
     storage_database: str | None = None,
     storage_schema: str | None = None,
 ) -> AuditResultProjection:
-    """Publish and append non-reused audit facts without changing audit outcomes."""
+    """Publish non-reused audit facts, then store them where sqlbuild's own tables live, if any."""
 
     executed: tuple[AuditExecutionResult, ...] = tuple(
         result for result in results if not result.reused
@@ -229,16 +225,6 @@ def project_audit_result_batch_impl(
         )
         _LAST_AUDIT_RESULT_PROJECTION.set(projection)
         return projection
-    database: str | None = publisher.database
-    schema: str | None = publisher.schema
-    if schema is None:
-        _LOGGER.warning("Audit result projection skipped because target schema is unavailable")
-        projection = AuditResultProjection(
-            attempted_count=len(executed), failed_count=len(executed)
-        )
-        _LAST_AUDIT_RESULT_PROJECTION.set(projection)
-        return projection
-
     try:
         records: tuple[AuditResultRecord, ...] = publisher.records_for(executed)
     except Exception as error:
@@ -253,6 +239,16 @@ def project_audit_result_batch_impl(
         )
         _LAST_AUDIT_RESULT_PROJECTION.set(projection)
         return projection
+    database: str | None = publisher.database
+    schema: str | None = publisher.schema
+    if schema is None:
+        _LOGGER.warning("Audit result projection skipped because target schema is unavailable")
+        projection = AuditResultProjection(
+            attempted_count=len(executed), failed_count=len(executed)
+        )
+        _LAST_AUDIT_RESULT_PROJECTION.set(projection)
+        return projection
+
     unmatched_count: int = len(executed) - len(records)
     if not records:
         projection = AuditResultProjection(
@@ -307,7 +303,7 @@ def _build_record(  # noqa: PLR0913
     plan: PlanOutput,
     identity: ExecutionIdentity,
     storage_database: str | None,
-    storage_schema: str,
+    storage_schema: str | None,
 ) -> AuditResultRecord:
     attempt_key: str = f"{result.run_scope_phase.value}:{ordinal}"
     result_id: str = build_audit_result_id(

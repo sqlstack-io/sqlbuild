@@ -7,6 +7,7 @@ use crate::declarations::models::Schedule;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
+use crate::platform::_helpers::health::servers::recent_servers;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use std::collections::BTreeSet;
@@ -34,7 +35,7 @@ pub(crate) async fn scan_problems(
     let now = transaction.now;
     let (transaction, leases) = query(
         transaction,
-        "SELECT expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
+        "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
         vec![],
     )
     .await?;
@@ -47,6 +48,7 @@ pub(crate) async fn scan_problems(
         vec![Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS))],
     )
     .await?;
+    let (transaction, servers) = recent_servers(transaction).await?;
     let (transaction, failing) = failing_locations(transaction).await?;
     let (transaction, scoped) = location_problems(transaction, None, retention).await?;
     commit(transaction).await?;
@@ -58,6 +60,7 @@ pub(crate) async fn scan_problems(
         skipped_events: scoped.skipped_events,
         now,
         lease: leases.into_iter().next().map(decode_row).transpose()?,
+        servers,
         broken: locations
             .into_iter()
             .map(|row| decode_row(tiered(row, LocationFact::NotCheckingIn)))

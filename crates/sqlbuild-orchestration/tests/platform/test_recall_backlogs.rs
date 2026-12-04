@@ -4,6 +4,7 @@ use chrono::{TimeDelta, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::health::models::ServerHealth;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
@@ -496,7 +497,7 @@ fn given_runs_waiting_for_the_recall_store_when_the_watchdog_scans_then_the_prun
                 .await
                 .expect("report delivery pass");
                 for _ in 0..2 {
-                    scan_health(store, (Uuid::now_v7(), retention), &idle)
+                    scan_health(store, (&ServerHealth::new("test", false), retention), &idle)
                         .await
                         .expect("watchdog scan");
                 }

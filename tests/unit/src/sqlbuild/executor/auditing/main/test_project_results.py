@@ -31,6 +31,7 @@ from tests.unit.src.sqlbuild.executor.auditing.main._test_types import (
     AuditExecutionCase,
     IgnoredFailureProjectionCase,
     RefusedSchemaCreateCase,
+    UnstoredProjectionCase,
 )
 from tests.unit.src.sqlbuild.executor.auditing.main.helpers import (
     build_projection_entry,
@@ -100,6 +101,59 @@ def test_given_executed_measurement_when_projected_then_builds_record_and_lifecy
     assert events[0].payload["result_id"] == records[0].result_id
     assert events[0].payload["audit_definition_name"] == "dq_column_rate"
     assert events[0].payload["audit_description"] == "Valid row percentage"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UnstoredProjectionCase(
+            description="a failed audit",
+            outcome=AuditOutcome.ERROR,
+            skip_reason=None,
+            expected_event=("audit_completed", "error", None),
+        ),
+        UnstoredProjectionCase(
+            description="an end-of-build audit that was not run",
+            outcome=AuditOutcome.NOT_RUN,
+            skip_reason="orders not built",
+            expected_event=("audit_completed", "not_run", "orders not built"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_own_tables_schema_when_projected_then_publishes_events_and_skips_history(
+    test_case: UnstoredProjectionCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writes: list[object] = []
+    monkeypatch.setattr(
+        projection_module, "write_audit_result_records", lambda **kwargs: writes.append(kwargs)
+    )
+    dispatcher: EventDispatcher = EventDispatcher()
+    events: list[LifecycleEvent] = []
+    dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
+    plan: PlanOutput = PlanOutput(audit_entries=(build_projection_entry(),))
+    result: AuditExecutionResult = replace(
+        build_projection_result(), outcome=test_case.outcome, skip_reason=test_case.skip_reason
+    )
+
+    with (
+        identity_scope(ExecutionIdentity(invocation_id="invocation", run_id="run")),
+        dispatcher_scope(dispatcher),
+    ):
+        projection: Any = project_audit_result_batch(
+            plan=plan,
+            results=(result,),
+            adapter=writer_adapter(),
+            connection=object(),
+            storage_schema=None,
+        )
+
+    assert [
+        (e.event_type, e.payload["outcome"], e.payload.get("not_run_reason")) for e in events
+    ] == [test_case.expected_event]
+    assert writes == []
+    assert (projection.written_count, projection.failed_count) == (0, 1)
 
 
 @pytest.mark.parametrize(

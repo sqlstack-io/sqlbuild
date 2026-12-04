@@ -123,30 +123,14 @@ export type ChangedBuildCounts = { changed: number; neverBuilt: number; downstre
 
 /**
  * The counts the "Build N changed" button shows: the location's plan of `CHANGED_PLAN_HREF` when it
- * names a change (a plan with models it couldn't plan still names the rest), split into the nodes that
- * changed and those never built, which the plan also builds; else the nodes whose definitions changed,
- * with the downstream count unknown. `failing` is why that plan is failing, if it is.
+ * names a change or a never-built node (a plan with models it couldn't plan still names the rest), else
+ * the nodes whose definitions changed, with the downstream count unknown. `failing` is why that plan is
+ * failing, if it is.
  */
-export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null, neverBuilt: ReadonlySet<string> = NONE): ChangedBuildCounts {
+export function changedBuildCounts(definitionChanged: number, build: ChangedBuild | null): ChangedBuildCounts {
 	const failing = build?.failing ?? null;
-	if (!build?.changed.length) return { changed: definitionChanged, neverBuilt: 0, downstream: null, failing };
-	let fresh = 0;
-	for (const key of build.changed) if (neverBuilt.has(key)) fresh++;
-	return { changed: build.changed.length - fresh, neverBuilt: fresh, downstream: build.downstream.length, failing };
-}
-
-const NONE: ReadonlySet<string> = new Set();
-
-/**
- * The keys of the plan's nodes that have never been built. A plain loop, and none at all without a plan:
- * the catalog can hold tens of thousands of nodes, and the plan names a few.
- */
-export function neverBuiltOf(build: ChangedBuild | null, nodes: readonly { key: string; status: string | null }[] | undefined): Set<string> {
-	const neverBuilt = new Set<string>();
-	if (!build?.changed.length || !nodes) return neverBuilt;
-	const planned = new Set(build.changed);
-	for (const node of nodes) if (node.status === 'not_built' && planned.has(node.key)) neverBuilt.add(node.key);
-	return neverBuilt;
+	if (!build || (!build.changed.length && !build.neverBuilt.length)) return { changed: definitionChanged, neverBuilt: 0, downstream: null, failing };
+	return { changed: build.changed.length, neverBuilt: build.neverBuilt.length, downstream: build.downstream.length, failing };
 }
 
 /** The button's main label, its lighter bracketed part (null without one), and its tooltip. */
