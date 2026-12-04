@@ -15,8 +15,7 @@ use crate::api::errors::ApiError;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::{
     CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodeChangesQuery, RunNodePath,
-    RunStatementsQuery,
-    ServerFacts, StatementSqlQuery, TargetTicksQuery,
+    RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
 use crate::declarations::main::list_person_jobs::list_person_jobs;

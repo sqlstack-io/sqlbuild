@@ -24,7 +24,7 @@ use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
 };
 
-/// Limits come from one installation configuration, never from competing per-job declarations. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here.
+/// Limits come from one installation configuration, never from competing per-job declarations. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -108,7 +108,6 @@ async fn claim_once(
             let claim;
             (transaction, claim) = publish_claim(transaction, starting).await?;
             if refrozen {
-                // Its node rows were frozen again from a newer version: a run page holding an older version reads them whole.
                 (transaction, _) = query(
                     transaction,
                     "UPDATE sqb_runs SET node_set_storage_id=last_event_storage_id WHERE run_id=$1",

@@ -277,7 +277,11 @@ pub(crate) async fn production_target(
         (
             members.full,
             members.runs.len(),
-            members.runs.iter().map(|run| run.nodes.len()).sum::<usize>()
+            members
+                .runs
+                .iter()
+                .map(|run| run.nodes.len())
+                .sum::<usize>()
         ),
         (true, JOBS + 1, NODES * 2),
         "the group run's own rows and its job runs' rows, each run once"
@@ -308,7 +312,11 @@ pub(crate) async fn production_target(
         (
             changes.full,
             changes.runs.len(),
-            changes.runs.iter().map(|run| run.nodes.len()).sum::<usize>()
+            changes
+                .runs
+                .iter()
+                .map(|run| run.nodes.len())
+                .sum::<usize>()
         ),
         (false, JOBS, JOBS),
         "one changed row in each job run"

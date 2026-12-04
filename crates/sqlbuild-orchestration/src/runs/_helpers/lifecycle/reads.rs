@@ -11,7 +11,9 @@ use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
-use crate::runs::models::{RunEdgeRecord, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord};
+use crate::runs::models::{
+    RunEdgeRecord, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord,
+};
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -96,8 +98,15 @@ pub(crate) async fn run_nodes_in(
         "SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
          materialization, action, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
-    let (transaction, mut runs) =
-        with_missing_secrets(transaction, vec![RunNodesRecord { run_id, whole: true, nodes }]).await?;
+    let (transaction, mut runs) = with_missing_secrets(
+        transaction,
+        vec![RunNodesRecord {
+            run_id,
+            whole: true,
+            nodes,
+        }],
+    )
+    .await?;
     Ok((
         transaction,
         runs.pop().map(|run| run.nodes).unwrap_or_default(),
@@ -127,13 +136,17 @@ pub(crate) async fn node_changes_in(
             .max(set.unwrap_or(0));
         runs.push((member, set));
     }
-    let own_set = runs.iter().find(|(member, _)| *member == run_id).and_then(|(_, set)| *set);
+    let own_set = runs
+        .iter()
+        .find(|(member, _)| *member == run_id)
+        .and_then(|(_, set)| *set);
     let since = since.filter(|since| own_set.is_some_and(|set| set <= *since) && *since <= version);
     let (whole, changed): (Vec<Uuid>, Vec<Uuid>) = match since {
         None => (runs.iter().map(|(member, _)| *member).collect(), Vec::new()),
         Some(since) => {
-            let (whole, changed): (Vec<&(Uuid, Option<i64>)>, Vec<_>) =
-                runs.iter().partition(|(_, set)| set.is_none_or(|set| set > since));
+            let (whole, changed): (Vec<&(Uuid, Option<i64>)>, Vec<_>) = runs
+                .iter()
+                .partition(|(_, set)| set.is_none_or(|set| set > since));
             (
                 whole.into_iter().map(|run| run.0).collect(),
                 changed.into_iter().map(|run| run.0).collect(),

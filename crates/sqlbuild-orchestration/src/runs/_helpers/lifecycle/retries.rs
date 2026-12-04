@@ -308,7 +308,7 @@ async fn unsettled_nodes(
     Ok((transaction, unsettled))
 }
 
-/// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried.
+/// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried. The retry's node set changes at this event, so a run page holding an older version reads it whole.
 async fn retry_nodes(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -436,7 +436,6 @@ async fn retry_nodes(
         }),
     )
     .await?;
-    // The retry's node rows were just queued or extended: a run page holding an older version reads them whole.
     (transaction, _) = query(
         transaction,
         "UPDATE sqb_runs SET node_set_storage_id=$1 WHERE run_id=$2",
