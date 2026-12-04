@@ -233,7 +233,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 
 | `kind` | Sent when | Key fields |
 | --- | --- | --- |
-| `heartbeat` | Every 30s from each `sqb server` and `sqb scheduler` | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
+| `heartbeat` | Every 30s from each server process (`sqb server`, `sqb scheduler`, `sqb dev`) | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
 | `scheduler_no_leader` | No replica holds the scheduler lease | — |
 | `tick_overdue` | Schedule tick is late | `trigger_id`, `scheduled_for` |
 | `calendar_horizon_low` | Running calendar has ≤1 day of dates left | `trigger_id`, `refresh_at`, `horizon_end` |

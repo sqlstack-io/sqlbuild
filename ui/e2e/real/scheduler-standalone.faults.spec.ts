@@ -45,7 +45,8 @@ test.afterAll(async () => {
 });
 
 test('a standalone scheduler is listed under its lease ID, and the page follows when it takes the lease over', async ({ page }) => {
-	test.setTimeout(300_000);
+	// Longer than its waits' limits together, so a slow failure names the wait it stopped at.
+	test.setTimeout(660_000);
 	// Both processes check in and both run a scheduler; the server holds the lease under the ID it checks in with.
 	await server.until('the server and the standalone scheduler to check in', async () => checkedIn().size === 2);
 	const before = server.lease()!;
