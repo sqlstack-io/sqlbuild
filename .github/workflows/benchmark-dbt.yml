@@ -1,7 +1,7 @@
 name: Benchmark dbt comparison
 
-# Manual only. Times SQLBuild and dbt v2 (dbt Core on request) on the same generated dense DuckDB project with
-# released packages from PyPI, and publishes the tables as an artifact and in the job summary.
+# Manual only. Times SQLBuild and dbt v2 (dbt Core, SQLMesh and Bruin on request) on the same generated dense
+# DuckDB project with released packages, and publishes the tables as an artifact and in the job summary.
 # See benchmarks/dbt-compare/README.md.
 on:
   workflow_dispatch:
@@ -25,6 +25,21 @@ on:
         description: "dbt-duckdb version from PyPI (installed only for core_* variants)"
         required: false
         default: "1.11.0"
+        type: string
+      sqlmesh_version:
+        description: "sqlmesh version from PyPI (installed only for the sqlmesh_plan variant)"
+        required: false
+        default: "0.236.4"
+        type: string
+      bruin_version:
+        description: "Bruin release from GitHub (installed only for bruin_* variants)"
+        required: false
+        default: "0.11.846"
+        type: string
+      memory_max:
+        description: "Memory limit per run, such as 10G; a run that exceeds it is reported as did not finish (empty: no limit)"
+        required: false
+        default: ""
         type: string
       models:
         description: "Models in the generated project"
@@ -60,6 +75,9 @@ jobs:
       DBT_VERSION: ${{ inputs.dbt_version }}
       DBT_CORE_VERSION: ${{ inputs.dbt_core_version }}
       DBT_DUCKDB_VERSION: ${{ inputs.dbt_duckdb_version }}
+      SQLMESH_VERSION: ${{ inputs.sqlmesh_version }}
+      BRUIN_VERSION: ${{ inputs.bruin_version }}
+      MEMORY_MAX: ${{ inputs.memory_max }}
       MODELS: ${{ inputs.models }}
       ROUNDS: ${{ inputs.rounds }}
       VARIANTS: ${{ inputs.variants }}
@@ -77,7 +95,8 @@ jobs:
         run: |
           [[ $MODELS =~ ^[0-9]+$ && $MODELS -ge 100 ]] || { echo "models must be an integer >= 100"; exit 1; }
           [[ $ROUNDS =~ ^[1-9][0-9]*$ ]] || { echo "rounds must be a positive integer"; exit 1; }
-          for spec in "$SQLBUILD_VERSION" "$DBT_VERSION" "$DBT_CORE_VERSION" "$DBT_DUCKDB_VERSION"; do
+          [[ -z $MEMORY_MAX || $MEMORY_MAX =~ ^[1-9][0-9]*[MG]$ ]] || { echo "memory_max must look like 10G"; exit 1; }
+          for spec in "$SQLBUILD_VERSION" "$DBT_VERSION" "$DBT_CORE_VERSION" "$DBT_DUCKDB_VERSION" "$SQLMESH_VERSION" "$BRUIN_VERSION"; do
             [[ -z $spec || $spec =~ ^[0-9A-Za-z.+-]+$ ]] || { echo "invalid version: $spec"; exit 1; }
           done
       - name: Set paths
@@ -105,6 +124,17 @@ jobs:
               "dbt-core==$DBT_CORE_VERSION" "dbt-duckdb==$DBT_DUCKDB_VERSION"
             echo "DBT_CORE=$WORK/venv-dbt/bin/dbt" >>"$GITHUB_ENV"
           fi
+          if [[ " $VARIANTS " == *" sqlmesh_"* ]]; then
+            uv venv -q -p 3.12 "$WORK/venv-sqlmesh"
+            uv pip install -q -p "$WORK/venv-sqlmesh/bin/python" "sqlmesh[duckdb]==$SQLMESH_VERSION"
+            echo "SQLMESH=$WORK/venv-sqlmesh/bin/sqlmesh" >>"$GITHUB_ENV"
+          fi
+          if [[ " $VARIANTS " == *" bruin_"* ]]; then
+            mkdir -p "$WORK/bruin"
+            curl -fsSL "https://github.com/bruin-data/bruin/releases/download/v$BRUIN_VERSION/bruin_Linux_x86_64.tar.gz" |
+              tar -xz -C "$WORK/bruin" bruin
+            echo "BRUIN=$WORK/bruin/bruin" >>"$GITHUB_ENV"
+          fi
       - name: Record versions and runner
         run: |
           {
@@ -120,12 +150,18 @@ jobs:
               echo "- dbt-core: $("$WORK/venv-dbt/bin/python" -c 'import importlib.metadata as m; print(m.version("dbt-core"))')"
               echo "- dbt-duckdb: $("$WORK/venv-dbt/bin/python" -c 'import importlib.metadata as m; print(m.version("dbt-duckdb"))')"
             fi
+            if [[ -n ${SQLMESH:-} ]]; then echo "- sqlmesh: $("$SQLMESH" --version 2>&1 | tail -1)"; fi
+            if [[ -n ${BRUIN:-} ]]; then echo "- bruin: $(TELEMETRY_OPTOUT=1 "$BRUIN" --version 2>&1 | head -1)"; fi
+            echo "- Memory limit per run: ${MEMORY_MAX:-none}"
             echo "- Models: ${MODELS}, rounds: ${ROUNDS}, variants: ${VARIANTS}"
             echo
           } | tee "$RESULTS/environment.md"
       - name: Generate the project
         run: |
           "$PYTHON" "$BENCH/write_dbt_dense.py" --models "$MODELS" --out "$WORK/project"
+          if [[ " $VARIANTS " == *" sqlmesh_"* || " $VARIANTS " == *" bruin_"* ]]; then
+            "$PYTHON" "$BENCH/write_sqlmesh_bruin.py" "$WORK/project"
+          fi
       # Runs before the timed benchmark so dbt v2's one-time driver download is not timed.
       - name: Correctness matrix
         run: |
