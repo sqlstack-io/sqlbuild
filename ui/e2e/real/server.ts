@@ -98,6 +98,8 @@ const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 export type RealServerOptions = {
 	projectToml?: string;
 	launcherToml?: string;
+	/** How many workers the launcher runs at once. */
+	maxWorkers?: number;
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
@@ -124,6 +126,7 @@ export class RealServer {
 	private control = '';
 	private readonly env: Record<string, string>;
 	private readonly launcherToml: string;
+	private readonly maxWorkers: number;
 	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
@@ -137,7 +140,7 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
@@ -147,6 +150,7 @@ export class RealServer {
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
 		this.launcherToml = launcherToml;
+		this.maxWorkers = maxWorkers;
 		const server = new URL(postgres);
 		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
@@ -209,7 +213,7 @@ export class RealServer {
 	private serverToml(port: number, url: string): string {
 		return (
 			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
-			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 	}
 
