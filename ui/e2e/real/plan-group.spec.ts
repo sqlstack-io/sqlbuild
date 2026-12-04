@@ -18,7 +18,7 @@ test.beforeAll(async () => {
 	server.write('sql/seeds/plan_lines.csv', 'id\n1\n2\n');
 	server.write('sql/seeds/plan_lines.yml', 'seeds:\n  - name: plan_lines\n    description: Order lines.\n    columns:\n      - name: id\n        type: INTEGER\n');
 	server.write('sql/models/plans/plan_orders.sql', 'MODEL (description \'Orders.\', materialized table);\nSELECT id FROM __seed("plan_lines")\n');
-	server.write('sql/models/plans/plan_refunds.sql', 'MODEL (description \'Refunds.\', materialized table);\nSELECT id FROM __seed("plan_lines") WHERE id > 1\n');
+	server.write('sql/models/plans/plan_refunds.sql', 'MODEL (description \'Refunds.\', materialized table, columns (id (type INTEGER, audits [not_null])));\nSELECT id FROM __seed("plan_lines") WHERE id > 1\n');
 	server.write('sql/models/plans/plan_summary.sql', 'MODEL (description \'Orders counted.\', materialized table);\nSELECT COUNT(*) AS orders FROM __ref("plan_orders")\n');
 	server.write('sql/models/plans/plan_flagged.sql', 'MODEL (description \'Orders past a floor.\', materialized table);\nSELECT id FROM __ref("plan_orders") WHERE id > @@min_id\n');
 	server.write('orchestration/jobs/plan_orders_job.toml', job('plan_orders_job', '+plan_orders', 'warehouse = "ORDERS_WH"'));
@@ -120,4 +120,22 @@ test('a plan of no group is shown as one plan', async ({ page }) => {
 	await expect(page.getByTestId('index-will-run')).toHaveText('Will run2');
 	await expect(page.getByRole('link', { name: 'plan_refunds' })).toBeVisible();
 	await expect(run(page)).toBeEnabled();
+});
+
+test("a group plan's Checks tab lists the recorded checks of what its members build", async ({ page }) => {
+	test.setTimeout(240_000);
+	// The page lists checks the server has recorded, so the refunds check runs once first.
+	await openPlan(page, 'sqb build --select +plan_refunds');
+	await run(page).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the refunds build to end', async () => ['success', 'failed', 'cancelled'].includes((await server.status(runId)) ?? ''));
+	expect(await server.status(runId), server.tail()).toBe('success');
+
+	await openPlan(page, 'sqb build --select job:plan_job_group');
+	await expect(page.getByTestId('group-plan')).toBeVisible();
+	const checks = page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: /Checks/ });
+	await expect(checks).toHaveText(/Checks\s*1/);
+	await checks.click();
+	await expect(page.locator('.checks')).toContainText('plan_refunds.id');
 });

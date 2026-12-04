@@ -219,20 +219,22 @@
 	let view = $state<'plan' | 'graph' | 'checks'>('plan');
 	/** The most rows one read brings, as the server pages them. */
 	const ROWS_READ = 1000;
-	/** Under `--changed`, the nodes it skips: held back or unchanged, read from a server plan's pages when the Checks tab opens. */
+	/** Under `--changed`, the nodes it skips: held back or unchanged, read from a server plan's pages, each member's of a group, when the Checks tab opens. */
 	let skippedKeys = $state<{ requestId: string; keys: string[] | null; failed?: boolean } | null>(null);
 	$effect(() => {
 		const scope = app.scope;
 		const requestId = planRequestId;
-		const sections = plan?.changed ? plan.sections : undefined;
-		if (view !== 'checks' || !scope || !requestId || !sections || skippedKeys?.requestId === requestId) return;
+		const parts = planParts.filter((p) => p.plan.changed && p.plan.sections);
+		if (view !== 'checks' || !scope || !requestId || !parts.length || skippedKeys?.requestId === requestId) return;
 		skippedKeys = { requestId, keys: null };
 		(async () => {
 			const keys: string[] = [];
-			for (const s of sections.filter((c) => (c.section === 'held_back' || c.section === 'unchanged') && c.total)) {
-				for (let offset = 0; offset < s.total; offset += ROWS_READ) {
-					const page = await app.client.planRows(scope, requestId, s.section, offset, ROWS_READ);
-					keys.push(...(page.rows as (string | { node: string })[]).map((r) => (typeof r === 'string' ? r : r.node)));
+			for (const part of parts) {
+				for (const s of part.plan.sections!.filter((c) => (c.section === 'held_back' || c.section === 'unchanged') && c.total)) {
+					for (let offset = 0; offset < s.total; offset += ROWS_READ) {
+						const page = await app.client.planRows(scope, requestId, s.section, offset, ROWS_READ, undefined, part.job);
+						keys.push(...(page.rows as (string | { node: string })[]).map((r) => (typeof r === 'string' ? r : r.node)));
+					}
 				}
 			}
 			if (planRequestId === requestId) skippedKeys = { requestId, keys };
@@ -243,14 +245,15 @@
 	});
 	/** Node keys `--changed` skips; the default mock's whole plan lists them, a server plan's are read above (null until then). */
 	const planSkipped = $derived.by(() => {
-		if (!plan?.changed) return [];
-		if (!plan.sections) return [...plan.changed.held_back.map((h) => h.node), ...plan.changed.unchanged];
+		const parts = planParts.filter((p) => p.plan.changed);
+		if (!parts.length) return [];
+		if (parts.every((p) => !p.plan.sections)) return parts.flatMap(({ plan: { changed } }) => [...changed!.held_back.map((h) => h.node), ...changed!.unchanged]);
 		return skippedKeys?.requestId === planRequestId ? skippedKeys.keys : null;
 	});
 	const keyName = (key: string) => key.slice(key.indexOf(':') + 1);
 	/** The recorded checks on the models and seeds the command selects, as the plan request froze the selection. */
 	const selectedChecks = $derived.by(() => {
-		if (!plan) return [];
+		if (!planParts.length) return [];
 		const selected = new Set(picked.map(keyName));
 		/** Audits the selection names itself, such as a rerun's failed audit. */
 		const audits = new Set(picked.filter((key) => key.startsWith('audit:')).map(keyName));
@@ -533,7 +536,7 @@
 				{#if graphKeys.length}
 					<div class="graph"><GraphBoundary><ScopeGraph keys={graphKeys} catalog={catalog.data} onselect={() => {}} /></GraphBoundary></div>
 				{/if}
-			{:else if tab === 'checks' && shown?.verb === 'build' && plan}
+			{:else if tab === 'checks' && shown?.verb === 'build' && planParts.length}
 				<div class="checks">
 				<p class="faint graph-note">{planChecks ? plural(planChecks.length, 'check') : skippedKeys?.failed ? "Couldn't read the nodes --changed skips; plan again." : 'Reading the nodes --changed skips…'} <HelpTip text="Checks run after the models they check, and a failing error check stops what depends on it." /></p>
 				<DataTable class="static compact" embedded columns={checkColumns} rows={planChecks ?? []} key={(c) => c.id} empty="No checks in this plan.">
