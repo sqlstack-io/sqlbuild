@@ -64,6 +64,33 @@ pub(crate) struct CloneItemPrinter {
     pub(crate) worker: Option<Arc<WorkerBuild>>,
 }
 
+/// The run node a clone item reports as: its resource type and name.
+pub(crate) fn clone_node_key(
+    resource_types: &HashMap<String, String>,
+    name: &str,
+) -> PyResult<String> {
+    let resource_type: &String = resource_types
+        .get(name)
+        .ok_or_else(|| PyKeyError::new_err(name.to_owned()))?;
+    Ok(format!("{resource_type}:{name}"))
+}
+
+/// Report each clone item's start as its run node's start.
+#[pyclass(module = "sqlbuild._native", frozen)]
+pub(crate) struct CloneItemStarts {
+    pub(crate) resource_types: HashMap<String, String>,
+    pub(crate) worker: Arc<WorkerBuild>,
+}
+
+#[pymethods]
+impl CloneItemStarts {
+    #[pyo3(signature = (*, name))]
+    fn __call__(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+        self.worker
+            .start_action(py, &clone_node_key(&self.resource_types, name)?)
+    }
+}
+
 /// A clone item's outcome and what it did, as a run node records them.
 fn node_result(action: &str) -> PyResult<(NodeOutcome, NodeAction)> {
     Ok(match action {
@@ -111,7 +138,7 @@ impl CloneItemPrinter {
         if let Some(worker) = &self.worker {
             worker.finish_action(
                 py,
-                &format!("{resource_type}:{}", text.name),
+                &clone_node_key(&self.resource_types, &text.name)?,
                 node_result(&text.action)?,
                 text.message.as_deref(),
             )?;

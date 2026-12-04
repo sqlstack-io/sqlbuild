@@ -127,6 +127,8 @@ class CloneItems:
         self, *, entry: CloneEntry, outcome: Callable[[], CloneItemResult]
     ) -> CloneItemResult:
         resource_kind: str = str(entry.key.resource_type)
+        if self._inputs.on_item_start is not None:
+            self._inputs.on_item_start(name=entry.name)
         with clone_item_enrichment(
             resource_name=entry.name, enabled=self._inputs.on_item is not None
         ):

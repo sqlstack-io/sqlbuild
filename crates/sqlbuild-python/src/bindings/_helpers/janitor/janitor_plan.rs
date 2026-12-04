@@ -1,15 +1,19 @@
 //! Display facts of the executor's janitor plan and execution result.
 
+use std::collections::BTreeSet;
+
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::main::render_janitor_completion::render_janitor_completion;
 use sqlbuild_core::janitor_text::main::render_janitor_plan::render_janitor_plan;
 use sqlbuild_core::janitor_text::models::{
-    ArchiveCandidateText, ArchivedRelationText, JanitorPlanText, JanitorResultCounts,
+    ArchiveCandidateText, ArchivedRelationText, JanitorPhase, JanitorPlanText, JanitorResultCounts,
     OldNameViewText, RelationUsageText, SourceSchemaText, UsageCheckText,
 };
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+
+use crate::bindings::_helpers::janitor::janitor_progress::node_key;
 
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 const DATE_FORMAT: &str = "%Y-%m-%d";
@@ -60,6 +64,57 @@ fn review_schema_names(items: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 
 fn names(items: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     items.try_iter()?.map(|item| key_name(&item?)).collect()
+}
+
+fn own_names(items: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    items.try_iter()?.map(|item| display_name(&item?)).collect()
+}
+
+/// The run nodes a janitor plan acts on: each item of the phases it applies, named as the executor names it.
+pub(crate) fn janitor_node_keys(plan: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
+    let views: Bound<'_, PyAny> = native_field(plan, "old_name_views")?;
+    let mut phases: Vec<(JanitorPhase, Vec<String>)> = vec![
+        (
+            JanitorPhase::DropOldNameViews,
+            names(&native_field(&views, "drops")?)?,
+        ),
+        (
+            JanitorPhase::DropOldNameViews,
+            names(&native_field(&views, "missing")?)?,
+        ),
+        (
+            JanitorPhase::DropQueryArtifacts,
+            names(&native_field(plan, "query_diff_artifact_candidates")?)?,
+        ),
+        (
+            JanitorPhase::DropReviewSchemas,
+            own_names(&native_field(plan, "review_schema_candidates")?)?,
+        ),
+        (
+            JanitorPhase::PruneDirectState,
+            own_names(&native_field(plan, "direct_state_prune_candidates")?)?,
+        ),
+    ];
+    if native_field(plan, "direct_mode")?.is_truthy()? {
+        phases.push((
+            JanitorPhase::Archive,
+            names(&native_field(plan, "archive_candidates")?)?,
+        ));
+        phases.push((
+            JanitorPhase::DeleteArchives,
+            names(&native_field(plan, "archive_deletion_candidates")?)?,
+        ));
+    } else {
+        phases.push((
+            JanitorPhase::DeleteRelations,
+            names(&native_field(plan, "candidates")?)?,
+        ));
+    }
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    for (phase, names) in phases {
+        keys.extend(names.iter().map(|name| node_key(phase, name)));
+    }
+    Ok(keys)
 }
 
 fn archived(

@@ -41,8 +41,8 @@ use crate::bindings::_helpers::janitor::janitor_phases::compile_janitor_project;
 use crate::bindings::_helpers::janitor::janitor_phases::connect_janitor_warehouse;
 use crate::bindings::_helpers::janitor::janitor_phases::execute_janitor_cleanup;
 use crate::bindings::_helpers::janitor::janitor_phases::output_stream;
-use crate::bindings::_helpers::janitor::janitor_plan::janitor_plan_text;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
+use crate::bindings::_helpers::janitor::janitor_plan::{janitor_node_keys, janitor_plan_text};
 use crate::bindings::_helpers::janitor::janitor_progress::JanitorProgressPrinter;
 use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
@@ -348,6 +348,9 @@ fn clean(
             None,
         )?;
         return Ok(blocked);
+    }
+    if let Some(worker) = worker {
+        worker.plan_nodes(request.py(), janitor_node_keys(&planning)?)?;
     }
     if blocked != 0 {
         write_json((request, Some(&plan)), JanitorOutcome::Blocked, None, None)?;

@@ -14,16 +14,62 @@ from tests.unit.src.sqlbuild.executor.janitor.main._test_types import (
     JanitorPhaseEventSafetyTestCase,
     JanitorPhaseFlushFailureTestCase,
     JanitorPhaseInterruptTestCase,
+    JanitorPhaseStartsTestCase,
     JanitorPhaseSubmitInterruptTestCase,
 )
 from tests.unit.src.sqlbuild.executor.janitor.main.helpers import (
     FailingPhaseActions,
     FailingReportProgress,
     PhaseActions,
+    RecordingProgress,
     interrupting_submit,
     interrupting_wait,
     phase_label,
 )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        JanitorPhaseStartsTestCase(
+            description="sequential actions each report one start before they finish",
+            connection_count=1,
+            item_count=6,
+            expected_starts_per_item=1,
+        ),
+        JanitorPhaseStartsTestCase(
+            description="concurrent actions each report one start before they finish",
+            connection_count=2,
+            item_count=6,
+            expected_starts_per_item=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_phase_when_its_actions_run_then_each_starts_once_before_it_finishes(
+    test_case: JanitorPhaseStartsTestCase,
+) -> None:
+    progress: RecordingProgress = RecordingProgress()
+
+    _ = run_janitor_phase(
+        progress=progress,
+        phase=JanitorPhase.ARCHIVE,
+        items=tuple(range(test_case.item_count)),
+        describe=phase_label,
+        apply=PhaseActions().apply,
+        workers=JanitorWorkers(
+            connections=tuple(object() for _ in range(test_case.connection_count))
+        ),
+    )
+
+    names: list[str] = [phase_label(item).name for item in range(test_case.item_count)]
+    assert (
+        [progress.reports.count(("start", name)) for name in names],
+        [
+            progress.reports.index(("start", name)) < progress.reports.index(("finish", name))
+            for name in names
+        ],
+    ) == ([test_case.expected_starts_per_item] * len(names), [True] * len(names)), progress.reports
 
 
 @pytest.mark.parametrize(

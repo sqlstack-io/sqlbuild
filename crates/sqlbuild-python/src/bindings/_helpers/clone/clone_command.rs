@@ -23,7 +23,7 @@ use sqlbuild_core::clone_text::models::CloneItemText;
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::clone::clone_execution::{
-    destination_entry_count, execute_clone_plan, resource_types_by_name,
+    clone_node_keys, destination_entry_count, execute_clone_plan, resource_types_by_name,
 };
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clone_pipeline};
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
@@ -310,6 +310,9 @@ fn clone<'py>(
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, PhaseTimings)> {
     let (pipeline, mut timings) = prepare(request, invocation, (config, connection))?;
+    if let Some(worker) = &invocation.worker {
+        worker.plan_nodes(request.py(), clone_node_keys(&pipeline)?)?;
+    }
     let origin: String = native_field(request, "origin_target_name")?.extract()?;
     write_line(
         &invocation.stream,

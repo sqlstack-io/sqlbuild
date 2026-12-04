@@ -229,6 +229,8 @@ pub struct WorkerBuild {
     progress: Mutex<BTreeMap<String, RowProgress>>,
     /// The write claims this build has given up.
     released: Mutex<BTreeSet<String>>,
+    /// The nodes a clone or janitor run's plan holds, once it reported them; they replace the selection as the run's nodes.
+    planned: Mutex<Option<BTreeSet<String>>>,
     /// The `ctx.log` lines running nodes log, sent in the background as they arrive.
     logs: NodeLogSender,
 }
@@ -259,6 +261,7 @@ impl WorkerBuild {
             deferred_cost: DeferredCost::default(),
             progress: Mutex::default(),
             released: Mutex::default(),
+            planned: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
             start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
@@ -535,7 +538,7 @@ impl WorkerBuild {
 
     /// A skip in a build names the failed node upstream of it; a test or audit run that raised skips what it never checked, with no cause.
     fn complete(&self, py: Python<'_>, key: &str, completion: Completion) -> PyResult<()> {
-        if !self.execution.claim.request.selection.contains(key) {
+        if !self.in_run(key)? {
             return Ok(());
         }
         if self
@@ -628,9 +631,41 @@ impl WorkerBuild {
         self.finish_key(py, &format!("asset:{name}"), NodeOutcome::Cancelled)
     }
 
+    /// A clone or janitor run's plan is ready: the nodes it holds are the run's, and every other node still pending leaves it. A clone keeps only nodes it selected.
+    pub fn plan_nodes(&self, py: Python<'_>, mut node_keys: BTreeSet<String>) -> PyResult<()> {
+        if self.command() != RunCommand::Janitor {
+            node_keys.retain(|key| self.execution.claim.request.selection.contains(key));
+        }
+        self.worker.bind(py).get().change(
+            py,
+            "nodes-planned",
+            RunChange::NodesPlanned {
+                node_keys: node_keys.clone(),
+            },
+        )?;
+        *self.planned.lock().map_err(|_| poisoned())? = Some(node_keys);
+        Ok(())
+    }
+
+    /// A clone or janitor item started. Unlike `start_key`, a cancellation does not fail it: the command stops between items itself.
+    pub fn start_action(&self, py: Python<'_>, key: &str) -> PyResult<()> {
+        self.record_start(py, key)
+    }
+
+    /// Whether `key` is one of the run's nodes: one its plan holds once reported, else a selected node or any object a janitor finds.
+    fn in_run(&self, key: &str) -> PyResult<bool> {
+        Ok(match &*self.planned.lock().map_err(|_| poisoned())? {
+            Some(planned) => planned.contains(key),
+            None => {
+                self.command() == RunCommand::Janitor
+                    || self.execution.claim.request.selection.contains(key)
+            }
+        })
+    }
+
     /// `start_key` without the cancellation check.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
-        if self.execution.claim.request.selection.contains(key)
+        if self.in_run(key)?
             && !self
                 .completed
                 .lock()
@@ -648,7 +683,7 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// A clone or janitor item finished, with what it did; a janitor's objects join the run as it finds them, so they need not be selected.
+    /// A clone or janitor item finished, with what it did; a janitor's objects join the run as it plans them, so they need not be selected.
     pub fn finish_action(
         &self,
         py: Python<'_>,
@@ -656,9 +691,7 @@ impl WorkerBuild {
         (outcome, action): (NodeOutcome, NodeAction),
         error_message: Option<&str>,
     ) -> PyResult<()> {
-        if self.command() != RunCommand::Janitor
-            && !self.execution.claim.request.selection.contains(key)
-        {
+        if !self.in_run(key)? {
             return Ok(());
         }
         if self
@@ -1140,7 +1173,13 @@ impl WorkerBuild {
         let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
         let loads_sources = matches!(self.command(), RunCommand::Build | RunCommand::Clone);
         let source_needs_no_run = |key: &str| loads_sources && key.starts_with("source:");
-        for key in &self.execution.claim.request.selection {
+        let nodes: BTreeSet<String> = self
+            .planned
+            .lock()
+            .map_err(|_| poisoned())?
+            .clone()
+            .unwrap_or_else(|| self.execution.claim.request.selection.clone());
+        for key in &nodes {
             let outcome = if cancelled {
                 NodeOutcome::Cancelled
             } else if returned && source_needs_no_run(key) {

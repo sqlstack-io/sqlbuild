@@ -1,6 +1,6 @@
 //! Execute the prepared clone plan and propagate fingerprints.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -11,7 +11,7 @@ use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::clone::clone_command::Invocation;
 use crate::bindings::_helpers::clone::clone_progress::{
-    CloneFingerprintReporter, CloneItemPrinter,
+    CloneFingerprintReporter, CloneItemPrinter, CloneItemStarts, clone_node_key,
 };
 use sqlbuild_analysis::fingerprint_storage::constants::{NODE_TYPE_MODEL, NODE_TYPE_SEED};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -82,6 +82,15 @@ pub(crate) fn resource_types_by_name(
                     .extract()?,
             ))
         })
+        .collect()
+}
+
+/// The run nodes the clone plans: one per destination entry, keyed the way its item reports.
+pub(crate) fn clone_node_keys(pipeline: &Bound<'_, PyAny>) -> PyResult<BTreeSet<String>> {
+    let resource_types: HashMap<String, String> = resource_types_by_name(pipeline)?;
+    resource_types
+        .keys()
+        .map(|name| clone_node_key(&resource_types, name))
         .collect()
 }
 
@@ -182,11 +191,11 @@ fn target_config<'py>(invocation: &Invocation<'py>) -> PyResult<Bound<'py, PyAny
     )
 }
 
-/// The executor input for the whole clone, streaming items through `on_item`.
+/// The executor input for the whole clone, reporting items through `on_item_start` and `on_item`.
 fn execution_input<'py>(
     invocation: &Invocation<'py>,
     (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (hard_copy, on_item): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (hard_copy, on_item_start, on_item): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
     (limit, connection_config): (i64, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
@@ -262,6 +271,7 @@ fn execution_input<'py>(
             "allow_namespace_retention_decrease",
             PyBool::new(py, allow_decrease).to_owned().into_any(),
         ),
+        ("on_item_start", on_item_start),
         ("on_item", on_item),
         ("concurrency", PyInt::new(py, limit).into_any()),
         ("connection_config", connection_config),
@@ -402,6 +412,18 @@ pub(crate) fn execute_clone_plan<'py>(
     )
     .and_then(|value| pyo3::Bound::new(py, value))
     .map(pyo3::Bound::into_any)?;
+    let starts: Bound<'py, PyAny> = match &invocation.worker {
+        Some(worker) => Py::new(
+            py,
+            CloneItemStarts {
+                resource_types: resource_types_by_name(pipeline)?,
+                worker: worker.clone(),
+            },
+        )?
+        .into_bound(py)
+        .into_any(),
+        None => py.None().into_bound(py),
+    };
     let printer: Py<CloneItemPrinter> = Py::new(
         py,
         CloneItemPrinter {
@@ -425,6 +447,7 @@ pub(crate) fn execute_clone_plan<'py>(
             (pipeline, connection),
             (
                 native_field(request, "hard_copy")?,
+                starts,
                 printer.into_bound(py).into_any(),
             ),
             (limit, config.clone()),

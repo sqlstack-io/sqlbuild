@@ -691,6 +691,9 @@ class FailingReportProgress:
     def phase_started(self, *, phase: str, total: int) -> None:
         del phase, total
 
+    def item_started(self, *, phase: str, item: object) -> None:
+        del phase, item
+
     def item_finished(self, *, phase: str, item: object) -> None:
         del phase, item
         self._calls += 1
@@ -719,6 +722,30 @@ def interrupting_wait(real_wait: Callable[..., Any]) -> Callable[..., Any]:
         return reaction(*args, **kwargs)
 
     return wait
+
+
+class RecordingProgress:
+    """Progress that records each action's start and finish, by name, in the order they arrive."""
+
+    def __init__(self) -> None:
+        self.reports: list[tuple[str, str]] = []
+
+    def phase_started(self, *, phase: str, total: int) -> None:
+        del phase, total
+
+    def item_started(self, *, phase: str, item: JanitorProgressItem) -> None:
+        del phase
+        self.reports.append(("start", item.name))
+
+    def item_finished(self, *, phase: str, item: JanitorProgressItem) -> None:
+        del phase
+        self.reports.append(("finish", item.name))
+
+    def phase_finished(self, *, phase: str, failed: bool) -> None:
+        del phase, failed
+
+    def events_unwritten(self, *, count: int, schemas: tuple[str, ...], error: str) -> None:
+        del count, schemas, error
 
 
 def phase_label(item: int) -> JanitorProgressItem:

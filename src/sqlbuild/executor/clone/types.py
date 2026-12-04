@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 type CloneEntry = CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry | FunctionPlanEntry
 
 
+class CloneItemStartCallback(Protocol):
+    def __call__(self, *, name: str) -> None: ...
+
+
 class CloneItemCallback(Protocol):
     def __call__(self, *, index: int, total: int, item: CloneItemResult) -> None: ...
 

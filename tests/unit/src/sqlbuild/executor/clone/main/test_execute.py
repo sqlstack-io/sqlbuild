@@ -598,6 +598,7 @@ def test_given_concurrent_clones_when_one_fails_then_the_others_in_flight_are_st
 def test_given_sources_tables_and_a_view_when_cloning_concurrently_then_each_waits_for_what_it_needs(
     test_case: CloneOrderingTestCase,
 ) -> None:
+    reports: list[tuple[str, str]] = []
     adapter: GatedCloneAdapter = GatedCloneAdapter(
         origin_names=("raw_orders", "orders", "customers"), parties=1
     )
@@ -639,12 +640,21 @@ def test_given_sources_tables_and_a_view_when_cloning_concurrently_then_each_wai
             query_change_tracking=False,
             upstream_deps={view.key: (tables[0].key,)},
             dependency_locations={tables[0].key: tables[0].destination},
+            on_item_start=lambda *, name: reports.append(("start", name)),
+            on_item=lambda **call: reports.append(("finish", call["item"].name)),
             concurrency=test_case.concurrency,
             connection_config={},
         )
     )
 
     positions: dict[tuple[str, str], int] = event_positions(adapter.events)
-    assert [
-        positions[first] < positions[second] for first, second in test_case.expected_before
-    ] == [True] * len(test_case.expected_before), (adapter.events, result.item_results)
+    names: tuple[str, ...] = ("raw_orders", "orders", "customers", "order_summary")
+    assert (
+        [positions[first] < positions[second] for first, second in test_case.expected_before],
+        [reports.count(("start", name)) for name in names],
+        [reports.index(("start", name)) < reports.index(("finish", name)) for name in names],
+    ) == (
+        [True] * len(test_case.expected_before),
+        [1] * len(names),
+        [True] * len(names),
+    ), (adapter.events, reports, result.item_results)

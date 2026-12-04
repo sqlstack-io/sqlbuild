@@ -80,7 +80,7 @@ impl JanitorProgressPrinter {
 }
 
 /// The run node a janitor item is: the state identity it pruned, the schema it dropped, or the relation it archived, deleted or dropped.
-fn node_key(phase: JanitorPhase, name: &str) -> String {
+pub(crate) fn node_key(phase: JanitorPhase, name: &str) -> String {
     let kind: &str = match phase {
         JanitorPhase::PruneDirectState => "state",
         JanitorPhase::DropReviewSchemas => "schema",
@@ -114,6 +114,16 @@ impl JanitorProgressPrinter {
             started: Instant::now(),
         });
         TransientStatusReporter::start(self.status.bind(py), message)
+    }
+
+    /// Report one action's start as its run node's start; `item` is its `JanitorProgressItem`.
+    #[pyo3(signature = (*, phase, item))]
+    fn item_started(&self, py: Python<'_>, phase: &str, item: &Bound<'_, PyAny>) -> PyResult<()> {
+        if let Some(worker) = &self.worker {
+            let name: String = native_field(item, "name")?.extract()?;
+            worker.start_action(py, &node_key(self::phase(phase)?, &name))?;
+        }
+        Ok(())
     }
 
     /// Record and print one finished action; `item` is its finished `JanitorProgressItem`.

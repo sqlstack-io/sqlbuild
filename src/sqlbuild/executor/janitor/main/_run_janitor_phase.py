@@ -40,6 +40,12 @@ def run_janitor_phase[T](
     if not items:
         return ()
     _ = announce_phase(progress=progress, phase=phase, total=len(items))
+
+    def started(*, item: T, connection: object) -> JanitorActionDone | None:
+        if progress is not None:
+            progress.item_started(phase=phase.value, item=describe(item))
+        return apply(item=item, connection=connection)
+
     finished: list[tuple[int, JanitorActionDone]] = []
     positions: tuple[int, ...]
     for positions in chunk_positions(total=len(items), chunks=chunks):
@@ -54,7 +60,7 @@ def run_janitor_phase[T](
         try:
             _ = workers.run(
                 items=tuple(items[position] for position in positions),
-                action=apply,
+                action=started,
                 collector=collector,
             )
         except BaseException as error:

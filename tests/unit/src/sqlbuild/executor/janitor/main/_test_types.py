@@ -171,6 +171,14 @@ class JanitorCaseSafetyTestCase:
 
 
 @dataclass(frozen=True)
+class JanitorPhaseStartsTestCase:
+    description: str
+    connection_count: int
+    item_count: int
+    expected_starts_per_item: int
+
+
+@dataclass(frozen=True)
 class JanitorPhaseEventSafetyTestCase:
     description: str
     connection_count: int

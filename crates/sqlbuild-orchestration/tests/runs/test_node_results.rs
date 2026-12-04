@@ -102,81 +102,19 @@ const CLONE_NODES: &[(&str, &str, Option<&str>)] = &[
     ("customers", "success", Some("cloned")),
     ("orders", "warn", Some("missing_in_origin")),
 ];
-
-/// The run reports of plans narrowing a run to the nodes they hold, the same on either backend.
-fn planned_node_cases(backend: Backend) -> [NodeActionsTestCase; 4] {
-    let sqlite = matches!(backend, Backend::Sqlite);
-    let name = |on_sqlite, on_postgres| if sqlite { on_sqlite } else { on_postgres };
-    let refused = |description, command, planned, expected_refusal| NodeActionsTestCase {
-        description,
-        backend,
-        command,
-        selection: &["customers"],
-        reports: &[],
-        planned: Some(planned),
-        finished: None,
-        expected_nodes: &[("customers", "pending", None)],
-        expected_refusal: Some(expected_refusal),
-    };
-    [
-        NodeActionsTestCase {
-            description: name(
-                "SQLite: clone: nodes outside the plan leave the run, which then succeeds",
-                "PostgreSQL: clone: nodes outside the plan leave the run, which then succeeds",
-            ),
-            backend,
-            command: RunCommand::Clone,
-            selection: &["customers", "inventory", "orders"],
-            reports: CLONE_REPORTS,
-            planned: Some(&["customers", "orders"]),
-            finished: Some(RunOutcome::Warn),
-            expected_nodes: CLONE_NODES,
-            expected_refusal: None,
-        },
-        NodeActionsTestCase {
-            description: name(
-                "SQLite: janitor: planned objects join the run and the unreported one is not run",
-                "PostgreSQL: janitor: planned objects join the run and the unreported one is not run",
-            ),
-            backend,
-            command: RunCommand::Janitor,
-            selection: &[],
-            reports: &[(
-                "relation:analytics.old_orders",
-                NodeOutcome::Success,
-                NodeAction::Deleted,
-            )],
-            planned: Some(&[
-                "relation:analytics.old_inventory",
-                "relation:analytics.old_orders",
-            ]),
-            finished: Some(RunOutcome::Failed),
-            expected_nodes: &[
-                ("relation:analytics.old_inventory", "not_run", None),
-                ("relation:analytics.old_orders", "success", Some("deleted")),
-            ],
-            expected_refusal: None,
-        },
-        refused(
-            name(
-                "SQLite: clone: a plan outside the selection is refused",
-                "PostgreSQL: clone: a plan outside the selection is refused",
-            ),
-            RunCommand::Clone,
-            &["customers", "inventory"],
-            "node is outside the frozen run selection",
-        ),
-        refused(
-            name(
-                "SQLite: build: a planned node set is refused",
-                "PostgreSQL: build: a planned node set is refused",
-            ),
-            RunCommand::Build,
-            &["customers"],
-            "only clone and janitor runs report their planned nodes",
-        ),
-    ]
-}
+const PLANNED_JANITOR_NODES: &[&str] = &[
+    "relation:analytics.old_inventory",
+    "relation:analytics.old_orders",
+];
+const PLANNED_JANITOR_REPORTS: &[(&str, NodeOutcome, NodeAction)] = &[(
+    "relation:analytics.old_orders",
+    NodeOutcome::Success,
+    NodeAction::Deleted,
+)];
+const PLANNED_JANITOR_RESULTS: &[(&str, &str, Option<&str>)] = &[
+    ("relation:analytics.old_inventory", "not_run", None),
+    ("relation:analytics.old_orders", "success", Some("deleted")),
+];
 
 #[test]
 fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_progress_no_change_and_not_run_read_back()
@@ -502,10 +440,95 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             expected_nodes: &[("customers", "pending", None)],
             expected_refusal: Some("node is outside the frozen run selection"),
         },
-    ]
-    .into_iter()
-    .chain(planned_node_cases(Backend::Sqlite))
-    .chain(planned_node_cases(Backend::Postgres));
+        NodeActionsTestCase {
+            description: "SQLite: clone: nodes outside the plan leave the run, which then succeeds",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers", "inventory", "orders"],
+            reports: CLONE_REPORTS,
+            planned: Some(&["customers", "orders"]),
+            finished: Some(RunOutcome::Warn),
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: janitor: planned objects join the run and the unreported one is not run",
+            backend: Backend::Sqlite,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: PLANNED_JANITOR_REPORTS,
+            planned: Some(PLANNED_JANITOR_NODES),
+            finished: Some(RunOutcome::Failed),
+            expected_nodes: PLANNED_JANITOR_RESULTS,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "SQLite: clone: a plan outside the selection is refused",
+            backend: Backend::Sqlite,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[],
+            planned: Some(&["customers", "inventory"]),
+            finished: None,
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+        NodeActionsTestCase {
+            description: "SQLite: build: a planned node set is refused",
+            backend: Backend::Sqlite,
+            command: RunCommand::Build,
+            selection: &["customers"],
+            reports: &[],
+            planned: Some(&["customers"]),
+            finished: None,
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("only clone and janitor runs report their planned nodes"),
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: nodes outside the plan leave the run, which then succeeds",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers", "inventory", "orders"],
+            reports: CLONE_REPORTS,
+            planned: Some(&["customers", "orders"]),
+            finished: Some(RunOutcome::Warn),
+            expected_nodes: CLONE_NODES,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: janitor: planned objects join the run and the unreported one is not run",
+            backend: Backend::Postgres,
+            command: RunCommand::Janitor,
+            selection: &[],
+            reports: PLANNED_JANITOR_REPORTS,
+            planned: Some(PLANNED_JANITOR_NODES),
+            finished: Some(RunOutcome::Failed),
+            expected_nodes: PLANNED_JANITOR_RESULTS,
+            expected_refusal: None,
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: clone: a plan outside the selection is refused",
+            backend: Backend::Postgres,
+            command: RunCommand::Clone,
+            selection: &["customers"],
+            reports: &[],
+            planned: Some(&["customers", "inventory"]),
+            finished: None,
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("node is outside the frozen run selection"),
+        },
+        NodeActionsTestCase {
+            description: "PostgreSQL: build: a planned node set is refused",
+            backend: Backend::Postgres,
+            command: RunCommand::Build,
+            selection: &["customers"],
+            reports: &[],
+            planned: Some(&["customers"]),
+            finished: None,
+            expected_nodes: &[("customers", "pending", None)],
+            expected_refusal: Some("only clone and janitor runs report their planned nodes"),
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(test_case.backend).await else {

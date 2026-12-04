@@ -19,6 +19,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    control_query,
     scheduled_worker,
     wait_for_run,
 )
@@ -166,12 +167,9 @@ _STALE_ORDERS: WorkerExecutionTestCase = WorkerExecutionTestCase(
             },
         ),
         CloneJanitorJobTestCase(
-            description="a clone job's unmanaged upstream source needs no copy",
+            description="a clone job's unmanaged upstream source is not one of its nodes",
             worker=_CLONE_WITH_SOURCE,
-            expected_nodes={
-                "model:orders": ("success", "copied"),
-                "source:raw_orders": ("success", None),
-            },
+            expected_nodes={"model:orders": ("success", "copied")},
         ),
         CloneJanitorJobTestCase(
             description="a janitor job archives what the project no longer builds",
@@ -200,12 +198,28 @@ def test_given_a_scheduled_clone_or_janitor_job_when_it_runs_then_each_object_is
         with urlopen(request, timeout=5) as response:
             nodes: list[dict[str, Any]] = json.load(response)
         log: str = worker.log.read_text()
+        reports: list[tuple[str, str]] = [
+            (event_type, json.loads(payload)["change"]["change"]["node_key"])
+            for event_type, payload in control_query(
+                f"sqlite://{worker.control_store}",
+                "SELECT event_type, payload FROM recall_events WHERE run_id=? "
+                "AND event_type IN ('run_node_started','run_node_finished') ORDER BY storage_id",
+                run["run_id"],
+            )
+        ]
 
     assert run["status"] == test_case.worker.expected_status, f"{test_case.description}: {log}"
     listed: dict[str, tuple[str, str | None]] = {
         node["node_key"]: (node["status"], node["action"]) for node in nodes
     }
     assert listed == test_case.expected_nodes, f"{test_case.description}: {log}"
+    assert (
+        [reports.count(("run_node_started", key)) for key in listed],
+        [
+            reports.index(("run_node_started", key)) < reports.index(("run_node_finished", key))
+            for key in listed
+        ],
+    ) == ([1] * len(listed), [True] * len(listed)), f"{test_case.description}: {reports}"
     with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
         assert (
             warehouse.execute(test_case.worker.warehouse_query).fetchall()
