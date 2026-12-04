@@ -16,7 +16,7 @@
 			},
 			{
 				"label": "Compare",
-				"items": ["docs/compare/dbt", "docs/feature-comparison"]
+				"items": ["docs/compare/dbt", "docs/compare/sqlmesh", "docs/feature-comparison"]
 			},
 			"docs/roadmap",
 			"docs/benchmarks"
