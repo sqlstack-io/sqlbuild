@@ -43,12 +43,14 @@ test.afterAll(async () => {
 });
 
 /**
- * Waits for the graph to be laid out and fitted (until then it is drawn transparent, at unlaid-out places),
- * then reads every card's left edge and every edge path's start and end x in one go, so a refit can't
- * move the cards between reads.
+ * Waits for the graph to be laid out, then reads every card's left edge and every edge path's start and
+ * end x in one go, so a refit can't move the cards between reads. Cards wait at the origin until they
+ * are measured and laid out, and the layout's margin keeps every laid-out card off it; the first draw
+ * is also transparent until it is fitted.
  */
 async function drawn(page: Page) {
 	await expect(page.locator('.graph-canvas.unfitted')).toHaveCount(0);
+	await expect(page.locator('.svelte-flow__node[style*="translate(0px, 0px)"]')).toHaveCount(0);
 	return page.evaluate(() => {
 		const cards = [...document.querySelectorAll('.svelte-flow__node')].map((el) => ({
 			id: el.getAttribute('data-id') ?? '',
