@@ -160,9 +160,7 @@ def stale_input_result(
         name=destination_entry.name,
         action=CloneAction.SKIPPED_STALE_INPUT,
         status=CloneStatus.WARNING,
-        message=(
-            f"skipped: reads {'; '.join(stale_inputs)}; the next build recreates it"
-        ),
+        message=(f"skipped: reads {'; '.join(stale_inputs)}; the next build recreates it"),
         origin_relation=origin_relation,
         destination_relation=destination_entry.destination.qualified_name,
     )

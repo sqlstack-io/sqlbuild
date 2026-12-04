@@ -297,10 +297,8 @@ def older_origin_tables(
     )
     if not origins:
         return frozenset()
-    fingerprint_sets: dict[tuple[str | None, str], FingerprintSet] = (
-        _read_origin_fingerprint_sets(
-            origin_entries=origins, adapter=adapter, connection=connection
-        )
+    fingerprint_sets: dict[tuple[str | None, str], FingerprintSet] = _read_origin_fingerprint_sets(
+        origin_entries=origins, adapter=adapter, connection=connection
     )
     older: set[str] = set()
     entry: ModelPlanEntry

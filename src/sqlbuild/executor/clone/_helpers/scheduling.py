@@ -33,8 +33,7 @@ def reads_inputs(entry: CloneEntry) -> bool:
     """Whether the entry is recreated from SQL that reads other relations: a view or a function."""
 
     return isinstance(entry, FunctionPlanEntry) or (
-        isinstance(entry, ModelPlanEntry)
-        and entry.materialization_type == MaterializationType.VIEW
+        isinstance(entry, ModelPlanEntry) and entry.materialization_type == MaterializationType.VIEW
     )
 
 
@@ -70,6 +69,66 @@ class _Connections:
                 pass
 
 
+class _Schedule:
+    """Which entries are ready: sources first, then each entry once the inputs it reads finished."""
+
+    def __init__(self, *, entries: Sequence[CloneEntry], inputs: CloneExecutionInput) -> None:
+        self.order: dict[CompiledObjectKey, int] = {
+            entry.key: index for index, entry in enumerate(entries)
+        }
+        self.by_key: dict[CompiledObjectKey, CloneEntry] = {entry.key: entry for entry in entries}
+        self._waiting: dict[CompiledObjectKey, int] = {}
+        self._dependents: dict[CompiledObjectKey, list[CompiledObjectKey]] = defaultdict(list)
+        self._after_sources: list[CompiledObjectKey] = []
+        self._sources_left: int = sum(isinstance(entry, CloneSourcePlanEntry) for entry in entries)
+        self._ready: list[tuple[int, CompiledObjectKey]] = []
+        entry: CloneEntry
+        for entry in entries:
+            reads: set[CompiledObjectKey] = (
+                {
+                    dependency
+                    for dependency in inputs.upstream_deps.get(entry.key, ())
+                    if self.order.get(dependency, len(entries)) < self.order[entry.key]
+                }
+                if reads_inputs(entry)
+                else set()
+            )
+            self._waiting[entry.key] = len(reads)
+            dependency: CompiledObjectKey
+            for dependency in reads:
+                self._dependents[dependency].append(entry.key)
+            if not reads:
+                self._release(entry.key)
+
+    def has_ready(self) -> bool:
+        return bool(self._ready)
+
+    def next_ready(self) -> CloneEntry:
+        return self.by_key[heapq.heappop(self._ready)[1]]
+
+    def finished(self, entry: CloneEntry) -> None:
+        """Release what waited on `entry`, and everything else once the last source finished."""
+
+        dependent: CompiledObjectKey
+        for dependent in self._dependents.pop(entry.key, ()):
+            self._waiting[dependent] -= 1
+            if self._waiting[dependent] == 0:
+                self._release(dependent)
+        if isinstance(entry, CloneSourcePlanEntry):
+            self._sources_left -= 1
+            if self._sources_left == 0:
+                key: CompiledObjectKey
+                for key in self._after_sources:
+                    heapq.heappush(self._ready, (self.order[key], key))
+                self._after_sources.clear()
+
+    def _release(self, key: CompiledObjectKey) -> None:
+        if self._sources_left == 0 or isinstance(self.by_key[key], CloneSourcePlanEntry):
+            heapq.heappush(self._ready, (self.order[key], key))
+        else:
+            self._after_sources.append(key)
+
+
 def run_clone_items(
     *,
     entries: Sequence[CloneEntry],
@@ -85,35 +144,7 @@ def run_clone_items(
     exception from `execute` stops new work, lets running items finish, and is raised.
     """
 
-    order: dict[CompiledObjectKey, int] = {entry.key: index for index, entry in enumerate(entries)}
-    by_key: dict[CompiledObjectKey, CloneEntry] = {entry.key: entry for entry in entries}
-    waiting: dict[CompiledObjectKey, int] = {}
-    dependents: dict[CompiledObjectKey, list[CompiledObjectKey]] = defaultdict(list)
-    after_sources: list[CompiledObjectKey] = []
-    sources_left: int = sum(isinstance(entry, CloneSourcePlanEntry) for entry in entries)
-    ready: list[tuple[int, CompiledObjectKey]] = []
-    entry: CloneEntry
-    for entry in entries:
-        reads: set[CompiledObjectKey] = (
-            {
-                dependency
-                for dependency in inputs.upstream_deps.get(entry.key, ())
-                if order.get(dependency, len(entries)) < order[entry.key]
-            }
-            if reads_inputs(entry)
-            else set()
-        )
-        waiting[entry.key] = len(reads)
-        dependency: CompiledObjectKey
-        for dependency in reads:
-            dependents[dependency].append(entry.key)
-        if reads:
-            continue
-        if isinstance(entry, CloneSourcePlanEntry) or sources_left == 0:
-            heapq.heappush(ready, (order[entry.key], entry.key))
-        else:
-            after_sources.append(entry.key)
-
+    schedule: _Schedule = _Schedule(entries=entries, inputs=inputs)
     limit: int = max(1, inputs.concurrency) if inputs.connect is not None else 1
     connections: _Connections = _Connections(inputs=inputs)
     pool: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=limit)
@@ -127,51 +158,28 @@ def run_clone_items(
         finally:
             connections.give_back(connection)
 
-    def complete(entry: CloneEntry, result: CloneItemResult) -> None:
-        nonlocal sources_left
-        finished(entry, result)
-        dependent: CompiledObjectKey
-        for dependent in dependents.pop(entry.key, ()):
-            waiting[dependent] -= 1
-            if waiting[dependent] == 0 and (
-                sources_left == 0 or isinstance(by_key[dependent], CloneSourcePlanEntry)
-            ):
-                heapq.heappush(ready, (order[dependent], dependent))
-            elif waiting[dependent] == 0:
-                after_sources.append(dependent)
-        if isinstance(entry, CloneSourcePlanEntry):
-            sources_left -= 1
-            if sources_left == 0:
-                key: CompiledObjectKey
-                for key in after_sources:
-                    heapq.heappush(ready, (order[key], key))
-                after_sources.clear()
-
     try:
-        while ready or in_flight:
-            while ready and len(in_flight) < limit and failure is None:
-                key: CompiledObjectKey = heapq.heappop(ready)[1]
-                gated: CloneItemResult | None = gate(by_key[key])
-                if gated is not None:
-                    complete(by_key[key], gated)
+        while schedule.has_ready() or in_flight:
+            while schedule.has_ready() and len(in_flight) < limit and failure is None:
+                entry: CloneEntry = schedule.next_ready()
+                gated: CloneItemResult | None = gate(entry)
+                if gated is None:
+                    in_flight[pool.submit(copy_context().run, on_worker, entry)] = entry
                     continue
-                future: Future[CloneItemResult] = pool.submit(
-                    copy_context().run, on_worker, by_key[key]
-                )
-                in_flight[future] = by_key[key]
+                finished(entry, gated)
+                schedule.finished(entry)
             if not in_flight:
-                if failure is not None:
-                    break
-                continue
+                break
             done: set[Future[CloneItemResult]] = wait(in_flight, return_when=FIRST_COMPLETED)[0]
-            for future in sorted(done, key=lambda item: order[in_flight[item].key]):
+            future: Future[CloneItemResult]
+            for future in sorted(done, key=lambda item: schedule.order[in_flight[item].key]):
                 entry = in_flight.pop(future)
                 error: BaseException | None = future.exception()
                 if error is not None:
                     failure = failure or error
-                    continue
-                if failure is None:
-                    complete(entry, future.result())
+                elif failure is None:
+                    finished(entry, future.result())
+                    schedule.finished(entry)
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
         connections.close_opened()

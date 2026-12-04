@@ -202,7 +202,9 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
         execute=execute,
         finished=finished,
     )
-    results: list[CloneItemResult] = [item for _, item in sorted(completed, key=lambda pair: pair[0])]
+    results: list[CloneItemResult] = [
+        item for _, item in sorted(completed, key=lambda pair: pair[0])
+    ]
 
     return finish_clone(results=results, inputs=inputs)
 
