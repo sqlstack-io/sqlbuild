@@ -64,6 +64,7 @@ sqb --project-dir <path> clone --from <target> [--to <target>] [flags]
 | `--to` | Destination target; defaults to the active target |
 | `--hard-copy` | Force physical table copies instead of zero-copy cloning |
 | `--concurrency <n>` | Most relations cloned at once (default: the job, target or `[settings]` value, else 8) |
+| `--dry-run` | List each relation the clone would copy and change nothing; `--json-output` then writes the plan, with each item's node, origin relation and destination relation |
 | `--select`, `-s` | Select specific models to clone |
 | `--exclude` | Exclude specific models from cloning |
 | `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `build` [warehouse group](../concepts/adapters/snowflake.md#command-group-warehouses) and the connection warehouse |
@@ -82,6 +83,9 @@ sqb clone --from prod --to dev --select path:sql/models/marts
 
 # Force physical copies
 sqb clone --from prod --to dev --hard-copy
+
+# See what would be copied without changing dev
+sqb clone --from prod --to dev --dry-run
 ```
 
 ## Managed sources

@@ -108,8 +108,11 @@ fn relation_text(entry: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
     relation.extract().map(Some)
 }
 
-/// The widest plain relation flow among the destination entries.
-fn relation_width(pipeline: &Bound<'_, PyAny>) -> PyResult<usize> {
+/// A destination entry's name, the origin relation it copies from and the relation it writes.
+type PlannedRelation = (String, Option<String>, Option<String>);
+
+/// Each destination entry's planned relations, in plan order.
+fn planned_relations(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<PlannedRelation>> {
     let mut origins: HashMap<String, Option<String>> = HashMap::new();
     for entry in entries(pipeline, &ORIGIN_ENTRY_GROUPS)? {
         origins.insert(
@@ -117,15 +120,63 @@ fn relation_width(pipeline: &Bound<'_, PyAny>) -> PyResult<usize> {
             relation_text(&entry)?,
         );
     }
-    let mut width: usize = 0;
-    for entry in entries(pipeline, &DESTINATION_ENTRY_GROUPS)? {
-        let name: String = native_field(&entry, "name")?.extract()?;
-        let destination: Option<String> = relation_text(&entry)?;
-        let origin: Option<&str> = origins.get(&name).and_then(Option::as_deref);
-        let flow: String = clone_relation_flow_text(&name, (origin, destination.as_deref()));
-        width = width.max(flow.chars().count());
-    }
-    Ok(width)
+    entries(pipeline, &DESTINATION_ENTRY_GROUPS)?
+        .iter()
+        .map(|entry| {
+            let name: String = native_field(entry, "name")?.extract()?;
+            let origin: Option<String> = origins.get(&name).cloned().flatten();
+            Ok((name, origin, relation_text(entry)?))
+        })
+        .collect()
+}
+
+/// The widest plain relation flow among the destination entries.
+fn relation_width(pipeline: &Bound<'_, PyAny>) -> PyResult<usize> {
+    Ok(clone_flow_lines(pipeline)?
+        .iter()
+        .map(|flow| flow.chars().count())
+        .max()
+        .unwrap_or(0))
+}
+
+/// Each planned item's relation flow, as a dry run lists it.
+pub(crate) fn clone_flow_lines(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    Ok(planned_relations(pipeline)?
+        .iter()
+        .map(|(name, origin, destination)| {
+            clone_relation_flow_text(name, (origin.as_deref(), destination.as_deref()))
+        })
+        .collect())
+}
+
+/// What a clone would do, as a dry run writes it: the run nodes it plans and each item's relations.
+pub(crate) fn clone_plan_document(
+    pipeline: &Bound<'_, PyAny>,
+    (origin_target, destination_target): (&str, &str),
+    planned_from: &str,
+) -> PyResult<serde_json::Value> {
+    let resource_types: HashMap<String, String> = resource_types_by_name(pipeline)?;
+    let items: Vec<serde_json::Value> = planned_relations(pipeline)?
+        .into_iter()
+        .map(|(name, origin, destination)| {
+            Ok(serde_json::json!({
+                "node": clone_node_key(&resource_types, &name)?,
+                "name": name,
+                "resource_type": resource_types.get(&name),
+                "origin_relation": origin,
+                "destination_relation": destination,
+            }))
+        })
+        .collect::<PyResult<_>>()?;
+    Ok(serde_json::json!({
+        "command": "clone",
+        "status": "planned",
+        "origin_target": origin_target,
+        "destination_target": destination_target,
+        "planned_from": planned_from,
+        "nodes": clone_node_keys(pipeline)?,
+        "items": items,
+    }))
 }
 
 /// Destination relation locations of every planned entry and of each source table.

@@ -336,7 +336,7 @@ pub(crate) const LINEAGE_ROUTE: Route = routed(
     REQUEST_KEYWORD_SHAPE,
 );
 
-const CLONE_FIELDS: [Field; 13] = [
+const CLONE_FIELDS: [Field; 14] = [
     PROJECT_DIR,
     NO_COLOR,
     NO_SQL_VALIDATION,
@@ -350,6 +350,7 @@ const CLONE_FIELDS: [Field; 13] = [
     JSON_OUTPUT_PATH,
     attr("event_output_path", "event_output"),
     same("concurrency"),
+    same("dry_run"),
 ];
 const CLONE_ARGUMENTS: [Field; 1] = [request(class("CloneCommandRequest"), &CLONE_FIELDS)];
 pub(crate) const CLONE_ROUTE: Route = routed(

@@ -6762,6 +6762,7 @@ class CloneCommandRequest(NativeRecord):
     event_output_path: Path | None
     discovered_inputs: DiscoveredProjectInputs | None
     concurrency: int | None
+    dry_run: bool
     def __init__(
         self,
         project_dir: Path | None,
@@ -6778,6 +6779,7 @@ class CloneCommandRequest(NativeRecord):
         event_output_path: Path | None = None,
         discovered_inputs: DiscoveredProjectInputs | None = None,
         concurrency: int | None = None,
+        dry_run: bool = False,
     ) -> None: ...
 
 class PlanSafetyGates(NativeRecord):

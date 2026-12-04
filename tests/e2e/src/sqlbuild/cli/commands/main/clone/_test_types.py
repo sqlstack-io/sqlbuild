@@ -149,6 +149,15 @@ class CloneStaleInputE2ETestCase:
 
 
 @dataclass(frozen=True)
+class CloneDryRunE2ETestCase:
+    """A clone dry run from an origin built from the stale-input fixture, then the real clone."""
+
+    description: str
+    expected_footer: str
+    expected_relations: dict[str, tuple[str, str]]
+
+
+@dataclass(frozen=True)
 class DeferCloneStaleInputE2ETestCase:
     """A deferred build over an origin table built at older code, whose views still fit it."""
 

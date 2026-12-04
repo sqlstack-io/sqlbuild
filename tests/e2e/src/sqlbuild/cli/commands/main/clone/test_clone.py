@@ -13,6 +13,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.clone._test_types import (
     CloneChangedPlanE2ETestCase,
     CloneDeferredSourceFunctionE2ETestCase,
+    CloneDryRunE2ETestCase,
     CloneE2ETestCase,
     CloneFunctionGraphE2ETestCase,
     CloneMissingUpstreamE2ETestCase,
@@ -1332,6 +1333,100 @@ def test_given_an_origin_built_at_older_code_when_cloning_then_views_over_it_are
     assert {
         fragment: fragment in plan.stdout for fragment in test_case.expected_plan_fragments
     } == dict.fromkeys(test_case.expected_plan_fragments, True), plan.stdout + plan.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        CloneDryRunE2ETestCase(
+            description=(
+                "a dry run lists every relation, leaves the warehouse unchanged and plans "
+                "exactly the nodes the real clone then copies"
+            ),
+            expected_footer="Dry run: 5 resources planned; nothing was changed.",
+            expected_relations={
+                name: (f"prod.{name}", f"dev.{name}")
+                for name in (
+                    "orders",
+                    "customers",
+                    "order_amounts",
+                    "order_amount_report",
+                    "customer_ids",
+                )
+            },
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_dry_run_when_cloning_then_it_plans_the_real_clones_nodes_and_changes_nothing(
+    test_case: CloneDryRunE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="clone_dry_run",
+        repo_files={
+            "sqlbuild_project.toml": f'name = "clone_dry_run"\n{_CLONE_TARGETS}',
+            **{
+                str(path.relative_to(_STALE_INPUT_FIXTURE)): path.read_text(encoding="utf-8")
+                for path in sorted(_STALE_INPUT_FIXTURE.glob("sql/models/*.sql"))
+            },
+        },
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "prod"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    db_path: Path = project_dir / "clone.duckdb"
+    catalog_sql: str = (
+        "SELECT table_schema, table_name, table_type FROM information_schema.tables ORDER BY ALL"
+    )
+    catalog_before: list[tuple[object, ...]] = query_duckdb(db_path=db_path, sql=catalog_sql)
+    plan_path: Path = tmp_path / "plan.json"
+    json_path: Path = tmp_path / "clone.json"
+
+    dry_run: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "clone",
+            "--from",
+            "prod",
+            "--dry-run",
+            "--json-output",
+            str(plan_path),
+        ),
+        project_dir=project_dir,
+    )
+    catalog_after_dry_run: list[tuple[object, ...]] = query_duckdb(db_path=db_path, sql=catalog_sql)
+    cloned: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "clone", "--from", "prod", "--json-output", str(json_path)),
+        project_dir=project_dir,
+    )
+
+    plan: dict[str, object] = json.loads(plan_path.read_text(encoding="utf-8"))
+    items: list[dict[str, object]] = plan["items"]
+    assets: list[dict[str, object]] = json.loads(json_path.read_text(encoding="utf-8"))["assets"]
+    assert (dry_run.returncode, catalog_after_dry_run) == (0, catalog_before), (
+        dry_run.stdout + dry_run.stderr
+    )
+    assert test_case.expected_footer in dry_run.stdout, dry_run.stdout
+    assert cloned.returncode == 0, cloned.stdout + cloned.stderr
+    cloned_names: list[str] = sorted(str(asset["name"]) for asset in assets)
+    assert (
+        plan["status"],
+        plan["origin_target"],
+        plan["destination_target"],
+        sorted(plan["nodes"]),
+        {
+            str(item["name"]): (item["origin_relation"], item["destination_relation"])
+            for item in items
+        },
+    ) == (
+        "planned",
+        "prod",
+        "dev",
+        [f"model:{name}" for name in cloned_names],
+        test_case.expected_relations,
+    )
 
 
 @pytest.mark.parametrize(

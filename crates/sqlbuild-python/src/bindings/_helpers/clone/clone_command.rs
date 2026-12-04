@@ -16,6 +16,7 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::clone_text::errors::CloneTargetError;
 use sqlbuild_core::clone_text::main::clone_exit_code::clone_exit_code;
 use sqlbuild_core::clone_text::main::render_clone_completion::render_clone_completion;
+use sqlbuild_core::clone_text::main::render_clone_dry_run_footer::render_clone_dry_run_footer;
 use sqlbuild_core::clone_text::main::render_clone_header::render_clone_header;
 use sqlbuild_core::clone_text::main::validate_clone_policy::validate_clone_policy;
 use sqlbuild_core::clone_text::main::validate_clone_target_names::validate_clone_target_names;
@@ -23,7 +24,8 @@ use sqlbuild_core::clone_text::models::CloneItemText;
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::clone::clone_execution::{
-    clone_node_keys, destination_entry_count, execute_clone_plan, resource_types_by_name,
+    clone_flow_lines, clone_node_keys, clone_plan_document, destination_entry_count,
+    execute_clone_plan, resource_types_by_name,
 };
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clone_pipeline};
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
@@ -328,6 +330,39 @@ fn clone<'py>(
     Ok((pipeline, result, timings))
 }
 
+/// Plan the clone and print what it would copy, changing nothing; the plan document goes to `--json-output`.
+fn dry_run_clone<'py>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Invocation<'py>,
+    (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<()> {
+    let py: Python<'py> = request.py();
+    let (pipeline, _) = prepare(request, invocation, (config, connection))?;
+    let origin: String = native_field(request, "origin_target_name")?.extract()?;
+    let total: usize = destination_entry_count(&pipeline)?;
+    write_line(
+        &invocation.stream,
+        &render_clone_header((&origin, &invocation.destination), total, invocation.style),
+    )?;
+    for flow in clone_flow_lines(&pipeline)? {
+        write_line(&invocation.stream, &format!("  {flow}"))?;
+    }
+    write_line(
+        &invocation.stream,
+        &render_clone_dry_run_footer(total, invocation.style),
+    )?;
+    let document: serde_json::Value =
+        clone_plan_document(&pipeline, (&origin, &invocation.destination), "live")?;
+    let text: String = serde_json::to_string_pretty(&document)
+        .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    write_execution_json_output(
+        py,
+        PyString::new(py, &text).into_any(),
+        false,
+        native_field(request, "json_output_path")?,
+    )
+}
+
 /// Log each clone phase's duration for `--debug`, the way compile phases are reported.
 fn log_phase_timings(py: Python<'_>, timings: &[(String, f64)]) -> PyResult<()> {
     let logger: Bound<'_, PyAny> = imported(py, "logging", "getLogger")?.call1((CLONE_LOGGER,))?;
@@ -352,10 +387,17 @@ pub(crate) fn run_clone(
 ) -> PyResult<i32> {
     let invocation: Invocation<'_> = invocation(py, request, worker)?;
     let (config, connection) = connect(request, &invocation)?;
-    let outcome = clone(request, &invocation, (&config, &connection));
+    let outcome = if native_field(request, "dry_run")?.is_truthy()? {
+        dry_run_clone(request, &invocation, (&config, &connection)).map(|()| None)
+    } else {
+        clone(request, &invocation, (&config, &connection)).map(Some)
+    };
     let closed: PyResult<Bound<'_, PyAny>> =
         invocation.adapter.call_method1("close", (&connection,));
-    let (pipeline, result, timings) = outcome?;
+    let Some((pipeline, result, timings)) = outcome? else {
+        closed?;
+        return Ok(0);
+    };
     closed?;
     log_phase_timings(py, &timings)?;
     let elapsed: f64 = timings

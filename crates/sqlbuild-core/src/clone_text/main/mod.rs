@@ -1,6 +1,7 @@
 pub mod clone_exit_code;
 pub mod clone_relation_flow_text;
 pub mod render_clone_completion;
+pub mod render_clone_dry_run_footer;
 pub mod render_clone_fingerprint_interrupted_line;
 pub mod render_clone_fingerprint_progress_line;
 pub mod render_clone_header;
