@@ -13,7 +13,6 @@ from sqlbuild._native import (
     LocalTargetConfig,
     ParsedCliInvocation,
     ResolvedWarehouse,
-    TargetWarehousesConfig,
     WarehouseGroup,
     command_warehouse_scope,
     current_command_warehouse_scope,
@@ -25,6 +24,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     CommandWarehouseErrorTestCase,
     CommandWarehouseGroupTestCase,
     CommandWarehouseResolutionTestCase,
+    ProjectTargetWarehouses,
     WarehouseFlagParseTestCase,
     WarehouseFlagRejectedTestCase,
 )
@@ -33,14 +33,18 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime.helpers import (
     write_case_adapter_file,
 )
 
-_PROJECT_GROUPS: TargetWarehousesConfig = TargetWarehousesConfig(build="BUILD_WH", query="ADHOC_WH")
+_PROJECT_GROUPS: ProjectTargetWarehouses = {
+    "warehouses": {"build": "BUILD_WH", "query": "ADHOC_WH"},
+    "build_warehouse": "build",
+    "query_warehouse": "query",
+}
 _SNOWFLAKE_SUBCLASS_ADAPTER: str = (
     "from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter\n\n\n"
     "class SnowflakePlusAdapter(SnowflakeAdapter):\n"
     '    adapter_name = "snowflake_plus"\n'
 )
 _LOCAL_QUERY_OVERRIDE: dict[str, LocalTargetConfig] = {
-    "dev": LocalTargetConfig(warehouses=TargetWarehousesConfig(query="LOCAL_ADHOC_WH"))
+    "dev": LocalTargetConfig(warehouses={"query": "LOCAL_ADHOC_WH"}, query_warehouse="query")
 }
 
 
@@ -50,63 +54,66 @@ _LOCAL_QUERY_OVERRIDE: dict[str, LocalTargetConfig] = {
         CommandWarehouseResolutionTestCase(
             description="build uses the project build group",
             command="build",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="BUILD_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] build",
+            expected_source='sqlbuild_project.toml [targets.dev] build_warehouse = "build"',
         ),
         CommandWarehouseResolutionTestCase(
             description="query uses the project query group",
             command="query",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="ADHOC_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] query",
+            expected_source='sqlbuild_project.toml [targets.dev] query_warehouse = "query"',
         ),
         CommandWarehouseResolutionTestCase(
             description="local query group overrides the project for diff",
             command="diff",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             local_targets=_LOCAL_QUERY_OVERRIDE,
             expected_warehouse="LOCAL_ADHOC_WH",
-            expected_source="sqlbuild_local.toml [targets.dev.warehouses] query",
+            expected_source='sqlbuild_local.toml [targets.dev] query_warehouse = "query"',
         ),
         CommandWarehouseResolutionTestCase(
             description="local query override leaves the project build group for plan",
             command="plan",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             local_targets=_LOCAL_QUERY_OVERRIDE,
             expected_warehouse="BUILD_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] build",
+            expected_source='sqlbuild_project.toml [targets.dev] build_warehouse = "build"',
         ),
         CommandWarehouseResolutionTestCase(
             description="a location syncs on the query warehouse, not the connection's",
             command="location",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="ADHOC_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] query",
+            expected_source='sqlbuild_project.toml [targets.dev] query_warehouse = "query"',
         ),
         CommandWarehouseResolutionTestCase(
             description="a location syncs on the sync warehouse when the target sets one",
             command="location",
-            project_warehouses=TargetWarehousesConfig(
-                build="BUILD_WH", query="ADHOC_WH", sync="SYNC_WH"
-            ),
+            project_target={
+                "warehouses": {"build": "BUILD_WH", "query": "ADHOC_WH", "sync": "SYNC_WH"},
+                "build_warehouse": "build",
+                "query_warehouse": "query",
+                "sync_warehouse": "sync",
+            },
             expected_warehouse="SYNC_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] sync",
+            expected_source='sqlbuild_project.toml [targets.dev] sync_warehouse = "sync"',
         ),
         CommandWarehouseResolutionTestCase(
             description="a location with only a build warehouse syncs on the connection's, not the build one",
             command="location",
-            project_warehouses=TargetWarehousesConfig(build="XL_WH"),
+            project_target={"warehouses": {"build": "XL_WH"}, "build_warehouse": "build"},
             expected_warehouse="ANALYTICS_WH",
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
             description="a location with only a build warehouse and no connection warehouse syncs on the build one",
             command="location",
-            project_warehouses=TargetWarehousesConfig(build="XL_WH"),
+            project_target={"warehouses": {"build": "XL_WH"}, "build_warehouse": "build"},
             connection={"account": "example-account"},
             expected_warehouse="XL_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] build",
+            expected_source='sqlbuild_project.toml [targets.dev] build_warehouse = "build"',
         ),
         CommandWarehouseResolutionTestCase(
             description="a location whose target sets no warehouse keeps the connection's",
@@ -115,17 +122,20 @@ _LOCAL_QUERY_OVERRIDE: dict[str, LocalTargetConfig] = {
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
-            description="cli warehouse overrides the group",
+            description="a cli name overrides the group with the warehouse it names",
             command="build",
-            project_warehouses=_PROJECT_GROUPS,
-            cli_warehouse="CLI_WH",
+            project_target={
+                **_PROJECT_GROUPS,
+                "warehouses": {"build": "BUILD_WH", "query": "ADHOC_WH", "cli": "CLI_WH"},
+            },
+            cli_warehouse="cli",
             expected_warehouse="CLI_WH",
-            expected_source="--warehouse",
+            expected_source="--warehouse cli",
         ),
         CommandWarehouseResolutionTestCase(
             description="unset group falls back to the connection warehouse",
             command="build",
-            project_warehouses=TargetWarehousesConfig(query="ADHOC_WH"),
+            project_target={"warehouses": {"query": "ADHOC_WH"}, "query_warehouse": "query"},
             expected_warehouse="ANALYTICS_WH",
             expected_source="connection warehouse",
         ),
@@ -139,57 +149,62 @@ _LOCAL_QUERY_OVERRIDE: dict[str, LocalTargetConfig] = {
         CommandWarehouseResolutionTestCase(
             description="command without a group keeps the connection warehouse",
             command="compile",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="ANALYTICS_WH",
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
             description="resolution outside a cli command keeps the connection warehouse",
             command=None,
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="ANALYTICS_WH",
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
             description="selected target uses its own groups",
             command="build",
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             selected_target="prod",
             expected_warehouse="PROD_BUILD_WH",
-            expected_source="sqlbuild_project.toml [targets.prod.warehouses] build",
+            expected_source='sqlbuild_project.toml [targets.prod] build_warehouse = "build"',
         ),
         CommandWarehouseResolutionTestCase(
             description="custom adapter extending snowflake applies groups",
             command="build",
             adapter="snowflake_plus",
             adapter_file_contents=_SNOWFLAKE_SUBCLASS_ADAPTER,
-            project_warehouses=_PROJECT_GROUPS,
+            project_target=_PROJECT_GROUPS,
             expected_warehouse="BUILD_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] build",
+            expected_source='sqlbuild_project.toml [targets.dev] build_warehouse = "build"',
         ),
         CommandWarehouseResolutionTestCase(
             description="local duckdb override ignores shared groups without error",
             command="query",
             local_adapter="duckdb",
-            project_warehouses=TargetWarehousesConfig(
-                build="BUILD_WH", query="${ENV:SQB_EXAMPLE_MISSING_QWH}"
-            ),
+            project_target={
+                "warehouses": {"build": "BUILD_WH", "query": "${ENV:SQB_EXAMPLE_MISSING_QWH}"},
+                "build_warehouse": "build",
+                "query_warehouse": "query",
+            },
             expected_warehouse="ANALYTICS_WH",
             expected_source="connection warehouse",
         ),
         CommandWarehouseResolutionTestCase(
             description="double-quoted group identifier is kept",
             command="query",
-            project_warehouses=TargetWarehousesConfig(query='"Adhoc WH"'),
+            project_target={"warehouses": {"query": '"Adhoc WH"'}, "query_warehouse": "query"},
             expected_warehouse='"Adhoc WH"',
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] query",
+            expected_source='sqlbuild_project.toml [targets.dev] query_warehouse = "query"',
         ),
         CommandWarehouseResolutionTestCase(
             description="environment template in a group is expanded",
             command="query",
-            project_warehouses=TargetWarehousesConfig(query="${ENV:SQB_EXAMPLE_ADHOC_WH}"),
+            project_target={
+                "warehouses": {"query": "${ENV:SQB_EXAMPLE_ADHOC_WH}"},
+                "query_warehouse": "query",
+            },
             expected_warehouse="ENV_ADHOC_WH",
-            expected_source="sqlbuild_project.toml [targets.dev.warehouses] query",
+            expected_source='sqlbuild_project.toml [targets.dev] query_warehouse = "query"',
         ),
     ],
     ids=lambda case: case.description,
@@ -244,7 +259,10 @@ def test_given_command_group_when_resolving_connection_then_warehouse_follows_pr
             resolution=CommandWarehouseResolutionTestCase(
                 description="injected group",
                 command="query",
-                project_warehouses=TargetWarehousesConfig(query="x; drop table t"),
+                project_target={
+                    "warehouses": {"query": "x; drop table t"},
+                    "query_warehouse": "query",
+                },
                 expected_warehouse=None,
                 expected_source="",
             ),

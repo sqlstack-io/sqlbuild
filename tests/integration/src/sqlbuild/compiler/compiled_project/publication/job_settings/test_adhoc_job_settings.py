@@ -15,10 +15,16 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
     JobPreviewRunTestCase,
     LoaderWarehouseTestCase,
+    LocationWarehouseTestCase,
+    PublishedJobRunTestCase,
     TypedWarehouseTestCase,
+    WarehouseFailureTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    JOB_PROJECT_FILES,
     LOADER_PROJECT_FILES,
+    REPORTS_PROJECT_FILES,
+    STAGED_CUSTOMERS_FILES,
     WAREHOUSE_HOOK,
     WAREHOUSE_REFUSAL,
     JobSettingsLocation,
@@ -26,11 +32,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     cli_plan,
     error_code,
     job_keys,
+    job_run,
     job_settings_location,
     loader_warehouses,
     planned_actions,
     preview,
+    warehouse_switches,
 )
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
 
 @pytest.mark.parametrize(
@@ -55,13 +64,21 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
             expected_amounts=[(1,)],
         ),
         JobPreviewRunTestCase(
-            description="a job's warehouse, which DuckDB cannot select, fails the preview as the run",
+            description="a job's warehouse, which DuckDB cannot select, shows as not applied in the preview and the run builds",
             command=("build", "--select", "job:warehouse_job"),
-            expected_actions={},
-            expected_job_keys={},
-            expected_error_code="C260",
-            expected_run_status="failed",
-            expected_amounts=[(1,)],
+            expected_actions={"orders": ("incremental_append", "query_changed")},
+            expected_job_keys={
+                "job_warehouses": {
+                    "warehouse_job": {
+                        "name": "REPORTS_XS",
+                        "warehouse": None,
+                        "not_applied": "duckdb has no warehouse",
+                    }
+                }
+            },
+            expected_error_code=None,
+            expected_run_status="success",
+            expected_amounts=[(1,), (5,)],
         ),
         JobPreviewRunTestCase(
             description="a job's changed reads consumption in the preview, as --changed does",
@@ -114,7 +131,7 @@ def test_given_a_build_naming_a_job_when_a_person_previews_and_runs_it_then_both
     assert (
         duckdb_rows(
             location.project / "warehouse.duckdb",
-            "SELECT DISTINCT amount FROM orders",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
         )
         == test_case.expected_amounts
     )
@@ -193,3 +210,139 @@ def test_given_a_job_holding_a_loader_when_a_person_runs_it_then_the_loader_runs
         test_case.expected_warehouses,
         test_case.expected_warehouses,
     ), (built.stderr, run)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PublishedJobRunTestCase(
+            description="a DuckDB job's warehouse is not applied and its published run builds",
+            job_key="warehouse_job",
+            expected_amounts=[(1,), (5,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_duckdb_job_naming_a_warehouse_when_its_published_job_runs_then_it_builds_with_the_name_not_applied(
+    test_case: PublishedJobRunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        run: dict[str, Any] = job_run(location, test_case.job_key)
+    assert (
+        run["status"],
+        duckdb_rows(
+            location.project / "warehouse.duckdb",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
+        ),
+    ) == ("success", test_case.expected_amounts), run
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseFailureTestCase(
+            description="on an adapter with warehouses, a job naming one its target lacks fails",
+            job_key="warehouse_job",
+            expected_error=(
+                "error[C261]: orchestration/jobs/warehouse_job.toml:5:13: job warehouse_job "
+                "names warehouse 'REPORTS_XS', which target development does not define"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_adapter_with_warehouses_when_a_job_names_one_its_target_lacks_then_the_build_fails_c261(
+    test_case: WarehouseFailureTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    monkeypatch.setenv("PYTHONPATH", str(hook))
+    monkeypatch.setenv("WAREHOUSE_LOG", str(tmp_path / "warehouses.log"))
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=JOB_PROJECT_FILES)
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        project, "build", "--target", "development", "--select", f"job:{test_case.job_key}"
+    )
+    assert (built.returncode, test_case.expected_error in built.stderr) == (1, True), built.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocationWarehouseTestCase(
+            description="a typed --warehouse keeps a model off its own warehouse in the ad-hoc run",
+            command=("build", "--select", "customers", "--warehouse", "loads"),
+            expected_switches=set(),
+        ),
+        LocationWarehouseTestCase(
+            description="without --warehouse the model switches to its own warehouse and back",
+            command=("build", "--select", "customers"),
+            expected_switches={"STAGE_WH", "HOME_WH"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_naming_a_warehouse_when_a_person_runs_it_then_a_typed_warehouse_wins(
+    test_case: LocationWarehouseTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    log: Path = tmp_path / "warehouses.log"
+    environment: dict[str, str] = {"PYTHONPATH": str(hook), "WAREHOUSE_LOG": str(log)}
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    location: JobSettingsLocation
+    with job_settings_location(
+        tmp_path, monkeypatch, STAGED_CUSTOMERS_FILES, environment
+    ) as location:
+        _ = log.write_text("")
+        run: dict[str, Any] = adhoc_run(location, list(test_case.command))
+        switches: set[str] = set(warehouse_switches(log.read_text()))
+    assert (run["status"], switches) == ("success", test_case.expected_switches), (
+        test_case.description,
+        run,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseFailureTestCase(
+            description="a published job naming a warehouse whose variable is unset fails, naming both",
+            job_key="warehouse_job",
+            expected_error=(
+                "error[P001]: targets.development.warehouses.reports references missing ENV "
+                "variable 'SQB_EXAMPLE_REPORTS_WH'"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_it_runs_then_it_fails_naming_both(
+    test_case: WarehouseFailureTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    log: Path = tmp_path / "warehouses.log"
+    environment: dict[str, str] = {"PYTHONPATH": str(hook), "WAREHOUSE_LOG": str(log)}
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("SQB_EXAMPLE_REPORTS_WH", raising=False)
+    location: JobSettingsLocation
+    with job_settings_location(
+        tmp_path, monkeypatch, REPORTS_PROJECT_FILES, environment
+    ) as location:
+        _ = log.write_text("")
+        run: dict[str, Any] = job_run(location, test_case.job_key)
+        switches: list[str] = warehouse_switches(log.read_text())
+        output: str = location.scheduler_log.read_text()
+    assert (
+        run["status"],
+        test_case.expected_error in output,
+        switches,
+        duckdb_rows(location.project / "warehouse.duckdb", "SELECT DISTINCT amount FROM orders"),
+    ) == ("failed", True, [], [(1,)]), (run, output)

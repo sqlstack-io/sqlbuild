@@ -12039,19 +12039,6 @@ class TargetSettings(NativeRecord):
         schema_preserved: bool = ...,
     ) -> None: ...
 
-class TargetWarehousesConfig(NativeRecord):
-    """Optional per-command-group default warehouses for one target."""
-
-    build: str | None
-    query: str | None
-    sync: str | None
-    def __init__(
-        self,
-        build: str | None = ...,
-        query: str | None = ...,
-        sync: str | None = ...,
-    ) -> None: ...
-
 class TargetConfig(NativeRecord):
     """One named target configuration."""
 
@@ -12074,7 +12061,10 @@ class TargetConfig(NativeRecord):
     missing_migration_origin: MissingMigrationOriginPolicy
     execution_limits: ExecutionLimitsConfig
     diff: TargetDiffConfig
-    warehouses: TargetWarehousesConfig
+    warehouses: dict[str, str]
+    build_warehouse: str | None
+    query_warehouse: str | None
+    sync_warehouse: str | None
     concurrency: int | None
     test_run_on: str | None
     scenario_run_on: str | None
@@ -12105,7 +12095,10 @@ class TargetConfig(NativeRecord):
         missing_migration_origin: MissingMigrationOriginPolicy = ...,
         execution_limits: ExecutionLimitsConfig = ...,
         diff: TargetDiffConfig = ...,
-        warehouses: TargetWarehousesConfig = ...,
+        warehouses: dict[str, str] = ...,
+        build_warehouse: str | None = ...,
+        query_warehouse: str | None = ...,
+        sync_warehouse: str | None = ...,
         concurrency: int | None = ...,
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,
@@ -12139,7 +12132,10 @@ class LocalTargetConfig(NativeRecord):
     missing_migration_origin: MissingMigrationOriginPolicy | None
     execution_limits: ExecutionLimitsConfig
     diff: TargetDiffConfig
-    warehouses: TargetWarehousesConfig
+    warehouses: dict[str, str]
+    build_warehouse: str | None
+    query_warehouse: str | None
+    sync_warehouse: str | None
     concurrency: int | None
     test_run_on: str | None
     scenario_run_on: str | None
@@ -12171,7 +12167,10 @@ class LocalTargetConfig(NativeRecord):
         missing_migration_origin: MissingMigrationOriginPolicy | None = ...,
         execution_limits: ExecutionLimitsConfig = ...,
         diff: TargetDiffConfig = ...,
-        warehouses: TargetWarehousesConfig = ...,
+        warehouses: dict[str, str] = ...,
+        build_warehouse: str | None = ...,
+        query_warehouse: str | None = ...,
+        sync_warehouse: str | None = ...,
         concurrency: int | None = ...,
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,

@@ -40,7 +40,15 @@ pub const JOB_RUN_COUNTS: [&str; 2] = ["definition", "source_data"];
 pub const JOB_IGNORED_AUDIT_FAILURES_KEY: &str = "job_ignored_audit_failures";
 /// Plan metadata naming the jobs whose own models a build rebuilds from scratch.
 pub const JOB_FULL_REFRESH_KEY: &str = "job_full_refresh";
-/// Plan metadata mapping each named job whose warehouse its nodes run on to that warehouse.
+/// Plan metadata mapping each named job with a `warehouse` to its named-warehouse entry.
 pub const JOB_WAREHOUSES_KEY: &str = "job_warehouses";
+/// Plan metadata mapping each model with its own `warehouse` to its named-warehouse entry.
+pub const MODEL_WAREHOUSES_KEY: &str = "model_warehouses";
+/// A named-warehouse entry's name from the target's `[targets.<target>.warehouses]`.
+pub const NAMED_WAREHOUSE_NAME_KEY: &str = "name";
+/// A named-warehouse entry's warehouse, `None` when the name is not applied.
+pub const NAMED_WAREHOUSE_WAREHOUSE_KEY: &str = "warehouse";
+/// A named-warehouse entry's reason its name is not applied, such as `duckdb has no warehouse`.
+pub const NAMED_WAREHOUSE_NOT_APPLIED_KEY: &str = "not_applied";
 /// Plan metadata mapping each named job whose own nodes run at most so many at once to that limit.
 pub const JOB_CONCURRENCY_KEY: &str = "job_concurrency";

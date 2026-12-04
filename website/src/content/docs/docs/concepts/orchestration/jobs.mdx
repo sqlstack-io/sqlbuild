@@ -134,7 +134,7 @@ job's nodes:
 | `full_refresh` | Rebuilds the job's incremental models from scratch and recreates its functions |
 | `run_tests` | SQL unit tests of the job's models |
 | `ignore_audit_failures` | Audits of the job's nodes (and singular audits whose referenced nodes all ignore failures) |
-| `warehouse` | Snowflake warehouse for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
+| `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
 | `[retry]` | Retry policy for the job's nodes |
 

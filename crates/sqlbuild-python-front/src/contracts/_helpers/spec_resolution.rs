@@ -14,11 +14,10 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
-pub(crate) const TARGET_GROUPS: [(&str, RecordId); 4] = [
+pub(crate) const TARGET_GROUPS: [(&str, RecordId); 3] = [
     ("clone", RecordId::ClonePolicy),
     ("execution_limits", RecordId::ExecutionLimitsConfig),
     ("diff", RecordId::TargetDiffConfig),
-    ("warehouses", RecordId::TargetWarehousesConfig),
 ];
 pub(crate) const LOADER_SCHEMA_TABLE_PARTS: usize = 2;
 pub(crate) const LOADER_QUALIFIED_TABLE_PARTS: usize = 3;

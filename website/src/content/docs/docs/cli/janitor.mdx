@@ -46,7 +46,7 @@ sqb janitor [flags]
 | `--drop-old-name-view <name>` | Drop a [compatibility view](/docs/concepts/models/migrations#old-names) early (repeatable; `C503` if none recorded) |
 | `--verbose`, `-v` | Show all preview entries and every skipped object with its reason |
 | `--json` | Emit plan and result JSON on stdout (preview/prompt/progress go to stderr) |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 ## Lifecycle
 

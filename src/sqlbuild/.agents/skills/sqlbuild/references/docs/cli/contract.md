@@ -53,7 +53,7 @@ are atomic, and SQLBuild recompiles the project afterwards and restores the old 
 | `--vars` | both | Override project variables |
 | `--write` | generate | Apply generated repository changes |
 | `--overwrite` | generate | Replace conflicting declarations; requires `--write` |
-| `--warehouse <name>` | both | Snowflake warehouse for this invocation; overrides the target's `query` [warehouse group](../concepts/adapters/snowflake.md#command-group-warehouses) and the connection warehouse |
+| `--warehouse <name>` | both | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 Sources can be selected like models, for example `--select source:raw_orders`. See
 [Contracts](../concepts/models/contracts.md) for what a contract checks.

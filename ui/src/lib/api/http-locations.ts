@@ -256,7 +256,7 @@ export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null)
 
 /** One effective warehouse as the server sends it. */
 export function toEffectiveWarehouse(w: Wire['EffectiveWarehouse']): EffectiveWarehouse {
-	return { group: w.group, job: w.job ?? null, warehouse: w.warehouse ?? null, origin: w.origin, setting: w.setting ?? null, environment: w.environment };
+	return { group: w.group, job: w.job ?? null, warehouse: w.warehouse ?? null, name: w.name ?? null, origin: w.origin, setting: w.setting ?? null, environment: w.environment };
 }
 
 /**
