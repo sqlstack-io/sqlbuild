@@ -1,20 +1,22 @@
-//! The mock a SQL unit test reads for a seed it does not mock: the seed's CSV file, each value
-//! cast to the column's declared type, as `sqb seed` loads the file into the warehouse.
+//! A SQL unit test's mock for a seed it doesn't mock: the seed's CSV, typed as `sqb seed` loads it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
-use sqlbuild_discovery::project_validation::main::seed_csv_records::{
-    SeedCsvRecordsError, seed_csv_records,
-};
+use sqlbuild_discovery::project_validation::errors::SeedCsvRecordsError;
+use sqlbuild_discovery::project_validation::main::seed_csv_records::seed_csv_records;
 use sqlbuild_discovery::project_validation::models::CsvSettings;
-
-use crate::compiler::models::SqlTestPlanSeed;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
+
+use crate::compiler::_helpers::sql_tests::markers::marker_names;
+use crate::compiler::_helpers::sql_tests::planning::SqlTestPatterns;
+use crate::compiler::models::{SqlTestPlanSeed, SqlTestPlanWarning};
 
 /// The largest seed file a test reads as its mock; a larger seed must be mocked in the test.
 pub(crate) const MAX_SEED_FILE_MOCK_BYTES: u64 = 256 * 1024;
 const UTF8_ENCODINGS: &[&str] = &["utf-8", "utf8", "utf_8"];
+/// The quote of a SQL string literal, which a dialect may escape with a backslash.
+const STRING_QUOTE: &str = "'";
 
 /// Each project seed's file mock, rendered once per planning batch when a test first needs it.
 pub(crate) struct SeedFileMocks {
@@ -23,13 +25,28 @@ pub(crate) struct SeedFileMocks {
     seeds: HashMap<String, (SqlTestPlanSeed, OnceLock<Result<String, String>>)>,
 }
 
+/// One test's seed reads: its name, each chain model's SQL, and the seeds it mocks itself.
+pub(crate) struct SeedFileRequest<'a> {
+    pub(crate) test_name: &'a str,
+    pub(crate) chain: Vec<(&'a str, &'a str)>,
+    pub(crate) mocked: &'a BTreeMap<String, String>,
+    pub(crate) patterns: &'a SqlTestPatterns,
+}
+
+/// The file mocks for a test's unmocked seeds, and an error per seed whose file can't be one.
+#[derive(Default)]
+pub(crate) struct TestSeedFileMocks {
+    pub(crate) mocks: BTreeMap<String, String>,
+    pub(crate) failures: Vec<(String, SqlTestPlanWarning)>,
+}
+
 impl SeedFileMocks {
     pub(crate) fn new(seeds: Vec<SqlTestPlanSeed>, lexical: &LexicalSyntax) -> Self {
         Self {
             backslash_escapes: lexical
                 .backslash_escape_quotes
                 .iter()
-                .any(|quote| quote == "'"),
+                .any(|quote| quote == STRING_QUOTE),
             seeds: seeds
                 .into_iter()
                 .map(|seed| (seed.name.clone(), (seed, OnceLock::new())))
@@ -37,8 +54,7 @@ impl SeedFileMocks {
         }
     }
 
-    /// The mock SQL for seed `name` read from its file, or why it can't be; `None` when the
-    /// project has no such seed.
+    /// Seed `name`'s mock SQL from its file, or why it can't be one; `None` for no such seed.
     pub(crate) fn mock_sql(&self, name: &str) -> Option<Result<String, String>> {
         let (seed, rendered) = self.seeds.get(name)?;
         Some(
@@ -46,6 +62,34 @@ impl SeedFileMocks {
                 .get_or_init(|| render(seed, self.backslash_escapes))
                 .clone(),
         )
+    }
+
+    /// The file mocks for each seed the chain reads and the test doesn't mock, first failure each.
+    pub(crate) fn for_test(&self, request: SeedFileRequest<'_>) -> TestSeedFileMocks {
+        let mut found: TestSeedFileMocks = TestSeedFileMocks::default();
+        for (model_name, sql) in request.chain {
+            for seed in marker_names(&request.patterns.seed, &request.patterns.lexical, sql) {
+                let failed: bool = found.failures.iter().any(|(name, _)| *name == seed);
+                if failed || request.mocked.contains_key(&seed) || found.mocks.contains_key(&seed) {
+                    continue;
+                }
+                match self.mock_sql(&seed) {
+                    Some(Ok(mock_sql)) => {
+                        found.mocks.insert(seed, mock_sql);
+                    }
+                    Some(Err(reason)) => found.failures.push((
+                        seed,
+                        SqlTestPlanWarning {
+                            model_name: Some(model_name.to_owned()),
+                            severity: "error",
+                            message: format!("test '{}': {reason}", request.test_name),
+                        },
+                    )),
+                    None => {}
+                }
+            }
+        }
+        found
     }
 }
 
@@ -68,7 +112,10 @@ fn render(seed: &SqlTestPlanSeed, backslash_escapes: bool) -> Result<String, Str
     }
     let mut columns: Vec<(&str, &str)> = Vec::with_capacity(seed.columns.len());
     for (name, column_type) in &seed.columns {
-        match column_type.as_deref().filter(|value| !value.trim().is_empty()) {
+        match column_type
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
             Some(column_type) => columns.push((name, column_type)),
             None => return fail(format!("column {name} has no declared type")),
         }
@@ -103,8 +150,7 @@ fn render(seed: &SqlTestPlanSeed, backslash_escapes: bool) -> Result<String, Str
     Ok(mock_sql(seed, &columns, &records, backslash_escapes))
 }
 
-/// The rows as a hand-written mock spells them: one `SELECT` of typed values per row, joined by
-/// `UNION ALL`, the first naming the columns; no rows is one typed `SELECT` that returns none.
+/// The rows as hand-written mock SQL: typed `SELECT`s joined by `UNION ALL`, or none if empty.
 fn mock_sql(
     seed: &SqlTestPlanSeed,
     columns: &[(&str, &str)],
@@ -119,48 +165,34 @@ fn mock_sql(
             .collect();
         return format!("SELECT {} WHERE 1 = 0", projection.join(", "));
     };
-    // `csv.DictReader` maps a repeated header name to its last field.
-    let positions: HashMap<&str, usize> = header
-        .iter()
-        .enumerate()
-        .map(|(index, name)| (name.as_str(), index))
-        .collect();
-    let null_values: Vec<&[String]> = columns
-        .iter()
-        .map(|(name, _)| {
-            seed.column_null_values
+    let mut positions: HashMap<&str, usize> = HashMap::new();
+    for (index, name) in header.iter().enumerate() {
+        positions.insert(name.as_str(), index);
+    }
+    let mut selects: Vec<String> = Vec::with_capacity(rows.len());
+    for (row_index, row) in rows.iter().enumerate() {
+        let mut fields: Vec<String> = Vec::with_capacity(columns.len());
+        for (name, column_type) in columns {
+            let column_nulls: &[String] = seed
+                .column_null_values
                 .get(*name)
-                .map_or(&[][..], Vec::as_slice)
-        })
-        .collect();
-    let selects: Vec<String> = rows
-        .iter()
-        .enumerate()
-        .map(|(row_index, row)| {
-            let fields: Vec<String> = columns
-                .iter()
-                .zip(&null_values)
-                .map(|((name, column_type), column_nulls)| {
-                    let value: String =
-                        match positions.get(name).and_then(|index| row.get(*index)) {
-                            Some(value)
-                                if !seed.null_values.contains(value)
-                                    && !column_nulls.contains(value) =>
-                            {
-                                literal(value, backslash_escapes)
-                            }
-                            _ => "NULL".to_owned(),
-                        };
-                    if row_index == 0 {
-                        format!("CAST({value} AS {column_type}) AS {name}")
-                    } else {
-                        format!("CAST({value} AS {column_type})")
-                    }
-                })
-                .collect();
-            format!("SELECT {}", fields.join(", "))
-        })
-        .collect();
+                .map_or(&[][..], Vec::as_slice);
+            let value: String = match positions.get(name).and_then(|index| row.get(*index)) {
+                Some(value)
+                    if !seed.null_values.contains(value) && !column_nulls.contains(value) =>
+                {
+                    literal(value, backslash_escapes)
+                }
+                _ => "NULL".to_owned(),
+            };
+            fields.push(if row_index == 0 {
+                format!("CAST({value} AS {column_type}) AS {name}")
+            } else {
+                format!("CAST({value} AS {column_type})")
+            });
+        }
+        selects.push(format!("SELECT {}", fields.join(", ")));
+    }
     selects.join(" UNION ALL ")
 }
 

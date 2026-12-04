@@ -4,7 +4,7 @@ use crate::sql_test_glue::models::PlanRow;
 use sqlbuild_python_base::positional_record;
 use std::collections::{BTreeMap, HashMap};
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
+use pyo3::prelude::{Bound, FromPyObject, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
 use sqlbuild_analysis::compiler::main::sql_test_chains::resolve_sql_test_chains;
 use sqlbuild_analysis::compiler::main::sql_test_glue::plan_sql_test_batch;
@@ -54,7 +54,19 @@ pub(crate) struct PlanningRequest<'py> {
     pub(crate) include_plan: bool,
     pub(crate) max_unit_test_real_models: Option<usize>,
     /// The project's compiled seeds, which a test that does not mock one reads from its file.
-    pub(crate) seeds: Vec<Bound<'py, PyAny>>,
+    pub(crate) seeds: Vec<PlanSeed>,
+}
+
+/// A compiled seed read from Python as the planner's seed.
+pub(crate) struct PlanSeed(SqlTestPlanSeed);
+
+impl<'py> FromPyObject<'_, 'py> for PlanSeed {
+    type Error = pyo3::PyErr;
+
+    fn extract(value: pyo3::Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let value: &Bound<'py, PyAny> = &value;
+        plan_seed(value).map(Self)
+    }
 }
 
 /// The chain request: compiled models and the tests whose chains to resolve.
@@ -133,11 +145,7 @@ fn planning_batch(mut request: PlanningRequest<'_>) -> PyResult<SqlTestPlanBatch
         include_plan: request.include_plan,
         lexical_syntax: request.lexical_syntax.into(),
         max_unit_test_real_models: request.max_unit_test_real_models,
-        seeds: request
-            .seeds
-            .iter()
-            .map(plan_seed)
-            .collect::<PyResult<_>>()?,
+        seeds: request.seeds.into_iter().map(|seed| seed.0).collect(),
     })
 }
 

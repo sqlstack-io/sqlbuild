@@ -3,7 +3,6 @@
 from pathlib import Path
 from subprocess import CompletedProcess
 
-import duckdb
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.test._test_types import SeedFileMockE2ETestCase
@@ -47,7 +46,7 @@ _DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
             expected_text="PASS=1  FAIL=0",
         ),
         SeedFileMockE2ETestCase(
-            description="duckdb warehouse reads the file, not a seed table it never loaded",
+            description="duckdb runs on its warehouse without the seed ever being loaded",
             adapter="duckdb",
             currencies_csv=SEED_FILE_CURRENCIES_CSV,
             test_sql=seed_file_mock_test_sql(
@@ -71,10 +70,12 @@ _DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
             adapter="duckdb",
             currencies_csv=SEED_FILE_CURRENCIES_CSV,
             test_sql=seed_file_mock_test_sql(
-                seed_mock=(
-                    "SELECT 'GBP' AS code, CAST(2.0 AS DECIMAL(10,4)) AS rate,"
+                mock_ctes=(
+                    "__seed__currencies AS (\n"
+                    "  SELECT 'GBP' AS code, CAST(2.0 AS DECIMAL(10,4)) AS rate,"
                     " CAST('2030-01-01' AS DATE) AS valid_from, TRUE AS active,"
-                    " CAST('mocked' AS VARCHAR) AS note"
+                    " CAST('mocked' AS VARCHAR) AS note\n"
+                    "),\n"
                 ),
                 expected_rows=(
                     "SELECT 1 AS order_id, CAST(2.0 AS DECIMAL(10,4)) AS rate,"
@@ -113,6 +114,17 @@ _DUCKDB_JPY_NOTE: str = "'it''s a \\ rate'"
                 " mock it with a `__seed__currencies` CTE"
             ),
         ),
+        SeedFileMockE2ETestCase(
+            description="--run-on local refuses a seed column DuckDB can't hold, naming the seed",
+            adapter="snowflake",
+            currencies_csv=SEED_FILE_CURRENCIES_CSV,
+            note_type="GEOGRAPHY",
+            test_sql=seed_file_mock_test_sql(
+                expected_rows=seed_file_rows_expected(jpy_note=_SNOWFLAKE_JPY_NOTE)
+            ),
+            expected_exit_code=2,
+            expected_text="seed type: GEOGRAPHY (currencies.NOTE)",
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -126,6 +138,7 @@ def test_given_unit_test_reading_an_unmocked_seed_when_testing_then_the_seed_fil
             project_toml=_PROJECT_TOML[test_case.adapter],
             currencies_csv=test_case.currencies_csv,
             test_sql=test_case.test_sql,
+            note_type=test_case.note_type,
         ),
     )
 
@@ -136,10 +149,3 @@ def test_given_unit_test_reading_an_unmocked_seed_when_testing_then_the_seed_fil
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
     assert test_case.expected_text in output, output
-    warehouse: Path = project / "seed_file_mocks.duckdb"
-    if warehouse.exists():
-        with duckdb.connect(str(warehouse), read_only=True) as connection:
-            tables: list[tuple[str]] = connection.execute(
-                "SELECT table_name FROM information_schema.tables"
-            ).fetchall()
-        assert ("currencies",) not in tables

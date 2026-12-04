@@ -410,7 +410,7 @@ def _load_local_seeds(
                     cast=load.cast,
                     text_table=f"{load.table}{_SEED_TEXT_SUFFIX}",
                     destination=f'"{load.table}"',
-                    execute=partial(_execute_on, adapter=adapter, connection=connection),
+                    execute=partial(adapter.execute, connection=connection),
                 )
             except duckdb.InterruptException:
                 raise
@@ -433,10 +433,6 @@ def _load_local_seeds(
             SeedExecutionResult(seed_name=load.seed.name, status=ExecutionStatus.SUCCESS)
         )
     return tuple(results)
-
-
-def _execute_on(sql: str, *, adapter: BaseAdapter, connection: Any) -> Any:
-    return adapter.execute(connection=connection, sql=sql)
 
 
 def _seed_relations(seeds: tuple[_LocalSeedLoad, ...]) -> dict[str, list[list[str]]]:

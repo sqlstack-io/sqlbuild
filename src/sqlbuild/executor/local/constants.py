@@ -11,6 +11,8 @@ CONVERTED_DIALECT: str = "snowflake"
 DIALECT_REASON_CATEGORY: str = "dialect"
 FUNCTION_REASON_CATEGORY: str = "project function"
 RELATION_REASON_CATEGORY: str = "warehouse relation"
+SEED_TYPE_REASON_CATEGORY: str = "seed type"
+SEED_FILE_REASON_CATEGORY: str = "seed file"
 UNMOCKED_RELATION_HELP: str = (
     "read it through `__source()` or `__ref()` in the model, and give the test rows for it"
 )

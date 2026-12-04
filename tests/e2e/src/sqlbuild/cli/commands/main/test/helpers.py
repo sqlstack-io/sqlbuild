@@ -2918,7 +2918,7 @@ SEED_FILE_CURRENCIES_CSV: str = (
 
 
 def seed_file_mock_files(
-    *, project_toml: str, currencies_csv: str, test_sql: str
+    *, project_toml: str, currencies_csv: str, test_sql: str, note_type: str = "VARCHAR"
 ) -> dict[str, str]:
     """A project whose `order_rates` model joins orders to the `currencies` seed, with one test.
 
@@ -2941,7 +2941,7 @@ def seed_file_mock_files(
             '      - {name: rate, type: "DECIMAL(10,4)"}\n'
             "      - {name: valid_from, type: DATE}\n"
             "      - {name: active, type: BOOLEAN}\n"
-            "      - {name: note, type: VARCHAR}\n"
+            f"      - {{name: note, type: {note_type}}}\n"
         ),
         "sql/models/order_rates.sql": (
             "MODEL (description 'Orders with their currency rate.');\n\n"
@@ -2953,21 +2953,16 @@ def seed_file_mock_files(
     }
 
 
-def seed_file_mock_test_sql(*, expected_rows: str, seed_mock: str = "") -> str:
-    """`test_order_rates`: orders 1 to 3 in GBP, EUR and JPY, the rows it expects, and a mock.
+def seed_file_mock_test_sql(*, expected_rows: str, mock_ctes: str = "") -> str:
+    """`test_order_rates`: orders in GBP, EUR and JPY, `mock_ctes`, then `expected_rows`."""
 
-    `expected_rows` is the body of `__expected__order_rates`; `seed_mock`, when given, the body
-    of a `__seed__currencies` CTE that replaces the file.
-    """
-
-    mock: str = f"__seed__currencies AS (\n  {seed_mock}\n),\n" if seed_mock else ""
     return (
         "TEST();\n\nWITH\n"
         "__source__raw_orders AS (\n"
         "  SELECT 1 AS order_id, 'GBP' AS currency\n"
         "  UNION ALL SELECT 2, 'EUR' UNION ALL SELECT 3, 'JPY'\n"
         "),\n"
-        f"{mock}"
+        f"{mock_ctes}"
         f"__expected__order_rates AS (\n  {expected_rows}\n)\nSELECT 1\n"
     )
 

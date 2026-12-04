@@ -823,3 +823,4 @@ class SeedFileMockE2ETestCase:
     test_sql: str
     expected_exit_code: int
     expected_text: str
+    note_type: str = "VARCHAR"

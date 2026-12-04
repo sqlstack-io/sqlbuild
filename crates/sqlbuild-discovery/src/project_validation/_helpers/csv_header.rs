@@ -337,8 +337,7 @@ pub(crate) fn csv_record_count(
     Ok((finished || count >= limit).then_some(count.min(limit)))
 }
 
-/// Every non-blank record of a whole file, the header first, as Python's `csv.DictReader` reads
-/// them with `newline=""` and the seed loaders' default quote character.
+/// A whole file's non-blank records, header first, as the seed loaders' `csv.DictReader` reads.
 pub(crate) fn csv_records(
     bytes: &[u8],
     settings: &CsvSettings,
@@ -351,8 +350,7 @@ pub(crate) fn csv_records(
     Ok(records)
 }
 
-/// Call `on_record` with each non-blank record until it answers `false`; `false` for a prefix
-/// (`complete` is false) that ends before a whole record, `true` otherwise.
+/// Feed each non-blank record to `on_record` until it says stop; false if a prefix ends mid-record.
 fn each_record(
     bytes: &[u8],
     settings: &CsvSettings,
