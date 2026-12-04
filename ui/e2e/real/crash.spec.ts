@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
 
@@ -25,6 +25,11 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+	// A failure while the server was down leaves the held worker without a server: bring it back and release it.
+	if (server) {
+		writeFileSync(`${server.gate}.restart`, '');
+		if (!server.serverRunning()) server.startServerAgain();
+	}
 	await server?.down();
 });
 
@@ -50,19 +55,28 @@ def claim_hold(ctx):
 
 /** Three assets in a line, each its own job; the middle one builds once its own gate file exists. */
 const RESTART_NODES = {
-	restart_first: `from sqlbuild.assets import asset
+	restart_first: `import os
+
+from sqlbuild.assets import asset
+
+
+def built(name):
+    \"\"\"Notes each build in a file, so the test sees a node that built twice.\"\"\"
+    with open(os.environ["RERUN_FIXTURE_GATE"] + ".builds", "a") as builds:
+        builds.write(name + "\\n")
 
 
 @asset
 def restart_first(ctx):
     \"\"\"Builds before the server is killed.\"\"\"
+    built("restart_first")
     return ctx.result(metadata={"built": True})
 `,
 	restart_hold: `import os
 import time
 from pathlib import Path
 
-from python.nodes.restart_first.asset import restart_first
+from python.nodes.restart_first.asset import built, restart_first
 
 from sqlbuild.assets import asset
 
@@ -76,9 +90,11 @@ def restart_hold(ctx):
         if time.monotonic() > deadline:
             raise TimeoutError(f"{gate} was never written")
         time.sleep(0.2)
+    built("restart_hold")
     return ctx.result(metadata={"released": True})
 `,
-	restart_after: `from python.nodes.restart_hold.asset import restart_hold
+	restart_after: `from python.nodes.restart_first.asset import built
+from python.nodes.restart_hold.asset import restart_hold
 
 from sqlbuild.assets import asset
 
@@ -86,6 +102,7 @@ from sqlbuild.assets import asset
 @asset(depends_on=restart_hold)
 def restart_after(ctx):
     \"\"\"Builds after the held node, in a job the server launches once it is back.\"\"\"
+    built("restart_after")
     return ctx.result(metadata={"built": True})
 `,
 };
@@ -213,7 +230,7 @@ test('a killed server takes its group run back when it starts again, without lau
 	writeFileSync(`${server.gate}.restart`, '');
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
 	expect(await server.status(groupRunId), server.tail()).toBe('success');
-	// One run per job, each claimed and launched once: the server took back the held job's run rather than
+	// One run per job, and each node built once: the server took back the held job's run rather than
 	// relaunching it, and launched the last job only after it was back.
 	const members = await server.members(groupRunId);
 	expect(members.map((m) => [m.job_key, m.status]).sort()).toEqual([
@@ -222,10 +239,7 @@ test('a killed server takes its group run back when it starts again, without lau
 		['restart_hold_job', 'success'],
 	]);
 	expect(member(members, 'restart_hold_job')!.run_id).toBe(hold);
-	for (const m of members) {
-		const types = (await server.events(m.run_id)).map((e) => e.event_type);
-		expect(['run_claimed', 'run_launched'].map((t) => types.filter((x) => x === t).length), m.job_key).toEqual([1, 1]);
-	}
+	expect(readFileSync(`${server.gate}.builds`, 'utf8').split('\n').filter(Boolean).sort()).toEqual(['restart_after', 'restart_first', 'restart_hold']);
 	const after = member(members, 'restart_after_job')!;
 	expect(server.query(`SELECT launched_at > '${killedAt}' FROM sqb_runs WHERE run_id = '${after.run_id}'`).trim(), 'the restarted server launched the last job').toBe('t');
 	await expect(page.locator(`.line.job[data-row="j:${after.run_id}"]`)).toBeVisible({ timeout: 30_000 });
@@ -242,17 +256,21 @@ test.describe('a write claim', () => {
 	const schema = `claims_${randomUUID().replaceAll('-', '')}`;
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
-		server = new RealServer({ maxWorkers: 2 });
+		server = new RealServer({ maxWorkers: 2, projectToml: '[pools]\nclaims = 2\n' });
 		server.edit('sqlbuild_project.toml', 'adapter = "duckdb"', 'adapter = "postgres"');
 		server.edit('sqlbuild_project.toml', 'database = "warehouse.duckdb"', `host = "${pg.hostname}"\nport = ${pg.port || 5432}\nuser = "${decodeURIComponent(pg.username)}"\npassword = "${decodeURIComponent(pg.password)}"\ndbname = "${database}"`);
 		server.edit('sqlbuild_project.toml', 'schema = "shop"', `database = "${database}"\nschema = "${schema}"`);
 		server.write('python/nodes/claim_hold/loader.py', CLAIM_HOLD);
-		for (const job of ['claim_first_job', 'claim_second_job']) server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Builds claim_hold"\nselect = "claim_hold"\n`);
+		for (const job of ['claim_first_job', 'claim_second_job']) server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Builds claim_hold"\nselect = "claim_hold"\npools = { claims = 1 }\n`);
 		await server.up();
 	});
 	test.afterAll(async () => {
-		await server?.down();
-		spawnSync('psql', [pg.toString(), '-c', `DROP SCHEMA IF EXISTS ${schema} CASCADE`]);
+		try {
+			await server?.down();
+		} finally {
+			const drop = spawnSync('psql', [pg.toString(), '-v', 'ON_ERROR_STOP=1', '-c', `DROP SCHEMA IF EXISTS ${schema} CASCADE`], { encoding: 'utf8' });
+			if (drop.status !== 0) throw new Error(`couldn't drop ${schema}: ${drop.stderr || drop.error}`);
+		}
 	});
 
 	test('held by a killed worker goes to the run waiting for it, which builds the node', async ({ page }) => {
@@ -271,7 +289,8 @@ test.describe('a write claim', () => {
 		await expect(page.locator(`a[href="/runs/${first}"]`).first()).toBeVisible();
 
 		const slots = (run: string) => Number(server.query(`SELECT count(*) FROM sqb_concurrency_slots WHERE run_id = '${run}'`).trim());
-		test.info().annotations.push({ type: 'slots before', description: String(slots(first)) });
+		await server.until('claim_first_job to start', async () => (await server.status(first)) === 'running');
+		expect(slots(first), 'the first run holds its pool slot').toBe(1);
 		server.stopWorker(first);
 		// The server sees the worker gone within a few scheduler cycles, not a timeout: the run fails, frees its
 		// slot, and its claim moves to the waiting run, with no run left waiting.
