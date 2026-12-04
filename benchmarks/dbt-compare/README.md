@@ -76,10 +76,11 @@ gh workflow run benchmark-dbt.yml -f sqlbuild_version=0.164.2 -f rounds=3
 
 ## Running it locally
 
-Use the released packages in fresh virtual environments. From the repository root:
+Use the released packages in fresh virtual environments. Keep DuckDB below 2: DuckDB 2 writes a
+database file that dbt v2 can't open. From the repository root:
 
 ```bash
-uv venv -p 3.12 /path/to/venv-sqb && uv pip install -p /path/to/venv-sqb/bin/python sqlbuild pytest duckdb
+uv venv -p 3.12 /path/to/venv-sqb && uv pip install -p /path/to/venv-sqb/bin/python sqlbuild pytest "duckdb<2"
 uv venv -p 3.12 /path/to/venv-dbt2 && uv pip install -p /path/to/venv-dbt2/bin/python dbt
 
 export SQB=/path/to/venv-sqb/bin/sqb DBT_V2=/path/to/venv-dbt2/bin/dbt \

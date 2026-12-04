@@ -33,7 +33,7 @@ DBT_CORE=${DBT_CORE:-dbt}
 DBT_V2=${DBT_V2:-dbt2}
 PYTHON=${PYTHON:-python3}
 SCENARIOS=" ${SCENARIOS:-warm edit1 edit100} "
-MODELS=$(find "$ROOT/sqlbuild/models" -name '*.sql' | wc -l)
+MODELS=$(find "$ROOT/sqlbuild/sql/models" -name '*.sql' | wc -l)
 export DBT_SEND_ANONYMOUS_USAGE_STATS=false
 DBTFLAGS="--profiles-dir $ROOT/profiles --no-version-check"
 # CMD_COLD overrides CMD for the cold scenario.
