@@ -1,9 +1,4 @@
-"""Run clone items concurrently while keeping the order that matters.
-
-Managed sources finish before any seed, model or function starts. A view or function starts only
-after the planned relations it reads have finished. Everything else runs as soon as a worker is
-free, up to the clone's concurrency, each worker on its own destination connection.
-"""
+"""Run clone items concurrently: sources first, and each view or function after what it reads."""
 
 from __future__ import annotations
 
@@ -11,10 +6,10 @@ import heapq
 import queue
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextvars import copy_context
-from typing import Any
+from contextvars import Context, copy_context
+from typing import TYPE_CHECKING, Any
 
 from sqlbuild._native import (
     CloneSourcePlanEntry,
@@ -22,11 +17,12 @@ from sqlbuild._native import (
     FunctionPlanEntry,
     MaterializationType,
     ModelPlanEntry,
-    SeedPlanEntry,
 )
 from sqlbuild.executor.clone.models import CloneExecutionInput, CloneItemResult
+from sqlbuild.executor.clone.types import CloneEntry
 
-type CloneEntry = CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry | FunctionPlanEntry
+if TYPE_CHECKING:
+    from sqlbuild.executor.clone.classes.clone_items import CloneItems
 
 
 def reads_inputs(entry: CloneEntry) -> bool:
@@ -48,11 +44,13 @@ class _Connections:
         self._lock: threading.Lock = threading.Lock()
 
     def take(self) -> Any:
+        config: dict[str, Any] | None = self._inputs.connection_config
+        if config is None:
+            return self._free.get()
         try:
             return self._free.get_nowait()
         except queue.Empty:
-            assert self._inputs.connect is not None
-            connection: Any = self._inputs.connect()
+            connection: Any = self._inputs.adapter.connect(config)
             with self._lock:
                 self._opened.append(connection)
             return connection
@@ -130,43 +128,36 @@ class _Schedule:
 
 
 def run_clone_items(
-    *,
-    entries: Sequence[CloneEntry],
-    inputs: CloneExecutionInput,
-    gate: Callable[[CloneEntry], CloneItemResult | None],
-    execute: Callable[[CloneEntry, Any], CloneItemResult],
-    finished: Callable[[CloneEntry, CloneItemResult], None],
-) -> None:
-    """Run every entry once, calling `finished` on this thread in completion order.
-
-    `gate` runs on this thread just before an entry would start; a result from it finishes the
-    entry without running it. `execute` runs on a worker with that worker's connection. An
-    exception from `execute` stops new work, lets running items finish, and is raised.
-    """
+    *, entries: Sequence[CloneEntry], inputs: CloneExecutionInput, items: CloneItems
+) -> list[CloneItemResult]:
+    """Run every entry once and return the results in plan order; a worker's exception is raised."""
 
     schedule: _Schedule = _Schedule(entries=entries, inputs=inputs)
-    limit: int = max(1, inputs.concurrency) if inputs.connect is not None else 1
+    limit: int = max(1, inputs.concurrency) if inputs.connection_config is not None else 1
     connections: _Connections = _Connections(inputs=inputs)
     pool: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=limit)
     in_flight: dict[Future[CloneItemResult], CloneEntry] = {}
     failure: BaseException | None = None
 
-    def on_worker(entry: CloneEntry) -> CloneItemResult:
+    def on_connection(entry: CloneEntry) -> CloneItemResult:
         connection: Any = connections.take()
         try:
-            return execute(entry, connection)
+            return items.execute(entry=entry, connection=connection)
         finally:
             connections.give_back(connection)
+
+    def on_worker(job: tuple[Context, CloneEntry]) -> CloneItemResult:
+        return job[0].run(on_connection, job[1])
 
     try:
         while schedule.has_ready() or in_flight:
             while schedule.has_ready() and len(in_flight) < limit and failure is None:
                 entry: CloneEntry = schedule.next_ready()
-                gated: CloneItemResult | None = gate(entry)
+                gated: CloneItemResult | None = items.gate(entry=entry)
                 if gated is None:
-                    in_flight[pool.submit(copy_context().run, on_worker, entry)] = entry
+                    in_flight[pool.submit(on_worker, (copy_context(), entry))] = entry
                     continue
-                finished(entry, gated)
+                items.finished(entry=entry, item_result=gated)
                 schedule.finished(entry)
             if not in_flight:
                 break
@@ -178,10 +169,11 @@ def run_clone_items(
                 if error is not None:
                     failure = failure or error
                 else:
-                    finished(entry, future.result())
+                    items.finished(entry=entry, item_result=future.result())
                     schedule.finished(entry)
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
         connections.close_opened()
     if failure is not None:
         raise failure
+    return items.results()

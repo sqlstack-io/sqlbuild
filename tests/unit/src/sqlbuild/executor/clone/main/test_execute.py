@@ -498,7 +498,7 @@ def test_given_a_clone_limit_when_executing_then_at_most_that_many_tables_clone_
             run_id="clone-run",
             query_change_tracking=False,
             concurrency=test_case.concurrency,
-            connect=lambda: adapter.connect({}),
+            connection_config={},
         )
     )
 
@@ -558,7 +558,7 @@ def test_given_concurrent_clones_when_one_fails_then_the_others_in_flight_are_st
                 query_change_tracking=False,
                 on_item=lambda **call: reported.append(call["item"]),
                 concurrency=test_case.table_count,
-                connect=lambda: adapter.connect({}),
+                connection_config={},
             )
         )
 
@@ -640,7 +640,7 @@ def test_given_sources_tables_and_a_view_when_cloning_concurrently_then_each_wai
             upstream_deps={view.key: (tables[0].key,)},
             dependency_locations={tables[0].key: tables[0].destination},
             concurrency=test_case.concurrency,
-            connect=lambda: adapter.connect({}),
+            connection_config={},
         )
     )
 

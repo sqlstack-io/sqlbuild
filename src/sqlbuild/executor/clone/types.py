@@ -5,8 +5,18 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
+from sqlbuild._native import (
+    CloneSourcePlanEntry,
+    FunctionPlanEntry,
+    ModelPlanEntry,
+    SeedPlanEntry,
+)
+
 if TYPE_CHECKING:
     from sqlbuild.executor.clone.models import CloneItemResult
+
+
+type CloneEntry = CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry | FunctionPlanEntry
 
 
 class CloneItemCallback(Protocol):

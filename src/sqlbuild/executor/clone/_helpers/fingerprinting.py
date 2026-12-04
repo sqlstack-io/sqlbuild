@@ -281,11 +281,7 @@ def older_origin_tables(
     adapter: BaseAdapter,
     connection: Any,
 ) -> frozenset[str]:
-    """Tables whose origin was last built at a definition other than the destination's code.
-
-    The comparison is the one `--changed` makes. An origin with no recorded definition is not
-    counted: the clone cannot tell, so views over it are attempted as usual.
-    """
+    """Tables whose origin was built at other code, as `--changed` compares; unrecorded are not."""
 
     current: dict[str, ModelPlanEntry] = {
         entry.name: entry

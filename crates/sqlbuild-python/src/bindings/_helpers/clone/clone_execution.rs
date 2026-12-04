@@ -15,7 +15,6 @@ use crate::bindings::_helpers::clone::clone_progress::{
 };
 use sqlbuild_analysis::fingerprint_storage::constants::{NODE_TYPE_MODEL, NODE_TYPE_SEED};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -188,7 +187,7 @@ fn execution_input<'py>(
     invocation: &Invocation<'py>,
     (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (hard_copy, on_item): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    (limit, connect): (i64, Bound<'py, PyAny>),
+    (limit, connection_config): (i64, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
     let project: Bound<'py, PyAny> = native_field(pipeline, "destination_project")?;
@@ -265,8 +264,11 @@ fn execution_input<'py>(
         ),
         ("on_item", on_item),
         ("concurrency", PyInt::new(py, limit).into_any()),
-        ("connect", connect),
-        ("skip_stale_inputs", PyBool::new(py, true).to_owned().into_any()),
+        ("connection_config", connection_config),
+        (
+            "skip_stale_inputs",
+            PyBool::new(py, true).to_owned().into_any(),
+        ),
     ]);
     call_with(&host_entry(py, ExecutorHost::CloneExecutionInput)?, &fields)
 }
@@ -418,8 +420,6 @@ pub(crate) fn execute_clone_plan<'py>(
             PyString::new(py, &invocation.destination).as_any(),
         )?
         .limit;
-        let connect: Bound<'py, PyAny> = imported(py, "functools", "partial")?
-            .call1((invocation.adapter.getattr("connect")?, config))?;
         let input: Bound<'py, PyAny> = execution_input(
             invocation,
             (pipeline, connection),
@@ -427,7 +427,7 @@ pub(crate) fn execute_clone_plan<'py>(
                 native_field(request, "hard_copy")?,
                 printer.into_bound(py).into_any(),
             ),
-            (limit, connect),
+            (limit, config.clone()),
         )?;
         call_with(
             &host_entry(py, ExecutorHost::ExecuteClone)?,

@@ -1,6 +1,6 @@
 //! Register the hashing functions and classes.
 
-use crate::planner_identity::main::baselined_model_definition_hash::baselined_model_definition_hash;
+use crate::planner_identity::_helpers::baselined_model_definition_hash::baselined_model_definition_hash;
 use crate::planner_identity::main::model_definition_hash::model_definition_hash;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::wrap_pyfunction;

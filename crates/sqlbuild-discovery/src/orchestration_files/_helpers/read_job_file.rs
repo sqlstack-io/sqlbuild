@@ -155,20 +155,17 @@ fn count(
     minimum: u32,
     value: Option<Spanned<i64>>,
 ) -> Result<Option<u32>, FileError> {
-    value
-        .map(|value| {
-            u32::try_from(*value.get_ref())
-                .ok()
-                .filter(|number| *number >= minimum)
-                .ok_or_else(|| {
-                    error_at(
-                        text,
-                        value.span().start,
-                        format!("{table}.{key} must be a whole number of {minimum} or more"),
-                    )
-                })
-        })
-        .transpose()
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    match u32::try_from(*value.get_ref()) {
+        Ok(number) if number >= minimum => Ok(Some(number)),
+        Ok(_) | Err(_) => Err(error_at(
+            text,
+            value.span().start,
+            format!("{table}.{key} must be a whole number of {minimum} or more"),
+        )),
+    }
 }
 
 /// A TOML table as JSON, positioned where it is written.

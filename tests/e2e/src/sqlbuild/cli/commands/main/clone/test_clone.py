@@ -1329,9 +1329,9 @@ def test_given_an_origin_built_at_older_code_when_cloning_then_views_over_it_are
         test_case.expected_actions,
         [(101,)],
     ), cloned.stdout + cloned.stderr
-    assert [
-        fragment for fragment in test_case.expected_plan_fragments if fragment not in plan.stdout
-    ] == [], plan.stdout + plan.stderr
+    assert {
+        fragment: fragment in plan.stdout for fragment in test_case.expected_plan_fragments
+    } == dict.fromkeys(test_case.expected_plan_fragments, True), plan.stdout + plan.stderr
 
 
 @pytest.mark.parametrize(

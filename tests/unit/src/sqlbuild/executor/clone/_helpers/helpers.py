@@ -144,9 +144,11 @@ class GatedCloneAdapter(FakeCloneAdapter):
         with self._lock:
             self.opened += 1
             refused: bool = self.opened == self._refused_connection
-        if refused:
-            raise ConnectionError(f"connection {self._refused_connection} refused")
+        {True: self._refuse, False: _no_wait}[refused]()
         return object()
+
+    def _refuse(self) -> None:
+        raise ConnectionError(f"connection {self._refused_connection} refused")
 
     def _execute(self, connection: Any, sql: str) -> None:
         with self._lock:
