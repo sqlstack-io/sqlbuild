@@ -54,7 +54,7 @@ WAREHOUSE_REFUSAL: str = (
         ),
         AdhocRunTestCase(
             description="an unconfigured warehouse is refused before any statement, "
-            "while a published job keeps its authored warehouse",
+            "while a published job builds with its warehouse not applied on DuckDB",
             person="admin",
             command=["build", "--select", "customers", "--warehouse", "ANALYST_XS"],
             expected_permissions=[["run.adhoc", True], ["run.warehouse", True]],
@@ -62,11 +62,14 @@ WAREHOUSE_REFUSAL: str = (
             expected_reason=WAREHOUSE_REFUSAL,
             expected_statements=False,
             expected_customers_tables=0,
-            # DuckDB has no session warehouse, so the CLI refuses the job's warehouse: the
-            # published job reached the CLI instead of being refused by the worker.
+            # DuckDB has no session warehouse, so the published job builds and reports its
+            # warehouse as not applied, as the CLI does.
             job_settings='\n[settings]\nwarehouse = "ANALYST_XS"\n',
-            expected_scheduled_status="failed",
-            expected_worker_log="error[C260]: --warehouse ANALYST_XS was given",
+            expected_scheduled_status="success",
+            expected_worker_log=(
+                "Warehouse ANALYST_XS of job annual_orders_job is not applied: "
+                "duckdb has no warehouse"
+            ),
         ),
     ],
     ids=lambda case: case.description,
