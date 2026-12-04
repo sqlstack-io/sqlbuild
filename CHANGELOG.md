@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.299.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.298.0...v0.299.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* give functions only the settings of jobs that name them, and list every S027 conflict ([#1911](https://github.com/sqlstack-io/sqlbuild/issues/1911))
+
+### Features
+
+* clone relations concurrently and skip views over older origin tables ([#1896](https://github.com/sqlstack-io/sqlbuild/issues/1896)) ([46429a6](https://github.com/sqlstack-io/sqlbuild/commit/46429a67ee34bd2ecf03025b7ab9d7f6983df341))
+
+
+### Bug Fixes
+
+* give functions only the settings of jobs that name them, and list every S027 conflict ([#1911](https://github.com/sqlstack-io/sqlbuild/issues/1911)) ([c83ec2e](https://github.com/sqlstack-io/sqlbuild/commit/c83ec2ed047c049ec25499e90d6339bf5f2b0c86))
+
 ## [0.298.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.4...v0.298.0) (2026-12-04)
 
 
