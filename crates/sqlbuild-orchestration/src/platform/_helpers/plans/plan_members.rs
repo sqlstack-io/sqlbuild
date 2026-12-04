@@ -66,7 +66,7 @@ pub(crate) fn plans_mut(document: &mut Value) -> Vec<&mut Value> {
             .as_array_mut()
             .into_iter()
             .flatten()
-            .map(|planned| &mut planned["document"])
+            .filter_map(|planned| planned.get_mut("document"))
             .collect()
     } else {
         vec![document]
@@ -81,7 +81,7 @@ pub(crate) fn plan_shaped(document: &Value, members: &[PlanMember]) -> bool {
             .is_some_and(|plan| plan.contains_key("models") || plan.contains_key("error"))
     };
     if members.is_empty() || document.get("error").is_some() {
-        return plan(document);
+        return plan(document) && document.get(PLAN_MEMBERS_KEY).is_none();
     }
     document[PLAN_MEMBERS_KEY]
         .as_array()

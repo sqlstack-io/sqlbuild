@@ -1694,6 +1694,21 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
                     diffs: BTreeMap::new(),
                 },
             };
+            let stray = LocationWorkResult {
+                claim_id: claimed.claim_id,
+                session_id: poll.session_id,
+                outcome: LocationWorkOutcome::Plan {
+                    document: json!({"models": [], "members": [1]}),
+                    diffs: BTreeMap::new(),
+                },
+            };
+            assert!(
+                complete_location_work(store, (location, request.request_id), &stray)
+                    .await
+                    .is_err(),
+                "{description}: a malformed member is refused, not a crash",
+                description = test_case.description
+            );
             assert!(
                 complete_location_work(store, (location, request.request_id), &incomplete)
                     .await
