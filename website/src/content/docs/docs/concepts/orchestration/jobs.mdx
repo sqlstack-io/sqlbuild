@@ -139,8 +139,8 @@ job's nodes:
 | `[retry]` | Retry policy for the job's nodes |
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
-agree on it unless a CLI flag overrides it. Two named jobs giving the same node conflicting values,
-or disagreeing on a build-wide setting, fail with `S027`, which lists every conflicting node.
+agree on it unless a CLI flag overrides it. Named jobs disagreeing on a build-wide setting fail with
+`S027`, as do two named jobs giving one node different values; `S027` then lists every such node.
 
 A job's settings apply only to the job's own selection (`+job:nightly_orders_job` builds upstream
 nodes without the job's settings). A function takes a job's settings only when the job's `select`

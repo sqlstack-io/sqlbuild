@@ -102,7 +102,7 @@ fn named_functions(graph: &ProjectGraph, select: &[String], exclude: &[String]) 
         .collect()
 }
 
-/// The keys of each token the SQL graph resolves. The job these tokens come from has resolved, so a token the SQL graph cannot resolve names Python nodes, never a function.
+/// The keys of each token the SQL graph resolves. A token the SQL graph cannot resolve, such as a Python node's name, cannot name a function.
 fn sql_keys(graph: &ProjectGraph, selectors: &[String]) -> Keys {
     let mut keys: Keys = Keys::new();
     for token in selectors
