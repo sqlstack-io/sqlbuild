@@ -266,6 +266,7 @@ fn execution_input<'py>(
         ("on_item", on_item),
         ("concurrency", PyInt::new(py, limit).into_any()),
         ("connect", connect),
+        ("skip_stale_inputs", PyBool::new(py, true).to_owned().into_any()),
     ]);
     call_with(&host_entry(py, ExecutorHost::CloneExecutionInput)?, &fields)
 }

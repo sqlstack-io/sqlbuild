@@ -123,7 +123,7 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
             adapter=inputs.adapter,
             connection=inputs.destination_connection,
         )
-        if inputs.query_change_tracking
+        if inputs.skip_stale_inputs and inputs.query_change_tracking
         else frozenset()
     )
     stale: dict[CompiledObjectKey, str] = {}

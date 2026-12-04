@@ -19,6 +19,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clone._test_types import (
     ClonePolicyErrorTestCase,
     ClonePythonFunctionE2ETestCase,
     CloneStaleInputE2ETestCase,
+    DeferCloneStaleInputE2ETestCase,
     DeferToMissingUpstreamE2ETestCase,
     MissingUpstreamFixesE2ETestCase,
     PartialDeferCloneE2ETestCase,
@@ -1331,3 +1332,66 @@ def test_given_an_origin_built_at_older_code_when_cloning_then_views_over_it_are
     assert [
         fragment for fragment in test_case.expected_plan_fragments if fragment not in plan.stdout
     ] == [], plan.stdout + plan.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        DeferCloneStaleInputE2ETestCase(
+            description=(
+                "a deferred build recreates a view over a table the origin built at older code "
+                "when the view still fits it, instead of skipping it"
+            ),
+            changed_models=("orders",),
+            select="order_amount_report",
+            expected_returncode=0,
+            expected_rows=[(1,)],
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_an_origin_built_at_older_code_when_building_with_defer_clone_then_views_are_recreated(
+    test_case: DeferCloneStaleInputE2ETestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="clone_stale_inputs",
+        repo_files={
+            "sqlbuild_project.toml": f'name = "clone_stale_inputs"\n{_CLONE_TARGETS}',
+            **{
+                str(path.relative_to(_STALE_INPUT_FIXTURE)): path.read_text(encoding="utf-8")
+                for path in sorted(_STALE_INPUT_FIXTURE.glob("sql/models/*.sql"))
+            },
+        },
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", "prod"), project_dir=project_dir
+    )
+    assert built.returncode == 0, built.stdout + built.stderr
+    model: str
+    for model in test_case.changed_models:
+        changed: Path = _STALE_INPUT_FIXTURE / "changed" / "sql" / "models" / f"{model}.sql"
+        _ = (project_dir / "sql" / "models" / f"{model}.sql").write_text(
+            changed.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+
+    deferred: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "build",
+            "--target",
+            "dev",
+            "--select",
+            test_case.select,
+            "--defer-clone-from",
+            "prod",
+        ),
+        project_dir=project_dir,
+    )
+
+    assert (
+        deferred.returncode,
+        query_duckdb(
+            db_path=project_dir / "clone.duckdb", sql=f"SELECT * FROM dev.{test_case.select}"
+        ),
+    ) == (test_case.expected_returncode, test_case.expected_rows), deferred.stdout + deferred.stderr

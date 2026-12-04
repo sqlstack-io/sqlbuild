@@ -55,6 +55,8 @@ class CloneExecutionInput:
     on_item: CloneItemCallback | None = None
     concurrency: int = 1
     """The most relations cloned at once; each runs on its own destination connection."""
+    skip_stale_inputs: bool = False
+    """Skip views over relations the origin built at older code; a deferred clone keeps them."""
     connect: Callable[[], Any] | None = None
     """Opens another destination connection for a concurrent worker; none keeps the clone serial."""
 

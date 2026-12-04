@@ -146,3 +146,14 @@ class CloneStaleInputE2ETestCase:
     expected_returncode: int
     expected_actions: dict[str, str]
     expected_plan_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeferCloneStaleInputE2ETestCase:
+    """A deferred build over an origin table built at older code, whose views still fit it."""
+
+    description: str
+    changed_models: tuple[str, ...]
+    select: str
+    expected_returncode: int
+    expected_rows: list[tuple[object, ...]]

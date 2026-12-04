@@ -86,6 +86,14 @@ class CloneConcurrencyTestCase:
 
 
 @dataclass(frozen=True)
+class CloneFailureTestCase:
+    description: str
+    table_count: int
+    refused_connection: int
+    expected_reported: int
+
+
+@dataclass(frozen=True)
 class CloneOrderingTestCase:
     description: str
     concurrency: int

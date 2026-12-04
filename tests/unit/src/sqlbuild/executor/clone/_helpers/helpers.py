@@ -121,11 +121,17 @@ def _no_wait() -> None:
 
 
 class GatedCloneAdapter(FakeCloneAdapter):
-    """Holds table clones until `parties` run, plus a grace period; records events and peak."""
+    """Holds table clones until `parties` run, plus a grace period, and records events and peak.
 
-    def __init__(self, *, origin_names: tuple[str, ...], parties: int) -> None:
+    It refuses the `refused_connection`th connection it opens.
+    """
+
+    def __init__(
+        self, *, origin_names: tuple[str, ...], parties: int, refused_connection: int = 0
+    ) -> None:
         super().__init__(supports_zero_copy=True, origin_names=origin_names)
         self._parties: int = parties
+        self._refused_connection: int = refused_connection
         self._released: threading.Event = threading.Event()
         self._lock: threading.Lock = threading.Lock()
         self._clones: int = 0
@@ -137,6 +143,9 @@ class GatedCloneAdapter(FakeCloneAdapter):
         del config
         with self._lock:
             self.opened += 1
+            refused: bool = self.opened == self._refused_connection
+        if refused:
+            raise ConnectionError(f"connection {self._refused_connection} refused")
         return object()
 
     def _execute(self, connection: Any, sql: str) -> None:

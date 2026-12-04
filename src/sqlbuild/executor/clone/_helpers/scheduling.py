@@ -177,7 +177,7 @@ def run_clone_items(
                 error: BaseException | None = future.exception()
                 if error is not None:
                     failure = failure or error
-                elif failure is None:
+                else:
                     finished(entry, future.result())
                     schedule.finished(entry)
     finally:

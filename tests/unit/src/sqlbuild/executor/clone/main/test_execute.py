@@ -30,6 +30,7 @@ from tests.unit.src.sqlbuild.executor.clone._helpers.helpers import (
 from tests.unit.src.sqlbuild.executor.clone.main._test_types import (
     CloneConcurrencyTestCase,
     CloneDestinationTableTypeTestCase,
+    CloneFailureTestCase,
     CloneFunctionDependencyTestCase,
     CloneOrderingTestCase,
     CloneRunIdentityTestCase,
@@ -510,6 +511,61 @@ def test_given_a_clone_limit_when_executing_then_at_most_that_many_tables_clone_
         test_case.expected_peak,
         test_case.expected_opened,
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        CloneFailureTestCase(
+            description="tables already cloning when another clone's connection fails are reported",
+            table_count=4,
+            refused_connection=1,
+            expected_reported=3,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_concurrent_clones_when_one_fails_then_the_others_in_flight_are_still_reported(
+    test_case: CloneFailureTestCase,
+) -> None:
+    names: tuple[str, ...] = tuple(f"orders_{index}" for index in range(test_case.table_count))
+    adapter: GatedCloneAdapter = GatedCloneAdapter(
+        origin_names=names,
+        parties=test_case.table_count - 1,
+        refused_connection=test_case.refused_connection,
+    )
+    destination_entries: tuple[ModelPlanEntry, ...] = tuple(
+        build_clone_model_entry(schema="dev", name=name) for name in names
+    )
+    reported: list[CloneItemResult] = []
+
+    with pytest.raises(ConnectionError, match="refused"):
+        _ = execute_clone(
+            inputs=CloneExecutionInput(
+                source_entries=CloneSourceEntries(),
+                origin_model_entries=tuple(
+                    build_clone_model_entry(schema="prod", name=name) for name in names
+                ),
+                destination_model_entries=destination_entries,
+                origin_seed_entries=(),
+                destination_seed_entries=(),
+                destination_function_entries=(),
+                execution_order=tuple(entry.key for entry in destination_entries),
+                adapter=adapter,
+                destination_connection=object(),
+                hard_copy=False,
+                run_id="clone-run",
+                query_change_tracking=False,
+                on_item=lambda **call: reported.append(call["item"]),
+                concurrency=test_case.table_count,
+                connect=lambda: adapter.connect({}),
+            )
+        )
+
+    assert (
+        len(reported),
+        {item.action for item in reported},
+    ) == (test_case.expected_reported, {CloneAction.CLONED})
 
 
 @pytest.mark.parametrize(
