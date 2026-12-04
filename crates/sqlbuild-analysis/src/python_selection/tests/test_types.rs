@@ -53,3 +53,17 @@ pub(super) struct CycleTestCase {
     pub(super) allow_warehouse_round_trips: bool,
     pub(super) expected_error: Option<&'static str>,
 }
+
+pub(super) struct GroupOverlapTestCase {
+    pub(super) description: &'static str,
+    /// `(job, select terms, exclude terms)` of each member.
+    pub(super) members: &'static [(
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+    )],
+    /// `((node key, tag), table)` of each tag a node inherits.
+    pub(super) inherited: &'static [((&'static str, &'static str), &'static str)],
+    /// The lines before the hint, or `None` when no node has two builders.
+    pub(super) expected_lines: Option<&'static [&'static str]>,
+}
