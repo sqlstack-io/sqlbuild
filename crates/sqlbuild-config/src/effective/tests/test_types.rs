@@ -1,5 +1,5 @@
 use crate::effective::errors::EffectiveConfigError;
-use crate::effective::models::FieldValue;
+use crate::effective::models::{ConcurrencyLayers, FieldValue};
 
 pub(super) type Pairs = &'static [(&'static str, i64)];
 /// Builds one expected merged field value.
@@ -54,6 +54,13 @@ pub(super) struct ConcurrencyTestCase {
     pub(super) requested: Option<i64>,
     pub(super) target: Option<i64>,
     pub(super) settings: i64,
+    pub(super) expected_limit: i64,
+}
+
+pub(super) struct CloneConcurrencyTestCase {
+    pub(super) description: &'static str,
+    pub(super) layers: ConcurrencyLayers,
+    pub(super) settings_set: bool,
     pub(super) expected_limit: i64,
 }
 

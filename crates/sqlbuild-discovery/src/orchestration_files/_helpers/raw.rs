@@ -60,6 +60,7 @@ pub(crate) struct RawClone {
     pub(crate) from: Spanned<String>,
     #[serde(default)]
     pub(crate) hard_copy: bool,
+    pub(crate) concurrency: Option<Spanned<i64>>,
 }
 
 /// `[janitor]`.

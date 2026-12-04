@@ -698,6 +698,15 @@
 					"description": ""
 				},
 				{
+					"flag": "--concurrency",
+					"aliases": [],
+					"type": "int",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "most relations cloned at once (default: the target's or [settings] concurrency, else 8)"
+				},
+				{
 					"flag": "--verbose",
 					"aliases": [
 						"-v"

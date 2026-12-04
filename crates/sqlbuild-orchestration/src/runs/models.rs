@@ -589,6 +589,8 @@ pub enum NodeAction {
     MissingInOrigin,
     /// A relation it reads is missing in the destination, so it was not created; the node is skipped.
     MissingDependency,
+    /// It reads an origin input older than the destination's, so it was not recreated and the next build recreates it; the node warns.
+    StaleInput,
     Failed,
     /// Janitor: renamed into the archive schema.
     Archived,
@@ -612,6 +614,7 @@ impl NodeAction {
             Self::RecreatedFunction => "recreated_function",
             Self::MissingInOrigin => "missing_in_origin",
             Self::MissingDependency => "missing_dependency",
+            Self::StaleInput => "stale_input",
             Self::Failed => "failed",
             Self::Archived => "archived",
             Self::Deleted => "deleted",

@@ -42,9 +42,14 @@ use sqlbuild_rules::lint_text::models::FormatSettings;
 fn job_work(work: &JobWorkFile) -> JobWork {
     match work {
         JobWorkFile::Build => JobWork::Build,
-        JobWorkFile::Clone { from, hard_copy } => JobWork::Clone {
+        JobWorkFile::Clone {
+            from,
+            hard_copy,
+            concurrency,
+        } => JobWork::Clone {
             from: from.value.clone(),
             hard_copy: *hard_copy,
+            concurrency: *concurrency,
         },
         JobWorkFile::Janitor(janitor) => JobWork::Janitor(JanitorOptions {
             retention_days: janitor.retention_days,
