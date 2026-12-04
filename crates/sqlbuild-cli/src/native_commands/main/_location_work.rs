@@ -25,7 +25,6 @@ use crate::native_commands::_helpers::location::republish::republish_turn;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
 use crate::native_commands::_helpers::location::work::work_error;
 use crate::native_commands::constants::{READING_COPY_STEP, REPUBLISH_WAITING_STEP};
-use crate::native_commands::main::_location_group_plan::plan_members;
 use crate::native_commands::main::_location_plan::plan_location;
 use crate::native_commands::models::{
     LocationRuntimeRequest, LocationServe, LocationWatch, LocationWorkTurn, PlanToKeep,
@@ -249,23 +248,13 @@ async fn perform_work(
             members,
             ..
         } => {
-            let planned = if members.is_empty() {
-                plan_location(
-                    (options, runtime),
-                    ((&selection, &jobs), (&settings, &given), fresh),
-                    copy,
-                    expires,
-                )
-                .await?
-            } else {
-                plan_members(
-                    (options, runtime),
-                    (&members, (&settings, &given), fresh),
-                    copy,
-                    expires,
-                )
-                .await?
-            };
+            let planned = plan_location(
+                (options, runtime),
+                (((&selection, &jobs), &members), (&settings, &given), fresh),
+                copy,
+                expires,
+            )
+            .await?;
             if copy.1.is_some_and(WorkProgressPings::fenced) {
                 drop(write_output(&[(
                     Stream::Stderr,

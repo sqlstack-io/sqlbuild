@@ -9,7 +9,7 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::platform::models::{PlanMember, PlanRequest};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::frozen_publication_request;
-use crate::runs::_helpers::requests::prepared_calls::group_members_off_worker;
+use crate::runs::_helpers::requests::prepared_calls::off_worker;
 use crate::runs::models::{AdhocCheckRequest, FrozenAdhoc, FrozenPlan, RunRequest};
 use crate::runs::types::CommandPlanner;
 use crate::store::errors::ControlError;
@@ -32,9 +32,12 @@ pub(in crate::runs) async fn frozen_plan(
     let (snapshot, publication) = current
         .ok_or_else(|| ControlError::Invalid("this target has no publication yet".into()))?;
     let snapshot_id = snapshot.snapshot_id;
-    let Some((group, commands)) = group_members_off_worker(&publication.prepared, &request.command)
-        .await?
-        .map_err(ControlError::Invalid)?
+    let command = request.command.clone();
+    let Some((group, commands)) = off_worker(&publication.prepared, move |prepared| {
+        prepared.group_member_commands(&command)
+    })
+    .await?
+    .map_err(ControlError::Invalid)?
     else {
         let (transaction, frozen) = frozen_publication_request(
             transaction,

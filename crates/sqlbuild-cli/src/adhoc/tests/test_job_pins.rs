@@ -9,7 +9,7 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::adhoc::tests::helpers::{expected_pins, nightly_pin, resource, weekly_pin};
 use crate::adhoc::tests::test_types::{
-    FunctionPinTestCase, GroupMemberCommandTestCase, JobPinTestCase,
+    FunctionPinTestCase, GroupMemberCommandTestCase, JobPinTestCase, SplitCommands,
 };
 
 #[test]
@@ -363,23 +363,24 @@ fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_ge
             .iter()
             .map(|token| (*token).to_owned())
             .collect();
-        let expected = test_case.expected_commands.map(|(group, members)| {
-            (
-                group.to_owned(),
-                members
-                    .iter()
-                    .map(|(member, argv)| {
-                        (
-                            (*member).to_owned(),
-                            argv.iter().map(|token| (*token).to_owned()).collect(),
-                        )
-                    })
-                    .collect::<Vec<(String, Vec<String>)>>(),
-            )
+        let split = publication
+            .group_member_commands(&command)
+            .expect("the command parses");
+        let actual: SplitCommands<'_> = split.as_ref().map(|(group, members)| {
+            let members = members
+                .iter()
+                .map(|(member, argv)| (member.as_str(), argv.iter().map(String::as_str).collect()))
+                .collect();
+            (group.as_str(), members)
         });
         assert_eq!(
-            publication.group_member_commands(&command),
-            Ok(expected),
+            actual,
+            test_case.expected_commands.map(|(group, members)| {
+                let members = members
+                    .iter()
+                    .map(|(member, argv)| (*member, argv.to_vec()));
+                (group, members.collect())
+            }),
             "{}",
             test_case.description
         );

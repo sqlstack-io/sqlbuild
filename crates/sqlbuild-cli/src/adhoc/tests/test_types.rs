@@ -85,6 +85,9 @@ pub(super) struct RunSelectorIdsTestCase {
 /// Each member a group build splits into, with the command that builds it alone.
 pub(crate) type ExpectedMemberCommands = &'static [(&'static str, &'static [&'static str])];
 
+/// A group split as the test compares it: the group and each member with its command.
+pub(crate) type SplitCommands<'a> = Option<(&'a str, Vec<(&'a str, Vec<&'a str>)>)>;
+
 pub(crate) struct GroupMemberCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) command: &'static [&'static str],

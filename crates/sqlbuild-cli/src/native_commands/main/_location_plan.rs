@@ -1,11 +1,12 @@
 //! A requested plan runs in the location's runtime interpreter on frozen node keys, from the synced copy.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
-use sqlbuild_orchestration::platform::models::{LocationWorkClient, WorkProgressPings};
+use sqlbuild_orchestration::platform::constants::{PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY};
+use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
@@ -13,6 +14,7 @@ use uuid::Uuid;
 
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::held_copy::{HELD_COPY, held_copy, hold_copy};
+use crate::native_commands::_helpers::location::plan_document::bounded_plan;
 use crate::native_commands::_helpers::location::plan_request::{
     given_and_changes, plan_arguments, run_plan, selected_names,
 };
@@ -21,11 +23,60 @@ use crate::native_commands::constants::PLANNING_STEP;
 use crate::native_commands::models::{
     HeldCopy, LocationRuntimeRequest, LocationServe, PlanKey, PlanToKeep,
 };
-use crate::native_commands::types::LocationPlan;
+use crate::native_commands::types::{LocationPlan, LocationPlanDiffs};
 use crate::native_commands::types::{PlanSelection, PlanSettings};
 
-/// The plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first.
+/// The plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a group's plan holds each member planned on its own in the group's order, its diffs stored under its name, bounded as one plan is, and is never kept.
 pub(super) async fn plan_location(
+    (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
+    ((selection, members), settings, fresh): (
+        (PlanSelection<'_>, &[PlanMember]),
+        PlanSettings<'_>,
+        bool,
+    ),
+    copy: ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<(LocationPlan, Option<PlanToKeep>)>, ControlError> {
+    if members.is_empty() {
+        return plan_one(
+            (options, runtime),
+            (selection, settings, fresh),
+            copy,
+            stopped,
+        )
+        .await;
+    }
+    let mut stopped = std::pin::pin!(stopped);
+    let mut planned: Vec<serde_json::Value> = Vec::new();
+    let mut diffs: LocationPlanDiffs = BTreeMap::new();
+    for member in members {
+        let selection: PlanSelection<'_> = (&member.selection, &member.jobs);
+        let Some(((document, member_diffs), _)) = plan_one(
+            (options, runtime),
+            (selection, settings, fresh),
+            copy,
+            stopped.as_mut(),
+        )
+        .await?
+        else {
+            return Ok(None);
+        };
+        diffs.extend(member_diffs.into_iter().map(|(model, diff)| {
+            (
+                format!("{}{PLAN_MEMBER_DIFF_SEPARATOR}{model}", member.job),
+                diff,
+            )
+        }));
+        planned.push(json!({"job": member.job, "stage": member.stage, "document": document}));
+    }
+    Ok(Some((
+        bounded_plan((json!({PLAN_MEMBERS_KEY: planned}), diffs)),
+        None,
+    )))
+}
+
+/// One build's plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first.
+async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), fresh): (PlanSelection<'_>, PlanSettings<'_>, bool),
     ((client, session_id, generation), pings): (
