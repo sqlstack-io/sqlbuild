@@ -12,11 +12,7 @@ class DynamicStderrHandler(logging.StreamHandler):
     """Stream handler that follows the current stderr and keeps clear of live progress lines."""
 
     def handle(self, record: logging.LogRecord) -> bool:
-        """Filter and emit without the handler lock; the line coordinator serialises writes.
-
-        `logging.Handler.handle` takes its lock before its `try`, so a KeyboardInterrupt landing
-        in between, from Ctrl+C or SIGTERM, would leave it held and hang every other thread that
-        logs."""
+        """Emit without the handler lock, which an interrupt can strand; the coordinator locks."""
 
         filtered: logging.LogRecord | bool = self.filter(record)
         if not filtered:

@@ -21,3 +21,4 @@ class InterruptedLoggingTestCase:
     description: str
     routes: str
     main_work: str
+    expected_stdout: str

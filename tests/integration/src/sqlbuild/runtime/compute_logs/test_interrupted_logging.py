@@ -125,16 +125,19 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
             description="logging to the --debug console",
             routes="debug console",
             main_work="records",
+            expected_stdout="1000 [(42,)]\n",
         ),
         InterruptedLoggingTestCase(
             description="logging to compute log capture",
             routes="capture",
             main_work="records",
+            expected_stdout="1000 [(42,)]\n",
         ),
         InterruptedLoggingTestCase(
             description="looking up a logger",
             routes="capture",
             main_work="logger lookups",
+            expected_stdout="1000 [(42,)]\n",
         ),
     ),
     ids=lambda case: case.description,
@@ -162,7 +165,7 @@ def test_given_main_thread_interrupted_while_logging_when_a_statement_runs_then_
     except subprocess.TimeoutExpired:
         pytest.fail(f"a statement after the interrupts hung for {_DEADLOCK_TIMEOUT_SECONDS}s")
 
-    assert (completed.returncode, completed.stdout) == (0, "1000 [(42,)]\n")
+    assert (completed.returncode, completed.stdout) == (0, test_case.expected_stdout)
 
 
 if __name__ == "__main__":
