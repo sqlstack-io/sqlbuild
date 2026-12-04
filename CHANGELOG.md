@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.300.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.1...v0.300.0) (2026-12-04)
+
+
+### Features
+
+* tests and scenarios read unmocked seeds from their CSV files ([#1917](https://github.com/sqlstack-io/sqlbuild/issues/1917)) ([3b984e2](https://github.com/sqlstack-io/sqlbuild/commit/3b984e2528932d9b59ad6d3ac47470e0d29528de))
+
 ## [0.299.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.0...v0.299.1) (2026-12-04)
 
 
