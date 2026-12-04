@@ -54,7 +54,9 @@ test('node changes applied in turn over a live group run, across a server restar
 	const before = held.version;
 	await server.killServer();
 	await server.restartServer();
-	const afterRestart = await read();
+	// It answers while it connects to the control database, with 503s until then.
+	await server.until('the restarted server to read the control database', async () => !!(await read()));
+	const afterRestart = answers.at(-1)!;
 	expect([afterRestart.full, afterRestart.version], 'the first read after the restart').toEqual([false, before]);
 
 	server.release();

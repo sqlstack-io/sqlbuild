@@ -178,21 +178,21 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                     ],
                 ),
                 (
-                    "run member nodes".to_owned(),
+                    "run node changes".to_owned(),
                     "view",
                     vec![
                         (
-                            read(inventory, &format!("runs/{}/member-nodes", queued.run_id)),
+                            read(inventory, &format!("runs/{}/node-changes", queued.run_id)),
                             None,
                         ),
                         (
-                            read(inventory, &format!("runs/{unknown_run}/member-nodes")),
+                            read(inventory, &format!("runs/{unknown_run}/node-changes")),
                             None,
                         ),
                         (
                             read(
                                 roles.location_id,
-                                &format!("runs/{unknown_run}/member-nodes"),
+                                &format!("runs/{unknown_run}/node-changes"),
                             ),
                             None,
                         ),
