@@ -128,14 +128,14 @@ pub(crate) fn explain_model(
             .get(table.as_deref().unwrap_or(""))
             .copied()
             .unwrap_or_default();
-        help = closest_column(&name, columns)?
-            .filter(|suggestion| !suggestion.is_empty())
-            .map(
-                |suggestion| match (&table, suggestion.eq_ignore_ascii_case(&name)) {
-                    (Some(table), true) => case_only_note(&name, table, suggestion),
-                    _ => format!("did you mean '{suggestion}'?"),
-                },
-            );
+        let suggestion: Option<&str> =
+            closest_column(&name, columns)?.filter(|suggestion| !suggestion.is_empty());
+        let case_only: Option<&str> = suggestion
+            .map(|suggestion| suggestion.trim_matches('"'))
+            .filter(|declared| *declared != name && declared.eq_ignore_ascii_case(&name));
+        help = suggestion
+            .filter(|_| case_only.is_none() || table.is_none())
+            .map(|suggestion| format!("did you mean '{suggestion}'?"));
         message = format!("Unknown column '{name}'");
         if let Some(table) = &table {
             message.push_str(&format!(" in {table}"));
@@ -147,6 +147,9 @@ pub(crate) fn explain_model(
             {
                 message.push_str(&format!(" (as {alias})"));
             }
+        }
+        if let (Some(declared), Some(table)) = (case_only, &table) {
+            message.push_str(&format!("; {}", case_only_note(&name, table, declared)));
         }
         let available: Vec<&str> = ordered_columns(&name, columns)?;
         if !available.is_empty() {

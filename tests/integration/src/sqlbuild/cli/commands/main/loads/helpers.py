@@ -115,3 +115,35 @@ def dagster_dependencies(
             tuple(dep.asset_key.path) for dep in spec.deps
         )
     return dependencies
+
+
+def files_load(*, table_name: str, source: str, table: str = "", columns: str = "") -> str:
+    """A files load appending `orders/` into `table_name`, filling source `source`."""
+
+    table_line: str = f"    table: {table}\n" if table else ""
+    return (
+        "load:\n  name: shop\n  kind: files\n  connection: landing\n  path: orders/\n"
+        f"  format: csv\n  write_strategy: append\n  table_name: {table_name}\n"
+        f"sources:\n  - name: {source}\n    description: Order totals\n{table_line}{columns}"
+    )
+
+
+def managed_source(source: str, columns: str = "") -> str:
+    """A managed source filled by the `@loader` of the same name."""
+
+    return (
+        f"sources:\n  - name: {source}\n    description: Order totals\n    managed: true\n{columns}"
+    )
+
+
+def loader_file(name: str, rows: list[dict[str, Any]]) -> tuple[str, str]:
+    """The `@loader` file of `name`, yielding `rows` as spelled."""
+
+    return (
+        f"python/nodes/loaders/{name}/loader.py",
+        "from sqlbuild.loaders import loader\n\n\n"
+        "@loader(write_strategy='append')\n"
+        f"def {name}(ctx):\n"
+        "    '''Rows another tool used to load, spelled as the source spells them.'''\n"
+        f"    return {rows!r}\n",
+    )

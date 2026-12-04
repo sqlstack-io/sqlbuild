@@ -214,7 +214,19 @@ names, and a source's `table:` reads the same table:
 | DuckDB, MotherDuck | the table of that name in any case, such as `RAW_SCORES` |
 | Snowflake | `RAW_SCORES`, as an unquoted name resolves |
 | Postgres | `raw_scores`, as an unquoted name resolves |
+| Databricks | `raw_scores`, as table names are stored in lower case |
 | BigQuery, ClickHouse | the table of exactly that name |
+
+Name a managed source and its `@loader` with the lower-case spelling of such a table. A source
+named `order_totals` loads into an existing `ORDER_TOTALS` on DuckDB and Snowflake; a source named
+`ORDER_TOTALS` fails `D016`, whose help gives the lower-case spelling:
+
+```yaml
+sources:
+  - name: order_totals
+    description: Order totals
+    managed: true
+```
 
 Declare a source column as the warehouse stores it. On Snowflake, `x_return_rate:mean` and the
 stored `X_RETURN_RATE:MEAN` are different columns, so a model reading the stored name fails
@@ -228,8 +240,9 @@ columns:
 
 Details:
 
-- Two load columns that differ only in case (`Score` and `SCORE`) fail `plan`, naming both; give
-  one of them a name of its own.
+- Two load columns that differ only in case (`Score` and `SCORE`) and meet a column the table
+  already has fail `plan`, naming both, with or without `--reload`; give one of them a name of its
+  own. Columns an earlier load numbered are numbered afresh by `--reload`.
 - An existing table with several spellings of the load's table name that differ only in case fails
   `plan`, naming them.
 - A `files` load with `write_strategy: append` into a table without SQLLoad's
