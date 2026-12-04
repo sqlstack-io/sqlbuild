@@ -23,7 +23,7 @@ without connecting to a warehouse or modifying files. See the
 
 Pass a resource identity or path to see what it uses, its scope chain, and what else is visible:
 
-```console
+```text
 $ sqb scope model:orders
 Scope
   Target: model:orders
@@ -54,7 +54,7 @@ for full scope labels (`project`, `descendant-public`, `exact-owner-private`, `i
 `Used` shows direct usages by default. Pass `--dependency-depth <n>` to follow transitive macro
 calls:
 
-```console
+```text
 $ sqb scope model:orders --used-only --dependency-depth 1
 Used (4)
   ├─ ● constant:minimum_order_value  sql/models/commerce/constants/limits.sql:1
@@ -68,7 +68,7 @@ Used (4)
 Use `--explain <declaration>` to inspect consumers, dependencies, and required placement—and to see
 why a declaration in a sibling branch is inaccessible (`sibling_scope`):
 
-```console
+```text
 $ sqb scope model:orders --explain macro:formatted_order_total
 Explanation
   └─ ● macro:formatted_order_total  [macro; descendant-public; inherited_ancestor; params 1]
@@ -90,7 +90,7 @@ visible from the target resource.
 For unit tests and scenarios, `Relationship grants` lists declarations exposed through expected
 models (`expected_model`) or macro-mode tests (`tested_macro`):
 
-```console
+```text
 $ sqb scope test:orders__completed_only --used-only
 Used (1)
   └─ ● enum:order_status  sql/models/commerce/enums/status.sql:1
@@ -103,7 +103,7 @@ Relationship grants (1 of 1)
 
 Use `--as-path` to check which declarations a resource would gain, lose, or break before moving it:
 
-```console
+```text
 $ sqb scope model:orders --as-path sql/models/finance/orders.sql
 Move preview
   Resource: model:orders
