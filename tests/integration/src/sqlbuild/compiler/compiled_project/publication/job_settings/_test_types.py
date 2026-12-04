@@ -47,6 +47,15 @@ class PublishedJobRunTestCase:
 
 
 @dataclass(frozen=True)
+class FrozenJobSelectorsTestCase:
+    description: str
+    # The published job's settings, and its select in the workers' newer copy of the project.
+    settings: str
+    worker_select: str | None
+    expected_refreshed: bool
+
+
+@dataclass(frozen=True)
 class WarehouseFailureTestCase:
     description: str
     job_key: str

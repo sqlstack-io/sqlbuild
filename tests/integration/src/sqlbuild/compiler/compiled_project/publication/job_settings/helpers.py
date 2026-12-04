@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -187,6 +188,33 @@ REPORTS_PROJECT_FILES: dict[str, str] = {
         '[settings]\nwarehouse = "reports"\nfull_refresh = true\nvars = { amount = "7" }\n'
     ),
 }
+# A function, a model calling it, and room for a job naming only the function.
+BAND_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": JOB_PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/functions/sql/udf__order_band.sql": (
+        "FUNCTION (description 'Size band of an order amount.', "
+        "arguments (amount INT), returns VARCHAR);\n"
+        "CASE WHEN amount >= 20 THEN 'large' ELSE 'small' END\n"
+    ),
+    "sql/models/raw_orders.sql": (
+        "MODEL (description 'Raw orders.', materialized table);\n"
+        "SELECT 1 AS order_id, 10 AS amount\n"
+    ),
+    "sql/models/stg_orders.sql": (
+        "MODEL (description 'Staged orders.', materialized table);\n"
+        'SELECT order_id, __udf("udf__order_band")(amount) AS band FROM __ref("raw_orders")\n'
+    ),
+}
+
+
+def band_job(select: str, settings: str) -> str:
+    """The band job selecting `select`, with `settings` as its [settings] lines."""
+    return (
+        f'name = "band_job"\ndescription = "Build the band function."\nselect = "{select}"\n'
+        f"[settings]\n{settings}"
+    )
+
+
 # DuckDB with a session warehouse that logs each switch, showing the warehouse each node ran on.
 WAREHOUSE_HOOK: str = (
     "import os\nfrom pathlib import Path\n"
@@ -220,12 +248,19 @@ def job_settings_location(
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str] = JOB_PROJECT_FILES,
     environment: dict[str, str] | None = None,
+    worker_files: dict[str, str] | None = None,
 ) -> Iterator[JobSettingsLocation]:
-    """Build the project, serve it with a scheduler's local workers, and sign an admin in."""
+    """Build the project, serve it with a scheduler's local workers, and sign an admin in; with
+    `worker_files`, the workers run a copy of the built project with those files rewritten."""
     project: Path = tmp_path / "project"
     write_files(project_dir=project, files=files)
     built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
     assert built.returncode == 0, built.stderr
+    worker_project: Path = project
+    if worker_files is not None:
+        worker_project = tmp_path / "worker-project"
+        _ = shutil.copytree(project, worker_project)
+        write_files(project_dir=worker_project, files=worker_files)
     executable: str = str(Path(sys.executable).with_name("sqb"))
     log: Path = tmp_path / "location.log"
     started: datetime = datetime.now(UTC)
@@ -272,7 +307,7 @@ def job_settings_location(
                             "target": "development",
                             "server_url": api.url,
                             "max_workers": 1,
-                            "project_dir": str(project),
+                            "project_dir": str(worker_project),
                             "executable": executable,
                         }
                     ]

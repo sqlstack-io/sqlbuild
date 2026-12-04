@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::_helpers::lifecycle::claims::{group_key, waiting_nodes};
-use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution};
+use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -58,6 +59,20 @@ pub async fn run_execution(
         Some(&[DISCOVERED_DOCUMENT]),
     )
     .await?;
+    let request = &metadata.request_json;
+    let (transaction, (job_select, job_exclude)) = match &request.job_key {
+        Some(job) if request.kind == RunKind::Job => {
+            let (transaction, mut frozen) =
+                frozen_definitions(transaction, [request.snapshot_id]).await?;
+            let definitions = frozen.take(request.snapshot_id)?;
+            let written = definitions
+                .jobs
+                .get(job)
+                .map(|job| (job.select.clone(), job.exclude.clone()));
+            (transaction, written.unwrap_or_default())
+        }
+        _ => (transaction, (None, None)),
+    };
     commit(transaction).await?;
     let discovered: DiscoveredSets = documents
         .remove(DISCOVERED_DOCUMENT)
@@ -77,5 +92,7 @@ pub async fn run_execution(
         skipped_nodes,
         discovered,
         waiting_nodes,
+        job_select,
+        job_exclude,
     }))
 }

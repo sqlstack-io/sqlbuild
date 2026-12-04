@@ -13,6 +13,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    FrozenJobSelectorsTestCase,
     JobPreviewRunTestCase,
     LoaderWarehouseTestCase,
     LocationWarehouseTestCase,
@@ -21,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     WarehouseFailureTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    BAND_PROJECT_FILES,
     JOB_PROJECT_FILES,
     LOADER_PROJECT_FILES,
     REPORTS_PROJECT_FILES,
@@ -29,6 +31,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     WAREHOUSE_REFUSAL,
     JobSettingsLocation,
     adhoc_run,
+    band_job,
     cli_plan,
     error_code,
     job_keys,
@@ -346,3 +349,48 @@ def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_i
         switches,
         duckdb_rows(location.project / "warehouse.duckdb", "SELECT DISTINCT amount FROM orders"),
     ) == ("failed", True, [], [(1,)]), (run, output)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FrozenJobSelectorsTestCase(
+            description="control: a job naming the function without full_refresh builds it as usual",
+            settings="",
+            worker_select=None,
+            expected_refreshed=False,
+        ),
+        FrozenJobSelectorsTestCase(
+            description="a job naming the function gives it full_refresh",
+            settings="full_refresh = true\n",
+            worker_select=None,
+            expected_refreshed=True,
+        ),
+        FrozenJobSelectorsTestCase(
+            description="a run keeps the function settings of its snapshot's select, not the worker's",
+            settings="full_refresh = true\n",
+            worker_select="+stg_orders",
+            expected_refreshed=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_snapshot_decides_function_settings(
+    test_case: FrozenJobSelectorsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = {
+        **BAND_PROJECT_FILES,
+        "orchestration/jobs/band_job.toml": band_job("udf__order_band", test_case.settings),
+    }
+    worker_files: dict[str, str] | None = None
+    if test_case.worker_select is not None:
+        worker_files = {
+            "orchestration/jobs/band_job.toml": band_job(
+                test_case.worker_select, test_case.settings
+            )
+        }
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, files, worker_files=worker_files) as location:
+        run: dict[str, Any] = job_run(location, "band_job")
+        refreshed: bool = "reason  full refresh" in location.scheduler_log.read_text()
+    assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run

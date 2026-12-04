@@ -61,6 +61,7 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
+use sqlbuild_python_project::job_settings::types::FrozenJob;
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
@@ -104,9 +105,6 @@ fn upstream_nodes(snapshot: &NativeOrchestrationSnapshot) -> BTreeMap<String, Ve
         .collect()
 }
 
-/// A job run's job, the selectors of its frozen nodes and its settings, as its build declares it.
-type FrozenJob = (String, Vec<String>, BTreeMap<String, Value>);
-
 /// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
 type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>, BTreeSet<String>);
 
@@ -118,6 +116,13 @@ fn command_request<'py>(
     (worker, compiled): (&Bound<'py, NativeOrchestrationWorker>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, FrozenScope)> {
     let execution = worker.get().execution(py)?;
+    let written: Option<(Vec<String>, Vec<String>)> = execution.job_select.map(|select| {
+        let tokens = |text: &str| text.split_whitespace().map(str::to_owned).collect();
+        (
+            tokens(&select),
+            tokens(execution.job_exclude.as_deref().unwrap_or_default()),
+        )
+    });
     let frozen = execution.claim.request;
     let FrozenRunFlags {
         settings,
@@ -181,7 +186,7 @@ fn command_request<'py>(
         )?;
     }
     let given: BTreeSet<String> = settings.keys().cloned().collect();
-    let frozen_job: Option<FrozenJob> = job_build.map(|job| (job, selectors, settings));
+    let frozen_job: Option<FrozenJob> = job_build.map(|job| (job, selectors, settings, written));
     Ok((
         request,
         warehouse_scope(&args)?,
@@ -382,11 +387,9 @@ pub(super) fn execute_worker<'py>(
             Some(frozen.target.clone()),
         );
         within(&scope, |_| match frozen_job {
-            (Some((job, selectors, settings)), _, _) => {
-                with_frozen_job(directory, (&job, selectors, settings), || {
-                    run_cancellable(py, &worker, (&request, &discovered))
-                })
-            }
+            (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                run_cancellable(py, &worker, (&request, &discovered))
+            }),
             (None, Some(pinned), _) => within_pinned_build(&pinned, || {
                 run_cancellable(py, &worker, (&request, &discovered))
             }),

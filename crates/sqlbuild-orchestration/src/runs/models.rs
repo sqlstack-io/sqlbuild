@@ -928,6 +928,12 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_select: Option<String>,
+    /// That job's `exclude` as written, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_exclude: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
