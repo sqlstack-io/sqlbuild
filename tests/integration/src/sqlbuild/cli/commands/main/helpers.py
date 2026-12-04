@@ -782,6 +782,11 @@ class OfflineSnowflakeRawConnection:
         )()
         return self
 
+    def executemany(
+        self, sql: str, *args: object, **kwargs: object
+    ) -> OfflineSnowflakeRawConnection:
+        return self.execute(sql, *args, **kwargs)
+
     def fetchall(self) -> list[tuple[object, ...]]:
         return []
 

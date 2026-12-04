@@ -1,0 +1,4 @@
+# The shared seed has its own job, so neither warehouse member reaches it.
+name = "order_bands_job"
+description = "Load the order bands seed."
+select = "order_bands"

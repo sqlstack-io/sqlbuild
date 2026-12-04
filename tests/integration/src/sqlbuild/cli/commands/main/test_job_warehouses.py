@@ -46,6 +46,54 @@ _LARGE_MODEL: dict[str, str] = {
         "SELECT 1 AS order_id\n"
     )
 }
+_SHARED_FUNCTION: dict[str, str] = {
+    "sql/functions/sql/udf__id_band.sql": (
+        'FUNCTION (\n  description "Band of an id",\n  arguments (p_id INTEGER),\n'
+        "  returns INTEGER,\n);\n\np_id * 10\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Step.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __ref("stg")\n'
+    ),
+    "sql/models/refunds.sql": (
+        "MODEL (description 'Step.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __ref("orders_daily")\n'
+    ),
+    "orchestration/jobs/band_orders_job.toml": job_file(
+        "band_orders_job", "kind:function", "orders"
+    ),
+    "orchestration/jobs/band_refunds_job.toml": job_file(
+        "band_refunds_job", "kind:function", "refunds"
+    ),
+}
+_BANDED_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/shared_function_warehouses"
+)
+_SHARED_SEED: dict[str, str] = {
+    **_SHARED_FUNCTION,
+    "sql/seeds/order_bands.csv": "id\n1\n",
+    "sql/seeds/order_bands.yml": (
+        "seeds:\n  - name: order_bands\n    description: Bands.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Step.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __ref("stg")\n'
+        'UNION ALL SELECT id FROM __seed("order_bands")\n'
+    ),
+    "sql/models/refunds.sql": (
+        "MODEL (description 'Step.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __ref("orders_daily")\n'
+        'UNION ALL SELECT id FROM __seed("order_bands")\n'
+    ),
+}
+_BANDED_MEMBERS: dict[str, str] = {
+    **_SHARED_SEED,
+    **{
+        f"orchestration/{path.relative_to(_BANDED_FIXTURE).as_posix()}": path.read_text()
+        for path in sorted(_BANDED_FIXTURE.rglob("*.toml"))
+    },
+}
 _BOTH_JOBS: tuple[str, ...] = (
     "--select",
     "stg",
@@ -63,6 +111,46 @@ _BOTH_JOBS: tuple[str, ...] = (
             argv=("build", *_BOTH_JOBS),
             expected_connect_warehouses=frozenset({"BUILD_WH"}),
             expected_switches=("ORDERS_WH", "REFUNDS_WH", "BUILD_WH"),
+        ),
+        JobWarehouseSwitchTestCase(
+            description="a function both jobs only build on takes neither's warehouse",
+            argv=("build", *_BOTH_JOBS),
+            expected_connect_warehouses=frozenset({"BUILD_WH"}),
+            expected_switches=("ORDERS_WH", "REFUNDS_WH", "BUILD_WH"),
+            extra_files=_SHARED_FUNCTION,
+        ),
+        JobWarehouseSwitchTestCase(
+            description="DuckShop jobs sharing a function and a seed build together, sharing neither",
+            argv=(
+                "build",
+                "--select",
+                "job:order_bands_job",
+                "job:banded_orders_job",
+                "job:banded_refunds_job",
+            ),
+            expected_connect_warehouses=frozenset({"BUILD_WH"}),
+            expected_switches=("ORDERS_WH", "BUILD_WH", "ORDERS_WH", "REFUNDS_WH", "BUILD_WH"),
+            extra_files=_BANDED_MEMBERS,
+        ),
+        JobWarehouseSwitchTestCase(
+            description="their DuckShop group builds locally as one build the same way",
+            argv=("build", "--select", "job:banded_job_group"),
+            expected_connect_warehouses=frozenset({"BUILD_WH"}),
+            expected_switches=("ORDERS_WH", "BUILD_WH", "ORDERS_WH", "REFUNDS_WH", "BUILD_WH"),
+            extra_files=_BANDED_MEMBERS,
+        ),
+        JobWarehouseSwitchTestCase(
+            description="a function one job builds on runs on that job's warehouse, as a member does",
+            argv=("build", "--select", "+job:orders_wh_job"),
+            expected_connect_warehouses=frozenset({"ORDERS_WH"}),
+            expected_switches=(),
+            extra_files=_SHARED_FUNCTION,
+        ),
+        JobWarehouseSwitchTestCase(
+            description="one job of a pair that conflicts as one build builds alone, as a server member does",
+            argv=("build", "--select", "+job:refunds_alt_job"),
+            expected_connect_warehouses=frozenset({"ALT_WH"}),
+            expected_switches=(),
         ),
         JobWarehouseSwitchTestCase(
             description="a single named job's warehouse is the whole build's, its task included",
@@ -172,6 +260,49 @@ def test_given_named_jobs_with_warehouses_when_building_then_each_node_runs_on_i
                 "error[S027]: model:refunds is selected through jobs refunds_wh_job and "
                 'refunds_alt_job, which set warehouse differently ("refunds" and "alt")'
             ),
+        ),
+        JobWarehouseOutputTestCase(
+            description="two jobs naming one function give it different warehouses and conflict",
+            argv=("build", "--select", "job:band_orders_job", "job:band_refunds_job"),
+            expected_exit_code=1,
+            expected_fragment=(
+                "error[S027]: udf:udf__id_band is selected through jobs band_orders_job and "
+                'band_refunds_job, which set warehouse differently ("orders" and "refunds")'
+            ),
+            extra_files=_SHARED_FUNCTION,
+        ),
+        JobWarehouseOutputTestCase(
+            description="a seed a job's + reaches takes its warehouse, unlike a function",
+            argv=("build", "--select", "job:orders_reach_job", "job:bands_refunds_job"),
+            expected_exit_code=1,
+            expected_fragment=("error[S027]: seed:order_bands is selected through jobs "),
+            extra_files={
+                **_SHARED_SEED,
+                "orchestration/jobs/orders_reach_job.toml": job_file(
+                    "orders_reach_job", "+orders", "orders"
+                ),
+                "orchestration/jobs/bands_refunds_job.toml": job_file(
+                    "bands_refunds_job", "order_bands", "refunds"
+                ),
+            },
+        ),
+        JobWarehouseOutputTestCase(
+            description="every conflicting node is listed at once",
+            argv=(
+                "build",
+                "--select",
+                "job:band_orders_job",
+                "job:band_refunds_job",
+                "job:refunds_wh_job",
+                "job:refunds_alt_job",
+            ),
+            expected_exit_code=1,
+            expected_fragment=(
+                "model:refunds is selected through jobs refunds_wh_job and refunds_alt_job, which "
+                'set warehouse differently ("refunds" and "alt")\nudf:udf__id_band is selected '
+                "through jobs band_orders_job and band_refunds_job"
+            ),
+            extra_files=_SHARED_FUNCTION,
         ),
         JobWarehouseOutputTestCase(
             description="a job naming a warehouse its target does not define fails before planning",
