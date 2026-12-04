@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Edge, Node } from '@xyflow/svelte';
-import { layoutCompound, layoutGraph } from './layout';
+import { compoundPairs, layoutCompound, layoutGraph } from './layout';
 
 // A chain a → b → c → d, a source s read only by d, and a separate chain x → y. Plain dagre pulls s
 // next to d, its only reader; on longest-path ranking it starts in the first column with a and x.
@@ -59,5 +59,24 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		const at = spans(layoutCompound(nodes, edges, { size, nodesep: 24 }));
 		for (const [s, t] of [['a1', 'b1'], ['b2', 'a2']]) expect(at(s).right, `${s} before ${t}`).toBeLessThan(at(t).left);
 		expect(at('a1').left).toBe(at('x').left);
+	});
+
+	it('lays a wait between two large boxes out with one pair per card, not one per pair of cards', () => {
+		// Two boxes of 300 unconnected cards, a dashed wait from one to the other, and the loop that forces the fallback.
+		const many = (box: string) => [card(box), ...Array.from({ length: 300 }, (_, i) => card(`${box}${i}`, box))];
+		const big = [...nodes, ...many('D'), ...many('E')];
+		const pairs = compoundPairs(big, [...edges, link('D', 'E')]);
+		// The small graph's own pairs, then each card of D to D's end, E's end to each card of E, and the wait.
+		expect(pairs.length).toBe(compoundPairs(nodes, edges).length + 300 + 300 + 1);
+		const at = spans(layoutCompound(big, [...edges, link('D', 'E')], { size, nodesep: 24 }));
+		const lastD = Math.max(...Array.from({ length: 300 }, (_, i) => at(`D${i}`).right));
+		const firstE = Math.min(...Array.from({ length: 300 }, (_, i) => at(`E${i}`).left));
+		expect(lastD).toBeLessThan(firstE);
+	});
+
+	it('spaces its drawn columns as the box-by-box layout does, its finer columns taking no room', () => {
+		const at = spans(layoutCompound(nodes, edges.slice(0, 2), { size, nodesep: 24 }));
+		// a1 and b1 are a column apart: a card's width and one rank gap.
+		expect(at('b1').left - at('a1').right).toBeCloseTo(64, 6);
 	});
 });
