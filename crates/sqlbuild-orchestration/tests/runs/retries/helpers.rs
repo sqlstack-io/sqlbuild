@@ -1,13 +1,15 @@
 //! Worker reports and automatic-retry reads through the public run lifecycle.
 
+use std::collections::BTreeMap;
+
 use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
+use crate::runs::_helpers::lifecycle::reads::{list_runs_in, node_changes_in};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{
     CancelMemberRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim,
-    RunRecord,
+    RunNodeChanges, RunNodeRecord, RunRecord,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
@@ -395,4 +397,37 @@ pub(crate) async fn run_record(
     runs.into_iter()
         .find(|record| record.run_id == run_id)
         .expect("run listed")
+}
+
+/// A run page's nodes: each run's, by node key.
+pub(crate) type HeldNodes = BTreeMap<Uuid, BTreeMap<String, RunNodeRecord>>;
+
+/// The nodes of `run_id` and its member runs changed since `since`, as a run page reads them.
+pub(crate) async fn node_changes(
+    store: &ControlStore,
+    run_id: Uuid,
+    since: Option<i64>,
+) -> RunNodeChanges {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, changes) = node_changes_in(transaction, (run_id, since))
+        .await
+        .expect("node changes");
+    commit(transaction).await.expect("commit");
+    changes
+}
+
+/// `held` with `answer` applied as a run page applies it: a full answer replaces everything, a whole run its nodes.
+pub(crate) fn apply_node_changes(held: &mut HeldNodes, answer: &RunNodeChanges) {
+    if answer.full {
+        held.clear();
+    }
+    for run in &answer.runs {
+        let nodes = held.entry(run.run_id).or_default();
+        if run.whole {
+            nodes.clear();
+        }
+        for node in &run.nodes {
+            nodes.insert(node.node_key.clone(), node.clone());
+        }
+    }
 }

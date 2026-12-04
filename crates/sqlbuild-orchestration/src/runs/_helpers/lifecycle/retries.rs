@@ -308,7 +308,7 @@ async fn unsettled_nodes(
     Ok((transaction, unsettled))
 }
 
-/// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried. The retry's node set changes at this event, so a run page holding an older version reads it whole.
+/// Retry `nodes` of `source` after the policy's delay, leaving out each `attempted` node that has used up its retries and the nodes downstream of it, and nothing once every node left has: added to the source's automatic retry still queued, or queued as `retry_id`. Whether any node is retried. The retry's node set changes at this event, whichever run the event is on, so the retry's listed event moves with it and a run page holding an older version reads it whole.
 async fn retry_nodes(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -438,7 +438,7 @@ async fn retry_nodes(
     .await?;
     (transaction, _) = query(
         transaction,
-        "UPDATE sqb_runs SET node_set_storage_id=$1 WHERE run_id=$2",
+        "UPDATE sqb_runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
         vec![Parameter::Integer(cursor), Parameter::Id(retry_run_id)],
     )
     .await?;
@@ -551,7 +551,7 @@ pub(crate) async fn replace_queued_retries(
         .await?;
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET node_set_storage_id=$1 WHERE run_id=$2",
+            "UPDATE sqb_runs SET node_set_storage_id=$1, last_event_storage_id=$1 WHERE run_id=$2",
             vec![Parameter::Integer(cursor), Parameter::Id(retry.run_id)],
         )
         .await?;
