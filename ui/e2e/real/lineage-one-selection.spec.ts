@@ -72,7 +72,8 @@ test('a plain click opens a node; Ctrl-click picks it into the bar, which narrow
 	const card = (name: string) => page.locator('.svelte-flow__node').filter({ hasText: new RegExp(`^\\s*${name}\\b`) });
 
 	await page.goto(`${server.uiUrl}/lineage`);
-	await expect(count).toHaveText(/^All \d+ nodes$/, { timeout: 60_000 });
+	await expect(card('order_payments')).toHaveCount(1, { timeout: 60_000 });
+	await expect(count).toHaveText(/^All [1-9]\d* nodes$/);
 	const all = await count.textContent();
 
 	await card('stg_orders').click();
@@ -91,7 +92,8 @@ test('a plain click opens a node; Ctrl-click picks it into the bar, which narrow
 	await card('stg_payments').click({ modifiers: ['Control'] });
 	await expect(drafts).toHaveText(['stg_orders']);
 
-	await page.getByRole('button', { name: 'Add to selection' }).click();
+	// Enter, with the graph still focused from the picks, adds them.
+	await page.keyboard.press('Enter');
 	await expect(drafts).toHaveCount(0);
 	await expect(chips).toHaveText(['stg_orders']);
 	await expect(count).toHaveText('1 node');
@@ -112,6 +114,9 @@ test('a stub keeps what the selection excludes, and an exclude alone draws no st
 	await expect(card('stg_orders')).toHaveCount(1);
 	await expect(card('stg_payments')).toHaveCount(0);
 	await expect.poll(() => new URL(page.url()).searchParams.get('exclude')).toBe('stg_payments');
+	// Staging is selected now; the stub for what it excludes would add nothing, so it is gone.
+	await expect(stubs.filter({ hasText: 'in staging' })).toHaveCount(0);
+	await expect(stubs).toHaveText(['1 upstream in sources/shop']);
 
 	await page.goto(`${server.uiUrl}/lineage?exclude=stg_payments`);
 	await expect(card('order_payments')).toHaveCount(1, { timeout: 60_000 });

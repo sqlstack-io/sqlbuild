@@ -249,7 +249,7 @@
 	}
 	.members a:hover,
 	.sub a:hover,
-	.count:hover {
+	a.count:hover {
 		color: var(--primary);
 		text-decoration: underline;
 	}

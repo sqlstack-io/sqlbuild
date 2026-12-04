@@ -112,7 +112,10 @@
 	const graphOf = (all: CatalogNode[]) => {
 		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, kept: keptClosed, onclose: closeFolder, onadd: addFolder };
 		if (!selection.select.trim()) return lineageGraph(selectionNodes(all), options);
-		return lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
+		const graph = lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
+		// A folder the selection already names leads off only to nodes it excludes: no stub, as adding it again adds nothing.
+		const held = new Set(graph.nodes.filter((n) => n.type === 'stub' && holdsTerms(selection.select, termsOf(String(n.data.folder)))).map((n) => n.id));
+		return held.size ? { nodes: graph.nodes.filter((n) => !held.has(n.id)), edges: graph.edges.filter((e) => !held.has(e.source) && !held.has(e.target)) } : graph;
 	};
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. */
 	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
