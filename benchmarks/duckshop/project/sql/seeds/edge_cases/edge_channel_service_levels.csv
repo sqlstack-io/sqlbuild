@@ -1,0 +1,4 @@
+channel,max_days,surcharge,tracked,effective_on,note
+web,2,0.00,yes,2026-01-01,
+app,3,0.50,YES,2026-01-01,app only
+partner,,1.25,no,2026-02-15,"per partner, see contract"

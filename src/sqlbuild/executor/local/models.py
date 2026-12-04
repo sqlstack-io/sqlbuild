@@ -148,3 +148,24 @@ class LocalWorkCounts:
     bindings: int
     schema_keys: int
     cached: int = 0
+
+
+@dataclass(frozen=True)
+class LocalSeed:
+    """A seed a local run loads from its project file: its declared columns and CSV settings."""
+
+    name: str
+    file_path: Path
+    path: str
+    """The file as the project spells it, such as `sql/seeds/currencies.csv`."""
+    columns: tuple[tuple[str, str], ...]
+    """Each column's name, as the CSV header and the seed's YAML spell it, and its declared type."""
+    csv_settings: Any
+
+
+@dataclass(frozen=True)
+class LocalSeedCast:
+    """DuckDB SQL that types a seed's text table as the warehouse types its columns on load."""
+
+    sql: str
+    macros: tuple[str, ...] = ()
