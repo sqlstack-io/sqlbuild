@@ -140,11 +140,13 @@ job's nodes:
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
 agree on it unless a CLI flag overrides it. Two named jobs giving the same node conflicting values,
-or disagreeing on a build-wide setting, fail with `S027`.
+or disagreeing on a build-wide setting, fail with `S027`, which lists every conflict.
 
 A job's settings apply only to the job's own selection (`+job:nightly_orders_job` builds upstream
-nodes without the job's settings). `sqb plan --json` exposes `full_refresh_jobs`, `job_warehouses`,
-and `job_concurrency`.
+nodes without the job's settings). A function takes a job's settings only when the job's `select`
+names it directly, by name, `kind:function`, tag or path; a function the job reaches through `+`
+or `~`, or only needs to build its models, is built without them. `sqb plan --json` exposes
+`full_refresh_jobs`, `job_warehouses`, and `job_concurrency`.
 
 ## Overlap and retries
 
