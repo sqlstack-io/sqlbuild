@@ -1,13 +1,19 @@
 name: Set up Playwright's Chromium
 description: >-
   Restore Playwright's Chromium from a cache keyed on the installed Playwright version, then install
-  it and its system packages. An install that stalls fails the step within minutes instead of
-  using up the job's time limit. Run after npm ci.
+  its system packages and, unless cached, the browser. An install past its time limit fails with an
+  error naming the stalled phase. Run after npm ci.
 inputs:
   working-directory:
     description: The package whose installed Playwright decides the browser version
     required: false
     default: ui
+  timeout-seconds:
+    description: >-
+      The longest the system packages and the browser may take together. Set it below what the job
+      can spare, so a stall fails here with a named error rather than at the job's time limit.
+    required: false
+    default: "600"
 runs:
   using: composite
   steps:
@@ -34,11 +40,18 @@ runs:
     - name: Install Chromium and its system packages
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        LIMIT: ${{ inputs.timeout-seconds }}
       run: |
-        # A normal install takes well under a minute, and a cached browser skips the download.
-        status=0
-        timeout --kill-after=10 180 npx playwright install --with-deps chromium || status=$?
-        if [[ ${status} -eq 124 || ${status} -eq 137 ]]; then
-          echo "::error::Installing Playwright's Chromium took over 3 minutes, so its download or the system packages stalled. Rerun the job."
-        fi
-        exit "${status}"
+        # Each phase gets what is left of one limit; apt runs whether or not the browser is cached.
+        phase() {
+          local what=$1 status=0
+          shift
+          timeout --kill-after=10 $((LIMIT - SECONDS > 1 ? LIMIT - SECONDS : 1)) "$@" || status=$?
+          if [[ ${status} -eq 124 || ${status} -eq 137 ]]; then
+            echo "::error::${what} stalled: Playwright's install ran past its ${LIMIT}s limit. Rerun the job."
+          fi
+          return "${status}"
+        }
+        phase "Installing Chromium's system packages" npx playwright install-deps chromium
+        phase "Downloading Chromium" npx playwright install chromium
