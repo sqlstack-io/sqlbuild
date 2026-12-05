@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.scheduling.classes.lifecycle_concurrency import LifecycleConcurrency
 from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecycleProgress
@@ -13,16 +12,16 @@ from sqlbuild.executor.scheduling.models import (
     LifecycleNodeResult,
     LifecycleSchedulerResult,
 )
-from sqlbuild.executor.scheduling.types import LifecycleNodeStatus
 
 
 def run_lifecycle_scheduler(
     *,
     nodes: tuple[LifecycleExecutionNode, ...],
     handler: Callable[[LifecycleExecutionNode], LifecycleNodeResult],
+    skip: Callable[[LifecycleExecutionNode], LifecycleNodeResult | None],
     concurrency: LifecycleConcurrency | None = None,
 ) -> LifecycleSchedulerResult:
-    """Run lifecycle nodes serially in topological order, except those `concurrency` runs."""
+    """Run lifecycle nodes in topological order; `concurrency` runs some and `skip` skips some."""
 
     node_by_name: dict[str, LifecycleExecutionNode] = {node.name: node for node in nodes}
     if len(node_by_name) != len(nodes):
@@ -39,7 +38,7 @@ def run_lifecycle_scheduler(
         node_by_name=node_by_name,
         upstream_names=upstream_names,
         downstream_names=downstream_names,
-        skip_result=_skip_result,
+        skip=skip,
     )
     while progress.ready:
         node: LifecycleExecutionNode = node_by_name[progress.ready[0]]
@@ -54,35 +53,6 @@ def run_lifecycle_scheduler(
     if len(progress.results) != len(nodes):
         raise ExecutorInputError("Lifecycle scheduler could not resolve all dependencies")
     return LifecycleSchedulerResult(results=tuple(progress.results))
-
-
-def _skip_result(
-    *, node: LifecycleExecutionNode, results_by_name: dict[str, LifecycleNodeResult]
-) -> LifecycleNodeResult | None:
-    """The result of a node its upstream results skip, or `None` when it runs."""
-
-    blocking: LifecycleNodeResult | None = _blocking_dependency_result(
-        upstream_names=node.upstream_names, results_by_name=results_by_name
-    )
-    if blocking is not None:
-        return LifecycleNodeResult(
-            name=node.name,
-            kind=node.kind,
-            status=LifecycleNodeStatus.SKIPPED,
-            skip_reason=_dependency_skip_reason(blocking),
-            skip_mode=SkipMode.HARD,
-        )
-    if _should_soft_skip_due_to_all_skipped_dependencies(
-        upstream_names=node.upstream_names, results_by_name=results_by_name
-    ):
-        return LifecycleNodeResult(
-            name=node.name,
-            kind=node.kind,
-            status=LifecycleNodeStatus.SKIPPED,
-            skip_reason="All upstream nodes were skipped",
-            skip_mode=SkipMode.SOFT,
-        )
-    return None
 
 
 def _build_upstream_names(
@@ -114,38 +84,3 @@ def _build_downstream_names(
         for upstream_name in upstreams:
             downstream[upstream_name].append(node_name)
     return {node_name: tuple(names) for node_name, names in downstream.items()}
-
-
-def _blocking_dependency_result(
-    *,
-    upstream_names: tuple[str, ...],
-    results_by_name: dict[str, LifecycleNodeResult],
-) -> LifecycleNodeResult | None:
-    upstream_name: str
-    for upstream_name in upstream_names:
-        result: LifecycleNodeResult = results_by_name[upstream_name]
-        if result.status == LifecycleNodeStatus.FAILED:
-            return result
-        if result.status == LifecycleNodeStatus.SKIPPED and result.skip_mode == SkipMode.HARD:
-            return result
-    return None
-
-
-def _should_soft_skip_due_to_all_skipped_dependencies(
-    *,
-    upstream_names: tuple[str, ...],
-    results_by_name: dict[str, LifecycleNodeResult],
-) -> bool:
-    if not upstream_names:
-        return False
-    return all(
-        results_by_name[upstream_name].status == LifecycleNodeStatus.SKIPPED
-        and results_by_name[upstream_name].skip_mode == SkipMode.SOFT
-        for upstream_name in upstream_names
-    )
-
-
-def _dependency_skip_reason(result: LifecycleNodeResult) -> str:
-    if result.status == LifecycleNodeStatus.SKIPPED:
-        return f"Upstream node hard-skipped: {result.name}"
-    return f"Upstream node did not succeed: {result.name}"

@@ -1,11 +1,13 @@
 use crate::execution_graph::main::execution_graph::execution_graph;
 use crate::execution_graph::main::record_outcome::record_outcome;
 use crate::execution_graph::main::skip_reason::skip_reason;
+use crate::execution_graph::main::unended_upstream::unended_upstream;
 use crate::execution_graph::main::verdict::verdict;
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict};
 use crate::execution_graph::tests::helpers::{any_of, graph, layered, skip};
 use crate::execution_graph::tests::test_types::{
-    EdgeCountTestCase, JoinTestCase, VerdictTestCase, WordingTestCase, WorkTestCase,
+    EdgeCountTestCase, JoinTestCase, UnendedTestCase, VerdictTestCase, WordingTestCase,
+    WorkTestCase,
 };
 
 #[test]
@@ -215,6 +217,36 @@ fn given_a_node_joining_any_upstream_when_deciding_it_then_one_success_runs_it()
         assert_eq!(
             verdict(&g, &outcomes, "asset:z"),
             test_case.expected_verdict,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_node_that_never_became_ready_when_asking_why_then_names_its_first_unended_upstream() {
+    let test_cases = [
+        UnendedTestCase {
+            description: "one upstream ended and the other never did",
+            recorded: vec![("asset:a", Outcome::Succeeded)],
+            expected_upstream: Some("asset:b"),
+        },
+        UnendedTestCase {
+            description: "every upstream ended",
+            recorded: vec![("asset:a", Outcome::Succeeded), ("asset:b", Outcome::Kept)],
+            expected_upstream: None,
+        },
+    ];
+
+    for test_case in test_cases {
+        let g: ExecutionGraph = any_of("asset:z", &["asset:a", "asset:b"]);
+        let mut outcomes: Outcomes = Outcomes::for_graph(&g);
+        for (node, outcome) in &test_case.recorded {
+            outcomes = record_outcome(&g, outcomes, node, *outcome).0;
+        }
+        assert_eq!(
+            unended_upstream(&g, &outcomes, "asset:z").as_deref(),
+            test_case.expected_upstream,
             "{}",
             test_case.description
         );

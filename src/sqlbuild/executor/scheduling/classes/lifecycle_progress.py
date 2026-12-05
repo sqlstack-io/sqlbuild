@@ -16,11 +16,11 @@ class LifecycleProgress:
         node_by_name: dict[str, LifecycleExecutionNode],
         upstream_names: dict[str, tuple[str, ...]],
         downstream_names: dict[str, tuple[str, ...]],
-        skip_result: Callable[..., LifecycleNodeResult | None],
+        skip: Callable[[LifecycleExecutionNode], LifecycleNodeResult | None],
     ) -> None:
         self._node_by_name: dict[str, LifecycleExecutionNode] = node_by_name
         self._downstream_names: dict[str, tuple[str, ...]] = downstream_names
-        self._skip_result: Callable[..., LifecycleNodeResult | None] = skip_result
+        self._skip: Callable[[LifecycleExecutionNode], LifecycleNodeResult | None] = skip
         self._in_degree: dict[str, int] = {
             name: len(upstreams) for name, upstreams in upstream_names.items()
         }
@@ -33,7 +33,7 @@ class LifecycleProgress:
     def skip(self, node: LifecycleExecutionNode) -> LifecycleNodeResult | None:
         """The result of `node` when its upstream results skip it."""
 
-        return self._skip_result(node=node, results_by_name=self._results_by_name)
+        return self._skip(node)
 
     def complete(self, *, node: LifecycleExecutionNode, result: LifecycleNodeResult) -> None:
         """Record `result` once, as a cancel may offer it again, and ready what waited on `node`."""

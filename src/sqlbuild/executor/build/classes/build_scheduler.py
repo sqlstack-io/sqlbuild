@@ -1791,14 +1791,13 @@ class BuildScheduler:
                 outcome = NodeOutcome.FAILED
             elif result.status == ExecutionStatus.SKIPPED:
                 outcome = NodeOutcome.NOT_RUN
-        if self._on_node_complete is not None:
-            self._on_node_complete(result)
-
         if outcome in {NodeOutcome.FAILED, NodeOutcome.NOT_RUN}:
             self._mark_unbuilt(key=key)
             if self._fail_fast:
                 self._stop = True
         newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(key, outcome)
+        if self._on_node_complete is not None:
+            self._on_node_complete(result)
         self._mark_complete(key)
         if newly_held:
             self._release_claims(newly_held)

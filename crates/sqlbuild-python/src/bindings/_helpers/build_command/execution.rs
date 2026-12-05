@@ -845,6 +845,10 @@ pub(crate) fn run_post_build_python_checks<'py>(
                     check_runtime(context, pipeline, (&connection, &graph, &checks), providers)?,
                 ),
                 ("run_state", run_state),
+                (
+                    "verdicts",
+                    preparation.lifecycle.get().verdicts(py).into_any(),
+                ),
                 ("callbacks", callbacks),
             ],
         )

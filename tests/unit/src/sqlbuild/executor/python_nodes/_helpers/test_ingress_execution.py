@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sqlbuild._native import DiscoveredPythonNode, PythonNodeGraph, SourceEntry
+from sqlbuild._native import BuildVerdicts, DiscoveredPythonNode, PythonNodeGraph, SourceEntry
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
@@ -80,6 +80,7 @@ def test_given_ingress_task_to_loader_when_executing_then_runs_in_lifecycle_orde
     with invocation_scope("ingress-invocation"), dispatcher_scope(dispatcher):
         result: PythonIngressLoaderExecutorResult = execute_ingress_python_loader_nodes(
             python_graph=graph,
+            verdicts=BuildVerdicts.for_python(graph),
             selected_python_names=test_case.selected_names,
             loader_functions=(ingress_loader_function(),),
             source_map=ingress_source_map(),
@@ -172,6 +173,7 @@ def test_given_ingress_task_and_asset_when_executing_then_each_completion_follow
     with invocation_scope("ingress-asset-invocation"), dispatcher_scope(dispatcher):
         result: PythonIngressLoaderExecutorResult = execute_ingress_python_loader_nodes(
             python_graph=graph,
+            verdicts=BuildVerdicts.for_python(graph),
             selected_python_names=test_case.selected_names,
             loader_functions=(),
             source_map={},
@@ -238,7 +240,9 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
         nodes=(*base_graph.nodes, bypassed_node),
         nodes_by_name={**base_graph.nodes_by_name, bypassed_node.name: bypassed_node},
     )
-    accumulator: IngressResultAccumulator = IngressResultAccumulator()
+    accumulator: IngressResultAccumulator = IngressResultAccumulator(
+        BuildVerdicts.for_python(graph)
+    )
     accumulator.record_python_result(
         name="prepare_ingress_orders",
         result=PythonNodeExecutionResult(
@@ -333,7 +337,9 @@ def test_given_scheduler_bypassed_loader_when_persistence_fails_then_attempt_fai
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     graph: PythonNodeGraph = build_ingress_task_loader_graph()
-    accumulator: IngressResultAccumulator = IngressResultAccumulator()
+    accumulator: IngressResultAccumulator = IngressResultAccumulator(
+        BuildVerdicts.for_python(graph)
+    )
     accumulator.record_python_result(
         name="prepare_ingress_orders",
         result=PythonNodeExecutionResult(

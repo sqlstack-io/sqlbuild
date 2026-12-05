@@ -42,6 +42,7 @@ use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::planner_selection::main::parse_project_selector::parse_project_selector;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
+use crate::bindings::_helpers::build_command::verdicts::BuildVerdicts;
 use crate::bindings::_helpers::check::check_core::ReadSideInputs;
 use crate::bindings::_helpers::check::check_core::load_results_by_loader_name;
 use crate::bindings::_helpers::check::check_core::record_python_run_state_results;
@@ -429,6 +430,8 @@ fn run_checks<'py>(
         &host_entry(py, ExecutorHost::IngressCallbacks)?,
         &[("use_color", native_field(invocation, "use_color")?)],
     )?;
+    let verdicts: Bound<'py, BuildVerdicts> =
+        Bound::new(py, BuildVerdicts::python_only(&prepared.python_graph)?)?;
     let ingress: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::ExecuteIngressPythonLoaderNodes)?,
         &[
@@ -447,6 +450,7 @@ fn run_checks<'py>(
                 "runtime",
                 node_runtime(invocation, prepared, (connection, providers, false))?,
             ),
+            ("verdicts", verdicts.clone().into_any()),
             ("callbacks", callbacks),
         ],
     )?;
@@ -474,6 +478,7 @@ fn run_checks<'py>(
         project_relations: prepared.project_relations.clone(),
         providers: providers.clone(),
         target_config: Some(prepared.target_config.clone()),
+        verdicts: Some(verdicts.clone()),
     })?;
     record_run_state(
         invocation,
@@ -514,6 +519,7 @@ fn run_checks<'py>(
                 node_runtime(invocation, prepared, (connection, providers, true))?,
             ),
             ("run_state", run_state),
+            ("verdicts", verdicts.into_any()),
             (
                 "require_upstream_results",
                 PyBool::new(py, false).to_owned().into_any(),

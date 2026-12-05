@@ -10,6 +10,7 @@ use pyo3::{pyclass, pymethods};
 use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
 use sqlbuild_core::execution_graph::main::record_outcome::record_outcome;
 use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
+use sqlbuild_core::execution_graph::main::unended_upstream::unended_upstream;
 use sqlbuild_core::execution_graph::main::verdict::verdict;
 use sqlbuild_core::execution_graph::models::{
     ExecutionGraph, Join, Outcome, Outcomes, SkipCause, Verdict,
@@ -132,6 +133,17 @@ impl BuildVerdicts {
         Ok(Self::from_parts(parts, sql_ids, python_ids))
     }
 
+    /// The verdicts over the Python graph `graph` alone.
+    pub(crate) fn python_only(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let (python_ids, parts) = python_parts(
+            graph,
+            &LoaderGates::new(),
+            HashMap::new(),
+            GraphParts::default(),
+        )?;
+        Ok(Self::from_parts(parts, HashSet::new(), python_ids))
+    }
+
     fn from_parts(
         parts: GraphParts,
         sql_ids: HashSet<String>,
@@ -189,6 +201,28 @@ impl BuildVerdicts {
             record_outcome(&self.graph, std::mem::take(&mut *outcomes), id, outcome);
         *outcomes = next;
         Ok(newly)
+    }
+
+    /// The verdict of the Python node `name` when it does not run, recording it as not run.
+    fn decide_node(&self, name: &str) -> PyResult<Option<Verdict>> {
+        let ids: Vec<String> = ids_of(&self.python_ids, name);
+        let mut first: Option<Verdict> = None;
+        for id in &ids {
+            let verdict: Verdict = self.verdict_at(id)?;
+            if !matches!(verdict, Verdict::Run) {
+                first = Some(verdict);
+                break;
+            }
+        }
+        let Some(verdict) = first else {
+            return Ok(None);
+        };
+        for id in &ids {
+            let kept: bool = matches!(verdict, Verdict::Keep { .. }) && !self.sql_ids.contains(id);
+            let outcome: Outcome = if kept { Outcome::Kept } else { Outcome::NotRun };
+            self.record_id(id, outcome)?;
+        }
+        Ok(Some(verdict))
     }
 
     fn verdict_of(&self, key: &Bound<'_, PyAny>) -> PyResult<Verdict> {
@@ -266,13 +300,7 @@ impl BuildVerdicts {
     /// The verdicts over a Python graph alone, for a command that runs its nodes without a build plan.
     #[staticmethod]
     fn for_python(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let (python_ids, parts) = python_parts(
-            graph,
-            &LoaderGates::new(),
-            HashMap::new(),
-            GraphParts::default(),
-        )?;
-        Ok(Self::from_parts(parts, HashSet::new(), python_ids))
+        Self::python_only(graph)
     }
 
     /// Record a Python node's or an ingress load's result as it completes.
@@ -280,14 +308,53 @@ impl BuildVerdicts {
         self.record_python(result)
     }
 
-    /// Why the Python node `name` does not run, as `skip` words it, or `None` when it runs.
+    /// Whether the Python node `name` runs: when it does not, records it as not run and says why.
     fn skip_node(&self, name: &str) -> PyResult<Option<(String, &'static str)>> {
-        for id in ids_of(&self.python_ids, name) {
-            if let Some(skip) = skip_of(self.verdict_at(&id)?) {
-                return Ok(Some(skip));
+        Ok(self.decide_node(name)?.and_then(skip_of))
+    }
+
+    /// Why the Python check `name` does not run, and whether a failure upstream blocks it.
+    fn skip_check(&self, name: &str) -> PyResult<Option<(String, bool)>> {
+        let verdict: Option<Verdict> = self.decide_node(name)?;
+        let failed: bool = matches!(
+            verdict,
+            Some(Verdict::Skip {
+                cause: SkipCause::Failed,
+                ..
+            })
+        );
+        Ok(verdict
+            .and_then(skip_of)
+            .map(|(reason, _)| (reason, failed)))
+    }
+
+    /// Why the Python node `name`, which never became ready, did not run; records it as not run.
+    fn not_run(&self, name: &str) -> PyResult<(String, &'static str)> {
+        if let Some(skip) = self.skip_node(name)? {
+            return Ok(skip);
+        }
+        let mut waited: Option<String> = None;
+        {
+            let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
+            for id in ids_of(&self.python_ids, name) {
+                waited = unended_upstream(&self.graph, &outcomes, &id);
+                if waited.is_some() {
+                    break;
+                }
             }
         }
-        Ok(None)
+        let Some(upstream) = waited else {
+            return Err(PyRuntimeError::new_err(format!(
+                "Python node {name} never became ready, yet every upstream of it ended"
+            )));
+        };
+        for id in ids_of(&self.python_ids, name) {
+            self.record_id(&id, Outcome::NotRun)?;
+        }
+        Ok((
+            skip_reason(name_of(&upstream), SkipCause::NotRun),
+            HARD_SKIP_MODE,
+        ))
     }
 
     /// The plan keys held back so far.
