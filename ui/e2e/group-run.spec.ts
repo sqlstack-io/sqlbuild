@@ -493,13 +493,14 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 });
 
 /**
- * Watches the page from before its scripts run until the run's tree first paints: the reads the page starts once
- * the run's nodes have arrived, which the task drawing the tree starts, the sizes it reads from the layout (each
- * lays the page out at once), and, at the first frame with tree rows, how many tree and log rows are drawn. A
- * frame callback runs just before its frame paints.
+ * Watches the page from before its scripts run until the run's tree first paints. At the first frame with the
+ * run's toolbar, the run's first paint: the reads the page has started since the run's nodes arrived, which the
+ * task drawing that paint started. At the first frame with tree rows: the sizes read from the layout until then
+ * (each lays the page out at once), how many tree and log rows are drawn, and whether the toolbar painted in an
+ * earlier frame. A frame callback runs just before its frame paints.
  */
 function watchFirstPaint() {
-	type Watch = { __reads: string[]; __nodesAt: number; __sizeReads: number; __firstPaint?: { reads: string[]; sizeReads: number; treeRows: number; logRows: number } };
+	type Watch = { __reads: string[]; __nodesAt: number; __sizeReads: number; __painted?: string[]; __firstPaint?: { reads: string[]; sizeReads: number; treeRows: number; logRows: number; toolbarBefore: boolean } };
 	const w = window as unknown as Watch;
 	w.__reads = [];
 	w.__nodesAt = 0;
@@ -525,8 +526,10 @@ function watchFirstPaint() {
 	};
 	const look = () => {
 		const treeRows = document.querySelectorAll('[data-testid=run-tree] [role=treeitem]').length;
+		const toolbarBefore = !!w.__painted;
+		if (!w.__painted && document.querySelector('[data-testid=tree-column-toggle]')) w.__painted = w.__reads.slice(w.__nodesAt);
 		if (!treeRows) return void requestAnimationFrame(look);
-		w.__firstPaint = { reads: w.__reads.slice(w.__nodesAt), sizeReads: w.__sizeReads, treeRows, logRows: document.querySelectorAll('table.log tbody tr').length };
+		w.__firstPaint = { reads: w.__painted ?? [], sizeReads: w.__sizeReads, treeRows, logRows: document.querySelectorAll('table.log tbody tr').length, toolbarBefore };
 	};
 	requestAnimationFrame(look);
 }
@@ -552,7 +555,7 @@ test("a 3,000-node group run paints its tree first: no read of its jobs' logs or
 	await expect(page.locator('table.log tbody tr').first()).toBeVisible({ timeout: 30_000 });
 	await expect.poll(() => fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(run.members.length + 1);
 	await page.waitForTimeout(1000);
-	const first = await page.evaluate(() => (window as unknown as { __firstPaint: { reads: string[]; sizeReads: number; treeRows: number; logRows: number } }).__firstPaint);
+	const first = await page.evaluate(() => (window as unknown as { __firstPaint: { reads: string[]; sizeReads: number; treeRows: number; logRows: number; toolbarBefore: boolean } }).__firstPaint);
 	const logRows = await page.locator('table.log tbody tr').count();
 	const { result } = await cdp.send('Profiler.takePreciseCoverage');
 	let worded = 0;
@@ -564,13 +567,14 @@ test("a 3,000-node group run paints its tree first: no read of its jobs' logs or
 		worded += holder?.ranges[0].count ?? 0;
 	}
 	console.info(`FIRST PAINT ${JSON.stringify({ ...first, reads: first.reads.length })} worded=${worded} logRows=${logRows}`);
-	console.info(`READS IN THE TREE'S TASK ${first.reads.map((u) => new URL(u).pathname.replace(/.*\/targets\/[^/]+\//, '')).join(' ')}`);
+	console.info(`READS IN THE FIRST PAINT'S TASK ${first.reads.map((u) => new URL(u).pathname.replace(/.*\/targets\/[^/]+\//, '')).join(' ')}`);
 
-	// The first paint holds the tree's first screen, and the log comes in the task after it.
+	// The tree's first screen paints in the frame after the header and the toolbar, and the log comes after it.
 	expect(first.treeRows).toBeGreaterThan(0);
 	expect(first.treeRows).toBeLessThan(80);
 	expect(first.logRows, 'log rows drawn in the task that first paints the run').toBe(0);
-	// The member jobs' logs and the lineage start once the tree has painted, not in the task that draws it. Only
+	expect(first.toolbarBefore, 'toolbar painted in a frame before the tree, not built in its task').toBe(true);
+	// The member jobs' logs and the lineage start once the run has painted, not in the task that draws it. Only
 	// these reads wait for the nodes; the group's own log and its cost start at mount, a frame later, which may
 	// land either side of the nodes' answer.
 	const own = `/runs/${run.id}/`;

@@ -48,16 +48,18 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
-	// What the run's first paint leaves out, drawn one task after it each, since on a large run building them in
-	// the same task holds that paint back: 1, the header's Rerun menu; 2, the tabs below the view, the log among them.
+	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
+	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
+	// menu; 3, the tabs below the view, the log among them.
 	let painted = $state(0);
 	$effect(() => {
-		if (!detail || painted === 2) return;
+		if (!detail || painted === 3) return;
 		let gone = false;
 		void afterPaint().then(() => !gone && painted++);
 		return () => (gone = true);
 	});
-	const tabsShown = $derived(painted === 2);
+	const viewShown = $derived(painted > 0);
+	const tabsShown = $derived(painted === 3);
 	const cantRun = $derived(detail ? runDetailCantRun(detail) : []);
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
@@ -243,7 +245,7 @@
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-	<RunHeader {view} {runId} rerun={painted > 0} />
+	<RunHeader {view} {runId} rerun={painted > 1} />
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
@@ -259,7 +261,7 @@
 		{#if view.edgesRes.error}<p class="lineage-error" role="alert">Couldn't load this run's lineage: {view.edgesRes.error}</p>{/if}
 
 		<div class="flex min-h-0 flex-1">
-		{#if columnMode}
+		{#if columnMode && viewShown}
 			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
@@ -286,7 +288,9 @@
 				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 					<div class="flex min-h-0 flex-1">
 						<div class="relative flex min-h-0 flex-1 flex-col">
-							{#if !nodes.length}
+							{#if !viewShown}
+								<!-- Drawn after the first paint. -->
+							{:else if !nodes.length}
 								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
 							{:else if columnMode && topView === 'timeline'}
 								<RunGantt nodes={columnNodes} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
