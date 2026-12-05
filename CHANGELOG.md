@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.301.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.0...v0.301.1) (2026-12-05)
+
+
+### Performance Improvements
+
+* rebuild only what a live answer changed on the run page ([#1928](https://github.com/sqlstack-io/sqlbuild/issues/1928)) ([290185b](https://github.com/sqlstack-io/sqlbuild/commit/290185bbda8d11da9c0c001720fc58cc8bc90c68))
+
 ## [0.301.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.300.0...v0.301.0) (2026-12-05)
 
 

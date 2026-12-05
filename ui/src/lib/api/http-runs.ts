@@ -426,6 +426,9 @@ export function toRootFailure(wire: Wire['GroupRootFailure']): GroupRootFailure 
 	return { jobKey: wire.job_key, nodeKey: wire.node_key ?? null, blockedJobs: wire.blocked_jobs, blockedNodes: wire.blocked_nodes, blockedNodeCount: wire.blocked_node_count };
 }
 
+/** A skipped node with its cause placed in the job run that holds it, by the node as read and that run. */
+const resolvedOf = new WeakMap<RunNode, { runId: string; jobKey: string | null; node: RunNode }>();
+
 /**
  * A run's nodes with its job runs' nodes. A group run's own rows repeat its job runs' nodes, so they
  * stay only for nodes no job run has, such as those of members that never started. The server names a
@@ -444,7 +447,13 @@ export function groupRunNodes(own: RunNode[], children: RunNode[]): RunNode[] {
 	const resolved = (n: RunNode): RunNode => {
 		const why = n.skippedBecauseOf;
 		const at = why && !inRun.has(`${n.runId}\u0000${why.nodeKey}`) ? holder.get(why.nodeKey) : undefined;
-		return at ? { ...n, skippedBecauseOf: { nodeKey: why!.nodeKey, runId: at.runId, jobKey: at.jobKey } } : n;
+		if (!at) return n;
+		// The same node with the same cause stays the same object, so a live page treats it as unchanged.
+		const held = resolvedOf.get(n);
+		if (held && held.runId === at.runId && held.jobKey === at.jobKey) return held.node;
+		const node = { ...n, skippedBecauseOf: { nodeKey: why!.nodeKey, runId: at.runId, jobKey: at.jobKey } };
+		resolvedOf.set(n, { runId: at.runId, jobKey: at.jobKey, node });
+		return node;
 	};
 	return [...own.filter((n) => !covered.has(n.nodeKey)), ...children].map(resolved);
 }
