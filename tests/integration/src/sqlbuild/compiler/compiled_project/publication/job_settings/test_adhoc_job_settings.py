@@ -492,7 +492,10 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     ]
     resolutions: int = sum(counts.get("job_selection_resolutions", 0) for counts in work)
     gate_builds: int = sum(counts.get("execution_gate_edge_builds", 0) for counts in work)
+    # Shared across members: each job resolves once, plus one per member; a member that fails
+    # before planning resolves none.
     assert resolutions <= test_case.project_jobs + len(work), work
+    assert (resolutions > 0) == (test_case.expected_gate_builds > 0), work
     assert gate_builds == test_case.expected_gate_builds, work
 
 
