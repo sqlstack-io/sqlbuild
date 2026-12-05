@@ -30,6 +30,53 @@ const shape = (held: HeldNodes) =>
 		.sort(([a], [b]) => a.localeCompare(b));
 const replay = (answers: RunNodeChanges[]) => answers.reduce((held, answer) => (applyNodeChanges(held, answer), held), heldNodes());
 const nodeCount = (answer: RunNodeChanges) => answer.runs.reduce((sum, run) => sum + run.nodes.length, 0);
+const running = (held: HeldNodes, runId: string | undefined) => [...(held.runs.get(runId ?? '')?.values() ?? [])].some((n) => n.status === 'running');
+
+/**
+ * Reads changes into `held` until `ready` holds for what it holds and a full read lands on the version it holds, so the
+ * two describe one moment, and answers that full read. Deciding on what the server shows instead lets a node move after
+ * the last read, and the full read then carries a change the page has not read yet.
+ */
+async function settledFullRead(
+	until: (what: string, check: () => Promise<boolean>) => Promise<void>,
+	what: string,
+	{ held, read, fullRead, ready }: { held: HeldNodes; read: () => Promise<unknown>; fullRead: () => Promise<RunNodeChanges>; ready: () => Promise<boolean> }
+): Promise<RunNodeChanges> {
+	let full: RunNodeChanges | undefined;
+	await until(what, async () => {
+		await read();
+		if (!(await ready())) return false;
+		full = await fullRead();
+		return full.version === held.version;
+	});
+	return full!;
+}
+
+test('a node that starts after a read is read before the page is compared with a full read', async () => {
+	// A scripted run whose held node starts just after the first read answers, before anything checks it.
+	const scripted = () => {
+		let [version, status] = [1, 'pending'];
+		const answer = (full: boolean): RunNodeChanges => ({ full, version, runs: [{ run_id: 'hold', whole: full, nodes: [{ node_key: 'asset:hold', status }] }] });
+		const held = heldNodes();
+		const read = async () => {
+			applyNodeChanges(held, answer(held.version === null));
+			if (status === 'pending') [version, status] = [2, 'running'];
+		};
+		return { held, read, fullRead: async () => answer(true), started: () => status === 'running' };
+	};
+	const poll = async (what: string, check: () => Promise<boolean>) => {
+		for (let i = 0; i < 5; i++) if (await check()) return;
+		throw new Error(`never settled: ${what}`);
+	};
+
+	const run = scripted();
+	const full = await settledFullRead(poll, 'the held node', { ...run, ready: async () => running(run.held, 'hold') });
+	expect(shape(run.held)).toEqual(shape(replay([full])));
+	// Control: the spec's old wait read, then asked the server whether the node had started, and compared at once.
+	const old = scripted();
+	await poll('the held node', async () => (await old.read(), old.started()));
+	expect(shape(old.held)).not.toEqual(shape(replay([await old.fullRead()])));
+});
 
 test('node changes applied in turn over a live group run, across a server restart, equal a full read', async () => {
 	test.setTimeout(300_000);
@@ -43,12 +90,13 @@ test('node changes applied in turn over a live group run, across a server restar
 		return answer;
 	};
 
-	await server.until('hold_job to build its held node', async () => {
-		await read();
-		const hold = (await server.members(group)).find((r) => r.job_key === 'hold_job');
-		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
+	const midRun = await settledFullRead((what, check) => server.until(what, check), 'hold_job to build its held node, as the page holds it', {
+		held,
+		read,
+		fullRead: () => server.nodeChanges(group),
+		ready: async () => running(held, (await server.members(group)).find((r) => r.job_key === 'hold_job')?.run_id)
 	});
-	expect(shape(held), 'held mid-run').toEqual(shape(replay([await server.nodeChanges(group)])));
+	expect(shape(held), 'held mid-run').toEqual(shape(replay([midRun])));
 
 	// The version lives in the control database: after a restart the next read is still a change, not everything.
 	const before = held.version;
