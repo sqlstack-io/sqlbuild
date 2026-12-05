@@ -1,5 +1,6 @@
 //! A location's plan previews, run in its runtime from its last publication over its synced state.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -21,6 +22,7 @@ use crate::bindings::_helpers::plan_command::plan::location_plan;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
+use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 
@@ -62,7 +64,7 @@ fn requested_state(
     Ok(state)
 }
 
-/// One plan request's reply: `sqb plan`'s exit code and JSON output, or why it failed.
+/// One plan request's reply: `sqb plan`'s exit code and JSON output, or why it failed; a group member's plan counts the request's `upstream` nodes as built.
 pub(super) fn runtime_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -73,6 +75,11 @@ pub(super) fn runtime_plan<'py>(
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
     let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request)?;
     let pinned = pinned_plan(py, request)?;
+    let upstream: BTreeSet<String> = match request.get("upstream") {
+        Some(upstream) => serde_json::from_value(upstream.clone())
+            .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        None => BTreeSet::new(),
+    };
     argv.extend(pinned.flags.clone());
     let planned = || -> PyResult<(i32, Option<String>)> {
         let argv: Vec<Bound<'_, PyString>> =
@@ -93,7 +100,7 @@ pub(super) fn runtime_plan<'py>(
         };
         with_routed_request(&args, |request| location_plan(request, (project, &state)))
     };
-    let planned = within_pinned_build(&pinned, planned);
+    let planned = within_pinned_build(&pinned, || with_group_upstream(upstream, planned));
     Ok(match planned {
         Ok((exit_code, Some(output))) => json!({"exit_code": exit_code, "output": output}),
         Ok((_, None)) => {

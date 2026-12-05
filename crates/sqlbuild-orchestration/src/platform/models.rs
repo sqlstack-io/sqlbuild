@@ -586,12 +586,30 @@ pub enum LocationWork {
         /// The settings the command gives, `warehouse` included though a plan never takes it; they replace the pinned jobs' own.
         #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
         given: std::collections::BTreeSet<String>,
+        /// A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        members: Vec<PlanMember>,
     },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
         /// The name of whoever asked, which the location prints with the request's reason.
         requested_by: String,
     },
+}
+
+/// One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanMember {
+    pub job: String,
+    /// 0 for a member that waits for no other member, else one more than the latest stage it waits for.
+    pub stage: u32,
+    pub selection: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub jobs: std::collections::BTreeMap<String, crate::runs::models::PinnedJob>,
+    /// The nodes the members it waits for, directly or through others, build before it, which its plan counts as built.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub upstream: std::collections::BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1758,6 +1776,8 @@ pub struct PlanRowsQuery {
     pub offset: Option<usize>,
     pub limit: Option<usize>,
     pub name: Option<String>,
+    /// The member of a group plan to page; required for a group plan, refused for any other.
+    pub member: Option<String>,
 }
 
 /// A page of a plan section with the `--changed` runs, warnings and cursor window starts of its models.
@@ -1793,6 +1813,8 @@ pub struct PlanModelDiff {
 #[serde(deny_unknown_fields)]
 pub struct PlanDiffQuery {
     pub model: String,
+    /// The member of a group plan the model was planned in; required for a group plan, refused for any other.
+    pub member: Option<String>,
 }
 
 /// A planned model's diff text, stored beside its plan document.

@@ -1428,6 +1428,14 @@ pub(crate) enum RerunFit {
     Beyond(String),
 }
 
+/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
+#[derive(Debug)]
+pub(crate) struct FrozenPlan {
+    pub verb: String,
+    pub request: RunRequest,
+    pub members: Vec<crate::platform::models::PlanMember>,
+}
+
 /// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
 #[derive(Debug)]
 pub(crate) struct FrozenAdhoc {

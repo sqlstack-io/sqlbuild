@@ -231,6 +231,68 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.session_warehouse = current_session_warehouse\n"
 )
 
+GROUP_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\n'
+    ),
+    "sql/seeds/raw_orders.csv": "id\n1\n2\n",
+    "sql/seeds/raw_orders.yml": (
+        "seeds:\n  - name: raw_orders\n    description: Raw orders.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders")\n'
+    ),
+    "sql/models/refunds.sql": (
+        "MODEL (description 'Refunds.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/order_summary.sql": (
+        "MODEL (description 'Orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("orders")\n'
+    ),
+    "orchestration/jobs/reports_job.toml": (
+        'name = "reports_job"\ndescription = "Count the orders."\nselect = "order_summary"\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders and what they read."\nselect = "+orders"\n'
+        '[settings]\nwarehouse = "ORDERS_WH"\n'
+    ),
+    "orchestration/jobs/refunds_job.toml": (
+        'name = "refunds_job"\ndescription = "Refunds and what they read."\n'
+        'select = "+refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
+    ),
+    "orchestration/job_groups/nightly_job_group.toml": (
+        'name = "nightly_job_group"\ndescription = "Orders and refunds, then the order summary."\n'
+        'jobs = ["reports_job", "orders_job", "refunds_job"]\n'
+    ),
+}
+
+UNBUILT_GROUP_FILES: dict[str, str] = {
+    "sql/models/late_orders.sql": (
+        "MODEL (description 'Orders that arrived late.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/late_summary.sql": (
+        "MODEL (description 'Late orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("late_orders")\n'
+    ),
+    "orchestration/jobs/late_orders_job.toml": (
+        'name = "late_orders_job"\ndescription = "Late orders."\nselect = "late_orders"\n'
+    ),
+    "orchestration/jobs/late_summary_job.toml": (
+        'name = "late_summary_job"\ndescription = "Count late orders."\nselect = "late_summary"\n'
+    ),
+    "orchestration/job_groups/late_job_group.toml": (
+        'name = "late_job_group"\ndescription = "Late orders, then their count."\n'
+        'jobs = ["late_summary_job", "late_orders_job"]\n'
+    ),
+}
+"""Models and a two-stage group added after the target was built, so neither exists there yet."""
+
 
 class JobSettingsLocation(NamedTuple):
     api: SnapshotApi
@@ -257,9 +319,12 @@ def job_settings_location(
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str] = JOB_PROJECT_FILES,
     environment: dict[str, str] | None = None,
+    unbuilt: dict[str, str] | None = None,
 ) -> Iterator[JobSettingsLocation]:
-    """Build the project, serve it with a scheduler's local workers, and sign an admin in."""
+    """Build the project, add the `unbuilt` files, serve it with a scheduler's local workers,
+    and sign an admin in."""
     project: Path = _built_project(tmp_path, files)
+    write_files(project_dir=project, files=unbuilt or {})
     with _served_location(tmp_path, monkeypatch, (project, project), environment) as location:
         yield location
 
@@ -390,6 +455,22 @@ def preview(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]
     return outcome["document"]
 
 
+def dry_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:
+    """A person's dry run of `command`, as the Plan page checks it before asking for a plan."""
+    api: SnapshotApi = location.api
+    return person_request(
+        api,
+        "/api/control/runs/adhoc/check",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "command": command,
+            "priority": 0,
+        },
+        session=location.session,
+    )
+
+
 def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:
     """A person's ad-hoc run of `command`, once the scheduler's worker finished it."""
     api: SnapshotApi = location.api
@@ -443,6 +524,20 @@ def planned_actions(document: dict[str, Any]) -> dict[str, tuple[str, str]]:
     return {
         model["name"]: (model["action"], model["reason"]) for model in document.get("models", [])
     }
+
+
+def planned_members(document: dict[str, Any]) -> list[tuple[str, int, list[str], str | None]]:
+    """Each member of a group plan: its job, stage, planned models and seeds, and its warehouse."""
+    members: list[tuple[str, int, list[str], str | None]] = []
+    for member in document["members"]:
+        plan: dict[str, Any] = member["document"]
+        names: list[str] = [model["name"] for model in plan.get("models", [])]
+        names.extend(seed["name"] for seed in plan.get("seeds", []))
+        warehouses: list[str] = [used["name"] for used in plan.get("job_warehouses", {}).values()]
+        members.append(
+            (member["job"], member["stage"], sorted(names), next(iter(warehouses), None))
+        )
+    return members
 
 
 def job_keys(document: dict[str, Any]) -> dict[str, Any]:

@@ -792,6 +792,8 @@ pub(crate) struct PlanKey {
         std::collections::BTreeMap<String, sqlbuild_orchestration::runs::models::PinnedJob>,
     /// The settings the request's command gives, which replace the pinned jobs' own.
     pub(crate) given: std::collections::BTreeSet<String>,
+    /// The nodes earlier group members build, which the plan counts as built.
+    pub(crate) upstream: std::collections::BTreeSet<String>,
 }
 
 /// One finished plan, kept as the JSON text of its document and of the diffs beside it.

@@ -8,6 +8,7 @@ use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::constants::AUDIT_KIND;
 use sqlbuild_analysis::graph::main::attach_audits_and_runs::attach_audits_and_runs;
 use sqlbuild_analysis::graph::models::{ProjectGraph, RunResults};
+use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
@@ -21,10 +22,7 @@ thread_local! {
 
 /// Run `run` with `past` as the runs its selectors read, restoring the enclosing ones after.
 pub(crate) fn with_past_runs<T>(past: &PastRuns, run: impl FnOnce() -> T) -> T {
-    let previous: PastRuns = PAST_RUNS.with(|current| current.replace(past.clone()));
-    let result: T = run();
-    PAST_RUNS.with(|current| *current.borrow_mut() = previous);
-    result
+    with_thread_value(&PAST_RUNS, past.clone(), run)
 }
 
 /// `graph` with the publication's audits and the past runs attached when `selectors` name an audit or a run.

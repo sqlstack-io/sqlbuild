@@ -35,6 +35,10 @@ pub(crate) const PLAN_DIFF_INSERT_ROWS: usize = 200;
 
 /// The plan document's field holding how long each planning step took.
 pub(crate) const PLAN_TIMINGS_KEY: &str = "timings";
+/// A group plan's field listing each member's plan, in the group's order.
+pub const PLAN_MEMBERS_KEY: &str = "members";
+/// Between a group plan member's name and a model's in the key its diff is stored under; a job name never holds it.
+pub const PLAN_MEMBER_DIFF_SEPARATOR: char = '\t';
 
 /// How long a location may hold a plan before another instance may claim it.
 pub(crate) const PLAN_LEASE_SECONDS: i64 = 300;

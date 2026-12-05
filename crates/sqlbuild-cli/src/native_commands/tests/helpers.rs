@@ -172,6 +172,7 @@ pub(super) fn reuse_key(select: &[&str]) -> PlanKey {
         consumption: true,
         jobs: Default::default(),
         given: Default::default(),
+        upstream: Default::default(),
     }
 }
 

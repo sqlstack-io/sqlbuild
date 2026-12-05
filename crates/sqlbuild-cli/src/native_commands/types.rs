@@ -28,10 +28,11 @@ pub(crate) type GenerationSecrets = (
 pub(crate) type LoadOutcome = Result<LoadedGeneration, (Option<LocationRuleFailure>, String)>;
 
 /// A plan document and the model diffs it left out, by model, which the server stores apart.
-pub(crate) type LocationPlan = (
-    serde_json::Value,
-    std::collections::BTreeMap<String, sqlbuild_orchestration::platform::models::PlanModelDiff>,
-);
+pub(crate) type LocationPlan = (serde_json::Value, LocationPlanDiffs);
+
+/// The model diffs a plan document left out, by model.
+pub(crate) type LocationPlanDiffs =
+    std::collections::BTreeMap<String, sqlbuild_orchestration::platform::models::PlanModelDiff>;
 
 /// The frozen nodes a plan request selects, and the jobs it pins with their nodes and settings.
 pub(crate) type PlanSelection<'a> = (

@@ -6,14 +6,23 @@ use crate::runs::models::{CommandPlan, SelectionProblem, SelectionVocabulary};
 use crate::runs::types::{PastRuns, PreparedPublication};
 use crate::store::errors::ControlError;
 
+/// `call` on the prepared publication, off the async workers.
+pub(in crate::runs) async fn off_worker<T: Send + 'static>(
+    prepared: &Arc<dyn PreparedPublication>,
+    call: impl FnOnce(&dyn PreparedPublication) -> T + Send + 'static,
+) -> Result<T, ControlError> {
+    let prepared = Arc::clone(prepared);
+    Ok(tokio::task::spawn_blocking(move || call(prepared.as_ref())).await?)
+}
+
 /// [`PreparedPublication::plan`] off the async workers.
 pub(in crate::runs) async fn plan_off_worker(
     prepared: &Arc<dyn PreparedPublication>,
     command: &[String],
     past: PastRuns,
 ) -> Result<Result<CommandPlan, String>, ControlError> {
-    let (prepared, command) = (Arc::clone(prepared), command.to_vec());
-    Ok(tokio::task::spawn_blocking(move || prepared.plan(&command, &past)).await?)
+    let command = command.to_vec();
+    off_worker(prepared, move |prepared| prepared.plan(&command, &past)).await
 }
 
 /// [`PreparedPublication::evaluate`] off the async workers.
