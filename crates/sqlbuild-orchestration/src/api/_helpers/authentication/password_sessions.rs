@@ -163,6 +163,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_republish::discovered),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/latest-republish",
+            get(crate::api::_helpers::resources::person_republish::latest),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/connection-tests/{request_id}",
             get(crate::api::_helpers::resources::person_location_work::result),
         )

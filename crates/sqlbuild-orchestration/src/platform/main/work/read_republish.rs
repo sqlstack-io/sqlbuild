@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::platform::_helpers::location::republish_status::republish_status;
+use crate::platform::_helpers::location::republish_sets::republish_read;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{RepublishState, RepublishStatus};
@@ -35,11 +35,13 @@ pub async fn read_republish(
             .await?;
         }
         let now = transaction.now;
-        let (transaction, record) =
+        let (mut transaction, record) =
             read_target_work(transaction, (location_id, target, request_id)).await?;
+        let mut status: Option<RepublishStatus> = None;
+        if let Some(record) = record {
+            (transaction, status) = republish_read(transaction, &record, now).await?;
+        }
         commit(transaction).await?;
-        let status: Option<RepublishStatus> =
-            record.and_then(|record| republish_status(&record, now));
         let pending: bool = status
             .as_ref()
             .is_some_and(|status| status.state == RepublishState::Pending);

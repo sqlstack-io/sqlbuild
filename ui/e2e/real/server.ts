@@ -525,6 +525,18 @@ export class RealServer {
 		return rows.split('\n').filter(Boolean).map((row) => JSON.parse(row));
 	}
 
+	/**
+	 * `sqb location republish --wait` with an operator's key, as a deploy pipeline runs it, with `extra` arguments
+	 * such as `--expect`; its exit code, JSON result and stderr.
+	 */
+	republishFromCli(...extra: string[]): { code: number | null; stdout: string; stderr: string } {
+		this.operatorKey ||= this.admin('create-service-account', 'shop-deploy', '--role', 'operator').key;
+		const args = ['location', 'republish', '--server', this.serverUrl, '--location-id', this.locationId, '--target', TARGET, '--reason', 'Deploy from a pipeline', '--wait', '--timeout', '120', ...extra];
+		const result = spawnSync(SQB, args, { cwd: this.root, encoding: 'utf8', env: { ...process.env, SQLBUILD_API_KEY: this.operatorKey } });
+		return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+	}
+	private operatorKey = '';
+
 	/** Writes a new file into the project's copy, before `up` or for the location to publish. */
 	write(path: string, text: string): void {
 		mkdirSync(dirname(join(this.dir, path)), { recursive: true });

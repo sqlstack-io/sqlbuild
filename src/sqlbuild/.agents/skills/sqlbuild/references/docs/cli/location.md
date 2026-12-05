@@ -146,14 +146,37 @@ A key sent over plain HTTP to another host prints one warning, because anyone on
 can read it. Without `SQLBUILD_API_KEY` the command uses your [`sqb login`](login.md) session,
 which needs `https://`; `--ca-cert` trusts a private CA for it.
 
+### Confirm a deploy was picked up
+
+A discover set whose discovery fails keeps its last good items, and the publish still succeeds. To
+make a deploy pipeline fail unless the location now serves the new release, name the tag value a
+set must serve with `--expect SET TAG=VALUE` (repeatable, needs `--wait`):
+
+```bash
+sqb location republish --server http://control.internal.example.com:8000 --location-id "$LOCATION_ID" \
+  --target production --reason "fulfilment $RELEASE deployed" --wait \
+  --expect fulfilment_plan release="$RELEASE"
+```
+
+An expectation is met when its set's discovery succeeded and the set serves that tag value. An unmet
+one prints which set, the value expected, and the value served or the discovery error. A set the
+target doesn't discover is refused before anything is queued.
+
 | Outcome | Exit code |
 | --- | --- |
-| Accepted, without `--wait`; or published | `0` |
+| Accepted, without `--wait`; or published, with every `--expect` met | `0` |
 | The publish failed, or no location took the request within 15 minutes | `1` |
 | The request was refused or got no answer, or `--wait` ended after `--timeout` seconds (default 600) | `2` |
+| Published, but an `--expect` wasn't met | `3` |
 
 The JSON result has `requested_by`, `requested_at` and `state` (`pending`, `published`, `failed` or
-`expired`), with `snapshot_id` after a publish or `error` after a failed one.
+`expired`), with `snapshot_id` after a publish or `error` after a failed one. A published result
+also has:
+
+| Field | Each entry |
+| --- | --- |
+| `sets` | One per discover set: `name`; `status`, which is `ok`, or `failed` when its discovery failed and it kept its last good items; `error`; `changed`, whether its items or tags differ from the snapshot served before (`false` for a failed set); `tags`, the tags it serves, which for a failed set are its last good ones |
+| `expectations` | One per `--expect`: `set`, `tag`, `expected`, `actual` (the value served), `error`, and `met` |
 
 The same request with `curl`:
 
@@ -163,20 +186,23 @@ REQUEST_ID=$(uuidgen)
 
 curl --fail -X POST "$BASE/republish?wait=10" \
   -H "Authorization: Bearer $SQLBUILD_API_KEY" -H "Content-Type: application/json" \
-  -d "{\"request_id\": \"$REQUEST_ID\", \"reason\": \"fulfilment 0.58.0 deployed\"}"
+  -d "{\"request_id\": \"$REQUEST_ID\", \"reason\": \"fulfilment 0.58.0 deployed\",
+       \"expect\": [{\"set\": \"fulfilment_plan\", \"tag\": \"release\", \"value\": \"0.58.0\"}]}"
 
 # While the state is pending, ask again
 curl --fail "$BASE/republish/$REQUEST_ID?wait=10" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 
 # Each discovered set's status, fetch time, digest and tags in the current snapshot
 curl --fail "$BASE/discovered" -H "Authorization: Bearer $SQLBUILD_API_KEY"
+
+# The target's newest republish, whoever asked for it, with its sets and expectations
+curl --fail "$BASE/latest-republish" -H "Authorization: Bearer $SQLBUILD_API_KEY"
 ```
 
 - `wait` holds a response open for at most 60 seconds. Reusing a `request_id` queues nothing new.
 - Republishing needs `location.republish`, which the operator, developer and admin roles have.
-  Reading `discovered` needs `view`.
-- A failed discover function doesn't fail the publish, as its set keeps its last good items. Check
-  the set's `status` and `tags` in `discovered` to confirm a deploy.
+  Reading `discovered` and `latest-republish` needs `view`. The location page shows the newest
+  republish's sets and expectations under its Republish action.
 - The audit log records who asked and why, and the location prints both.
 - A run keeps the snapshot it was queued on. A location whose workers run without an image keeps
   snapshot copies in `.sqlbuild/snapshots/` (excluding env files) for

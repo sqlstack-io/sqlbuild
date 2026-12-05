@@ -15,7 +15,7 @@ pub(crate) fn republish_status(
     record: &LocationWorkRecord,
     now: DateTime<Utc>,
 ) -> Option<RepublishStatus> {
-    let LocationWork::Republish { requested_by } = &record.request_json.work else {
+    let LocationWork::Republish { requested_by, .. } = &record.request_json.work else {
         return None;
     };
     let mut status = RepublishStatus {
@@ -32,6 +32,8 @@ pub(crate) fn republish_status(
         generation: None,
         error: None,
         progress: record.progress.clone(),
+        sets: Vec::new(),
+        expectations: Vec::new(),
     };
     match record.result_json.as_ref().map(|result| &result.outcome) {
         Some(LocationWorkOutcome::Published {

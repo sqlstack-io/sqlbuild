@@ -54,6 +54,12 @@ fn nargs_pattern(action: &ActionSpec) -> Vec<Element> {
             element("A", 1, 1),
             element("-AO", 0, UNBOUNDED),
         ],
+        (Nargs::Exactly(count), true) => vec![element("A", count, count)],
+        (Nargs::Exactly(count), false) => vec![
+            element("-", 0, UNBOUNDED),
+            element("A", count, count),
+            element("-", 0, UNBOUNDED),
+        ],
         (Nargs::Zero | Nargs::Attached, true) => Vec::new(),
         (Nargs::Attached, false) => vec![element("-", 0, UNBOUNDED)],
         (Nargs::Zero, false) => vec![element("-", 0, UNBOUNDED)],

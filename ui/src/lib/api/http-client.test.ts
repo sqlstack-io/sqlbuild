@@ -824,11 +824,27 @@ describe('republish', () => {
 			'fetch',
 			vi.fn(async (request: Request) => {
 				calls.push(request);
-				return Response.json({ state: states[calls.length - 1], generation: 7 });
+				const published = states[calls.length - 1] === 'published';
+				return Response.json({
+					state: states[calls.length - 1],
+					generation: 7,
+					requested_by: 'ada',
+					...(published && {
+						sets: [{ name: 'carrier_routes', status: 'failed', error: 'feed down', changed: false, tags: { region: 'north' } }],
+						expectations: [{ set: 'carrier_routes', tag: 'region', expected: 'south', actual: 'north', error: 'feed down', met: false }]
+					})
+				});
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
-		expect(await client.republish(ORDERS)).toEqual({ state: 'published', generation: 7, error: null });
+		expect(await client.republish(ORDERS)).toEqual({
+			state: 'published',
+			generation: 7,
+			error: null,
+			requestedBy: 'ada',
+			sets: [{ name: 'carrier_routes', status: 'failed', error: 'feed down', changed: false, tags: { region: 'north' } }],
+			expectations: [{ set: 'carrier_routes', tag: 'region', expected: 'south', actual: 'north', error: 'feed down', met: false }]
+		});
 		expect(calls.map((c) => c.method)).toEqual(['POST', 'GET', 'GET']);
 		expect(calls[0].headers.get('x-sqb-csrf')).toBe('token-1');
 		expect(new URL(calls[0].url).pathname).toBe('/api/control/locations/0191f0aa-orders/targets/development/republish');

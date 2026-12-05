@@ -681,6 +681,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/latest-republish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readLatestRepublish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/maintenance": {
         parameters: {
             query?: never;
@@ -3422,6 +3438,8 @@ export interface components {
             selection: string[];
             settings: Record<string, never>;
         } | {
+            /** @description Tag values the published snapshot must serve; the server checks them when the republish is read. */
+            expect?: components["schemas"]["RepublishExpectation"][];
             /** @enum {string} */
             kind: "republish";
             /** @description The name of whoever asked, which the location prints with the request's reason. */
@@ -4801,6 +4819,43 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description One `--expect <set> <tag>=<value>`: after publishing, `set` must be `ok` and serve `tag` as `value`. */
+        RepublishExpectation: {
+            set: string;
+            tag: string;
+            value: string;
+        };
+        /** @description One expected tag value against what the published snapshot serves. */
+        RepublishExpectationResult: {
+            /** @description The value the set serves; `None` when the set has no such tag or isn't in the snapshot. */
+            actual?: string | null;
+            /** @description Why the expectation can't be met: the set's discovery error, or that it isn't in the snapshot. */
+            error?: string | null;
+            expected: string;
+            met: boolean;
+            set: string;
+            tag: string;
+        };
+        /** @description A person asks a location to publish again, optionally naming tag values its discovered sets must then serve. */
+        RepublishRequest: {
+            expect?: components["schemas"]["RepublishExpectation"][];
+            reason: string;
+            /** Format: uuid */
+            request_id: string;
+        };
+        /** @description One discovered set as a republish published it. */
+        RepublishSetResult: {
+            /** @description Whether its items or tags differ from the snapshot the target served before; false for a set that failed. */
+            changed: boolean;
+            error?: string | null;
+            name: string;
+            /** @description `ok`; `failed` when its discovery failed and it kept its last good items, so `tags` are the old ones; or `never`. */
+            status: components["schemas"]["DiscoveredSetStatus"];
+            /** @description The tags of the result the set serves, each as text. */
+            tags: {
+                [key: string]: string;
+            };
+        };
         /**
          * @description Where a republish request stands.
          * @enum {string}
@@ -4811,6 +4866,8 @@ export interface components {
             /** Format: date-time */
             completed_at?: string | null;
             error?: string | null;
+            /** @description Once published: each tag value the request expected, and whether the snapshot serves it. */
+            expectations?: components["schemas"]["RepublishExpectationResult"][];
             /** Format: date-time */
             expires_at: string;
             /** Format: int64 */
@@ -4824,6 +4881,8 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
             requested_by: string;
+            /** @description Once published: each discovered set of the snapshot, by name. */
+            sets?: components["schemas"]["RepublishSetResult"][];
             /** Format: uuid */
             snapshot_id?: string | null;
             state: components["schemas"]["RepublishState"];
@@ -8550,6 +8609,44 @@ export interface operations {
             };
         };
     };
+    readLatestRepublish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The target's newest republish, whoever asked for it, with its sets and expectations once published; null before any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["RepublishStatus"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPersonMaintenance: {
         parameters: {
             query?: {
@@ -9175,7 +9272,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonWorkRequest"];
+                "application/json": components["schemas"]["RepublishRequest"];
             };
         };
         responses: {

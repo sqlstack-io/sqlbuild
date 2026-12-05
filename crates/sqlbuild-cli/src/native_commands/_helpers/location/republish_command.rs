@@ -1,10 +1,10 @@
-//! `sqb location republish`: 0 accepted or published, 1 failed or expired, 2 unanswered or still pending.
+//! `sqb location republish`: 0 accepted or published, 1 failed or expired, 2 unanswered or still pending, 3 published but an `--expect` not met.
 
 use std::io::Error;
 use std::time::{Duration, Instant};
 
 use sqlbuild_orchestration::platform::models::{
-    PersonWorkRequest, RepublishCall, RepublishState, RepublishStatus,
+    RepublishCall, RepublishExpectation, RepublishRequest, RepublishState, RepublishStatus,
 };
 use uuid::Uuid;
 
@@ -27,7 +27,27 @@ pub(crate) fn run_republish(namespace: &Namespace) -> i32 {
         });
     match result {
         Ok((status, document)) => {
+            let unmet: Vec<String> = status
+                .expectations
+                .iter()
+                .filter(|expectation| !expectation.met)
+                .map(|expectation| {
+                    let found: String = match (&expectation.error, &expectation.actual) {
+                        (Some(error), _) => error.clone(),
+                        (None, Some(actual)) => format!("it serves {actual}"),
+                        (None, None) => format!("it has no {} tag", expectation.tag),
+                    };
+                    format!(
+                        "Expected set {} to serve {}={}, but {found}\n",
+                        expectation.set, expectation.tag, expectation.expected
+                    )
+                })
+                .collect();
             let (summary, code): (&str, i32) = match (status.state, waits) {
+                (RepublishState::Published, _) if !unmet.is_empty() => (
+                    "Republish published a snapshot, but an expectation wasn't met",
+                    3,
+                ),
                 (RepublishState::Published, _) => ("Republish published a snapshot", 0),
                 (RepublishState::Failed, _) => ("Republish failed", 1),
                 (RepublishState::Expired, _) => ("Republish expired before a location took it", 1),
@@ -40,7 +60,10 @@ pub(crate) fn run_republish(namespace: &Namespace) -> i32 {
                 .unwrap_or_default();
             drop(write_output(&[
                 (Stream::Stdout, &format!("{document}\n")),
-                (Stream::Stderr, &format!("{summary}{detail}\n")),
+                (
+                    Stream::Stderr,
+                    &format!("{}{summary}{detail}\n", unmet.concat()),
+                ),
             ]));
             code
         }
@@ -73,10 +96,17 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
         text(namespace, "location_server_url").unwrap_or_default(),
         text(namespace, "login_ca").map(std::path::PathBuf::from),
     )?;
-    let request = PersonWorkRequest {
+    let expect: Vec<RepublishExpectation> = expectations(namespace)?;
+    if !expect.is_empty() && !waits {
+        return Err(Error::other(
+            "--expect needs --wait: expectations are checked once the snapshot is published",
+        ));
+    }
+    let request = RepublishRequest {
         request_id: Uuid::now_v7(),
         reason: text(namespace, "location_reason")
             .unwrap_or_else(|| "Requested from the CLI".to_owned()),
+        expect,
     };
     let mut status: RepublishStatus = call_as(
         &caller,
@@ -97,6 +127,38 @@ fn republished(namespace: &Namespace, waits: bool) -> Result<RepublishStatus, Er
         status = call_as(&caller, (location, &target), read)?;
     }
     Ok(status)
+}
+
+/// Each `--expect SET TAG=VALUE`, in the order given.
+fn expectations(namespace: &Namespace) -> Result<Vec<RepublishExpectation>, Error> {
+    let Some(Value::List(given)) = namespace.get("location_expect") else {
+        return Ok(Vec::new());
+    };
+    given
+        .iter()
+        .map(|pair| {
+            let (set, tag_value): (&str, &str) = match pair {
+                Value::List(pair) => match pair.as_slice() {
+                    [Value::Str(set), Value::Str(tag_value)] => (set, tag_value),
+                    _ => return Err(Error::other("--expect takes SET TAG=VALUE")),
+                },
+                _ => return Err(Error::other("--expect takes SET TAG=VALUE")),
+            };
+            let (tag, value) = tag_value
+                .split_once('=')
+                .filter(|(tag, _)| !tag.is_empty())
+                .ok_or_else(|| {
+                    Error::other(format!(
+                        "--expect {set} {tag_value}: write the tag as TAG=VALUE"
+                    ))
+                })?;
+            Ok(RepublishExpectation {
+                set: set.to_owned(),
+                tag: tag.to_owned(),
+                value: value.to_owned(),
+            })
+        })
+        .collect()
 }
 
 /// Write the waiting republish's step to stderr when it differs from the one `shown` last; the step now shown.

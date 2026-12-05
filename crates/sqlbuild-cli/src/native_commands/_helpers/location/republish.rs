@@ -44,7 +44,7 @@ pub(crate) fn republish_turn(
     deadline: Instant,
     pings: Option<WorkProgressPings>,
 ) -> Option<LocationWorkTurn> {
-    let LocationWork::Republish { requested_by } = &claim.request.work else {
+    let LocationWork::Republish { requested_by, .. } = &claim.request.work else {
         return None;
     };
     drop(write_output(&[(

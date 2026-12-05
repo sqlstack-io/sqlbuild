@@ -15,8 +15,7 @@ use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::main::work::request_republish::request_republish;
 use crate::platform::models::{
     LocationFact, LocationHealth, LocationHealthReport, LocationVerdict, LocationWork,
-    LocationWorkRequest, PersonWorkRequest, ProblemTier, WarehouseReadFailure,
-    WarehouseSyncFailure,
+    LocationWorkRequest, ProblemTier, RepublishRequest, WarehouseReadFailure, WarehouseSyncFailure,
 };
 use crate::platform::tests::helpers::{one_schedule_snapshot, sync};
 use crate::platform::tests::test_types::{
@@ -119,9 +118,10 @@ fn given_a_location_when_it_is_silent_syncing_stalled_or_disconnected_then_the_s
                 store,
                 (&context, Some(admin)),
                 (location, "development"),
-                &PersonWorkRequest {
+                &RepublishRequest {
                     request_id: Uuid::now_v7(),
                     reason: "Retry the deploy".into(),
+                    expect: Vec::new(),
                 },
             )
             .await;

@@ -21,6 +21,8 @@ pub enum Nargs {
     OneOrMore,
     /// `nargs='A...'`: a sub-command name and everything after it.
     Parser,
+    /// `nargs=N` for N above 0: exactly that many strings, as a list.
+    Exactly(usize),
 }
 
 /// The `argparse` action class of one argument.

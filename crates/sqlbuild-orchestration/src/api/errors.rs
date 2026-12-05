@@ -21,6 +21,9 @@ pub enum ClientError {
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
+    /// A refusal whose reason the caller shows its user, as the server's error body states it.
+    #[error("{1}")]
+    Refused(reqwest::StatusCode, String),
 }
 
 impl ClientError {
@@ -28,7 +31,7 @@ impl ClientError {
     pub(crate) fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) => true,
-            Self::Rejected(status) => Self::retryable_status(*status),
+            Self::Rejected(status) | Self::Refused(status, _) => Self::retryable_status(*status),
             Self::Configuration(_) => false,
         }
     }

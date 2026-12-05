@@ -17,6 +17,7 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     DevelopmentRepublishTestCase,
     KeyedRepublishTestCase,
+    RepublishSetsTestCase,
     SessionRepublishTestCase,
     SnapshotApi,
     WaitingRepublishTestCase,
@@ -160,6 +161,162 @@ def test_given_a_changed_external_plan_when_republishing_then_the_readback_shows
         assert readback["snapshot_id"] == status["snapshot_id"]
         assert readback["sets"][0]["tags"] == {"release": test_case.release}
         assert readback["sets"][0]["items"] == test_case.expected_items
+    finally:
+        process.send_signal(signal.SIGINT)
+        process.wait(timeout=30)
+
+
+_REPUBLISH_SETS: Path = (
+    Path(__file__).parents[7] / "benchmarks/duckshop/edge_cases/orchestration/republish_set_results"
+)
+
+_FAILED_ROUTES: tuple[str, str, bool, dict[str, str]] = (
+    "carrier_routes",
+    "failed",
+    False,
+    {"region": "north"},
+)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix signal and process ownership contract")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RepublishSetsTestCase(
+            description="the plan's release changes while the routes fail, and the new release is expected",
+            release="0.58.0",
+            routes_fail=True,
+            expect=("fulfilment_plan", "release=0.58.0"),
+            expected_exit_code=0,
+            expected_stderr="Republish published a snapshot\n",
+            expected_sets=(_FAILED_ROUTES, ("fulfilment_plan", "ok", True, {"release": "0.58.0"})),
+            expected_expectations=(("fulfilment_plan", "0.58.0", "0.58.0", True),),
+        ),
+        RepublishSetsTestCase(
+            description="a tag of the set whose discovery failed is expected",
+            release="0.57.0",
+            routes_fail=True,
+            expect=("carrier_routes", "region=north"),
+            expected_exit_code=3,
+            expected_stderr="Expected set carrier_routes to serve region=north, but the set's "
+            "discovery failed, so it kept its last good items: ",
+            expected_sets=(_FAILED_ROUTES, ("fulfilment_plan", "ok", False, {"release": "0.57.0"})),
+            expected_expectations=(("carrier_routes", "north", "north", False),),
+        ),
+        RepublishSetsTestCase(
+            description="the old release is expected after the plan changed",
+            release="0.58.0",
+            routes_fail=False,
+            expect=("fulfilment_plan", "release=0.57.0"),
+            expected_exit_code=3,
+            expected_stderr="Expected set fulfilment_plan to serve release=0.57.0, but it serves "
+            "0.58.0\nRepublish published a snapshot, but an expectation wasn't met\n",
+            expected_sets=(
+                ("carrier_routes", "ok", False, {"region": "north"}),
+                ("fulfilment_plan", "ok", True, {"release": "0.58.0"}),
+            ),
+            expected_expectations=(("fulfilment_plan", "0.57.0", "0.58.0", False),),
+        ),
+        RepublishSetsTestCase(
+            description="nothing changed and nothing is expected",
+            release="0.57.0",
+            routes_fail=False,
+            expect=(),
+            expected_exit_code=0,
+            expected_stderr="Republish published a snapshot\n",
+            expected_sets=(
+                ("carrier_routes", "ok", False, {"region": "north"}),
+                ("fulfilment_plan", "ok", False, {"release": "0.57.0"}),
+            ),
+            expected_expectations=(),
+        ),
+        RepublishSetsTestCase(
+            description="a set the target doesn't discover is expected",
+            release="0.58.0",
+            routes_fail=False,
+            expect=("fulfilment_plans", "release=0.58.0"),
+            expected_exit_code=2,
+            expected_stderr="--expect names set 'fulfilment_plans', which development doesn't "
+            "discover; its sets are: carrier_routes, fulfilment_plan",
+            expected_sets=(),
+            expected_expectations=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_discover_sets_when_republishing_with_expectations_then_each_set_and_expectation_is_reported(
+    test_case: RepublishSetsTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    plan: Path = tmp_path / "plan.json"
+    routes: Path = tmp_path / "routes.json"
+    log: Path = tmp_path / "dev.log"
+    plan.write_text(json.dumps({"steps": ["pick"], "release": "0.57.0"}))
+    routes.write_text(json.dumps({"down": False, "region": "north"}))
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": 'name = "fulfilment"\nadapter = "duckdb"\n'
+            'default_target = "development"\n\n[connection]\ndatabase = "warehouse.duckdb"\n\n'
+            '[targets.development]\nschema = "main"\n',
+            "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n",
+            **{
+                f"python/nodes/{unit}/asset.py": (_REPUBLISH_SETS / unit / "asset.py").read_text()
+                for unit in ("fulfil", "route")
+            },
+        },
+    )
+    executable: str = str(Path(sys.executable).with_name("sqb"))
+    with log.open("wb") as output:
+        process: subprocess.Popen[bytes] = subprocess.Popen(
+            [executable, "dev", "--project-dir", str(project), "--port", "0"],
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=os.environ | {"DUCKSHOP_REPUBLISH_INPUTS": str(tmp_path)},
+        )
+    try:
+        url, location = wait_for_development_ready(process, log)
+        latest_url: str = (
+            f"{url}/api/control/locations/{location}/targets/development/latest-republish"
+        )
+        plan.write_text(json.dumps({"steps": ["pick"], "release": test_case.release}))
+        routes.write_text(json.dumps({"down": test_case.routes_fail, "region": "north"}))
+        expect: list[str] = ["--expect", *test_case.expect] if test_case.expect else []
+        republished: subprocess.CompletedProcess[str] = subprocess.run(
+            [executable, "location", "republish", "--server", url, "--location-id", location]
+            + ["--target", "development", "--reason", "deploy", "--wait", "--timeout", "45"]
+            + expect,
+            env=os.environ | {"SQLBUILD_API_KEY": "synthetic-development-key"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert republished.returncode == test_case.expected_exit_code, republished.stderr
+        assert test_case.expected_stderr in republished.stderr, republished.stderr
+        with urlopen(latest_url, timeout=5) as response:
+            latest: dict[str, Any] | None = json.load(response)
+        if test_case.expected_exit_code == 2:
+            assert latest is None, "a refused request queues nothing"
+            return
+        status: dict[str, Any] = json.loads(republished.stdout)
+        sets = tuple(
+            (item["name"], item["status"], item["changed"], item["tags"]) for item in status["sets"]
+        )
+        assert sets == test_case.expected_sets
+        expectations = tuple(
+            (item["set"], item["expected"], item.get("actual"), item["met"])
+            for item in status.get("expectations", [])
+        )
+        assert expectations == test_case.expected_expectations
+        assert latest is not None
+        assert (latest["request_id"], latest["sets"], latest.get("expectations")) == (
+            status["request_id"],
+            status["sets"],
+            status.get("expectations"),
+        ), "the latest republish reads back what the CLI's request reported"
     finally:
         process.send_signal(signal.SIGINT)
         process.wait(timeout=30)
@@ -369,7 +526,7 @@ def test_given_a_republish_waiting_on_a_check_when_the_grace_passes_then_the_rep
             role="viewer",
             sign_in_arguments=(),
             expected_exit_code=2,
-            expected_stderr="API rejected the request with HTTP 403",
+            expected_stderr="missing location.republish permission for this target",
             expected_generation=1,
             expected_release="0.57.0",
         ),

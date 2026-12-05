@@ -233,6 +233,9 @@ fn format_args(action: &ActionSpec, default: &str) -> String {
         Nargs::ZeroOrMore => format!("[{name} ...]"),
         Nargs::OneOrMore => format!("{name} [{name} ...]"),
         Nargs::Parser => format!("{name} ..."),
+        // A tuple metavar, written as its words, names each string; one word repeats for each.
+        Nargs::Exactly(count) if name.split(' ').count() == count => name,
+        Nargs::Exactly(count) => vec![name; count].join(" "),
         Nargs::Zero => String::new(),
     }
 }

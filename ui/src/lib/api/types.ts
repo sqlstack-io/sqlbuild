@@ -37,8 +37,19 @@ export const CAPABILITIES = [
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-/** Where a republish got to: the new version once published, or why nothing was. */
-export type RepublishResult = { state: 'pending' | 'published' | 'failed' | 'expired'; generation: number | null; error: string | null };
+/** One discover set as a republish published it; `failed` kept its last good items, so its `tags` are the old ones. */
+export type RepublishSet = { name: string; status: 'ok' | 'failed' | 'never'; error: string | null; changed: boolean; tags: Record<string, string> };
+/** One tag value a republish's requester expected, against the value the published set serves. */
+export type RepublishExpectation = { set: string; tag: string; expected: string; actual: string | null; error: string | null; met: boolean };
+/** Where a republish got to: the new version once published, or why nothing was; once published, each discover set and expectation. */
+export type RepublishResult = {
+	state: 'pending' | 'published' | 'failed' | 'expired';
+	generation: number | null;
+	error: string | null;
+	requestedBy: string | null;
+	sets: RepublishSet[];
+	expectations: RepublishExpectation[];
+};
 
 export type PrincipalKind = 'user' | 'service' | 'scheduler' | 'sensor' | 'system';
 export type Principal = {

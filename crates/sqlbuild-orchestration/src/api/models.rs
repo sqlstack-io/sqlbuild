@@ -103,6 +103,7 @@ use crate::api::_helpers::resources::{
     person_republish::request,
     person_republish::read,
     person_republish::discovered,
+    person_republish::latest,
     person_plans::request,
     person_plans::read,
     person_plans::summary,

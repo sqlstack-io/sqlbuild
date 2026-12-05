@@ -556,7 +556,12 @@ export class MockApiClient implements ApiClient {
 	async republish(scope: Scope): Promise<RepublishResult> {
 		this.#require('location.republish');
 		this.#location(scope);
-		return this.#reply({ state: 'published', generation: null, error: null });
+		return this.#reply({ state: 'published', generation: null, error: null, requestedBy: 'you', sets: [], expectations: [] });
+	}
+
+	async latestRepublish(scope: Scope): Promise<RepublishResult | null> {
+		this.#location(scope);
+		return this.#reply(null);
 	}
 
 	// ---- platform and admin: delegated to MockPlatformApi (mock/platform.ts) ----

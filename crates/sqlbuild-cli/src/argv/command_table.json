@@ -281,6 +281,16 @@
         "group": 1
        },
        {
+        "kind": "append",
+        "options": ["--expect"],
+        "dest": "location_expect",
+        "nargs": 2,
+        "default": [],
+        "metavar": "SET TAG=VALUE",
+        "help": "for republish, fail with exit code 3 unless the published snapshot's discover set SET is ok and serves TAG as VALUE (repeatable)",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": ["--ca-cert"],
         "dest": "login_ca",

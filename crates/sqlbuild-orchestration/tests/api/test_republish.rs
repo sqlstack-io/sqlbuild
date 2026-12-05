@@ -7,6 +7,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{person, register_instance};
+use crate::api::tests::service_accounts_helpers::service_account;
 use crate::api::tests::test_types::{
     RepublishTestCase, StalledRepublishTestCase, republish_failed, republish_published,
 };
@@ -16,12 +17,13 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;
 use crate::platform::main::work::{
     claim_location_work::claim_location_work, complete_location_work::complete_location_work,
-    read_republish::read_republish, report_work_progress::report_work_progress,
-    request_location_work::request_location_work, request_republish::request_republish,
+    read_latest_republish::read_latest_republish, read_republish::read_republish,
+    report_work_progress::report_work_progress, request_location_work::request_location_work,
+    request_republish::request_republish,
 };
 use crate::platform::models::{
     DiscoveredNodeReadback, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, LocationWorkScope, PersonWorkRequest, RepublishState,
+    LocationWorkRequest, LocationWorkResult, LocationWorkScope, RepublishRequest, RepublishState,
     WorkProgress,
 };
 use crate::runs::tests::helpers::snapshot;
@@ -106,9 +108,10 @@ fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_
                 &[BuiltinRole::Operator],
             )
             .await;
-            let asked = PersonWorkRequest {
+            let asked = RepublishRequest {
                 request_id: Uuid::now_v7(),
                 reason: "deploy 0.58.0".into(),
+                expect: Vec::new(),
             };
             let ids = (location, "development", asked.request_id);
 
@@ -177,7 +180,8 @@ fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_
             assert_eq!(
                 claim.request.work,
                 LocationWork::Republish {
-                    requested_by: "orders-deploy".into()
+                    requested_by: "orders-deploy".into(),
+                    expect: Vec::new(),
                 },
                 "{}: a failing location takes the republish ahead of older work, naming the caller",
                 test_case.description
@@ -352,9 +356,10 @@ fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fa
             )
             .await;
             let poll = register_instance(store, location).await;
-            let asked = PersonWorkRequest {
+            let asked = RepublishRequest {
                 request_id: Uuid::now_v7(),
                 reason: "deploy 0.58.0".into(),
+                expect: Vec::new(),
             };
             let ids = (location, "development", asked.request_id);
             assert!(
@@ -422,5 +427,113 @@ fn given_a_claimed_republish_whose_location_stops_reporting_when_read_then_it_fa
             );
             close_test_store(fixture).await;
         }));
+    }
+}
+
+#[test]
+fn given_republishes_from_a_person_and_a_service_account_when_the_latest_is_read_then_anyone_viewing_the_target_sees_the_newest()
+ {
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        run(async {
+            let fixture = open_test_store(backend).await.expect("store");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("admin");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            let elsewhere = create_location(store, "returns", "test-owner")
+                .await
+                .expect("other location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            check_in(store, location, "development").await;
+            let viewer = person(
+                store,
+                (&context, admin),
+                ("orders-viewer", location),
+                &[BuiltinRole::Viewer],
+            )
+            .await;
+            let outsider = person(
+                store,
+                (&context, admin),
+                ("returns-viewer", elsewhere),
+                &[BuiltinRole::Viewer],
+            )
+            .await;
+            let operator = person(
+                store,
+                (&context, admin),
+                ("orders-deploy", location),
+                &[BuiltinRole::Operator],
+            )
+            .await;
+            let deploy_key = service_account(store, "orders-ci", BuiltinRole::Operator)
+                .await
+                .account
+                .principal_id;
+            let latest = |reader: Uuid| {
+                read_latest_republish(
+                    store,
+                    (&context, reader),
+                    (location, "development"),
+                    DefaultRole::None,
+                )
+            };
+
+            assert_eq!(
+                latest(viewer).await.expect("none yet"),
+                None,
+                "{backend:?}: before any republish there is no latest"
+            );
+            let mut newest: Vec<(Uuid, &str)> = Vec::new();
+            for (requester, name) in [(operator, "orders-deploy"), (deploy_key, "orders-ci")] {
+                let asked = RepublishRequest {
+                    request_id: Uuid::now_v7(),
+                    reason: format!("deploy from {name}"),
+                    expect: Vec::new(),
+                };
+                request_republish(
+                    store,
+                    (&context, Some(requester)),
+                    (location, "development"),
+                    &asked,
+                )
+                .await
+                .expect("request");
+                newest.push((asked.request_id, name));
+                let later_work = LocationWorkRequest {
+                    request_id: Uuid::now_v7(),
+                    location_id: location,
+                    target: "development".into(),
+                    reason: "Check orders connectivity".into(),
+                    work: LocationWork::CheckConnection {},
+                };
+                request_location_work(store, (&context, None), &later_work)
+                    .await
+                    .expect("later work");
+                let read = latest(viewer).await.expect("latest").expect("a republish");
+                assert_eq!(
+                    (read.request_id, read.requested_by.as_str(), read.state),
+                    (asked.request_id, name, RepublishState::Pending),
+                    "{backend:?}: a viewer reads the newest republish, asked by {name}, past later work"
+                );
+            }
+            assert!(
+                matches!(latest(outsider).await, Err(ControlError::Denied { .. })),
+                "{backend:?}: a reader of another location may not read this target's republish"
+            );
+            close_test_store(fixture).await;
+        });
     }
 }

@@ -9,6 +9,7 @@ import type {
 	AssignmentScope,
 	ConnectionTest,
 	RepublishResult,
+	RepublishSet,
 	LocationHealth,
 	Location,
 	LocationSummary,
@@ -314,6 +315,14 @@ export function publishTitle(result: RepublishResult | null, publishing: number 
 	if (result?.state === 'failed') return result.error ?? 'The publish failed.';
 	if (result?.state === 'expired') return 'The location didn’t take the request in time. Check it is running, then try again.';
 	return snapshot ? `Published ${formatStamp(snapshot.publishedAt)}.` : 'Nothing is deployed to this location yet.';
+}
+
+/** A republished discover set's state in words; a failed set says it kept its last good items, so nobody reads its tags as new. */
+export function republishSetLabel(set: Pick<RepublishSet, 'status' | 'changed'>): string {
+	// copy-allow: the coordinator's wording, so nobody reads a failed set's old tags as new
+	if (set.status === 'failed') return 'failed: kept its last good items';
+	if (set.status === 'never') return 'never discovered';
+	return set.changed ? 'ok · changed' : 'ok · unchanged';
 }
 
 /** The deployed version, or the latest Republish: publishing, published, failed or expired. */

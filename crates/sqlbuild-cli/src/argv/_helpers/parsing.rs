@@ -495,13 +495,14 @@ fn match_argument(action: &ActionSpec, pattern: &[u8]) -> Result<usize, Failure>
     if let Some(counts) = match_groups(&[action], pattern) {
         return Ok(counts[0]);
     }
-    let message: &str = match action.nargs {
-        Nargs::Single => "expected one argument",
-        Nargs::Optional => "expected at most one argument",
-        Nargs::OneOrMore => "expected at least one argument",
-        _ => "expected 0 arguments",
+    let message: String = match action.nargs {
+        Nargs::Single => "expected one argument".to_owned(),
+        Nargs::Optional => "expected at most one argument".to_owned(),
+        Nargs::OneOrMore => "expected at least one argument".to_owned(),
+        Nargs::Exactly(count) => format!("expected {count} arguments"),
+        _ => "expected 0 arguments".to_owned(),
     };
-    Err(Failure::Argument(argument_error(action, message)))
+    Err(Failure::Argument(argument_error(action, &message)))
 }
 
 /// `_match_arguments_partial`: argument counts for as many leading positionals as match.

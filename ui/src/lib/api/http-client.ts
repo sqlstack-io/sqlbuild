@@ -118,6 +118,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'getWarehouseSync',
 	'requestWarehouseSync',
 	'republish',
+	'latestRepublish',
 	'maintenanceHistory',
 	'testConnection',
 	'listWarehouseConnections',
@@ -921,7 +922,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				if (!data) throw new ApiError(errorText(error, response), response.status);
 				status = data;
 			}
-			return { state: status.state, generation: status.generation ?? null, error: status.error ?? null };
+			return toRepublishResult(status);
+		},
+		async latestRepublish(scope: Scope): Promise<RepublishResult | null> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/latest-republish', {
+				params: { path: { location_id: locationId, target } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+			return data ? toRepublishResult(data) : null;
 		},
 		/** Asks the location to connect, then waits for its answer until the request expires. */
 		async testConnection(scope: Scope): Promise<ConnectionTest> {
@@ -1870,4 +1880,16 @@ export async function keysOnly(baseUrl = ''): Promise<boolean> {
 export async function logout(baseUrl = ''): Promise<void> {
 	const http = createFetch<paths>({ baseUrl, credentials: 'same-origin' });
 	await http.POST('/api/auth/logout', { params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
+}
+
+/** A republish's status as the UI reads it. */
+function toRepublishResult(status: Wire['RepublishStatus']): RepublishResult {
+	return {
+		state: status.state,
+		generation: status.generation ?? null,
+		error: status.error ?? null,
+		requestedBy: status.requested_by,
+		sets: (status.sets ?? []).map((set) => ({ name: set.name, status: set.status, error: set.error ?? null, changed: set.changed, tags: set.tags })),
+		expectations: (status.expectations ?? []).map((e) => ({ set: e.set, tag: e.tag, expected: e.expected, actual: e.actual ?? null, error: e.error ?? null, met: e.met }))
+	};
 }

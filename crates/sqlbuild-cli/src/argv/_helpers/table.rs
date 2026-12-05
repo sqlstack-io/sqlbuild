@@ -180,7 +180,10 @@ fn kind(json: &Json) -> ActionKind {
 
 fn nargs(json: &Json) -> Nargs {
     match json {
-        Json::Number(_) => Nargs::Zero,
+        Json::Number(count) => match count.as_u64() {
+            Some(count @ 1..) => Nargs::Exactly(usize::try_from(count).unwrap_or(usize::MAX)),
+            _ => Nargs::Zero,
+        },
         Json::String(text) => match text.as_str() {
             "?" => Nargs::Optional,
             "=?" => Nargs::Attached,

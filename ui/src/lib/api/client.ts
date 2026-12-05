@@ -234,6 +234,8 @@ export interface ApiClient extends PlatformApi {
 
 	/** Asks the location to compile and publish again, and waits for the result. `location.republish` */
 	republish(scope: Scope): Promise<RepublishResult>;
+	/** The target's newest republish, whoever asked for it, the CLI included; null before any. */
+	latestRepublish(scope: Scope): Promise<RepublishResult | null>;
 
 	/** Live "changed" signals (SSE in the server client); consumers refetch or apply their payload. */
 	changes: ChangeSubscription;

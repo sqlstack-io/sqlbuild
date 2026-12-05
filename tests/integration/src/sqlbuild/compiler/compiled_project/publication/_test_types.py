@@ -1068,6 +1068,18 @@ class DevelopmentRepublishTestCase:
 
 
 @dataclass(frozen=True)
+class RepublishSetsTestCase:
+    description: str
+    release: str
+    routes_fail: bool
+    expect: tuple[str, ...]
+    expected_exit_code: int
+    expected_stderr: str
+    expected_sets: tuple[tuple[str, str, bool, dict[str, str]], ...]
+    expected_expectations: tuple[tuple[str, str, str | None, bool], ...]
+
+
+@dataclass(frozen=True)
 class SessionRepublishTestCase:
     description: str
     reason: str

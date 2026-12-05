@@ -594,7 +594,19 @@ pub enum LocationWork {
     Republish {
         /// The name of whoever asked, which the location prints with the request's reason.
         requested_by: String,
+        /// Tag values the published snapshot must serve; the server checks them when the republish is read.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        expect: Vec<RepublishExpectation>,
     },
+}
+
+/// One `--expect <set> <tag>=<value>`: after publishing, `set` must be `ok` and serve `tag` as `value`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepublishExpectation {
+    pub set: String,
+    pub tag: String,
+    pub value: String,
 }
 
 /// One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin.
@@ -638,6 +650,16 @@ pub struct PlanRequest {
 pub struct PersonWorkRequest {
     pub request_id: Uuid,
     pub reason: String,
+}
+
+/// A person asks a location to publish again, optionally naming tag values its discovered sets must then serve.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepublishRequest {
+    pub request_id: Uuid,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expect: Vec<RepublishExpectation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1899,6 +1921,41 @@ pub struct RepublishStatus {
     /// While the republish waits: the step its location last reported and how long ago it was asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
+    /// Once published: each discovered set of the snapshot, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<RepublishSetResult>,
+    /// Once published: each tag value the request expected, and whether the snapshot serves it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expectations: Vec<RepublishExpectationResult>,
+}
+
+/// One discovered set as a republish published it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RepublishSetResult {
+    pub name: String,
+    /// `ok`; `failed` when its discovery failed and it kept its last good items, so `tags` are the old ones; or `never`.
+    pub status: DiscoveredSetStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Whether its items or tags differ from the snapshot the target served before; false for a set that failed.
+    pub changed: bool,
+    /// The tags of the result the set serves, each as text.
+    pub tags: BTreeMap<String, String>,
+}
+
+/// One expected tag value against what the published snapshot serves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RepublishExpectationResult {
+    pub set: String,
+    pub tag: String,
+    pub expected: String,
+    /// The value the set serves; `None` when the set has no such tag or isn't in the snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actual: Option<String>,
+    /// Why the expectation can't be met: the set's discovery error, or that it isn't in the snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub met: bool,
 }
 
 /// One discovered set of the current snapshot, as a deploy reads it back.
@@ -1949,6 +2006,6 @@ pub struct DiscoveredReadback {
 /// What a republish client sends: a new request, or a read of one that holds open while it is pending.
 #[derive(Clone, Copy, Debug)]
 pub enum RepublishCall<'a> {
-    Request(&'a PersonWorkRequest),
+    Request(&'a RepublishRequest),
     Read { request_id: Uuid, wait: u64 },
 }
