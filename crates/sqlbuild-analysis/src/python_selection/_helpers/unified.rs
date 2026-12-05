@@ -193,16 +193,31 @@ pub(crate) fn node_selection(
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
-    let selected: Atoms = groups(context, select)?
-        .difference(&excluded(context, exclude)?)
-        .cloned()
-        .collect();
+    let selected: Atoms = named_atoms(context, select, exclude)?;
     let sql: Vec<ObjectKey> = build_resources(
         context.sql.graph,
         &sql_keys(&selected),
         BuildResources::SELECTION,
     );
     Ok(selection(context, sql, &selected))
+}
+
+/// [`node_selection`] without the functions it builds with or its project validation, for a selection already validated.
+pub(crate) fn named_selection(
+    context: &SelectionContext<'_>,
+    select: &[String],
+    exclude: &[String],
+) -> Result<RunSelection, SelectorError> {
+    let selected: Atoms = named_atoms(context, select, exclude)?;
+    Ok(selection(context, sql_keys(&selected), &selected))
+}
+
+/// The atoms `select` names, less those `exclude` names.
+fn named_atoms(context: &SelectionContext<'_>, select: &[String], exclude: &[String]) -> Resolved {
+    Ok(groups(context, select)?
+        .difference(&excluded(context, exclude)?)
+        .cloned()
+        .collect())
 }
 
 /// The excluded atoms with the managed loader of each excluded source, which runs only as that source.

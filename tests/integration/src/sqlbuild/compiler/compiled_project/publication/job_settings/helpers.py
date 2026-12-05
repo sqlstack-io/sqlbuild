@@ -33,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     write_server_config,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_attempt,
     person_login,
     person_read,
     person_request,
@@ -242,13 +243,17 @@ GROUP_PROJECT_FILES: dict[str, str] = {
         "seeds:\n  - name: raw_orders\n    description: Raw orders.\n    columns:\n"
         "      - name: id\n        type: INTEGER\n"
     ),
+    "sql/functions/sql/udf__id_band.sql": (
+        'FUNCTION (\n  description "Band of an id",\n  arguments (p_id INTEGER),\n'
+        "  returns INTEGER,\n);\n\np_id * 10\n"
+    ),
     "sql/models/orders.sql": (
         "MODEL (description 'Orders.', materialized table);\n"
-        'SELECT id FROM __seed("raw_orders")\n'
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders")\n'
     ),
     "sql/models/refunds.sql": (
         "MODEL (description 'Refunds.', materialized table);\n"
-        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders") WHERE id > 1\n'
     ),
     "sql/models/order_summary.sql": (
         "MODEL (description 'Orders counted.', materialized table);\n"
@@ -257,17 +262,21 @@ GROUP_PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/reports_job.toml": (
         'name = "reports_job"\ndescription = "Count the orders."\nselect = "order_summary"\n'
     ),
+    "orchestration/jobs/seeds_job.toml": (
+        'name = "seeds_job"\ndescription = "Load the raw orders."\nselect = "raw_orders"\n'
+    ),
     "orchestration/jobs/orders_job.toml": (
-        'name = "orders_job"\ndescription = "Orders and what they read."\nselect = "+orders"\n'
-        '[settings]\nwarehouse = "ORDERS_WH"\n'
+        'name = "orders_job"\ndescription = "Orders and the band function."\n'
+        'select = "kind:function orders"\n[settings]\nwarehouse = "ORDERS_WH"\n'
     ),
     "orchestration/jobs/refunds_job.toml": (
-        'name = "refunds_job"\ndescription = "Refunds and what they read."\n'
-        'select = "+refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
+        'name = "refunds_job"\ndescription = "Refunds and the band function."\n'
+        'select = "kind:function refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
     ),
     "orchestration/job_groups/nightly_job_group.toml": (
-        'name = "nightly_job_group"\ndescription = "Orders and refunds, then the order summary."\n'
-        'jobs = ["reports_job", "orders_job", "refunds_job"]\n'
+        'name = "nightly_job_group"\n'
+        'description = "The seed, orders and refunds, then the order summary."\n'
+        'jobs = ["reports_job", "seeds_job", "orders_job", "refunds_job"]\n'
     ),
 }
 
@@ -489,6 +498,24 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
         session=location.session,
     )
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
+def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[int, dict[str, Any]]:
+    """A person's ad-hoc launch of `command`: its status code, and the launch or its refusal."""
+    api: SnapshotApi = location.api
+    return person_attempt(
+        api,
+        "/api/control/runs/adhoc",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "run_id": str(uuid4()),
+            "command": command,
+            "reason": "Build the group by hand",
+            "priority": 0,
+        },
+        session=location.session,
+    )
 
 
 def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:

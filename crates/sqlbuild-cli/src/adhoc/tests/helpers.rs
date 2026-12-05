@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
+use sqlbuild_orchestration::runs::types::GroupedBuild;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 /// A published node as the planner receives it from the control plane.
@@ -184,4 +185,18 @@ pub(super) fn past_runs() -> PastRuns {
             skipped: keys(&["model:orders"]),
         },
     )])
+}
+
+/// One group split into each member with the command building it alone.
+pub(crate) fn split_group(group: &str, members: &[(&str, &[&str])]) -> GroupedBuild {
+    let members = members.iter().map(|(member, argv)| {
+        let argv: Vec<String> = argv.iter().map(|token| (*token).to_owned()).collect();
+        ((*member).to_owned(), argv)
+    });
+    GroupedBuild::Members(group.to_owned(), members.collect())
+}
+
+/// Groups built merged with other groups or nodes.
+pub(crate) fn merged_groups(groups: &[&str]) -> GroupedBuild {
+    GroupedBuild::Merged(groups.iter().map(|group| (*group).to_owned()).collect())
 }

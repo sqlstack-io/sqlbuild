@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.302.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.1...v0.302.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* an ad-hoc run of job:<group> is refused with S028; run the group instead.
+
+### Bug Fixes
+
+* refuse an ad-hoc build that resolves to a job group with S028 ([#1930](https://github.com/sqlstack-io/sqlbuild/issues/1930)) ([60f945e](https://github.com/sqlstack-io/sqlbuild/commit/60f945e82027dc4888ebd763ef27a563fdc622a1))
+
 ## [0.301.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.0...v0.301.1) (2026-12-05)
 
 

@@ -13,6 +13,14 @@ pub(crate) const SEED_KIND: &str = "seed";
 pub(crate) const SOURCE_KIND: &str = "source";
 /// `load:<name>` selects a load, a SQL graph node.
 pub(crate) const LOAD_KIND: &str = "load";
+/// The SQL node kinds a job builds as its own output, snapshots being models; sources count only when a loader writes them.
+pub(crate) const BUILT_SQL_KINDS: [&str; 3] = ["model", "seed", "load"];
+/// A written selector term that selects by tag.
+pub(crate) const TAG_TERM_PREFIX: &str = "tag:";
+/// Added under the nodes that more than one member of a job group builds.
+pub(crate) const OVERLAP_HINT: &str = "hint: each node is built by exactly one member of a job group; \
+select it in one member only, for example with one job-selecting tag per node, or add it to the other \
+members' exclude";
 pub(crate) const MODEL_RESOURCE: &str = "model";
 pub(crate) const SOURCE_RESOURCE: &str = "source";
 /// Resource types a SQL model may depend on.

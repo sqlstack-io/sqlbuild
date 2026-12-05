@@ -7,9 +7,11 @@ use std::path::PathBuf;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyResult, Python};
+use sqlbuild_analysis::graph::constants::JOBPATH_KIND;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::{JobSelection, ParsedSelector};
 use sqlbuild_analysis::job_settings::main::declared_runs::declared_runs;
+use sqlbuild_analysis::job_settings::main::in_job_folder::in_job_folder;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_cli::native_commands::main::effective_target::effective_target;
 use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
@@ -87,6 +89,7 @@ pub(crate) fn with_frozen_job<T>(
     let declared = DeclaredRun::Job {
         settings,
         retry: None,
+        file: None,
     };
     let catalog: Catalog = (BTreeMap::from([(job.clone(), selection)]), BTreeSet::new());
     within_job_scope(
@@ -124,17 +127,23 @@ fn pinned_catalog(
 ) -> (Catalog, BTreeMap<String, DeclaredRun>) {
     let mut declared: BTreeMap<String, DeclaredRun> = BTreeMap::new();
     for (name, (select, settings)) in pinned {
+        let declared_file: Option<String> = match catalog.get(name) {
+            Some(JobSelection::Job { file, .. } | JobSelection::Resolved { file, .. }) => {
+                file.clone()
+            }
+            _ => None,
+        };
         let selection = match select.is_empty() {
             true => JobSelection::Resolved {
                 keys: Vec::new(),
                 written: None,
-                file: None,
+                file: declared_file.clone(),
             },
             false => JobSelection::Job {
                 select: select.clone(),
                 exclude: Vec::new(),
                 written: None,
-                file: None,
+                file: declared_file.clone(),
             },
         };
         catalog.insert(name.clone(), selection);
@@ -143,6 +152,7 @@ fn pinned_catalog(
             DeclaredRun::Job {
                 settings: settings.clone(),
                 retry: None,
+                file: declared_file,
             },
         );
     }
@@ -153,7 +163,7 @@ fn within_job_scope<T>(scope: JobScope, run: impl FnOnce() -> T) -> T {
     with_thread_value(&JOB_SCOPE, Some(scope), run)
 }
 
-/// The jobs `selectors` name, as `job:<name>` or as a bare job name.
+/// The jobs `selectors` name, as `job:<name>`, `jobpath:<folder>` or as a bare job name.
 pub(crate) fn selected_jobs(
     selectors: &[String],
     catalog: &BTreeMap<String, JobSelection>,
@@ -175,7 +185,21 @@ pub(crate) fn ordered_jobs(
         let Ok(ParsedSelector::Kind { kind, value, .. }) = parse_selector(part) else {
             continue;
         };
-        if JOB_SELECTOR_KINDS.contains(&kind.as_str())
+        if kind == JOBPATH_KIND {
+            let in_folder = catalog.iter().filter(|(_, selection)| {
+                matches!(
+                    selection,
+                    JobSelection::Job { file: Some(file), .. }
+                        | JobSelection::Resolved { file: Some(file), .. }
+                        if in_job_folder(file, &value)
+                )
+            });
+            for (name, _) in in_folder {
+                if !jobs.contains(name) {
+                    jobs.push(name.clone());
+                }
+            }
+        } else if JOB_SELECTOR_KINDS.contains(&kind.as_str())
             && catalog.contains_key(&value)
             && !jobs.contains(&value)
         {

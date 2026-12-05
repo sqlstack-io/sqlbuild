@@ -2,7 +2,7 @@ pub mod attached_nodes;
 pub mod compile_declarations;
 pub mod compile_project_roles;
 pub mod control_server_lost;
-pub mod job_group_cycles;
+pub mod job_group_members;
 pub mod model_nodes;
 pub mod orchestration_selectors;
 pub mod providers_document;

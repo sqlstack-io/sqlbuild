@@ -161,7 +161,7 @@ pub(crate) struct StatementCountTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// Each read's most store statements.
-    pub(crate) expected_budgets: [(&'static str, usize); 11],
+    pub(crate) expected_budgets: [(&'static str, usize); 13],
 }
 
 pub(crate) struct WarehouseMetadataTestCase {
@@ -902,4 +902,6 @@ pub(crate) struct GroupFreezeTestCase {
     pub(crate) expected_upstream: &'static [(&'static str, &'static [&'static str])],
     /// The dry run's error when one member's command is refused.
     pub(crate) expected_member_refusal: &'static str,
+    /// Why the dry run says launching the group ad hoc is refused, in its launching permission.
+    pub(crate) expected_launch_refusal: &'static str,
 }
