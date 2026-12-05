@@ -79,8 +79,9 @@ attempt() {
     <<< "${statuses}")"
   [[ "${state}" == "pending" || "${state}" == "success" ]] && [[ -n "${started}" ]] || return 1
   if [[ "${state}" == "pending" ]]; then
-    # Only a run created before the checks started can be the one running them.
-    working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
+    # Only a run created before the checks started can be the one running them. The created
+    # filter keeps later runs, which every push to main starts, from paging it out.
+    working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20&created=%3C%3D${started}" \
       --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != ${GITHUB_RUN_ID:-0}
         and .created_at <= \"${started}\")] | length")" \
       || return 2
