@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.304.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.1...v0.304.0) (2026-12-05)
+
+
+### Features
+
+* **ui:** list a job group's plan by stage, with waits on hover and the members in its graph ([#1945](https://github.com/sqlstack-io/sqlbuild/issues/1945)) ([5238ac5](https://github.com/sqlstack-io/sqlbuild/commit/5238ac582201529857d428d937fbcf35dc91d61b))
+
 ## [0.303.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.0...v0.303.1) (2026-12-05)
 
 
