@@ -37,7 +37,7 @@
 	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTitle, memberWillRun, planStages, stageTotals } from '$lib/run/group-plan';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import Loading from '$lib/components/loading.svelte';
-	import { publishedLinks, type MemberInfo } from '$lib/lineage/member-graph';
+	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
 	import { seconds } from '$lib/run/plan-timings';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { planSectionCounts } from '$lib/run/plan-totals';
@@ -559,9 +559,9 @@
 					{/if}
 				</div>
 			{/if}
-			{#if tab === 'graph' && shown?.verb === 'build' && members && (groupWaits || jobDetail.loading)}
+			{#if tab === 'graph' && shown?.verb === 'build' && members && (groupWaits || jobDetail.loading || jobDetail.error)}
 				{#if groupWaits && memberJobs.data}
-					<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph members={groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={publishedLinks(groupWaits) ?? new Map()} /></GraphBoundary></div>
+					<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph members={groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
 				{:else if jobDetail.error || memberJobs.error}
 					<p class="faint graph-note">{jobDetail.error ?? memberJobs.error}</p>
 				{:else}
