@@ -418,16 +418,14 @@ pub(crate) async fn node_changes(
 
 /// `held` with `answer` applied as a run page applies it: a full answer replaces everything, a whole run its nodes.
 pub(crate) fn apply_node_changes(held: &mut HeldNodes, answer: &RunNodeChanges) {
-    if answer.full {
-        held.clear();
-    }
+    held.retain(|_, _| !answer.full);
     for run in &answer.runs {
         let nodes = held.entry(run.run_id).or_default();
-        if run.whole {
-            nodes.clear();
-        }
-        for node in &run.nodes {
-            nodes.insert(node.node_key.clone(), node.clone());
-        }
+        nodes.retain(|_, _| !run.whole);
+        nodes.extend(
+            run.nodes
+                .iter()
+                .map(|node| (node.node_key.clone(), node.clone())),
+        );
     }
 }
