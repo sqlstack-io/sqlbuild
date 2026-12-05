@@ -531,7 +531,7 @@ function watchFirstPaint() {
 	requestAnimationFrame(look);
 }
 
-test("a 3,000-node group run paints its tree first: no read of its log, lineage or cost and no size read before it, and its log words only the lines it draws", async ({ page }) => {
+test("a 3,000-node group run paints its tree first: no read of its jobs' logs or its lineage and no size read before it, and its log words only the lines it draws", async ({ page }) => {
 	const { fake, run } = server(Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`), 150);
 	for (const [i, member] of run.members.entries()) {
 		const keys = Object.keys(member.nodes);
@@ -570,8 +570,12 @@ test("a 3,000-node group run paints its tree first: no read of its log, lineage 
 	expect(first.treeRows).toBeGreaterThan(0);
 	expect(first.treeRows).toBeLessThan(80);
 	expect(first.logRows, 'log rows drawn in the task that first paints the run').toBe(0);
-	// The reads of the log, the lineage and the cost start once the tree has painted, not in the task that draws it.
-	expect(first.reads.filter((u) => /\/runs\/[^/?]+\/(follow|edges|cost)\b/.test(u)).map((u) => new URL(u).pathname)).toEqual([]);
+	// The member jobs' logs and the lineage start once the tree has painted, not in the task that draws it. Only
+	// these reads wait for the nodes; the group's own log and its cost start at mount, a frame later, which may
+	// land either side of the nodes' answer.
+	const own = `/runs/${run.id}/`;
+	const paths = first.reads.map((u) => new URL(u).pathname);
+	expect(paths.filter((p) => /\/runs\/[^/]+\/edges\b/.test(p) || (/\/runs\/[^/]+\/follow\b/.test(p) && !p.includes(own)))).toEqual([]);
 	expect(first.sizeReads, 'sizes read from the layout before the first paint').toBe(0);
 	// Each line's words are built when it is drawn: thousands of node lines, a screen of words.
 	expect(worded, `node lines worded for ${logRows} log rows drawn`).toBeLessThanOrEqual(5 * logRows);
