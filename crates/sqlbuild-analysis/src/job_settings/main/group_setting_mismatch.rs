@@ -12,7 +12,11 @@ use crate::job_settings::models::{DeclaredRun, GroupAgreement};
 /// `run` keeping only the settings a group's jobs must agree on.
 fn agreed_settings_only(run: DeclaredRun) -> DeclaredRun {
     match run {
-        DeclaredRun::Job { settings, retry } => DeclaredRun::Job {
+        DeclaredRun::Job {
+            settings,
+            retry,
+            file,
+        } => DeclaredRun::Job {
             settings: settings
                 .into_iter()
                 .filter(|(name, _)| {
@@ -21,6 +25,7 @@ fn agreed_settings_only(run: DeclaredRun) -> DeclaredRun {
                 })
                 .collect(),
             retry,
+            file,
         },
         group => group,
     }
