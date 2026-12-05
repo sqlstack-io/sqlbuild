@@ -30,20 +30,26 @@ jobs, or janitor jobs).
 
 ## Dependency ordering
 
+Each node is built by exactly one member. A model, seed, snapshot, load, Python asset, loader or
+managed source that two members select, after their `exclude`, fails `sqb compile` with `D017`,
+which lists every such node with the selector term that makes each member select it, such as
+`tag:finance` or `+orders`. A tag a model inherits from `[defaults]` or `[path_defaults]` names the
+table it comes from. Functions don't count: they are built for whichever member needs them. A
+member that selects a managed source counts as building it even with `load_sources = false`. To
+fix an overlap, give each node one job-selecting tag, add the node to the other members'
+`exclude`, or give seeds and shared upstream nodes their own job.
+
 A member job waits for another member when it reads a node that member builds, directly or through
 unselected nodes (such as a source between a loader job and models). It waits only for the nearest
-upstream member(s) and never waits on another member that builds the same node. Dependency cycles
-between members fail `sqb compile` with `D017`.
-
-Give seeds and shared upstream nodes their own job so downstream members wait only on that job.
+upstream member(s). Dependency cycles between members fail `sqb compile` with `D017`.
 
 In a scheduled or triggered group run, each member runs as its own build, so members can differ
 on node-scoped settings such as `warehouse`. All members declared together on a target must agree on `vars` and `changed`
 (which affect compiled SQL); otherwise compilation fails with `D017`.
 
 Locally, `sqb build --select job:<group>` and `sqb plan --select job:<group>` build every member
-as one build. There, two members giving one node different values fail with `S027`; give the
-shared node to one member, or build the members one at a time.
+as one build. There, two members that both name one function and give it different values fail
+with `S027`; name the function in one member only, or build the members one at a time.
 
 On the server, an ad-hoc build whose selection resolves to a job group is refused with `S028`,
 however the group is named: `job:<group>`, the bare group name, or a `job:` pattern. Run the group

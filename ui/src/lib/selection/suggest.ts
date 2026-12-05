@@ -9,6 +9,7 @@ export const SELECTOR_HINTS: { type: string; hint: string }[] = [
 	{ type: 'tag', hint: 'nodes with a tag' },
 	{ type: 'path', hint: 'nodes under a folder (a name with / works too)' },
 	{ type: 'job', hint: 'everything a job selects; globs allowed' },
+	{ type: 'jobpath', hint: 'everything the jobs in a folder select' },
 	{ type: 'kind', hint: 'every node of one kind: model, source, seed, …' },
 	{ type: 'source', hint: 'a source table' },
 	{ type: 'seed', hint: 'a seed' },
@@ -21,6 +22,7 @@ export const VALUES_OF: Record<string, keyof Omit<SelectionVocabulary, 'snapshot
 	tag: 'tags',
 	path: 'paths',
 	job: 'jobs',
+	jobpath: 'jobPaths',
 	kind: 'kinds',
 	source: 'sources',
 	seed: 'seeds',
@@ -28,7 +30,7 @@ export const VALUES_OF: Record<string, keyof Omit<SelectionVocabulary, 'snapshot
 };
 
 /** What a group of values is called, by selector type. */
-const GROUP_NAME: Record<string, string> = { tag: 'Tags', path: 'Folders', job: 'Jobs', kind: 'Kinds', source: 'Sources', seed: 'Seeds', audit: 'Audits' };
+const GROUP_NAME: Record<string, string> = { tag: 'Tags', path: 'Folders', job: 'Jobs', jobpath: 'Job folders', kind: 'Kinds', source: 'Sources', seed: 'Seeds', audit: 'Audits' };
 
 /** A node name to offer, with where it lives. */
 export type NameEntry = { value: string; hint: string; count?: number };

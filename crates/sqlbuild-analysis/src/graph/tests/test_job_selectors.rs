@@ -1,4 +1,6 @@
-use crate::graph::tests::helpers::{failure, job_selection, names, needs_jobs};
+use crate::graph::tests::helpers::{
+    failure, job_selection, job_selection_without_files, names, needs_jobs,
+};
 use crate::graph::tests::test_types::{
     JobSelectorErrorTestCase, JobSelectorTestCase, NeedsJobsTestCase,
 };
@@ -59,6 +61,24 @@ fn given_attached_jobs_when_resolving_then_jobs_select_their_own_nodes() {
             select: &["job:cr?"],
             exclude: &[],
             expected_names: &["customers"],
+        },
+        JobSelectorTestCase {
+            description: "a job folder selects what the jobs declared in it select",
+            select: &["jobpath:customers/"],
+            exclude: &[],
+            expected_names: &["customers"],
+        },
+        JobSelectorTestCase {
+            description: "a job folder takes its subfolders' jobs, and not a sibling folder sharing its name's start",
+            select: &["jobpath:orders"],
+            exclude: &[],
+            expected_names: &["customer_orders", "order_items", "orders", "tax"],
+        },
+        JobSelectorTestCase {
+            description: "a job folder intersects with other selectors",
+            select: &["jobpath:orders/,tag:finance"],
+            exclude: &[],
+            expected_names: &["order_items", "tax"],
         },
     ];
     for test_case in test_cases {
@@ -141,6 +161,42 @@ fn given_job_selectors_when_unresolvable_then_fails_with_message() {
             ),
         },
         JobSelectorErrorTestCase {
+            description: "job folders not loaded",
+            attached: false,
+            select: &["jobpath:orders/"],
+            expected_error: (
+                "S010",
+                "selector 'jobpath:orders/' selects jobs; jobs cannot be selected here",
+                None,
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a folder no job is declared in suggests one",
+            attached: true,
+            select: &["jobpath:ordrs/"],
+            expected_error: (
+                "S009",
+                "no jobs declared under 'orchestration/jobs/ordrs'",
+                Some("did you mean 'orders'?"),
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a job group's folder holds no jobs",
+            attached: true,
+            select: &["jobpath:orchestration/job_groups/"],
+            expected_error: (
+                "S009",
+                "no jobs declared under 'orchestration/jobs/orchestration/job_groups'",
+                None,
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a job in the folder whose own selection fails fails it",
+            attached: true,
+            select: &["jobpath:orders_archive/"],
+            expected_error: ("S007", "unknown selector name 'missing'", None),
+        },
+        JobSelectorErrorTestCase {
             description: "a group with an unknown member",
             attached: true,
             select: &["job:ghost_group"],
@@ -159,6 +215,15 @@ fn given_job_selectors_when_unresolvable_then_fails_with_message() {
             test_case.description
         );
     }
+    assert_eq!(
+        job_selection_without_files(&["jobpath:orders/"]),
+        Err(failure((
+            "S010",
+            "selector 'jobpath:orders/' selects jobs by the folder they are declared in, and the files jobs are declared in aren't known here",
+            None,
+        ))),
+        "jobs whose files the catalog does not know"
+    );
 }
 
 #[test]
@@ -185,6 +250,12 @@ fn given_selectors_when_scanning_then_only_job_references_need_jobs() {
         NeedsJobsTestCase {
             description: "job inside an intersection of a later token",
             selectors: &["orders", "tag:daily,job:nightly"],
+            also_known: &[],
+            expected_needs_jobs: true,
+        },
+        NeedsJobsTestCase {
+            description: "job folder",
+            selectors: &["jobpath:orders/"],
             also_known: &[],
             expected_needs_jobs: true,
         },

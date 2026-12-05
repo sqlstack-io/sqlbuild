@@ -53,7 +53,7 @@ _PROJECT_FILES: dict[str, str] = {
         "TEST();\n\nWITH\n__ref__stg_orders AS (SELECT 4 AS order_id),\n"
         "__expected__orders AS (SELECT 4 AS order_id)\nSELECT 1\n"
     ),
-    "orchestration/jobs/orders_job.toml": (
+    "orchestration/jobs/orders/orders_job.toml": (
         'name = "orders_job"\ndescription = "Orders."\nselect = "+orders"\n\n'
         '[settings]\nconcurrency = 1\nrun_tests = false\nvars = { amount = "5" }\n'
     ),
@@ -158,6 +158,12 @@ _STEADY_EVENTS_FILES: dict[str, str] = {
         JobSettingsBuildTestCase(
             description="a job: pattern names the jobs it matches",
             build_args=("--select", "job:orders_*"),
+            expected_amount=5,
+            expected_fragments=("(concurrency: 1)", "TOTAL=2"),
+        ),
+        JobSettingsBuildTestCase(
+            description="a jobpath: folder names the jobs declared in it",
+            build_args=("--select", "jobpath:orders"),
             expected_amount=5,
             expected_fragments=("(concurrency: 1)", "TOTAL=2"),
         ),

@@ -10,11 +10,15 @@ use crate::semantic_validation::models::DiagnosticRow;
 use polyglot_sql::expressions::Select;
 use polyglot_sql::{
     Dialect, DialectType, Expression, ExpressionWalk, ValidationError, ValidationResult,
-    ValidationSeverity,
+    ValidationSchema, ValidationSeverity,
 };
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
+
+static UNKNOWN_IN_TABLE: LazyLock<Result<Regex, String>> = LazyLock::new(|| {
+    Regex::new(r"^Unknown column '([^']+)' in table '([^']+)'").map_err(|error| error.to_string())
+});
 
 const UNKNOWN_COLUMN: &str = "E201";
 const UNKNOWN_FUNCTION: &str = "E202";
@@ -144,6 +148,41 @@ impl DiagnosticContext<'_> {
         error.code = code;
         Ok(Some(error))
     }
+}
+
+/// Why `name` is unknown in `table`, which declares it as `declared`, only in another case.
+pub(crate) fn case_only_note(name: &str, table: &str, declared: &str) -> String {
+    format!(
+        "'{table}' declares '{declared}', which differs from '{name}' only in case, and quoted \
+         names keep their case; declare the column as the warehouse stores it"
+    )
+}
+
+/// `rows` with each unknown column that a table of `schema` declares only in another case saying so, with both spellings.
+pub(crate) fn with_case_only_notes(
+    mut rows: Vec<DiagnosticRow>,
+    schema: &ValidationSchema,
+) -> Result<Vec<DiagnosticRow>, String> {
+    let pattern = UNKNOWN_IN_TABLE.as_ref().map_err(Clone::clone)?;
+    for row in &mut rows {
+        let Some(captures) = pattern.captures(&row.message) else {
+            continue;
+        };
+        let (name, table) = (&captures[1], &captures[2]);
+        let unquoted = |text: &str| text.trim_matches('"').to_owned();
+        let declared: Option<String> = schema
+            .tables
+            .iter()
+            .filter(|candidate| unquoted(&candidate.name).eq_ignore_ascii_case(table))
+            .flat_map(|candidate| &candidate.columns)
+            .map(|column| unquoted(&column.name))
+            .find(|column| column != name && column.eq_ignore_ascii_case(name));
+        if let Some(declared) = declared {
+            let note = case_only_note(name, table, &declared);
+            row.message.push_str(&format!("; {note}"));
+        }
+    }
+    Ok(rows)
 }
 
 pub(crate) fn map_diagnostics(

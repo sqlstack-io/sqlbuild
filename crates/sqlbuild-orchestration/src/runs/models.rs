@@ -514,6 +514,8 @@ pub struct PublishedJobs {
     pub settings: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
     /// Each job's selector and exclude tokens as written, where its snapshot recorded them.
     pub written: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    /// Each job's and group's declaration file relative to the project, where its snapshot recorded it.
+    pub files: BTreeMap<String, String>,
 }
 
 /// The `sqb build` selectors one run of a job was narrowed with.
@@ -684,6 +686,19 @@ pub struct RunNodeChanges {
     pub full: bool,
     /// Every run in a full answer; otherwise only the runs with changes.
     pub runs: Vec<RunNodesRecord>,
+}
+
+/// A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunFamily {
+    /// The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
+    pub version: i64,
+    /// Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`.
+    pub full: bool,
+    /// Every run of the family, newest first; a run the page holds that is not here is gone.
+    pub run_ids: Vec<Uuid>,
+    /// Newest first: every run in a full answer, otherwise each run whose version moved past `since`, and each group run or claimed run that has not ended, which change without moving it. A run waiting in the queue, or ended, changes only by its own events.
+    pub runs: Vec<RunRecord>,
 }
 
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
@@ -1699,6 +1714,8 @@ pub struct SelectionVocabulary {
     pub paths: Vec<VocabularyEntry>,
     /// `job:` names: the nodes each job or job group selects.
     pub jobs: Vec<VocabularyEntry>,
+    /// `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth.
+    pub job_paths: Vec<VocabularyEntry>,
     /// `source:` names, one node each.
     pub sources: Vec<VocabularyEntry>,
     /// `seed:` names, one node each.

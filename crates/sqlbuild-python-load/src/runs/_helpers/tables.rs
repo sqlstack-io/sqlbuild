@@ -1,6 +1,8 @@
 //! Which required destination tables a plan leaves out, and the plan lines SQLBuild shows.
 
 use sqlbuild_load::loads::main::load_message::load_message;
+use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
+use sqlload::column_types::models::Warehouse;
 use sqlload::loader::models::{ProjectPlan, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
@@ -57,13 +59,36 @@ fn has_outcome(loaded: &[LoadedTable], table: &TablePlan) -> bool {
     loaded.iter().any(|done| done.table == name)
 }
 
-/// The names in `required` that `planned` doesn't hold, in `required`'s order.
-pub(crate) fn missing_tables(required: &[String], planned: &[String]) -> Vec<String> {
+/// The names in `required` that no table in `planned` is, in `required`'s order: matched as `warehouse` resolves names to objects (see [`same_table`]), so a source reading `RAW_SCORES` reads the `raw_scores` SQLLoad plans on Snowflake. A table SQLLoad finds in two spellings differing only in case is already its plan's problem, naming both.
+pub(crate) fn missing_tables(
+    required: &[String],
+    planned: &[String],
+    warehouse: Option<Warehouse>,
+) -> Vec<String> {
     required
         .iter()
-        .filter(|table| !planned.contains(table))
+        .filter(|table| !is_planned(planned, warehouse, table))
         .cloned()
         .collect()
+}
+
+/// Whether a table of `planned` is `table` on `warehouse` (see [`same_table`]).
+fn is_planned(planned: &[String], warehouse: Option<Warehouse>, table: &str) -> bool {
+    planned
+        .iter()
+        .any(|name| same_table(warehouse, table, name))
+}
+
+/// Whether `left` and `right` name one table on `warehouse`: ignoring case where it resolves table names so (DuckDB), else when it stores both under one name (Snowflake's `raw_scores` is `RAW_SCORES`); exactly when the warehouse is unknown.
+fn same_table(warehouse: Option<Warehouse>, left: &str, right: &str) -> bool {
+    let Some(warehouse) = warehouse else {
+        return left == right;
+    };
+    let adapter = sql_adapter(warehouse);
+    match adapter.identifiers_ignore_case() {
+        true => left.eq_ignore_ascii_case(right),
+        false => adapter.stored_table_name(left) == adapter.stored_table_name(right),
+    }
 }
 
 /// `sqlload plan`'s lines as shown under a load: no blank lines, `sqlload` command hints or closing summary.

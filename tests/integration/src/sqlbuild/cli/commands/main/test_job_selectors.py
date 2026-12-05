@@ -49,6 +49,12 @@ _PROJECT_FILES: dict[str, str] = {
         'select = "customers"\n'
         'targets = ["prod"]\n'
     ),
+    "orchestration/jobs/sales/staging_job.toml": (
+        'name = "staging_job"\ndescription = "Staged orders."\nselect = "stg_orders"\n'
+    ),
+    "orchestration/jobs/sales/accounts/accounts_job.toml": (
+        'name = "accounts_job"\ndescription = "Customers."\nselect = "customers"\n'
+    ),
     **{
         f"orchestration/{path.relative_to(_CLONE_JANITOR_FIXTURE).as_posix()}": path.read_text()
         for path in sorted(_CLONE_JANITOR_FIXTURE.rglob("*.toml"))
@@ -130,6 +136,27 @@ _PROJECT_FILES: dict[str, str] = {
             build_args=("--select", "+orders"),
             expected_exit_code=0,
             expected_tables=frozenset({"orders", "stg_orders"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job folder builds what the jobs in it and its subfolders select",
+            build_args=("--select", "jobpath:sales"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"stg_orders", "customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job subfolder builds only what its own jobs select",
+            build_args=("--select", "jobpath:sales/accounts/"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"customers"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job folder with no jobs names the closest folder",
+            build_args=("--select", "jobpath:sale"),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment=(
+                "no jobs declared under 'orchestration/jobs/sale'\n  = help: did you mean 'sales'?"
+            ),
         ),
         JobSelectorBuildTestCase(
             description="an unknown job suggests a known one",

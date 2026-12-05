@@ -872,6 +872,8 @@ export type SelectionVocabulary = {
 	/** Folders a `path:` selector accepts, such as `sql/models/staging`, counting the nodes below each at any depth. */
 	paths: VocabularyEntry[];
 	jobs: VocabularyEntry[];
+	/** Folders below `orchestration/jobs` a `jobpath:` selector accepts, counting the nodes their jobs select at any depth. */
+	jobPaths: VocabularyEntry[];
 	sources: VocabularyEntry[];
 	seeds: VocabularyEntry[];
 	kinds: VocabularyEntry[];

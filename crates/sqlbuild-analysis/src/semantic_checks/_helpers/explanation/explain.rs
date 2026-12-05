@@ -18,6 +18,7 @@ use crate::semantic_checks::constants::{
     OPERAND_PATTERN, QUALIFIER_PATTERN, TEMPORAL_OPERAND_PATTERN, TYPE_CODES, UNKNOWN_COLUMN_CODE,
 };
 use crate::semantic_checks::models::{CompletedDiagnostic, SemanticFailure, SemanticLocation};
+use crate::semantic_validation::main::case_only_note::case_only_note;
 
 /// A diagnostic located past the model's authored lines, where Python raised `IndexError`.
 const OUTSIDE_AUTHORED_LINES: &str = "a diagnostic line outside the model's authored SQL";
@@ -127,8 +128,13 @@ pub(crate) fn explain_model(
             .get(table.as_deref().unwrap_or(""))
             .copied()
             .unwrap_or_default();
-        help = closest_column(&name, columns)?
-            .filter(|suggestion| !suggestion.is_empty())
+        let suggestion: Option<&str> =
+            closest_column(&name, columns)?.filter(|suggestion| !suggestion.is_empty());
+        let case_only: Option<&str> = suggestion
+            .map(|suggestion| suggestion.trim_matches('"'))
+            .filter(|declared| *declared != name && declared.eq_ignore_ascii_case(&name));
+        help = suggestion
+            .filter(|_| case_only.is_none() || table.is_none())
             .map(|suggestion| format!("did you mean '{suggestion}'?"));
         message = format!("Unknown column '{name}'");
         if let Some(table) = &table {
@@ -141,6 +147,9 @@ pub(crate) fn explain_model(
             {
                 message.push_str(&format!(" (as {alias})"));
             }
+        }
+        if let (Some(declared), Some(table)) = (case_only, &table) {
+            message.push_str(&format!("; {}", case_only_note(&name, table, declared)));
         }
         let available: Vec<&str> = ordered_columns(&name, columns)?;
         if !available.is_empty() {

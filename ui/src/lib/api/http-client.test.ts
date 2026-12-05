@@ -517,7 +517,9 @@ describe('listing requests', () => {
 				// The listing answers with the runs queued when it was asked; the first is held until the launch is queued.
 				const runs = launched ? [queuedAdhocRun(launched)] : [];
 				if (!launched) await olderListingHeld;
-				return Response.json(new URL(request.url).pathname.endsWith('/runs') ? runs : []);
+				const path = new URL(request.url).pathname;
+				if (path.endsWith('/family')) return Response.json({ version: 1, full: true, run_ids: runs.map((r) => r.run_id), runs });
+				return Response.json(path.endsWith('/runs') ? runs : []);
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
@@ -614,7 +616,7 @@ describe('locations', () => {
 			vi.fn(async (request: Request) => {
 				const path = new URL(request.url).pathname;
 				paths.push(path);
-				if (path.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', access: { name: 'ada', principal_id: 'p', actions: [], locations: [access('development'), access('preview')] } });
+				if (path.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'ada', principal_id: 'p', actions: [], locations: [access('development'), access('preview')] } });
 				if (path.endsWith('/platform/problems'))
 					return Response.json({
 						scheduler_leader: true,
@@ -971,7 +973,7 @@ describe('getCatalogNode', () => {
 	function serve(actions: string[], sqlStatus = 200) {
 		const paths: string[] = [];
 		const answers: [string, unknown][] = [
-			['/bootstrap', { login_mode: 'password', access: { name: 'vic', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } }],
+			['/bootstrap', { login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'vic', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } }],
 			['/nodes', [{ node_key: 'model:orders', kind: 'model', name: 'orders', materialization: 'table', tags: [], dependencies: [], snapshot_id: 's' }]],
 			['/checks', []],
 			['/node-states', { snapshot_id: 's', version: 1, states: {} }],
@@ -1025,7 +1027,7 @@ describe('node error text', () => {
 				const path = decodeURIComponent(new URL(request.url).pathname);
 				paths.push(path);
 				if (path.endsWith('/bootstrap')) {
-					return Response.json({ login_mode: 'password', access: { name: 'cara', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } });
+					return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'cara', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } });
 				}
 				if (path.endsWith(`/runs/${RUN}/nodes/model:orders/error`)) {
 					return Response.json({ node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' });
@@ -1093,7 +1095,7 @@ describe('listPlatformEventHistory', () => {
 			'fetch',
 			vi.fn(async (request: Request) => {
 				const url = new URL(request.url);
-				if (url.pathname.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', access: { name: 'ada', principal_id: 'p', actions: [], locations: [] } });
+				if (url.pathname.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'ada', principal_id: 'p', actions: [], locations: [] } });
 				if (url.pathname.endsWith('/platform/problems')) return Response.json({ scheduler_leader: true, scheduler_lease_expires_at: null, broken_locations: [], overdue_ticks: [] });
 				if (url.pathname.endsWith('/platform/events')) {
 					const before = url.searchParams.get('before');
@@ -1187,7 +1189,7 @@ describe('listWarehouseConnections', () => {
 			'fetch',
 			vi.fn(async (request: Request) => {
 				const path = new URL(request.url).pathname;
-				if (path.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', access: { name: 'ada', principal_id: 'p', actions: [], locations: [access('development'), access('preview')] } });
+				if (path.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'ada', principal_id: 'p', actions: [], locations: [access('development'), access('preview')] } });
 				if (path.endsWith('/health')) {
 					health.push(path);
 					return path.includes('/targets/preview/') ? Response.json({ error: 'refused' }, { status: 403 }) : Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [] });

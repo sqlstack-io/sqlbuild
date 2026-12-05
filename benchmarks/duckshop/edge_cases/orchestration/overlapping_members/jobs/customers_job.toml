@@ -1,0 +1,4 @@
+# Names stg_orders, which orders_job also selects, and reaches the regions seed through +customers.
+name = "customers_job"
+description = "Build customers and the staged orders they read."
+select = "+customers stg_orders"

@@ -20,7 +20,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.302.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
-  "sqlload-api==0.91.0",
+  "sqlload-api==0.91.1",
   "sqlbabel==0.41.0",
 ]
 

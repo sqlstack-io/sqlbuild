@@ -113,7 +113,8 @@
 	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
 	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
-	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
+	/** Each job's nodes and the file it is declared in, as the location's current version has them: the jobs read can't be scoped to the version a job ran on. */
+	const memberJobs = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, { nodes: j.nodes ?? null, sourceFile: j.sourceFile }])) : null), ['jobs', 'snapshot']);
 	/** Each job's nodes as they stand, across its attempts, kept to the narrowing: one pass over the run's nodes, not one per job. */
 	const nodesByJob = $derived.by(() => {
 		const jobOf = new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey]));
@@ -135,8 +136,9 @@
 				// Its last run is its latest attempt.
 				const own = nodesByJob.get(c.jobKey) ?? [];
 				// Narrowed, a job holds only its nodes the narrowing keeps.
-				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
-				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];
+				const job = memberJobs.data?.get(c.jobKey);
+				const keys = narrowed ? own.map((n) => n.nodeKey) : (job?.nodes ?? null);
+				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys, sourceFile: job?.sourceFile }]];
 			})
 		)
 	);
@@ -166,16 +168,16 @@
 {:else if isGroup}
 	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
-		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
+		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
 			{#key drawn}
-				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar={false} fitWhole />
+				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
 			{/key}
-		{:else if groupJob.error || memberNodes.error || catalog.error}
+		{:else if groupJob.error || memberJobs.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->
 			<div class="wait" role="alert">
-				Couldn't load the group's lineage: {groupJob.error ?? memberNodes.error ?? catalog.error}
-				<Button variant="link" size="inline" onclick={() => [groupJob, memberNodes, catalog].forEach((r) => r.error && r.refresh())}>Try again</Button>
+				Couldn't load the group's lineage: {groupJob.error ?? memberJobs.error ?? catalog.error}
+				<Button variant="link" size="inline" onclick={() => [groupJob, memberJobs, catalog].forEach((r) => r.error && r.refresh())}>Try again</Button>
 			</div>
 		{:else}
 			<div class="wait">Loading the group's lineage…</div>

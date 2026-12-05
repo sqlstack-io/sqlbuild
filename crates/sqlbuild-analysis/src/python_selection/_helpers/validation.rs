@@ -52,6 +52,11 @@ pub(crate) fn terminal_loaders<'graph>(
 
 /// Python's `validate_python_sql_boundaries`.
 pub(crate) fn validate_boundaries(context: &SelectionContext<'_>) -> Result<(), SelectorError> {
+    #[cfg(test)]
+    crate::python_selection::_helpers::group_members::OVERLAP_WORK.with(|work| {
+        let (selections, built, validations) = work.get();
+        work.set((selections, built, validations + 1));
+    });
     validate_sql_model_dependencies(context)?;
     validate_python_sql_refs(context)?;
     validate_loader_upstreams(context)?;

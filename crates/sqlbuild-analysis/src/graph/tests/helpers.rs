@@ -243,26 +243,55 @@ pub(super) fn path(start: &str, end: &str, upstream: bool, downstream: bool) -> 
 }
 
 /// Jobs over the orders project: valid jobs, a group, and jobs whose own selection fails.
-fn orders_jobs() -> BTreeMap<String, JobSelection> {
-    let job = |select: &[&str], exclude: &[&str]| JobSelection::Job {
+fn orders_jobs(files: bool) -> BTreeMap<String, JobSelection> {
+    let job = |file: &str, select: &[&str], exclude: &[&str]| JobSelection::Job {
         select: select.iter().map(|value| (*value).to_owned()).collect(),
         exclude: exclude.iter().map(|value| (*value).to_owned()).collect(),
         written: None,
+        file: files.then(|| format!("orchestration/jobs/{file}")),
     };
     let group = |members: &[&str]| JobSelection::Group {
         members: members.iter().map(|value| (*value).to_owned()).collect(),
     };
     BTreeMap::from([
-        ("nightly".to_owned(), job(&["orders"], &[])),
-        ("crm".to_owned(), job(&["customers"], &[])),
-        ("marts".to_owned(), job(&["orders+"], &[])),
+        (
+            "nightly".to_owned(),
+            job("orders/nightly.toml", &["orders"], &[]),
+        ),
+        (
+            "crm".to_owned(),
+            job("customers/crm.toml", &["customers"], &[]),
+        ),
+        (
+            "marts".to_owned(),
+            job("orders/marts/marts.toml", &["orders+"], &[]),
+        ),
         (
             "marts_without_items".to_owned(),
-            job(&["orders+"], &["order_items"]),
+            job(
+                "orders/marts/without_items.toml",
+                &["orders+"],
+                &["order_items"],
+            ),
         ),
         ("daily_group".to_owned(), group(&["nightly", "crm"])),
-        ("broken".to_owned(), job(&["missing"], &[])),
-        ("nested".to_owned(), job(&["job:nightly"], &[])),
+        // A group as a publication gives it: already resolved, with the file it is declared in.
+        (
+            "published_group".to_owned(),
+            JobSelection::Resolved {
+                keys: vec![("model".to_owned(), "customers".to_owned())],
+                written: None,
+                file: Some("orchestration/job_groups/published_group.toml".to_owned()),
+            },
+        ),
+        (
+            "broken".to_owned(),
+            job("orders_archive/broken.toml", &["missing"], &[]),
+        ),
+        (
+            "nested".to_owned(),
+            job("nested.toml", &["job:nightly"], &[]),
+        ),
         ("ghost_group".to_owned(), group(&["nightly", "ghost"])),
     ])
 }
@@ -275,11 +304,23 @@ pub(super) fn job_selection(
 ) -> Result<BTreeSet<String>, OwnedFailure> {
     let mut graph: ProjectGraph = attach_jobs(
         orders_graph(),
-        orders_jobs().into_iter().filter(|_| attached).collect(),
+        orders_jobs(true).into_iter().filter(|_| attached).collect(),
     );
     graph.jobs = graph.jobs.filter(|_| attached);
     resolved_in(&graph, select, exclude)
         .map(|keys| keys.into_iter().map(|(_, name)| name).collect())
+}
+
+/// [`job_selection`] with the orders project's jobs attached from a catalog that knows no job's file, as a frozen run's pinned jobs are.
+pub(super) fn job_selection_without_files(
+    select: &[&str],
+) -> Result<BTreeSet<String>, OwnedFailure> {
+    resolved_in(
+        &attach_jobs(orders_graph(), orders_jobs(false)),
+        select,
+        &[],
+    )
+    .map(|keys| keys.into_iter().map(|(_, name)| name).collect())
 }
 
 /// Whether `selectors` need jobs on the orders project, `also_known` naming other node names.

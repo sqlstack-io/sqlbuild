@@ -6,6 +6,7 @@ use sqlbuild_core::text::main::glob_match::glob_match;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::definition_changes::constants::PYTHON_NODE_KINDS;
+use crate::graph::constants::JOBPATH_KIND;
 use crate::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
 use crate::graph::errors::SelectorError;
 use crate::graph::main::build_resources::build_resources;
@@ -192,16 +193,31 @@ pub(crate) fn node_selection(
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
-    let selected: Atoms = groups(context, select)?
-        .difference(&excluded(context, exclude)?)
-        .cloned()
-        .collect();
+    let selected: Atoms = named_atoms(context, select, exclude)?;
     let sql: Vec<ObjectKey> = build_resources(
         context.sql.graph,
         &sql_keys(&selected),
         BuildResources::SELECTION,
     );
     Ok(selection(context, sql, &selected))
+}
+
+/// [`node_selection`] without the functions it builds with or its project validation, for a selection already validated.
+pub(crate) fn named_selection(
+    context: &SelectionContext<'_>,
+    select: &[String],
+    exclude: &[String],
+) -> Result<RunSelection, SelectorError> {
+    let selected: Atoms = named_atoms(context, select, exclude)?;
+    Ok(selection(context, sql_keys(&selected), &selected))
+}
+
+/// The atoms `select` names, less those `exclude` names.
+fn named_atoms(context: &SelectionContext<'_>, select: &[String], exclude: &[String]) -> Resolved {
+    Ok(groups(context, select)?
+        .difference(&excluded(context, exclude)?)
+        .cloned()
+        .collect())
 }
 
 /// The excluded atoms with the managed loader of each excluded source, which runs only as that source.
@@ -402,7 +418,7 @@ fn single_side(context: &SelectionContext<'_>, raw: &str) -> Resolved {
         TEST_KIND => return Err(unit_test_error(raw)),
         PATH_KIND => resolve_path(context, raw, &value)?,
         SEED_KIND | SOURCE_KIND | LOAD_KIND => resolve_sql(context, raw)?,
-        JOB_KIND => resolve_job(context, raw)?,
+        JOB_KIND | JOBPATH_KIND => resolve_job(context, raw)?,
         kind if RUN_SELECTOR_KINDS.contains(&kind) => resolve_job(context, raw)?,
         AUDIT_KIND => resolve_sql(context, raw)?,
         ASSET_KIND | LOADER_KIND | CHECK_KIND => {

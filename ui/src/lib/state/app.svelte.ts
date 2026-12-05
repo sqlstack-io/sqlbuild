@@ -57,6 +57,8 @@ class AppState {
 	/** The selected location's one target. */
 	readonly target = $derived(this.location?.target ?? null);
 	readonly user = $derived(this.bootstrap?.user ?? null);
+	/** Whether this person's job graphs draw their jobs by folder. */
+	readonly jobGraphFolders = $derived(this.bootstrap?.preferences.jobGraphFolders ?? false);
 	/** Server-wide actions plus those allowed somewhere in the selected location. */
 	readonly capabilities = $derived([...(this.bootstrap?.capabilities ?? []), ...(this.location?.capabilities ?? [])]);
 
@@ -103,6 +105,12 @@ class AppState {
 	reconnect(): void {
 		this.client.changes.follow(this.scope);
 		this.#pageRefresh?.();
+	}
+
+	/** Sets whether this person's job graphs draw their jobs by folder; it changes once the server keeps it, and a refusal throws. */
+	async setJobGraphFolders(on: boolean): Promise<void> {
+		await this.client.setJobGraphFolders(on);
+		if (this.bootstrap) this.bootstrap.preferences.jobGraphFolders = on;
 	}
 
 	can(capability: Capability): boolean {

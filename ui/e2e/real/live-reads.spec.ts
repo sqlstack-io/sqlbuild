@@ -33,6 +33,7 @@ test.afterAll(async () => {
 /** Every API read the page makes from now on, the change feed apart, by endpoint, with run IDs as `<job>`. */
 function apiReads(page: Page) {
 	const reads: string[] = [];
+	let wholeFamilies = 0;
 	page.on('request', (request) => {
 		const url = new URL(request.url());
 		if (!url.pathname.startsWith('/api/') || url.pathname.endsWith('/changes')) return;
@@ -40,8 +41,11 @@ function apiReads(page: Page) {
 		if (path === 'runs') path += `?${[...url.searchParams.keys()][0] ?? ''}`;
 		for (const [id, name] of names) path = path.replaceAll(id, `<${name}>`);
 		reads.push(path);
+		if (path.endsWith('/family') && !url.searchParams.has('since')) wholeFamilies += 1;
 	});
 	return {
+		/** Family reads that asked for every run, not the changes since the version held. */
+		wholeFamilies: () => wholeFamilies,
 		count: () => reads.length,
 		since: (from: number) => reads.slice(from).reduce<Record<string, number>>((by, read) => ({ ...by, [read]: (by[read] ?? 0) + 1 }), {})
 	};
@@ -95,6 +99,9 @@ test('a group run page reads only its running job run while it is held, then onl
 	await page.goto(`${server.uiUrl}/runs/${group}`);
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
 	await quiet(page, reads);
+	// The page reads its family of runs whole once; every later read asks only for what changed since.
+	const wholeFamilies = reads.wholeFamilies();
+	expect(wholeFamilies).toBe(1);
 
 	// Held: the finished jobs and the runs listings are not read again. This page has been seen to read the held run
 	// and the group once more in this window; the group page above reads neither over the same held run, so this is
@@ -104,7 +111,7 @@ test('a group run page reads only its running job run while it is held, then onl
 	let from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);
-	expect(runReads(idle).filter((k) => !['runs?run', 'runs/<hold_job>/follow', 'runs/<group>/cost'].includes(k)), JSON.stringify(idle)).toEqual([]);
+	expect(runReads(idle).filter((k) => !['runs/<group>/family', 'runs/<hold_job>/follow', 'runs/<group>/cost'].includes(k)), JSON.stringify(idle)).toEqual([]);
 	expect(idle['runs/<group>/cost'] ?? 0, JSON.stringify(idle)).toBeLessThanOrEqual(1);
 	expect(Math.max(0, ...Object.values(idle)), JSON.stringify(idle)).toBeLessThanOrEqual(2);
 
@@ -129,4 +136,6 @@ test('a group run page reads only its running job run while it is held, then onl
 	expect(moved['runs?limit'] ?? 0, JSON.stringify(moved)).toBeLessThanOrEqual(1);
 	// A burst of signals is one reload of each read, not one per signal.
 	expect(Math.max(...Object.values(moved)), JSON.stringify(moved)).toBeLessThanOrEqual(2);
+	expect(moved['runs/<group>/family'] ?? 0, JSON.stringify(moved)).toBeGreaterThanOrEqual(1);
+	expect(reads.wholeFamilies(), 'family reads that asked for every run again').toBe(wholeFamilies);
 });

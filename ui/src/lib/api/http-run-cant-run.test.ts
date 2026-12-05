@@ -88,7 +88,7 @@ function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRe
 		vi.fn(async (request: Request) => {
 			const path = decodeURIComponent(new URL(request.url).pathname);
 			paths.push(path);
-			if (path.endsWith('/runs')) return Response.json(runs);
+			if (path.endsWith(`/runs/${RUN}/family`)) return Response.json({ version: Math.max(...runs.map((r) => r.last_event_storage_id)), full: true, run_ids: runs.map((r) => r.run_id), runs });
 			if (path.endsWith(`/runs/${RUN}/edges`)) return edges();
 			if (path.endsWith(`/runs/${RUN}/root-failures`)) return Response.json(ROOT_FAILURES);
 			if (path.endsWith(`/runs/${RUN}/node-changes`)) {
@@ -152,7 +152,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 			[RUN]: keys.map((key) => failed(key, `provider region: REGION_CODE not set (missing from ${places})`))
 		});
 		expect(entries.map((e) => e.nodes)).toEqual([keys]);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/node-changes`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual([`/runs/${RUN}/family`, `/runs/${RUN}/node-changes`]);
 	});
 
 	it('shows a sink, which fails no node, alone or beside its provider', async () => {
@@ -224,7 +224,7 @@ describe("a run's lineage over HTTP", () => {
 		const { client, paths } = server(runs, { ...nodes(), [second]: [notRun('model:customers')] }, () => Response.json({ error: 'not asked for' }, { status: 500 }));
 		const detail = (await client.getRunDetail(SCOPE, RUN))!;
 		expect(detail.nodes.map((n) => n.nodeKey).sort()).toEqual(['model:customers', 'model:order_totals', 'model:orders', 'model:stg_orders']);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/node-changes`, `/runs/${RUN}/root-failures`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual([`/runs/${RUN}/family`, `/runs/${RUN}/node-changes`, `/runs/${RUN}/root-failures`]);
 	});
 
 	it('reads the lineage again when nodes join the run', async () => {

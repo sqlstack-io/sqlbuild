@@ -83,6 +83,8 @@ export type MockOptions = {
 	signIn?: AuthMode;
 	/** `none` starts with no service accounts (`?serviceaccounts=none`). */
 	serviceAccounts?: 'default' | 'none';
+	/** Job graphs start drawn by folder (`?folders`), as for a person who turned Folders on. */
+	jobGraphFolders?: boolean;
 };
 
 /** In-memory `ApiClient` with neutral example data. Mutations persist per page load. */
@@ -111,7 +113,8 @@ export class MockApiClient implements ApiClient {
 			connection: options.connection ?? 'live',
 			still: options.still ?? false,
 			signIn: options.signIn ?? 'oidc',
-			serviceAccounts: options.serviceAccounts ?? 'default'
+			serviceAccounts: options.serviceAccounts ?? 'default',
+			jobGraphFolders: options.jobGraphFolders ?? false
 		};
 		this.changes.setState(this.#options.connection);
 		this.#fixtures = createFixtures(this.#createdAt);
@@ -179,8 +182,14 @@ export class MockApiClient implements ApiClient {
 			locations: this.#fixtures.locations.map((location) => ({
 				...location,
 				warehouseSync: this.#sync({ locationId: location.id })
-			}))
+			})),
+			preferences: { jobGraphFolders: this.#options.jobGraphFolders }
 		});
+	}
+
+	async setJobGraphFolders(on: boolean): Promise<void> {
+		this.#options.jobGraphFolders = on;
+		await this.#reply(null);
 	}
 
 	async navCounts(scope: Scope): Promise<NavCounts> {

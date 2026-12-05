@@ -65,6 +65,16 @@ fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gi
                 settings(json!({"full_refresh": false, "vars": {"region": "north"}})),
             ),
         ]),
+        files: [
+            ("nightly", "jobs/daily/nightly"),
+            ("weekly", "jobs/daily/weekly"),
+            ("south", "jobs/south"),
+            ("keep_orders", "jobs/keep_orders"),
+            ("reports", "job_groups/reports"),
+        ]
+        .into_iter()
+        .map(|(run, file)| (run.to_owned(), format!("orchestration/{file}.toml")))
+        .collect(),
         ..Default::default()
     };
     let north = json!({"vars": {"region": "north"}});
@@ -75,6 +85,18 @@ fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gi
             expected_plan: Ok((
                 &["model:order_totals", "model:orders"],
                 json!({"nightly": nightly_pin(&["model:order_totals", "model:orders"])}),
+                north.clone(),
+            )),
+        },
+        JobPinTestCase {
+            description: "a jobpath: folder pins each job declared in it, as job: does",
+            command: &["build", "--select", "jobpath:daily"],
+            expected_plan: Ok((
+                &["model:customers", "model:order_totals", "model:orders"],
+                json!({
+                    "nightly": nightly_pin(&["model:order_totals", "model:orders"]),
+                    "weekly": weekly_pin(&["model:customers"]),
+                }),
                 north.clone(),
             )),
         },

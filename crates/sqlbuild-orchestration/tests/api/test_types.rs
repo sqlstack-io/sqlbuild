@@ -161,7 +161,7 @@ pub(crate) struct StatementCountTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// Each read's most store statements.
-    pub(crate) expected_budgets: [(&'static str, usize); 11],
+    pub(crate) expected_budgets: [(&'static str, usize); 13],
 }
 
 pub(crate) struct WarehouseMetadataTestCase {

@@ -26,6 +26,7 @@ pub fn run_project(
     sessions: BTreeMap<String, SessionConnection>,
     (options, required): (PlanOptions, Vec<String>),
 ) -> Result<ProjectRun, String> {
+    let warehouse = sessions.values().next().map(|session| session.warehouse);
     let mut project = parse_python_project(text, &|_| None, (&python, sessions))
         .map_err(|error| error.to_string())?;
     project.python_host = host.clone();
@@ -40,7 +41,7 @@ pub fn run_project(
             return Err(load_messages(&project, plan.problems.clone()).join("\n"));
         }
         let planned: Vec<String> = planned_tables(&plan);
-        let missing: Vec<String> = missing_tables(&required, &planned);
+        let missing: Vec<String> = missing_tables(&required, &planned, warehouse);
         if !missing.is_empty() {
             return Ok(ProjectRun {
                 tables: Vec::new(),

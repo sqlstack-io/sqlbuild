@@ -1,0 +1,4 @@
+# Selects revenue by the finance tag it inherits from its path default.
+name = "finance_job"
+description = "Build the finance marts."
+select = "tag:finance"

@@ -6,6 +6,7 @@ import { ApiError, isUnsupported, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
 import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
+import { applyRunFamily, familyWires, heldFamily, type HeldFamily } from './run-family';
 import { checkDetailOf, toCheck, toCheckEvidence, toCheckSql } from './http-checks';
 import { LIVE_OUTPUT_ROWS, SEARCH_PARTS, followedOutput, outputLive, pageQuery, toNodeOutputIndex, toNodeOutputPage, toRunOutputLines, type NodeOutputAt } from './http-output';
 import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverage, toNodeRuns, toColumnLineage, toNodeStates, toNodeStatusDelta } from './http-catalog';
@@ -40,6 +41,7 @@ type Wire = components['schemas'];
 const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'supports',
 	'bootstrap',
+	'setJobGraphFolders',
 	'overview',
 	'changes',
 	'listRunRows',
@@ -188,7 +190,8 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]
 			})
-		)
+		),
+		preferences: { jobGraphFolders: wire.preferences.job_graph_folders }
 	};
 }
 
@@ -427,6 +430,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			sqlLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.sql')).map((l) => l.id));
 			evidenceLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.evidence')).map((l) => l.id));
 			return bootstrap;
+		},
+		async setJobGraphFolders(on: boolean): Promise<void> {
+			const { error, response } = await http.PUT('/api/control/preferences/{key}', {
+				body: { value: on },
+				params: { path: { key: 'job_graph_folders' }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
 			const enough = (w: Wire['RunRecord'][][]) => w.length > parseRunCursor(query.cursor).older;
@@ -1673,16 +1684,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data;
 	}
 
-	/** The run with its job runs, reruns, parent and the run it reran: what its page shows, whatever its age. */
+	/**
+	 * Each run page's family of runs, and its latest read. A read asks only for the runs changed since the version the
+	 * last one left, so it waits for that one; a failed read leaves what is held as it was.
+	 */
+	const familyStores = new Map<string, { held: HeldFamily; read: Promise<HeldFamily | null> }>();
+
+	/** The run with its job runs, reruns, parent and the run it reran: what its page shows, whatever its age; null for a run not in this location. */
 	const runAround = (scope: Scope, runId: string) =>
-		shared(`run ${scope.locationId} ${runId}`, async () => {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs', {
-				params: { path: { location_id: locationId, target }, query: { run: runId } }
-			});
-			if (response.status === 401) onUnauthorized();
-			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return data;
+		shared(`run ${scope.locationId} ${runId}`, () => {
+			const key = `${scope.locationId} ${runId}`;
+			const store = familyStores.get(key) ?? { held: heldFamily(), read: Promise.resolve(null) };
+			const fetchFamily = async (since: number | undefined) => {
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family', {
+					params: { path: runPath(scope, runId), query: { since } }
+				});
+				if (response.status === 401) onUnauthorized();
+				if (response.status === 404) return null;
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				return data;
+			};
+			const read = store.read
+				.catch(() => null)
+				.then(async () => {
+					const answer = await fetchFamily(store.held.version ?? undefined);
+					if (!answer) return null;
+					// A run joins a family only by being queued, which moves it past every version held, so it always comes with the answer.
+					if (!applyRunFamily(store.held, answer)) throw new ApiError('The server named a run of this family without sending it; reload the page', 500);
+					return store.held;
+				});
+			familyStores.delete(key);
+			familyStores.set(key, { ...store, read });
+			if (familyStores.size > NODE_READS_KEPT) familyStores.delete(familyStores.keys().next().value!);
+			return read.then((held) => (held ? familyWires(held) : []));
 		});
 
 	async function findRun(scope: Scope, runId: string) {

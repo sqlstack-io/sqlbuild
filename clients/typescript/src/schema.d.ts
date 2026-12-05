@@ -1017,6 +1017,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunFamily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow": {
         parameters: {
             query?: never;
@@ -1490,6 +1506,22 @@ export interface paths {
         };
         get: operations["readPersonPlatformProblems"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/preferences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPreference"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2627,6 +2659,8 @@ export interface components {
             login_mode: components["schemas"]["LoginMode"];
             /** @description Where signing out goes when a trusted proxy owns the sign-in; absent means no sign-out link. */
             logout_url?: string | null;
+            /** @description The signed-in person's own UI preferences. */
+            preferences: components["schemas"]["PersonPreferences"];
         };
         /**
          * @description Which kind of control database failure an error is; the sentence people read follows from it.
@@ -4059,6 +4093,11 @@ export interface components {
             /** @description Stored events of this scan that this server can't read, such as a kind or shape from another release; each is listed, never dropped. */
             unreadable?: components["schemas"]["UnreadablePlatformEvent"][];
         };
+        /** @description A person's UI preferences; one they never set holds its default. */
+        PersonPreferences: {
+            /** @description Whether job graphs draw their jobs by folder; off by default. */
+            job_graph_folders: boolean;
+        };
         /** @description A role assigned to one person, everywhere or on one location and target. */
         PersonRole: {
             /** Format: uuid */
@@ -4519,6 +4558,10 @@ export interface components {
              */
             server_limit: number;
             shared_with: string[];
+        };
+        /** @description A new value for one preference. */
+        PreferenceUpdate: {
+            value: boolean;
         };
         /** @description What the mirror knows as of `synced_at`; `None` when a required table never synced cleanly. */
         PreviewCopy: {
@@ -5211,6 +5254,20 @@ export interface components {
          * @enum {string}
          */
         RunFailurePhase: "launch" | "worker_start" | "load" | "planning" | "build";
+        /** @description A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version. */
+        RunFamily: {
+            /** @description Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`. */
+            full: boolean;
+            /** @description Every run of the family, newest first; a run the page holds that is not here is gone. */
+            run_ids: string[];
+            /** @description Newest first: every run in a full answer, otherwise each run whose version moved past `since`, and each group run or claimed run that has not ended, which change without moving it. A run waiting in the queue, or ended, changes only by its own events. */
+            runs: components["schemas"]["RunRecord"][];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
+             */
+            version: number;
+        };
         /** @description What a run's page follows of one run, in one read: its events and statements since the cursors given, and its output when asked. */
         RunFollowRecord: {
             /** @description Event metadata oldest first, without payloads. */
@@ -5734,6 +5791,8 @@ export interface components {
         SelectionVocabulary: {
             /** @description `audit:` names: the audits each name selects, one per target it is attached to. */
             audits?: components["schemas"]["VocabularyEntry"][];
+            /** @description `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth. */
+            job_paths: components["schemas"]["VocabularyEntry"][];
             /** @description `job:` names: the nodes each job or job group selects. */
             jobs: components["schemas"]["VocabularyEntry"][];
             /** @description `kind:` values: the nodes of each kind. */
@@ -9272,8 +9331,6 @@ export interface operations {
                 before_run_id?: string;
                 /** @description List queued runs in claim order, each with its position and what it waits on */
                 queued?: boolean;
-                /** @description List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns */
-                run?: string;
                 /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
                 node?: string;
             };
@@ -9295,7 +9352,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunRecord"][];
                 };
             };
-            /** @description Only one of the before_* pair was given, a cursor or node with queued, or run with any other option */
+            /** @description Only one of the before_* pair was given, or a cursor or node with queued */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9505,6 +9562,55 @@ export interface operations {
                 };
             };
             /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonRunFamily: {
+        parameters: {
+            query?: {
+                /** @description The `version` of the last answer; without it, every run. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, its group run, its member runs, the run it reruns and its reruns: the ids of all of them, newest first, and the runs changed since `since`; every run, marked full, without `since` or when it is newer than the family's version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunFamily"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found in this location and target */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10994,6 +11100,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformProblems"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description Not a known preference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
             /** @description Session rejected */

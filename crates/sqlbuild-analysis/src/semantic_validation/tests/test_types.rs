@@ -99,3 +99,12 @@ pub(crate) struct MappedNormalizationTestCase {
     pub(crate) sql: &'static str,
     pub(crate) expected_fragment: &'static str,
 }
+
+/// A model reading one column of a source that declares a column, on one dialect, and the B002 message it gets.
+pub(super) struct CaseOnlyNoteTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: &'static str,
+    pub(super) declared: &'static str,
+    pub(super) sql: &'static str,
+    pub(super) expected_messages: &'static [&'static str],
+}

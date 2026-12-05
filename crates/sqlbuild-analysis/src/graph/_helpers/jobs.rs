@@ -23,6 +23,15 @@ pub(crate) fn attach_with(
     resolve_job: impl Fn(&ProjectGraph, &[String], &[String]) -> Result<Keys, SelectorError>,
 ) -> ProjectGraph {
     graph.jobs = None;
+    graph.job_files = catalog
+        .iter()
+        .filter_map(|(name, selection)| match selection {
+            JobSelection::Job { file, .. } | JobSelection::Resolved { file, .. } => {
+                Some((name.clone(), file.clone()))
+            }
+            JobSelection::Group { .. } | JobSelection::Unselectable { .. } => None,
+        })
+        .collect();
     let mut resolved: BTreeMap<String, Result<Keys, SelectorError>> = BTreeMap::new();
     for (name, selection) in &catalog {
         let keys: Result<Keys, SelectorError> = match selection {
