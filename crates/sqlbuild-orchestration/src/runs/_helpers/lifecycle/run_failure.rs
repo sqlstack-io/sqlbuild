@@ -8,11 +8,11 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
-use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    GroupRootFailure, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
-    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind,
+    RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure, RunOrigin,
+    RunOutcome, RunTrigger, RunTriggerKind,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -27,7 +27,7 @@ use crate::warehouse_history::models::RunFailureRecall;
 const COMPILED_PHASE: &str = "compiled";
 const EXECUTION_PHASE: &str = "started_execution";
 
-/// Runs after the terminal projection, so nodes left running already read as failed.
+/// Runs after the terminal projection, so nodes left running already read as failed. An `outcome` of `Blocked` publishes a blocked member's event instead, naming the root failures that held it back.
 pub(crate) async fn publish_run_failure(
     transaction: ControlTransaction,
     (request, outcome): (&RunChangeRequest, RunOutcome),
@@ -130,13 +130,9 @@ pub(crate) async fn publish_run_failure(
         &recall,
     );
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
-    let mut roots: Vec<GroupRootFailure> = Vec::new();
-    if run_kind == RunKind::Group {
-        (transaction, roots) = root_failures(transaction, request.run_id).await?;
-    }
-    let root_failure_count = i64::try_from(roots.len()).unwrap_or(i64::MAX);
-    roots.truncate(usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default());
-    let platform = PlatformEvent::RunFailed(Box::new(RunFailureEvent {
+    let causes;
+    (transaction, causes) = run_root_causes(transaction, request.run_id).await?;
+    let event = Box::new(RunFailureEvent {
         run_id: request.run_id,
         run_kind,
         job_key: run["job_key"].as_str().map(str::to_owned),
@@ -161,15 +157,21 @@ pub(crate) async fn publish_run_failure(
             .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
             .collect(),
         skipped_node_count: counted(&["skipped"]),
-        root_failures: roots,
-        root_failure_count,
-    }));
+        upstream_skipped_node_count: causes.upstream_skipped_node_count,
+        root_failures: causes.root_failures,
+        root_failure_count: causes.root_failure_count,
+    });
+    let (platform, name): (PlatformEvent, &[u8]) = if outcome == RunOutcome::Blocked {
+        (PlatformEvent::RunBlocked(event), b"platform-run-blocked")
+    } else {
+        (PlatformEvent::RunFailed(event), b"platform-run-failed")
+    };
     let occurred_at = transaction.now;
     let appended;
     (transaction, appended) = append_control_event(
         transaction,
         ControlEvent {
-            event_id: uuid::Uuid::new_v5(&request.event_id, b"platform-run-failed"),
+            event_id: uuid::Uuid::new_v5(&request.event_id, name),
             invocation_id: format!("platform/{}", request.run_id),
             event_type: platform.event_type(),
             producer: "platform",

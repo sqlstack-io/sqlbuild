@@ -11,7 +11,7 @@ from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
 
-from sqlbuild._native import CompiledObjectKey, CompiledResourceType
+from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.models import BuildRuntimeParams, NodeCompletion
@@ -35,6 +35,10 @@ _STATUS_WHEN_FAILING: dict[bool, ExecutionStatus] = {
     True: ExecutionStatus.FAILED,
     False: ExecutionStatus.SUCCESS,
 }
+_OUTCOME_WHEN_FAILING: dict[bool, NodeOutcome] = {
+    True: NodeOutcome.FAILED,
+    False: NodeOutcome.SUCCEEDED,
+}
 
 
 def model_key(name: str) -> CompiledObjectKey:
@@ -43,13 +47,28 @@ def model_key(name: str) -> CompiledObjectKey:
     return CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name=name)
 
 
+def verdicts_for(
+    upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
+) -> BuildVerdicts:
+    """The real verdicts over a plan of only these nodes and edges."""
+
+    plan: SimpleNamespace = SimpleNamespace(
+        upstream_deps=upstream,
+        execution_order=tuple(upstream),
+        test_entries=(),
+        source_load_entries=(),
+        load_entries=(),
+    )
+    return BuildVerdicts.for_plan(cast(Any, plan))
+
+
 def _bare_scheduler(
     *, job_limits: dict[str, int], node_jobs: dict[str, tuple[str, ...]], max_concurrency: int
 ) -> Any:
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque()
     scheduler._in_flight = set()
-    scheduler._blocked_by = {}
+    scheduler._verdicts = verdicts_for({})
     scheduler._max_concurrency = max_concurrency
     scheduler._stop = False
     scheduler._microbatch_coordinator_lock = threading.Lock()
@@ -84,8 +103,13 @@ def run_job_limited_build(
     running: dict[str, int] = {}
     peaks: dict[str, int] = {}
     finished: set[str] = set()
-    unbuilt: set[str] = set()
     skipped: list[str] = []
+    scheduler._verdicts = verdicts_for(
+        {
+            model_key(name): tuple(map(model_key, reads))
+            for name, reads in test_case.upstream.items()
+        }
+    )
     scheduler._ready.extend(
         model_key(name)
         for name in filter(lambda node: not test_case.upstream[node], test_case.upstream)
@@ -100,10 +124,6 @@ def run_job_limited_build(
         finished.add(name)
         ready: tuple[str, ...] = tuple(
             filter(lambda node: set(test_case.upstream[node]) <= finished, dependents[name])
-        )
-        scheduler._blocked_by.update(
-            (model_key(node), "upstream failed")
-            for node in filter(lambda node: bool(unbuilt & set(test_case.upstream[node])), ready)
         )
         scheduler._ready.extend(model_key(node) for node in ready)
 
@@ -123,11 +143,11 @@ def run_job_limited_build(
         )
 
     def handle_completion(*, key: CompiledObjectKey, result: ModelExecutionResult) -> None:
-        unbuilt.update({key.name} & test_case.failing)
+        scheduler._verdicts.record(key, _OUTCOME_WHEN_FAILING[key.name in test_case.failing])
         release(key.name)
 
     def mark_complete(key: CompiledObjectKey) -> None:
-        unbuilt.add(key.name)
+        scheduler._verdicts.record(key, NodeOutcome.NOT_RUN)
         release(key.name)
 
     scheduler._worker = worker
@@ -190,11 +210,11 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     )
     settled: frozenset[str] = test_case.ingress_loaded | test_case.ingress_skipped
     scheduler._selected_execution_keys = frozenset(upstream)
-    scheduler._completed_keys = set(map(model_key, test_case.ingress_loaded))
-    scheduler._blocked_by.update(
-        dict.fromkeys(map(model_key, test_case.ingress_skipped), "its ingress load was skipped")
-    )
-    scheduler._unbuilt_keys = set()
+    scheduler._completed_keys = set(map(model_key, settled))
+    scheduler._verdicts = verdicts_for(upstream)
+    for name in test_case.ingress_skipped:
+        scheduler._verdicts.record(model_key(name), NodeOutcome.NOT_RUN)
+    scheduler._unbuilt_keys = set(scheduler._verdicts.unbuilt())
     scheduler._in_degree = {
         key: len(frozenset(map(attrgetter("name"), reads)) - settled)
         for key, reads in upstream.items()

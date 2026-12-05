@@ -1,7 +1,7 @@
 //! A closed event source determines its independent durable acknowledgement namespace.
 
 use crate::credentials::models::SecurityAuditEvent;
-use crate::platform::models::PlatformEventEnvelope;
+use crate::platform::models::{PlatformEvent, PlatformEventEnvelope};
 
 #[derive(Clone, Copy, Debug)]
 pub enum WebhookSource {
@@ -65,5 +65,10 @@ impl WebhookEvent {
             Self::Platform(event) => (event.storage_id, event.event_id),
             Self::SecurityAudit(event) => (event.storage_id, event.event_id),
         }
+    }
+
+    /// Whether a webhook receives this event: a blocked member's goes only to sensors that ask for it.
+    pub(crate) fn delivered(&self) -> bool {
+        !matches!(self, Self::Platform(event) if matches!(event.payload.platform, PlatformEvent::RunBlocked(_)))
     }
 }

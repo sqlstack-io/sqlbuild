@@ -23,7 +23,6 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
     publish_completed_audit_results,
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
-from sqlbuild.executor.build._helpers.blocking import downstream_blocked_keys
 from sqlbuild.executor.build.models import SourceAuditRunResult
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
@@ -47,7 +46,6 @@ def run_pending_source_audits(
     any_blocked: bool = False
     executed_names: list[str] = []
     failed_names: list[str] = []
-    newly_blocked: dict[CompiledObjectKey, str] = {}
     audit_results: list[AuditExecutionResult] = []
     dep_key: CompiledObjectKey
     for dep_key in source_keys:
@@ -95,28 +93,17 @@ def run_pending_source_audits(
             publish_completed_audit_results((result,))
             if result.blocks:
                 failed_names.append(source_name)
-                blocked_key: CompiledObjectKey
-                for blocked_key in downstream_blocked_keys(
-                    failed_key=dep_key,
-                    downstream_deps=plan.downstream_deps,
-                    selected_keys=plan.selected_keys,
-                ):
-                    newly_blocked.setdefault(
-                        blocked_key, f"audit {audit.name} on source {source_name} failed"
-                    )
                 any_blocked = True
                 if fail_fast:
                     return SourceAuditRunResult(
                         blocked=True,
                         executed_source_names=tuple(executed_names),
                         failed_source_names=tuple(failed_names),
-                        newly_blocked=newly_blocked,
                         audit_results=tuple(audit_results),
                     )
     return SourceAuditRunResult(
         blocked=any_blocked,
         executed_source_names=tuple(executed_names),
         failed_source_names=tuple(failed_names),
-        newly_blocked=newly_blocked,
         audit_results=tuple(audit_results),
     )

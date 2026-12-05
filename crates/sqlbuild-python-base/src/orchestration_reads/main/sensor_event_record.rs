@@ -2,7 +2,7 @@
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyTuple};
+use pyo3::types::{PyDict, PyDictMethods, PyModule, PyTuple};
 use serde_json::Value;
 use sqlbuild_orchestration::sensors::models::SensorEvent;
 
@@ -42,13 +42,37 @@ pub fn sensor_event_record<'py>(
     if let Some(occurred_at) = record.get_item("occurred_at")? {
         record.set_item("occurred_at", parse.call1((occurred_at,))?)?;
     }
-    for field in ["failed_nodes", "failed_checks"] {
-        if let Some(items) = record.get_item(field)? {
+    let events = py.import(SENSOR_EVENTS_MODULE)?;
+    tuples(py, &record, &["failed_nodes", "failed_checks"])?;
+    root_failure_records(py, &record, &events)?;
+    events.getattr(class)?.call((), Some(&record))
+}
+
+/// A run event's `root_failures` as a tuple of `RootFailure` records.
+fn root_failure_records(
+    py: Python<'_>,
+    record: &Bound<'_, PyDict>,
+    events: &Bound<'_, PyModule>,
+) -> PyResult<()> {
+    let Some(roots) = record.get_item("root_failures")? else {
+        return Ok(());
+    };
+    let mut failures: Vec<Bound<'_, PyAny>> = Vec::new();
+    for root in roots.try_iter()? {
+        let root = root?.cast_into::<PyDict>()?;
+        tuples(py, &root, &["blocked_jobs", "blocked_nodes"])?;
+        failures.push(events.getattr("RootFailure")?.call((), Some(&root))?);
+    }
+    record.set_item("root_failures", PyTuple::new(py, failures)?)
+}
+
+/// Each list in `fields` of `record` as a tuple, as the frozen event records hold them.
+fn tuples(py: Python<'_>, record: &Bound<'_, PyDict>, fields: &[&str]) -> PyResult<()> {
+    for field in fields {
+        if let Some(items) = record.get_item(*field)? {
             let items: Vec<Bound<'_, PyAny>> = items.try_iter()?.collect::<PyResult<_>>()?;
-            record.set_item(field, PyTuple::new(py, items)?)?;
+            record.set_item(*field, PyTuple::new(py, items)?)?;
         }
     }
-    py.import(SENSOR_EVENTS_MODULE)?
-        .getattr(class)?
-        .call((), Some(&record))
+    Ok(())
 }

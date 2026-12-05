@@ -1668,7 +1668,7 @@ impl NativeProjectView {
                     });
                 }
                 rows.extend(load_rows(load_records(py, &self.fields.loads)?.as_any())?);
-                self.owner.bind(py).borrow_mut().record_graph_build();
+                self.owner.bind(py).borrow().record_graph_build();
                 count_stage(py, LINEAGE_GRAPH_BUILDS, 1)?;
                 Py::new(py, project_graph(rows)?)
             })

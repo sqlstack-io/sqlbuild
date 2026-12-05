@@ -1845,6 +1845,12 @@ class DatabricksAdapter(
             return f"TIMESTAMP {self._quote_sql_string(value)}"
         return self._quote_sql_string(value)
 
+    def render_cursor_text(self, *, expression: str, cursor_type: str) -> str:
+        """Read a cursor bound as STRING: Databricks refuses VARCHAR without a length."""
+
+        del cursor_type
+        return f"CAST({expression} AS STRING)"
+
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
         return (

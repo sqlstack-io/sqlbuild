@@ -265,7 +265,7 @@ class LoadRuntimeParams:
     result_store: Any | None = None
     schema_prepared: bool = False
     project_relations: Mapping[SqlResourceRef, str] | None = None
-    on_rows_written: Callable[[int], None] | None = None
+    on_rows_written: Callable[[str, int], None] | None = None
     loader_projects: Mapping[str, tuple[str, str]] = field(default_factory=dict)
 
 
