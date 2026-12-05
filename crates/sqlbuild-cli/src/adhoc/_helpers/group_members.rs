@@ -45,7 +45,7 @@ fn selection_of(command: &[String]) -> Result<Selection, String> {
     })
 }
 
-/// The jobs and job groups one selector part resolves through: `job:<name or glob>`, or a bare name no node has.
+/// The jobs and job groups one selector part resolves through: `job:<name or glob>`, or a bare name no SQL node has; a Python node sharing the name doesn't count, since a build without Python resolves it to the job.
 fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
     let Ok(ParsedSelector::Kind { kind, value, .. }) = parse_selector(part) else {
         return BTreeSet::new();
@@ -65,8 +65,7 @@ fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
             .graph
             .names
             .iter()
-            .any(|(name, _)| *name == value)
-        && !publication.python(true).names.contains(&value);
+            .any(|(name, _)| *name == value);
     jobs.filter(|job| unknown_name && **job == value)
         .cloned()
         .collect()
@@ -140,7 +139,9 @@ pub(crate) fn grouped_build(
                 _ => argument.clone(),
             })
             .collect();
-        let rewritten = selection_of(&argv)?;
+        let Ok(rewritten) = selection_of(&argv) else {
+            return merged();
+        };
         if rewritten.select != [alone.clone()]
             || rewritten.exclude != selection.exclude
             || rewritten.settings != selection.settings

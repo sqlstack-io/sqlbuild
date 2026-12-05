@@ -55,7 +55,7 @@ What the ad-hoc dry run reports depends on the selection:
 | Selection | Dry run |
 |-----------|---------|
 | One group, optionally narrowed, such as `job:<group>` or `orders,job:<group>` | Plans each member as the group run builds it, with `launchable: false` and the `S028` refusal as the launching permission's `reason`. If a member can't be planned, the dry run reports that member's error instead. |
-| Several groups, or a group beside other selectors, such as `job:<group> customers` | Fails with `S028`. |
+| Several groups, a group beside other selectors such as `job:<group> customers`, a group expanded with `+`, or a `job:` pattern that also matches a job | Fails with `S028`. |
 
 The Web UI's Plan page plans one group member by member, so it never fails with `S027`.
 

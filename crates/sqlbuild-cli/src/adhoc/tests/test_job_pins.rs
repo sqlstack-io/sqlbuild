@@ -292,6 +292,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
                 keys(&["model:customers", "model:order_totals", "model:orders"]),
             ),
             ("rollups".to_owned(), keys(&["model:customers"])),
+            ("7".to_owned(), keys(&["model:customers"])),
         ]),
         groups: BTreeMap::from([
             (
@@ -299,6 +300,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
                 vec!["nightly".to_owned(), "weekly".to_owned()],
             ),
             ("rollups".to_owned(), vec!["weekly".to_owned()]),
+            ("7".to_owned(), vec!["weekly".to_owned()]),
         ]),
         ..Default::default()
     };
@@ -412,6 +414,16 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             description: "a pattern matching two groups is merged",
             command: &["build", "job:r*"],
             expected_grouping: Some(merged_groups(&["reports", "rollups"])),
+        },
+        GroupMemberCommandTestCase {
+            description: "a group expanded with + is merged",
+            command: &["build", "+job:reports"],
+            expected_grouping: Some(merged_groups(&["reports"])),
+        },
+        GroupMemberCommandTestCase {
+            description: "a group whose name a setting repeats is merged, not left unrefused",
+            command: &["build", "--select", "7", "--concurrency", "7"],
+            expected_grouping: Some(merged_groups(&["7"])),
         },
         GroupMemberCommandTestCase {
             description: "a pattern matching a group and a job is merged",
