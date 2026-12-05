@@ -126,13 +126,79 @@ function branch(row: Pick<TreeRow, 'id' | 'kind' | 'label' | 'selector' | 'runId
 
 const byStart = (a: RunNode, b: RunNode) => (a.startedAt ?? '\uffff').localeCompare(b.startedAt ?? '\uffff') || a.nodeKey.localeCompare(b.nodeKey);
 
-type Folder = { name: string; dir: string; folders: Map<string, Folder>; nodes: RunNode[] };
+/** Each node's row, by the node and the job run it is shown under: a node unchanged since the last update keeps its row. */
+const leafOf = new WeakMap<RunNode, { runId: string; row: TreeRow }>();
+function leafRow(runId: string, n: RunNode): TreeRow {
+	const held = leafOf.get(n);
+	if (held?.runId === runId) return held.row;
+	const row = leaf(runId, n);
+	leafOf.set(n, { runId, row });
+	return row;
+}
 
-/** One member's rows under its job: folders by the Catalog's grouping, or its nodes alone. */
-function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>): TreeRow[] {
-	if (nodes.length < FOLDERLESS_BELOW) return [...nodes].sort(byStart).map((n) => leaf(runId, n));
-	const root: Folder = { name: '', dir: '', folders: new Map(), nodes: [] };
-	const fileOf = (n: RunNode) => catalog.get(n.nodeKey)?.path ?? '';
+type Folder = {
+	name: string;
+	dir: string;
+	parent: Folder | null;
+	folders: Map<string, Folder>;
+	nodes: RunNode[];
+	/**
+	 * The words ticking it adds: `path:<dir>`, or the names of the nodes under it in name order. They hang on which
+	 * nodes it holds, not their state, so they are worked out once.
+	 */
+	selector?: string[];
+	/** Its row as last emitted; null once a node under it changed. */
+	row: TreeRow | null;
+};
+
+/** A job's rows as last built: its nodes in the order given, the folder each sits in, and the rows. */
+type JobRows = { nodes: RunNode[]; holder: Map<string, Folder> | null; root: Folder | null; rows: TreeRow[] };
+
+/** Whether two lists hold the same node objects in the same order: one comparison per node. */
+function sameNodes(a: readonly RunNode[], b: readonly RunNode[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+	return true;
+}
+
+/** Whether two lists hold nodes of the same keys in the same order. */
+function sameKeys(a: readonly RunNode[], b: readonly RunNode[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) if (a[i].nodeKey !== b[i].nodeKey) return false;
+	return true;
+}
+
+/** The job's own chain of folders needs no row: its folders sit right under the job, named in full. */
+const fullLabel = new WeakMap<TreeRow, { top: string; row: TreeRow }>();
+function underJob(top: TreeRow, c: TreeRow): TreeRow {
+	if (c.kind !== 'folder' || !top.label) return c;
+	const held = fullLabel.get(c);
+	if (held?.top === top.label) return held.row;
+	const row = { ...c, label: `${top.label}/${c.label}` };
+	fullLabel.set(c, { top: top.label, row });
+	return row;
+}
+
+/**
+ * One member's rows under its job: folders by the Catalog's grouping, or its nodes alone. Given the job's rows as
+ * last built, a node whose object changed rebuilds only its row and the folders above it; the folders follow the
+ * nodes' keys, so a new or departed node builds the job's rows afresh.
+ */
+function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
+	if (nodes.length < FOLDERLESS_BELOW) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
+	if (held?.root && held.holder && sameKeys(held.nodes, nodes)) {
+		for (let i = 0; i < nodes.length; i++) {
+			const n = nodes[i];
+			if (n === held.nodes[i]) continue;
+			const f = held.holder.get(n.nodeKey)!;
+			f.nodes[f.nodes.indexOf(held.nodes[i])] = n;
+			for (let at: Folder | null = f; at && at.row; at = at.parent) at.row = null;
+		}
+		if (held.root.row) return { ...held, nodes };
+		return { nodes, holder: held.holder, root: held.root, rows: rowsOfRoot(runId, held.root, catalog, inProject) };
+	}
+	const root: Folder = { name: '', dir: '', parent: null, folders: new Map(), nodes: [], row: null };
+	const holder = new Map<string, Folder>();
 	for (const n of nodes) {
 		const c = catalog.get(n.nodeKey);
 		const parts = c ? folderOf(c).split('/').filter(Boolean) : [];
@@ -143,29 +209,38 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 		parts.forEach((name, i) => {
 			const dir = dirParts.slice(0, Math.max(0, dirParts.length - (parts.length - 1 - i))).join('/');
 			let next = at.folders.get(name);
-			if (!next) at.folders.set(name, (next = { name, dir, folders: new Map(), nodes: [] }));
+			if (!next) at.folders.set(name, (next = { name, dir, parent: at, folders: new Map(), nodes: [], row: null }));
 			at = next;
 		});
 		at.nodes.push(n);
+		holder.set(n.nodeKey, at);
 	}
+	return { nodes, holder, root, rows: rowsOfRoot(runId, root, catalog, inProject) };
+}
+
+function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>): TreeRow[] {
+	const fileOf = (n: RunNode) => catalog.get(n.nodeKey)?.path ?? '';
 	function emit(f: Folder, names: string[], trail: string[]): TreeRow {
+		if (f.row) return f.row;
 		// A folder holding one folder and nothing else is one row with both names.
 		if (f.folders.size === 1 && !f.nodes.length) {
 			const only = f.folders.values().next().value!;
-			return emit(only, [...names, only.name], [...trail, only.name]);
+			return (f.row = emit(only, [...names, only.name], [...trail, only.name]));
 		}
-		const children = [...[...f.folders.values()].map((sub) => emit(sub, [sub.name], [...trail, sub.name])), ...f.nodes.sort(byStart).map((n) => leaf(runId, n))];
-		// `path:` only where it selects exactly these nodes in the whole project: a declared group, a root
-		// folder, seeds, or a directory shared with other jobs or unbuilt nodes name them instead.
-		const under = children.flatMap(nodesUnder);
-		const inDir = (n: RunNode) => fileOf(n).startsWith(`${f.dir}/`);
-		const byPath = canSelectByPath(f.dir) && under.every(inDir) && inProject.get(f.dir) === under.length;
-		const selector = byPath ? [`path:${f.dir}`] : under.map((n) => nodeLabel(n.nodeKey));
-		return branch({ id: `f:${runId}:${trail.join('/')}`, kind: 'folder', label: names.join('/'), selector, runId, run: null }, children);
+		f.nodes.sort(byStart);
+		const children = [...[...f.folders.values()].map((sub) => emit(sub, [sub.name], [...trail, sub.name])), ...f.nodes.map((n) => leafRow(runId, n))];
+		if (!f.selector) {
+			// `path:` only where it selects exactly these nodes in the whole project: a declared group, a root
+			// folder, seeds, or a directory shared with other jobs or unbuilt nodes name them instead.
+			const under = children.flatMap(nodesUnder);
+			const inDir = (n: RunNode) => fileOf(n).startsWith(`${f.dir}/`);
+			const byPath = canSelectByPath(f.dir) && under.every(inDir) && inProject.get(f.dir) === under.length;
+			f.selector = byPath ? [`path:${f.dir}`] : under.map((n) => nodeLabel(n.nodeKey)).sort();
+		}
+		return (f.row = branch({ id: `f:${runId}:${trail.join('/')}`, kind: 'folder', label: names.join('/'), selector: f.selector, runId, run: null }, children));
 	}
 	const top = emit(root, [], []);
-	// The job's own chain of folders needs no row: its folders sit right under the job, named in full.
-	return top.children.map((c) => (c.kind === 'folder' && top.label ? { ...c, label: `${top.label}/${c.label}` } : c));
+	return top.children.map((c) => underJob(top, c));
 }
 
 /**
@@ -191,7 +266,7 @@ function runRank(status: Run['status']): number {
  * Per catalog: how many of the project's nodes each directory holds, and each job's rows as last built
  * from it, by member run. A new catalog starts afresh, since folders and selectors come from it.
  */
-const byCatalog = new WeakMap<ReadonlyMap<string, CatalogNode>, { inProject: Map<string, number>; rows: Map<string, { nodes: RunNode[]; rows: TreeRow[] }> }>();
+const byCatalog = new WeakMap<ReadonlyMap<string, CatalogNode>, { inProject: Map<string, number>; rows: Map<string, JobRows> }>();
 function catalogMemo(catalog: ReadonlyMap<string, CatalogNode>) {
 	let memo = byCatalog.get(catalog);
 	if (memo) return memo;
@@ -218,17 +293,13 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		else byJob.set(job, [n]);
 	}
 	const { inProject, rows: built } = catalogMemo(catalog);
-	/** A job's rows, kept while it holds the same node objects in the same order: a live update rebuilds only the jobs it changed. */
+	/** A job's rows: a live update rebuilds the rows of the nodes it changed and the folders above them, and no others. */
 	const rowsOf = (runId: string, own: RunNode[]) => {
 		const held = built.get(runId);
-		if (held && held.nodes.length === own.length) {
-			let same = true;
-			for (let i = 0; i < own.length && same; i++) same = held.nodes[i] === own[i];
-			if (same) return held.rows;
-		}
-		const rows = memberRows(runId, own, catalog, inProject);
-		built.set(runId, { nodes: own, rows });
-		return rows;
+		if (held && sameNodes(held.nodes, own)) return held.rows;
+		const rows = memberRows(runId, own, catalog, inProject, held);
+		built.set(runId, rows);
+		return rows.rows;
 	};
 	// One row per job: its latest attempt. Earlier attempts are in the job's panel.
 	return latestAttempts(members)

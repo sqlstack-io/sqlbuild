@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
 import { toRunEvent } from '$lib/api/http-runs';
-import { inTimeOrder, logEntries, logParts, type LogEntry, type LogPart } from './events';
+import { inTimeOrder, logEntries, logParts, type LogEntry, type LogPart, type RunLog } from './events';
 import { isError } from './log-query';
+import { skipCauses } from './skips';
 
 const event = (id: string, at: string, extra: Partial<RunEvent> = {}): RunEvent => ({
 	id,
@@ -247,15 +248,91 @@ describe('a live log', () => {
 		const startedB = event('s', '2026-11-30T09:59:59Z', { runId: 'job_b', nodeKey: null, type: 'queued' });
 		const held = new Map<string, LogPart>();
 		const why = (text: string) => (n: RunNode) => (n.status === 'skipped' ? text : null);
-		const before = logParts([startedB], [], { nodes: [a, b, c], skipCause: why('skipped: model:x failed') }, held);
+		const logs = (...events: RunEvent[]) => ['job_a', 'job_b', 'job_c'].map((id) => ({ id, events: events.filter((e) => e.runId === id), logs: [], output: [] }));
+		const before = logParts(logs(startedB), { nodes: [a, b, c], skipCause: why('skipped: model:x failed') }, held);
 		// job_b logs another line and job_c's skip reason changes; job_a is as it was.
 		const checkB = event('k', '2026-11-30T10:00:02Z', { runId: 'job_b', nodeKey: null, type: 'unresponsive' });
-		const after = logParts([startedB, checkB], [], { nodes: [a, b, c], skipCause: why('skipped: model:y failed') }, held);
+		const after = logParts(logs(startedB, checkB), { nodes: [a, b, c], skipCause: why('skipped: model:y failed') }, held);
 		const part = (parts: LogEntry[][], runId: string) => parts.find((p) => p[0]?.runId === runId);
 		expect(['job_a', 'job_b', 'job_c'].map((r) => part(after, r) === part(before, r))).toEqual([true, false, false]);
 		expect(inTimeOrder(after).map((e) => e.at)).toEqual(['2026-11-30T09:59:59Z', '2026-11-30T10:00:00Z', '2026-11-30T10:00:01Z', '2026-11-30T10:00:02Z', '2026-11-30T10:00:03Z']);
 		// A run that is gone takes its part with it.
-		logParts([], [], { nodes: [a], skipCause: why('') }, held);
+		logParts([], { nodes: [a], skipCause: why('') }, held);
 		expect([...held.keys()]).toEqual(['job_a']);
 	});
+
+	it('orders lines of equal times as the nodes and runs now stand, not as they were first read', () => {
+		const at = '2026-11-30T10:00:05Z';
+		const a = node('model:a', { runId: 'job_a', status: 'skipped', startedAt: null, endedAt: at });
+		const b = node('model:b', { runId: 'job_a', status: 'skipped', startedAt: null, endedAt: at });
+		const c = node('model:c', { runId: 'job_b', startedAt: at });
+		const why = () => 'skipped: model:x failed';
+		// job_b's first event comes before job_a's, so its line leads the lines of equal times.
+		const logs = [
+			{ id: 'job_a', events: [event('qa', '2026-11-30T10:00:03Z', { runId: 'job_a', nodeKey: null, type: 'queued' })], logs: [], output: [] },
+			{ id: 'job_b', events: [event('qb', '2026-11-30T10:00:01Z', { runId: 'job_b', nodeKey: null, type: 'queued' })], logs: [], output: [] }
+		];
+		const held = new Map<string, LogPart>();
+		logParts(logs, { nodes: [a, b, c], skipCause: why }, held);
+		const keys = (parts: LogEntry[][]) => inTimeOrder(parts).filter((e) => e.at === at).map((e) => e.nodeKey);
+		expect(keys(logParts(logs, { nodes: [b, a, c], skipCause: why }, held))).toEqual(['model:c', 'model:b', 'model:a']);
+		expect(keys(logParts(logs, { nodes: [b, a, c], skipCause: why }, new Map()))).toEqual(['model:c', 'model:b', 'model:a']);
+	});
+
+	it('brings each part up to date as a live run moves, as building it afresh would', () => {
+		// A run as it streams: events and printed lines added, nodes moving, failing and skipped, a job taking the
+		// group's own rows and a check naming a failed query. After each update every part holds what a part built
+		// from nothing holds.
+		let seed = 7;
+		const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+		const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+		const time = (s: number) => new Date(Date.UTC(2026, 10, 30, 10, 0, s)).toISOString();
+		const runs = ['group', 'job_a', 'job_b'];
+		const logs = new Map(runs.map((id) => [id, { id, events: [event(`l-${id}`, time(0), { runId: id, nodeKey: null, type: 'launched' })], logs: [] as RunEvent[], output: [] as RunLog['output'][number][] }]));
+		let nodes = Array.from({ length: 16 }, (_, i) => node(`model:n${i}`, { runId: i < 10 ? 'group' : 'job_a', status: 'pending', startedAt: null, endedAt: null }));
+		// A lineage over the nodes, replaced now and then as a page reads it again.
+		const lineage = () => nodes.flatMap((n, i) => (i > 0 && rnd() < 0.5 ? [{ from: nodes[Math.floor(rnd() * i)].nodeKey, to: n.nodeKey }] : []));
+		let edges = lineage();
+		const held = new Map<string, LogPart>();
+		for (let step = 1; step <= 300; step++) {
+			const r = rnd();
+			const runId = pick(runs);
+			const keys = nodes.filter((n) => n.runId === runId).map((n) => n.nodeKey);
+			if (r < 0.35) {
+				const type = pick(['resource_attempt_started', 'resource_attempt_completed', 'audit_completed', 'statement_failed', 'node_log', 'invocation_started', 'queued'] as const);
+				const nodeKey = keys.length && rnd() < 0.7 ? pick(keys) : rnd() < 0.5 ? null : 'model:elsewhere';
+				const e = event(`e${step}`, time(step + Math.floor(rnd() * 3)), { runId, nodeKey, type, level: rnd() < 0.2 ? 'error' : 'info', statementId: type === 'statement_failed' || type === 'audit_completed' ? `s${Math.floor(rnd() * 4)}` : null });
+				const log = logs.get(runId)!;
+				if (type === 'node_log') log.logs = [...log.logs, e];
+				else log.events.push(e);
+			} else if (r < 0.65 && nodes.length) {
+				const i = Math.floor(rnd() * nodes.length);
+				const status = pick(['running', 'success', 'failed', 'skipped', 'not_run'] as const);
+				const cause = pick(nodes);
+				const skippedBecauseOf = status === 'skipped' ? { nodeKey: cause.nodeKey, runId: cause.runId, jobKey: cause.runId } : null;
+				// Nodes often start at the same time, as a batch does.
+				nodes = nodes.map((n, j) => (j === i ? { ...n, status, skippedBecauseOf, startedAt: time(Math.floor(step / 25)), endedAt: status === 'running' ? null : time(step + 1) } : n));
+			} else if (r < 0.68) {
+				// A run's nodes read whole again, in another order than they came in.
+				const own = nodes.filter((n) => n.runId === runId).reverse();
+				nodes = [...nodes.filter((n) => n.runId !== runId), ...own];
+			} else if (r < 0.72) {
+				// A job starts and takes one of the group's own rows.
+				const own = nodes.filter((n) => n.runId === 'group');
+				if (own.length) {
+					const moved = pick(own);
+					const rest = nodes.filter((n) => n !== moved);
+					nodes = [...rest.filter((n) => n.runId !== 'job_b'), ...rest.filter((n) => n.runId === 'job_b'), { ...moved, runId: 'job_b' }];
+				}
+			} else if (r < 0.9) {
+				logs.get(runId)!.output.push({ runId, invocationId: 'i', stream: pick(['stdout', 'stderr'] as const), at: time(step), text: `line ${step}`, error: rnd() < 0.05 });
+			} else edges = lineage();
+			const read = () => runs.map((id) => ({ ...logs.get(id)! }));
+			// The page's own skip reasons, which name a skipped node's parents and its cause as they stand.
+			const skipCause = skipCauses(nodes, edges);
+			const live = logParts(read(), { nodes, skipCause, edges }, held);
+			expect(JSON.parse(JSON.stringify(live)), `step ${step}`).toEqual(JSON.parse(JSON.stringify(logParts(read(), { nodes, skipCause, edges }, new Map()))));
+		}
+	});
 });
+

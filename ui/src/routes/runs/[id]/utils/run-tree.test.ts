@@ -21,6 +21,28 @@ const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), clo
 const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
 
 describe('runTree', () => {
+	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
+		let seed = 3;
+		const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+		const dirs = ['sql/models/core/staging', 'sql/models/core/marts', 'sql/models/core/marts/finance', 'sql/models/other'];
+		const big = Array.from({ length: 120 }, (_, i) => node(i < 100 ? 'big' : 'small', `n${i}`, 'pending'));
+		const listing = new Map(big.map((n, i) => entry(n.nodeKey.slice(6), `${dirs[Math.floor(rnd() * dirs.length)]}/n${i}.sql`)));
+		const jobs = [{ ...run('big', 'big_job', 'running'), startedAt: at(0) } as Run, run('small', 'small_job', 'queued')];
+		let nodes = big;
+		let before = runTree(jobs, nodes, listing);
+		for (let step = 1; step <= 200; step++) {
+			const i = Math.floor(rnd() * nodes.length);
+			const status = (['running', 'success', 'failed', 'skipped', 'pending'] as const)[Math.floor(rnd() * 5)];
+			nodes = nodes.map((n, j) => (j === i ? node(n.runId, n.nodeKey.slice(6), status, step, status === 'running' || status === 'pending' ? null : step + 1) : n));
+			const after = runTree(jobs, nodes, listing);
+			expect(after, `step ${step}`).toEqual(runTree(jobs, nodes, new Map(listing)));
+			// The job that did not move keeps its row's children, the same arrays.
+			const other = nodes[i].runId === 'big' ? 'small_job' : 'big_job';
+			expect(after.find((r) => r.label === other)!.children).toBe(before.find((r) => r.label === other)!.children);
+			before = after;
+		}
+	});
+
 	it('puts the failed job first and groups a big job by folder, naming the shared chain once', () => {
 		expect(tree.map((r) => r.label)).toEqual(['big_job', 'small_job']);
 		// core/staging and core/marts share `core`, which is the job's own chain: no row of its own.
