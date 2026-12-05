@@ -309,6 +309,7 @@ pub(crate) fn prepare_build_execution<'py>(
         cursors: cursors.clone(),
         on_node_start: keyword_relay(native_field(&callbacks, "on_node_start")?, &NODE_START)?,
         on_node_complete: native_field(&callbacks, "on_node_complete")?,
+        progress: callbacks.clone().cast_into::<BuildProgressCallbacks>()?,
         providers: providers.clone(),
     };
     publish_execution_start(&plan, concurrency)?;

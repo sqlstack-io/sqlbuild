@@ -186,6 +186,7 @@ class IngressCallbacks:
     on_asset_start: Callable[[str], None] | None = None
     on_node_complete: Callable[[object], None] | None = None
     on_node_cancelled: Callable[[str], None] | None = None
+    on_rows_written: Callable[[str, int], None] | None = None
     identity_recorder: PythonIdentityRecorder | None = None
 
 
