@@ -1,5 +1,7 @@
 //! Table rows for the ad-hoc planner.
 
+use sqlbuild_orchestration::runs::types::GroupedBuild;
+
 /// A command, and the exact keys and settings it plans to, or a fragment of its refusal.
 pub(super) struct AdhocPlanTestCase {
     pub(super) description: &'static str,
@@ -82,15 +84,9 @@ pub(super) struct RunSelectorIdsTestCase {
     pub(super) expected_ids: &'static [&'static str],
 }
 
-/// Each member a group build splits into, with the command that builds it alone.
-pub(crate) type ExpectedMemberCommands = &'static [(&'static str, &'static [&'static str])];
-
-/// A group split as the test compares it: the group and each member with its command.
-pub(crate) type SplitCommands<'a> = Option<(&'a str, Vec<(&'a str, Vec<&'a str>)>)>;
-
 pub(crate) struct GroupMemberCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) command: &'static [&'static str],
-    /// The group and each member that selects a node, with its command; `None` when the command is no build of one group.
-    pub(crate) expected_commands: Option<(&'static str, ExpectedMemberCommands)>,
+    /// `None` when the command is no build or resolves to no group.
+    pub(crate) expected_grouping: Option<GroupedBuild>,
 }

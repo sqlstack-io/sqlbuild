@@ -8,12 +8,12 @@ use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::platform::models::{PlanMember, PlanRequest};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::requests::adhoc::frozen_publication_request;
+use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, group_refusal};
 use crate::runs::_helpers::requests::prepared_calls::off_worker;
 use crate::runs::models::{
     AdhocCheckRequest, CachedPublication, FrozenAdhoc, FrozenPlan, RerunFit, RunRequest,
 };
-use crate::runs::types::{CommandPlanner, FrozenCommand};
+use crate::runs::types::{CommandPlanner, FrozenCommand, GroupedBuild};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -26,7 +26,7 @@ pub(in crate::runs) async fn frozen_command(
 ) -> Result<(ControlTransaction, Result<FrozenCommand, String>), ControlError> {
     let command = request.command.clone();
     let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.group_member_commands(&command)
+        prepared.grouped_build(&command)
     })
     .await?;
     let (group, commands) = match grouped {
@@ -41,7 +41,10 @@ pub(in crate::runs) async fn frozen_command(
             .await?;
             return Ok((transaction, frozen.map(|frozen| (frozen, None))));
         }
-        Ok(Some(grouped)) => grouped,
+        Ok(Some(GroupedBuild::Merged(groups))) => {
+            return Ok((transaction, Err(group_refusal(&groups))));
+        }
+        Ok(Some(GroupedBuild::Members(group, commands))) => (group, commands),
     };
     let mut together: Option<FrozenAdhoc> = None;
     let mut members: Vec<(String, RunRequest)> = Vec::new();

@@ -244,5 +244,14 @@ pub(crate) const NAME_SELECTOR: &str = "name";
 pub(crate) const GLOB_SELECTOR: &str = "glob";
 pub(crate) const GLOB_CHARACTERS: [char; 3] = ['*', '?', '['];
 
+/// The selector type naming jobs and job groups.
+pub(crate) const JOB_SELECTOR: &str = "job";
+
+/// What joins the parts of one selector token into their intersection, as in `job:<group>,orders`.
+pub(crate) const SELECTOR_INTERSECTION: char = ',';
+
+/// The short option of `--select`, which takes its value attached as in `-sorders`.
+pub(crate) const SHORT_SELECT_FLAG: &str = "-s";
+
 /// The key prefix of a published load, whose deps may name Python nodes.
 pub(crate) const LOAD_KEY_PREFIX: &str = "load:";
