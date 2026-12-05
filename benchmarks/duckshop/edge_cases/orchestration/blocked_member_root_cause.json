@@ -1,0 +1,14 @@
+{
+  "description": "A nightly group stages customers, then builds orders from them beside inventory. When staging fails customers, marts_job still builds inventory and skips orders because of customers: it ends blocked, raises no run_failed of its own, and its run_blocked event names staging_job's customers as the root failure that held it back, with one upstream-skipped node.",
+  "jobs": {
+    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
+    "marts_job": {"description": "Build orders and inventory", "selection": ["inventory", "orders"]}
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build marts",
+      "selection": ["customers", "inventory", "orders"],
+      "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
+    }
+  }
+}

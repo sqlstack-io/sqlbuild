@@ -267,6 +267,11 @@ A failed group run emits one `run_failed` with `run_kind: "group"` (using `root_
 causes and blocked jobs) plus one per failed member job. `run_failed` is delivered to the webhook
 and [`platform_event` sensors](sensors.md).
 
+A member that ends `blocked` (none of its own nodes failed, but some were skipped because another
+member's failed) emits `run_blocked` instead, with the same fields: `outcome` is `blocked` and
+`root_failures` lists the root failures that held it back. `run_blocked` reaches only
+`platform_event` sensors that list `PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
+
 | Field | Meaning |
 | --- | --- |
 | `run_id`, `run_kind`, `job_key`, `location_id`, `target`, `outcome` | Run identity (`job`, `group`, or `adhoc`; `job_key` is `null` for ad-hoc) and target |
@@ -277,7 +282,8 @@ and [`platform_event` sensors](sensors.md).
 | `failed_nodes`, `failed_node_count` | First 20 failed nodes (`node_key`, `error_code`, `message`, `path`, `phase`, `url`, `logs_url`) and total count |
 | `failed_audits`, `failed_audit_count` | First 20 blocking audit failures (`name`, `node_key`, `sqlstate`, `message`, `failing_rows`) and total count |
 | `succeeded_node_count`, `skipped_node_count`, `skipped_nodes` | Counts and first 20 skipped node keys |
-| `root_failures`, `root_failure_count` | Group runs only: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`) |
+| `upstream_skipped_node_count` | Skipped nodes whose cause another member job built (`0` outside a group run) |
+| `root_failures`, `root_failure_count` | Group runs: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`). Blocked members: the ones that held them back. Empty for other runs |
 
 Messages are redacted and truncated to 2,000 characters.
 

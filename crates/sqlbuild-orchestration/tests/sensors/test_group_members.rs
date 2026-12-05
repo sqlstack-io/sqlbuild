@@ -568,7 +568,7 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
 }
 
 #[test]
-fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it_is_blocked_only_if_nothing_of_its_own_failed()
+fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it_is_blocked_only_if_nothing_of_its_own_failed_and_names_what_held_it_back()
  {
     let test_cases = [
         BlockedMemberStatusTestCase {
@@ -578,6 +578,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(0),
             expected_marts_status: RunStatus::Blocked,
             expected_alerts: &["staging_job"],
+            expected_blocked_event: Some(("staging_job", "customers", [0, 1, 1])),
         },
         BlockedMemberStatusTestCase {
             description: "PostgreSQL member's own nodes and audit succeed",
@@ -586,6 +587,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(0),
             expected_marts_status: RunStatus::Blocked,
             expected_alerts: &["staging_job"],
+            expected_blocked_event: Some(("staging_job", "customers", [0, 1, 1])),
         },
         BlockedMemberStatusTestCase {
             description: "SQLite member's own audit fails",
@@ -594,6 +596,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(1),
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
         BlockedMemberStatusTestCase {
             description: "PostgreSQL member's own audit fails",
@@ -602,6 +605,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(1),
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
         BlockedMemberStatusTestCase {
             description: "SQLite member's worker is lost during its own audit",
@@ -610,6 +614,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(1),
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
         BlockedMemberStatusTestCase {
             description: "SQLite member's own nodes and audit succeed, then its command fails",
@@ -618,6 +623,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(1),
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
         BlockedMemberStatusTestCase {
             description: "PostgreSQL member's own nodes and audit succeed, then its command fails",
@@ -626,6 +632,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: Some(1),
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
         BlockedMemberStatusTestCase {
             description: "SQLite member's own nodes and audit succeed, then its worker exits without reporting its end",
@@ -634,6 +641,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             exit_code: None,
             expected_marts_status: RunStatus::Failed,
             expected_alerts: &["marts_job", "staging_job"],
+            expected_blocked_event: None,
         },
     ];
     for test_case in test_cases {
@@ -653,20 +661,19 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 "audit:not_null:model:inventory:id".into(),
                 crate::runs::tests::helpers::snapshot_node("audit", json!({"name": "not_null"})),
             );
-            input.documents.insert(
-                "jobs".into(),
-                json!({
-                    "staging_job": {"description": "Stage customers", "selection": ["customers"]},
-                    "marts_job": {"description": "Build orders and inventory", "selection": ["inventory", "orders"]}
-                }),
+            let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../benchmarks/duckshop/edge_cases/orchestration/blocked_member_root_cause.json",
             );
-            input.documents.insert(
-                "groups".into(),
-                json!({"nightly_job_group": {
-                    "description": "Stage then build marts", "selection": ["customers", "inventory", "orders"],
-                    "jobs": {"staging_job": [], "marts_job": ["staging_job"]}
-                }}),
-            );
+            let cascade: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(fixture_path).expect("DuckShop fixture"),
+            )
+            .expect("DuckShop blocked-member case");
+            input
+                .documents
+                .insert("jobs".into(), cascade["jobs"].clone());
+            input
+                .documents
+                .insert("groups".into(), cascade["groups"].clone());
             publish_snapshot(store, &input).await.expect("publish");
             let context = AuditContext {
                 actor: "test-admin".into(),
@@ -785,6 +792,38 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             assert_eq!(
                 alerts, test_case.expected_alerts,
                 "{}: a blocked member raises no alert of its own",
+                test_case.description
+            );
+            let blocked: Vec<(String, String, [i64; 3])> = crate::runs::tests::helpers::rows(
+                store,
+                "SELECT payload FROM recall_events WHERE event_type='platform_run_blocked'",
+                vec![],
+            )
+            .await
+            .iter()
+            .map(|row| {
+                let event = &crate::runs::tests::helpers::json_column(&row["payload"])["platform"];
+                let root = &event["root_failures"][0];
+                let count = |field: &str| event[field].as_i64().unwrap_or(-1);
+                (
+                    root["job_key"].as_str().unwrap_or_default().to_owned(),
+                    root["node_key"].as_str().unwrap_or_default().to_owned(),
+                    [
+                        count("failed_node_count"),
+                        count("skipped_node_count"),
+                        count("upstream_skipped_node_count"),
+                    ],
+                )
+            })
+            .collect();
+            let expected: Vec<(String, String, [i64; 3])> = test_case
+                .expected_blocked_event
+                .map(|(job, node, counts)| (job.to_owned(), node.to_owned(), counts))
+                .into_iter()
+                .collect();
+            assert_eq!(
+                blocked, expected,
+                "{}: a blocked member's run_blocked names what held it back",
                 test_case.description
             );
             close_test_store(fixture).await;
