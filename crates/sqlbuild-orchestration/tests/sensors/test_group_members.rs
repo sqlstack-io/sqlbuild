@@ -829,7 +829,10 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             let (posted, left) = webhook_kinds(store).await;
             assert_eq!(
                 (posted, left),
-                (vec!["run_failed".to_owned(); test_case.expected_alerts.len()], 0),
+                (
+                    vec!["run_failed".to_owned(); test_case.expected_alerts.len()],
+                    0
+                ),
                 "{}: the webhook receives each run_failed and never run_blocked, and moves past it",
                 test_case.description
             );
