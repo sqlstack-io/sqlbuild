@@ -367,24 +367,28 @@ def test_given_a_refreshed_release_head_without_verify_when_holding_and_requeuei
             description="built before a feat whose run was cancelled as superseded",
             release_queued=True,
             built_on="HEAD^",
+            release_head="release",
             expected_dequeued=True,
         ),
         DequeueTestCase(
             description="built on every commit that changes the release",
             release_queued=True,
             built_on="HEAD",
+            release_head="release",
             expected_dequeued=False,
         ),
         DequeueTestCase(
             description="not in the merge queue",
             release_queued=False,
             built_on="HEAD^",
+            release_head="release",
             expected_dequeued=False,
         ),
         DequeueTestCase(
             description="built on a commit that can't be read",
             release_queued=True,
-            built_on=None,
+            built_on="HEAD",
+            release_head="f" * 40,
             expected_dequeued=True,
         ),
     ],
@@ -394,17 +398,13 @@ def test_given_a_push_of_only_a_ci_commit_when_dequeueing_then_the_release_leave
     tmp_path: Path, test_case: DequeueTestCase
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
-    release_head: str = "f" * 40
-    if test_case.built_on is not None:
-        release: str = commit_on(
-            harness,
-            history_sha(harness, test_case.built_on),
-            "chore(main): release 0.282.0",
-            branch="release",
-        )
-        release_head = commit_on(
-            harness, release, "chore: refresh release lockfiles", branch="release"
-        )
+    release: str = commit_on(
+        harness,
+        history_sha(harness, test_case.built_on),
+        "chore(main): release 0.282.0",
+        branch="release",
+    )
+    _ = commit_on(harness, release, "chore: refresh release lockfiles", branch="release")
     # The push this run is for lands only a ci commit, which never changes the release.
     head: str = commit_on(
         harness, history_sha(harness, "HEAD"), "ci: cache builds (#1780)", branch="main"
@@ -415,13 +415,13 @@ def test_given_a_push_of_only_a_ci_commit_when_dequeueing_then_the_release_leave
             verify="success",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
             release_queued=test_case.release_queued,
-            release_head=release_head,
+            release_head=test_case.release_head,
         ),
         run_id=_RELEASE_PLEASE_RUN,
         arguments=("dequeue", head),
     )
     assert dequeued.returncode == 0, dequeued.stdout + dequeued.stderr
-    assert bool(logged(harness, _DEQUEUED)) == test_case.expected_dequeued
+    assert len(logged(harness, _DEQUEUED)) == int(test_case.expected_dequeued)
 
 
 @pytest.mark.parametrize(

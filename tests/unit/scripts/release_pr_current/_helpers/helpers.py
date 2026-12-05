@@ -245,10 +245,12 @@ def freeze_state(
     and the rest."""
     now: datetime = datetime.now(tz=UTC)
     started: datetime = now - timedelta(minutes=5)
-    created: dict[str, tuple[tuple[int, str], ...]] = {
-        _iso(now - timedelta(minutes=10)): release_please_runs,
-        _iso(now - timedelta(minutes=1)): later_release_please_runs,
-    }
+    earlier: list[dict[str, object]] = _release_please_runs(
+        release_please_runs, created_at=now - timedelta(minutes=10)
+    )
+    later: list[dict[str, object]] = _release_please_runs(
+        later_release_please_runs, created_at=now - timedelta(minutes=1)
+    )
     return {
         "release": 1775,
         "release_draft": release_draft,
@@ -256,16 +258,20 @@ def freeze_state(
         "release_head": release_head,
         "verify": verify,
         "started": _iso(started),
-        "release_please_runs": [
-            {"id": run_id, "status": status, "created_at": created_at}
-            for created_at, runs in created.items()
-            for run_id, status in runs
-        ],
+        "release_please_runs": earlier + later,
         "held": [str(number) for number in held],
         "queued": {str(number): count for number, count in queued},
         "drafts": [str(number) for number in drafts],
         "runs": [dict(run) for run in runs],
     }
+
+
+def _release_please_runs(
+    runs: tuple[tuple[int, str], ...], *, created_at: datetime
+) -> list[dict[str, object]]:
+    return [
+        {"id": run_id, "status": status, "created_at": _iso(created_at)} for run_id, status in runs
+    ]
 
 
 def _iso(moment: datetime) -> str:

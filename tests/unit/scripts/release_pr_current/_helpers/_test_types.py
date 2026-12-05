@@ -84,12 +84,14 @@ class VerifyConcurrencyTestCase:
 
 @dataclass(frozen=True)
 class DequeueTestCase:
-    """A queued or unqueued release pull request built on a main commit, a push that lands only a
-    ci commit, and whether Release Please's run takes it out of the merge queue."""
+    """A queued or unqueued release pull request built on a main commit, the head GitHub reports
+    for it (its branch, or a commit the checkout can't read), a push that lands only a ci commit,
+    and whether Release Please's run takes it out of the merge queue."""
 
     description: str
     release_queued: bool
-    built_on: str | None
+    built_on: str
+    release_head: str
     expected_dequeued: bool
 
 
