@@ -61,4 +61,13 @@ test('a selection of whole folders and a node outside them draws all of it by fo
 	await expect(opened).toHaveCount(0);
 	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('after-reset.png') });
+	// Expand all again when everything is open draws the same cards, laid out again rather than piled at one spot.
+	const expandAll = page.getByRole('button', { name: 'Expand all' });
+	await expandAll.click();
+	await expect(cards).toHaveCount(0);
+	await expandAll.click();
+	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0);
+	await expect
+		.poll(() => page.locator('.svelte-flow__node[data-id^="model:"]').evaluateAll((els) => new Set(els.map((e) => (e as HTMLElement).style.transform)).size))
+		.toBeGreaterThan(PER_FOLDER);
 });

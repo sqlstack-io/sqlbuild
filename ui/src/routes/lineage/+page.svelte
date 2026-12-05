@@ -125,10 +125,10 @@
 	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
 		tooMany = tooManyToDraw(graph);
 		tooManyCount = graph.nodes.length;
+		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
+		flow.clear();
 		if (tooMany) {
 			pendingCentre = null;
-			flow.nodes = [];
-			flow.edges = [];
 			// The side list can still open and close folders.
 			browserOpen = true;
 			return;
@@ -198,8 +198,7 @@
 		// The card or box under the pointer may be gone, and it never reports the pointer leaving.
 		clearPointerState();
 		draw(graphOf(data), selected);
-		// The same cards keep their places, so a fit asked for lays them out again.
-		if (next.fit) void flow.relayout();
+		if (next.fit) flow.refit();
 	}
 	/** Opens or closes a folder in the graph and the side list; drawing every node leaves the graph as it is. */
 	function setOpen(next: ReadonlySet<string>) {
@@ -557,7 +556,8 @@
 			return;
 		}
 		// A redrawn graph is still to be laid out; the layout centres on the node once it has placed it.
-		if (flow.pending || !centreOn(id)) pendingCentre = id;
+		// Before the graph's first fit there is nothing to centre in: it opens fitted instead.
+		if (flow.fitted && !centreOn(id)) pendingCentre = id;
 	}
 
 	async function toggleNeighbourhood() {

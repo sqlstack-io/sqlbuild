@@ -155,7 +155,8 @@ export function memberReach(members: readonly JobGroupMember[]): { up: Map<strin
 export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly Pick<Node, 'id' | 'parentId' | 'type' | 'data'>[], reach: ReturnType<typeof memberReach>): Set<string> {
 	const lit = edgesTouching(focus, edges, nodes);
 	const card = nodes.find((n) => n.id === focus);
-	if (card?.type !== 'member') return lit;
+	// An opened member is its box, under the same id.
+	if (card?.type !== 'member' && card?.type !== 'memberBox') return lit;
 	const member = String(card.data.jobKey);
 	const up = reach.up.get(member) ?? new Set<string>();
 	const down = reach.down.get(member) ?? new Set<string>();
