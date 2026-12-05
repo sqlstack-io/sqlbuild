@@ -1,5 +1,7 @@
 //! Public records of compiled project.
 
+use std::sync::atomic::Ordering;
+
 use crate::compiled_project::_helpers::attachment_inputs::AttachAudits;
 use crate::compiled_project::_helpers::attachment_inputs::AttachFunctions;
 use crate::compiled_project::_helpers::attachment_inputs::AttachSources;
@@ -659,8 +661,8 @@ impl NativeCompiledProject {
     }
 
     /// Count one lineage graph a project view built.
-    pub fn record_graph_build(&mut self) {
-        self.project.graph_builds += 1;
+    pub fn record_graph_build(&self) {
+        self.project.graph_builds.fetch_add(1, Ordering::Relaxed);
     }
 
     /// The kept model loop and its constant rendering.
@@ -1033,7 +1035,7 @@ impl NativeCompiledProject {
 
     /// How many lineage graphs this owner's project views built.
     pub(crate) fn graph_builds(&self) -> usize {
-        self.project.graph_builds
+        self.project.graph_builds.load(Ordering::Relaxed)
     }
 
     /// Whether both projects retained the same facts.
