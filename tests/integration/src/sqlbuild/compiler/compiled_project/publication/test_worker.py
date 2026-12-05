@@ -3069,6 +3069,27 @@ NODE_RESULT_FILES: dict[str, str] = {
             ],
         ),
         NodeResultsTestCase(
+            "a selected source, loaded by its loader before the SQL, reports the rows it wrote",
+            "SELECT 11 AS amount",
+            "",
+            "success",
+            [],
+            files=NODE_RESULT_FILES
+            | {
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Build orders and load events."\n'
+                    'select = "orders source:raw_events"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                    'starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+            expected_node_results=[
+                ("model:orders", "success", None, 1, None, None),
+                ("source:raw_events", "success", 3, None, 3, None),
+            ],
+        ),
+        NodeResultsTestCase(
             "a worker that cannot import the project leaves every node not run",
             "SELECT 11 AS amount",
             "",

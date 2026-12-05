@@ -1,0 +1,33 @@
+use crate::execution_graph::models::{Outcome, SkipCause, Verdict};
+
+pub(super) struct VerdictTestCase {
+    pub(super) description: &'static str,
+    pub(super) edges: Vec<(&'static str, &'static str)>,
+    pub(super) checks: Vec<(&'static str, &'static str)>,
+    pub(super) gates: Vec<(&'static str, &'static str, bool)>,
+    pub(super) recorded: Vec<(&'static str, Outcome)>,
+    pub(super) node: &'static str,
+    pub(super) expected_verdict: Verdict,
+    pub(super) expected_held: Vec<&'static str>,
+}
+
+pub(super) struct EdgeCountTestCase {
+    pub(super) description: &'static str,
+    pub(super) nodes: Vec<&'static str>,
+    pub(super) edges: Vec<(&'static str, &'static str)>,
+    pub(super) expected_edge_count: usize,
+}
+
+pub(super) struct WordingTestCase {
+    pub(super) description: &'static str,
+    pub(super) root: &'static str,
+    pub(super) cause: SkipCause,
+    pub(super) expected_reason: &'static str,
+}
+
+pub(super) struct WorkTestCase {
+    pub(super) description: &'static str,
+    pub(super) width: usize,
+    pub(super) layers: usize,
+    pub(super) expected_held: usize,
+}

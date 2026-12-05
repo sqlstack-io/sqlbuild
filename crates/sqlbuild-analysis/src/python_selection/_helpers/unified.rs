@@ -165,7 +165,7 @@ fn unrunnable_check(
     })
 }
 
-/// The SQL keys, with the source each selected loader writes, and the selected Python node names.
+/// The SQL keys and Python node names selected; a loader and the source it writes are one load, selected together.
 fn selection(context: &SelectionContext<'_>, sql: Vec<ObjectKey>, atoms: &Atoms) -> RunSelection {
     let terminal: HashMap<&str, &str> = terminal_loaders(context.sql);
     let mut keys: BTreeSet<ObjectKey> = sql.into_iter().collect();
@@ -179,6 +179,17 @@ fn selection(context: &SelectionContext<'_>, sql: Vec<ObjectKey>, atoms: &Atoms)
             keys.insert((SOURCE_RESOURCE.to_owned(), source.to_owned()));
         }
         names.push(name.clone());
+    }
+    let mut loaders: Vec<(&str, &str)> = terminal.iter().map(|(l, s)| (*l, *s)).collect();
+    loaders.sort_unstable();
+    for (loader, source) in loaders {
+        let key: ObjectKey = (SOURCE_RESOURCE.to_owned(), source.to_owned());
+        if keys.contains(&key)
+            && context.nodes.is_kind(loader, LOADER_KIND)
+            && !names.iter().any(|name| name == loader)
+        {
+            names.push(loader.to_owned());
+        }
     }
     RunSelection {
         sql_keys: keys.into_iter().collect(),
