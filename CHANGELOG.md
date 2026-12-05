@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.303.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.0...v0.303.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* plan a job group's members in one runtime call that shares their common work ([#1946](https://github.com/sqlstack-io/sqlbuild/issues/1946)) ([ade4846](https://github.com/sqlstack-io/sqlbuild/commit/ade4846095683a0b16628de7dc2a063622a2b16c))
+
 ## [0.303.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.302.0...v0.303.0) (2026-12-05)
 
 
