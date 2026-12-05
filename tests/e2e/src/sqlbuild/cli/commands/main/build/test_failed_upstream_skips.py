@@ -19,13 +19,14 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     FailedUpstreamControlE2ETestCase,
     FailedUpstreamSkipE2ETestCase,
     NodeKindRegistryTestCase,
+    ReadSideFailureE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     FAILED_UPSTREAM_DATABASE,
     FailedUpstreamBuild,
+    asset_case_files,
     every_kind_project_files,
     failed_upstream_project_files,
-    join_project_files,
     listed_failed_upstream_selection,
     run_failed_upstream_build,
 )
@@ -304,7 +305,7 @@ def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_dec
 ) -> None:
     build: FailedUpstreamBuild = run_failed_upstream_build(
         tmp_path=tmp_path,
-        files=join_project_files(),
+        files=asset_case_files("join"),
         command=("--no-color", "build", "--select", "+asset:combined_feed"),
         env=test_case.env,
     )
@@ -320,3 +321,47 @@ def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_dec
             "WHERE node_type = 'asset' AND node_name = 'combined_feed'"
         ),
     ) == [test_case.expected_row]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReadSideFailureE2ETestCase(
+            description="the whole build",
+            command=("--no-color", "build"),
+            expected_calls=("order_snapshot",),
+            expected_rows=(
+                ("asset", "order_snapshot", "failed", "snapshot store offline"),
+                ("asset", "order_summary", "skipped", "upstream order_snapshot failed"),
+                ("check", "summary_check", "failed", "upstream order_snapshot failed"),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_read_side_asset_failing_when_building_then_what_reads_it_names_the_failure(
+    test_case: ReadSideFailureE2ETestCase, tmp_path: Path
+) -> None:
+    build: FailedUpstreamBuild = run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=asset_case_files("read_side"),
+        command=test_case.command,
+        env=(("FAIL_SNAPSHOT", "1"),),
+    )
+
+    output: str = build.result.stdout + build.result.stderr
+    assert build.result.returncode != 0, output
+    assert tuple(sorted(build.calls)) == test_case.expected_calls, output
+    assert re.search(r"order_summary\s+SKIP\s+upstream order_snapshot failed", output), output
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=build.project_dir / FAILED_UPSTREAM_DATABASE,
+                sql=(
+                    "SELECT node_type, node_name, status, error_message FROM _sqlbuild_node_results "
+                    "WHERE node_type IN ('asset', 'check') ORDER BY node_name"
+                ),
+            )
+        )
+        == test_case.expected_rows
+    )

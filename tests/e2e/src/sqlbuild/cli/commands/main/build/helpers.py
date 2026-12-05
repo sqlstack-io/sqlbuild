@@ -2583,10 +2583,10 @@ def failed_upstream_project_files(*, round_trip: bool) -> dict[str, str]:
     return files
 
 
-def join_project_files() -> dict[str, str]:
-    """DuckShop's asset reading two assets, each set to fail or soft-skip by its environment."""
+def asset_case_files(case: str) -> dict[str, str]:
+    """DuckShop's failed-upstream asset case `case`, such as `join` or `read_side`, as a project."""
 
-    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / "join")
+    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / case)
     files["sqlbuild_project.toml"] = (
         'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
         f'[connection]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
