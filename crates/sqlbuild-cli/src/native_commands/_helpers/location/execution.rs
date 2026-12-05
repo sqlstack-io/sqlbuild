@@ -518,6 +518,7 @@ pub(crate) async fn exchange_reply<T: serde::de::DeserializeOwned>(
             ));
         }
         if let Some(progress) = progress
+            && line.starts_with(&format!("{{\"{PLAN_PROGRESS_KEY}\""))
             && let Ok(serde_json::Value::Object(mut reported)) = serde_json::from_str(&line)
             && let Some(step) = reported.remove(PLAN_PROGRESS_KEY)
         {

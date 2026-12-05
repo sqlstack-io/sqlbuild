@@ -126,7 +126,7 @@ async fn publish(
     Ok((Some(active), true))
 }
 
-/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it.
+/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it. A group plan is one call, so an ended lease waits for all its remaining members, which costs less than compiling the project again.
 async fn plan(
     (options, script): (&LocationServe, &Path),
     (compiler, sources): (Option<LocationCompiler>, &[PathStamp]),
