@@ -1,4 +1,4 @@
-//! The signed-in person's preferences, read from their own rows only.
+//! The signed-in person's preferences, from their own rows only, skipping keys a newer release set.
 
 use uuid::Uuid;
 
@@ -21,20 +21,15 @@ pub async fn read_person_preferences(
     .await?;
     let mut preferences = PersonPreferences::default();
     for row in rows {
-        let value: bool = serde_json::from_str(&row.value).map_err(|error| {
+        if row.preference_key != JOB_GRAPH_FOLDERS {
+            continue;
+        }
+        preferences.job_graph_folders = serde_json::from_str(&row.value).map_err(|error| {
             ControlError::Invalid(format!(
                 "stored preference '{}' is not true or false: {error}",
                 row.preference_key
             ))
         })?;
-        match row.preference_key.as_str() {
-            JOB_GRAPH_FOLDERS => preferences.job_graph_folders = value,
-            other => {
-                return Err(ControlError::Invalid(format!(
-                    "stored preference '{other}' is not one this server knows"
-                )));
-            }
-        }
     }
     Ok(preferences)
 }

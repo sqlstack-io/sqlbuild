@@ -126,6 +126,13 @@ test('Folders is kept per person, on the server', async ({ page }) => {
 	expect(await preferences('tester')).toEqual({ job_graph_folders: true });
 	expect(server.query(`SELECT count(*) FROM sqb_person_preferences`).trim()).toBe('2');
 
+	// A key set under a newer release, read after a rollback to this one, is skipped rather than failing the bootstrap.
+	server.query(`INSERT INTO sqb_person_preferences (principal_id, preference_key, value) SELECT principal_id, 'later_setting', '"wide"' FROM sqb_person_preferences WHERE preference_key = 'job_graph_folders'`);
+	const bootstrap = await server.send('tester', 'GET', '/api/control/bootstrap');
+	expect(bootstrap.status).toBe(200);
+	expect((bootstrap.body as { preferences: unknown }).preferences).toEqual({ job_graph_folders: true });
+	server.query(`DELETE FROM sqb_person_preferences WHERE preference_key = 'later_setting'`);
+
 	// Only the allowed keys are kept.
 	const refused = await server.send('tester', 'PUT', '/api/control/preferences/theme', { value: true });
 	expect(refused.status).toBe(400);

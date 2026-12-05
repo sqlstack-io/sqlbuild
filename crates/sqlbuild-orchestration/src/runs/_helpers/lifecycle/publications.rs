@@ -182,7 +182,12 @@ async fn read_publication(
         files: definitions
             .jobs
             .iter()
-            .chain(definitions.groups.iter().map(|(name, group)| (name, &group.job)))
+            .chain(
+                definitions
+                    .groups
+                    .iter()
+                    .map(|(name, group)| (name, &group.job)),
+            )
             .filter_map(|(name, job)| Some((name.clone(), job.declared_at.as_ref()?.path.clone())))
             .collect(),
         settings: definitions

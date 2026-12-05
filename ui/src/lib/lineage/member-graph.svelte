@@ -107,14 +107,20 @@
 	/** Whether job graphs draw folders, kept per person by the server; Reset leaves it as chosen. */
 	const foldersOn = $derived(app.jobGraphFolders);
 	let foldersError = $state('');
+	/** A click while the last one saves would save the same value again, losing a toggle; it waits for the save instead. */
+	let savingFolders = false;
 	/** Drawing by folder or not changes the whole graph, so the view fits it again, as Lineage's Folders does. */
 	async function toggleFolders() {
+		if (savingFolders) return;
+		savingFolders = true;
 		foldersError = '';
 		try {
 			await app.setJobGraphFolders(!foldersOn);
 		} catch (error) {
 			foldersError = `Couldn't save Folders: ${error instanceof Error ? error.message : String(error)}`;
 			return;
+		} finally {
+			savingFolders = false;
 		}
 		await flow.relayout();
 	}

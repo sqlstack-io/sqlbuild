@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_analysis::graph::main::job_folder::job_folder;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
+use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
 use sqlbuild_core::text::main::close_matches::close_matches;
 use sqlbuild_orchestration::runs::models::{
@@ -91,8 +91,7 @@ pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabular
     }
 }
 
-/// Each folder jobs are declared in, at any depth below `orchestration/jobs`, with the number of nodes its jobs
-/// select. Read from the files the publication names, so listing them builds no graph with its jobs attached.
+/// Each folder below `orchestration/jobs` jobs are declared in, at any depth, with how many nodes its jobs select.
 fn job_paths(publication: &IndexedPublication) -> BTreeMap<String, u64> {
     let mut keys: BTreeMap<String, BTreeSet<&String>> = BTreeMap::new();
     for (name, file) in &publication.jobs.files {

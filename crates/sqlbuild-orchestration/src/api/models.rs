@@ -11,9 +11,9 @@ use crate::api::_helpers::authentication::{cli_login, oidc};
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
-    person_node_sql, person_operations, person_plans, person_preferences, person_reads, person_republish,
-    person_run_follow, person_selection, run_reads, runs, server_health, service_accounts,
-    snapshots, trigger_reads, warehouse_metadata,
+    person_node_sql, person_operations, person_plans, person_preferences, person_reads,
+    person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
+    service_accounts, snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
