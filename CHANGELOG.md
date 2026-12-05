@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.303.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.302.0...v0.303.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* a job group whose members select the same node no longer compiles; select each node in one member only.
+* read a run page's family of runs as the changes since the version it holds ([#1932](https://github.com/sqlstack-io/sqlbuild/issues/1932))
+
+### Features
+
+* job folders kept per person on the server, and a jobpath: selector ([#1937](https://github.com/sqlstack-io/sqlbuild/issues/1937)) ([6a9499e](https://github.com/sqlstack-io/sqlbuild/commit/6a9499e2117276f8951ed5b5e8c050f9cd51f541))
+* read a run page's family of runs as the changes since the version it holds ([#1932](https://github.com/sqlstack-io/sqlbuild/issues/1932)) ([ad1a21e](https://github.com/sqlstack-io/sqlbuild/commit/ad1a21ed8cb8e3157de13cd4fd2b1e6b26b6cfdc))
+* refuse a job group whose members build the same node ([#1929](https://github.com/sqlstack-io/sqlbuild/issues/1929)) ([914f01e](https://github.com/sqlstack-io/sqlbuild/commit/914f01e1edbf6dbcc31671772324bba0d653f96d))
+
+
+### Bug Fixes
+
+* match a load's tables to its sources by the warehouse's identifier rules ([#1909](https://github.com/sqlstack-io/sqlbuild/issues/1909)) ([26bc9fe](https://github.com/sqlstack-io/sqlbuild/commit/26bc9fe8034ffb3f74c6b59e20b88d715a407934))
+
 ## [0.302.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.1...v0.302.0) (2026-12-05)
 
 
