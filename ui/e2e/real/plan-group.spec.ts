@@ -3,8 +3,10 @@ import { RealServer } from './server';
 
 // The Plan page planning a job group on a real server, member by member as its run builds them: two members on
 // different warehouses reach one seed, which planning the group as one build refuses with S027, and a third reads
-// one of them a stage later. A member the narrowing leaves nothing of isn't shown, members that can't be planned
-// say why in their place and hold Run back, and a plan of no group is shown as it always was.
+// one of them a stage later. Each stage is headed with its jobs and what they run, no member is picked until one
+// is, and the Graph view draws the members with their waits, each opening onto its nodes. A member the narrowing
+// leaves nothing of isn't shown, members that can't be planned say why in their place and hold Run back, and a
+// plan of no group is shown as it always was.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -44,9 +46,11 @@ test.afterAll(async () => {
 
 const run = (page: Page) => page.getByRole('button', { name: 'Run', exact: true });
 const members = (page: Page) => page.getByTestId('plan-member');
-/** Each stage as its label and its members' jobs, as the page lists them. */
+/** Each stage as its number and its members' jobs, as the page lists them. */
 const stages = (page: Page) =>
-	page.getByTestId('plan-stage').evaluateAll((stages) => stages.map((s) => [s.querySelector('.stage-label')?.textContent, [...s.querySelectorAll('[data-testid=plan-member]')].map((m) => m.getAttribute('data-job'))]));
+	page
+		.getByTestId('plan-stage')
+		.evaluateAll((stages) => stages.map((s) => [s.querySelector('.stage-label')?.textContent?.match(/^Stage \d+/)?.[0], [...s.querySelectorAll('[data-testid=plan-member]')].map((m) => m.getAttribute('data-job'))]));
 
 async function openPlan(page: Page, command: string): Promise<void> {
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent(command)}`);
@@ -64,6 +68,26 @@ test('a group whose members build on different warehouses shows each member by s
 	]);
 	// The target is empty: the order count's member plans on what the stage before it builds, so no member is refused.
 	await expect(page.getByTestId('plan-member-error')).toHaveCount(0);
+	// Each stage's header adds up its members' labelled counts; no member is picked, so the group's totals show.
+	const counts = await page.getByTestId('plan-stage').evaluateAll((stages) =>
+		stages.map((s) => ({ label: s.querySelector('.stage-label')!.textContent!.replace(/\s+/g, ' ').trim(), counts: [...s.querySelectorAll('[data-testid=plan-member] .count')].map((c) => c.textContent!.trim()) }))
+	);
+	for (const stage of counts) for (const count of stage.counts) expect(count).toMatch(/^\d+ to run$/);
+	const runs = counts.map((s) => s.counts.reduce((n, c) => n + parseInt(c, 10), 0));
+	expect(counts.map((s) => s.label)).toEqual([`Stage 1 · 2 jobs · ${runs[0]} to run`, `Stage 2 · 1 job · ${runs[1]} to run`]);
+	expect(runs.every((n) => n > 0)).toBe(true);
+	await expect(page.getByTestId('group-plan-totals')).toHaveText(`3 jobs in 2 stages · ${runs[0] + runs[1]} to run`);
+	await expect(page.locator('[data-testid=plan-member][aria-pressed=true]')).toHaveCount(0);
+	await expect(page.getByTestId('group-plan-pick')).toBeVisible();
+	// How long the location took to answer for the whole group, as the server measured it.
+	const plannedIn = Number((await page.getByTestId('group-planned-in').textContent())?.match(/^Planned in (\d+\.\d) s$/)?.[1]);
+	expect(plannedIn).toBeGreaterThan(0);
+	expect(plannedIn, 'seconds, not milliseconds: the plan answered within the wait above').toBeLessThan(90);
+	// Hovering the order count lights the orders member it waits for, and not the refunds member.
+	await members(page).filter({ hasText: 'plan_summary_job' }).hover();
+	await expect(members(page).filter({ hasText: 'plan_orders_job' })).toHaveAttribute('data-relation', 'up');
+	await expect(members(page).filter({ hasText: 'plan_refunds_job' })).not.toHaveAttribute('data-relation');
+	await expect(members(page).filter({ hasText: 'plan_summary_job' })).toHaveAttribute('title', 'plan_summary_job\nWaits for plan_orders_job: plan_summary reads plan_orders');
 	await members(page).filter({ hasText: 'plan_summary_job' }).click();
 	await expect(page.getByRole('link', { name: 'plan_summary' })).toBeVisible();
 	await page.screenshot({ path: test.info().outputPath('group-plan.png') });
@@ -82,12 +106,28 @@ test('a group whose members build on different warehouses shows each member by s
 	await server.until('the group run to queue its jobs', async () => (await server.members(runId)).length === 3);
 });
 
+test("a group plan's Graph view draws its members with their waits, and a member opens onto its nodes", async ({ page }) => {
+	test.setTimeout(180_000);
+	await openPlan(page, 'sqb build --select job:plan_job_group');
+	await page.getByText('Graph', { exact: true }).first().click();
+	await expect(page.getByTestId('group-plan-graph')).toBeVisible();
+	const card = (id: string) => page.locator(`.svelte-flow__node[data-id="${id}"]`);
+	for (const job of ['plan_orders_job', 'plan_refunds_job', 'plan_summary_job']) await expect(card(`member:${job}`)).toHaveCount(1);
+	// The order count waits for the orders member, and nothing waits on refunds.
+	await expect(page.locator('.svelte-flow__edge')).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__edge[data-id="member:plan_orders_job-member:plan_summary_job"]')).toHaveCount(1);
+	await card('member:plan_orders_job').click();
+	await expect(card('in:plan_orders_job:model:plan_orders')).toHaveCount(1);
+	await page.screenshot({ path: test.info().outputPath('group-plan-graph.png') });
+});
+
 test('a member the narrowing leaves nothing of is not shown', async ({ page }) => {
 	test.setTimeout(180_000);
 	// The order count reads nothing the narrowing keeps, so its job is left out; the seed both others read stays.
 	await openPlan(page, 'sqb build --select job:plan_job_group,+plan_orders');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	expect(await stages(page)).toEqual([['Stage 1', ['plan_orders_job', 'plan_refunds_job']]]);
+	await members(page).filter({ hasText: 'plan_orders_job' }).click();
 	await expect(page.getByRole('link', { name: 'plan_orders' })).toBeVisible();
 	await expect(run(page)).toBeEnabled();
 });
@@ -100,7 +140,10 @@ test("members that can't be planned say why in their place and hold Run back, na
 		['Stage 1', ['plan_floor_orders_job']],
 		['Stage 2', ['plan_flagged_job']]
 	]);
-	// The first member that couldn't be planned is the one shown.
+	// Neither is picked; the failure line names both, and each name opens that member's error.
+	await expect(page.locator('[data-testid=plan-member][aria-pressed=true]')).toHaveCount(0);
+	await expect(members(page).filter({ hasText: 'plan_floor_orders_job' }).locator('.count')).toHaveText("Couldn't plan");
+	await page.getByTestId('plan-member-failures').getByRole('button', { name: 'plan_floor_orders_job' }).click();
 	await expect(members(page).filter({ hasText: 'plan_floor_orders_job' })).toHaveAttribute('aria-pressed', 'true');
 	const error = page.getByTestId('plan-member-error');
 	await expect(error).toContainText("plan_floor_orders_job couldn't be planned");

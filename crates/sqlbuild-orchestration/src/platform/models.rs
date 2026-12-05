@@ -1839,6 +1839,9 @@ pub struct PlanSummaryRead {
     /// While the plan waits: the step its location last reported and how long ago it was asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
+    /// Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_seconds: Option<f64>,
 }
 
 /// How long one plan took: its steps in pipeline order with `Other` last, and what it read.
