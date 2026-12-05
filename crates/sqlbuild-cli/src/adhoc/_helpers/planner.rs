@@ -21,11 +21,11 @@ use sqlbuild_orchestration::runs::models::{
 };
 use sqlbuild_orchestration::runs::types::PastRuns;
 use sqlbuild_orchestration::runs::types::{
-    CommandPlanner, GroupMemberCommands, PreparedPublication, Preparer,
+    CommandPlanner, GroupedBuild, PreparedPublication, Preparer,
 };
 
 use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
-use crate::adhoc::_helpers::group_members::group_member_commands;
+use crate::adhoc::_helpers::group_members::grouped_build;
 use crate::adhoc::_helpers::job_pins::{named_job_settings, pinned_jobs};
 use crate::adhoc::_helpers::past_runs::{with_audits_and_runs, with_past_runs};
 use crate::adhoc::_helpers::publication::{IndexedPublication, python_kind};
@@ -90,11 +90,8 @@ impl PreparedPublication for IndexedPublication {
         self.vocabulary.get_or_init(|| vocabulary(self)).clone()
     }
 
-    fn group_member_commands(
-        &self,
-        command: &[String],
-    ) -> Result<Option<GroupMemberCommands>, String> {
-        group_member_commands(self, command)
+    fn grouped_build(&self, command: &[String]) -> Result<Option<GroupedBuild>, String> {
+        grouped_build(self, command)
     }
 }
 

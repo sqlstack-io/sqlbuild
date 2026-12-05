@@ -51,17 +51,20 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
     /// Every value each selector type takes here, with its node count; `snapshot_id` is left for the caller.
     fn vocabulary(&self) -> SelectionVocabulary;
 
-    /// When `command` is a build whose only selector is `job:<group>` or `job:<group>,<narrowing>`: the group and, for each member that selects a node, its name and the command naming it in the group's place; `None` for any other command, or why the command is refused.
-    fn group_member_commands(
-        &self,
-        _command: &[String],
-    ) -> Result<Option<GroupMemberCommands>, String> {
+    /// When `command` is a build whose selection resolves to a job group: how it builds the groups; `None` for any other command, or why the command is refused.
+    fn grouped_build(&self, _command: &[String]) -> Result<Option<GroupedBuild>, String> {
         Ok(None)
     }
 }
 
-/// A group and each of its members with the command that builds that member alone.
-pub type GroupMemberCommands = (String, Vec<(String, Vec<String>)>);
+/// How a build's selection builds the job groups it resolves to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupedBuild {
+    /// One group, alone or narrowed, however spelled: its name and, for each member that selects a node, its name and the command building that member alone, narrowed the same way.
+    Members(String, Vec<(String, Vec<String>)>),
+    /// Groups built together with other groups or nodes, which no group's run builds.
+    Merged(Vec<String>),
+}
 
 /// When a frozen command names one group: the group and each member with its own frozen request.
 pub(crate) type FrozenGroup = Option<(String, Vec<(String, crate::runs::models::RunRequest)>)>;

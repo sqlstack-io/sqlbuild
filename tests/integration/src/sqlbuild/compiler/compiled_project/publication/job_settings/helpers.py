@@ -33,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     write_server_config,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_attempt,
     person_login,
     person_read,
     person_request,
@@ -489,6 +490,24 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
         session=location.session,
     )
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
+def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[int, dict[str, Any]]:
+    """A person's ad-hoc launch of `command`: its status code, and the launch or its refusal."""
+    api: SnapshotApi = location.api
+    return person_attempt(
+        api,
+        "/api/control/runs/adhoc",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "run_id": str(uuid4()),
+            "command": command,
+            "reason": "Build the group by hand",
+            "priority": 0,
+        },
+        session=location.session,
+    )
 
 
 def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:

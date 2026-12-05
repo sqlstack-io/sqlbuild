@@ -1,4 +1,4 @@
-//! A group's dry run and plan freeze each member as the group's run builds it, and each member counts what the members it waits for build.
+//! A group's dry run and plan freeze each member as the group's run builds it, the dry run refusing an ad-hoc launch, and each member counts what the members it waits for build.
 
 use serde_json::json;
 use uuid::Uuid;
@@ -29,18 +29,23 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
         ("reports_job", &["customers", "orders"]),
     ];
     let refusal = "marts_job: missing is not available for ad-hoc runs";
+    let launch_refusal = "S028: job:nightly_job_group is a job group, which an ad-hoc run would \
+                          build as one build; run the group instead (its Run, or job_key \
+                          \"nightly_job_group\"), which builds each member as its own build";
     let test_cases = [
         GroupFreezeTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
             expected_upstream,
             expected_member_refusal: refusal,
+            expected_launch_refusal: launch_refusal,
         },
         GroupFreezeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_upstream,
             expected_member_refusal: refusal,
+            expected_launch_refusal: launch_refusal,
         },
     ];
     for test_case in test_cases {
@@ -108,6 +113,21 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                     ]
                 ),
                 "{description}: members giving a shared node different warehouses dry-run one by one",
+                description = test_case.description
+            );
+            assert_eq!(
+                (
+                    checked.launchable,
+                    checked
+                        .permissions
+                        .first()
+                        .map(|launching| (launching.allowed, launching.reason.as_deref())),
+                ),
+                (
+                    false,
+                    Some((false, Some(test_case.expected_launch_refusal)))
+                ),
+                "{description}: the dry run refuses launching the group ad hoc as the launch does",
                 description = test_case.description
             );
             let refused = check_adhoc_run(

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::requests::adhoc::permission_decisions;
+use crate::runs::_helpers::requests::adhoc::{group_refusal, permission_decisions};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
 use crate::runs::constants::{CLONE_CHECK_NOTE, JANITOR_CHECK_NOTE};
 use crate::runs::models::{
@@ -18,7 +18,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
-/// Without view on every current node the dry run reveals nothing, and it never records a denial; a build naming one group is frozen and decided member by member, as its plan is.
+/// Without view on every current node the dry run reveals nothing, and it never records a denial; a build naming one group is frozen member by member, as its plan is, and its launch refused.
 pub async fn check_adhoc_run(
     store: &ControlStore,
     (context, principal_id): (&AuditContext, Uuid),
@@ -107,7 +107,7 @@ pub async fn check_adhoc_run(
     })
 }
 
-/// The permissions launching `frozen` needs; for a group, the launching action is decided once over all its members and the rest per member's own request.
+/// The permissions launching `frozen` needs; for a group, the launching action is refused with the launch's own refusal and the rest decided per member's own request.
 async fn decided_permissions(
     transaction: ControlTransaction,
     principal_id: Uuid,
@@ -115,10 +115,14 @@ async fn decided_permissions(
 ) -> Result<(ControlTransaction, Vec<AdhocPermission>), ControlError> {
     let (mut transaction, mut permissions) =
         permission_decisions(transaction, principal_id, (frozen, fit)).await?;
-    let Some((_, members)) = group else {
+    let Some((group, members)) = group else {
         return Ok((transaction, permissions));
     };
     permissions.truncate(1);
+    if let Some(launching) = permissions.first_mut() {
+        launching.allowed = false;
+        launching.reason = Some(group_refusal(std::slice::from_ref(group)));
+    }
     for (_, member) in members {
         let decided;
         (transaction, decided) =
