@@ -76,9 +76,10 @@ export function problemText(problem: SelectionProblem): string {
 	const r = problem.refused;
 	if (!r) return problem.message;
 	if (r.type === 'path' || (r.type === null && r.value.includes('/'))) return `No folder ${r.value}.`;
+	if (r.type === 'jobpath') return problem.code === 'S009' ? `No job folder ${r.value.replace(/\/$/, '')}.` : problem.message;
 	if (/[*?[]/.test(r.value)) return `Nothing matches ${r.type ? `${r.type}:` : ''}${r.value}.`;
 	if (r.type === null) return `No node called ${r.value}.`;
-	return NAMED[r.type] ? `No ${NAMED[r.type]} called ${r.value}.` : `Unknown selector type ${r.type}.`;
+	return NAMED[r.type] ? `No ${NAMED[r.type]} called ${r.value}.` : problem.message;
 }
 
 /** The token a refused selection points at, by index in its field's tokens; `null` when it names none. */

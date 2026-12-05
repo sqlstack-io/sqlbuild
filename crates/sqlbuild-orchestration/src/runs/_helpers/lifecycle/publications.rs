@@ -179,6 +179,17 @@ async fn read_publication(
             .map(|(name, group)| (name.clone(), group.jobs.keys().cloned().collect()))
             .collect(),
         written,
+        files: definitions
+            .jobs
+            .iter()
+            .chain(
+                definitions
+                    .groups
+                    .iter()
+                    .map(|(name, group)| (name, &group.job)),
+            )
+            .filter_map(|(name, job)| Some((name.clone(), job.declared_at.as_ref()?.path.clone())))
+            .collect(),
         settings: definitions
             .jobs
             .into_iter()

@@ -59,7 +59,7 @@ async function edges(page: Page) {
 }
 
 test('a loop through an opened member keeps every wait', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('sqlbuild.jobGraph.folders', '1'));
+	expect((await server.send('tester', 'PUT', '/api/control/preferences/job_graph_folders', { value: true })).status).toBe(200);
 	await page.goto(`${server.uiUrl}/jobs/loop_job_group`);
 	// A small group opens with its folders open. A person closes orders, then opens billing_post: the closed
 	// card both feeds billing_post's nodes and waits for its last one.
@@ -78,7 +78,7 @@ test('a loop through an opened member keeps every wait', async ({ page }) => {
 });
 
 test('a card in an opened member that waits for nothing starts in the first column', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('sqlbuild.jobGraph.folders', '1'));
+	expect((await server.send('tester', 'PUT', '/api/control/preferences/job_graph_folders', { value: true })).status).toBe(200);
 	await page.goto(`${server.uiUrl}/jobs/loop_job_group`);
 	await page.getByRole('button', { name: /^orders · 2 jobs/ }).click({ timeout: 60_000 });
 	await page.locator('.svelte-flow__node-member').filter({ hasText: 'billing_post_job' }).click();

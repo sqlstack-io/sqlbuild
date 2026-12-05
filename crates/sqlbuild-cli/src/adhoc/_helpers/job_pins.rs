@@ -28,6 +28,7 @@ fn declared(publication: &IndexedPublication) -> BTreeMap<String, DeclaredRun> {
                 None => DeclaredRun::Job {
                     settings: jobs.settings.get(name).cloned().unwrap_or_default(),
                     retry: None,
+                    file: jobs.files.get(name).cloned(),
                 },
             };
             (name.clone(), run)

@@ -5,7 +5,7 @@ use sqlbuild_analysis::graph::models::ParsedSelector;
 
 use crate::compiled_project::constants::{JOB_SELECTOR_KINDS, SELECTOR_INTERSECTION};
 
-/// Whether a selector has an atom that can name a job: `job:<name>`, or a bare name.
+/// Whether a selector has an atom that can name a job: `job:<name>`, `jobpath:<folder>`, or a bare name.
 pub(crate) fn could_name_job(selector: &str) -> bool {
     selector
         .split_whitespace()

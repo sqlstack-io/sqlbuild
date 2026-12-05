@@ -23,6 +23,9 @@
 #
 # An attempt whose checks are still pending is live only while a Release Please run (other than
 # the caller's own, GITHUB_RUN_ID) is queued or running: a cancelled run leaves Verify pending.
+# A head with no Verify yet is one Release Please just refreshed, whose checks job posts Verify
+# next; it is live while any Release Please run is queued or running, the caller's own included.
+# A run that fails before posting Verify leaves its held pull requests to the scheduled requeue.
 #
 # Run from a checkout holding BASE and HEAD, with GH_TOKEN and GITHUB_REPOSITORY set. The
 # delivery app is not granted commit statuses or workflow runs, so a caller running it with the
@@ -62,6 +65,13 @@ attempt() {
   statuses="$(workflow_api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100")" \
     || return 2
   state="$(jq -r '[.[] | select(.context == "Verify")][0].state // ""' <<< "${statuses}")"
+  if [[ -z "${state}" ]]; then
+    working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
+      --jq '[.workflow_runs[] | select(.status != "completed")] | length')" || return 2
+    (( working > 0 )) || return 1
+    echo "${number} 0"
+    return 0
+  fi
   started="$(jq -r '[.[] | select(.context == "Verify" and .state == "pending")][0].created_at // ""' \
     <<< "${statuses}")"
   [[ "${state}" == "pending" || "${state}" == "success" ]] && [[ -n "${started}" ]] || return 1

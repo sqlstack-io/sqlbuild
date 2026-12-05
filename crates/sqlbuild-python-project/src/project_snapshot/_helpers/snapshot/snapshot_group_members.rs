@@ -1,8 +1,9 @@
-//! Find job group members that wait on each other at compile, from the same waits publication derives.
+//! Find job group members that wait on each other, from the same waits publication derives, or that build the same node.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
 use sqlbuild_orchestration::declarations::main::group_cycle_message::group_cycle_message;
 use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
@@ -43,11 +44,12 @@ fn node_deps(
     deps
 }
 
-/// One `path:line:column: message` per group declared for `target` whose members wait on each other; jobs whose selector fails are left out.
-pub(crate) fn group_cycle_failures(
+/// One `path:line:column: message` per group declared for `target` whose members build the same node or wait on each other; jobs whose selector fails are left out.
+pub(crate) fn group_member_failures(
     inventory: &OrchestrationInventory,
     target: &str,
     (graph, selected): (&ProjectGraph, &ProjectSelection),
+    inherited: &BTreeMap<(String, String), String>,
 ) -> Vec<String> {
     let tokens = |value: &str| {
         value
@@ -55,7 +57,7 @@ pub(crate) fn group_cycle_failures(
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    let mut jobs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut terms: BTreeMap<&str, (Vec<String>, Vec<String>)> = BTreeMap::new();
     for (_, job) in &inventory.jobs {
         if !declared_for(&job.run.targets, target) {
             continue;
@@ -64,8 +66,15 @@ pub(crate) fn group_cycle_failures(
             continue;
         };
         let exclude: &str = job.exclude.as_ref().map_or("", |exclude| &exclude.value);
-        if let Ok(selection) = selected.run_keys(graph, &tokens(&select.value), &tokens(exclude)) {
-            jobs.insert(&job.run.name.value, selection);
+        terms.insert(
+            &job.run.name.value,
+            (tokens(&select.value), tokens(exclude)),
+        );
+    }
+    let mut jobs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for (name, (select, exclude)) in &terms {
+        if let Ok(selection) = selected.run_keys(graph, select, exclude) {
+            jobs.insert(name, selection);
         }
     }
     let deps: BTreeMap<String, BTreeSet<String>> = node_deps(graph, selected);
@@ -82,11 +91,25 @@ pub(crate) fn group_cycle_failures(
                 Some((member.value.clone(), selection.clone()))
             })
             .collect();
+        let members: Vec<(String, Vec<String>, Vec<String>)> = selections
+            .keys()
+            .filter_map(|member| {
+                let (select, exclude) = terms.get(member.as_str())?;
+                Some((member.clone(), select.clone(), exclude.clone()))
+            })
+            .collect();
         let name: &str = &group.run.name.value;
-        if let Some(message) =
-            group_cycle_message(name, &group_wait_graph(&selections, &deps).cycles)
-        {
-            let FilePosition { line, column } = group.run.name.position;
+        let messages = [
+            group_member_overlaps(
+                (selected.sql(graph), &selected.nodes),
+                name,
+                &members,
+                inherited,
+            ),
+            group_cycle_message(name, &group_wait_graph(&selections, &deps).cycles),
+        ];
+        let FilePosition { line, column } = group.run.name.position;
+        for message in messages.into_iter().flatten() {
             failures.push(format!("{path}:{line}:{column}: {message}"));
         }
     }

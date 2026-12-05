@@ -56,6 +56,7 @@ pub(crate) fn node_values(
         let Some(DeclaredRun::Job {
             settings,
             retry: job_retry,
+            ..
         }) = declared.get(job)
         else {
             continue;

@@ -38,6 +38,18 @@ class RequeueTestCase:
 
 
 @dataclass(frozen=True)
+class RefreshedReleaseTestCase:
+    """A release head Release Please just refreshed, with no Verify yet, the Release Please runs
+    working, and what hold and requeue do with a releasable group then."""
+
+    description: str
+    release_please_runs: tuple[tuple[int, str], ...]
+    expected_hold_exit_code: int
+    expected_labelled: tuple[str, ...]
+    expected_requeued: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class DraftReleaseHoldTestCase:
     """A releasable merge group under a ready or draft release pull request, and whether hold
     keeps it out of the queue."""

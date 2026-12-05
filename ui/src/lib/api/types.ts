@@ -126,6 +126,13 @@ export type Bootstrap = {
 	user: CurrentUser;
 	capabilities: Capability[];
 	locations: Location[];
+	/** The signed-in person's own UI preferences, kept by the server. */
+	preferences: Preferences;
+};
+
+export type Preferences = {
+	/** Whether job graphs, on a job group's page and a group run's, draw their jobs by folder. */
+	jobGraphFolders: boolean;
 };
 
 // ---- platform events ----

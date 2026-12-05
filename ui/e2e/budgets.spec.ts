@@ -359,14 +359,13 @@ const CARD = '.svelte-flow__node';
 const GRAPHS = [
 	// Jobs open flat; by folder is the same group with Folders on, as a person leaves it.
 	{ name: 'large group', path: '/jobs/warehouse_nightly?mock&still' },
-	{ name: 'large group by folder', path: '/jobs/warehouse_nightly?mock&still', folders: true },
+	{ name: 'large group by folder', path: '/jobs/warehouse_nightly?mock&still&folders' },
 	{ name: 'Lineage overview', path: '/lineage?mock&large&still' }
 ];
 
-for (const { name, path, folders } of GRAPHS) {
+for (const { name, path } of GRAPHS) {
 	test(`${name}: wheel zoom and drag-pan`, async ({ page }) => {
 		test.setTimeout(240_000);
-		if (folders) await page.addInitScript(() => localStorage.setItem('sqlbuild.jobGraph.folders', '1'));
 		const cdp = await open(page, path, `.graph-canvas:not(.unfitted) ${CARD}`);
 		const box = (await page.locator('.svelte-flow').first().boundingBox())!;
 		const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

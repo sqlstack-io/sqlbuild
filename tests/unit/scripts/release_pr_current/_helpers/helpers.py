@@ -131,11 +131,12 @@ elif arguments[:2] == ["api", "graphql"]:
 elif arguments[0] == "api" and "--method" not in arguments and path:
     route = path.group(0)
     if "/statuses" in route:
-        # Newest first: the latest Verify, then the pending one that started the attempt.
+        # Newest first: the latest Verify, then the pending one that started the attempt; none
+        # on a head Release Please just refreshed.
         reply = [
             {"context": "Verify", "state": state["verify"], "created_at": state["started"]},
             {"context": "Verify", "state": "pending", "created_at": state["started"]},
-        ]
+        ] if state["verify"] else []
     elif "/actions/workflows/release-please.yml/runs" in route:
         reply = {"workflow_runs": state["release_please_runs"]}
     elif "/actions/runs" in route:
@@ -209,7 +210,7 @@ def freeze_harness(tmp_path: Path) -> FreezeHarness:
 
 def freeze_state(
     *,
-    verify: str,
+    verify: str | None,
     release_please_runs: tuple[tuple[int, str], ...],
     held: tuple[int, ...] = (),
     queued: tuple[tuple[int, int], ...] = (),
@@ -217,7 +218,8 @@ def freeze_state(
     runs: tuple[Mapping[str, object], ...] = (),
     release_draft: bool = False,
 ) -> dict[str, object]:
-    """GitHub as gh sees it: release #1775's Verify, which started 5 minutes ago, and the rest."""
+    """GitHub as gh sees it: release #1775's Verify, which started 5 minutes ago, or none for
+    `verify=None`, and the rest."""
     started: datetime = datetime.now(tz=UTC) - timedelta(minutes=5)
     return {
         "release": 1775,

@@ -161,7 +161,7 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 		const r = abs.get(n.id)!;
 		const parent = n.parentId ? abs.get(n.parentId)! : null;
 		const position = parent ? { x: r.x - parent.x, y: r.y - parent.y } : { x: MARGIN + r.x - left, y: MARGIN + r.y - top };
-		return children.has(n.id) ? { ...n, position, width: r.width, height: r.height } : { ...n, position };
+		return children.has(n.id) ? { ...n, position, width: r.width, height: r.height, measured: { width: r.width, height: r.height } } : { ...n, position };
 	});
 }
 

@@ -21,6 +21,7 @@ pub fn plan_project(
     sessions: BTreeMap<String, SessionConnection>,
     (options, required): (PlanOptions, Vec<String>),
 ) -> Result<PlannedProject, String> {
+    let warehouse = sessions.values().next().map(|session| session.warehouse);
     let project = parse_python_project(text, &|_| None, (&[], sessions))
         .map_err(|error| error.to_string())?;
     on_load_stack(|| async {
@@ -35,7 +36,7 @@ pub fn plan_project(
         Ok(PlannedProject {
             lines: load_messages(&project, shown_plan_lines(lines)),
             ready,
-            missing: missing_tables(&required, &tables),
+            missing: missing_tables(&required, &tables, warehouse),
             tables,
         })
     })
