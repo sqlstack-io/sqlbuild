@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry, TargetSettings
+from sqlbuild._native import DiscoveredLoaderFunction, FailureRecord, SourceEntry, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -230,6 +230,7 @@ class LoadExecutionResult:
     result_metadata: dict[str, object] = field(default_factory=dict)
     result_materialized: bool | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

@@ -1260,6 +1260,31 @@ class Dialect:
     def __init__(self, adapter: BaseAdapter) -> None: ...
     def __getattr__(self, name: str) -> Any: ...
 
+class FailureRecordError(RuntimeError):
+    """Raised when a node is recorded as failed with neither a reason nor an exception."""
+
+class FailureRecord:
+    """Why a node failed; constructing one that says nothing raises `FailureRecordError`."""
+
+    node: str
+    reason: str
+    phase: str | None
+    code: str | None
+    error_type: str | None
+    detail: str | None
+    code_path: str
+    def __init__(
+        self,
+        *,
+        node: str,
+        code_path: str,
+        reason: str | None = None,
+        error: BaseException | None = None,
+        phase: str | None = None,
+        code: str | None = None,
+        detail: str | None = None,
+    ) -> None: ...
+
 class WarehouseReads:
     """The warehouse reads one plan runs through: live, or a preview's synced state."""
 
