@@ -104,3 +104,36 @@ class DeltaCompileTestCase:
     description: str
     depends_on: str
     expected_line: str
+
+
+@dataclass(frozen=True)
+class ExistingNamesTestCase:
+    """A load into a `raw` schema another tool may have filled, and the table it leaves there."""
+
+    description: str
+    existing: tuple[str, ...]
+    sources_yml: str
+    args: tuple[str, ...]
+    expected_exit: int
+    expected_table: str
+    expected_columns: tuple[str, ...]
+    expected_rows: tuple[tuple[Any, ...], ...] = ()
+    expected_fragment: str = ""
+    files: tuple[tuple[str, str], ...] = ()
+    landed: tuple[tuple[str, str], ...] = ()
+    models: tuple[tuple[str, str], ...] = ()
+    expected_reads: tuple[tuple[str, tuple[tuple[Any, ...], ...]], ...] = ()
+
+
+@dataclass(frozen=True)
+class CaseOnlyColumnTestCase:
+    """A source column declared one way and read another, and what compiling says."""
+
+    description: str
+    adapter: str
+    connection: str
+    declared: str
+    read: str
+    expected_exit: int
+    expected_fragments: tuple[str, ...]
+    unexpected_fragments: tuple[str, ...] = ()

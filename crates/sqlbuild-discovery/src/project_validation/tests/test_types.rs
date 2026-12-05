@@ -49,3 +49,11 @@ pub(crate) struct OneDataRowTestCase {
     pub(crate) settings: CsvSettings,
     pub(crate) expected_one_row: bool,
 }
+
+/// A source named outside snake_case, and the failure validation reports with its help.
+pub(super) struct SourceIdentityHelpTestCase {
+    pub(super) description: &'static str,
+    pub(super) name: &'static str,
+    pub(super) expected_message: &'static str,
+    pub(super) expected_help: &'static str,
+}

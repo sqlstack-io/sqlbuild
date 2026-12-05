@@ -1,5 +1,6 @@
 //! Stable SQLBuild boundary around Polyglot schema-aware validation.
 
+pub mod case_only_note;
 pub mod diagnostics;
 pub mod located_type_spans;
 pub mod map_diagnostics;
