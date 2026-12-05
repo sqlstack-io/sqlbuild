@@ -27,4 +27,6 @@ was not run`.
 `read_side/` has the asset `order_snapshot` read the model `orders`, the asset `order_summary` read
 `order_snapshot`, and the check `summary_check` read `order_summary`. Setting `FAIL_SNAPSHOT` fails
 `order_snapshot`: `order_summary` skips with `upstream order_snapshot failed`, and the check fails
-naming the same root rather than the asset between them.
+naming the same root rather than the asset between them. The model `broken_feed` fails ahead of
+`orders`, so under `--fail-fast` `orders` never runs, and both assets skip with `upstream orders was
+not run` rather than one naming the other.

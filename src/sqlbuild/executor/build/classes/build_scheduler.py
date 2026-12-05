@@ -1903,8 +1903,13 @@ class BuildScheduler:
             self._function_results.append(result)
         else:
             self._load_results.append(result)
+        newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(
+            key, NodeOutcome.KEPT if skip_mode == SkipMode.SOFT else NodeOutcome.NOT_RUN
+        )
         if self._on_node_complete is not None:
             self._on_node_complete(result)
+        if newly_held:
+            self._release_claims(newly_held)
 
     def _skip_remaining(self) -> None:
         """Skip all nodes that were never dispatched."""

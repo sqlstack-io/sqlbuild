@@ -2128,7 +2128,8 @@ class ReadSideFailureE2ETestCase:
     description: str
     command: tuple[str, ...]
     expected_calls: tuple[str, ...]
-    expected_rows: tuple[tuple[object, ...], ...]
+    expected_output: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...] = ()
 
 
 @dataclass(frozen=True)

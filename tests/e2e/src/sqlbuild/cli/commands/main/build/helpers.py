@@ -2633,3 +2633,14 @@ def run_failed_upstream_build(
     )
     calls: tuple[str, ...] = tuple(calls_file.read_text(encoding="utf-8").split())
     return FailedUpstreamBuild(result=result, calls=calls, project_dir=project_dir)
+
+
+def run_read_side_build(*, tmp_path: Path, command: tuple[str, ...]) -> FailedUpstreamBuild:
+    """Build DuckShop's `read_side` case with `command`, its snapshot set to fail."""
+
+    return run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=asset_case_files("read_side"),
+        command=command,
+        env=(("FAIL_SNAPSHOT", "1"),),
+    )
