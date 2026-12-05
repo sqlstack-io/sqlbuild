@@ -2111,11 +2111,38 @@ class SnapshotNextVersionTestCase:
 
 @dataclass(frozen=True)
 class FailedUpstreamSkipE2ETestCase:
-    """A build where `fail` breaks one node, selected by `selector`."""
+    """A build where the variables in `env` break one node, selected by `selector`."""
 
     description: str
     round_trip: bool
-    fail: str | None
+    env: tuple[tuple[str, str], ...]
     selector: tuple[str, ...]
     expected_calls: tuple[str, ...]
-    expected_reason: str | None
+    expected_reason: str
+
+
+@dataclass(frozen=True)
+class FailedUpstreamControlE2ETestCase:
+    """A build of the failed-upstream case where nothing fails."""
+
+    description: str
+    expected_calls: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NodeKindRegistryTestCase:
+    """Every node kind, each either downstream of a failure in a build or never so."""
+
+    description: str
+    expected_downstream: dict[str, str]
+    expected_never_downstream: dict[str, str]
+
+
+@dataclass(frozen=True)
+class EveryKindSkipE2ETestCase:
+    """A node of every kind downstream of a failure, none of which may run."""
+
+    description: str
+    expected_calls: tuple[str, ...]
+    expected_skipped: tuple[tuple[str, str], ...]
+    expected_load_line: str

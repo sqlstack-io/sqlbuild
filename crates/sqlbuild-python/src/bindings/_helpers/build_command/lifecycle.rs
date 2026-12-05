@@ -479,18 +479,10 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let lifecycle: LifecyclePlan<'py> = lifecycle_plan(&discovered, pipeline)?;
     let (mut loader_gates, waits) = round_trip_ordering(&lifecycle, &plan_output)?;
     if !include_python {
-        let ingress: Bound<'py, PyAny> =
-            native_field(&lifecycle.plan, "ingress_python_node_names")?;
-        for gates in loader_gates.values_mut() {
-            // A read-side gate never runs without Python, so no other gate's success may run the load.
-            let mut read_side: bool = false;
-            for (gate, _) in gates.iter() {
-                read_side |= !ingress.contains(gate)?;
-            }
-            if read_side {
-                gates.iter_mut().for_each(|(_, frontier)| *frontier = false);
-            }
-        }
+        drop_read_side_frontiers(
+            &mut loader_gates,
+            &native_field(&lifecycle.plan, "ingress_python_node_names")?,
+        )?;
     }
     let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
     let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
@@ -778,4 +770,20 @@ fn round_trip_ordering(
         }
     }
     Ok((gates, waits))
+}
+
+/// Without Python a read-side gate never runs, so no other gate's success may run its loader's load.
+fn drop_read_side_frontiers(gates: &mut LoaderGates, ingress: &Bound<'_, PyAny>) -> PyResult<()> {
+    for loader_gates in gates.values_mut() {
+        let mut read_side: bool = false;
+        for (gate, _) in loader_gates.iter() {
+            read_side |= !ingress.contains(gate)?;
+        }
+        if read_side {
+            for (_, frontier) in loader_gates.iter_mut() {
+                *frontier = false;
+            }
+        }
+    }
+    Ok(())
 }

@@ -35,6 +35,10 @@ _STATUS_WHEN_FAILING: dict[bool, ExecutionStatus] = {
     True: ExecutionStatus.FAILED,
     False: ExecutionStatus.SUCCESS,
 }
+_OUTCOME_WHEN_FAILING: dict[bool, NodeOutcome] = {
+    True: NodeOutcome.FAILED,
+    False: NodeOutcome.SUCCEEDED,
+}
 
 
 def model_key(name: str) -> CompiledObjectKey:
@@ -48,14 +52,14 @@ def verdicts_for(
 ) -> BuildVerdicts:
     """The real verdicts over a plan of only these nodes and edges."""
 
-    plan: Any = SimpleNamespace(
+    plan: SimpleNamespace = SimpleNamespace(
         upstream_deps=upstream,
         execution_order=tuple(upstream),
         test_entries=(),
         source_load_entries=(),
         load_entries=(),
     )
-    return BuildVerdicts.for_plan(plan)
+    return BuildVerdicts.for_plan(cast(Any, plan))
 
 
 def _bare_scheduler(
@@ -139,8 +143,7 @@ def run_job_limited_build(
         )
 
     def handle_completion(*, key: CompiledObjectKey, result: ModelExecutionResult) -> None:
-        if key.name in test_case.failing:
-            scheduler._verdicts.record(key, NodeOutcome.FAILED)
+        scheduler._verdicts.record(key, _OUTCOME_WHEN_FAILING[key.name in test_case.failing])
         release(key.name)
 
     def mark_complete(key: CompiledObjectKey) -> None:

@@ -2,8 +2,7 @@
 
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
 
-/// Whether `node` runs: not when a recorded outcome upstream held it back, and not when its gates
-/// say what it last produced stands: no frontier gate succeeded and some gate did not.
+/// Whether `node` runs, is held back by an upstream outcome, or keeps its output because a gate did not succeed.
 #[must_use]
 pub fn verdict(graph: &ExecutionGraph, outcomes: &Outcomes, node: &str) -> Verdict {
     let Some(&i) = graph.index.get(node) else {

@@ -1,5 +1,4 @@
-//! The build's execution graph: every node a build runs, SQL and Python alike, and the one decision of
-//! whether a node runs, given what its upstream nodes did.
+//! The build's execution graph over its SQL and Python nodes, and the one decision of whether a node runs.
 
 pub mod main;
 pub mod models;

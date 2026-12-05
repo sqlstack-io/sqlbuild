@@ -4,8 +4,7 @@ use std::collections::HashMap;
 
 use crate::execution_graph::models::ExecutionGraph;
 
-/// A graph over `nodes` with each `(upstream, downstream)` edge between two of them, a repeat counted
-/// once; each `(test, node)` check, and each `(node, gate, frontier)` gate of a node on its upstreams.
+/// A graph over `nodes` with its distinct edges, its `(test, node)` checks and `(node, gate, frontier)` gates.
 #[must_use]
 pub fn execution_graph(
     nodes: impl IntoIterator<Item = String>,

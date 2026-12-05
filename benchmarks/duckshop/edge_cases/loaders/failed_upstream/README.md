@@ -11,3 +11,8 @@ or its source with its upstream. Setting `FAIL_LOAD` fails `bucket_orders` inste
 
 `round_trip/` replaces `fetch_orders` with one that reads the model `orders`, so the loader is a
 warehouse round trip and its load waits on SQL; tests add `allow_warehouse_round_trips = true`.
+
+`every_kind/` puts one node of each kind that a build can run downstream of a failure: the model
+`broken_model` fails at run time and the asset `broken_asset` raises. A model, a scalar and a table
+function read the model, an asset and a check depend on it, and a loader and a files load depend on
+the asset. None of them may run. The unit test of `after_model` reads its fixtures, so it still runs.

@@ -165,8 +165,7 @@ fn unrunnable_check(
     })
 }
 
-/// The SQL keys and the selected Python node names, a loader and the source it writes always together: they are
-/// one load, so selecting either selects both, and the loader's own upstream orders and gates the load.
+/// The SQL keys and Python node names selected; a loader and the source it writes are one load, selected together.
 fn selection(context: &SelectionContext<'_>, sql: Vec<ObjectKey>, atoms: &Atoms) -> RunSelection {
     let terminal: HashMap<&str, &str> = terminal_loaders(context.sql);
     let mut keys: BTreeSet<ObjectKey> = sql.into_iter().collect();

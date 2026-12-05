@@ -3,235 +3,257 @@ use crate::execution_graph::main::record_outcome::record_outcome;
 use crate::execution_graph::main::skip_reason::skip_reason;
 use crate::execution_graph::main::verdict::verdict;
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict};
+use crate::execution_graph::tests::helpers::{graph, layered, skip};
+use crate::execution_graph::tests::test_types::{
+    EdgeCountTestCase, VerdictTestCase, WordingTestCase, WorkTestCase,
+};
 
-fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-    pairs
-        .iter()
-        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
-        .collect()
-}
+#[test]
+fn given_recorded_outcomes_when_deciding_a_node_then_holds_it_back_for_the_first_root() {
+    let chain = vec![
+        ("asset:a", "asset:b"),
+        ("asset:b", "source:l"),
+        ("source:l", "model:m"),
+    ];
+    let test_cases = [
+        VerdictTestCase {
+            description: "a failed asset holds back the loader that depends on it and its readers",
+            edges: chain.clone(),
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![("asset:a", Outcome::Failed)],
+            node: "model:m",
+            expected_verdict: skip("asset:a", SkipCause::Failed),
+            expected_held: vec!["asset:b", "source:l", "model:m"],
+        },
+        VerdictTestCase {
+            description: "a node held back on the way keeps the first failure as the root",
+            edges: chain.clone(),
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![("asset:a", Outcome::Failed), ("asset:b", Outcome::NotRun)],
+            node: "source:l",
+            expected_verdict: skip("asset:a", SkipCause::Failed),
+            expected_held: vec!["asset:b", "source:l", "model:m"],
+        },
+        VerdictTestCase {
+            description: "an upstream that was not run holds downstream back as not run",
+            edges: chain.clone(),
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![("asset:b", Outcome::NotRun)],
+            node: "model:m",
+            expected_verdict: skip("asset:b", SkipCause::NotRun),
+            expected_held: vec!["source:l", "model:m"],
+        },
+        VerdictTestCase {
+            description: "succeeded and kept upstreams hold nothing back",
+            edges: chain.clone(),
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![("asset:a", Outcome::Succeeded), ("source:l", Outcome::Kept)],
+            node: "model:m",
+            expected_verdict: Verdict::Run,
+            expected_held: vec![],
+        },
+        VerdictTestCase {
+            description: "of two failed upstreams, the one recorded first is the root",
+            edges: vec![("model:x", "model:z"), ("model:y", "model:z")],
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![("model:y", Outcome::Failed), ("model:x", Outcome::Failed)],
+            node: "model:z",
+            expected_verdict: skip("model:y", SkipCause::Failed),
+            expected_held: vec!["model:z"],
+        },
+        VerdictTestCase {
+            description: "a failed test holds back the nodes it checks and what reads them",
+            edges: vec![
+                ("model:m", "sql_test:t"),
+                ("model:n", "sql_test:t"),
+                ("model:m", "model:d"),
+            ],
+            checks: vec![("sql_test:t", "model:m"), ("sql_test:t", "model:n")],
+            gates: vec![],
+            recorded: vec![("sql_test:t", Outcome::Failed)],
+            node: "model:d",
+            expected_verdict: skip("sql_test:t", SkipCause::Failed),
+            expected_held: vec!["model:m", "model:n", "model:d"],
+        },
+        VerdictTestCase {
+            description: "a failure upstream of a test does not reach what the test checks",
+            edges: vec![
+                ("model:u", "model:n"),
+                ("model:m", "sql_test:t"),
+                ("model:n", "sql_test:t"),
+            ],
+            checks: vec![("sql_test:t", "model:m"), ("sql_test:t", "model:n")],
+            gates: vec![],
+            recorded: vec![("model:u", Outcome::Failed)],
+            node: "model:m",
+            expected_verdict: Verdict::Run,
+            expected_held: vec!["model:n", "sql_test:t"],
+        },
+        VerdictTestCase {
+            description: "a gated load is kept while no frontier gate succeeded",
+            edges: vec![("asset:f", "source:l"), ("asset:g", "source:l")],
+            checks: vec![],
+            gates: vec![
+                ("source:l", "asset:g", false),
+                ("source:l", "asset:f", true),
+            ],
+            recorded: vec![("asset:g", Outcome::Kept)],
+            node: "source:l",
+            expected_verdict: Verdict::Keep {
+                root: "asset:g".to_owned(),
+            },
+            expected_held: vec![],
+        },
+        VerdictTestCase {
+            description: "a gated load runs once a frontier gate succeeded",
+            edges: vec![("asset:f", "source:l"), ("asset:g", "source:l")],
+            checks: vec![],
+            gates: vec![
+                ("source:l", "asset:g", false),
+                ("source:l", "asset:f", true),
+            ],
+            recorded: vec![("asset:g", Outcome::Kept), ("asset:f", Outcome::Succeeded)],
+            node: "source:l",
+            expected_verdict: Verdict::Run,
+            expected_held: vec![],
+        },
+        VerdictTestCase {
+            description: "a failed gate holds a gated load back even when a frontier gate succeeded",
+            edges: vec![("asset:f", "source:l"), ("asset:g", "source:l")],
+            checks: vec![],
+            gates: vec![
+                ("source:l", "asset:g", false),
+                ("source:l", "asset:f", true),
+            ],
+            recorded: vec![
+                ("asset:f", Outcome::Succeeded),
+                ("asset:g", Outcome::Failed),
+            ],
+            node: "source:l",
+            expected_verdict: skip("asset:g", SkipCause::Failed),
+            expected_held: vec!["source:l"],
+        },
+        VerdictTestCase {
+            description: "a gated load without a frontier runs once every gate succeeded",
+            edges: vec![("asset:g", "source:l")],
+            checks: vec![],
+            gates: vec![("source:l", "asset:g", false)],
+            recorded: vec![("asset:g", Outcome::Succeeded)],
+            node: "source:l",
+            expected_verdict: Verdict::Run,
+            expected_held: vec![],
+        },
+    ];
 
-fn graph(nodes: &[&str], edges: &[(&str, &str)]) -> ExecutionGraph {
-    gated_graph(nodes, edges, &[], &[])
-}
-
-fn gated_graph(
-    nodes: &[&str],
-    edges: &[(&str, &str)],
-    checks: &[(&str, &str)],
-    gates: &[(&str, &str, bool)],
-) -> ExecutionGraph {
-    execution_graph(
-        nodes.iter().map(|n| (*n).to_owned()),
-        pairs(edges),
-        pairs(checks),
-        gates
+    for test_case in test_cases {
+        let g: ExecutionGraph = graph(&test_case.edges, &test_case.checks, &test_case.gates);
+        let mut outcomes: Outcomes = Outcomes::for_graph(&g);
+        let mut held: Vec<String> = Vec::new();
+        for (node, outcome) in &test_case.recorded {
+            let (next, newly) = record_outcome(&g, outcomes, node, *outcome);
+            outcomes = next;
+            held.extend(newly);
+        }
+        let mut expected_held: Vec<String> = test_case
+            .expected_held
             .iter()
-            .map(|(n, g, f)| ((*n).to_owned(), (*g).to_owned(), *f)),
-    )
-}
-
-fn skip(root: &str, cause: SkipCause) -> Verdict {
-    Verdict::Skip {
-        root: root.to_owned(),
-        cause,
+            .map(|node| (*node).to_owned())
+            .collect();
+        held.sort();
+        expected_held.sort();
+        assert_eq!(
+            verdict(&g, &outcomes, test_case.node),
+            test_case.expected_verdict,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(held, expected_held, "{}", test_case.description);
     }
 }
 
 #[test]
-fn a_failed_asset_holds_back_the_loader_that_depends_on_it() {
-    // An asset, the loader's source load whose `depends_on` names it, and a model reading the source.
-    let g = graph(
-        &["asset:a", "source:l", "model:m"],
-        &[("asset:a", "source:l"), ("source:l", "model:m")],
-    );
-    let mut o = Outcomes::for_graph(&g);
-    assert_eq!(verdict(&g, &o, "source:l"), Verdict::Run);
-    o = record_outcome(&g, o, "asset:a", Outcome::Failed).0;
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        skip("asset:a", SkipCause::Failed)
-    );
-    assert_eq!(
-        verdict(&g, &o, "model:m"),
-        skip("asset:a", SkipCause::Failed)
-    );
-}
+fn given_edges_when_building_the_graph_then_counts_each_distinct_edge_once() {
+    let test_cases = [EdgeCountTestCase {
+        description: "repeats, self edges and edges to nodes outside the build are left out",
+        nodes: vec!["a", "b"],
+        edges: vec![("a", "b"), ("a", "b"), ("gone", "b"), ("a", "a")],
+        expected_edge_count: 1,
+    }];
 
-#[test]
-fn a_succeeded_upstream_holds_nothing_back() {
-    let g = graph(&["asset:a", "source:l"], &[("asset:a", "source:l")]);
-    let (o, held) = record_outcome(&g, Outcomes::for_graph(&g), "asset:a", Outcome::Succeeded);
-    assert!(held.is_empty());
-    assert_eq!(verdict(&g, &o, "source:l"), Verdict::Run);
-}
-
-#[test]
-fn a_node_held_back_on_the_way_keeps_the_first_failure_as_the_root() {
-    // A fails; B was held back for it and reports skipped; L, past B, still blames A only.
-    let g = graph(
-        &["asset:a", "asset:b", "source:l"],
-        &[("asset:a", "asset:b"), ("asset:b", "source:l")],
-    );
-    let mut o = Outcomes::for_graph(&g);
-    o = record_outcome(&g, o, "asset:a", Outcome::Failed).0;
-    o = record_outcome(&g, o, "asset:b", Outcome::NotRun).0;
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        skip("asset:a", SkipCause::Failed)
-    );
-}
-
-#[test]
-fn the_first_root_holds_when_two_upstreams_fail() {
-    let g = graph(&["x", "y", "z"], &[("x", "z"), ("y", "z")]);
-    let mut o = Outcomes::for_graph(&g);
-    o = record_outcome(&g, o, "y", Outcome::Failed).0;
-    o = record_outcome(&g, o, "x", Outcome::Failed).0;
-    assert_eq!(verdict(&g, &o, "z"), skip("y", SkipCause::Failed));
-}
-
-#[test]
-fn an_upstream_not_run_holds_back_downstream_as_not_run() {
-    let g = graph(&["asset:a", "source:l"], &[("asset:a", "source:l")]);
-    let mut o = Outcomes::for_graph(&g);
-    o = record_outcome(&g, o, "asset:a", Outcome::NotRun).0;
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        skip("asset:a", SkipCause::NotRun)
-    );
-}
-
-#[test]
-fn edges_outside_the_build_and_repeats_are_left_out() {
-    let g = graph(
-        &["a", "b"],
-        &[("a", "b"), ("a", "b"), ("gone", "b"), ("a", "a")],
-    );
-    assert_eq!(g.edge_count(), 1);
-}
-
-#[test]
-fn skips_have_two_wordings() {
-    assert_eq!(skip_reason("a", SkipCause::Failed), "upstream a failed");
-    assert_eq!(
-        skip_reason("raw_orders", SkipCause::NotRun),
-        "upstream raw_orders was not run"
-    );
-}
-
-#[test]
-fn holding_back_a_10k_node_build_visits_each_edge_at_most_once() {
-    // A layered graph of 10,000 nodes, each reading two nodes of the layer above; every root of the
-    // first layer fails in turn, which would revisit shared downstream nodes without the hold-once rule.
-    let width: usize = 100;
-    let layers: usize = 100;
-    let name = |layer: usize, i: usize| format!("n{layer}_{i}");
-    let nodes: Vec<String> = (0..layers)
-        .flat_map(|l| (0..width).map(move |i| name(l, i)))
-        .collect();
-    let mut edges: Vec<(String, String)> = Vec::new();
-    for l in 1..layers {
-        for i in 0..width {
-            edges.push((name(l - 1, i), name(l, i)));
-            edges.push((name(l - 1, (i + 1) % width), name(l, i)));
-        }
+    for test_case in test_cases {
+        let edges = test_case
+            .edges
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()));
+        let nodes = test_case.nodes.iter().map(|node| (*node).to_owned());
+        let g: ExecutionGraph =
+            execution_graph(nodes, edges.collect::<Vec<_>>(), Vec::new(), Vec::new());
+        assert_eq!(
+            g.edge_count(),
+            test_case.expected_edge_count,
+            "{}",
+            test_case.description
+        );
     }
-    let g = execution_graph(nodes, edges, Vec::new(), Vec::new());
-    let mut o = Outcomes::for_graph(&g);
-    let mut held: usize = 0;
-    for i in 0..width {
-        let (next, newly) = record_outcome(&g, o, &name(0, i), Outcome::Failed);
-        o = next;
-        held += newly.len();
-    }
-    assert_eq!(held, width * (layers - 1));
-    assert!(
-        o.visits <= g.edge_count() as u64,
-        "{} visits for {} edges",
-        o.visits,
-        g.edge_count()
-    );
 }
 
 #[test]
-fn a_failed_test_holds_back_the_nodes_it_checks_and_what_reads_them() {
-    // The test checks m and n; m feeds d. A failure upstream of the test must not reach n through it.
-    let edges = [
-        ("model:m", "sql_test:t"),
-        ("model:n", "sql_test:t"),
-        ("model:m", "model:d"),
-        ("model:u", "model:n"),
+fn given_a_root_and_cause_when_wording_a_skip_then_uses_one_of_two_wordings() {
+    let test_cases = [
+        WordingTestCase {
+            description: "a failed root",
+            root: "fetch_orders",
+            cause: SkipCause::Failed,
+            expected_reason: "upstream fetch_orders failed",
+        },
+        WordingTestCase {
+            description: "a root that was not run",
+            root: "raw_orders",
+            cause: SkipCause::NotRun,
+            expected_reason: "upstream raw_orders was not run",
+        },
     ];
-    let checks = [("sql_test:t", "model:m"), ("sql_test:t", "model:n")];
-    let g = gated_graph(
-        &["model:u", "model:m", "model:n", "sql_test:t", "model:d"],
-        &edges,
-        &checks,
-        &[],
-    );
-    let o = record_outcome(&g, Outcomes::for_graph(&g), "model:u", Outcome::Failed).0;
-    assert_eq!(verdict(&g, &o, "model:m"), Verdict::Run);
-    let o = record_outcome(&g, Outcomes::for_graph(&g), "sql_test:t", Outcome::Failed).0;
-    assert_eq!(
-        verdict(&g, &o, "model:d"),
-        skip("sql_test:t", SkipCause::Failed)
-    );
-    assert_eq!(
-        verdict(&g, &o, "model:n"),
-        skip("sql_test:t", SkipCause::Failed)
-    );
-    assert_eq!(verdict(&g, &o, "sql_test:t"), Verdict::Run);
+
+    for test_case in test_cases {
+        assert_eq!(
+            skip_reason(test_case.root, test_case.cause),
+            test_case.expected_reason,
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]
-fn a_kept_node_holds_nothing_back() {
-    let g = graph(&["source:l", "model:m"], &[("source:l", "model:m")]);
-    let (o, held) = record_outcome(&g, Outcomes::for_graph(&g), "source:l", Outcome::Kept);
-    assert!(held.is_empty());
-    assert_eq!(verdict(&g, &o, "model:m"), Verdict::Run);
-}
+fn given_a_10k_node_build_when_every_root_fails_then_visits_each_edge_at_most_once() {
+    let test_cases = [WorkTestCase {
+        description: "shared downstream nodes are held once, however many roots reach them",
+        width: 100,
+        layers: 100,
+        expected_held: 100 * 99,
+    }];
 
-#[test]
-fn a_gated_load_runs_once_a_frontier_gate_succeeds_and_is_kept_otherwise() {
-    let edges = [("asset:f", "source:l"), ("asset:g", "source:l")];
-    let gates = [
-        ("source:l", "asset:g", false),
-        ("source:l", "asset:f", true),
-    ];
-    let g = gated_graph(&["asset:f", "asset:g", "source:l"], &edges, &[], &gates);
-    let o = Outcomes::for_graph(&g);
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        Verdict::Keep {
-            root: "asset:g".to_owned()
+    for test_case in test_cases {
+        let g: ExecutionGraph = layered(test_case.width, test_case.layers);
+        let mut outcomes: Outcomes = Outcomes::for_graph(&g);
+        let mut held: usize = 0;
+        for i in 0..test_case.width {
+            let (next, newly) = record_outcome(&g, outcomes, &format!("n0_{i}"), Outcome::Failed);
+            outcomes = next;
+            held += newly.len();
         }
-    );
-    let o = record_outcome(&g, o, "asset:g", Outcome::Kept).0;
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        Verdict::Keep {
-            root: "asset:g".to_owned()
-        }
-    );
-    let o = record_outcome(&g, o, "asset:f", Outcome::Succeeded).0;
-    assert_eq!(verdict(&g, &o, "source:l"), Verdict::Run);
-    let o = record_outcome(&g, o, "asset:g", Outcome::Failed).0;
-    assert_eq!(
-        verdict(&g, &o, "source:l"),
-        skip("asset:g", SkipCause::Failed)
-    );
-}
-
-#[test]
-fn a_gated_load_runs_when_every_gate_succeeded_without_a_frontier() {
-    let gates = [("source:l", "asset:g", false)];
-    let g = gated_graph(
-        &["asset:g", "source:l"],
-        &[("asset:g", "source:l")],
-        &[],
-        &gates,
-    );
-    let o = record_outcome(&g, Outcomes::for_graph(&g), "asset:g", Outcome::Succeeded).0;
-    assert_eq!(verdict(&g, &o, "source:l"), Verdict::Run);
+        assert_eq!(held, test_case.expected_held, "{}", test_case.description);
+        assert!(
+            outcomes.visits <= g.edge_count() as u64,
+            "{}: {} visits for {} edges",
+            test_case.description,
+            outcomes.visits,
+            g.edge_count()
+        );
+    }
 }
