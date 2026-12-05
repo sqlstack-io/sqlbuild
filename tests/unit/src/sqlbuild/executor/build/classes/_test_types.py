@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from sqlbuild._native import CompiledResourceType
 from sqlbuild.executor.run.models import ModelExecutionResult
+from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
 @dataclass(frozen=True)
@@ -109,3 +110,11 @@ class ClaimReleaseBuildTestCase:
     # Loads Python ingress ran, and ones it skipped, before the build starts.
     ingress_loaded: frozenset[str] = frozenset()
     ingress_skipped: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class UnreportedNodeTestCase:
+    description: str
+    error: BaseException
+    # Each node result the build recorded, as (model name, status, error message).
+    expected_recorded: list[tuple[str, ExecutionStatus, str | None]]

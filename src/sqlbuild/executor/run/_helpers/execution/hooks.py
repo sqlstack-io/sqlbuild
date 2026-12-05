@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any
 
 from sqlbuild._native import (
     CompiledRelationLocation,
@@ -290,7 +290,6 @@ def _invoke_python_hook(
             hook_index=hook_index,
             hook_type="python",
             label=hook_entry.name,
-            status=ExecutionStatus.SKIPPED,
             skip_mode=returned.mode,
             skip_reason=returned.reason,
         )
@@ -310,7 +309,6 @@ def _invoke_python_hook(
         hook_index=hook_index,
         hook_type="python",
         label=hook_entry.name,
-        status=ExecutionStatus.SUCCESS,
     )
     _record_python_hook_identity(
         hook_function=hook_function,
@@ -399,7 +397,6 @@ def _execute_sql_hook(
         hook_index=hook_index,
         hook_type="sql",
         label=label,
-        status=ExecutionStatus.SUCCESS,
     )
 
 
@@ -410,10 +407,11 @@ def _record_hook_result(
     hook_index: int,
     hook_type: str,
     label: str,
-    status: Literal[ExecutionStatus.SUCCESS, ExecutionStatus.SKIPPED],
     skip_mode: SkipMode | None = None,
     skip_reason: str | None = None,
 ) -> None:
+    """Record a hook that ran, or one that skipped itself when `skip_mode` is given."""
+
     if hook_results is None:
         return
     hook_results.append(
@@ -422,7 +420,7 @@ def _record_hook_result(
             index=hook_index,
             hook_type=hook_type,
             label=label,
-            status=status,
+            status=ExecutionStatus.SUCCESS if skip_mode is None else ExecutionStatus.SKIPPED,
             skip_mode=skip_mode,
             skip_reason=skip_reason,
         )

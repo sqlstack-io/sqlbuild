@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ast
+
 from fensu import Family, Fault, ImportFact, NamedCallFact, RuleContext, rule
 
 from scripts.fensu_policy._helpers.canonical_operations import (
     call_parses_selector_marker,
     comparison_uses_dbt_ref,
 )
+from scripts.fensu_policy._helpers.node_failures import unrecorded_failures
 from scripts.fensu_policy.constants import (
     ALLOWED_DBT_REF_SCAN_PATHS,
     ALLOWED_MACRO_LOAD_PATHS,
@@ -17,6 +20,9 @@ from scripts.fensu_policy.constants import (
     INSERT_SQL_PREFIX,
     LOAD_PROJECT_MACROS_NAME,
     NAME_REFERENCE_KIND,
+    NODE_FAILURE_EXEMPT_FUNCTIONS,
+    NODE_FAILURE_OWNER_PATHS,
+    NODE_FAILURE_ROOT_PARTS,
     PLANNER_PATH_PREFIX,
     POLICY_EVALUATION_SCOPES,
     ROOT_SCOPE_NAME,
@@ -162,3 +168,34 @@ def single_macro_load_site(*, module: object, ctx: RuleContext) -> list[Fault]:
         if call.reference is not None and call.reference.base_name == LOAD_PROJECT_MACROS_NAME:
             faults.append(ctx.fault_at(location=call.location))
     return faults
+
+
+@rule(
+    code="XSB081",
+    family=Family.CUSTOM,
+    slug="node-failure-record",
+    message="a failed node result must be built with the failure record that says why it failed",
+    remediation=(
+        "Build failed results with failed_result(...) from "
+        "executor/scheduling/main/_failed_result.py, passing the reason, the exception or the "
+        "earlier result's failure record."
+    ),
+)
+def node_failure_record(*, module: object, ctx: RuleContext) -> list[Fault]:
+    """Reject failed results the AST sees built; a `**` given to `replace` stays dynamic."""
+
+    if ctx.scope() != ROOT_SCOPE_NAME:
+        return []
+    parts: tuple[str, ...] = ctx.repo_relative_parts()
+    path: str = "/".join(parts)
+    if parts[: len(NODE_FAILURE_ROOT_PARTS)] != NODE_FAILURE_ROOT_PARTS:
+        return []
+    if path in NODE_FAILURE_OWNER_PATHS:
+        return []
+    tree: ast.Module = module if isinstance(module, ast.Module) else ast.parse(ctx.text.source)
+    return [
+        ctx.fault_for(path=ctx.path, line=call.lineno, column=call.col_offset)
+        for call in unrecorded_failures(
+            tree=tree, exempt_functions=NODE_FAILURE_EXEMPT_FUNCTIONS.get(path, frozenset())
+        )
+    ]
