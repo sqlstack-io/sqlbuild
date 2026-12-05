@@ -28,6 +28,9 @@ pub async fn read_person_plan_summary(
         None => None,
     };
     let progress = record.progress;
+    let answered_seconds: Option<f64> = record
+        .completed_at
+        .map(|completed| (completed - record.requested_at).num_milliseconds() as f64 / 1000.0);
     let outcome: Option<LocationWorkOutcome> =
         record.result_json.map(|result| match result.outcome {
             LocationWorkOutcome::Plan { document, diffs } => LocationWorkOutcome::Plan {
@@ -41,6 +44,7 @@ pub async fn read_person_plan_summary(
         outcome,
         timings,
         progress,
+        answered_seconds,
     }))
 }
 
