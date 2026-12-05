@@ -160,13 +160,24 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
 #[test]
 fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_every_node_is_listed_within_the_time_limit()
  {
-    let test_cases = [LargeOverlapTestCase {
-        description: "20 members each selecting 2,000 chained models by one tag",
-        members: 20,
-        models: 2_000,
-        expected_lines: 2_001,
-        expected_limit: std::time::Duration::from_secs(2),
-    }];
+    let test_cases = [
+        LargeOverlapTestCase {
+            description: "20 members each selecting 2,000 chained models by one tag",
+            members: 20,
+            named_terms: 0,
+            models: 2_000,
+            expected_lines: 2_001,
+            expected_limit: std::time::Duration::from_secs(2),
+        },
+        LargeOverlapTestCase {
+            description: "2 members each also naming the 200 deepest of 2,000 chained models as separate terms",
+            members: 2,
+            named_terms: 200,
+            models: 2_000,
+            expected_lines: 2_001,
+            expected_limit: std::time::Duration::from_secs(2),
+        },
+    ];
     for test_case in test_cases {
         let names: Vec<String> = (0..test_case.models)
             .map(|index| format!("model_{index:05}"))
@@ -197,7 +208,13 @@ fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_ever
             .map(|index| {
                 (
                     format!("job_{index:02}"),
-                    owned(&["tag:shared"]),
+                    std::iter::once("tag:shared".to_owned())
+                        .chain(
+                            names[test_case.models - test_case.named_terms..]
+                                .iter()
+                                .cloned(),
+                        )
+                        .collect(),
                     Vec::new(),
                 )
             })

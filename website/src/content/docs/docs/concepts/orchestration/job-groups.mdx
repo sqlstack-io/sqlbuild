@@ -21,13 +21,14 @@ jobs, or janitor jobs).
 
 ## Dependency ordering
 
-Each node is built by exactly one member. A model, seed, snapshot, Python asset, loader or managed
-source that two members select, after their `exclude`, fails `sqb compile` with `D017`, which lists
-every such node with the selector term that makes each member select it, such as `tag:finance` or
-`+orders`. A tag a model inherits from `[defaults]` or `[path_defaults]` names the table it comes
-from. Functions don't count: they are built for whichever member needs them. To fix an overlap,
-give each node one job-selecting tag, add the node to the other members' `exclude`, or give seeds
-and shared upstream nodes their own job.
+Each node is built by exactly one member. A model, seed, snapshot, load, Python asset, loader or
+managed source that two members select, after their `exclude`, fails `sqb compile` with `D017`,
+which lists every such node with the selector term that makes each member select it, such as
+`tag:finance` or `+orders`. A tag a model inherits from `[defaults]` or `[path_defaults]` names the
+table it comes from. Functions don't count: they are built for whichever member needs them. A
+member that selects a managed source counts as building it even with `load_sources = false`. To
+fix an overlap, give each node one job-selecting tag, add the node to the other members'
+`exclude`, or give seeds and shared upstream nodes their own job.
 
 A member job waits for another member when it reads a node that member builds, directly or through
 unselected nodes (such as a source between a loader job and models). It waits only for the nearest

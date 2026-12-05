@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::python_selection::_helpers::unified::{node_selection, run_selection};
+use crate::python_selection::_helpers::unified::{named_selection, run_selection};
 use crate::python_selection::constants::{
     BUILT_SQL_KINDS, CHECK_KIND, SOURCE_RESOURCE, TAG_TERM_PREFIX,
 };
@@ -53,15 +53,18 @@ pub(crate) fn overlap_lines(
     builders: &BTreeMap<String, Vec<usize>>,
 ) -> Vec<String> {
     let shared: BTreeSet<usize> = builders.values().flatten().copied().collect();
-    let reached: BTreeMap<usize, Vec<(&str, BTreeSet<String>)>> = shared
+    let reached: BTreeMap<usize, BTreeMap<String, Vec<&str>>> = shared
         .into_iter()
-        .map(|index| (index, term_keys(context, unmanaged, &members[index])))
+        .map(|index| (index, key_terms(context, unmanaged, &members[index])))
         .collect();
     let mut lines: Vec<String> = Vec::new();
     for (key, indexes) in builders {
         let named: Vec<String> = indexes
             .iter()
-            .map(|index| member_reason(&members[*index].0, &reached[index], key, inherited))
+            .map(|index| {
+                let terms = reached[index].get(key).map_or(&[][..], Vec::as_slice);
+                member_reason(&members[*index].0, terms, key, inherited)
+            })
             .collect();
         lines.push(format!(
             "node {key} is built by {} members of job group {group}: {}",
@@ -75,35 +78,36 @@ pub(crate) fn overlap_lines(
 /// `<job> selects it by <terms>`, or the bare job when no single term reaches `key`.
 fn member_reason(
     job: &str,
-    terms: &[(&str, BTreeSet<String>)],
+    terms: &[&str],
     key: &str,
     inherited: &BTreeMap<(String, String), String>,
 ) -> String {
-    let reasons: Vec<String> = terms
-        .iter()
-        .filter(|(_, keys)| keys.contains(key))
-        .map(|(term, _)| term_reason(term, key, inherited))
-        .collect();
-    if reasons.is_empty() {
+    if terms.is_empty() {
         return job.to_owned();
     }
+    let reasons: Vec<String> = terms
+        .iter()
+        .map(|term| term_reason(term, key, inherited))
+        .collect();
     format!("{job} selects it by {}", reasons.join(" and "))
 }
 
-/// Each written select term of `member` with the keys it builds on its own, after the member's excludes.
-fn term_keys<'a>(
+/// Each key `member`'s written select terms build on their own, after its excludes, with those terms in order.
+fn key_terms<'a>(
     context: &SelectionContext<'_>,
     unmanaged: &BTreeSet<&str>,
     (_, select, exclude): &'a Member,
-) -> Vec<(&'a str, BTreeSet<String>)> {
-    let mut terms: Vec<(&str, BTreeSet<String>)> = Vec::new();
+) -> BTreeMap<String, Vec<&'a str>> {
+    let mut keys: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for term in select {
-        let keys = node_selection(context, std::slice::from_ref(term), exclude)
+        let built: BTreeSet<String> = named_selection(context, std::slice::from_ref(term), exclude)
             .map(|selection| built_keys(context, unmanaged, &selection))
             .unwrap_or_default();
-        terms.push((term, keys));
+        for key in built {
+            keys.entry(key).or_default().push(term);
+        }
     }
-    terms
+    keys
 }
 
 /// The keys `selection` writes: models (snapshots included), seeds, loads, Python assets and the sources loaders write.

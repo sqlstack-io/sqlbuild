@@ -72,6 +72,8 @@ pub(super) struct LargeOverlapTestCase {
     pub(super) description: &'static str,
     /// Members that each select every node by one shared tag.
     pub(super) members: usize,
+    /// How many models each member also names as a term of its own, the deepest of the chain.
+    pub(super) named_terms: usize,
     /// Models on one chain, each tagged with the shared tag.
     pub(super) models: usize,
     pub(super) expected_lines: usize,
