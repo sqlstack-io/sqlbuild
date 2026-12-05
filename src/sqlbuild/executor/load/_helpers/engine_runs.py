@@ -10,7 +10,7 @@ from typing import Any, cast
 
 from sqlload_api import Context, literal_paths
 
-from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry
+from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry, error_message
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load._helpers.loader_windows import declared_cursor_type, loader_window
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
@@ -150,7 +150,18 @@ def engine_result(
         )
     if not errors:
         return LoadExecutionResult(status=ExecutionStatus.SUCCESS, rows_affected=rows, **fields)
-    phase: str = LOADER_WRITE_PHASE if run.read_error is None else LOADER_READ_PHASE
+    read_error: BaseException | None = run.read_error
+    if read_error is not None and not error_message(read_error).strip():
+        # The engine words an exception without a message as its bare class name; its record
+        # names the class and where it was raised.
+        return failed_result(
+            LoadExecutionResult,
+            reason=f"Loader {LOADER_READ_PHASE} failed",
+            error=read_error,
+            phase=LOADER_READ_PHASE,
+            **fields,
+        )
+    phase: str = LOADER_WRITE_PHASE if read_error is None else LOADER_READ_PHASE
     return failed_result(
         LoadExecutionResult,
         reason=f"Loader {phase} failed: " + "\n".join(errors),
