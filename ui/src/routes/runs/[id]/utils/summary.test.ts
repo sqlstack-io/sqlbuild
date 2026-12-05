@@ -3,7 +3,7 @@ import type { Run, RunEdge, RunEvent, RunNode } from '$lib/api';
 import { rowsText } from './events';
 import { quickPickText, withNameToggled } from './picks';
 import { skipCauses } from './skips';
-import { summaryOf } from './summary';
+import { checkTally, NO_CHECKS, summaryOf } from './summary';
 import { checksOf } from './checks';
 
 const node = (nodeKey: string, status: RunNode['status'], extra: Partial<RunNode> = {}) => ({ nodeKey, status, runId: 'r', kind: 'table', rowsAffected: null, skippedBecauseOf: null, ...extra }) as RunNode;
@@ -19,7 +19,8 @@ describe('a run’s summary line', () => {
 			node('model:report', 'skipped'),
 			node('model:late', 'not_run')
 		];
-		expect(summaryOf(nodes, [check('info'), check('info'), check('warn', 'warned'), check('info', 'not-run')], false)).toEqual({
+		const tally = checkTally()([{ id: 'r', events: [check('info'), check('info'), check('warn', 'warned'), check('info', 'not-run')] }]);
+		expect(summaryOf(nodes, tally, false)).toEqual({
 			built: 3,
 			incremental: 1,
 			incrementalRows: 48_000,
@@ -38,7 +39,7 @@ describe('a run’s summary line', () => {
 
 	it('counts nodes that have not started as waiting while the run goes on, and as not run once it ended', () => {
 		const nodes = [node('model:orders', 'running'), node('model:report', 'pending')];
-		expect([summaryOf(nodes, [], true).waiting, summaryOf(nodes, [], false).notRun]).toEqual([1, 1]);
+		expect([summaryOf(nodes, NO_CHECKS, true).waiting, summaryOf(nodes, NO_CHECKS, false).notRun]).toEqual([1, 1]);
 	});
 });
 

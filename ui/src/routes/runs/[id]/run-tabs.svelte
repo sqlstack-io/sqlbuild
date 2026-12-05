@@ -86,7 +86,7 @@
 	});
 	// The log in one part per run: a live update rebuilds and recounts only the runs it moved.
 	const held = new Map<string, LogPart>();
-	const parts = $derived(logParts(view.events, view.output, { nodes: logNodes, skipCause }, held));
+	const parts = $derived(logParts(view.runLogs, { nodes: logNodes, skipCause, edges }, held));
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());

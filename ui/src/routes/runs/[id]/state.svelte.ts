@@ -11,12 +11,15 @@ import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
 import { pageMemory } from './utils/page-memory';
 import { runFailures, summaryOf, withNameToggled, type RunFailure } from './utils';
+import { checkTally } from './utils/summary';
 import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
 import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
+import type { RunLog } from './utils/events';
+import { TimeMerge } from './utils/time-list';
 import { groupRetryRows } from './utils/group-retry-rows';
 
 function message(error: unknown): string {
@@ -124,13 +127,21 @@ export function createRunDetailState(runId: string) {
 	const followed = perRun(async (id) => {
 		const follow = followOf(id);
 		await followRun(app.client, app.scope!, follow, { id, ended: endedRuns().has(id) });
-		return [{ events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) }];
+		return [{ id, events: follow.events, lines: follow.lines, logs: follow.logs, statements: followedStatements(follow) }];
 	});
 	const followRes = createResource((client) => (client.supports('followRun') ? followed.read() : Promise.resolve([])), runTopics, { ...BULKY, raw: true });
+	// Each run's lists only grow between reads: the merged lists take in what was added, not sort everything again.
+	const eventsInTime = new TimeMerge<RunEvent>((e) => e.occurredAt);
+	const outputInTime = new TimeMerge<RunFollow['lines'][number]>((l) => l.at);
 	/** The runs' events with the lines their nodes logged with `ctx.log`, in time order. */
-	const events = $derived((followRes.data ?? []).flatMap((r) => [...r.events, ...r.logs]).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)));
+	const events = $derived(eventsInTime.merge((followRes.data ?? []).flatMap((r) => [[`${r.id} events`, r.events], [`${r.id} logs`, r.logs]] as const)));
 	/** The runs' printed lines in time order; none where the person may not view evidence. */
-	const output = $derived((followRes.data ?? []).flatMap((r) => r.lines).sort((a, b) => a.at.localeCompare(b.at)));
+	const output = $derived(outputInTime.merge((followRes.data ?? []).map((r) => [r.id, r.lines] as const)));
+	/** Each run's log as read so far, the run first and then its job runs, for the log's parts. */
+	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines })));
+	/** The runs' check results, tallied as their events are read on. */
+	const tallyChecks = checkTally();
+	const checks = $derived(tallyChecks(runLogs));
 	/** Each run's statements in start order, numbered from 1, run by run as the page shows them. */
 	const statements = $derived((followRes.data ?? []).flatMap((r) => r.statements));
 	// A run's cost arrives only with a warehouse sync, not as the run moves; a group run's lists its job runs' too.
@@ -188,7 +199,7 @@ export function createRunDetailState(runId: string) {
 	const cause = $derived(output.find((l) => l.error)?.text ?? null);
 	/** What made the run fail, with the error text read so far (behind view.evidence); the summary, the menu and the banners share it. */
 	const failures = $derived(
-		runFailures(current, events, statements, run?.target ?? '', {
+		runFailures(current, checks.failures, statements, run?.target ?? '', {
 			node: (n) => {
 				const read = nodeErrors[`${n.runId}/${n.nodeKey}`];
 				return read && 'nodeKey' in read ? read.message : null;
@@ -350,7 +361,7 @@ export function createRunDetailState(runId: string) {
 		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
-	const summary = $derived(summaryOf(current, events, active));
+	const summary = $derived(summaryOf(current, checks, active));
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
@@ -439,6 +450,9 @@ export function createRunDetailState(runId: string) {
 		followRes,
 		get events() {
 			return events;
+		},
+		get runLogs() {
+			return runLogs;
 		},
 		get output() {
 			return output;

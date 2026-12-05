@@ -8,7 +8,18 @@ const SIGNAL_PAUSE_MS = 300;
 /** `changedBuild` comes with the node states; null until they are read, or when the server has none. */
 /** `scopeKey` is the location key the view holds nodes for, so a reader can tell them from another target's.
  *  `loading` is true from when a listing read is due, including its pause, until it answers. */
-export type CatalogView = { nodes: CatalogNode[] | undefined; error: string | null; loading: boolean; changedBuild: ChangedBuild | null; scopeKey?: string | null };
+export type CatalogView = {
+	nodes: CatalogNode[] | undefined;
+	/**
+	 * The listing as read, without the node states: the same array until the listing is read again, so what reads
+	 * only what a listing says (paths, folders, kinds) is not redone for every state change.
+	 */
+	listing?: CatalogNode[];
+	error: string | null;
+	loading: boolean;
+	changedBuild: ChangedBuild | null;
+	scopeKey?: string | null;
+};
 
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
@@ -94,7 +105,7 @@ export class CatalogFeed {
 		if (this.#pause) clearTimeout(this.#pause);
 		this.#pause = null;
 		this.#want = { listing: false, states: false };
-		this.#set({ nodes: undefined, error: null, loading: false, changedBuild: null });
+		this.#set({ nodes: undefined, listing: undefined, error: null, loading: false, changedBuild: null });
 	}
 
 	#set(view: Partial<CatalogView>) {
@@ -134,14 +145,14 @@ export class CatalogFeed {
 				(nodes) => {
 					if (epoch !== this.#epoch || read !== this.#listingRead) return;
 					this.#base = nodes;
-					this.#set({ nodes: applyNodeStates(nodes, this.#overlay), error: null, loading: false });
+					this.#set({ nodes: applyNodeStates(nodes, this.#overlay), listing: nodes, error: null, loading: false });
 				},
 				(reason: unknown) => {
 					if (epoch !== this.#epoch || read !== this.#listingRead) return;
 					// A refusal drops the held nodes, so a person whose access went sees the refusal, not old data.
 					if (isRefusal(reason)) {
 						this.#base = null;
-						this.#set({ nodes: undefined });
+						this.#set({ nodes: undefined, listing: undefined });
 					}
 					this.#set({ error: message(reason), loading: false });
 				}

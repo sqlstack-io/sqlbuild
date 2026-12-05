@@ -86,7 +86,7 @@ export async function followRun(client: ApiClient, scope: Scope, follow: RunFoll
 			if (out && typeof out === 'object' && !out.behind) {
 				const lines = out.lines.map((line) => ({ ...line, runId: id }));
 				follow.lines = out.replaced ? lines : [...follow.lines, ...lines];
-				[follow.lastLine, follow.logs] = [out.last, out.logs];
+				[follow.lastLine, follow.logs] = [out.last, keptLogs(follow.logs, out.logs)];
 			}
 			// Too many new lines to read on from the last: the next request starts again from the newest.
 			const behind = !!out && typeof out === 'object' && out.behind;
@@ -99,6 +99,15 @@ export async function followRun(client: ApiClient, scope: Scope, follow: RunFoll
 			}
 		}
 	});
+}
+
+/**
+ * The run's `ctx.log` lines as read now. Each answer carries all of them: the lines held already keep their
+ * objects, and an unchanged list stays the same array, so a reader sees the new lines as new and nothing else.
+ */
+function keptLogs(held: RunEvent[], read: RunEvent[]): RunEvent[] {
+	if (read.length < held.length || held.some((e, i) => e.id !== read[i].id)) return read;
+	return read.length === held.length ? held : [...held, ...read.slice(held.length)];
 }
 
 /** The run's statements in start order, numbered from 1. */

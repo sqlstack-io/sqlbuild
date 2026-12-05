@@ -84,7 +84,10 @@
 	// ---- a group run: one tree of its member jobs, their folders and nodes ----
 	const isGroup = $derived(!!detail?.children.length);
 	const catalog = useCatalogNodes();
-	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	// The tree reads what the listing says of a node (its path, folder and kind), not its state: keyed on the listing,
+	// a node state change leaves every job's rows alone instead of building the whole tree again.
+	const listing = $derived(catalog.listing);
+	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
 	const tree = $derived(isGroup && detail ? runTree(detail.children, view.currentNodes, catalogByKey) : []);
 	/** Each attempt's job. */
 	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
