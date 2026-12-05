@@ -97,9 +97,10 @@ export function createRunDetailState(runId: string) {
 			const parts = inOrder(asked).map(async (id) => {
 				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
 				const key = `${app.scope?.locationId}|${id}`;
+				// Asked again once the page has painted: a read under way when this one began may have answered meanwhile.
+				if (held.get(key)?.seen !== seen) await afterPaint();
 				const kept = held.get(key);
 				if (kept?.seen === seen) return kept.rows;
-				await afterPaint();
 				const rows = await read(id);
 				held.set(key, { seen, rows });
 				return rows;
