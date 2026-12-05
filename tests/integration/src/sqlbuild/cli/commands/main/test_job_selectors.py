@@ -154,7 +154,9 @@ _PROJECT_FILES: dict[str, str] = {
             build_args=("--select", "jobpath:sale"),
             expected_exit_code=1,
             expected_tables=frozenset(),
-            expected_fragment="no jobs declared under 'orchestration/jobs/sale'",
+            expected_fragment=(
+                "no jobs declared under 'orchestration/jobs/sale'\n  = help: did you mean 'sales'?"
+            ),
         ),
         JobSelectorBuildTestCase(
             description="an unknown job suggests a known one",
