@@ -119,7 +119,8 @@ jobs:
             -f "tag=${RELEASE_TAG}"
 
       # Pull requests the merge queue held for a release attempt go back once none is under way:
-      # here after the release merges, and in the checks job below when its checks fail.
+      # here after the release merges with no new release pull request to check, and in the checks
+      # job below when its checks fail.
       # A pull request it cannot return stays held for the next run; the release goes on.
       - name: Return pull requests held for the release to the merge queue
         if: github.ref == 'refs/heads/main'
