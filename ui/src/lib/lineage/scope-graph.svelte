@@ -122,7 +122,7 @@
 		focus={{ on: !!focusKeys, can: selectedKeys.length > 0, toggle: toggleFocus, title: 'Show only the selected nodes and what they read or feed' }}
 		onreset={reset}
 	/>
-	<GraphCanvas
+	<GraphCanvas graph={flow}
 		bind:nodes={flow.nodes}
 		bind:edges={flow.edges}
 		bind:fit={flow.fit}

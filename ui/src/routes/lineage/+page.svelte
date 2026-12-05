@@ -1,5 +1,6 @@
 <script lang="ts">
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
+	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
 	import LineageInspector from './lineage-inspector.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
@@ -27,18 +28,17 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { layoutGraph } from '$lib/lineage/layout';
-	import { nodeFields } from '$lib/lineage/node-fields.svelte';
 	import { tracePath } from '$lib/lineage/trace';
 	import { edgeStyle, edgesTouching } from '$lib/lineage/visible-edges';
 	import CountEdge from '$lib/lineage/count-edge.svelte';
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
-	import { READABLE_ZOOM, anchoredViewport, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
+	import { READABLE_ZOOM, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
+	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
-	import type { Viewport } from '@xyflow/svelte';
 	import type { CatalogNode } from '$lib/api';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -79,13 +79,17 @@
 	const selection = createSelection({ url: true, initial: legacyFocus ? { ...linked, select: '' } : linked, loaders: () => loaders });
 	/** Node names for the selection bar, as a bare name selects them, with their folder. */
 	const selectionNames = $derived((catalog.data ?? []).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
-	let nodes = $state.raw<Node[]>([]);
-	let edges = $state.raw<Edge[]>([]);
+	// The graph lays itself out once its cards are measured, and again when a card's height changes, as when
+	// Node fields shows more: never on a drag, which dagre would snap back. A search centres on what it found.
+	const flow = new GraphFlow({ layout: (n, e) => (grouped ? layoutFolderGraph(n, e) : layoutGraph(n, e)), followHeights: true, place: () => {
+		const centre = pendingCentre;
+		pendingCentre = null;
+		return !!centre && centreOn(centre);
+	} });
 	// The first graph is built a frame after the listing arrives, so the page and its loading state
 	// paint before the cards are created and laid out, which takes a moment on a large project.
 	let building = false;
 	let initialised = false;
-	let fitted = $state(false);
 	// A large project opens with each folder as one card; opening a folder draws a box around what it
 	// holds. The side list shares the open folders.
 	let grouped = $state(false);
@@ -123,14 +127,14 @@
 		tooManyCount = graph.nodes.length;
 		if (tooMany) {
 			pendingCentre = null;
-			nodes = [];
-			edges = [];
+			flow.nodes = [];
+			flow.edges = [];
 			// The side list can still open and close folders.
 			browserOpen = true;
 			return;
 		}
-		nodes = graph.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n));
-		edges = graph.edges;
+		flow.nodes = graph.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n));
+		flow.edges = graph.edges;
 	}
 	/** A selection whose answer has not come yet: the first draw waits for it rather than drawing every node and then redrawing. */
 	const selectionPending = $derived(selection.active && selection.supported && (selection.evaluating || (!selection.evaluation && !selection.failed)));
@@ -163,7 +167,7 @@
 			}
 			if (tooMany) return;
 			const fresh = new Map(graphOf(data).nodes.map((n) => [n.id, n.data]));
-			nodes = nodes.map((n) => {
+			flow.nodes = flow.nodes.map((n) => {
 				const card = fresh.get(n.id);
 				return card ? { ...n, data: { ...card, dimmed: n.data.dimmed } } : n;
 			});
@@ -183,21 +187,19 @@
 	});
 	/** Redraws the graph after folders open or close, keeping the selection; the layout effect then places it. */
 	// The view fits the graph only on first load, a scope or filter change, and the Fit button. Opening or
-	// closing a folder keeps the clicked box where it was on screen instead (`anchor`).
-	let pendingFit = true;
-	let anchor: { id: string; before: { x: number; y: number }; view: Viewport } | null = null;
+	// closing a folder keeps the clicked box where it was on screen instead (`anchorOn`).
 	function regroup(next: { grouped?: boolean; expanded?: ReadonlySet<string>; fit?: boolean }) {
-		if (next.fit) pendingFit = true;
 		const data = catalog.data;
 		if (!data) return;
 		grouped = next.grouped ?? grouped;
 		expanded = next.expanded ?? expanded;
-		const selected = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
+		const selected = new Set(flow.nodes.filter((n) => n.selected).map((n) => n.id));
 		neighbourhoodOnly = false;
 		// The card or box under the pointer may be gone, and it never reports the pointer leaving.
 		clearPointerState();
-		lastLayoutKey = '';
 		draw(graphOf(data), selected);
+		// The same cards keep their places, so a fit asked for lays them out again.
+		if (next.fit) void flow.relayout();
 	}
 	/** Opens or closes a folder in the graph and the side list; drawing every node leaves the graph as it is. */
 	function setOpen(next: ReadonlySet<string>) {
@@ -206,8 +208,7 @@
 	}
 	/** Keeps the clicked card or box, `from`, on screen where it is once it is redrawn as `to`. */
 	function anchorOn(from: string, to: string) {
-		const before = positionOn(nodes, from);
-		anchor = before ? { id: to, before, view: viewport } : null;
+		flow.anchorOn(from, to);
 	}
 	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
 	let keptClosed = $state<ReadonlySet<string>>(new Set());
@@ -278,9 +279,7 @@
 		pickHighlight = true;
 	}
 
-	let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
 	let graphPanel = $state<HTMLDivElement>();
-	let setFlowViewport = $state<(v: Viewport) => void>();
 
 	// --- selection + hover driven highlighting ---
 	// A card or a closed folder lights its edges once the pointer rests on it, so sweeping across the
@@ -325,10 +324,10 @@
 	}
 	/** A click on an open box's body selects it; its header opens and closes it, and a node a click just removed is ignored. */
 	function clickNode({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
-		if (!nodes.some((n) => n.id === node.id)) return;
+		if (!flow.nodes.some((n) => n.id === node.id)) return;
 		// A pick goes to the bar only: the card is not selected for its details.
 		if (node.type === 'asset' && pickNode(selection, { node: node.id }, event)) {
-			nodes = nodes.map((n) => (n.id === node.id && n.selected ? { ...n, selected: false } : n));
+			flow.nodes = flow.nodes.map((n) => (n.id === node.id && n.selected ? { ...n, selected: false } : n));
 			return;
 		}
 		if (node.type === 'folder') {
@@ -342,12 +341,12 @@
 		}
 		if ((event.target as Element | null)?.closest('.folder-head, .head-hit, a, button')) return;
 		pickedBox = pickedBox === node.id ? null : node.id;
-		if (pickedBox) nodes = nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
+		if (pickedBox) flow.nodes = flow.nodes.map((n) => (n.selected ? { ...n, selected: false } : n));
 	}
 	// Whatever replaces the nodes (a folder opening or closing, expand or collapse all, a reset, a new
 	// listing) may take the hovered or selected box with it; a stale id would dim the whole graph.
 	$effect(() => {
-		const ids = new Set(nodes.map((n) => n.id));
+		const ids = new Set(flow.nodes.map((n) => n.id));
 		untrack(() => {
 			if (hoveredId && !ids.has(hoveredId)) leaveNode();
 			if (hoveredBox && !ids.has(hoveredBox)) hoveredBox = null;
@@ -371,19 +370,19 @@
 	});
 
 	// ids of currently-selected nodes (Svelte Flow sets node.selected)
-	const selectedIds = $derived(new Set(nodes.filter((n) => n.selected).map((n) => n.id)));
+	const selectedIds = $derived(new Set(flow.nodes.filter((n) => n.selected).map((n) => n.id)));
 
 	// the lit set: full upstream+downstream path of the selection, or
 	// immediate neighbours of the hovered node when nothing is selected.
 	const lit = $derived.by(() => {
 		const l = litSet();
 		// A lit set that names nothing drawn would only dim everything.
-		const shown = new Set(nodes.filter((n) => !n.hidden).map((n) => n.id));
+		const shown = new Set(flow.nodes.filter((n) => !n.hidden).map((n) => n.id));
 		return l && [...l.nodes].some((id) => shown.has(id)) ? l : null;
 	});
 	function litSet(): { nodes: Set<string>; edges: Set<string> } | null {
-		if (selectedIds.size > 0) return tracePath(selectedIds, edges);
-		if (hoveredId) return { nodes: new Set([hoveredId]), edges: edgesTouching(hoveredId, edges, nodes) };
+		if (selectedIds.size > 0) return tracePath(selectedIds, flow.edges);
+		if (hoveredId) return { nodes: new Set([hoveredId]), edges: edgesTouching(hoveredId, flow.edges, flow.nodes) };
 		return null;
 	}
 
@@ -397,7 +396,7 @@
 		/** Cards the Status filter leaves out; an edge between two of them dims as well. */
 		const filteredOut = new Set<string>();
 		let nodesChanged = false;
-		const nextNodes = nodes.map((n) => {
+		const nextNodes = flow.nodes.map((n) => {
 			// A box only frames its cards, which dim on their own.
 			const out = n.type !== 'folderBox' && filtering && !matchesFilter(n);
 			if (out) filteredOut.add(n.id);
@@ -405,10 +404,10 @@
 			if (n.data.dimmed !== dimmed) nodesChanged = true;
 			return dimmed === n.data.dimmed ? n : { ...n, data: { ...n.data, dimmed } };
 		});
-		if (nodesChanged) nodes = nextNodes;
+		if (nodesChanged) flow.nodes = nextNodes;
 
 		let edgesChanged = false;
-		const nextEdges = edges.map((e) => {
+		const nextEdges = flow.edges.map((e) => {
 			// Thickness keeps saying how many node links an edge stands for, lit or dimmed.
 			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
 			const on = !!l && l.edges.has(e.id);
@@ -418,11 +417,11 @@
 			if (e.style !== style || e.animated !== animated) edgesChanged = true;
 			return { ...e, style, animated };
 		});
-		if (edgesChanged) edges = nextEdges;
+		if (edgesChanged) flow.edges = nextEdges;
 	});
 
 	// the inspector reflects the current selection
-	const selectedNodes = $derived(nodes.filter((n) => n.selected));
+	const selectedNodes = $derived(flow.nodes.filter((n) => n.selected));
 	const primary = $derived(selectedNodes[0]);
 
 	// ---- toolbar filters: non-matching nodes are dimmed ----
@@ -476,7 +475,7 @@
 	const inView = $derived(viewSummary(shownNodes(selectionNodes(catalogNodes), { staleOnly })));
 	/** The open box picked by a click inside it: its folder, and what the drawn graph holds in it. */
 	const pickedFolder = $derived.by(() => {
-		const box = pickedBox ? nodes.find((n) => n.id === pickedBox) : undefined;
+		const box = pickedBox ? flow.nodes.find((n) => n.id === pickedBox) : undefined;
 		if (!box) return null;
 		const folder = String(box.data.folder);
 		const inside = shownNodes(selectionNodes(catalogNodes), { staleOnly }).filter((c) => `${folderOf(c)}/`.startsWith(`${folder}/`));
@@ -492,25 +491,25 @@
 
 	// immediate upstream/downstream of the selected model (for the Lineage tab); with folders drawn,
 	// from the catalog, as an edge to a closed folder doesn't name the node it reaches
-	const nameOf = (id: string) => String(nodes.find((n) => n.id === id)?.data.name ?? id);
+	const nameOf = (id: string) => String(flow.nodes.find((n) => n.id === id)?.data.name ?? id);
 	// A narrowed graph leaves out neighbours and draws stubs in their place, so it lists from the catalog too.
 	const fromCatalog = $derived(grouped || selection.active || staleOnly);
 	const upstream = $derived(
-		!primary ? [] : fromCatalog ? (catalogByKey.get(primary.id)?.upstream ?? []) : edges.filter((e) => e.target === primary.id).map((e) => nameOf(e.source))
+		!primary ? [] : fromCatalog ? (catalogByKey.get(primary.id)?.upstream ?? []) : flow.edges.filter((e) => e.target === primary.id).map((e) => nameOf(e.source))
 	);
 	const downstream = $derived(
 		!primary
 			? []
 			: fromCatalog
 				? catalogNodes.filter((n) => n.upstream.includes(primary.id)).map((n) => n.key)
-				: edges.filter((e) => e.source === primary.id).map((e) => nameOf(e.target))
+				: flow.edges.filter((e) => e.source === primary.id).map((e) => nameOf(e.target))
 	);
 
 	// The SQL drawer lies over the graph, so the view keeps the selection clear of it.
 	let sqlOpen = $state(false);
 	function selectByName(name: string) {
 		// A node inside a closed folder isn't drawn; selecting it opens the folders around it.
-		const id = nodes.find((node) => node.data.name === name)?.id ?? (grouped && catalogByKey.has(name) ? name : undefined);
+		const id = flow.nodes.find((node) => node.data.name === name)?.id ?? (grouped && catalogByKey.has(name) ? name : undefined);
 		if (id) selectModel(id);
 	}
 
@@ -535,30 +534,30 @@
 	/** A node to centre on once the layout under way has placed it. */
 	let pendingCentre: string | null = null;
 	function centreOn(id: string): boolean {
-		const node = nodes.find((n) => n.id === id);
-		const at = positionOn(nodes, id);
-		if (!node || !at || !graphPanel || !setFlowViewport || !node.measured?.width) return false;
+		const node = flow.nodes.find((n) => n.id === id);
+		const at = positionOn(flow.nodes, id);
+		if (!node || !at || !graphPanel || !flow.setViewport || !node.measured?.width) return false;
 		const { width, height } = graphPanel.getBoundingClientRect();
-		const zoom = Math.max(viewport.zoom, 0.75);
+		const zoom = Math.max(flow.viewport.zoom, 0.75);
 		const w = node.measured.width;
 		const h = node.measured.height ?? CARD_HEIGHT;
-		setFlowViewport({ zoom, x: width / 2 - (at.x + w / 2) * zoom, y: height / 2 - (at.y + h / 2) * zoom });
+		flow.setViewport({ zoom, x: width / 2 - (at.x + w / 2) * zoom, y: height / 2 - (at.y + h / 2) * zoom });
 		return true;
 	}
 
 	async function selectModel(id: string, centre = false) {
 		neighbourhoodOnly = false;
 		const listed = catalogByKey.get(id);
-		if (grouped && listed && !nodes.some((n) => n.id === id)) regroup({ expanded: withFoldersOpen(tree, id, expanded) });
-		nodes = nodes.map((node) => ({ ...node, hidden: false, selected: node.id === id }));
-		edges = edges.map((edge) => ({ ...edge, hidden: false }));
+		if (grouped && listed && !flow.nodes.some((n) => n.id === id)) regroup({ expanded: withFoldersOpen(tree, id, expanded) });
+		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: false, selected: node.id === id }));
+		flow.edges = flow.edges.map((edge) => ({ ...edge, hidden: false }));
 		await tick();
 		if (!centre) {
-			fitFlow?.({ duration: 220 });
+			flow.fit?.({ duration: 220 });
 			return;
 		}
 		// A redrawn graph is still to be laid out; the layout centres on the node once it has placed it.
-		if (lastLayoutKey === '' || !centreOn(id)) pendingCentre = id;
+		if (flow.pending || !centreOn(id)) pendingCentre = id;
 	}
 
 	async function toggleNeighbourhood() {
@@ -567,20 +566,20 @@
 		neighbourhoodOnly = !neighbourhoodOnly;
 		const keep = new Set<string>(focus ? [focus.id] : []);
 		if (neighbourhoodOnly) {
-			for (const edge of edges) {
+			for (const edge of flow.edges) {
 				if (edge.source === focus?.id || edge.target === focus?.id) {
 					keep.add(edge.source);
 					keep.add(edge.target);
 				}
 			}
 		}
-		nodes = nodes.map((node) => ({ ...node, hidden: neighbourhoodOnly && !keep.has(node.id) }));
-		edges = edges.map((edge) => ({
+		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: neighbourhoodOnly && !keep.has(node.id) }));
+		flow.edges = flow.edges.map((edge) => ({
 			...edge,
 			hidden: neighbourhoodOnly && (!keep.has(edge.source) || !keep.has(edge.target))
 		}));
 		await tick();
-		fitFlow?.({ duration: 220 });
+		flow.fit?.({ duration: 220 });
 	}
 
 	// ---- resizable inspector width (transient, like the run-detail gutter) ----
@@ -589,46 +588,6 @@
 		typeof window === 'undefined' ? 560 : Math.round(Math.min(720, Math.max(460, window.innerWidth * 0.34)));
 	let inspectorW = $state(inspectorDefault());
 
-	// Auto-layout runs only when a *layout-relevant* signal changes:
-	// Node fields toggling, or node heights changing (re-measure). It must NOT
-	// run on plain position changes, otherwise dragging a node would be
-	// instantly snapped back by dagre.
-	let layoutKey = $derived(
-		JSON.stringify(nodeFields.value) +
-			'|' +
-			// A box's size comes from the layout itself, so measuring it must not start another.
-			nodes.flatMap((n) => (n.type === 'folderBox' ? [] : [`${n.id}:${Math.round(n.measured?.height ?? 0)}`])).join(',')
-	);
-
-	let lastLayoutKey = '';
-
-	$effect(() => {
-		const key = layoutKey; // track only field state + measured heights
-		if (!nodes.length || key === lastLayoutKey) return;
-		const measured = nodes.every((n) => n.type === 'folderBox' || (n.measured?.width && n.measured?.height));
-		if (!measured) return;
-		lastLayoutKey = key;
-		const layoutStart = performance.now();
-		nodes = layout(nodes, edges);
-		const w = window as unknown as { __sbLayouts?: number[] };
-		(w.__sbLayouts ??= []).push(performance.now() - layoutStart);
-		tick().then(() => {
-			const centre = pendingCentre;
-			pendingCentre = null;
-			const held = anchor;
-			anchor = null;
-			const after = held && positionOn(nodes, held.id);
-			if (held && after && setFlowViewport && fitted) setFlowViewport(anchoredViewport(held.view, held.before, after));
-			else if (centre && centreOn(centre)) return;
-			else if (pendingFit || !fitted) {
-				pendingFit = false;
-				fitFlow?.({ duration: 0 });
-			}
-		});
-	});
-
-	const layout = (n: Node[], e: Edge[]) => (grouped ? layoutFolderGraph(n, e) : layoutGraph(n, e));
-	let fitFlow = $state<((opts?: { duration?: number }) => void) | undefined>();
 	// Side panels change the graph's width. The zoom stays where the person left it; the view only pans when
 	// the selected node would otherwise end up behind a panel.
 	let panelKey = '';
@@ -640,26 +599,24 @@
 		if (!first) tick().then(keepSelectionInView);
 	});
 	function keepSelectionInView() {
-		const node = nodes.find((n) => n.selected);
-		if (!node || !graphPanel || !setFlowViewport) return;
+		const node = flow.nodes.find((n) => n.selected);
+		if (!node || !graphPanel || !flow.setViewport) return;
 		// The SQL drawer lies over the graph's right side, so the visible graph ends where it starts.
 		const panel = graphPanel.getBoundingClientRect();
 		const drawer = graphPanel.parentElement?.querySelector('.sql-drawer')?.getBoundingClientRect();
 		const width = Math.min(panel.right, drawer?.left ?? Infinity) - panel.left;
-		const next = viewKeeping(nodes, node.id, viewport, { width, height: panel.height });
-		if (next) setFlowViewport(next);
+		const next = viewKeeping(flow.nodes, node.id, flow.viewport, { width, height: panel.height });
+		if (next) flow.setViewport(next);
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;
 		const hadKept = keptClosed.size > 0;
 		keptClosed = new Set();
 		if (grouped && (expanded.size || hadKept)) regroup({ expanded: new Set() });
-		nodes = nodes.map((node) => ({ ...node, hidden: false }));
-		edges = edges.map((edge) => ({ ...edge, hidden: false }));
-		nodes = layout(nodes, edges);
+		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: false }));
+		flow.edges = flow.edges.map((edge) => ({ ...edge, hidden: false }));
 		inspectorW = inspectorDefault();
-		await tick();
-		fitFlow?.();
+		await flow.relayout();
 	}
 </script>
 
@@ -722,14 +679,15 @@
 	{/if}
 	<!-- graph canvas -->
 	<div class="graph-panel sb-flow relative min-w-0 flex-1 overflow-hidden" style="background: var(--sb-inset)" bind:this={graphPanel}>
-		<GraphCanvas
-			bind:nodes
-			bind:edges
-			bind:fit={fitFlow}
+		<!-- Only the canvas: a graph that can't be laid out leaves the selection bar, the list and the inspector working. -->
+		<GraphBoundary onreset={resetLayout}><GraphCanvas graph={flow}
+			bind:nodes={flow.nodes}
+			bind:edges={flow.edges}
+			bind:fit={flow.fit}
 			fitOnInit
-			bind:viewport
-			bind:setViewport={setFlowViewport}
-			bind:fitted
+			bind:viewport={flow.viewport}
+			bind:setViewport={flow.setViewport}
+			bind:fitted={flow.fitted}
 			fitFloor={FIT_FLOOR}
 			controls="fit"
 			showLock
@@ -745,7 +703,7 @@
 			onnodeclick={clickNode}
 			onnodepointerenter={({ node }) => enterNode(node)}
 			onnodepointerleave={leaveNode}
-		/>
+		/></GraphBoundary>
 		{#if tooMany}
 			<div class="graph-too-many">
 				<div class="too-many-card" role="status">
@@ -765,13 +723,13 @@
 					<Button variant="outline" size="bar" onclick={showAll}>Show all</Button>
 				</div>
 			</div>
-		{:else if !fitted && !catalog.error && catalog.data?.length !== 0}
+		{:else if !flow.fitted && !catalog.error && catalog.data?.length !== 0}
 			<div class="graph-loading"><div><Loading lines={4} /></div></div>
 		{/if}
 	</div>
 
 
-	<LineageInspector open={inspectorOpen} selected={selectedNodes} folder={pickedFolder} summary={inView} filters={activeFilters} {catalog} {catalogByKey} {upstream} {downstream} onref={selectByName} bind:width={inspectorW} bind:sqlOpen onresized={() => fitFlow?.({ duration: 200 })} />
+	<LineageInspector open={inspectorOpen} selected={selectedNodes} folder={pickedFolder} summary={inView} filters={activeFilters} {catalog} {catalogByKey} {upstream} {downstream} onref={selectByName} bind:width={inspectorW} bind:sqlOpen onresized={() => flow.fit?.({ duration: 200 })} />
 </div>
 	</section>
 </div>

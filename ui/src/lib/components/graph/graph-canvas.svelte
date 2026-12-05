@@ -10,6 +10,7 @@
 	import FitControls from '$lib/lineage/fit-controls.svelte';
 	import CountEdge from '$lib/lineage/count-edge.svelte';
 	import { LABEL_MIN_ZOOM, READABLE_ZOOM, cardStage, compactLevel } from '$lib/lineage/fit';
+	import type { GraphFlow } from './graph-flow.svelte';
 
 	// Every graph in the UI is drawn here, so they share one canvas: the same background, fit controls
 	// and readable fit (a large graph opens on its cards at a zoom where they read, never as dots), and
@@ -34,9 +35,12 @@
 		framed = false,
 		element = $bindable(),
 		edgeTypes = {},
+		graph,
 		children,
 		...flow
 	}: FlowProps & {
+		/** The graph's `GraphFlow`, which the canvas lays out, so a layout error is caught around the canvas. */
+		graph?: GraphFlow;
 		nodes?: Node[];
 		edges?: Edge[];
 		/** Fits the graph as the fit button does; bound for the page to call after a re-layout. */
@@ -66,6 +70,7 @@
 	// Every graph's edges merge into a trunk before the card they enter, the library's curves included,
 	// and run through the gaps between cards rather than across them. Where the cards are is worked out
 	// when the nodes change (a layout, a measure, a drop), never as the view pans or zooms.
+	$effect(() => graph?.follow());
 	const allEdgeTypes = $derived({ bezier: CountEdge, count: CountEdge, ...edgeTypes });
 	const cards = $derived(obstacles(nodes));
 	shareObstacles(() => cards);

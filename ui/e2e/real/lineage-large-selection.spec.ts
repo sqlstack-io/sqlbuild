@@ -50,4 +50,15 @@ test('a selection of whole folders and a node outside them draws all of it by fo
 	for (const stub of ['stub:upstream:staging', 'stub:downstream:inland']) await expect(page.locator(`.svelte-flow__node[data-id="${stub}"]`)).toHaveCount(1);
 	await expect(page.locator('.svelte-flow__edge')).toHaveCount(FOLDERS.length + 1);
 	await page.screenshot({ path: test.info().outputPath('folders-and-a-node.png') });
+	// Opening a folder draws its models; Reset closes it again, back to one card per folder.
+	const opened = page.locator(`.svelte-flow__node[data-id="model:${model(FOLDERS[0], 1)}"]`);
+	await cards.filter({ hasText: FOLDERS[0] }).click();
+	await expect(cards).toHaveCount(FOLDERS.length - 1);
+	await expect(opened).toHaveCount(1);
+	await page.screenshot({ path: test.info().outputPath('folder-open.png') });
+	await page.getByTitle('Reset layout').click();
+	await expect(cards).toHaveCount(FOLDERS.length);
+	await expect(opened).toHaveCount(0);
+	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
+	await page.screenshot({ path: test.info().outputPath('after-reset.png') });
 });

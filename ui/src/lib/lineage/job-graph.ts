@@ -98,7 +98,9 @@ export function jobGraph(
 				return [{ id, source, target, type: 'bezier', style: edgeStyle }];
 			})
 	);
-	const jobOf = (id: string) => owner.get(id) ?? id.slice('job:'.length);
+	const boxJobs = new Map(boxes.map((b) => [boxId(b.jobKey), b.jobKey]));
+	/** The job a drawn card or a collapsed job's box belongs to. */
+	const jobOf = (id: string) => owner.get(id) ?? boxJobs.get(id) ?? id;
 	const linked = new Set(lineage.map((e) => `${jobOf(e.source)}>${jobOf(e.target)}`));
 	const waits: Edge[] = members.flatMap((m) =>
 		m.upstream
@@ -252,7 +254,8 @@ export function layoutJobGraph(nodes: Node[], edges: Edge[]): Node[] {
 
 	return nodes.map((n) => {
 		if (n.parentId) {
-			const r = inside.get(n.parentId)!.get(n.id)!;
+			const r = inside.get(n.parentId)?.get(n.id);
+			if (!r) throw new Error(`${n.id} is inside ${n.parentId}, which was not laid out`);
 			return { ...n, position: { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } };
 		}
 		const r = placed.get(n.id)!;
