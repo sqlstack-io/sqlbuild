@@ -12,7 +12,7 @@ use sqlbuild_core::execution_graph::main::record_outcome::record_outcome;
 use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
 use sqlbuild_core::execution_graph::main::verdict::verdict;
 use sqlbuild_core::execution_graph::models::{
-    ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
+    ExecutionGraph, Join, Outcome, Outcomes, SkipCause, Verdict,
 };
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
@@ -66,6 +66,7 @@ struct GraphParts {
     edges: Vec<(String, String)>,
     checks: Vec<(String, String)>,
     gates: Vec<(String, String, bool)>,
+    joins: Vec<(String, Join)>,
 }
 
 /// The one decision of whether each node of a build runs, given what its upstream nodes did.
@@ -128,8 +129,12 @@ impl BuildVerdicts {
             }
         }
         parts.nodes.extend(sql_ids.iter().cloned());
-        let graph: ExecutionGraph =
-            execution_graph(parts.nodes, parts.edges, parts.checks, parts.gates);
+        let graph: ExecutionGraph = execution_graph(
+            parts.nodes,
+            parts.edges,
+            (parts.checks, parts.gates),
+            parts.joins,
+        );
         let outcomes: Outcomes = Outcomes::for_graph(&graph);
         Ok(Self {
             graph,
@@ -287,6 +292,9 @@ fn python_parts(
         if ids.is_empty() {
             ids.push(format!("{kind}:{name}"));
         }
+        parts
+            .joins
+            .extend(ids.iter().map(|id| (id.clone(), Join::AnyOf)));
         for reference in native_field(&node, "sql_deps")?.try_iter()? {
             let reference: Bound<'_, PyAny> = reference?;
             let kind: String = native_field(&reference, "kind")?.str()?.extract()?;

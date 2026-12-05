@@ -3,9 +3,9 @@ use crate::execution_graph::main::record_outcome::record_outcome;
 use crate::execution_graph::main::skip_reason::skip_reason;
 use crate::execution_graph::main::verdict::verdict;
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict};
-use crate::execution_graph::tests::helpers::{graph, layered, skip};
+use crate::execution_graph::tests::helpers::{any_of, graph, layered, skip};
 use crate::execution_graph::tests::test_types::{
-    EdgeCountTestCase, VerdictTestCase, WordingTestCase, WorkTestCase,
+    EdgeCountTestCase, JoinTestCase, VerdictTestCase, WordingTestCase, WorkTestCase,
 };
 
 #[test]
@@ -177,6 +177,51 @@ fn given_recorded_outcomes_when_deciding_a_node_then_holds_it_back_for_the_first
 }
 
 #[test]
+fn given_a_node_joining_any_upstream_when_deciding_it_then_one_success_runs_it() {
+    let test_cases = [
+        JoinTestCase {
+            description: "one upstream kept its output and one succeeded, so the node runs",
+            recorded: vec![("asset:a", Outcome::Kept), ("asset:b", Outcome::Succeeded)],
+            expected_verdict: Verdict::Run,
+        },
+        JoinTestCase {
+            description: "every upstream only kept its output, so the node keeps its own",
+            recorded: vec![("asset:b", Outcome::Kept), ("asset:a", Outcome::Kept)],
+            expected_verdict: Verdict::Keep {
+                root: "asset:a".to_owned(),
+            },
+        },
+        JoinTestCase {
+            description: "one upstream failed, so the node is skipped for it though the other succeeded",
+            recorded: vec![
+                ("asset:a", Outcome::Succeeded),
+                ("asset:b", Outcome::Failed),
+            ],
+            expected_verdict: skip("asset:b", SkipCause::Failed),
+        },
+        JoinTestCase {
+            description: "both upstreams failed, so the failure recorded first is the root",
+            recorded: vec![("asset:b", Outcome::Failed), ("asset:a", Outcome::Failed)],
+            expected_verdict: skip("asset:b", SkipCause::Failed),
+        },
+    ];
+
+    for test_case in test_cases {
+        let g: ExecutionGraph = any_of("asset:z", &["asset:a", "asset:b"]);
+        let mut outcomes: Outcomes = Outcomes::for_graph(&g);
+        for (node, outcome) in &test_case.recorded {
+            outcomes = record_outcome(&g, outcomes, node, *outcome).0;
+        }
+        assert_eq!(
+            verdict(&g, &outcomes, "asset:z"),
+            test_case.expected_verdict,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
 fn given_edges_when_building_the_graph_then_counts_each_distinct_edge_once() {
     let test_cases = [EdgeCountTestCase {
         description: "repeats, self edges and edges to nodes outside the build are left out",
@@ -191,8 +236,12 @@ fn given_edges_when_building_the_graph_then_counts_each_distinct_edge_once() {
             .iter()
             .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()));
         let nodes = test_case.nodes.iter().map(|node| (*node).to_owned());
-        let g: ExecutionGraph =
-            execution_graph(nodes, edges.collect::<Vec<_>>(), Vec::new(), Vec::new());
+        let g: ExecutionGraph = execution_graph(
+            nodes,
+            edges.collect::<Vec<_>>(),
+            (Vec::new(), Vec::new()),
+            Vec::new(),
+        );
         assert_eq!(
             g.edge_count(),
             test_case.expected_edge_count,

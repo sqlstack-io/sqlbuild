@@ -11,6 +11,12 @@ pub(super) struct VerdictTestCase {
     pub(super) expected_held: Vec<&'static str>,
 }
 
+pub(super) struct JoinTestCase {
+    pub(super) description: &'static str,
+    pub(super) recorded: Vec<(&'static str, Outcome)>,
+    pub(super) expected_verdict: Verdict,
+}
+
 pub(super) struct EdgeCountTestCase {
     pub(super) description: &'static str,
     pub(super) nodes: Vec<&'static str>,
