@@ -2,6 +2,7 @@
 	import TagIcon from '@lucide/svelte/icons/tag';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import BriefcaseIcon from '@lucide/svelte/icons/briefcase';
+	import FolderKanbanIcon from '@lucide/svelte/icons/folder-kanban';
 	import ShapesIcon from '@lucide/svelte/icons/shapes';
 	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import SproutIcon from '@lucide/svelte/icons/sprout';
@@ -17,7 +18,7 @@
 	// The icon of a selector type; a bare name is a node, or a folder when it holds `/`.
 	let { type, folder = false, recent = false }: { type: string | null; folder?: boolean; recent?: boolean } = $props();
 
-	const ICONS: Record<string, Component<{ size?: number }>> = { tag: TagIcon, path: FolderIcon, job: BriefcaseIcon, kind: ShapesIcon, source: DatabaseIcon, seed: SproutIcon, test: FlaskIcon, audit: ShieldCheckIcon, run: CirclePlayIcon, failed: CircleXIcon, skipped: SkipForwardIcon };
+	const ICONS: Record<string, Component<{ size?: number }>> = { tag: TagIcon, path: FolderIcon, job: BriefcaseIcon, jobpath: FolderKanbanIcon, kind: ShapesIcon, source: DatabaseIcon, seed: SproutIcon, test: FlaskIcon, audit: ShieldCheckIcon, run: CirclePlayIcon, failed: CircleXIcon, skipped: SkipForwardIcon };
 	const Icon = $derived(recent ? HistoryIcon : type ? (ICONS[type] ?? BoxIcon) : folder ? FolderIcon : BoxIcon);
 </script>
 

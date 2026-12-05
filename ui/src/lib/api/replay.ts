@@ -17,6 +17,8 @@ export type Recording = { recordedAt: string; responses: RecordedResponse[] };
 
 /** POSTs that only read, such as a plan preview; every other write is refused. */
 const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
+/** A person's own preference, such as Folders: applied as the server would, for the page load, since it changes only how the demo reads. */
+const PREFERENCE = /^\/api\/control\/preferences\/[^/]+$/;
 
 export const READ_ONLY_MESSAGE = 'This demo is read-only. Run sqb dev on your own project to start runs and change settings.';
 
@@ -58,6 +60,7 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			new Response(found.status === 204 ? null : shiftTimes(found.text, shift), { status: found.status, headers: { 'content-type': found.contentType } });
 
 		if (request.method !== 'GET') {
+			if (request.method === 'PUT' && PREFERENCE.test(path)) return json(200, { applied: true });
 			if (!READ_POSTS.some((pattern) => pattern.test(path))) return json(403, { message: READ_ONLY_MESSAGE });
 			const body: unknown = await request.json().catch(() => null);
 			const found = responses.find((r) => r.method === request.method && r.parsed.pathname === path && withoutIds(r.body) === withoutIds(body));

@@ -339,6 +339,7 @@ export function mockVocabulary(): Omit<SelectionVocabulary, 'snapshotId' | 'jobs
 	return {
 		tags: counted(SNAPSHOT_NODES.flatMap((n) => n.tags)),
 		paths: counted(SNAPSHOT_NODES.flatMap(folders)),
+		jobPaths: [],
 		sources: counted(SNAPSHOT_NODES.filter((n) => n.kind === 'source').map((n) => n.key)),
 		seeds: counted(SNAPSHOT_NODES.filter((n) => n.kind === 'seed').map((n) => n.key)),
 		kinds: counted(SNAPSHOT_NODES.map(selectorKind)),

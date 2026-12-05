@@ -3,7 +3,7 @@
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router, middleware};
 
 use crate::api::_helpers::authentication::password_transport::{
@@ -59,6 +59,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/bootstrap",
             get(crate::api::_helpers::resources::person_bootstrap::read),
+        )
+        .route(
+            "/api/control/preferences/{key}",
+            put(crate::api::_helpers::resources::person_preferences::set),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/changes",

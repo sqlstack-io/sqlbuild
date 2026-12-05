@@ -179,6 +179,7 @@ const VOCAB: SelectionVocabulary = {
 	],
 	paths: [{ value: 'models/staging', count: 9 }],
 	jobs: [],
+	jobPaths: [],
 	sources: [],
 	seeds: [],
 	kinds: [{ value: 'model', count: 20 }],

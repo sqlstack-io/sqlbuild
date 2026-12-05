@@ -1,5 +1,7 @@
 //! Public constants of compiled project.
 
+use sqlbuild_analysis::graph::constants::JOBPATH_KIND;
+
 pub const SKIP_ACTION: &str = "skip";
 
 /// A node's skip mode when it blocks everything downstream of it.
@@ -13,8 +15,8 @@ pub const UNCHANGED_REASON: &str = "unchanged since its last build";
 /// The shortest gap between two progress reports for one running node.
 pub const PROGRESS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Selector kinds that can name a job: `job:<name>` and a bare name.
-pub const JOB_SELECTOR_KINDS: [&str; 2] = ["job", "name"];
+/// Selector kinds that can name a job: `job:<name>`, `jobpath:<folder>` and a bare name.
+pub const JOB_SELECTOR_KINDS: [&str; 3] = ["job", "name", JOBPATH_KIND];
 
 /// Separates the parts of an intersection selector.
 pub const SELECTOR_INTERSECTION: char = ',';

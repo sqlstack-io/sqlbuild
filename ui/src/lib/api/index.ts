@@ -67,7 +67,7 @@ async function loadRecording(): Promise<Recording> {
  * names, for the layout test, `?calm` reports nothing needing attention, `?large` swaps in a catalog the size of a real project, `?huge` one
  * of about 10,000 nodes in nested folders (`?huge=5000` the same folders with half the nodes), for the Overview's and the folder view's performance budgets,
  * `?secrets` runs the location without the orders API's key (`?secrets=sink` also without a sink's secret), `?still` keeps runs from advancing on their own, `?signin=password` signs people in with
- * passwords instead of SSO, and `?serviceaccounts=none` starts with no service accounts.
+ * passwords instead of SSO, `?serviceaccounts=none` starts with no service accounts, and `?folders` draws job graphs by folder.
  */
 export function createClient(
   search: URLSearchParams,
@@ -93,6 +93,7 @@ export function createClient(
     signIn: search.get("signin") === "password" ? "password" : undefined,
     serviceAccounts:
       search.get("serviceaccounts") === "none" ? "none" : undefined,
+    jobGraphFolders: search.has("folders"),
   });
   // `?summary`: the large project with a plan shaped like a large real one's summary (CHI-1563).
   const summary = search.has("summary");

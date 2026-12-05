@@ -507,6 +507,12 @@ CREATE TABLE sqb_person_groups (
     group_name TEXT NOT NULL,
     PRIMARY KEY (principal_id, group_name)
 );
+CREATE TABLE sqb_person_preferences (
+    principal_id {uuid} NOT NULL REFERENCES sqb_principals(principal_id),
+    preference_key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (principal_id, preference_key)
+);
 CREATE TABLE sqb_group_roles (
     group_name TEXT NOT NULL,
     role_key TEXT NOT NULL,

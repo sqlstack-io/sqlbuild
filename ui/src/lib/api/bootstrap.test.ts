@@ -25,6 +25,7 @@ describe('toBootstrap', () => {
 		const bootstrap = toBootstrap({
 			login_mode: 'trusted_proxy',
 			access: { name: 'orders-viewer', principal_id: 'p', actions: [], locations: [] },
+			preferences: { job_graph_folders: false },
 			...proxy
 		});
 

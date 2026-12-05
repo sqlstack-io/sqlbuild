@@ -21,6 +21,10 @@ pub(crate) const TAG_KIND: &str = "tag";
 pub(crate) const PATH_KIND: &str = "path";
 pub(crate) const TEST_KIND: &str = "test";
 pub(crate) const JOB_KIND: &str = "job";
+/// `jobpath:<folder>/` selects what the jobs declared in a folder below [`JOBS_ROOT`], or its subfolders, select.
+pub const JOBPATH_KIND: &str = "jobpath";
+/// The folder every job is declared in, relative to the project.
+pub(crate) const JOBS_ROOT: &str = "orchestration/jobs";
 /// `audit:<name>` selects an audit by name, as its key `("audit", name)`.
 pub const AUDIT_KIND: &str = "audit";
 /// `run:<id>` selects what a past run selected.

@@ -1513,6 +1513,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/preferences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPreference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs": {
         parameters: {
             query?: never;
@@ -2643,6 +2659,8 @@ export interface components {
             login_mode: components["schemas"]["LoginMode"];
             /** @description Where signing out goes when a trusted proxy owns the sign-in; absent means no sign-out link. */
             logout_url?: string | null;
+            /** @description The signed-in person's own UI preferences. */
+            preferences: components["schemas"]["PersonPreferences"];
         };
         /**
          * @description Which kind of control database failure an error is; the sentence people read follows from it.
@@ -4075,6 +4093,11 @@ export interface components {
             /** @description Stored events of this scan that this server can't read, such as a kind or shape from another release; each is listed, never dropped. */
             unreadable?: components["schemas"]["UnreadablePlatformEvent"][];
         };
+        /** @description A person's UI preferences; one they never set holds its default. */
+        PersonPreferences: {
+            /** @description Whether job graphs draw their jobs by folder; off by default. */
+            job_graph_folders: boolean;
+        };
         /** @description A role assigned to one person, everywhere or on one location and target. */
         PersonRole: {
             /** Format: uuid */
@@ -4535,6 +4558,10 @@ export interface components {
              */
             server_limit: number;
             shared_with: string[];
+        };
+        /** @description A new value for one preference. */
+        PreferenceUpdate: {
+            value: boolean;
         };
         /** @description What the mirror knows as of `synced_at`; `None` when a required table never synced cleanly. */
         PreviewCopy: {
@@ -5764,6 +5791,8 @@ export interface components {
         SelectionVocabulary: {
             /** @description `audit:` names: the audits each name selects, one per target it is attached to. */
             audits?: components["schemas"]["VocabularyEntry"][];
+            /** @description `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth. */
+            job_paths: components["schemas"]["VocabularyEntry"][];
             /** @description `job:` names: the nodes each job or job group selects. */
             jobs: components["schemas"]["VocabularyEntry"][];
             /** @description `kind:` values: the nodes of each kind. */
@@ -11071,6 +11100,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformProblems"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description Not a known preference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
             /** @description Session rejected */

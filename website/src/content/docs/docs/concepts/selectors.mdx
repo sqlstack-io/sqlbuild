@@ -113,6 +113,17 @@ them, as on the server.
 Job selectors compose with `+`, `,` and `--exclude` like any other selector. A job's own selection
 cannot name another job, and path-between selectors cannot start or end at a job.
 
+`jobpath:` selects what the jobs declared in a folder below `orchestration/jobs` select, subfolders
+included. A job group is declared under `orchestration/job_groups`, so `jobpath:` never selects one:
+
+```bash
+sqb build --select jobpath:billing/
+sqb build --select "jobpath:billing/,tag:finance"
+```
+
+`jobpath:` selects nodes only: unlike naming a job, it doesn't apply the jobs' settings. A folder no
+job is declared in is an error that names the closest folders.
+
 SQLBuild reads job and job group files without running project Python.
 
 ### Unit test

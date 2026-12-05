@@ -61,6 +61,11 @@ describe('demo replay', () => {
 		expect(await response.json()).toEqual({ message: READ_ONLY_MESSAGE });
 	});
 
+	it("applies a person's own preference, such as Folders, as the server would", async () => {
+		const response = await replay()(new Request('http://localhost/api/control/preferences/job_graph_folders', { method: 'PUT', body: JSON.stringify({ value: true }), headers: { 'content-type': 'application/json' } }));
+		expect([response.status, await response.json()]).toEqual([200, { applied: true }]);
+	});
+
 	it('previews a recorded plan under the id the page chose', async () => {
 		const fetch = replay();
 		expect((await post(fetch, '/api/l/plans', { request_id: 'fresh-id', command: 'sqb build --select customers' })).status).toBe(404);

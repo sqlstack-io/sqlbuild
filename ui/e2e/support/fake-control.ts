@@ -228,7 +228,8 @@ export class FakeControl {
 					name: 'tester',
 					actions: ACTIONS,
 					locations: (Object.keys(LOCATIONS) as TargetName[]).map((name) => ({ location_id: LOCATIONS[name], name, target: 'dev', actions: ACTIONS }))
-				}
+				},
+				preferences: { job_graph_folders: false }
 			});
 		}
 		if (path === '/api/control/platform/problems') {

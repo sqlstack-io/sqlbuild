@@ -41,6 +41,7 @@ type Wire = components['schemas'];
 const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'supports',
 	'bootstrap',
+	'setJobGraphFolders',
 	'overview',
 	'changes',
 	'listRunRows',
@@ -189,7 +190,8 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]
 			})
-		)
+		),
+		preferences: { jobGraphFolders: wire.preferences.job_graph_folders }
 	};
 }
 
@@ -428,6 +430,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			sqlLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.sql')).map((l) => l.id));
 			evidenceLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.evidence')).map((l) => l.id));
 			return bootstrap;
+		},
+		async setJobGraphFolders(on: boolean): Promise<void> {
+			const { error, response } = await http.PUT('/api/control/preferences/{key}', {
+				body: { value: on },
+				params: { path: { key: 'job_graph_folders' }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
 			const enough = (w: Wire['RunRecord'][][]) => w.length > parseRunCursor(query.cursor).older;

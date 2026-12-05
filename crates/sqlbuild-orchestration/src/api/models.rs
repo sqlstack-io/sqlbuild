@@ -11,9 +11,9 @@ use crate::api::_helpers::authentication::{cli_login, oidc};
 use crate::api::_helpers::resources::{
     administrators, audit, changed_builds, changes, location_health, location_work,
     person_bootstrap, person_checks, person_cost, person_location_work, person_maintenance,
-    person_node_sql, person_operations, person_plans, person_reads, person_republish,
-    person_run_follow, person_selection, run_reads, runs, server_health, service_accounts,
-    snapshots, trigger_reads, warehouse_metadata,
+    person_node_sql, person_operations, person_plans, person_preferences, person_reads,
+    person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
+    service_accounts, snapshots, trigger_reads, warehouse_metadata,
 };
 
 #[derive(Debug, utoipa::OpenApi)]
@@ -97,6 +97,7 @@ use crate::api::_helpers::resources::{
     person_checks::evidence,
     person_maintenance::read,
     person_bootstrap::read,
+    person_preferences::set,
     person_maintenance::coverage,
     person_location_work::request,
     person_location_work::request_sync,
@@ -466,6 +467,8 @@ pub struct ControlBootstrap {
     /// Where signing out goes when a trusted proxy owns the sign-in; absent means no sign-out link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logout_url: Option<String>,
+    /// The signed-in person's own UI preferences.
+    pub preferences: crate::preferences::models::PersonPreferences,
 }
 
 /// SSE invalidation topics; `all` means refetch the authorized REST resources.

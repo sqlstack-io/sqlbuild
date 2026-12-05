@@ -48,6 +48,7 @@ pub(super) fn declared() -> BTreeMap<String, DeclaredRun> {
             .map(|object| object.clone().into_iter().collect())
             .unwrap_or_default(),
         retry,
+        file: None,
     };
     BTreeMap::from([
         (
@@ -129,6 +130,7 @@ fn selections() -> BTreeMap<String, JobSelection> {
         select: texts(select),
         exclude: Vec::new(),
         written: None,
+        file: None,
     };
     BTreeMap::from([
         ("orders_job".to_owned(), job(&["+orders"])),
@@ -240,6 +242,7 @@ pub(super) fn function_settings(select: &[&str]) -> Result<NodeJobSettings, Node
                 select: texts(select),
                 exclude: Vec::new(),
                 written,
+                file: None,
             };
             ((*name).to_owned(), selection)
         })
@@ -253,6 +256,7 @@ pub(super) fn function_settings(select: &[&str]) -> Result<NodeJobSettings, Node
                     .map(|object| object.clone().into_iter().collect())
                     .unwrap_or_default(),
                 retry: None,
+                file: None,
             };
             (name.to_owned(), run)
         })
@@ -303,6 +307,7 @@ pub(super) fn jobs_setting(name: &str, values: [Option<Json>; 3]) -> BTreeMap<St
                 DeclaredRun::Job {
                     settings,
                     retry: None,
+                    file: None,
                 },
             )
         })
