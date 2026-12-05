@@ -4275,6 +4275,11 @@ export interface components {
         };
         /** @description A plan request's state with its summary: changed models in full, large sections as counts to page. */
         PlanSummaryRead: {
+            /**
+             * Format: double
+             * @description Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+             */
+            answered_seconds?: number | null;
             /** Format: date-time */
             expires_at: string;
             outcome?: null | components["schemas"]["LocationWorkOutcome"];

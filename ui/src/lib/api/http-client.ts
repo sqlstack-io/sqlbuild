@@ -828,7 +828,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				const outcome = data.outcome;
 				if (outcome) {
 					const result = planResultOf(outcome);
-					if (result.members) return { ...result, requestId };
+					if (result.members) return { ...result, requestId, ...(data.answered_seconds != null ? { answeredSeconds: data.answered_seconds } : {}) };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;
