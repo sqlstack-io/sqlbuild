@@ -6,6 +6,7 @@ import pytest
 from tests.unit.scripts.release_pr_current._helpers._test_types import (
     DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
+    RefreshedReleaseTestCase,
     RequeueTestCase,
     VerifyConcurrencyTestCase,
 )
@@ -252,6 +253,15 @@ def test_given_two_verify_runs_when_grouping_then_only_a_pull_requests_newer_pus
             expected_unlabelled=(),
         ),
         RequeueTestCase(
+            verify="failure",
+            description="failed release checks requeue from their own run while it still works",
+            release_please_runs=((_REQUEUEING_RUN, "in_progress"),),
+            queued=(),
+            drafts=(),
+            expected_requeued=("1769",),
+            expected_unlabelled=("1769",),
+        ),
+        RequeueTestCase(
             verify="pending",
             description="a pull request that never leaves the queue stays held",
             release_please_runs=(
@@ -297,6 +307,52 @@ def test_given_a_held_pull_request_when_requeueing_then_only_one_out_of_the_queu
     assert result.returncode == 0, result.stdout + result.stderr
     assert tuple(number for number, _ in logged(harness, _REQUEUED)) == test_case.expected_requeued
     assert tuple(logged(harness, _UNLABELLED)) == test_case.expected_unlabelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RefreshedReleaseTestCase(
+            description="the refreshing run still working keeps its attempt live before Verify",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            expected_hold_exit_code=1,
+            expected_labelled=("1769",),
+            expected_requeued=(),
+        ),
+        RefreshedReleaseTestCase(
+            description="no Release Please run working means no attempt",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            expected_hold_exit_code=0,
+            expected_labelled=(),
+            expected_requeued=("1769",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_refreshed_release_head_without_verify_when_holding_and_requeueing_then_the_running_refresh_counts(
+    tmp_path: Path, test_case: RefreshedReleaseTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(verify=None, release_please_runs=test_case.release_please_runs),
+        run_id=500,
+        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
+    )
+    assert held.returncode == test_case.expected_hold_exit_code, held.stdout + held.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
+
+    # The refreshing run's own requeue step, before its checks job posts Verify.
+    requeued: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify=None, release_please_runs=test_case.release_please_runs, held=(1769,)
+        ),
+        run_id=_RELEASE_PLEASE_RUN,
+        arguments=("requeue",),
+    )
+    assert requeued.returncode == 0, requeued.stdout + requeued.stderr
+    assert tuple(number for number, _ in logged(harness, _REQUEUED)) == test_case.expected_requeued
 
 
 if __name__ == "__main__":
