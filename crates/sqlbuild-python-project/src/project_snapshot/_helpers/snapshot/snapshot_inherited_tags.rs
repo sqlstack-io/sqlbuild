@@ -13,7 +13,7 @@ use crate::project_snapshot::constants::TAGS_KEY;
 /// The `tags` list of a config mapping, or none when it has none.
 fn tags_of(values: Option<Bound<'_, PyAny>>) -> PyResult<BTreeSet<String>> {
     match values {
-        Some(tags) if !tags.is_none() => tags.extract(),
+        Some(tags) if !tags.is_none() => Ok(tags.extract::<Vec<String>>()?.into_iter().collect()),
         _ => Ok(BTreeSet::new()),
     }
 }

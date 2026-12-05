@@ -2,95 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::assembly::project::types::ObjectKey;
 use crate::graph::main::build_project_graph::build_project_graph;
 use crate::graph::models::{GraphResource, ProjectGraph};
 use crate::python_selection::constants::OVERLAP_HINT;
 use crate::python_selection::main::group_member_overlaps::group_member_overlaps;
-use crate::python_selection::models::{
-    PythonSelectionGraph, PythonSelectionNode, SqlSelectionGraph,
+use crate::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
+use crate::python_selection::tests::helpers::{
+    key, overlap_python_graph, overlap_shop_graph, owned,
 };
-use crate::python_selection::tests::test_types::GroupOverlapTestCase;
-
-fn key(kind: &str, name: &str) -> ObjectKey {
-    (kind.to_owned(), name.to_owned())
-}
-
-fn resource(
-    (kind, name): (&str, &str),
-    deps: &[(&str, &str)],
-    tags: &[&str],
-    folder: Option<&str>,
-) -> GraphResource {
-    GraphResource {
-        key: key(kind, name),
-        deps: deps.iter().map(|(kind, name)| key(kind, name)).collect(),
-        tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
-        folder: folder.map(str::to_owned),
-    }
-}
-
-/// Orders and customers marts over a seed, a managed and an unmanaged source, and a shared function.
-fn shop_graph() -> ProjectGraph {
-    build_project_graph(&[
-        resource(("seed", "regions"), &[], &[], None),
-        resource(("source", "raw_orders"), &[], &[], None),
-        resource(("source", "raw_customers"), &[], &[], None),
-        resource(("udf", "normalize_email"), &[], &[], None),
-        resource(
-            ("model", "stg_orders"),
-            &[("source", "raw_orders")],
-            &["orders"],
-            Some("staging"),
-        ),
-        resource(
-            ("model", "orders"),
-            &[
-                ("model", "stg_orders"),
-                ("seed", "regions"),
-                ("source", "raw_customers"),
-                ("udf", "normalize_email"),
-            ],
-            &["orders"],
-            Some("marts"),
-        ),
-        resource(
-            ("model", "customers"),
-            &[
-                ("source", "raw_customers"),
-                ("seed", "regions"),
-                ("udf", "normalize_email"),
-            ],
-            &["customers"],
-            Some("marts"),
-        ),
-        resource(
-            ("model", "revenue"),
-            &[("model", "orders")],
-            &["finance", "orders"],
-            Some("marts"),
-        ),
-    ])
-}
-
-/// The loader that fills `raw_orders`.
-fn shop_python_graph() -> PythonSelectionGraph {
-    PythonSelectionGraph {
-        nodes: vec![PythonSelectionNode {
-            name: "raw_orders".to_owned(),
-            kind: "loader".to_owned(),
-            sql_deps: Vec::new(),
-        }],
-        upstream: vec![("raw_orders".to_owned(), Vec::new())],
-        downstream: vec![("raw_orders".to_owned(), Vec::new())],
-        tags: Vec::new(),
-        paths: vec![("raw_orders".to_owned(), "python/nodes/loaders".to_owned())],
-    }
-}
-
-fn owned(values: &[&str]) -> Vec<String> {
-    values.iter().map(|value| (*value).to_owned()).collect()
-}
+use crate::python_selection::tests::test_types::{GroupOverlapTestCase, LargeOverlapTestCase};
 
 #[test]
 fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_with_its_terms() {
@@ -105,6 +25,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
             expected_lines: Some(&[
                 "node model:revenue is built by 2 members of job group nightly: finance_job selects \
                  it by tag:finance; orders_job selects it by tag:orders",
+                OVERLAP_HINT,
             ]),
         },
         GroupOverlapTestCase {
@@ -118,6 +39,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
                 "node model:revenue is built by 2 members of job group nightly: finance_job selects \
                  it by tag:finance (inherited from [path_defaults.\"marts\"]); orders_job selects it \
                  by tag:orders",
+                OVERLAP_HINT,
             ]),
         },
         GroupOverlapTestCase {
@@ -130,6 +52,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
             expected_lines: Some(&[
                 "node model:revenue is built by 2 members of job group nightly: finance_job selects \
                  it by revenue; orders_job selects it by tag:orders",
+                OVERLAP_HINT,
             ]),
         },
         GroupOverlapTestCase {
@@ -142,6 +65,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
             expected_lines: Some(&[
                 "node source:raw_orders is built by 2 members of job group nightly: customers_job \
                  selects it by source:raw_orders; orders_job selects it by source:raw_orders",
+                OVERLAP_HINT,
             ]),
         },
         GroupOverlapTestCase {
@@ -174,6 +98,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
                  it by tag:finance; orders_job selects it by tag:orders",
                 "node model:stg_orders is built by 2 members of job group nightly: finance_job \
                  selects it by stg_orders; orders_job selects it by tag:orders",
+                OVERLAP_HINT,
             ]),
         },
         GroupOverlapTestCase {
@@ -190,11 +115,12 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
             expected_lines: Some(&[
                 "node seed:regions is built by 2 members of job group nightly: customers_job selects \
                  it by +customers; orders_job selects it by +orders",
+                OVERLAP_HINT,
             ]),
         },
     ];
-    let graph: ProjectGraph = shop_graph();
-    let python: PythonSelectionGraph = shop_python_graph();
+    let graph: ProjectGraph = overlap_shop_graph();
+    let python: PythonSelectionGraph = overlap_python_graph();
     let sources: Vec<(String, Option<String>)> = vec![
         ("raw_orders".to_owned(), Some("raw_orders".to_owned())),
         ("raw_customers".to_owned(), None),
@@ -221,11 +147,76 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
 
         let message = group_member_overlaps((sql, &python), "nightly", &members, &inherited);
 
-        let expected: Option<String> = test_case.expected_lines.map(|lines| {
-            [owned(lines), vec![OVERLAP_HINT.to_owned()]]
-                .concat()
-                .join("\n")
-        });
-        assert_eq!(message, expected, "{}", test_case.description);
+        let lines: Option<Vec<&str>> = message.as_deref().map(|text| text.lines().collect());
+        assert_eq!(
+            lines.as_deref(),
+            test_case.expected_lines,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_every_node_is_listed_within_the_time_limit()
+ {
+    let test_cases = [LargeOverlapTestCase {
+        description: "20 members each selecting 2,000 chained models by one tag",
+        members: 20,
+        models: 2_000,
+        expected_lines: 2_001,
+        expected_limit: std::time::Duration::from_secs(2),
+    }];
+    for test_case in test_cases {
+        let names: Vec<String> = (0..test_case.models)
+            .map(|index| format!("model_{index:05}"))
+            .collect();
+        let resources: Vec<GraphResource> = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| GraphResource {
+                key: key(&("model", name.as_str())),
+                deps: index
+                    .checked_sub(1)
+                    .map(|previous| key(&("model", names[previous].as_str())))
+                    .into_iter()
+                    .collect(),
+                tags: vec!["shared".to_owned()],
+                folder: Some("marts".to_owned()),
+            })
+            .collect();
+        let graph: ProjectGraph = build_project_graph(&resources);
+        let python = PythonSelectionGraph::default();
+        let sql = SqlSelectionGraph {
+            graph: &graph,
+            sources: &[],
+            loads: &[],
+            allow_warehouse_round_trips: false,
+        };
+        let members: Vec<(String, Vec<String>, Vec<String>)> = (0..test_case.members)
+            .map(|index| {
+                (
+                    format!("job_{index:02}"),
+                    owned(&["tag:shared"]),
+                    Vec::new(),
+                )
+            })
+            .collect();
+
+        let started = std::time::Instant::now();
+        let message = group_member_overlaps((sql, &python), "nightly", &members, &BTreeMap::new());
+        let elapsed = started.elapsed();
+
+        assert_eq!(
+            message.map(|message| message.lines().count()),
+            Some(test_case.expected_lines),
+            "{}",
+            test_case.description
+        );
+        assert!(
+            elapsed < test_case.expected_limit,
+            "{}: took {elapsed:?}",
+            test_case.description
+        );
     }
 }

@@ -67,3 +67,13 @@ pub(super) struct GroupOverlapTestCase {
     /// The lines before the hint, or `None` when no node has two builders.
     pub(super) expected_lines: Option<&'static [&'static str]>,
 }
+
+pub(super) struct LargeOverlapTestCase {
+    pub(super) description: &'static str,
+    /// Members that each select every node by one shared tag.
+    pub(super) members: usize,
+    /// Models on one chain, each tagged with the shared tag.
+    pub(super) models: usize,
+    pub(super) expected_lines: usize,
+    pub(super) expected_limit: std::time::Duration,
+}
