@@ -21,7 +21,9 @@ use crate::runs::models::{
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::rows;
 use crate::runs::tests::helpers::snapshot;
-use crate::runs::tests::retry_helpers::{messages_of, node_finished, report, retries_of};
+use crate::runs::tests::retry_helpers::{
+    HeldNodes, apply_node_changes, messages_of, node_changes, node_finished, report, retries_of,
+};
 use crate::runs::tests::test_types::{
     MidRunRetryTestCase, RetryBoundaryTestCase, RetryChainTestCase,
 };
@@ -29,7 +31,9 @@ use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::{
+    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
+};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -443,16 +447,6 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                 priority: 0,
                 nodes: nodes.iter().map(|node| (*node).into()).collect(),
             };
-            let takeover = rerun(&["inventory"]);
-            request_rerun(store, (&context, None), &takeover)
-                .await
-                .expect("rerun inventory");
-            assert_eq!(
-                retries_of(store, delayed.run_id).await,
-                vec![("queued".to_owned(), vec!["products".to_owned()])],
-                "{}: the rerun takes inventory over from the queued retry",
-                test_case.description
-            );
             let retry_id: Uuid = serde_json::from_value(
                 rows(
                     store,
@@ -463,6 +457,65 @@ fn given_a_node_fails_while_its_run_goes_on_when_the_job_retries_then_the_retry_
                     .clone(),
             )
             .expect("retry id");
+            let mut held = HeldNodes::new();
+            let first_read = node_changes(store, retry_id, None).await;
+            apply_node_changes(&mut held, &first_read);
+            let takeover = rerun(&["inventory"]);
+            request_rerun(store, (&context, None), &takeover)
+                .await
+                .expect("rerun inventory");
+            assert_eq!(
+                retries_of(store, delayed.run_id).await,
+                vec![("queued".to_owned(), vec!["products".to_owned()])],
+                "{}: the rerun takes inventory over from the queued retry",
+                test_case.description
+            );
+            let narrowed = node_changes(store, retry_id, Some(first_read.version)).await;
+            assert!(
+                narrowed.version > first_read.version && narrowed.runs.iter().all(|run| run.whole),
+                "{}: narrowing the retry moves its version and sends its nodes whole: {narrowed:?}",
+                test_case.description
+            );
+            assert_eq!(
+                rows(
+                    store,
+                    "SELECT last_event_storage_id FROM sqb_runs WHERE run_id=$1",
+                    vec![Parameter::Id(retry_id)],
+                )
+                .await[0]["last_event_storage_id"]
+                    .as_i64(),
+                Some(narrowed.version),
+                "{}: the retry's listed event moves with its node set, so a page holding it reads again",
+                test_case.description
+            );
+            apply_node_changes(&mut held, &narrowed);
+            let mut full = HeldNodes::new();
+            apply_node_changes(&mut full, &node_changes(store, retry_id, None).await);
+            assert_eq!(
+                (
+                    held.clone(),
+                    held[&retry_id].keys().cloned().collect::<Vec<_>>()
+                ),
+                (full, vec!["products".to_owned()]),
+                "{}: the page that held the retry before it was narrowed no longer holds inventory",
+                test_case.description
+            );
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET node_set_storage_id=NULL WHERE run_id=$1",
+                vec![Parameter::Id(retry_id)],
+            )
+            .await
+            .expect("forget the node set's version");
+            commit(transaction).await.expect("commit");
+            assert!(
+                node_changes(store, retry_id, Some(narrowed.version))
+                    .await
+                    .full,
+                "{}: a run whose node set predates its recording is read in full",
+                test_case.description
+            );
             assert!(
                 messages_of(store, (&context, admin), (location, retry_id))
                     .await

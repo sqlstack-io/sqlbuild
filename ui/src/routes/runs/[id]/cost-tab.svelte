@@ -6,6 +6,7 @@
 	import HelpTip from '$lib/components/help-tip.svelte';
 	import { CREDIT_PRICE_HINT, costTitle } from '$lib/operate/cost';
 	import { costSummary, formatQueryCost, formatSpan } from './utils';
+	import { groupedCount } from '$lib/format/plural';
 
 	let { cost, filteredBy, onnode }: { cost: RunCostBreakdown; filteredBy: string[]; onnode?: (key: string) => void } = $props();
 
@@ -15,7 +16,7 @@
 	const share = (credits: number) => (cost.credits > 0 ? `${Math.round((credits / cost.credits) * 100)}%` : '');
 	// The run's own statements, such as creating schemas, are a resource named after the target.
 	const runStatements = (key: string) => key.startsWith('run:');
-	const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(0)} MB` : bytes ? `${bytes.toLocaleString('en-GB')} B` : '—');
+	const gb = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(0)} MB` : bytes ? `${groupedCount(bytes)} B` : '—');
 	const nodeColumns: TableColumn[] = [
 		{ id: 'node', label: 'Node', minWidth: 200 },
 		{ id: 'cost', label: 'Cost', width: '100px', align: 'right' },

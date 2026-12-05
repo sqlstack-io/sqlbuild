@@ -15,6 +15,7 @@
 	import { clockTime, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { formatSpan } from './utils';
+	import { groupedCount } from '$lib/format/plural';
 
 	/** `focusId`: a statement to open and scroll to, as when a check's "In Statements" was clicked. */
 	let { statements, total, grouped, focusId = null }: { statements: RunStatement[]; total: number; grouped: boolean; focusId?: string | null } = $props();
@@ -102,7 +103,7 @@
 							{outcome[st.status]}
 						</span>
 					</td>
-					<td class="num">{st.rowsAffected != null ? st.rowsAffected.toLocaleString('en-GB') : st.rowsSoFar != null ? `${st.rowsSoFar.toLocaleString('en-GB')} so far` : '—'}</td>
+					<td class="num">{st.rowsAffected != null ? groupedCount(st.rowsAffected) : st.rowsSoFar != null ? `${groupedCount(st.rowsSoFar)} so far` : '—'}</td>
 					<td class="num faint">{formatSpan(elapsed(st))}</td>
 					<td class="qid">
 						{#if st.queryId}

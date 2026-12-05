@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
 // of it, signed in as one admin through the preview's proxy. `SQB` names the sqb executable (default: the
@@ -36,6 +37,7 @@ export type RunRecord = {
 /** The scheduler's lease while a server holds it: which server process, and which term. */
 export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
+export type RunNodeChanges = components['schemas']['RunNodeChanges'];
 
 export const freePort = () =>
 	new Promise<number>((resolve, reject) => {
@@ -478,6 +480,8 @@ export class RealServer {
 
 	runs = () => this.api<RunRecord[]>('/runs?limit=100');
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
+	/** The nodes of a run and its member runs changed since version `since`, or all of them, as a run page reads them. */
+	nodeChanges = (runId: string, since?: number | null) => this.api<RunNodeChanges>(`/runs/${runId}/node-changes${since == null ? '' : `?since=${since}`}`);
 	events = (runId: string) => this.api<{ event_type: string; message?: string | null }[]>(`/runs/${runId}/events?limit=1000`);
 	/** A page of a run's statements with events after the cursor `after`. */
 	statements = (runId: string, after = 0, limit = 5000) => this.api<{ statement_id: string; outcome: string | null; cursor: number }[]>(`/runs/${runId}/statements?after=${after}&limit=${limit}`);

@@ -24,6 +24,7 @@ import type {
 import { ancestors, snapshotNode, sortTopologically } from './operate-graph';
 import { NODE_SPECS } from './build-fixtures';
 import { BIG_NODE, OUTPUT_SOURCES, V2_NODE, V2_TRACEBACK, bigAvailable } from './big-output';
+import { groupedCount } from '$lib/format/plural';
 
 /** The prototype runs (CHI-1591), run by a local worker process and printing sqb's own lines. */
 const PROTO = /^run-p(f31|r02|s07|g40)/;
@@ -540,7 +541,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 				ev('statement_started', s + 60, n.nodeKey, `${kind} running`, statementId);
 				if (stEnd != null) {
 					if (failed) ev('statement_failed', stEnd, n.nodeKey, n.errorMessage ?? 'Statement failed', statementId);
-					else if (n.status !== 'cancelled') ev('statement_completed', stEnd, n.nodeKey, n.rowsAffected != null ? `${n.rowsAffected.toLocaleString('en-GB')} rows` : 'Completed', statementId);
+					else if (n.status !== 'cancelled') ev('statement_completed', stEnd, n.nodeKey, n.rowsAffected != null ? `${groupedCount(n.rowsAffected)} rows` : 'Completed', statementId);
 				}
 			}
 			if (e == null) continue;
@@ -623,7 +624,7 @@ function pythonOutput(key: string, s: number, e: number | null, now: number, out
 	if (key === 'raw_events') {
 		line(400, 'stdout', 'Fetching events since 2026-11-20T09:00:00Z');
 		for (let page = 1, t = 6_000; t < (e ?? now) - s; page++, t += 9_000) {
-			line(t, 'stdout', `Page ${page}: ${(11_000 + (hash(`${key}${page}`) % 2_000)).toLocaleString('en-GB')} events`);
+			line(t, 'stdout', `Page ${page}: ${groupedCount(11_000 + (hash(`${key}${page}`) % 2_000))} events`);
 			if (page === 3)
 				line(
 					t + 2_500,
@@ -649,7 +650,7 @@ function pythonOutput(key: string, s: number, e: number | null, now: number, out
 		// Capped only past about 1,000 lines: then the last 40, and the rest in the viewer.
 		const LIVE = big.available > 1_000 ? 40 : big.available;
 		const first = Math.max(1, big.available - LIVE + 1);
-		if (first > 1) out('stdout', until - 1_000, `${(first - 1).toLocaleString('en-GB')} earlier lines`, false, key, first - 1);
+		if (first > 1) out('stdout', until - 1_000, `${groupedCount(first - 1)} earlier lines`, false, key, first - 1);
 		for (let i = first; i <= big.available; i++) {
 			const l = src.line(i);
 			out(l.stream, until - 1_000 + (i - first) * 20, l.text, false, key);
@@ -690,7 +691,7 @@ function protoExecution(record: RunRecord, nodes: RunNode[], now: number, { ev, 
 	const { run, script } = record;
 	const start = Date.parse(run.startedAt!);
 	const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-	const rows = (n: number) => n.toLocaleString('en-GB');
+	const rows = (n: number) => groupedCount(n);
 	ev('invocation_started', start, null, commandOf(record));
 	// sqb prints its progress on stdout, and warnings and errors on stderr.
 	out('stdout', start + 120, `sqb ${commandOf(record).replace(/^sqb /, '')}`);

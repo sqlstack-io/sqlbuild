@@ -25,3 +25,14 @@ impl std::fmt::Display for HeaderError {
         }
     }
 }
+
+/// Why a seed's CSV could not be read whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SeedCsvRecordsError {
+    /// The file is missing or unreadable, with the operating system's reason.
+    Unreadable(String),
+    /// The file holds more bytes than the limit.
+    TooLarge { bytes: u64, limit: u64 },
+    /// The text is not CSV `csv.reader` accepts, with its message.
+    Invalid(String),
+}

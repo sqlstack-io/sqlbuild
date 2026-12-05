@@ -1,7 +1,7 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 
 	// The line a filter shows while it is on: what it shows, how many of how many, and ✕ to clear it.
 	// `typed`: `what` is filter text as typed, shown as code.
@@ -9,7 +9,7 @@
 </script>
 
 <div class="active-filter" role="status" data-testid={testid}>
-	<span>Showing {#if typed}<code>{what}</code>{:else}{what}{/if} · {shown.toLocaleString('en-GB')} of {plural(total, noun)}</span>
+	<span>Showing {#if typed}<code>{what}</code>{:else}{what}{/if} · {groupedCount(shown)} of {plural(total, noun)}</span>
 	<Button variant="ghost" size="icon-xs" onclick={onclear} aria-label="Clear the filter" title="Show everything"><XIcon /></Button>
 </div>
 

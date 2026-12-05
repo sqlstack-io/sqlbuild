@@ -74,14 +74,14 @@ def python_function_sources(project: Any) -> dict[str, tuple[Path, str]]:
 def function_key(*, database: str | None, schema: str | None, name: str) -> str:
     """A function's name as SQLBabel's schema and report give it: its resolved parts, dotted."""
 
-    return ".".join(_resolved(part) for part in (database, schema, name) if part)
+    return ".".join(resolved_name(part) for part in (database, schema, name) if part)
 
 
 def _function_entry(function: Any) -> dict[str, Any]:
     """A Python function as SQLBabel's schema declares it: its argument and return types."""
 
     arguments: list[list[str]] = [
-        [_resolved(argument.name), argument.type] for argument in function.arguments
+        [resolved_name(argument.name), argument.type] for argument in function.arguments
     ]
     return {"language": _PYTHON_LANGUAGE, "arguments": arguments, "returns": function.returns}
 
@@ -102,13 +102,13 @@ def _typed_relation(
     for name, column_type in columns:
         if not column_type:
             return {}
-        typed.append([_resolved(name), column_type])
+        typed.append([resolved_name(name), column_type])
     if not typed:
         return {}
-    return {".".join(_resolved(part) for part in parts if part): typed}
+    return {".".join(resolved_name(part) for part in parts if part): typed}
 
 
-def _resolved(name: str) -> str:
+def resolved_name(name: str) -> str:
     """An identifier as Snowflake resolves it: quoted keeps its case, unquoted is upper case."""
 
     if len(name) > 1 and name.startswith('"') and name.endswith('"'):

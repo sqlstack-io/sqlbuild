@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { countBy } from '$lib/list/count-by';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import Loading from '$lib/components/loading.svelte';
@@ -95,15 +95,15 @@
 				{#if c.nodes.length}
 					{@const grouped = c.nodes.length > NODE_LIST_LIMIT && !listed[c.snapshotId] && !query.trim()}
 					<section>
-						<h3>Nodes <span>{c.nodes.length.toLocaleString('en')}</span></h3>
+						<h3>Nodes <span>{groupedCount(c.nodes.length)}</span></h3>
 						{#if grouped}
 							{#each nodeChangeGroups(c.nodes) as g (g.op + g.prefix)}
 								<div class="row">
 									<span class="op" style:--tone={changeOpTone[g.op]}>{changeOpLabel[g.op]}</span>
-									<span>{g.count.toLocaleString('en')} {g.noun}</span>
+									<span>{groupedCount(g.count)} {g.noun}</span>
 								</div>
 							{/each}
-							<Button variant="link" size="inline" class="mt-1" onclick={() => (listed[c.snapshotId] = true)}>Show all {c.nodes.length.toLocaleString('en')} nodes</Button>
+							<Button variant="link" size="inline" class="mt-1" onclick={() => (listed[c.snapshotId] = true)}>Show all {groupedCount(c.nodes.length)} nodes</Button>
 						{/if}
 						{#each grouped ? [] : c.nodes as n (n.key + n.op)}
 							{@const href = nodeHref(n, app.client.supports('getCatalogNode'))}

@@ -5,7 +5,7 @@
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
 	import { folderOf } from '$lib/lineage/catalog-graph';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
@@ -172,7 +172,7 @@
 
 <AppTopbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {selection.countWithin.toLocaleString('en')} selected</GatedButton>
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"

@@ -2191,6 +2191,11 @@ class PostgresAdapter(
 
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type."""
+
+        return column_type
+
     def connect(self, config: dict[str, Any]) -> _PostgresConnection:
         try:
             import psycopg

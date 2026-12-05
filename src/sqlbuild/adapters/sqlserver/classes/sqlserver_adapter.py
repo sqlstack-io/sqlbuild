@@ -2621,6 +2621,11 @@ class SqlServerAdapter(
 
         return True
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type."""
+
+        return column_type
+
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
             relation=left, name=f"{self._relation_name(left)}__swap_staging"

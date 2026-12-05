@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { countBy } from '$lib/list/count-by';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -339,7 +339,7 @@
 					}}>
 					{#if e.omitted && e.nodeKey}
 						<!-- The live view is capped: earlier lines are in the paged viewer, not here. -->
-						<a class="omitted" href={to(`/runs/${e.runId}/output/${e.nodeKey}`)}>+{e.omitted.toLocaleString('en-GB')} lines · open in viewer →</a>
+						<a class="omitted" href={to(`/runs/${e.runId}/output/${e.nodeKey}`)}>+{groupedCount(e.omitted)} lines · open in viewer →</a>
 					{:else if e.stream}
 						{@const lines = e.text.split('\n')}
 						<span title={e.title}>{open.has(e.id) || lines.length <= FOLD ? e.text : lines.slice(0, FOLD).join('\n')}</span>

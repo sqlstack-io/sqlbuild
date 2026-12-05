@@ -20,7 +20,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
+	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -34,6 +34,7 @@
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
 	import PlanTimings from '$lib/run/plan-timings.svelte';
+	import { memberFailureReason, memberWillRun, planStages } from '$lib/run/group-plan';
 	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
@@ -127,6 +128,14 @@
 
 	// ---- the location's plan of a build (one at a time; the latest command wins) ----
 	let plan = $state<PlanDocument | null>(null);
+	/** A job group's plan instead: one plan per member, in the group's order; `member` is the one shown. */
+	let members = $state<GroupPlanMember[] | null>(null);
+	let member = $state<string | null>(null);
+	const memberShown = $derived(members?.find((m) => m.job === member) ?? null);
+	/** The plan in view: the plan, or the member's shown of a group's. */
+	const shownPlan = $derived(plan ?? memberShown?.plan ?? null);
+	/** Every plan the result holds, with the member each belongs to in a group's. */
+	const planParts = $derived(plan ? [{ job: undefined, plan }] : (members ?? []).flatMap((m) => (m.plan ? [{ job: m.job, plan: m.plan }] : [])));
 	/** The server's plan request, which pages the plan's large sections. */
 	let planRequestId = $state<string | null>(null);
 	let plannedKey = $state('');
@@ -151,8 +160,11 @@
 					fresh: replanned,
 					onProgress: (progress) => (planProgress = progress)
 				});
-				if (result.plan) {
+				if (result.plan || result.members) {
 					plan = result.plan;
+					members = result.members ?? null;
+					// A member that couldn't be planned shows first; else the one shown before, while the group still has it.
+					if (result.members) member = (result.members.find((m) => m.error) ?? result.members.find((m) => m.job === member) ?? result.members[0])?.job ?? null;
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
@@ -166,27 +178,33 @@
 		}, 400);
 		return () => clearTimeout(timer);
 	});
+	/** The member of a group's plan the reads below are about; none for any other plan. */
+	const readMember = () => (members ? (member ?? undefined) : undefined);
 	/** The next page of a large plan section, added to the plan shown. */
 	async function morePlan(paged: PlanPageSection, limit: number) {
 		const scope = app.scope;
 		const requestId = planRequestId;
-		if (!scope || !plan || !requestId) return;
-		const page = await app.client.planRows(scope, requestId, paged, loadedRows(plan, paged), limit);
-		if (planRequestId === requestId && plan) plan = mergePlanPage(plan, paged, page);
+		const job = readMember();
+		const current = shownPlan;
+		if (!scope || !current || !requestId) return;
+		const page = await app.client.planRows(scope, requestId, paged, loadedRows(current, paged), limit, undefined, job);
+		if (planRequestId !== requestId) return;
+		if (plan) plan = mergePlanPage(plan, paged, page);
+		else if (members) members = members.map((m) => (m.job === job && m.plan ? { ...m, plan: mergePlanPage(m.plan, paged, page) } : m));
 	}
 	/** A page of a plan section's rows whose name contains `name`, for the plan list's filter. */
 	async function findPlanRows(paged: PlanPageSection, offset: number, limit: number, name: string) {
 		const scope = app.scope;
 		const requestId = planRequestId;
 		if (!scope || !requestId) throw new Error('The plan has expired; plan again.');
-		return app.client.planRows(scope, requestId, paged, offset, limit, name);
+		return app.client.planRows(scope, requestId, paged, offset, limit, name, readMember());
 	}
 	/** A model's diff in the plan, read when its row opens it; null when the server has none to give. */
 	async function planDiff(model: string) {
 		const scope = app.scope;
 		const requestId = planRequestId;
 		if (!scope || !requestId) return null;
-		return app.client.planDiff(scope, requestId, model);
+		return app.client.planDiff(scope, requestId, model, readMember());
 	}
 	function replan() {
 		planFresh = true;
@@ -201,20 +219,22 @@
 	let view = $state<'plan' | 'graph' | 'checks'>('plan');
 	/** The most rows one read brings, as the server pages them. */
 	const ROWS_READ = 1000;
-	/** Under `--changed`, the nodes it skips: held back or unchanged, read from a server plan's pages when the Checks tab opens. */
+	/** Under `--changed`, the nodes it skips: held back or unchanged, read from a server plan's pages, each member's of a group, when the Checks tab opens. */
 	let skippedKeys = $state<{ requestId: string; keys: string[] | null; failed?: boolean } | null>(null);
 	$effect(() => {
 		const scope = app.scope;
 		const requestId = planRequestId;
-		const sections = plan?.changed ? plan.sections : undefined;
-		if (view !== 'checks' || !scope || !requestId || !sections || skippedKeys?.requestId === requestId) return;
+		const parts = planParts.filter((p) => p.plan.changed && p.plan.sections);
+		if (view !== 'checks' || !scope || !requestId || !parts.length || skippedKeys?.requestId === requestId) return;
 		skippedKeys = { requestId, keys: null };
 		(async () => {
 			const keys: string[] = [];
-			for (const s of sections.filter((c) => (c.section === 'held_back' || c.section === 'unchanged') && c.total)) {
-				for (let offset = 0; offset < s.total; offset += ROWS_READ) {
-					const page = await app.client.planRows(scope, requestId, s.section, offset, ROWS_READ);
-					keys.push(...(page.rows as (string | { node: string })[]).map((r) => (typeof r === 'string' ? r : r.node)));
+			for (const part of parts) {
+				for (const s of part.plan.sections!.filter((c) => (c.section === 'held_back' || c.section === 'unchanged') && c.total)) {
+					for (let offset = 0; offset < s.total; offset += ROWS_READ) {
+						const page = await app.client.planRows(scope, requestId, s.section, offset, ROWS_READ, undefined, part.job);
+						keys.push(...(page.rows as (string | { node: string })[]).map((r) => (typeof r === 'string' ? r : r.node)));
+					}
 				}
 			}
 			if (planRequestId === requestId) skippedKeys = { requestId, keys };
@@ -225,14 +245,15 @@
 	});
 	/** Node keys `--changed` skips; the default mock's whole plan lists them, a server plan's are read above (null until then). */
 	const planSkipped = $derived.by(() => {
-		if (!plan?.changed) return [];
-		if (!plan.sections) return [...plan.changed.held_back.map((h) => h.node), ...plan.changed.unchanged];
+		const parts = planParts.filter((p) => p.plan.changed);
+		if (!parts.length) return [];
+		if (parts.every((p) => !p.plan.sections)) return parts.flatMap(({ plan: { changed } }) => [...changed!.held_back.map((h) => h.node), ...changed!.unchanged]);
 		return skippedKeys?.requestId === planRequestId ? skippedKeys.keys : null;
 	});
 	const keyName = (key: string) => key.slice(key.indexOf(':') + 1);
 	/** The recorded checks on the models and seeds the command selects, as the plan request froze the selection. */
 	const selectedChecks = $derived.by(() => {
-		if (!plan) return [];
+		if (!planParts.length) return [];
 		const selected = new Set(picked.map(keyName));
 		/** Audits the selection names itself, such as a rerun's failed audit. */
 		const audits = new Set(picked.filter((key) => key.startsWith('audit:')).map(keyName));
@@ -257,22 +278,24 @@
 	$effect(() => {
 		const scope = app.scope;
 		const requestId = planRequestId;
-		const sections = plan?.sections;
-		if (view !== 'graph' || picked.length <= GRAPH_LIMIT || !scope || !requestId || !sections || changedKeys?.requestId === requestId) return;
+		const parts = planParts.filter((p) => p.plan.sections);
+		if (view !== 'graph' || picked.length <= GRAPH_LIMIT || !scope || !requestId || !parts.length || changedKeys?.requestId === requestId) return;
 		changedKeys = { requestId, keys: [] };
 		(async () => {
-			const keys: string[] = [];
-			for (const s of sections.filter((c) => CHANGED_MODEL_SECTIONS.includes(c.section) && c.total)) {
-				if (keys.length >= GRAPH_LIMIT) break;
-				const page = await app.client.planRows(scope, requestId, s.section, 0, GRAPH_LIMIT - keys.length);
-				keys.push(...(page.rows as { name: string }[]).map((m) => `model:${m.name}`));
+			const keys = new Set<string>();
+			for (const part of parts) {
+				for (const s of part.plan.sections!.filter((c) => CHANGED_MODEL_SECTIONS.includes(c.section) && c.total)) {
+					if (keys.size >= GRAPH_LIMIT) break;
+					const page = await app.client.planRows(scope, requestId, s.section, 0, GRAPH_LIMIT - keys.size, undefined, part.job);
+					for (const m of page.rows as { name: string }[]) keys.add(`model:${m.name}`);
+				}
 			}
-			if (planRequestId === requestId) changedKeys = { requestId, keys };
+			if (planRequestId === requestId) changedKeys = { requestId, keys: [...keys] };
 		})().catch(() => {});
 	});
 	/** The models the plan changes: read from the server a section at a time, or from the default mock's whole plan's rows. */
-	const planChanged = $derived(plan?.sections ? (changedKeys?.requestId === planRequestId ? changedKeys.keys : []) : plan ? changedModelKeys(plan) : []);
-	const graphKeys = $derived(picked.length > GRAPH_LIMIT && plan ? planChanged : picked);
+	const planChanged = $derived(plan && !plan.sections ? changedModelKeys(plan) : changedKeys?.requestId === planRequestId ? changedKeys.keys : []);
+	const graphKeys = $derived(picked.length > GRAPH_LIMIT && planParts.length ? planChanged : picked);
 
 	// ---- autocomplete ----
 	let caret = $state(0);
@@ -354,9 +377,11 @@
 		launchAction === 'run.adhoc' && fresh && app.can('run.rerun') ? (check?.permissions.find((p) => p.action === 'run.adhoc' && !p.allowed)?.reason ?? null) : null
 	);
 	/** Nodes the current plan can't run because a provider is missing secrets; Run waits until none are left. */
-	const cantRun = $derived(planCurrent && check?.verb === 'build' ? (plan?.cant_run ?? []) : []);
+	const cantRun = $derived(planCurrent && check?.verb === 'build' ? planParts.flatMap((p) => p.plan.cant_run ?? []) : []);
 	const blockedNodes = $derived(cantRunKeys(cantRun));
-	const canLaunch = $derived(fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length);
+	/** Why Run waits on a group's members that couldn't be planned, naming them. */
+	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
+	const canLaunch = $derived(fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure);
 	const problem = $derived(jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null));
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -378,9 +403,7 @@
 					(planned
 						? typing
 							? 'Finish the option you are typing'
-							: cantRun.length
-								? cantRunReason(cantRun)
-								: undefined
+							: (memberFailure ?? (cantRun.length ? cantRunReason(cantRun) : undefined))
 						: planError?.key === requestKey
 							? planError.message
 							: 'Waiting for the plan'))
@@ -388,7 +411,7 @@
 
 	/** The banner shows only problems that stop this run or touch what it builds; the rest stay on the Overview. */
 	// The command's selection names every relation the plan can build; the loaded rows add their warehouse names.
-	const planRelations = $derived(new Set([...(plan?.models ?? []).flatMap((m) => [m.name, m.qualified_name?.split('.').at(-1)]), ...picked.map((key) => key.slice(key.indexOf(':') + 1))].filter((n): n is string => !!n).map((n) => n.toLowerCase())));
+	const planRelations = $derived(new Set([...planParts.flatMap((p) => p.plan.models).flatMap((m) => [m.name, m.qualified_name?.split('.').at(-1)]), ...picked.map((key) => key.slice(key.indexOf(':') + 1))].filter((n): n is string => !!n).map((n) => n.toLowerCase())));
 	function affectsPlan(event: PlatformEvent): boolean {
 		if (event.kind === 'scheduler_no_leader') return true;
 		if (event.locationId !== app.location?.id) return false;
@@ -496,24 +519,24 @@
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
 					{#each Object.entries(shown.settings) as [name, value] (name)}<span class="sb-tag code" title="Option">{value === true ? name : `${name}=${value}`}</span>{/each}
-					{#if shown.verb === 'build' && plan?.ignore_audit_failures}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
+					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
 					<div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
 					</div>
-					{#if shown.verb === 'build' && plan}
-						{#if plan.timings}<span class="ml-auto"><PlanTimings {plan} timings={plan.timings} now={app.now} /></span>{/if}
-						<Button variant="ghost" size="sm" class={plan.timings ? '' : 'ml-auto'} onclick={replan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
+					{#if shown.verb === 'build' && (plan || members)}
+						{#if shownPlan?.timings}<span class="ml-auto"><PlanTimings plan={shownPlan} timings={shownPlan.timings} now={app.now} /></span>{/if}
+						<Button variant="ghost" size="sm" class={shownPlan?.timings ? '' : 'ml-auto'} onclick={replan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
 					{/if}
 				</div>
 			{/if}
-			{#if tab === 'graph' && shown?.verb && catalog.data && (shown.verb !== 'build' || plan)}
+			{#if tab === 'graph' && shown?.verb && catalog.data && (shown.verb !== 'build' || planParts.length)}
 				{#if graphKeys.length < picked.length}
 					<p class="faint graph-note">{picked.length} nodes are too many to draw, so the graph shows only the {graphKeys.length === 1 ? 'model' : `${graphKeys.length} models`} this plan changes.</p>
 				{/if}
 				{#if graphKeys.length}
 					<div class="graph"><GraphBoundary><ScopeGraph keys={graphKeys} catalog={catalog.data} onselect={() => {}} /></GraphBoundary></div>
 				{/if}
-			{:else if tab === 'checks' && shown?.verb === 'build' && plan}
+			{:else if tab === 'checks' && shown?.verb === 'build' && planParts.length}
 				<div class="checks">
 				<p class="faint graph-note">{planChecks ? plural(planChecks.length, 'check') : skippedKeys?.failed ? "Couldn't read the nodes --changed skips; plan again." : 'Reading the nodes --changed skips…'} <HelpTip text="Checks run after the models they check, and a failing error check stops what depends on it." /></p>
 				<DataTable class="static compact" embedded columns={checkColumns} rows={planChecks ?? []} key={(c) => c.id} empty="No checks in this plan.">
@@ -542,6 +565,49 @@
 					}}
 					upstreamOf={(key) => byKey.get(key)?.upstream ?? []}
 				/>
+			{:else if shown?.verb === 'build' && members}
+				<div class="group-plan" data-testid="group-plan">
+					<nav class="stages" aria-label="Jobs in the group, by stage">
+						{#each planStages(members) as stage (stage.stage)}
+							<div class="stage" data-testid="plan-stage" data-stage={stage.stage}>
+								<span class="stage-label">Stage {stage.stage + 1}</span>
+								{#each stage.members as m (m.job)}
+									{@const runs = memberWillRun(m)}
+									<!-- raw-button: picks the member whose plan shows below -->
+									<button class="member" class:on={m.job === member} class:failed={!!m.error} aria-pressed={m.job === member} data-testid="plan-member" data-job={m.job} onclick={() => (member = m.job)}>
+										<span class="mono">{m.job}</span>
+										<span class="count">{m.error ? "Couldn't plan" : runs?.toLocaleString()}</span>
+									</button>
+								{/each}
+							</div>
+						{/each}
+					</nav>
+					{#if !members.length}
+						<p class="faint graph-note">No job in the group selects a node.</p>
+					{:else if memberShown?.error}
+						<div class="member-error" data-testid="plan-member-error">
+							<b>{memberShown.job} couldn't be planned</b>
+							<pre>{memberShown.error}</pre>
+						</div>
+					{:else if memberShown?.plan}
+						{#key memberShown.job}
+							<PlanBrowser
+								plan={memberShown.plan}
+								{refresh}
+								{section}
+								onselect={(key) => (section = key)}
+								more={planRequestId ? morePlan : undefined}
+								load={planRequestId ? findPlanRows : undefined}
+								diff={planRequestId ? planDiff : undefined}
+								kindOf={(key) => {
+									const node = byKey.get(key);
+									return node ? kindLine(node) : '';
+								}}
+								upstreamOf={(key) => byKey.get(key)?.upstream ?? []}
+							/>
+						{/key}
+					{/if}
+				</div>
 			{:else if shown?.verb && shown.verb !== 'build'}
 				<DataTable class="static compact" embedded columns={nodeColumns} rows={picked} key={(key) => key} rowHeight={32} empty="No nodes selected.">
 					{#snippet row(key)}
@@ -761,6 +827,80 @@
 	}
 	.graph-note {
 		margin: 0 0 8px;
+	}
+	/* A group's plan: its jobs by stage, in a row, and the plan of the one picked below them, as wide as a plan. */
+	.group-plan {
+		display: flex;
+		max-width: calc(230px + 24px + 1100px);
+		flex-direction: column;
+		gap: 14px;
+	}
+	.stages {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 16px;
+		padding-bottom: 12px;
+		border-bottom: 1px solid var(--border);
+	}
+	.stage {
+		display: flex;
+		min-width: 180px;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.stage-label {
+		padding: 0 2px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+	.member {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 5px 9px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		background: var(--card);
+		color: var(--foreground);
+		font-size: 12.5px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.member:hover {
+		background: var(--sb-hover);
+	}
+	.member.on {
+		border-color: var(--primary);
+		box-shadow: inset 2px 0 0 var(--primary);
+	}
+	.member .count {
+		color: var(--muted-foreground);
+		font-variant-numeric: tabular-nums;
+	}
+	.member.failed {
+		border-color: color-mix(in srgb, var(--sb-error) 45%, var(--border));
+	}
+	.member.failed .count {
+		color: var(--sb-error);
+	}
+	.member-error {
+		padding: 10px 12px;
+		border: 1px solid color-mix(in srgb, var(--sb-error) 35%, var(--border));
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--sb-error) 7%, transparent);
+		color: var(--sb-error);
+		font-size: 12.5px;
+	}
+	.member-error pre {
+		margin: 6px 0 0;
+		font-family: var(--font-mono);
+		font-size: 12px;
+		white-space: pre-wrap;
 	}
 	.foot {
 		display: flex;

@@ -47,7 +47,7 @@ use crate::api::_helpers::resources::{
     person_operations::dismiss_skipped_event,
     person_operations::attention_acknowledgements,
     person_reads::run_nodes,
-    person_reads::run_member_nodes,
+    person_reads::run_node_changes,
     person_reads::run_root_failures,
     person_reads::run_edges,
     person_reads::nodes,
@@ -241,6 +241,15 @@ pub(crate) struct RunEventsQuery {
     pub(crate) limit: Option<u32>,
     #[serde(default)]
     pub(crate) types: String,
+}
+
+/// The version of a run's nodes a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunNodeChangesQuery {
+    /// The `version` of the last answer; without it, every node.
+    pub(crate) since: Option<i64>,
 }
 
 /// A page of a run's statements: those with events after the cursor `after`, at most `limit`.

@@ -308,3 +308,14 @@ class PostgresSnapshotNextVersionE2ETestCase:
     description: str
     model: str
     expected_versions: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class PostgresSeedFileMockE2ETestCase:
+    """A loaded seed whose CSV then changes, and the rate a unit test reading it expects."""
+
+    description: str
+    file_rate: str
+    expected_rate: str
+    expected_exit_code: int
+    expected_text: str

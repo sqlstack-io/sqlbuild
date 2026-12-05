@@ -11,6 +11,7 @@
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A node's whole output, read a page at a time from the output store: tail,
 	// jump to a line, page, search the whole output, jump between errors and warnings from the index,
@@ -18,7 +19,7 @@
 	const runId = $derived(page.params.id ?? '');
 	const nodeKey = $derived(page.params.node ?? '');
 	const ROWS = 200;
-	const fmt = (n: number) => n.toLocaleString('en-GB');
+	const fmt = (n: number) => groupedCount(n);
 
 	let index = $state<NodeOutputIndex | null>(null);
 	let view = $state<NodeOutputPage | null>(null);

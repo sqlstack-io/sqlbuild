@@ -1,0 +1,19 @@
+seeds:
+  - name: edge_channel_service_levels
+    description: >-
+      Delivery service level per sales channel, with booleans spelled yes and no, a day count left
+      empty and a note that holds a comma
+    tags: [edge_case]
+    columns:
+      - name: channel
+        type: VARCHAR
+      - name: max_days
+        type: INTEGER
+      - name: surcharge
+        type: NUMBER(6,2)
+      - name: tracked
+        type: BOOLEAN
+      - name: effective_on
+        type: DATE
+      - name: note
+        type: VARCHAR

@@ -61,7 +61,7 @@ least one fixture CTE and at least one `__expected__` or `__assert__` CTE.
 |--------|---------|
 | `__source__<name>` | Fixture source input. Use double underscores for two-part names (`__source__raw__orders`). |
 | `__ref__<model>` | Fixture model boundary; stops upstream graph building at that model. |
-| `__seed__<seed>` | Fixture seed override. Required project seeds load automatically unless overridden. |
+| `__seed__<seed>` | Fixture seed override. Seeds without one load from their CSV files. |
 | `__expected__<model>` | Expected output, compared order-insensitively on the listed columns. |
 | `__assert__<name>` | Zero-row assertion. Fails with any returned rows as diagnostics. |
 | any other name | Helper CTE, readable by fixtures, expected CTEs, assertions, and other helpers. |
@@ -176,7 +176,8 @@ __source__raw_orders AS (
 | Reads a warehouse table (`SELECT * FROM analytics.raw.orders`) | Unknown relation (or DuckDB error) | Rewrite the fixture with literal values |
 | Uses SQL SQLBabel does not convert | SQLBabel refusal at the scenario file | Rewrite the fixture with literal values |
 | Fails when DuckDB creates it | `fixture` with DuckDB's error | Fix the fixture SQL |
-| Project seed without a `__seed__` fixture | `seed:<name>` | Add a `__seed__<name>` fixture |
+| Seed column of a type DuckDB can't hold (`GEOGRAPHY`) | `GEOGRAPHY (<seed>.<column>)` | Add a `__seed__<name>` fixture |
+| Seed value its declared type can't hold | `X502` naming the CSV file | Fix the value in the file |
 
 ## Limitations and details
 

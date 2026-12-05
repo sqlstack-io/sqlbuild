@@ -6,6 +6,7 @@ import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
 import type { EventCategory } from '../types';
+import { groupedCount } from '$lib/format/plural';
 
 export const EVENT_CATEGORIES: { value: EventCategory; label: string }[] = [
 	{ value: 'run', label: 'Run' },
@@ -34,7 +35,7 @@ const PHASE_TEXT: Record<string, (p: RunEventPhase) => string> = {
 	connected: (p) => `Connected to ${p.name ?? 'the warehouse'}`,
 	inspected: () => 'Inspected warehouse',
 	// What the plan runs, such as `3 selected · 1 Python node`; older runs reported only a count.
-	planned: (p) => (p.name ? `Planned · ${p.name}` : p.count === null ? 'Planned' : `Planned · ${p.count.toLocaleString('en-GB')} selected`),
+	planned: (p) => (p.name ? `Planned · ${p.name}` : p.count === null ? 'Planned' : `Planned · ${groupedCount(p.count)} selected`),
 	started_execution: (p) => ['Started execution', p.count === null ? null : `concurrency ${p.count}`, p.detail].filter(Boolean).join(' · ')
 };
 
@@ -55,7 +56,7 @@ function phaseDetails(p: RunEventPhase): [string, string][] {
 	return rows;
 }
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${groupedCount(n)} ${n === 1 ? one : many}`;
 
 /** A row's one-line summary; `loadMs` is how long the worker took to become ready, for its ready event. */
 export function eventSummary(e: RunEvent, loadMs?: number): string {
@@ -145,7 +146,7 @@ function auditSummary(e: RunEvent): string {
 	if (!e.check) return `Audit: ${e.message}`;
 	const prefix = `${e.check.name}:`;
 	const rest = (e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message).trim();
-	const rows = e.check.rows ? `${e.check.rows.toLocaleString('en-GB')} ${e.check.rowsAre ?? 'failing rows'}` : null;
+	const rows = e.check.rows ? `${groupedCount(e.check.rows)} ${e.check.rowsAre ?? 'failing rows'}` : null;
 	return [`Audit ${e.check.name} ${e.check.outcome}`, rest || rows].filter(Boolean).join(' · ');
 }
 
@@ -361,7 +362,7 @@ const ADDS_ROWS = new Set(['incremental', 'loader']);
  * full now holds, or, while it runs, what it has written so far; nothing for a view or an unknown count.
  */
 export function rowsText(n: RunNode): string | null {
-	const count = (rows: number) => `${rows.toLocaleString('en-GB')} ${rows === 1 ? 'row' : 'rows'}`;
+	const count = (rows: number) => `${groupedCount(rows)} ${rows === 1 ? 'row' : 'rows'}`;
 	if (n.status === 'running') return n.rowsSoFar == null ? null : `${count(n.rowsSoFar)} so far`;
 	if (n.kind != null && ADDS_ROWS.has(n.kind)) return n.rowsAffected == null ? null : `+${count(n.rowsAffected)}`;
 	if (n.tableRows != null) return count(n.tableRows);

@@ -2,6 +2,7 @@
 // models never built in the target, so its query fails with 42S02.
 
 import type { RunEvent, RunEventCheck, RunEventLevel, RunEventPhase, RunNode, RunOutputLine, RunStatement } from '../types';
+import { groupedCount } from '$lib/format/plural';
 
 export const SEED_AUDIT_RUN_ID = 'run-pa93';
 /** The same job run since audits whose reads the target lacks are not run: it succeeds, with the audit not run. */
@@ -57,7 +58,7 @@ export function seedAuditExecution(start: number, end: number, nodes: readonly R
 		const id = `stmt-pa93-${n.nodeKey}`;
 		ev('resource_attempt_started', s, `Started seed ${n.nodeKey}`, { nodeKey: n.nodeKey, attempt: 1 });
 		statement({ id, nodeKey: n.nodeKey, kind: 'load_seed', status: 'completed', startedAt: iso(s + 40), endedAt: iso(e - 60), rowsAffected: n.rowsAffected, error: null, queryId: `01b8e2a1-0000-4c1f-0000-${n.nodeKey.length.toString(16).padStart(4, '0')}` });
-		ev('statement_completed', e - 60, `${(n.rowsAffected ?? 0).toLocaleString('en-GB')} rows`, { nodeKey: n.nodeKey, statementId: id, attempt: 1 });
+		ev('statement_completed', e - 60, `${groupedCount(n.rowsAffected ?? 0)} rows`, { nodeKey: n.nodeKey, statementId: id, attempt: 1 });
 		ev('resource_attempt_completed', e, `Completed in ${((e - s) / 1000).toFixed(1)}s`, { nodeKey: n.nodeKey, attempt: 1 });
 		out('stdout', e, `  ✓ ${n.nodeKey}  seed  ${((e - s) / 1000).toFixed(1)}s`);
 	}

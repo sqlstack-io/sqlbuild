@@ -22,4 +22,6 @@ pub mod relation_markers;
 pub mod rendering;
 pub mod scenario_extraction;
 pub(crate) mod scenario_scope;
+pub(crate) mod seed_file_mocks;
 pub(crate) mod simple_template;
+pub(crate) mod unresolved_references;

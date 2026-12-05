@@ -11,7 +11,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 /// Each read's store statements over this target; one query per run, acknowledgement, tick or cost row would add hundreds.
-const BUDGETS: [(&str, usize); 10] = [
+const BUDGETS: [(&str, usize); 11] = [
     ("run acknowledgement write", 10),
     ("condition acknowledgement write", 8),
     ("run acknowledgement list", 5),
@@ -21,6 +21,7 @@ const BUDGETS: [(&str, usize); 10] = [
     ("timeline", 30),
     ("cost summary", 5),
     ("group run nodes", 8),
+    ("group run node changes", 8),
     ("ad-hoc run check", 9),
 ];
 

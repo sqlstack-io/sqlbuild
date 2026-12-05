@@ -227,6 +227,7 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_helper_ctes.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_fixture_columns.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_variant.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_seeds.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_lambda.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_guard.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_macro_dialect.py \
