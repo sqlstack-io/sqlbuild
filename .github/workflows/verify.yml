@@ -1429,12 +1429,21 @@ jobs:
     # The browser flows in ui/e2e/real/ against a real `sqb server` and location, using the wheel
     # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
     # It runs when the UI or the server code those flows go through changes, not on every full run.
-    name: UI on a real server
+    # The timeline frame guards run on a runner of their own, beside the flows, so no other server
+    # builds on the machine while they measure frames.
+    name: UI on a real server (${{ matrix.part }})
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # The real suite takes 12 to 15 minutes on a hosted runner, and the timeline frame guards run after it.
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: flows
+            project: real
+          - part: timeline frame guards
+            project: real-timing
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1470,7 +1479,7 @@ jobs:
         working-directory: ui
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
-        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=real --project=real-timing --reporter=line
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} --reporter=line
 
 
   ui_faults:
