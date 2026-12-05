@@ -7,6 +7,9 @@ import { RealServer, type RunNodeChanges } from './server';
 // full read returns. Leaving one answer out does not, so the comparison can tell a gap; a version the server can't
 // answer from gets everything, marked full, never an empty change.
 
+// One server for the file: every test runs in the worker that started it.
+test.describe.configure({ mode: 'serial' });
+
 let server: RealServer;
 
 test.beforeAll(async () => {
@@ -52,31 +55,58 @@ async function settledFullRead(
 	return full!;
 }
 
-test('a node that starts after a read is read before the page is compared with a full read', async () => {
-	// A scripted run whose held node starts just after the first read answers, before anything checks it.
-	const scripted = () => {
-		let [version, status] = [1, 'pending'];
-		const answer = (full: boolean): RunNodeChanges => ({ full, version, runs: [{ run_id: 'hold', whole: full, nodes: [{ node_key: 'asset:hold', status }] }] });
-		const held = heldNodes();
-		const read = async () => {
-			applyNodeChanges(held, answer(held.version === null));
-			if (status === 'pending') [version, status] = [2, 'running'];
+// Scripted runs of two nodes, where one moves once at a given point, as a live run's nodes do between two reads. Each
+// control is a wait without the version check, which compares before the page has read the move.
+for (const { name, hold, afterRead, beforeFullRead, stopsEarly } of [
+	{
+		name: 'a node that starts after a read',
+		hold: 'pending',
+		afterRead: ['asset:hold', 'running'],
+		// The spec's old wait: read, then ask the server whether the held node started.
+		stopsEarly: (statuses: Map<string, string>) => statuses.get('asset:hold') === 'running'
+	},
+	{
+		name: 'another node that moves once the held node is seen running',
+		hold: 'running',
+		beforeFullRead: ['asset:other', 'success'],
+		stopsEarly: (_: Map<string, string>, held: HeldNodes) => running(held, 'hold')
+	}
+] as const) {
+	test(`${name} is read before the page is compared with a full read`, async () => {
+		const scripted = () => {
+			let version = 1;
+			const statuses = new Map<string, string>([
+				['asset:hold', hold],
+				['asset:other', 'pending']
+			]);
+			const moves: { afterRead?: readonly [string, string]; beforeFullRead?: readonly [string, string] } = { afterRead, beforeFullRead };
+			const move = (step: 'afterRead' | 'beforeFullRead') => {
+				const change = moves[step];
+				moves[step] = undefined;
+				if (change) [version] = [version + 1, statuses.set(...change)];
+			};
+			const answer = (full: boolean): RunNodeChanges => ({ full, version, runs: [{ run_id: 'hold', whole: full, nodes: [...statuses].map(([node_key, status]) => ({ node_key, status })) }] });
+			const held = heldNodes();
+			const read = async () => {
+				applyNodeChanges(held, answer(held.version === null));
+				move('afterRead');
+			};
+			const fullRead = async () => (move('beforeFullRead'), answer(true));
+			return { held, read, fullRead, statuses };
 		};
-		return { held, read, fullRead: async () => answer(true), started: () => status === 'running' };
-	};
-	const poll = async (what: string, check: () => Promise<boolean>) => {
-		for (let i = 0; i < 5; i++) if (await check()) return;
-		throw new Error(`never settled: ${what}`);
-	};
+		const poll = async (what: string, check: () => Promise<boolean>) => {
+			for (let i = 0; i < 5; i++) if (await check()) return;
+			throw new Error(`never settled: ${what}`);
+		};
 
-	const run = scripted();
-	const full = await settledFullRead(poll, 'the held node', { ...run, ready: async () => running(run.held, 'hold') });
-	expect(shape(run.held)).toEqual(shape(replay([full])));
-	// Control: the spec's old wait read, then asked the server whether the node had started, and compared at once.
-	const old = scripted();
-	await poll('the held node', async () => (await old.read(), old.started()));
-	expect(shape(old.held)).not.toEqual(shape(replay([await old.fullRead()])));
-});
+		const run = scripted();
+		const full = await settledFullRead(poll, 'the held node', { ...run, ready: async () => running(run.held, 'hold') });
+		expect(shape(run.held)).toEqual(shape(replay([full])));
+		const control = scripted();
+		await poll('the held node', async () => (await control.read(), stopsEarly(control.statuses, control.held)));
+		expect(shape(control.held), 'control').not.toEqual(shape(replay([await control.fullRead()])));
+	});
+}
 
 test('node changes applied in turn over a live group run, across a server restart, equal a full read', async () => {
 	test.setTimeout(300_000);
