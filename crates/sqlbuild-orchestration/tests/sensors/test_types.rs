@@ -54,7 +54,11 @@ pub(crate) struct BlockedMemberStatusTestCase {
     pub(crate) expected_marts_status: RunStatus,
     /// The members whose runs raised a run failure alert, sorted.
     pub(crate) expected_alerts: &'static [&'static str],
+    /// The marts member's run_blocked event as (root job, root node, failed, skipped and upstream-skipped node counts); None when it raises none.
+    pub(crate) expected_blocked_event: Option<ExpectedBlockedEvent>,
 }
+
+pub(crate) type ExpectedBlockedEvent = (&'static str, &'static str, [i64; 3]);
 
 pub(crate) struct CheckEventTestCase {
     pub(crate) description: &'static str,

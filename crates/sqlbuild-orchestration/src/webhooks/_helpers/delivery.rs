@@ -1,4 +1,4 @@
-//! Ordered, at-least-once delivery; a response is acknowledged only after HTTP success, and a platform event that can't be read is skipped and recorded as a problem.
+//! Ordered, at-least-once delivery; a response is acknowledged only after HTTP success, a platform event that can't be read is skipped and recorded as a problem, and one only sensors receive is passed over.
 
 use uuid::Uuid;
 
@@ -41,6 +41,11 @@ pub(crate) async fn deliver_webhook(
             }
         };
         let (storage_id, event_id) = event.identity();
+        if !event.delivered() {
+            let transaction = begin(store, TransactionMode::Write).await?;
+            commit(acknowledge(transaction, sink, (storage_id, event_id)).await?).await?;
+            continue;
+        }
         let response = sink
             .client
             .post(sink.url.clone())

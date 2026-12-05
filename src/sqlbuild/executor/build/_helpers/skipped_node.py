@@ -1,4 +1,4 @@
-"""Failure propagation, downstream blocking and what a skipped node reports."""
+"""What a node the build does not run reports."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from sqlbuild._native import (
     CompiledObjectKey,
     CompiledResourceType,
     SourceEntry,
-    transitive_closure,
 )
 from sqlbuild.executor.build._helpers.load_node import skipped_build_load_result
 from sqlbuild.executor.build.models import (
@@ -20,41 +19,6 @@ from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.executor.testing.models import SqlTestExecutionResult
-from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
-
-
-def downstream_blocked_keys(
-    *,
-    failed_key: CompiledObjectKey,
-    downstream_deps: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
-    selected_keys: frozenset[CompiledObjectKey],
-) -> frozenset[CompiledObjectKey]:
-    """Return all selected transitive downstream keys to block."""
-
-    return transitive_closure(start=failed_key, edges=downstream_deps) & selected_keys
-
-
-def upstream_cause(
-    *,
-    key: CompiledObjectKey,
-    result: (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-    ),
-) -> str:
-    """Why a node downstream of `key` is skipped: its upstream failed, timed out or was skipped."""
-
-    if isinstance(result, SqlTestExecutionResult):
-        return f"upstream {key.name} failed"
-    if result.status == ExecutionStatus.SKIPPED:
-        return f"upstream {key.name} was skipped"
-    if isinstance(result, ModelExecutionResult) and result.error_code == ITEM_TIMEOUT_CODE:
-        return f"upstream {key.name} timed out"
-    return f"upstream {key.name} failed"
 
 
 def skipped_node_result(

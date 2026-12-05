@@ -214,13 +214,14 @@ fn given_run_selectors_when_resolving_then_selection_matches_python() {
             description: "+ expands only the comma part it marks: upstream of a node, then only its sources",
             select: &["+export_orders,kind:source"],
             exclude: &[],
-            expected_selection: Ok((&[("source", "raw_orders")], &[])),
+            // The source's loader comes with it: the two are one load.
+            expected_selection: Ok((&[("source", "raw_orders")], &["raw_orders"])),
         },
         RunSelectionTestCase {
             description: "+ on a kind part expands that part before the intersection",
             select: &["kind:source,+orders"],
             exclude: &[],
-            expected_selection: Ok((&[("source", "raw_orders")], &[])),
+            expected_selection: Ok((&[("source", "raw_orders")], &["raw_orders"])),
         },
         RunSelectionTestCase {
             description: "kind excludes like tag",

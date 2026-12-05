@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
 use crate::platform::models::PlatformEventKind;
-use crate::runs::models::{NodeOutcome, RunOutcome};
+use crate::runs::models::{GroupRootFailure, NodeOutcome, RunOutcome};
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -177,6 +177,16 @@ pub enum SensorEvent {
         failed_checks: Vec<String>,
         target: String,
         url: Option<String>,
+        /// A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise.
+        #[serde(default)]
+        root_failures: Vec<GroupRootFailure>,
+        #[serde(default)]
+        failed_node_count: i64,
+        #[serde(default)]
+        skipped_node_count: i64,
+        /// Skipped nodes whose cause another member job built.
+        #[serde(default)]
+        upstream_skipped_node_count: i64,
     },
     Node {
         id: String,
@@ -648,7 +658,7 @@ pub(crate) struct Scanned {
 #[derive(Debug)]
 pub(crate) enum NextEvent {
     Found {
-        event: SensorEvent,
+        event: Box<SensorEvent>,
         cursor_after: SensorCursor,
     },
     /// No matching event: the cursor past what was read, and whether more remains to read now.
