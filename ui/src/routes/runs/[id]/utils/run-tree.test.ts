@@ -42,6 +42,9 @@ describe('runTree', () => {
 		const jobs = [{ ...run('big', 'big_job', 'running'), startedAt: at(0) } as Run, run('small', 'small_job', 'queued')];
 		let nodes = big;
 		let before = runTree(jobs, nodes, listing);
+		// The same run with every job left closed: its rows never read, its jobs roll up from their nodes as they move.
+		const closed = new Map(listing);
+		runTree(jobs, nodes, closed);
 		for (let step = 1; step <= 200; step++) {
 			const i = Math.floor(rnd() * nodes.length);
 			const status = (['running', 'success', 'failed', 'skipped', 'pending'] as const)[Math.floor(rnd() * 5)];
@@ -51,6 +54,7 @@ describe('runTree', () => {
 			// The job that did not move keeps its row's children, the same arrays.
 			const other = nodes[i].runId === 'big' ? 'small_job' : 'big_job';
 			expect(after.find((r) => r.label === other)!.children).toBe(before.find((r) => r.label === other)!.children);
+			expect(runTree(jobs, nodes, closed).map((j) => rollup(j)), `step ${step}`).toEqual(runTree(jobs, nodes, new Map(listing)).map((j) => rollup(j)));
 			// A job that ended reads its nodes' roll-up: the same counts, span and state as its rows below it give.
 			for (const job of runTree(jobs.map((j) => ({ ...j, status: 'failed' }) as Run), nodes, listing)) expect(rollup(job), `step ${step}`).toEqual(rollup({ ...job, children: [...job.children] }, true));
 			before = after;

@@ -779,6 +779,13 @@ function update(part: LogPart, log: RunLog | undefined, changed: Iterable<number
 }
 
 /**
+ * How many nodes one `logParts` call builds into runs it holds no part of yet, once one such run is built; the runs past
+ * it are left out of what it returns, and `left` says so, for the caller to call again in a later task. A run it holds
+ * a part of is always brought up to date, so this spreads only a first read of many runs over tasks.
+ */
+export type LogBudget = { nodes: number; left: boolean };
+
+/**
  * The log in parts, one per run, with one line per node, in time order and without its checks' queries: the runs
  * in `runs` and any other run a node belongs to, by their earliest event. Each part keeps what it was built from in `held`,
  * the caller's from one call to the next, so an update works only on the nodes, events and printed lines it brought,
@@ -787,7 +794,7 @@ function update(part: LogPart, log: RunLog | undefined, changed: Iterable<number
  * when a job takes them. A part is built afresh only when what a node's events say would change with it (an event
  * of a node that left, or one read before its node joined), or a list of the run was replaced rather than read on.
  */
-export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: Map<string, LogPart>): LogEntry[][] {
+export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: Map<string, LogPart>, budget?: LogBudget): LogEntry[][] {
 	const lineage = outcomes.edges ?? outcomes.skipCause;
 	const order = runs.map((r) => r.id);
 	const listed = new Set(order);
@@ -926,7 +933,15 @@ export function logParts(runs: readonly RunLog[], outcomes: NodeOutcomes, held: 
 				}
 			}
 		}
-		const own = outcomes.nodes.filter((n) => n.runId === id);
+		// A run with no part yet holds every one of its nodes in `afresh`, in their order.
+		const own = part ? outcomes.nodes.filter((n) => n.runId === id) : w.afresh;
+		if (!part && budget) {
+			if (budget.nodes <= 0) {
+				budget.left = true;
+				continue;
+			}
+			budget.nodes -= own.length;
+		}
 		const built = newPart(own, lineage);
 		update(built, log, own.keys(), outcomes, lineage, true);
 		held.set(id, built);

@@ -48,15 +48,16 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
-	// The tabs below the view, the log among them, are drawn in the task after the run first paints: on a large
-	// run, building them in the same task holds back its first paint.
-	let tabsShown = $state(false);
+	// What the run's first paint leaves out, drawn one task after it each, since on a large run building them in
+	// the same task holds that paint back: 1, the header's Rerun menu; 2, the tabs below the view, the log among them.
+	let painted = $state(0);
 	$effect(() => {
-		if (!detail || tabsShown) return;
+		if (!detail || painted === 2) return;
 		let gone = false;
-		void afterPaint().then(() => !gone && (tabsShown = true));
+		void afterPaint().then(() => !gone && painted++);
 		return () => (gone = true);
 	});
+	const tabsShown = $derived(painted === 2);
 	const cantRun = $derived(detail ? runDetailCantRun(detail) : []);
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
@@ -242,7 +243,7 @@
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-	<RunHeader {view} {runId} />
+	<RunHeader {view} {runId} rerun={painted > 0} />
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->

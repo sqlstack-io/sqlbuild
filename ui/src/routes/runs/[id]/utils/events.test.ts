@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
 import { toRunEvent } from '$lib/api/http-runs';
-import { inTimeOrder, logEntries, logParts, type LogEntry, type LogPart, type RunLog } from './events';
+import { inTimeOrder, logEntries, logParts, type LogBudget, type LogEntry, type LogPart, type RunLog } from './events';
 import { isError } from './log-query';
 import { skipCauses } from './skips';
 
@@ -294,6 +294,9 @@ describe('a live log', () => {
 		const lineage = () => nodes.flatMap((n, i) => (i > 0 && rnd() < 0.5 ? [{ from: nodes[Math.floor(rnd() * i)].nodeKey, to: n.nodeKey }] : []));
 		let edges = lineage();
 		const held = new Map<string, LogPart>();
+		// The same run read a slice at a time, one run's worth per update: once every run is in, it holds the same.
+		const sliced = new Map<string, LogPart>();
+		let slicedRuns = 0;
 		for (let step = 1; step <= 300; step++) {
 			const r = rnd();
 			const runId = pick(runs);
@@ -331,8 +334,15 @@ describe('a live log', () => {
 			// The page's own skip reasons, which name a skipped node's parents and its cause as they stand.
 			const skipCause = skipCauses(nodes, edges);
 			const live = logParts(read(), { nodes, skipCause, edges }, held);
-			expect(JSON.parse(JSON.stringify(live)), `step ${step}`).toEqual(JSON.parse(JSON.stringify(logParts(read(), { nodes, skipCause, edges }, new Map()))));
+			const whole = JSON.parse(JSON.stringify(logParts(read(), { nodes, skipCause, edges }, new Map())));
+			expect(JSON.parse(JSON.stringify(live)), `step ${step}`).toEqual(whole);
+			const budget: LogBudget = { nodes: 1, left: false };
+			const slice = logParts(read(), { nodes, skipCause, edges }, sliced, budget);
+			if (budget.left) expect(slice.length, `step ${step}`).toBeLessThan(whole.length);
+			else expect(JSON.parse(JSON.stringify(slice)), `step ${step}`).toEqual(whole);
+			slicedRuns = Math.max(slicedRuns, slice.length);
 		}
+		expect(slicedRuns, 'the sliced read took in every run').toBe(runs.length);
 	});
 });
 

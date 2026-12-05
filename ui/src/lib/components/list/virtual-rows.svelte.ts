@@ -47,19 +47,29 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 		};
 	}
 
-	/** The list's own scroll position is how far its top has scrolled above the scroller's top. */
+	/**
+	 * The list's own scroll position is how far its top has scrolled above the scroller's top. The scroller is found
+	 * once the list is laid out: its styles read while the page builds would work out the whole page's styles at once.
+	 */
 	function attachWithin(el: HTMLElement) {
-		const scroller = scrollParent(el);
+		let scroller: HTMLElement | null = null;
 		const measure = () => {
+			if (!scroller) return;
 			scrollTop = Math.max(0, scroller.getBoundingClientRect().top - el.getBoundingClientRect().top);
 			viewHeight = scroller.clientHeight;
 		};
-		const ro = new ResizeObserver(measure);
-		ro.observe(scroller);
-		scroller.addEventListener('scroll', measure, { passive: true });
+		const ro = new ResizeObserver(() => {
+			if (!scroller) {
+				scroller = scrollParent(el);
+				ro.observe(scroller);
+				scroller.addEventListener('scroll', measure, { passive: true });
+			}
+			measure();
+		});
+		ro.observe(el);
 		return () => {
 			ro.disconnect();
-			scroller.removeEventListener('scroll', measure);
+			scroller?.removeEventListener('scroll', measure);
 		};
 	}
 
