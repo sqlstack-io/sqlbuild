@@ -196,12 +196,11 @@ test.describe('a write claim', () => {
 		expect(await server.status(first)).toBe('failed');
 		expect(slots(first)).toBe(0);
 		expect((await server.events(first)).some((e) => e.event_type === 'run_worker_lost'), 'the server records the lost worker').toBe(true);
-		// Known bug: a worker never reports a Python loader as started, so a loader lost mid-build reads not_run
-		// instead of failed with R013. This fails once loaders report their start; then expect 'failed' here.
+		// The worker reported the loader as started, so the loader lost mid-build reads failed, not not_run.
 		expect(
 			(await server.nodes(first)).find((n) => n.node_key === 'source:claim_hold')?.status,
-			'known bug fixed: a lost loader now fails; change this to expect failed',
-		).toBe('not_run');
+			'a loader lost mid-build',
+		).toBe('failed');
 		expect(waits()).toBe('');
 
 		// It builds the node once its gate opens, and gives the claim up when it ends.
