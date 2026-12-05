@@ -37,15 +37,6 @@ pub enum Verdict {
     },
 }
 
-/// How a node joins its upstreams' outcomes once none holds it back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Join {
-    /// It runs on what its upstreams left, kept output included.
-    AllOf,
-    /// It runs once one upstream succeeded, and keeps its output when every upstream only kept theirs.
-    AnyOf,
-}
-
 /// Every node a build can run, SQL and Python alike, and every edge between them, `depends_on` included.
 #[derive(Debug, Default)]
 pub struct ExecutionGraph {
@@ -56,7 +47,7 @@ pub struct ExecutionGraph {
     pub(crate) checks: HashMap<usize, Vec<usize>>,
     /// A node's gating upstreams; one succeeded frontier gate runs it, else any unsucceeded gate keeps it.
     pub(crate) gates: HashMap<usize, Vec<(usize, bool)>>,
-    /// The upstreams of each node that joins any of them.
+    /// The upstreams of each node that joins any of them: one success runs it, all kept keeps it.
     pub(crate) any_of: HashMap<usize, Vec<usize>>,
     pub(crate) edges: usize,
 }

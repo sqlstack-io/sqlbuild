@@ -84,7 +84,28 @@ def execute_ready_python_node(
         statement_recorder=statement_recorder,
         logger=logger,
         run_state=run_state if run_state is not None else PythonNodeRunState(),
-        result_store=runtime.result_store
+        sleep=sleep,
+        monotonic=monotonic,
+        on_result=on_result,
+    )
+
+
+def _execute_ready_node(
+    *,
+    node: ExecutablePythonNode,
+    upstream_results: tuple[PythonNodeExecutionResult, ...],
+    verdicts: BuildVerdicts,
+    runtime: PythonNodeRuntime,
+    statement_recorder: StatementRecorder,
+    logger: logging.Logger | None,
+    run_state: PythonNodeRunState,
+    sleep: Callable[[float], None],
+    monotonic: Callable[[], float],
+    on_result: OwnedResultCallback | None,
+) -> PythonNodeExecutionResult:
+    node_kind: PythonNodeKind = PythonNodeKind.ASSET
+    result_store: Any | None = (
+        runtime.result_store
         if runtime.result_store is not None
         else (
             build_direct_node_result_store(
@@ -96,28 +117,8 @@ def execute_ready_python_node(
             )
             if runtime.persist_node_results
             else None
-        ),
-        sleep=sleep,
-        monotonic=monotonic,
-        on_result=on_result,
+        )
     )
-
-
-def _execute_ready_node(  # noqa: PLR0913
-    *,
-    node: ExecutablePythonNode,
-    upstream_results: tuple[PythonNodeExecutionResult, ...],
-    verdicts: BuildVerdicts,
-    runtime: PythonNodeRuntime,
-    statement_recorder: StatementRecorder,
-    logger: logging.Logger | None,
-    run_state: PythonNodeRunState,
-    result_store: Any | None,
-    sleep: Callable[[float], None],
-    monotonic: Callable[[], float],
-    on_result: OwnedResultCallback | None,
-) -> PythonNodeExecutionResult:
-    node_kind: PythonNodeKind = PythonNodeKind.ASSET
     with (
         output_node_scope(f"{node_kind.value}:{node.name}"),
         CostContext.resource_scope(
@@ -138,7 +139,6 @@ def _execute_ready_node(  # noqa: PLR0913
         ) as lifecycle:
             outcome, skip_code = _execute_ready_node_in_cost_scope(
                 node=node,
-                node_kind=node_kind,
                 upstream_results=upstream_results,
                 verdicts=verdicts,
                 runtime=runtime,
@@ -173,10 +173,9 @@ def _logged_events(recorder: StatementRecorder) -> tuple[LifeCycleEvent, ...]:
     return tuple(event for event in recorder.snapshot() if event.level is not None)
 
 
-def _execute_ready_node_in_cost_scope(  # noqa: PLR0913
+def _execute_ready_node_in_cost_scope(
     *,
     node: ExecutablePythonNode,
-    node_kind: PythonNodeKind,
     upstream_results: tuple[PythonNodeExecutionResult, ...],
     verdicts: BuildVerdicts,
     runtime: PythonNodeRuntime,
@@ -187,6 +186,7 @@ def _execute_ready_node_in_cost_scope(  # noqa: PLR0913
     sleep: Callable[[float], None],
     monotonic: Callable[[], float],
 ) -> tuple[PythonNodeExecutionResult, str | None]:
+    node_kind: PythonNodeKind = PythonNodeKind.ASSET
     run_id: str = runtime.run_id
     providers: ProviderContainer | None = runtime.providers
     skip: tuple[str, str] | None = verdicts.skip_node(node.name)

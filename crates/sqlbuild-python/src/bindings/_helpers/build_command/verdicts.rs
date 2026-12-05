@@ -13,7 +13,7 @@ use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
 use sqlbuild_core::execution_graph::main::unended_upstream::unended_upstream;
 use sqlbuild_core::execution_graph::main::verdict::verdict;
 use sqlbuild_core::execution_graph::models::{
-    ExecutionGraph, Join, Outcome, Outcomes, SkipCause, Verdict,
+    ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
@@ -60,14 +60,14 @@ impl From<NodeOutcome> for Outcome {
 /// Each round-trip loader's gating upstream Python nodes, each marked when it is on the frontier.
 pub(crate) type LoaderGates = HashMap<String, Vec<(String, bool)>>;
 
-/// The edges, test checks and gates a build's graph is made of.
+/// The edges, test checks, gates and any-of joins a build's graph is made of.
 #[derive(Default)]
 struct GraphParts {
     nodes: Vec<String>,
     edges: Vec<(String, String)>,
     checks: Vec<(String, String)>,
     gates: Vec<(String, String, bool)>,
-    joins: Vec<(String, Join)>,
+    any_of: Vec<String>,
 }
 
 /// The one decision of whether each node of a build runs, given what its upstream nodes did.
@@ -153,7 +153,7 @@ impl BuildVerdicts {
             parts.nodes,
             parts.edges,
             (parts.checks, parts.gates),
-            parts.joins,
+            parts.any_of,
         );
         let outcomes: Outcomes = Outcomes::for_graph(&graph);
         Self {
@@ -389,9 +389,7 @@ fn python_parts(
         if ids.is_empty() {
             ids.push(format!("{kind}:{name}"));
         }
-        parts
-            .joins
-            .extend(ids.iter().map(|id| (id.clone(), Join::AnyOf)));
+        parts.any_of.extend(ids.iter().cloned());
         for reference in native_field(&node, "sql_deps")?.try_iter()? {
             let reference: Bound<'_, PyAny> = reference?;
             let kind: String = native_field(&reference, "kind")?.str()?.extract()?;

@@ -1,5 +1,5 @@
 use crate::execution_graph::main::execution_graph::execution_graph;
-use crate::execution_graph::models::{ExecutionGraph, Join, SkipCause, Verdict};
+use crate::execution_graph::models::{ExecutionGraph, SkipCause, Verdict};
 
 fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
@@ -65,10 +65,5 @@ pub(super) fn any_of(node: &str, upstreams: &[&str]) -> ExecutionGraph {
         .iter()
         .map(|up| ((*up).to_owned(), node.to_owned()))
         .collect();
-    execution_graph(
-        nodes,
-        edges,
-        (Vec::new(), Vec::new()),
-        [(node.to_owned(), Join::AnyOf)],
-    )
+    execution_graph(nodes, edges, (Vec::new(), Vec::new()), [node.to_owned()])
 }

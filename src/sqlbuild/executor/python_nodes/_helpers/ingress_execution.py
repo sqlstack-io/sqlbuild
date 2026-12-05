@@ -159,7 +159,7 @@ def execute_ingress_python_loader_nodes(
     scheduler_result: LifecycleSchedulerResult = run_lifecycle_scheduler(
         nodes=lifecycle_nodes,
         handler=lambda node: execute(node=node, on_runtime=node_runtime),
-        skip=partial(_verdict_skip, verdicts),
+        skip=lambda node: _verdict_skip(node=node, verdicts=verdicts),
         concurrency=_item_concurrency(
             nodes=lifecycle_nodes,
             python_graph=python_graph,
@@ -275,7 +275,7 @@ def _item_concurrency(
 
 
 def _verdict_skip(
-    verdicts: BuildVerdicts, node: LifecycleExecutionNode
+    *, node: LifecycleExecutionNode, verdicts: BuildVerdicts
 ) -> LifecycleNodeResult | None:
     """The skipped result of `node` when the build's verdicts keep it from running."""
 

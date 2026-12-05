@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::execution_graph::models::{ExecutionGraph, Join};
+use crate::execution_graph::models::ExecutionGraph;
 
-/// A graph over `nodes` with its distinct edges, `(test, node)` checks, `(node, gate, frontier)` gates and joins.
+/// A graph over `nodes`: its distinct edges, `(test, node)` checks, `(node, gate, frontier)` gates and `any_of` joins.
 #[must_use]
 pub fn execution_graph(
     nodes: impl IntoIterator<Item = String>,
@@ -13,7 +13,7 @@ pub fn execution_graph(
         impl IntoIterator<Item = (String, String)>,
         impl IntoIterator<Item = (String, String, bool)>,
     ),
-    joins: impl IntoIterator<Item = (String, Join)>,
+    any_of: impl IntoIterator<Item = String>,
 ) -> ExecutionGraph {
     let mut names: Vec<String> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -23,10 +23,10 @@ pub fn execution_graph(
             names.push(name);
         }
     }
-    let mut any_of: HashMap<usize, Vec<usize>> = HashMap::new();
-    for (name, join) in joins {
-        if let (Some(&node), Join::AnyOf) = (index.get(&name), join) {
-            any_of.entry(node).or_default();
+    let mut any_of_upstreams: HashMap<usize, Vec<usize>> = HashMap::new();
+    for name in any_of {
+        if let Some(&node) = index.get(&name) {
+            any_of_upstreams.entry(node).or_default();
         }
     }
     let mut downstream: Vec<Vec<usize>> = vec![Vec::new(); names.len()];
@@ -38,7 +38,7 @@ pub fn execution_graph(
             && seen.insert((up, down))
         {
             downstream[up].push(down);
-            if let Some(upstreams) = any_of.get_mut(&down) {
+            if let Some(upstreams) = any_of_upstreams.get_mut(&down) {
                 upstreams.push(up);
             }
             count += 1;
@@ -66,7 +66,7 @@ pub fn execution_graph(
         downstream,
         checks: checked,
         gates: gated,
-        any_of,
+        any_of: any_of_upstreams,
         edges: count,
     }
 }
