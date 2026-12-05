@@ -139,20 +139,21 @@ impl BuildVerdicts {
         })
     }
 
-    /// Record a Python node's result, or a load result ingress ran, by how it ended.
+    /// Record a Python node's result, or a load result ingress ran; a load that didn't run keeps nothing.
     pub(crate) fn record_python(&self, result: &Bound<'_, PyAny>) -> PyResult<()> {
         let status: String = native_field(result, "status")?.str()?.extract()?;
         let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
         let soft: bool =
             !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
+        let load: bool = result.hasattr("source_name")?;
         let outcome: Outcome = match status.as_str() {
             SUCCESS_STATUS => Outcome::Succeeded,
             FAILED_STATUS => Outcome::Failed,
-            _ if soft => Outcome::Kept,
+            _ if soft && !load => Outcome::Kept,
             _ => Outcome::NotRun,
         };
         let mut ids: Vec<String> = Vec::new();
-        if result.hasattr("source_name")? {
+        if load {
             ids.push(format!(
                 "source:{}",
                 native_field(result, "source_name")?.str()?

@@ -31,6 +31,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, tab
 
 _FETCH_FAILS: tuple[tuple[str, str], ...] = (("FAIL_FETCH", "1"),)
 _LOAD_FAILS: tuple[tuple[str, str], ...] = (("FAIL_LOAD", "1"),)
+_FETCH_SKIPS: tuple[tuple[str, str], ...] = (("SKIP_FETCH", "1"),)
 _ALL_CALLS: tuple[str, ...] = (
     "bucket_orders",
     "bucket_totals",
@@ -56,6 +57,7 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=(),
             expected_calls=("fetch_orders",),
             expected_reason="upstream fetch_orders failed",
+            build_fails=True,
         ),
         FailedUpstreamSkipE2ETestCase(
             description="an asset fails before its loader, listed by name as a job's selection is",
@@ -64,6 +66,7 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=listed_failed_upstream_selection("bucket_orders"),
             expected_calls=("fetch_orders",),
             expected_reason="upstream fetch_orders failed",
+            build_fails=True,
         ),
         FailedUpstreamSkipE2ETestCase(
             description="an asset fails before its loader, listed as a source",
@@ -72,6 +75,7 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=listed_failed_upstream_selection("source:bucket_orders"),
             expected_calls=("fetch_orders",),
             expected_reason="upstream fetch_orders failed",
+            build_fails=True,
         ),
         FailedUpstreamSkipE2ETestCase(
             description="an asset reading SQL fails before its round-trip loader",
@@ -80,6 +84,7 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=(),
             expected_calls=("fetch_orders",),
             expected_reason="upstream fetch_orders failed",
+            build_fails=True,
         ),
         FailedUpstreamSkipE2ETestCase(
             description="an asset reading SQL fails before its round-trip loader, listed as a source",
@@ -88,6 +93,7 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=listed_failed_upstream_selection("source:bucket_orders"),
             expected_calls=("fetch_orders",),
             expected_reason="upstream fetch_orders failed",
+            build_fails=True,
         ),
         FailedUpstreamSkipE2ETestCase(
             description="a loader fails before the loader that depends on it",
@@ -96,6 +102,16 @@ _UNBUILT_RELATIONS_SQL: str = (
             selector=(),
             expected_calls=("bucket_orders", "clean_orders", "fetch_orders", "stage_orders"),
             expected_reason="upstream bucket_orders failed",
+            build_fails=True,
+        ),
+        FailedUpstreamSkipE2ETestCase(
+            description="an asset soft-skips on a first run, so its loads keep nothing for the model",
+            round_trip=False,
+            env=_FETCH_SKIPS,
+            selector=(),
+            expected_calls=("fetch_orders",),
+            expected_reason="upstream bucket_orders was not run",
+            build_fails=False,
         ),
     ],
     ids=lambda case: case.description,
@@ -112,7 +128,7 @@ def test_given_failed_upstream_when_building_then_nothing_downstream_of_it_runs(
 
     output: str = build.result.stdout + build.result.stderr
     assert tuple(sorted(build.calls)) == test_case.expected_calls, test_case.description
-    assert build.result.returncode != 0, output
+    assert (build.result.returncode != 0) == test_case.build_fails, output
     nodes: dict[str, dict[str, object]] = {
         str(node["name"]): node for node in json.loads(build.result.stdout)["assets"]
     }

@@ -2111,7 +2111,7 @@ class SnapshotNextVersionTestCase:
 
 @dataclass(frozen=True)
 class FailedUpstreamSkipE2ETestCase:
-    """A build where the variables in `env` break one node, selected by `selector`."""
+    """A build where the variables in `env` fail or skip one node, selected by `selector`."""
 
     description: str
     round_trip: bool
@@ -2119,6 +2119,7 @@ class FailedUpstreamSkipE2ETestCase:
     selector: tuple[str, ...]
     expected_calls: tuple[str, ...]
     expected_reason: str
+    build_fails: bool
 
 
 @dataclass(frozen=True)

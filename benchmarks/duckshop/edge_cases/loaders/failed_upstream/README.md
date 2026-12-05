@@ -7,7 +7,8 @@ on `bucket_orders`. Every node notes its name in the file `CALLS_FILE` names whe
 Setting `FAIL_FETCH` fails `fetch_orders`: no loader may run, and the model skips with `upstream
 fetch_orders failed`, whether the build selects everything, the loader by name with its upstream,
 or its source with its upstream. Setting `FAIL_LOAD` fails `bucket_orders` instead, which must skip
-`bucket_totals`.
+`bucket_totals`. Setting `SKIP_FETCH` soft-skips `fetch_orders` on a first run: the loads keep
+nothing, so the model skips with `upstream bucket_orders was not run` and the build succeeds.
 
 `round_trip/` replaces `fetch_orders` with one that reads the model `orders`, so the loader is a
 warehouse round trip and its load waits on SQL; tests add `allow_warehouse_round_trips = true`.
