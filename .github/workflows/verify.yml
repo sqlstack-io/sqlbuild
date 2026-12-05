@@ -1433,7 +1433,8 @@ jobs:
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # The real suite takes 12 to 15 minutes on a hosted runner, and the timeline frame guards run after it.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
