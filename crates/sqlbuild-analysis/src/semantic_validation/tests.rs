@@ -1,3 +1,5 @@
+#[path = "tests/test_case_only_notes.rs"]
+mod case_only_notes;
 #[path = "tests/test_function_names.rs"]
 mod function_names;
 #[path = "tests/test_normalize_batch.rs"]

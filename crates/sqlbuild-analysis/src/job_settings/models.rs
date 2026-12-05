@@ -13,12 +13,14 @@ pub struct JobRetry {
     pub delay_seconds: u32,
 }
 
-/// A declared job's `[settings]` and `[retry]`, or a group's member jobs.
+/// A declared job's `[settings]`, `[retry]` and the file it is declared in, or a group's member jobs.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DeclaredRun {
     Job {
         settings: BTreeMap<String, Json>,
         retry: Option<JobRetry>,
+        /// The file relative to the project, such as `orchestration/jobs/billing/post.toml`, which `jobpath:` names it by; `None` where it is not known.
+        file: Option<String>,
     },
     Group {
         members: Vec<String>,

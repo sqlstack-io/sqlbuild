@@ -78,11 +78,11 @@ const ORDERS_NODES: &[NodeSpec] = &[
     ),
 ];
 
-fn owned(values: &[&str]) -> Vec<String> {
+pub(super) fn owned(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
-fn key(pair: &(&str, &str)) -> ObjectKey {
+pub(super) fn key(pair: &(&str, &str)) -> ObjectKey {
     (pair.0.to_owned(), pair.1.to_owned())
 }
 
@@ -413,4 +413,76 @@ pub(super) fn round_trip_graph_error(
         &round_trip_python_graph(nodes),
     )
     .map(|error| error.message)
+}
+
+pub(super) fn resource(
+    (kind, name): (&str, &str),
+    deps: &[(&str, &str)],
+    tags: &[&str],
+    folder: Option<&str>,
+) -> GraphResource {
+    GraphResource {
+        key: key(&(kind, name)),
+        deps: deps.iter().map(key).collect(),
+        tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        folder: folder.map(str::to_owned),
+    }
+}
+
+/// Orders and customers marts over a seed, a managed and an unmanaged source, and a shared function.
+pub(super) fn overlap_shop_graph() -> ProjectGraph {
+    build_project_graph(&[
+        resource(("seed", "regions"), &[], &[], None),
+        resource(("source", "raw_orders"), &[], &[], None),
+        resource(("source", "raw_customers"), &[], &[], None),
+        resource(("udf", "normalize_email"), &[], &[], None),
+        resource(
+            ("model", "stg_orders"),
+            &[("source", "raw_orders")],
+            &["orders"],
+            Some("staging"),
+        ),
+        resource(
+            ("model", "orders"),
+            &[
+                ("model", "stg_orders"),
+                ("seed", "regions"),
+                ("source", "raw_customers"),
+                ("udf", "normalize_email"),
+            ],
+            &["orders"],
+            Some("marts"),
+        ),
+        resource(
+            ("model", "customers"),
+            &[
+                ("source", "raw_customers"),
+                ("seed", "regions"),
+                ("udf", "normalize_email"),
+            ],
+            &["customers"],
+            Some("marts"),
+        ),
+        resource(
+            ("model", "revenue"),
+            &[("model", "orders")],
+            &["finance", "orders"],
+            Some("marts"),
+        ),
+    ])
+}
+
+/// The loader that fills `raw_orders`.
+pub(super) fn overlap_python_graph() -> PythonSelectionGraph {
+    PythonSelectionGraph {
+        nodes: vec![PythonSelectionNode {
+            name: "raw_orders".to_owned(),
+            kind: "loader".to_owned(),
+            sql_deps: Vec::new(),
+        }],
+        upstream: vec![("raw_orders".to_owned(), Vec::new())],
+        downstream: vec![("raw_orders".to_owned(), Vec::new())],
+        tags: Vec::new(),
+        paths: vec![("raw_orders".to_owned(), "python/nodes/loaders".to_owned())],
+    }
 }

@@ -1,0 +1,15 @@
+sources:
+  - name: order_totals
+    description: Order totals
+    managed: true
+    columns:
+      - name: id
+        type: BIGINT
+      - name: "X_RETURN_RATE:MEAN"
+        type: DOUBLE
+      - name: to_
+        type: VARCHAR
+      - name: loaded_at
+        type: VARCHAR
+      - name: refund_share_p
+        type: DOUBLE

@@ -471,7 +471,7 @@ fn job_folder(graph: &ProjectGraph, value: &str) -> Resolved {
             ),
         ));
     }
-    let folder: String = value.replace('\\', "/").trim_matches('/').to_owned();
+    let folder: String = folder_name(value);
     let folders: Vec<(&String, String)> = graph
         .job_files
         .iter()
@@ -480,7 +480,7 @@ fn job_folder(graph: &ProjectGraph, value: &str) -> Resolved {
     let mut keys: Keys = Keys::new();
     let mut matched: bool = false;
     for (name, declared) in &folders {
-        if folder.is_empty() || *declared == folder || declared.starts_with(&format!("{folder}/")) {
+        if folder_holds(&folder, declared) {
             matched = true;
             if let Some(selected) = jobs.get(*name) {
                 keys.extend(selected.clone()?);
@@ -503,6 +503,16 @@ fn job_folder(graph: &ProjectGraph, value: &str) -> Resolved {
         });
     }
     Ok(keys)
+}
+
+/// The folder `jobpath:<value>` names, with `/` separators and no slash at either end; empty names every folder.
+pub(crate) fn folder_name(value: &str) -> String {
+    value.replace('\\', "/").trim_matches('/').to_owned()
+}
+
+/// Whether `folder`, as [`folder_name`] gives it, is `declared` or one of its parents.
+pub(crate) fn folder_holds(folder: &str, declared: &str) -> bool {
+    folder.is_empty() || declared == folder || declared.starts_with(&format!("{folder}/"))
 }
 
 /// The folder below [`JOBS_ROOT`] a job declared in `file` sits in, empty at its top; `None` for a file outside it, such as a job group's.
