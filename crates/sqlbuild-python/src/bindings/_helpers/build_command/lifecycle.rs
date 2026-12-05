@@ -627,6 +627,9 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         closed?;
         ingress_python = native_field(&executed, "python_results")?;
         ingress_loads = native_field(&executed, "load_results")?;
+        for result in ingress_python.try_iter()?.chain(ingress_loads.try_iter()?) {
+            verdicts.get().record_python(&result?)?;
+        }
         write_python_node_results(&context.stream, &ingress_python, context.use_color)?;
     }
     let ingress_set: HashSet<String> = ingress_names

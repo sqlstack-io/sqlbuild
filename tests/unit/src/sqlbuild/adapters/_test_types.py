@@ -200,6 +200,14 @@ class AdapterCursorLiteralEscapingTestCase:
 
 
 @dataclass(frozen=True)
+class AdapterCursorBoundTextTestCase:
+    description: str
+    adapter: StrictAdapter
+    expected_timestamp_sql: str
+    expected_integer_sql: str
+
+
+@dataclass(frozen=True)
 class HistoryComputeTestCase:
     description: str
     adapter: type[BaseAdapter]

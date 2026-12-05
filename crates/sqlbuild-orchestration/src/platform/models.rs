@@ -777,6 +777,8 @@ pub enum PlatformEventKind {
     LocationFailing,
     LaunchFailed,
     RunFailed,
+    /// A group member ended blocked; only `platform_event` sensors that list it receive it, never webhooks.
+    RunBlocked,
     TriggerSkipped,
     SensorRechecked,
     CalendarTimesDropped,
@@ -798,6 +800,7 @@ impl PlatformEventKind {
             Self::LocationFailing => "location_failing",
             Self::LaunchFailed => "launch_failed",
             Self::RunFailed => "run_failed",
+            Self::RunBlocked => "run_blocked",
             Self::TriggerSkipped => "trigger_skipped",
             Self::SensorRechecked => "sensor_rechecked",
             Self::CalendarTimesDropped => "calendar_times_dropped",
@@ -857,6 +860,8 @@ pub enum PlatformEvent {
     },
     /// A job, group or ad-hoc run ended failed; only the webhook and platform sensors receive it, never person reads.
     RunFailed(Box<RunFailureEvent>),
+    /// A group member ended blocked: nothing of its own failed, and nodes were skipped because another member's failed; `root_failures` names those. Only `platform_event` sensors that list it receive it, never webhooks.
+    RunBlocked(Box<RunFailureEvent>),
     /// A trigger was skipped because its stored job or pinned snapshot can't be read, or a sensor because its check failed; `reason` says which.
     TriggerSkipped {
         trigger_id: Uuid,
@@ -940,7 +945,10 @@ pub struct RunFailureEvent {
     /// The first skipped nodes by key.
     pub skipped_nodes: Vec<String>,
     pub skipped_node_count: i64,
-    /// A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs.
+    /// Skipped nodes whose cause another member job built; zero outside a group run.
+    #[serde(default)]
+    pub upstream_skipped_node_count: i64,
+    /// A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs.
     #[serde(default)]
     pub root_failures: Vec<GroupRootFailure>,
     #[serde(default)]
@@ -959,6 +967,7 @@ impl PlatformEvent {
             Self::LocationFailing { .. } => PlatformEventKind::LocationFailing,
             Self::LaunchFailed { .. } => PlatformEventKind::LaunchFailed,
             Self::RunFailed(_) => PlatformEventKind::RunFailed,
+            Self::RunBlocked(_) => PlatformEventKind::RunBlocked,
             Self::TriggerSkipped { .. } => PlatformEventKind::TriggerSkipped,
             Self::SensorRechecked { .. } => PlatformEventKind::SensorRechecked,
             Self::CalendarTimesDropped { .. } => PlatformEventKind::CalendarTimesDropped,
@@ -980,6 +989,7 @@ impl PlatformEvent {
             Self::LocationFailing { .. } => "platform_location_failing",
             Self::LaunchFailed { .. } => "platform_launch_failed",
             Self::RunFailed(_) => "platform_run_failed",
+            Self::RunBlocked(_) => "platform_run_blocked",
             Self::TriggerSkipped { .. } => "platform_trigger_skipped",
             Self::SensorRechecked { .. } => "platform_sensor_rechecked",
             Self::CalendarTimesDropped { .. } => "platform_calendar_times_dropped",
@@ -1839,6 +1849,9 @@ pub struct PlanSummaryRead {
     /// While the plan waits: the step its location last reported and how long ago it was asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
+    /// Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_seconds: Option<f64>,
 }
 
 /// How long one plan took: its steps in pipeline order with `Other` last, and what it read.

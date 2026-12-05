@@ -21,18 +21,37 @@ sources and runs every model in between, on DuckDB on your laptop or on the ware
 | Typed, parameterised cases | Yes | No |
 | Assertions inside tests | `__assert__` CTEs | No; data tests run on built tables |
 
-Here the first test runs three real models from mocked sources:
+Mock the sources and say what the last model should return. Every model in between runs for real.
+
+```sql
+TEST();
+
+WITH
+__source__raw__orders AS (
+  SELECT 1 AS id, 100 AS customer_id, 3 AS quantity,
+    '2026-04-01 10:00' AS ordered_at
+),
+__source__raw__payments AS (
+  SELECT 10 AS id, 1 AS order_id, 2850 AS amount_cents,
+    'card' AS payment_method, '2026-04-01 10:05' AS paid_at,
+    'success' AS status
+),
+-- stg_orders and stg_payments run for real
+__expected__daily_revenue AS (
+  SELECT '2026-04-01' AS revenue_date, 1 AS order_count,
+    3 AS waffles_sold, 2850 AS total_revenue_cents,
+    28.5 AS total_revenue_dollars, 2850 AS avg_order_value_cents
+)
+SELECT 1
+```
 
 ```ansi
-[2m$[0m sqb test
-[34mTests ready[0m  [2m4 selected, 4 local[0m
+[2m$[0m sqb test --select test_daily_revenue_chain
+[34mTests ready[0m  [2m1 selected, 1 local[0m
 
-  1/4  [2mtest[0m  test_daily_revenue_chain      [32mPASS[0m  local  [2m0.02s[0m  3 real models
-  2/4  [2mtest[0m  test_fact_orders              [32mPASS[0m  local  [2m0.01s[0m  1 real model
-  3/4  [2mtest[0m  calculates_line_total_cents   [32mPASS[0m  local  [2m0.01s[0m
-  4/4  [2mtest[0m  test_stg_orders               [32mPASS[0m  local  [2m0.01s[0m  1 real model
+  1/1  [2mtest[0m  test_daily_revenue_chain  [32mPASS[0m  local  [2m0.01s[0m  3 real models
 
-[32m✓[0m Completed successfully  [2mPASS=[0m[32m4[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m4[0m  [2m(0.43s)[0m
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m1[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m1[0m  [2m(0.64s)[0m
 ```
 
 See [Tests](/docs/concepts/testing) and [Scenarios](/docs/concepts/scenarios).
