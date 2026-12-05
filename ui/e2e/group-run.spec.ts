@@ -312,19 +312,25 @@ test("a running node's log line keeps its time so far current", async ({ page })
 	const { fake, run } = server(['load_orders'], 3);
 	const member = run.members[0];
 	member.nodes[Object.keys(member.nodes)[0]] = 'running';
+	// One fixed clock for the server and the page, which moves only when the test moves it: the node started 10s
+	// before the page opened and the page's clock ticks whole seconds from then, so each reading is exact rather than
+	// a rounded time that depends on how long loading took.
+	const opened = Date.parse('2026-01-05T12:00:00Z');
+	member.nodesAt = opened;
 	member.nodesStartedAgoMs = 10_000;
-	await page.clock.install();
+	await page.clock.install({ time: opened });
+	await page.clock.pauseAt(opened);
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
+	// The app's clock ticks from when its shell first draws, still at the opening instant.
+	await expect(page.locator('nav').first()).toBeVisible({ timeout: 20_000 });
 	const line = page.locator('.said', { hasText: 'building' });
-	await expect(line).toHaveText(/^▸ building table · [\d.]+s so far$/, { timeout: 20_000 });
-	// From here the page's time moves only when the test moves it.
-	await page.clock.pauseAt(Date.now() + 1000);
-	await page.clock.runFor(1000);
-	const soFar = async () => Number(/([\d.]+)s so far$/.exec((await line.textContent()) ?? '')![1]);
-	const before = await soFar();
+	// The run's tree draws on an animation frame, which moves only with the clock.
+	await expect.poll(async () => (await page.clock.runFor(1000), line.count()), { timeout: 20_000 }).toBe(1);
+	const shown = Number(/^▸ building table · (\d+)\.0s so far$/.exec((await line.textContent()) ?? '')?.[1]);
+	expect(shown).toBeGreaterThan(10);
 	await page.clock.runFor(5_000);
-	await expect.poll(soFar).toBeCloseTo(before + 5, 1);
+	await expect(line).toHaveText(`▸ building table · ${shown + 5}.0s so far`);
 });
 
 test("a running bar that fills its track keeps its words inside the track, never cut off at its left", async ({ page }) => {
