@@ -127,8 +127,7 @@ fn pinned_catalog(
 ) -> (Catalog, BTreeMap<String, DeclaredRun>) {
     let mut declared: BTreeMap<String, DeclaredRun> = BTreeMap::new();
     for (name, (select, settings)) in pinned {
-        // The file the project declares the job in, so `jobpath:` still names it.
-        let file: Option<String> = match catalog.get(name) {
+        let declared_file: Option<String> = match catalog.get(name) {
             Some(JobSelection::Job { file, .. } | JobSelection::Resolved { file, .. }) => {
                 file.clone()
             }
@@ -138,13 +137,13 @@ fn pinned_catalog(
             true => JobSelection::Resolved {
                 keys: Vec::new(),
                 written: None,
-                file: file.clone(),
+                file: declared_file.clone(),
             },
             false => JobSelection::Job {
                 select: select.clone(),
                 exclude: Vec::new(),
                 written: None,
-                file: file.clone(),
+                file: declared_file.clone(),
             },
         };
         catalog.insert(name.clone(), selection);
@@ -153,7 +152,7 @@ fn pinned_catalog(
             DeclaredRun::Job {
                 settings: settings.clone(),
                 retry: None,
-                file,
+                file: declared_file,
             },
         );
     }
