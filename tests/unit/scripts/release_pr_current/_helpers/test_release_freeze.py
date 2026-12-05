@@ -4,14 +4,18 @@ from pathlib import Path
 import pytest
 
 from tests.unit.scripts.release_pr_current._helpers._test_types import (
+    DequeueTestCase,
     DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
+    PendingAttemptTestCase,
     RefreshedReleaseTestCase,
     RequeueTestCase,
     VerifyConcurrencyTestCase,
+    WatchRunTestCase,
 )
 from tests.unit.scripts.release_pr_current._helpers.helpers import (
     FreezeHarness,
+    commit_on,
     freeze_harness,
     freeze_state,
     history_sha,
@@ -24,6 +28,7 @@ _LABELLED: str = r"^api --method POST repos/\S+/issues/(\d+)/labels"
 _CANCELLED: str = r"^api --method POST repos/\S+/actions/runs/(\d+)/cancel"
 _REQUEUED: str = r"^pr merge (\d+) .*--auto --squash --match-head-commit (\S+)"
 _UNLABELLED: str = r"^pr edit (\d+) .*--remove-label release-freeze"
+_DEQUEUED: str = r"dequeuePullRequest\(input: \{id: \$id\}\)"
 _RELEASE_PLEASE_RUN: int = 7
 _REQUEUEING_RUN: int = 8
 # Stand-ins for the held group's commit and its base, which the test reads from the history.
@@ -353,6 +358,162 @@ def test_given_a_refreshed_release_head_without_verify_when_holding_and_requeuei
     )
     assert requeued.returncode == 0, requeued.stdout + requeued.stderr
     assert tuple(number for number, _ in logged(harness, _REQUEUED)) == test_case.expected_requeued
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DequeueTestCase(
+            description="built before a feat whose run was cancelled as superseded",
+            release_queued=True,
+            built_on="HEAD^",
+            release_head="release",
+            expected_dequeued=True,
+        ),
+        DequeueTestCase(
+            description="built on every commit that changes the release",
+            release_queued=True,
+            built_on="HEAD",
+            release_head="release",
+            expected_dequeued=False,
+        ),
+        DequeueTestCase(
+            description="not in the merge queue",
+            release_queued=False,
+            built_on="HEAD^",
+            release_head="release",
+            expected_dequeued=False,
+        ),
+        DequeueTestCase(
+            description="built on a commit that can't be read",
+            release_queued=True,
+            built_on="HEAD",
+            release_head="f" * 40,
+            expected_dequeued=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_push_of_only_a_ci_commit_when_dequeueing_then_the_release_leaves_the_queue_if_it_misses_a_change(
+    tmp_path: Path, test_case: DequeueTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    release: str = commit_on(
+        harness,
+        history_sha(harness, test_case.built_on),
+        "chore(main): release 0.282.0",
+        branch="release",
+    )
+    _ = commit_on(harness, release, "chore: refresh release lockfiles", branch="release")
+    # The push this run is for lands only a ci commit, which never changes the release.
+    head: str = commit_on(
+        harness, history_sha(harness, "HEAD"), "ci: cache builds (#1780)", branch="main"
+    )
+    dequeued: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="success",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            release_queued=test_case.release_queued,
+            release_head=test_case.release_head,
+        ),
+        run_id=_RELEASE_PLEASE_RUN,
+        arguments=("dequeue", head),
+    )
+    assert dequeued.returncode == 0, dequeued.stdout + dequeued.stderr
+    assert len(logged(harness, _DEQUEUED)) == int(test_case.expected_dequeued)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PendingAttemptTestCase(
+            description="a cancelled attempt's pending Verify and a later run for another push",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            later_release_please_runs=((_REQUEUEING_RUN, "in_progress"),),
+            expected_exit_code=0,
+            expected_labelled=(),
+        ),
+        PendingAttemptTestCase(
+            description="the run that started the checks still working",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            later_release_please_runs=((_REQUEUEING_RUN, "in_progress"),),
+            expected_exit_code=1,
+            expected_labelled=("1769",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_pending_verify_when_holding_then_only_a_run_older_than_the_checks_keeps_it_live(
+    tmp_path: Path, test_case: PendingAttemptTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=test_case.release_please_runs,
+            later_release_please_runs=test_case.later_release_please_runs,
+        ),
+        run_id=500,
+        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
+    )
+    assert held.returncode == test_case.expected_exit_code, held.stdout + held.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WatchRunTestCase(
+            description="a 502 while the run is still going, then it passes",
+            watch_failures=1,
+            views=("in_progress", "completed success"),
+            expected_exit_code=0,
+            expected_watches=2,
+        ),
+        WatchRunTestCase(
+            description="a 502 on a run that had already passed",
+            watch_failures=1,
+            views=("completed success",),
+            expected_exit_code=0,
+            expected_watches=1,
+        ),
+        WatchRunTestCase(
+            description="the run failed",
+            watch_failures=1,
+            views=("completed failure",),
+            expected_exit_code=1,
+            expected_watches=1,
+        ),
+        WatchRunTestCase(
+            description="the run's state can't be read, then it failed",
+            watch_failures=2,
+            views=("error", "completed failure"),
+            expected_exit_code=1,
+            expected_watches=2,
+        ),
+        WatchRunTestCase(
+            description="the run never finishes",
+            watch_failures=0,
+            views=("in_progress",),
+            expected_exit_code=1,
+            expected_watches=20,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_watch_that_stops_early_when_watching_a_run_then_its_own_conclusion_decides(
+    tmp_path: Path, test_case: WatchRunTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    state: dict[str, object] = {"watch_failures": test_case.watch_failures}
+    state["views"] = list(test_case.views)
+    watched: subprocess.CompletedProcess[str] = run_freeze(
+        harness, state=state, run_id=500, arguments=("900",), script="watch_workflow_run.sh"
+    )
+    assert watched.returncode == test_case.expected_exit_code, watched.stdout + watched.stderr
+    assert len(logged(harness, r"^run watch 900 ")) == test_case.expected_watches
 
 
 if __name__ == "__main__":
