@@ -58,16 +58,20 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 			scrollTop = Math.max(0, scroller.getBoundingClientRect().top - el.getBoundingClientRect().top);
 			viewHeight = scroller.clientHeight;
 		};
+		let frame = 0;
 		const ro = new ResizeObserver(() => {
 			if (!scroller) {
 				scroller = scrollParent(el);
-				ro.observe(scroller);
 				scroller.addEventListener('scroll', measure, { passive: true });
+				// Watched from the next frame: an element above the one reported, watched inside its report, would only
+				// be reported a frame later, and the browser counts that as a resize loop.
+				frame = requestAnimationFrame(() => ro.observe(scroller!));
 			}
 			measure();
 		});
 		ro.observe(el);
 		return () => {
+			cancelAnimationFrame(frame);
 			ro.disconnect();
 			scroller?.removeEventListener('scroll', measure);
 		};

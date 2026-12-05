@@ -52,8 +52,10 @@
 	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
 	// menu; 3, the tabs below the view, the log among them.
 	let painted = $state(0);
+	// Whether the run has loaded, not its detail: a live run's detail reloads every second, which would restart the step.
+	const loaded = $derived(!!detail);
 	$effect(() => {
-		if (!detail || painted === 3) return;
+		if (!loaded || painted === 3) return;
 		let gone = false;
 		void afterPaint().then(() => !gone && painted++);
 		return () => (gone = true);
