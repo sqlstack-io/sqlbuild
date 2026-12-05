@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 
 from sqlbuild._native import SqlTestPlanEntry, sql_test_resource_id
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.executor.testing.types import SqlTestOutcome
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
@@ -51,9 +52,12 @@ def _unplaced_result(
 ) -> SqlTestExecutionResult:
     """An ERROR result that names why the test did not run, with no warehouse or DuckDB work."""
 
-    return SqlTestExecutionResult(
-        test_name=test_entry.name,
+    return failed_result(
+        SqlTestExecutionResult,
         outcome=SqlTestOutcome.ERROR,
+        reason=message,
+        code=code,
+        test_name=test_entry.name,
         source_path=test_entry.source_path,
         block_index=test_entry.block_index,
         parent_name=test_entry.parent_name,
@@ -62,7 +66,5 @@ def _unplaced_result(
         case_fingerprint=test_entry.case_fingerprint,
         parameter_schema=test_entry.parameter_schema,
         parameter_values=test_entry.parameter_values,
-        error_code=code,
-        error_message=message,
         real_model_count=test_entry.real_model_count,
     )

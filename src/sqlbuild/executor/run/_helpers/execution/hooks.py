@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from sqlbuild._native import (
     CompiledRelationLocation,
@@ -41,6 +41,7 @@ from sqlbuild.executor.run.models import (
     HookSkipResult,
 )
 from sqlbuild.executor.run.types import HookPhase
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import (
     _empty_provider_container,
@@ -201,26 +202,24 @@ def _invoke_python_hook(
     )
     if hook_function is None:
         error_message: str = f"{hook_label} was not found in the runtime hook registry"
-        _record_hook_result(
+        _record_hook_failure(
             hook_results=hook_results,
             phase=phase,
             hook_index=hook_index,
             hook_type="python",
             label=hook_entry.name,
-            status=ExecutionStatus.FAILED,
-            error_message=error_message,
+            reason=error_message,
         )
         raise ExecutorInputError(error_message)
     if model_name is None or destination is None:
         error_message = f"{hook_label} is missing runtime model context"
-        _record_hook_result(
+        _record_hook_failure(
             hook_results=hook_results,
             phase=phase,
             hook_index=hook_index,
             hook_type="python",
             label=hook_entry.name,
-            status=ExecutionStatus.FAILED,
-            error_message=error_message,
+            reason=error_message,
         )
         raise ExecutorInputError(error_message)
 
@@ -235,14 +234,14 @@ def _invoke_python_hook(
             hook_run=hook_run,
         )
     except ExecutorInputError as exc:
-        _record_hook_result(
+        _record_hook_failure(
             hook_results=hook_results,
             phase=phase,
             hook_index=hook_index,
             hook_type="python",
             label=hook_entry.name,
-            status=ExecutionStatus.FAILED,
-            error_message=f"{hook_label} failed: {exc}",
+            reason=f"{hook_label} failed",
+            error=exc,
         )
         raise ExecutorInputError(f"{hook_label} failed: {exc}") from exc
     with OperationLifecycle(
@@ -263,26 +262,25 @@ def _invoke_python_hook(
         except Exception as exc:
             lifecycle.failed(error=exc)
             error_message: str = f"{hook_label} failed: {exc}"
-            _record_hook_result(
+            _record_hook_failure(
                 hook_results=hook_results,
                 phase=phase,
                 hook_index=hook_index,
                 hook_type="python",
                 label=hook_entry.name,
-                status=ExecutionStatus.FAILED,
-                error_message=error_message,
+                reason=f"{hook_label} failed",
+                error=exc,
             )
             raise ExecutorInputError(error_message) from exc
         if returned is not None and not isinstance(returned, HookSkipResult):
             error_message = f"{hook_label} returned unsupported value; return None or ctx.skip(...)"
-            _record_hook_result(
+            _record_hook_failure(
                 hook_results=hook_results,
                 phase=phase,
                 hook_index=hook_index,
                 hook_type="python",
                 label=hook_entry.name,
-                status=ExecutionStatus.FAILED,
-                error_message=error_message,
+                reason=error_message,
             )
             raise ExecutorInputError(error_message)
     if isinstance(returned, HookSkipResult):
@@ -386,14 +384,13 @@ def _execute_sql_hook(
             ):
                 adapter.execute(connection=connection, sql=statement)
     except Exception as exc:
-        _record_hook_result(
+        _record_hook_failure(
             hook_results=hook_results,
             phase=phase,
             hook_index=hook_index,
             hook_type="sql",
             label=label,
-            status=ExecutionStatus.FAILED,
-            error_message=str(exc),
+            error=exc,
         )
         raise
     _record_hook_result(
@@ -413,15 +410,13 @@ def _record_hook_result(
     hook_index: int,
     hook_type: str,
     label: str,
-    status: ExecutionStatus,
+    status: Literal[ExecutionStatus.SUCCESS, ExecutionStatus.SKIPPED],
     skip_mode: SkipMode | None = None,
     skip_reason: str | None = None,
-    error_message: str | None = None,
 ) -> None:
     if hook_results is None:
         return
-    result_accumulator: list[HookExecutionResult] = hook_results
-    result_accumulator.append(
+    hook_results.append(
         HookExecutionResult(
             phase=phase,
             index=hook_index,
@@ -430,7 +425,31 @@ def _record_hook_result(
             status=status,
             skip_mode=skip_mode,
             skip_reason=skip_reason,
-            error_message=error_message,
+        )
+    )
+
+
+def _record_hook_failure(
+    *,
+    hook_results: list[HookExecutionResult] | None,
+    phase: HookPhase,
+    hook_index: int,
+    hook_type: str,
+    label: str,
+    reason: str | None = None,
+    error: BaseException | None = None,
+) -> None:
+    if hook_results is None:
+        return
+    hook_results.append(
+        failed_result(
+            HookExecutionResult,
+            reason=reason,
+            error=error,
+            phase=phase,
+            index=hook_index,
+            hook_type=hook_type,
+            label=label,
         )
     )
 

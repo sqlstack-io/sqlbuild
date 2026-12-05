@@ -26,6 +26,8 @@ from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 _RECORD_FIELDS: frozenset[str] = frozenset(
     {"failure", "error_message", "message", "error_code", "failed_phase", "error_detail"}
 )
+# The result field the failure's phase fills; a hook result's own `phase` is its hook phase.
+_PHASE_FIELDS: tuple[str, ...] = ("failed_phase", "phase")
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +113,10 @@ def build_failed_result(target: Any, inputs: FailureInputs, fields: dict[str, An
     status: object = fields.pop(shape.status_field, shape.failed_statuses[0])
     if status not in shape.failed_statuses:
         raise TypeError(f"failed_result cannot record {result_type.__name__} as {status}")
+    names: set[str] = {result_field.name for result_field in dataclasses.fields(result_type)}
+    phase_field: str | None = next((n for n in _PHASE_FIELDS if n in names), None)
+    if inputs.phase is not None and phase_field is not None:
+        fields[phase_field] = inputs.phase
     values: dict[str, Any] = (
         dict(fields)
         if isinstance(target, type)
@@ -121,7 +127,6 @@ def build_failed_result(target: Any, inputs: FailureInputs, fields: dict[str, An
         inputs=inputs,
         earlier=None if isinstance(target, type) else target.failure,
     )
-    names: set[str] = {result_field.name for result_field in dataclasses.fields(result_type)}
     filled: dict[str, Any] = {
         **fields,
         **shape.also_failed,
@@ -131,8 +136,6 @@ def build_failed_result(target: Any, inputs: FailureInputs, fields: dict[str, An
     }
     if record.code is not None and "error_code" in names:
         filled["error_code"] = record.code
-    if inputs.phase is not None and "failed_phase" in names:
-        filled["failed_phase"] = inputs.phase
     if record.detail is not None and "error_detail" in names:
         filled["error_detail"] = record.detail
     if isinstance(target, type):
