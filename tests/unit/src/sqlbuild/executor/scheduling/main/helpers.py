@@ -10,3 +10,9 @@ def raised(error: BaseException) -> BaseException:
         raise error
     except BaseException as caught:
         return caught
+
+
+class MessageNoneError(Exception):
+    """An exception whose `message` attribute is set but empty, as some client libraries do."""
+
+    message: str | None = None

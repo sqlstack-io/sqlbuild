@@ -118,3 +118,4 @@ class UnreportedNodeTestCase:
     error: BaseException
     # Each node result the build recorded, as (model name, status, error message).
     expected_recorded: list[tuple[str, ExecutionStatus, str | None]]
+    recording_error: Exception | None = None

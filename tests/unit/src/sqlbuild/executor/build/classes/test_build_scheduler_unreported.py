@@ -25,6 +25,18 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_build_who
             ],
         ),
         UnreportedNodeTestCase(
+            description="when recording the failure raises, the node's own error still escapes",
+            error=ConnectionResetError("warehouse connection reset"),
+            recording_error=RuntimeError("heartbeat lost"),
+            expected_recorded=[
+                (
+                    "orders",
+                    ExecutionStatus.FAILED,
+                    "execution ended before the node reported a result: warehouse connection reset",
+                )
+            ],
+        ),
+        UnreportedNodeTestCase(
             description="a run cancel stops the build without failing the running node",
             error=KeyboardInterrupt("run cancellation requested"),
             expected_recorded=[],
@@ -42,7 +54,9 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_build_who
 def test_given_a_node_that_raises_when_the_build_runs_then_only_a_node_error_fails_it(
     test_case: UnreportedNodeTestCase,
 ) -> None:
-    escaped, recorded = run_build_whose_node_raises(test_case.error)
+    escaped, recorded = run_build_whose_node_raises(
+        test_case.error, recording_error=test_case.recording_error
+    )
 
     assert escaped is type(test_case.error)
     assert recorded == test_case.expected_recorded

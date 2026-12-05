@@ -1313,10 +1313,15 @@ class BuildScheduler:
 
         if not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError):
             return
-        self._handle_completion(
-            key=key,
-            result=self._failed_node_result(key=key, reason=UNREPORTED_NODE_REASON, error=error),
-        )
+        try:
+            self._handle_completion(
+                key=key,
+                result=self._failed_node_result(
+                    key=key, reason=UNREPORTED_NODE_REASON, error=error
+                ),
+            )
+        except Exception as recording_error:  # noqa: BLE001 - the node's own error still escapes
+            error.add_note(f"Recording the node's failure also failed: {recording_error}")
 
     def _failed_node_result(
         self,
@@ -1691,7 +1696,7 @@ class BuildScheduler:
                     code=BUILD_WORKER_FAILED_CODE,
                     model_name=model_entry.name,
                 )
-        if deadline is not None and deadline.expired and result.status != ExecutionStatus.SUCCESS:
+        if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
         duration: int = int((time.monotonic() - start) * 1000)
         completed_result: ModelExecutionResult = dataclasses.replace(result, duration_ms=duration)

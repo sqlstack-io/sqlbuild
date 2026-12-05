@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from functools import partial
 from operator import attrgetter
 from queue import Queue
 from types import SimpleNamespace
@@ -171,6 +172,12 @@ def _no_pause() -> None:
     """A node that finishes at once."""
 
 
+def _raise(error: Exception | None) -> None:
+    """Raise `error`, as a failing completion callback does."""
+
+    raise cast(Exception, error)
+
+
 def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, bool]:
     """Each node whose claim the build released, and whether the slow node was running then."""
 
@@ -232,7 +239,7 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
 
 
 def run_build_whose_node_raises(
-    error: BaseException,
+    error: BaseException, *, recording_error: Exception | None = None
 ) -> tuple[type[BaseException], list[tuple[str, ExecutionStatus, str | None]]]:
     """What escapes a build whose one node raises `error`, and each node result it then records."""
 
@@ -248,6 +255,7 @@ def run_build_whose_node_raises(
 
     def handle_completion(*, key: CompiledObjectKey, result: ModelExecutionResult) -> None:
         recorded.append((key.name, result.status, result.error_message))
+        {None: _no_pause}.get(recording_error, partial(_raise, recording_error))()
 
     scheduler._worker = worker
     scheduler._handle_completion = handle_completion

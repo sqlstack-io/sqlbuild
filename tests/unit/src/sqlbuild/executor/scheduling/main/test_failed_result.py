@@ -19,7 +19,7 @@ from tests.unit.src.sqlbuild.executor.scheduling.main._test_types import (
     FailedResultTestCase,
     RefusedFailedResultTestCase,
 )
-from tests.unit.src.sqlbuild.executor.scheduling.main.helpers import raised
+from tests.unit.src.sqlbuild.executor.scheduling.main.helpers import MessageNoneError, raised
 
 _THIS_TEST: str = (
     "tests.unit.src.sqlbuild.executor.scheduling.main.test_failed_result."
@@ -76,6 +76,17 @@ _THIS_TEST: str = (
                 "code": "E200",
                 "error_type": "TimeoutError",
             },
+        ),
+        FailedResultTestCase(
+            description="an exception whose message attribute is None is worded by its text",
+            target=ModelExecutionResult,
+            arguments={
+                "error": MessageNoneError("relation orders is locked"),
+                "model_name": "fct_orders",
+                "status": ExecutionStatus.FAILED,
+            },
+            expected_fields={"error_message": "relation orders is locked"},
+            expected_record={"node": "model:fct_orders", "error_type": "MessageNoneError"},
         ),
         FailedResultTestCase(
             description="a clone item's reason fills its message",
