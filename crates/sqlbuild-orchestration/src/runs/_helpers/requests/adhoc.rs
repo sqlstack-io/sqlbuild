@@ -1,6 +1,6 @@
 //! Resolve a command against the current publication and freeze it as an ad-hoc run request.
 
-use crate::runs::_helpers::requests::prepared_calls::plan_off_worker;
+use crate::runs::_helpers::requests::prepared_calls::{off_worker, plan_off_worker};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
@@ -22,7 +22,7 @@ use crate::runs::_helpers::requests::publication::{
 };
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
-use crate::runs::constants::{ADHOC_AUDIT_TAG, LOAD_VERB};
+use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan,
     FrozenAdhoc, RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
@@ -47,7 +47,7 @@ pub(crate) async fn frozen_adhoc_request(
             Err("this target has no publication yet".into()),
         ));
     };
-    frozen_publication_request(
+    frozen_ungrouped_request(
         transaction,
         context,
         (snapshot.snapshot_id, &publication),
@@ -56,7 +56,36 @@ pub(crate) async fn frozen_adhoc_request(
     .await
 }
 
-/// [`frozen_adhoc_request`] over a publication the caller already holds.
+/// [`frozen_adhoc_request`] over a publication the caller already holds; a build of one job group is refused, as only the group's own run builds its members.
+pub(crate) async fn frozen_ungrouped_request(
+    transaction: ControlTransaction,
+    context: &AuditContext,
+    (snapshot_id, publication): (Uuid, &CachedPublication),
+    (request, run_id): (&AdhocCheckRequest, Uuid),
+) -> Result<(ControlTransaction, Result<FrozenAdhoc, String>), ControlError> {
+    let command = request.command.clone();
+    let grouped = off_worker(&publication.prepared, move |prepared| {
+        prepared.group_member_commands(&command)
+    })
+    .await?;
+    if let Ok(Some((group, _))) = grouped {
+        let refusal = format!(
+            "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as \
+             one build; run the group instead (its Run, or job_key \"{group}\"), which builds \
+             each member as its own build"
+        );
+        return Ok((transaction, Err(refusal)));
+    }
+    frozen_publication_request(
+        transaction,
+        context,
+        (snapshot_id, publication),
+        (request, run_id),
+    )
+    .await
+}
+
+/// [`frozen_adhoc_request`] over a publication the caller already holds, for any command, a group's included.
 pub(crate) async fn frozen_publication_request(
     transaction: ControlTransaction,
     context: &AuditContext,

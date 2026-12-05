@@ -1,4 +1,4 @@
-//! A plan or dry run of a group freezes each member as the group's run builds it, so neither ever merges the members' settings.
+//! A plan of a group freezes each member as the group's run builds it, so it never merges the members' settings.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +18,7 @@ use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
 /// The frozen command, or why it cannot run; for a build naming one group, its members frozen one by one and joined into one request, with the group's name and each member's own request.
-pub(in crate::runs) async fn frozen_command(
+async fn frozen_command(
     mut transaction: ControlTransaction,
     context: &AuditContext,
     (snapshot_id, publication): (Uuid, &CachedPublication),

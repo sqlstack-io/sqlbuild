@@ -6,19 +6,16 @@ use uuid::Uuid;
 
 use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::requests::adhoc::permission_decisions;
-use crate::runs::_helpers::requests::group_plan::frozen_command;
+use crate::runs::_helpers::requests::adhoc::{frozen_ungrouped_request, permission_decisions};
 use crate::runs::constants::{CLONE_CHECK_NOTE, JANITOR_CHECK_NOTE};
-use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
-};
-use crate::runs::types::{CommandPlanner, FrozenGroup};
+use crate::runs::models::{AdhocCheck, AdhocCheckRequest, FrozenAdhoc, RunCommand};
+use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
-/// Without view on every current node the dry run reveals nothing, and it never records a denial; a build naming one group is frozen and decided member by member, as its plan is.
+/// Without view on every current node the dry run reveals nothing, and it never records a denial; a build of one job group is refused as its launch is.
 pub async fn check_adhoc_run(
     store: &ControlStore,
     (context, principal_id): (&AuditContext, Uuid),
@@ -41,7 +38,7 @@ pub async fn check_adhoc_run(
     .await?;
     let (transaction, frozen) = match current {
         Some((snapshot, publication)) if viewing => {
-            let (transaction, frozen) = frozen_command(
+            let (transaction, frozen) = frozen_ungrouped_request(
                 transaction,
                 context,
                 (snapshot.snapshot_id, &publication),
@@ -59,15 +56,12 @@ pub async fn check_adhoc_run(
             Err("view on every node of this target is required".to_owned()),
         ),
     };
-    let (
-        FrozenAdhoc {
-            verb,
-            request: frozen,
-            fit,
-            still_running,
-        },
-        group,
-    ) = match frozen {
+    let FrozenAdhoc {
+        verb,
+        request: frozen,
+        fit,
+        still_running,
+    } = match frozen {
         Ok(frozen) => frozen,
         Err(refusal) => {
             commit(transaction).await?;
@@ -91,7 +85,7 @@ pub async fn check_adhoc_run(
         _ => None,
     };
     let (transaction, permissions) =
-        decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
+        permission_decisions(transaction, principal_id, (&frozen, &fit)).await?;
     commit(transaction).await?;
     Ok(AdhocCheck {
         snapshot_id: Some(frozen.snapshot_id),
@@ -105,43 +99,4 @@ pub async fn check_adhoc_run(
         still_running,
         note,
     })
-}
-
-/// The permissions launching `frozen` needs; for a group, the launching action is decided once over all its members and the rest per member's own request.
-async fn decided_permissions(
-    transaction: ControlTransaction,
-    principal_id: Uuid,
-    (frozen, group, fit): (&RunRequest, &FrozenGroup, &RerunFit),
-) -> Result<(ControlTransaction, Vec<AdhocPermission>), ControlError> {
-    let (mut transaction, mut permissions) =
-        permission_decisions(transaction, principal_id, (frozen, fit)).await?;
-    let Some((_, members)) = group else {
-        return Ok((transaction, permissions));
-    };
-    permissions.truncate(1);
-    for (_, member) in members {
-        let decided;
-        (transaction, decided) =
-            permission_decisions(transaction, principal_id, (member, fit)).await?;
-        permissions = merged_permissions(permissions, decided.into_iter().skip(1));
-    }
-    Ok((transaction, permissions))
-}
-
-/// Each action decided so far, allowed only when every decision of it allows it, with the first refusal's reason; a group's launching action is decided once over all its members, and the rest per member.
-fn merged_permissions(
-    mut merged: Vec<AdhocPermission>,
-    decided: impl IntoIterator<Item = AdhocPermission>,
-) -> Vec<AdhocPermission> {
-    for permission in decided {
-        match merged
-            .iter_mut()
-            .find(|known| known.action == permission.action)
-        {
-            Some(known) if known.allowed && !permission.allowed => *known = permission,
-            Some(_) => {}
-            None => merged.push(permission),
-        }
-    }
-    merged
 }
