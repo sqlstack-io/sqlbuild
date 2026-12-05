@@ -894,3 +894,12 @@ pub(crate) struct StalledRepublishTestCase {
     pub(crate) expected_step: &'static str,
     pub(crate) expected_error: &'static str,
 }
+
+pub(crate) struct GroupFreezeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member's job and the nodes its plan counts as built by the members it waits for.
+    pub(crate) expected_upstream: &'static [(&'static str, &'static [&'static str])],
+    /// The dry run's error when one member's command is refused.
+    pub(crate) expected_member_refusal: &'static str,
+}

@@ -84,6 +84,8 @@ mod test_development;
 mod test_development_hosts;
 #[path = "test_external_sessions.rs"]
 mod test_external_sessions;
+#[path = "test_group_freezes.rs"]
+mod test_group_freezes;
 #[path = "test_ingestion_turns.rs"]
 mod test_ingestion_turns;
 #[path = "test_location_health.rs"]

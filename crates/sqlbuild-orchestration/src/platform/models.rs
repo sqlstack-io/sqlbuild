@@ -607,6 +607,9 @@ pub struct PlanMember {
     pub selection: std::collections::BTreeSet<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub jobs: std::collections::BTreeMap<String, crate::runs::models::PinnedJob>,
+    /// The nodes the members it waits for, directly or through others, build before it, which its plan counts as built.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub upstream: std::collections::BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

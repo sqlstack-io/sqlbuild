@@ -30,12 +30,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     LOADER_PROJECT_FILES,
     REPORTS_PROJECT_FILES,
     STAGED_CUSTOMERS_FILES,
+    UNBUILT_GROUP_FILES,
     WAREHOUSE_HOOK,
     WAREHOUSE_REFUSAL,
     JobSettingsLocation,
     adhoc_run,
     band_job,
     cli_plan,
+    dry_run,
     edited_worker_location,
     error_code,
     job_keys,
@@ -417,18 +419,41 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
         GroupPreviewTestCase(
             description="members on different warehouses reaching one seed preview one by one",
             command=("build", "--select", "job:nightly_job_group"),
+            unbuilt={},
             expected_cli_error="S027",
             expected_members=[
                 ("orders_job", 0, ["orders", "raw_orders"], "ORDERS_WH"),
                 ("refunds_job", 0, ["raw_orders", "refunds"], "REFUNDS_WH"),
                 ("reports_job", 1, ["order_summary"], None),
             ],
+            expected_member_errors=[None, None, None],
         ),
         GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
             command=("build", "--select", "job:nightly_job_group,orders"),
+            unbuilt={},
             expected_cli_error=None,
             expected_members=[("orders_job", 0, ["orders"], "ORDERS_WH")],
+            expected_member_errors=[None],
+        ),
+        GroupPreviewTestCase(
+            description="a later stage counts what the member it waits for builds first",
+            command=("build", "--select", "job:late_job_group"),
+            unbuilt=UNBUILT_GROUP_FILES,
+            expected_cli_error=None,
+            expected_members=[
+                ("late_orders_job", 0, ["late_orders"], None),
+                ("late_summary_job", 1, ["late_summary"], None),
+            ],
+            expected_member_errors=[None, None],
+        ),
+        GroupPreviewTestCase(
+            description="a later stage whose builder is narrowed away still misses it",
+            command=("build", "--select", "job:late_job_group,late_summary"),
+            unbuilt=UNBUILT_GROUP_FILES,
+            expected_cli_error="S301",
+            expected_members=[("late_summary_job", 1, [], None)],
+            expected_member_errors=["S301"],
         ),
     ],
     ids=lambda case: case.description,
@@ -438,11 +463,16 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
 ) -> None:
     command: list[str] = list(test_case.command)
     location: JobSettingsLocation
-    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES) as location:
+    with job_settings_location(
+        tmp_path, monkeypatch, GROUP_PROJECT_FILES, unbuilt=test_case.unbuilt
+    ) as location:
+        checked: dict[str, Any] = dry_run(location, command)
         previewed: dict[str, Any] = preview(location, command)
         planned: dict[str, Any] = cli_plan(location.project, command)
         log: str = location.log.read_text()
+    assert checked["error"] is None, checked
     assert error_code(planned) == test_case.expected_cli_error, planned
     members: list[tuple[str, int, list[str], str | None]] = planned_members(previewed)
     assert members == test_case.expected_members, (previewed, log)
-    assert all(error_code(member["document"]) is None for member in previewed["members"]), previewed
+    errors: list[str | None] = [error_code(member["document"]) for member in previewed["members"]]
+    assert errors == test_case.expected_member_errors, previewed

@@ -40,7 +40,7 @@ pub(super) async fn plan_location(
     if members.is_empty() {
         return plan_one(
             (options, runtime),
-            (selection, settings, fresh),
+            (selection, settings, (fresh, &BTreeSet::new())),
             copy,
             stopped,
         )
@@ -53,7 +53,7 @@ pub(super) async fn plan_location(
         let selection: PlanSelection<'_> = (&member.selection, &member.jobs);
         let Some(((document, member_diffs), _)) = plan_one(
             (options, runtime),
-            (selection, settings, fresh),
+            (selection, settings, (fresh, &member.upstream)),
             copy,
             stopped.as_mut(),
         )
@@ -75,10 +75,14 @@ pub(super) async fn plan_location(
     )))
 }
 
-/// One build's plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first.
+/// One build's plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; `upstream` names the nodes earlier group members build, which it counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
-    ((selection, jobs), (settings, given), fresh): (PlanSelection<'_>, PlanSettings<'_>, bool),
+    ((selection, jobs), (settings, given), (fresh, upstream)): (
+        PlanSelection<'_>,
+        PlanSettings<'_>,
+        (bool, &BTreeSet<String>),
+    ),
     ((client, session_id, generation), pings): (
         (&LocationWorkClient, Uuid, i64),
         Option<&WorkProgressPings>,
@@ -121,6 +125,7 @@ async fn plan_one(
         consumption: planned.consumption,
         jobs: jobs.clone(),
         given: given.clone(),
+        upstream: upstream.clone(),
     };
     let planned_at: DateTime<Utc> = Utc::now();
     if !fresh
@@ -141,6 +146,7 @@ async fn plan_one(
         "consumption": planned.consumption,
         "jobs": jobs,
         "given": given,
+        "upstream": upstream,
         "project_dir": options.project_dir,
         "target": options.target,
     }});

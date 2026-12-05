@@ -271,6 +271,28 @@ GROUP_PROJECT_FILES: dict[str, str] = {
     ),
 }
 
+UNBUILT_GROUP_FILES: dict[str, str] = {
+    "sql/models/late_orders.sql": (
+        "MODEL (description 'Orders that arrived late.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/late_summary.sql": (
+        "MODEL (description 'Late orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("late_orders")\n'
+    ),
+    "orchestration/jobs/late_orders_job.toml": (
+        'name = "late_orders_job"\ndescription = "Late orders."\nselect = "late_orders"\n'
+    ),
+    "orchestration/jobs/late_summary_job.toml": (
+        'name = "late_summary_job"\ndescription = "Count late orders."\nselect = "late_summary"\n'
+    ),
+    "orchestration/job_groups/late_job_group.toml": (
+        'name = "late_job_group"\ndescription = "Late orders, then their count."\n'
+        'jobs = ["late_summary_job", "late_orders_job"]\n'
+    ),
+}
+"""Models and a two-stage group added after the target was built, so neither exists there yet."""
+
 
 class JobSettingsLocation(NamedTuple):
     api: SnapshotApi
@@ -297,9 +319,12 @@ def job_settings_location(
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str] = JOB_PROJECT_FILES,
     environment: dict[str, str] | None = None,
+    unbuilt: dict[str, str] | None = None,
 ) -> Iterator[JobSettingsLocation]:
-    """Build the project, serve it with a scheduler's local workers, and sign an admin in."""
+    """Build the project, add the `unbuilt` files, serve it with a scheduler's local workers,
+    and sign an admin in."""
     project: Path = _built_project(tmp_path, files)
+    write_files(project_dir=project, files=unbuilt or {})
     with _served_location(tmp_path, monkeypatch, (project, project), environment) as location:
         yield location
 
@@ -428,6 +453,22 @@ def preview(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]
     outcome: dict[str, Any] = result["result_json"]["outcome"]
     assert outcome["kind"] == "plan", outcome
     return outcome["document"]
+
+
+def dry_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:
+    """A person's dry run of `command`, as the Plan page checks it before asking for a plan."""
+    api: SnapshotApi = location.api
+    return person_request(
+        api,
+        "/api/control/runs/adhoc/check",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "command": command,
+            "priority": 0,
+        },
+        session=location.session,
+    )
 
 
 def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:

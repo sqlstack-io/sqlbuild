@@ -3,6 +3,7 @@
 use crate::planner_phases::_helpers::inputs::contexts::class_field;
 use crate::planner_phases::_helpers::inputs::runtime::runtime_field;
 use crate::planner_phases::_helpers::inputs::runtime::warehouse_field;
+use crate::planner_phases::_helpers::outputs::group_upstream::upstream;
 use crate::planner_phases::constants::{AUDIT_KIND, MISSING_UPSTREAM_CODE};
 use crate::planner_phases::main::inputs::runtime_dialect::runtime_dialect;
 use crate::planner_phases::main::inputs::runtime_reads::runtime_reads;
@@ -35,7 +36,7 @@ use sqlbuild_python_project::resource_views::main::seed_reads::external::externa
 use sqlbuild_python_project::resource_views::main::seed_reads::key::key;
 use std::collections::{BTreeMap, HashMap};
 
-/// Refuse a selected scope whose reads don't exist; the end-of-build audits whose reads don't exist and that aren't selected by name are returned as not run, by name with what they miss.
+/// Refuse a selected scope whose reads don't exist, counting what earlier group members build as existing; the end-of-build audits whose reads don't exist and that aren't selected by name are returned as not run, by name with what they miss.
 pub(crate) fn check_selected_scope_buildability<'py>(
     runtime: &Bound<'py, PyAny>,
     scopes: &Bound<'py, PyAny>,
@@ -51,6 +52,14 @@ pub(crate) fn check_selected_scope_buildability<'py>(
         let seed = seed?;
         if external(&seed)?.is_truthy()? {
             satisfied_keys.insert(GraphKey::from(&native_key(&key(&seed)?)?));
+        }
+    }
+    for key in upstream() {
+        if let Some((kind, name)) = key.split_once(':') {
+            satisfied_keys.insert(GraphKey {
+                kind: kind.to_owned(),
+                name: name.to_owned(),
+            });
         }
     }
     let snapshot = warehouse_field(warehouse, |warehouse| &warehouse.snapshot)?;
