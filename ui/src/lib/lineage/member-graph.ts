@@ -177,7 +177,7 @@ export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly 
  * member's list empty, which can't be told from a group whose waits are all orderings, so the page
  * works the reasons out from lineage instead (`memberLinks`), which finds none for the latter too.
  */
-export function publishedLinks(members: readonly JobGroupMember[]): Map<string, NodeLink[]> | null {
+function publishedLinks(members: readonly JobGroupMember[]): Map<string, NodeLink[]> | null {
 	if (!members.some((m) => m.reasons.length)) return null;
 	const links = new Map<string, NodeLink[]>();
 	for (const [jobKey, waits] of waitsWithin(members)) for (const upstream of waits) links.set(pairKey(upstream, jobKey), []);
@@ -189,6 +189,11 @@ export function publishedLinks(members: readonly JobGroupMember[]): Map<string, 
 		}
 	}
 	return links;
+}
+
+/** Why each member waits for another, node by node: as the server publishes it, or worked out from lineage for a snapshot that predates that. */
+export function waitLinks(members: readonly JobGroupMember[], info: ReadonlyMap<string, MemberInfo>, catalog: readonly CatalogNode[]): Map<string, NodeLink[]> {
+	return publishedLinks(members) ?? memberLinks(members, info, catalog);
 }
 
 /**
