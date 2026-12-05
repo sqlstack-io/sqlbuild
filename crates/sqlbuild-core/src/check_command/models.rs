@@ -8,6 +8,8 @@ pub enum CheckStatus {
     Pass,
     Warn,
     Fail,
+    /// Not run because what its upstream last produced stands, as `--changed` keeps it.
+    Skip,
 }
 
 impl CheckStatus {
@@ -18,6 +20,7 @@ impl CheckStatus {
             Self::Pass => "PASS",
             Self::Warn => "WARN",
             Self::Fail => "FAIL",
+            Self::Skip => "SKIP",
         }
     }
 
@@ -28,6 +31,7 @@ impl CheckStatus {
             Self::Pass => "pass",
             Self::Warn => "warn",
             Self::Fail => "fail",
+            Self::Skip => "skipped",
         }
     }
 }

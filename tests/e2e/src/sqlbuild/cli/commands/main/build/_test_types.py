@@ -1715,6 +1715,7 @@ class ChangedReadSideE2ETestCase:
     expected_ran: frozenset[str]
     expected_calls: tuple[str, ...]
     expected_assets: tuple[tuple[str, str, str | None], ...]
+    expected_checks: tuple[tuple[str, str], ...]
     expected_control_calls: tuple[str, ...]
 
 
