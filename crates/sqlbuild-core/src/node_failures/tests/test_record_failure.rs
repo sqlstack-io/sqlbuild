@@ -1,25 +1,6 @@
 use crate::node_failures::main::record_failure::record_failure;
-use crate::node_failures::models::{FailureParts, RaisedError};
+use crate::node_failures::tests::helpers::{parts, raised};
 use crate::node_failures::tests::test_types::RecordFailureTestCase;
-
-fn parts(reason: Option<&str>, error: Option<RaisedError>) -> FailureParts {
-    FailureParts {
-        node: "raw_events".to_owned(),
-        code_path: "sqlbuild.executor.load.main._execute.execute_loader".to_owned(),
-        reason: reason.map(str::to_owned),
-        error,
-        phase: Some("read".to_owned()),
-        ..FailureParts::default()
-    }
-}
-
-fn raised(type_name: &str, message: &str, place: Option<&str>) -> Option<RaisedError> {
-    Some(RaisedError {
-        type_name: type_name.to_owned(),
-        message: message.to_owned(),
-        place: place.map(str::to_owned),
-    })
-}
 
 #[test]
 fn given_failure_parts_when_recording_then_reason_is_never_empty() {

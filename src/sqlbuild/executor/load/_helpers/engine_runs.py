@@ -152,8 +152,6 @@ def engine_result(
         return LoadExecutionResult(status=ExecutionStatus.SUCCESS, rows_affected=rows, **fields)
     read_error: BaseException | None = run.read_error
     if read_error is not None and not error_message(read_error).strip():
-        # The engine words an exception without a message as its bare class name; its record
-        # names the class and where it was raised.
         return failed_result(
             LoadExecutionResult,
             reason=f"Loader {LOADER_READ_PHASE} failed",

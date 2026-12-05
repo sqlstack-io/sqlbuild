@@ -2107,3 +2107,12 @@ class SnapshotNextVersionTestCase:
     description: str
     model: str
     expected_versions: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class MessagelessLoadFailureE2ETestCase:
+    """A load whose run raises an exception with no message, which once recorded a success."""
+
+    description: str
+    raised: str
+    expected_message: str

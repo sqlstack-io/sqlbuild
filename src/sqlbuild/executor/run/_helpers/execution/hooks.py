@@ -414,7 +414,8 @@ def _record_hook_result(
 
     if hook_results is None:
         return
-    hook_results.append(
+    result_accumulator: list[HookExecutionResult] = hook_results
+    result_accumulator.append(
         HookExecutionResult(
             phase=phase,
             index=hook_index,
@@ -439,7 +440,8 @@ def _record_hook_failure(
 ) -> None:
     if hook_results is None:
         return
-    hook_results.append(
+    result_accumulator: list[HookExecutionResult] = hook_results
+    result_accumulator.append(
         failed_result(
             HookExecutionResult,
             reason=reason,

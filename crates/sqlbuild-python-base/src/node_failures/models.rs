@@ -6,8 +6,8 @@ use pyo3::{pyclass, pymethods};
 use sqlbuild_core::node_failures::main::record_failure::record_failure;
 use sqlbuild_core::node_failures::models::{FailureParts, FailureRecord};
 
+use crate::native_host::main::raised_exception::raised_exception;
 use crate::node_failures::_helpers::exception_types::FailureRecordError;
-use crate::node_failures::_helpers::raised_errors::raised_error;
 
 /// Why a node failed. Constructing one with neither a reason nor an exception raises `FailureRecordError`.
 #[pyclass(name = "FailureRecord", module = "sqlbuild._native", frozen)]
@@ -31,28 +31,28 @@ pub struct PythonFailureRecord {
 
 #[pymethods]
 impl PythonFailureRecord {
+    /// Records why a node failed: `site` is `(node, code_path)`, `facts` is `(phase, code, detail)`.
     #[new]
-    #[pyo3(signature = (*, node, code_path, reason=None, error=None, phase=None, code=None, detail=None))]
+    #[pyo3(signature = (*, site, reason=None, error=None, facts=(None, None, None)))]
     pub fn new(
-        node: String,
-        code_path: String,
+        site: (String, String),
         reason: Option<String>,
         error: Option<&Bound<'_, PyBaseException>>,
-        phase: Option<String>,
-        code: Option<String>,
-        detail: Option<String>,
+        facts: (Option<String>, Option<String>, Option<String>),
     ) -> PyResult<Self> {
+        let (node, code_path) = site;
+        let (phase, code, detail) = facts;
         let parts: FailureParts = FailureParts {
             node,
             code_path,
             reason,
-            error: error.map(raised_error).transpose()?,
+            error: error.map(raised_exception).transpose()?,
             phase,
             code,
             detail,
         };
-        let record: FailureRecord =
-            record_failure(parts).map_err(|refused| FailureRecordError::new_err(refused.to_string()))?;
+        let record: FailureRecord = record_failure(parts)
+            .map_err(|refused| FailureRecordError::new_err(refused.to_string()))?;
         Ok(Self {
             node: record.node,
             reason: record.reason,

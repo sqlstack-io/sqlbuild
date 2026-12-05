@@ -1276,13 +1276,10 @@ class FailureRecord:
     def __init__(
         self,
         *,
-        node: str,
-        code_path: str,
+        site: tuple[str, str],
         reason: str | None = None,
         error: BaseException | None = None,
-        phase: str | None = None,
-        code: str | None = None,
-        detail: str | None = None,
+        facts: tuple[str | None, str | None, str | None] = (None, None, None),
     ) -> None: ...
 
 class WarehouseReads:

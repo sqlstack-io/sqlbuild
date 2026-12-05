@@ -1,7 +1,7 @@
 //! The one place a node's failure is recorded, refusing a failure that says nothing.
 
 use crate::node_failures::errors::FailureRecordError;
-use crate::node_failures::models::{FailureParts, FailureRecord, RaisedError};
+use crate::node_failures::models::{FailureParts, FailureRecord, RaisedException};
 
 /// The record of `parts`: the site's reason, the exception's text, or both joined; refused when neither says anything.
 pub fn record_failure(parts: FailureParts) -> Result<FailureRecord, FailureRecordError> {
@@ -34,7 +34,7 @@ pub fn record_failure(parts: FailureParts) -> Result<FailureRecord, FailureRecor
 }
 
 /// An exception's message, or its class and place when it has none.
-fn raised_text(error: &RaisedError) -> String {
+fn raised_text(error: &RaisedException) -> String {
     let message: &str = error.message.trim();
     if !message.is_empty() {
         return message.to_owned();

@@ -18,6 +18,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DeferCloneBuildE2ETestCase,
     DirectChangesOnlyBuildE2ETestCase,
     DirectPythonBuildHardeningE2ETestCase,
+    MessagelessLoadFailureE2ETestCase,
     PythonBuildE2ETestCase,
     PythonLoaderPersistedResultBuildE2ETestCase,
     PythonLoaderStatusResultBuildE2ETestCase,
@@ -56,6 +57,16 @@ _TARGET_PROBE_SINK: str = (
     "def probe_events(event: LifecycleEvent, target_probe: TargetProbe) -> None:\n"
     "    del event, target_probe\n"
 )
+_LOAD_RAISES_WITHOUT_MESSAGE: str = """
+import sqlbuild.executor.build._helpers.load_node as load_node
+
+
+def _raised(**arguments):
+    raise {raised}
+
+
+load_node.run_load = _raised
+"""
 
 
 @pytest.mark.parametrize(
@@ -2554,22 +2565,24 @@ def test_given_waffle_shop_project_when_running_build_then_warehouse_state_match
     )
 
 
-# A load whose run raises an exception that carries no message: before every failure needed a
-# reason, the build stored the empty message and recorded the load as a success.
-_LOAD_RAISES_WITHOUT_MESSAGE: str = """
-import sqlbuild.executor.build._helpers.load_node as load_node
-
-
-def _raised(**arguments):
-    raise RuntimeError()
-
-
-load_node.run_load = _raised
-"""
-
-
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MessagelessLoadFailureE2ETestCase(
+            description="a load run raising a bare RuntimeError fails naming it",
+            raised="RuntimeError()",
+            expected_message="RuntimeError raised without a message",
+        ),
+        MessagelessLoadFailureE2ETestCase(
+            description="a load run raising a bare KeyError fails naming it",
+            raised="KeyError()",
+            expected_message="KeyError raised without a message",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_load_that_raises_without_a_message_when_building_then_it_fails_naming_the_exception(
-    tmp_path: Path,
+    tmp_path: Path, test_case: MessagelessLoadFailureE2ETestCase
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -2590,7 +2603,9 @@ def test_given_a_load_that_raises_without_a_message_when_building_then_it_fails_
     )
     extlib: Path = tmp_path / "extlib"
     extlib.mkdir()
-    _ = (extlib / "sitecustomize.py").write_text(_LOAD_RAISES_WITHOUT_MESSAGE, encoding="utf-8")
+    _ = (extlib / "sitecustomize.py").write_text(
+        _LOAD_RAISES_WITHOUT_MESSAGE.format(raised=test_case.raised), encoding="utf-8"
+    )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"),
@@ -2603,11 +2618,11 @@ def test_given_a_load_that_raises_without_a_message_when_building_then_it_fails_
         },
     )
 
-    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.returncode == 1, test_case.description
     assert query_duckdb(
         db_path=project_dir / "load_without_message.duckdb",
         sql=(
             "SELECT node_name, status, split_part(error_message, ' (File ', 1) "
             "FROM _sqlbuild_node_results WHERE node_name = 'shop'"
         ),
-    ) == [("shop", "failed", "RuntimeError raised without a message")]
+    ) == [("shop", "failed", test_case.expected_message)], test_case.description

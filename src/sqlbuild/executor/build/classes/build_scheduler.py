@@ -1309,11 +1309,7 @@ class BuildScheduler:
         return self._failed_node_result(key=key, reason=failure)
 
     def _fail_unreported_node(self, *, key: CompiledObjectKey, error: BaseException) -> None:
-        """Fail a node whose execution raised before reporting a result, unless the build stopped.
-
-        A cancelled run (`KeyboardInterrupt`) and the build's own time limit stop the build
-        rather than fail the node that happened to be running.
-        """
+        """Fail a node whose execution raised an `Exception`, other than the build's time limit."""
 
         if not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError):
             return

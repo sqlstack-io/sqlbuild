@@ -14,6 +14,8 @@ from scripts.fensu_policy.rules.canonical_operations import (
 )
 from tests.unit.scripts.fensu_policy.rules._test_types import CustomRuleTestCase
 
+_EXECUTOR_PATH: str = "src/sqlbuild/executor/run/_helpers/example.py"
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -278,9 +280,6 @@ def test_given_compile_code_when_checking_macro_load_site_then_matches_contract(
     assert result.fault_count == test_case.expected_fault_count
 
 
-_EXECUTOR_PATH: str = "src/sqlbuild/executor/run/_helpers/example.py"
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -353,7 +352,7 @@ _EXECUTOR_PATH: str = "src/sqlbuild/executor/run/_helpers/example.py"
             source=(
                 "a = ModelExecutionResult(model_name='m', status=ExecutionStatus.SUCCESS,"
                 " failure=record)\n"
-                "b = FailureRecord(node='model:m', code_path='x', reason='why')\n"
+                "b = FailureRecord(site=('model:m', 'x'), reason='why')\n"
             ),
             expected_fault_count=2,
         ),
@@ -361,7 +360,7 @@ _EXECUTOR_PATH: str = "src/sqlbuild/executor/run/_helpers/example.py"
             description="the failure record's owner builds records",
             path="src/sqlbuild/executor/scheduling/_helpers/failed_results.py",
             source=(
-                "r = FailureRecord(node='model:m', code_path='x', reason='why')\n"
+                "r = FailureRecord(site=('model:m', 'x'), reason='why')\n"
                 "s = dataclasses.replace(target, failure=r, error_message=r.reason)\n"
             ),
             expected_fault_count=0,

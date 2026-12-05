@@ -10,6 +10,7 @@ use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
 use crate::native_host::models::DeferredCost;
 use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
+use crate::project_snapshot::_helpers::snapshot::recorded_failures::recorded_failure;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
@@ -67,7 +68,6 @@ use sqlbuild_python_base::invocation_phases::constants::MATCHED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::types::ReadResult;
-use sqlbuild_python_base::node_failures::models::PythonFailureRecord;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_state::runs::constants::FIRST_ATTEMPT;
 use sqlbuild_state::runs::constants::SYSTEM_RETRY_USER;
@@ -1568,25 +1568,4 @@ pub(crate) enum RunsIn {
     ModelHooks,
     ModelMaterialization,
     SourceLoader,
-}
-
-/// A failed node's error code, phase and message, from the failure record every failed result carries.
-fn recorded_failure(
-    result: &Bound<'_, PyAny>,
-    key: &str,
-) -> PyResult<(Option<String>, Option<String>, Option<String>)> {
-    let record = result
-        .getattr_opt("failure")?
-        .filter(|value| !value.is_none())
-        .ok_or_else(|| {
-            PyRuntimeError::new_err(format!(
-                "internal error: node {key} finished failed without a failure record"
-            ))
-        })?;
-    let record: PyRef<'_, PythonFailureRecord> = record.extract()?;
-    let message: String = record
-        .detail
-        .clone()
-        .unwrap_or_else(|| record.reason.clone());
-    Ok((record.code.clone(), record.phase.clone(), Some(message)))
 }

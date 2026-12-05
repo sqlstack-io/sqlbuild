@@ -30,6 +30,4 @@ CURSOR_WINDOW_HELP: str = (
     "with --exclude"
 )
 LOADER_READ_PHASE: str = "read"
-"""The phase a loader fails in while it is called for its rows."""
 LOADER_WRITE_PHASE: str = "write"
-"""The phase a loader fails in while its destination is prepared or its rows are written."""

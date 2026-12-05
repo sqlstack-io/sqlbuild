@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import sys
+from types import FrameType
 
 from sqlbuild._native import FailureRecord
-from sqlbuild.executor.scheduling._helpers.failed_results import FailureInputs, record_failure
+from sqlbuild.executor.scheduling._helpers.failed_results import record_failure
+from sqlbuild.executor.scheduling.models import FailureInputs
 
 
 def failure_record(
@@ -13,7 +15,7 @@ def failure_record(
 ) -> FailureRecord:
     """Why `node` failed; raises `FailureRecordError`, naming the caller, when nothing says why."""
 
-    caller = sys._getframe(1)
+    caller: FrameType = sys._getframe(1)
     return record_failure(
         node=node,
         inputs=FailureInputs(

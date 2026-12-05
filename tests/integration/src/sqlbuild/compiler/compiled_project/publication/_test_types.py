@@ -166,6 +166,13 @@ class NodeResultsTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class FailedNodeReasonTestCase(WorkerExecutionTestCase):
+    description: str
+    # Each failed run node as (key, error message up to its traceback place, phase).
+    expected_failures: list[tuple[str, str, str | None]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class CheckResultsTestCase(WorkerExecutionTestCase):
     description: str
     # Each attached check the run reported, as (key, status).

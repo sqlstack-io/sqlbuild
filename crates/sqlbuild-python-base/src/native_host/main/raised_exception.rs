@@ -1,27 +1,21 @@
-//! A Python exception read as the class, message and place a failure record needs.
+//! `raised_exception`: a user's Python exception read as its class, message and place.
 
 use std::path::Path;
 
 use pyo3::exceptions::PyBaseException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyTypeMethods;
-use sqlbuild_core::node_failures::models::RaisedError;
+use sqlbuild_core::node_failures::models::RaisedException;
+
+use crate::native_host::main::raised_message::raised_message;
 
 /// `error`'s class name, its message and, when it has a traceback, where it was raised.
-pub(crate) fn raised_error(error: &Bound<'_, PyBaseException>) -> PyResult<RaisedError> {
-    Ok(RaisedError {
+pub fn raised_exception(error: &Bound<'_, PyBaseException>) -> PyResult<RaisedException> {
+    Ok(RaisedException {
         type_name: error.get_type().name()?.to_string(),
-        message: raised_message(error)?,
+        message: raised_message(error.as_any())?,
         place: raised_place(error)?,
     })
-}
-
-/// A coded error's own `message` attribute, as `error_message` reads it, else `str(error)`.
-fn raised_message(error: &Bound<'_, PyBaseException>) -> PyResult<String> {
-    match error.getattr_opt("message")? {
-        Some(message) => Ok(message.str()?.to_string()),
-        None => Ok(error.str()?.to_string()),
-    }
 }
 
 /// The innermost traceback frame as `File "loader.py", line 6, in raw_events`.

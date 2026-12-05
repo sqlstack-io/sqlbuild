@@ -12,24 +12,19 @@ from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.run.types import ExecutionPhase
+from sqlbuild.executor.scheduling.exceptions import FailedResultError
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from tests.unit.src.sqlbuild.executor.scheduling.main._test_types import (
     FailedResultTestCase,
     RefusedFailedResultTestCase,
 )
+from tests.unit.src.sqlbuild.executor.scheduling.main.helpers import raised
 
 _THIS_TEST: str = (
     "tests.unit.src.sqlbuild.executor.scheduling.main.test_failed_result."
     "test_given_nothing_says_why_when_building_failed_result_then_it_is_refused"
 )
-
-
-def _raised(error: BaseException) -> BaseException:
-    try:
-        raise error
-    except BaseException as caught:
-        return caught
 
 
 @pytest.mark.parametrize(
@@ -62,7 +57,7 @@ def _raised(error: BaseException) -> BaseException:
             description="a loader without a code field keeps the code only on its record",
             target=LoadExecutionResult,
             arguments={
-                "error": _raised(TimeoutError()),
+                "error": raised(TimeoutError()),
                 "phase": "read",
                 "code": "E200",
                 "source_name": "events",
@@ -72,8 +67,7 @@ def _raised(error: BaseException) -> BaseException:
             },
             expected_fields={
                 "error_message": (
-                    'TimeoutError raised without a message (File "test_failed_result.py", '
-                    "line 30, in _raised)"
+                    'TimeoutError raised without a message (File "helpers.py", line 10, in raised)'
                 ),
             },
             expected_record={
@@ -147,7 +141,7 @@ def test_given_failure_when_building_failed_result_then_result_and_record_say_wh
         RefusedFailedResultTestCase(
             description="a message field passed alongside the record is refused",
             arguments={"reason": "Staging failed", "error_message": ""},
-            expected_error=TypeError,
+            expected_error=FailedResultError,
             expected_message="failed_result sets error_message from the failure record",
         ),
     ],

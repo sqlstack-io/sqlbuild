@@ -2,7 +2,7 @@
 
 /// An exception as the code that caught it saw it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RaisedError {
+pub struct RaisedException {
     /// The exception's class name, such as `TimeoutError`.
     pub type_name: String,
     /// Its message, which may be empty.
@@ -19,7 +19,7 @@ pub struct FailureParts {
     pub code_path: String,
     /// What the site says went wrong, such as `Loader read failed`, or where an exception was lost.
     pub reason: Option<String>,
-    pub error: Option<RaisedError>,
+    pub error: Option<RaisedException>,
     /// The phase the node failed in, such as `read`, `write` or `staging`.
     pub phase: Option<String>,
     pub code: Option<String>,

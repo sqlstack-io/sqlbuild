@@ -529,8 +529,8 @@ PLANNER_WAREHOUSE_LITERAL_PATTERN: str = (
 )
 RUST_LINE_COMMENT: str = "//"
 
-# Node failure records (XSB081): every failed node result is built by `failed_result`.
 FAILURE_RECORD_CLASS_NAME: str = "FailureRecord"
+NODE_RESULT_RECORD_FIELD: str = "failure"
 NODE_RESULT_STATUS_FIELDS: dict[str, str] = {
     "ModelExecutionResult": "status",
     "HookExecutionResult": "status",
@@ -549,13 +549,10 @@ NODE_RESULT_FAILURE_FIELDS: frozenset[str] = frozenset(
 SETTLED_NODE_STATUSES: frozenset[str] = frozenset({"SUCCESS", "SKIPPED", "PASS", "WARNING"})
 REPLACE_CALL_NAMES: frozenset[str] = frozenset({"replace"})
 NODE_FAILURE_ROOT_PARTS: tuple[str, ...] = ("src", "sqlbuild", "executor")
-# Functions whose `replace` sets a message or error code on a result that is not a failed node.
 NODE_FAILURE_EXEMPT_FUNCTIONS: dict[str, frozenset[str]] = {
-    # A successful clone item's message notes the retention statements it applied.
     "src/sqlbuild/executor/clone/_helpers/execution_items.py": frozenset(
         {"_with_destination_retention"}
     ),
-    # Scenario expectation check results are steps of a scenario, not node results.
     "src/sqlbuild/executor/scenario/_helpers/local/execution.py": frozenset(
         {"_with_local_expected_check_error_codes", "_with_local_assertion_check_error_codes"}
     ),

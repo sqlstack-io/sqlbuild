@@ -1397,6 +1397,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_policy/rules/execution_observability.py"]
+reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 
@@ -1637,6 +1641,12 @@ rule = "FFS120"
 path = "src/sqlbuild/integrations/dbt/main/render_jinja.py"
 symbols = ["jinja"]
 reason = "jinja takes its template positional-only so that any name, `template` included, can be passed to the template as a keyword."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
+path = "src/sqlbuild/executor/scheduling/main/_failed_result.py"
+symbols = ["failed_result"]
+reason = "failed_result takes its result class positional-only so that every result field, a loader's `target` included, can be passed as a keyword."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
