@@ -168,8 +168,9 @@ pub(crate) fn send_changes(
             Err(unsent) => {
                 state.answering = matches!(
                     &unsent,
-                    Unsent::Refused(ClientError::Rejected(status))
-                        if !matches!(status.as_u16(), 401 | 403 | 410)
+                    Unsent::Refused(
+                        ClientError::Rejected(status) | ClientError::Refused { status, .. }
+                    ) if !matches!(status.as_u16(), 401 | 403 | 410)
                 );
                 state.failure = Some(undelivered(&unsent));
             }

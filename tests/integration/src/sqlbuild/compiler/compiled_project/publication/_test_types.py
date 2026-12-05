@@ -294,7 +294,7 @@ class BlockedProducerLoadTestCase:
 class SelfSkippingRetryTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the first attempt's status reason starts: it names an asset that failed.
+    # How the first attempt's status reason starts: it names an asset that failed, never its error.
     expected_first_reason: str
     # The retry's status, version and status reason.
     expected_retry: tuple[str, int, str]

@@ -186,19 +186,17 @@ impl Completion {
         }
     }
 
-    /// A failed node's reason: its key, phase, and message or error code.
+    /// A failed node's reason: its key, phase and error code; its message needs `view.evidence`, so the run's reason never quotes it.
     fn failure(&self, key: &str) -> String {
         let place = self
             .phase
             .as_deref()
             .map_or_else(String::new, |phase| format!(" in {phase}"));
-        let detail = self
-            .error_message
+        let code = self
+            .error_code
             .as_deref()
-            .map(redact_error_text)
-            .or_else(|| self.error_code.clone())
-            .unwrap_or_else(|| "no message was recorded".into());
-        format!("{key} failed{place}: {detail}")
+            .map_or_else(String::new, |code| format!(" ({code})"));
+        format!("{key} failed{place}{code}")
     }
 
     /// A node that is up to date succeeds without building, saying why.

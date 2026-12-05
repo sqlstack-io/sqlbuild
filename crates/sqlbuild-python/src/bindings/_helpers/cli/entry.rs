@@ -966,16 +966,13 @@ fn execute_parsed_invocation<'py>(
     });
     let exit_status: Option<i64> = match &dispatched {
         Ok(code) => Some(code.extract().unwrap_or(1)),
-        Err(error) if error.is_instance_of::<PySystemExit>(py) => {
-            let code = native_field(&error.value(py).clone().into_any(), "code")?;
-            Some(if code.is_none() {
-                0
-            } else if code.is_instance_of::<PyInt>() {
-                code.extract()?
-            } else {
-                1
-            })
-        }
+        Err(error) if error.is_instance_of::<PySystemExit>(py) => Some(
+            match native_field(&error.value(py).clone().into_any(), "code") {
+                Ok(code) if code.is_none() => 0,
+                Ok(code) if code.is_instance_of::<PyInt>() => code.extract().unwrap_or(1),
+                Ok(_) | Err(_) => 1,
+            },
+        ),
         Err(_) => None,
     };
     let finished: PyResult<()> =
@@ -990,19 +987,21 @@ fn execute_parsed_invocation<'py>(
     if let Some(worker) = worker {
         let failed = match (&dispatched, &finished) {
             (Err(error), _)
-                if !error.is_instance_of::<PySystemExit>(py) && !control_server_lost(py, error) =>
+                if !error.is_instance_of::<PySystemExit>(py)
+                    && !error.is_instance_of::<PyKeyboardInterrupt>(py)
+                    && !control_server_lost(py, error) =>
             {
-                Some(format!("The command failed: {}", failure_reason(error)))
+                Some(("The command failed", error))
             }
-            (_, Err(error)) => Some(format!(
-                "Recall couldn't record this invocation: {}",
-                failure_reason(error)
-            )),
+            (_, Err(error)) => Some(("Recall couldn't record this invocation", error)),
             _ => None,
         };
-        if let Some(reason) = &failed {
-            write_stderr(py, &format!("{reason}\n"))?;
-            worker.refuse(reason)?;
+        if let Some((what, error)) = failed {
+            write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
+            worker.refuse(&format!(
+                "{what} ({}); the worker log has its error",
+                error.get_type(py).name()?
+            ))?;
         }
         let code = match &finished {
             Ok(()) => exit_status.unwrap_or(1),

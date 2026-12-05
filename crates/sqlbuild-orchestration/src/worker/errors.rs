@@ -59,6 +59,9 @@ impl From<crate::api::errors::ClientError> for WorkerError {
             crate::api::errors::ClientError::Configuration(message) => Self::Configuration(message),
             crate::api::errors::ClientError::Transport(error) => Self::Transport(error),
             crate::api::errors::ClientError::Rejected(status) => Self::Rejected(status),
+            refused @ crate::api::errors::ClientError::Refused { .. } => {
+                Self::Unreported(refused.to_string())
+            }
         }
     }
 }

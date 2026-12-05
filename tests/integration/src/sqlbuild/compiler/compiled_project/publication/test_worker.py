@@ -198,6 +198,39 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             expected_totals=None,
         ),
         GroupExecutionTestCase(
+            "a member whose warning audit fails completes with warnings and succeeds",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM totals",
+            "success",
+            [(17,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
+            expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
+            files={
+                "sql/models/totals.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/warned_totals.sql"
+                ).read_text(),
+            },
+        ),
+        GroupExecutionTestCase(
+            "a member whose asset warns ends warn",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "warn",
+            [(11,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("warn",)},
+            expected_totals=None,
+            expected_staging_reason=_COMPLETED,
+            files={
+                "python/nodes/assets/export_staged/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/warned_export.py"
+                ).read_text(),
+                "orchestration/jobs/marts_job.toml": (
+                    'name = "marts_job"\ndescription = "Build marts."\nselect = "orders export_staged"\n'
+                ),
+            },
+        ),
+        GroupExecutionTestCase(
             "a platform sensor starts group parents and children",
             "SELECT 17 AS amount",
             "SELECT amount FROM totals",
@@ -328,7 +361,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             assert control.execute(
                 "SELECT status FROM sqb_run_nodes WHERE run_id=? AND node_key='model:broken_orders'",
                 (runs["staging_job"]["run_id"],),
-            ).fetchone() == ({"success": "success"}.get(test_case.expected_status, "failed"),)
+            ).fetchone() == (
+                {"success": "success", "warn": "success"}.get(test_case.expected_status, "failed"),
+            )
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
@@ -683,7 +718,7 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
         SelfSkippingRetryTestCase(
             f"{name}, the retry builds only new assets that skip themselves",
             backend,
-            expected_first_reason="asset:export_summary failed: ",
+            expected_first_reason="asset:export_summary failed",
             expected_retry=("success", 2, _COMPLETED),
             expected_nodes=[
                 ("asset:export_summary", "skipped", None),
@@ -746,6 +781,7 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
             group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", first["run_id"]
         )
         assert str(first_reason).startswith(test_case.expected_first_reason), first_reason
+        assert "unreachable" not in str(first_reason), "the reason never quotes the error"
         write_files(project_dir=group.worker.project, files=exports(self_skipping))
         published: subprocess.CompletedProcess[str] = publish_generation(
             group.worker.project, group.worker.api, 2
