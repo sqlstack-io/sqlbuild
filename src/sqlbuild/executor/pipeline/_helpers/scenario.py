@@ -367,16 +367,23 @@ def decide_scenario_run_on(
     scenario: CompiledSqlScenario
     for scenario in scenarios:
         refusals: tuple[dict[str, object], ...] = ()
+        seeds_from_files: list[str] = []
         if run_on != RUN_ON_WAREHOUSE:
             try:
+                scenario_plan: ScenarioExecutionPlan = build_scenario_plan(
+                    scenario=scenario,
+                    pipeline_result=pipeline_result,
+                    dialect=Dialect(adapter),
+                    project_name=project_name,
+                    source_lexical_syntax=replay_source.lexical_syntax,
+                )
+                seeds_from_files = [
+                    f"seed {entry.name} from "
+                    f"{conversion.seed_files.get(entry.name, entry.file_path)}"
+                    for entry in scenario_plan.seed_entries
+                ]
                 refusals = local_scenario_refusals(
-                    scenario_plan=build_scenario_plan(
-                        scenario=scenario,
-                        pipeline_result=pipeline_result,
-                        dialect=Dialect(adapter),
-                        project_name=project_name,
-                        source_lexical_syntax=replay_source.lexical_syntax,
-                    ),
+                    scenario_plan=scenario_plan,
                     adapter=adapter,
                     source_dialect=replay_source.dialect,
                     conversion=conversion,
@@ -402,6 +409,7 @@ def decide_scenario_run_on(
                     }
                     for refusal in refusals
                 ],
+                "relied_on": [] if refusals else seeds_from_files,
             }
         )
     return json.dumps({"decisions": decisions}, default=str)
@@ -446,6 +454,7 @@ def local_conversion(pipeline_result: CompilePipelineResult) -> LocalConversion:
             )
             for scenario in project.sql_scenarios
         },
+        seed_files={seed.name: seed.seed_file.relative_path.as_posix() for seed in project.seeds},
     )
 
 

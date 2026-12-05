@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -20,6 +21,7 @@ from sqlbuild._native import (
     ScenarioExpectedExpectationPlan,
     ScenarioFixturePlan,
     ScenarioRelationPlan,
+    SeedPlanEntry,
     SourceEntry,
     error_code,
     error_help,
@@ -35,19 +37,20 @@ from sqlbuild.adapter.contract.types import TablePromotionMode, TypeFamily
 from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import LocalRunRefusedError
-from sqlbuild.executor.build.models import FunctionExecutionResult
+from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.local.constants import (
     CANNOT_RUN_LOCALLY_CODE,
     CONVERTED_DIALECT,
-    RELATION_REASON_CATEGORY,
     UTC_TIME_ZONE,
 )
 from sqlbuild.executor.local.main._local_failure_refusal import local_failure_refusal
+from sqlbuild.executor.local.main._local_seeds import load_local_seed, local_seed_cast, seed_columns
 from sqlbuild.executor.local.main._prune_local_conversion_cache import (
     prune_local_conversion_cache,
 )
 from sqlbuild.executor.local.main._use_local_conversion_cache import use_local_conversion_cache
+from sqlbuild.executor.local.models import LocalRefusal, LocalSeed, LocalSeedCast
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scenario._helpers.execution.model_execution import execute_scenario_models
 from sqlbuild.executor.scenario._helpers.lifecycle.expectations import (
@@ -68,6 +71,7 @@ from sqlbuild.executor.scenario.constants import (
     SCENARIO_EXEC_ASSERTION_FAILED,
     SCENARIO_EXEC_EXPECTED_ERRORED,
     SCENARIO_EXEC_EXPECTED_FAILED,
+    SCENARIO_EXEC_SEED_FAILED,
     SCENARIO_LOCAL_FUNCTION_FAILED,
     SCENARIO_LOCAL_INTERNAL,
     SCENARIO_LOCAL_MODEL_FAILED,
@@ -104,12 +108,22 @@ _MEMORY_DATABASE: str = ":memory:"
 _CAST_ATTEMPTS: int = 4
 _ENFORCED_ALIAS: str = "__sqb_type_enforced"
 _CAST_TABLE_SUFFIX: str = "__sqb_cast"
+_SEED_TEXT_SUFFIX: str = "__sqb_text"
 _CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z", re.DOTALL)
 _CAST_MATERIALIZATIONS: frozenset[MaterializationType] = frozenset(
     {MaterializationType.TABLE, MaterializationType.INCREMENTAL}
 )
 _VARIANT_TYPE: str = "VARIANT"
 _SEMI_STRUCTURED_TYPES: frozenset[str] = frozenset({"ARRAY", "OBJECT"})
+
+
+@dataclass(frozen=True)
+class _LocalSeedLoad:
+    """A seed the scenario reads without a fixture: its file, its DuckDB table and typing SQL."""
+
+    seed: LocalSeed
+    table: str
+    cast: LocalSeedCast
 
 
 @dataclass(frozen=True)
@@ -198,6 +212,9 @@ def _run_local_scenario(
     conversion: LocalConversion,
     duckdb_path: Path,
 ) -> ScenarioRunResult:
+    seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
+        scenario_plan=scenario_plan, source_dialect=source_dialect, conversion=conversion
+    )
     _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
     inputs: _LocalInputs = _create_local_fixtures(
         scenario_plan=scenario_plan,
@@ -217,15 +234,31 @@ def _run_local_scenario(
                 fallback_message=_LOCAL_STEP_FAILED_MESSAGE,
             ),
         )
+    seed_results: tuple[SeedExecutionResult, ...] = _load_local_seeds(
+        scenario_name=scenario_plan.name, seeds=seeds, adapter=adapter, connection=connection
+    )
+    if _has_failed(seed_results):
+        return replace(
+            _local_result(
+                scenario_plan=scenario_plan,
+                local_status=ScenarioLocalRunStatus.ERROR,
+                duckdb_path=duckdb_path,
+                fixture_results=inputs.fixture_results,
+                failure=first_failure_details(
+                    results=seed_results, fallback_message=_LOCAL_STEP_FAILED_MESSAGE
+                ),
+            ),
+            seed_results=seed_results,
+        )
     local_plan, macros = _build_local_execution_plan(
         scenario_plan=scenario_plan,
-        relations=inputs.relations,
+        relations={**inputs.relations, **_seed_relations(seeds)},
         source_dialect=source_dialect,
         conversion=conversion,
     )
     for macro in macros:
         _ = adapter.execute(connection=connection, sql=macro)
-    return _execute_local_plan(
+    result: ScenarioRunResult = _execute_local_plan(
         scenario_plan=local_plan,
         adapter=adapter,
         connection=connection,
@@ -235,6 +268,7 @@ def _run_local_scenario(
         duckdb_path=duckdb_path,
         fixture_results=inputs.fixture_results,
     )
+    return replace(result, seed_results=seed_results)
 
 
 def local_scenario_refusals(
@@ -246,11 +280,11 @@ def local_scenario_refusals(
 ) -> tuple[dict[str, object], ...]:
     """Why a scenario cannot run locally, from its fixtures created in an in-memory DuckDB."""
 
-    unfixtured: tuple[dict[str, object], ...] = _unfixtured_seed_refusals(scenario_plan)
-    if unfixtured:
-        return unfixtured
     connection: Any = adapter.connect({"database": _MEMORY_DATABASE})
     try:
+        seeds: tuple[_LocalSeedLoad, ...] = _local_seed_loads(
+            scenario_plan=scenario_plan, source_dialect=source_dialect, conversion=conversion
+        )
         _ = adapter.execute(connection=connection, sql=_UTC_SESSION_SQL)
         inputs: _LocalInputs = _create_local_fixtures(
             scenario_plan=scenario_plan,
@@ -263,7 +297,7 @@ def local_scenario_refusals(
             return _failed_fixture_refusals(inputs.fixture_results)
         _ = _build_local_execution_plan(
             scenario_plan=scenario_plan,
-            relations=inputs.relations,
+            relations={**inputs.relations, **_seed_relations(seeds)},
             source_dialect=source_dialect,
             conversion=conversion,
         )
@@ -305,20 +339,106 @@ def _failed_fixture_refusals(
     return tuple(refusals)
 
 
-def _unfixtured_seed_refusals(
-    scenario_plan: ScenarioExecutionPlan,
-) -> tuple[dict[str, object], ...]:
-    """A seed the scenario loads from its CSV file, as unit tests treat an unmocked relation."""
+def _local_seed_loads(
+    *, scenario_plan: ScenarioExecutionPlan, source_dialect: str | None, conversion: LocalConversion
+) -> tuple[_LocalSeedLoad, ...]:
+    """The seeds the scenario reads without a fixture, to load from file; refused if one can't."""
 
-    return tuple(
-        dict[str, object](
-            category=RELATION_REASON_CATEGORY,
-            construct=f"seed:{seed_entry.name}",
-            reason=f"the scenario loads seed '{seed_entry.name}', which only the warehouse has",
-            help=f"give the scenario rows for it in a `__seed__{seed_entry.name}` fixture",
+    loads: list[_LocalSeedLoad] = []
+    refusals: list[dict[str, object]] = []
+    seed_entry: SeedPlanEntry
+    for seed_entry in scenario_plan.seed_entries:
+        seed: LocalSeed = LocalSeed(
+            name=seed_entry.name,
+            file_path=seed_entry.file_path,
+            path=conversion.seed_files.get(seed_entry.name, str(seed_entry.file_path)),
+            columns=tuple((column.name, column.type) for column in seed_entry.columns),
+            csv_settings=seed_entry.csv_settings,
         )
-        for seed_entry in scenario_plan.seed_entries
-    )
+        table: str = local_table_name(kind=ScenarioArtifactKind.SEED, logical_name=seed.name)
+        cast: LocalSeedCast | tuple[LocalRefusal, ...] = local_seed_cast(
+            seed=seed,
+            text_table=f"{table}{_SEED_TEXT_SUFFIX}",
+            dialect=source_dialect,
+            time_zone=conversion.time_zone,
+            help=f"give the scenario rows for it in a `__seed__{seed.name}` fixture",
+        )
+        if isinstance(cast, LocalSeedCast):
+            loads.append(_LocalSeedLoad(seed=seed, table=table, cast=cast))
+            continue
+        refusals.extend(
+            dict[str, object](
+                category=refusal.category,
+                construct=refusal.construct,
+                reason=refusal.reason,
+                help=refusal.help,
+            )
+            for refusal in cast
+        )
+    if refusals:
+        raise LocalSqlRefusedError(
+            f"Scenario '{scenario_plan.name}' reads a seed that can't load locally: "
+            + "; ".join(str(refusal["reason"]) for refusal in refusals),
+            refusals=tuple(refusals),
+        )
+    return tuple(loads)
+
+
+def _load_local_seeds(
+    *,
+    scenario_name: str,
+    seeds: tuple[_LocalSeedLoad, ...],
+    adapter: BaseAdapter,
+    connection: Any,
+) -> tuple[SeedExecutionResult, ...]:
+    """Load each seed's file into its DuckDB table, as `sqb seed` loads it into the warehouse."""
+
+    import duckdb
+
+    results: list[SeedExecutionResult] = []
+    load: _LocalSeedLoad
+    for load in seeds:
+        with ResourceAttemptLifecycle(
+            resource_id=f"scenario:{scenario_name}:seed:{load.seed.name}",
+            resource_kind="seed",
+            resource_name=load.seed.name,
+            run_id=f"local-{scenario_name}",
+        ) as lifecycle:
+            try:
+                load_local_seed(
+                    seed=load.seed,
+                    cast=load.cast,
+                    text_table=f"{load.table}{_SEED_TEXT_SUFFIX}",
+                    destination=f'"{load.table}"',
+                    execute=partial(adapter.execute, connection=connection),
+                )
+            except duckdb.InterruptException:
+                raise
+            except (OSError, ValueError, csv.Error, duckdb.Error) as error:
+                result: SeedExecutionResult = SeedExecutionResult(
+                    seed_name=load.seed.name,
+                    status=ExecutionStatus.FAILED,
+                    error_code=SCENARIO_EXEC_SEED_FAILED,
+                    error_help=(
+                        f"Check the seed file {load.seed.path} and its declared column types."
+                    ),
+                    error_message=(
+                        f"scenario seed '{load.seed.name}' failed to load from {load.seed.path}: "
+                        f"{error}"
+                    ),
+                )
+                lifecycle.failed(error_code=result.error_code)
+                return (*results, result)
+        results.append(
+            SeedExecutionResult(seed_name=load.seed.name, status=ExecutionStatus.SUCCESS)
+        )
+    return tuple(results)
+
+
+def _seed_relations(seeds: tuple[_LocalSeedLoad, ...]) -> dict[str, list[list[str]]]:
+    """Each loaded seed's table and declared columns, as SQLBabel's schema names them."""
+
+    return {load.table.upper(): seed_columns(load.seed) for load in seeds}
 
 
 def _create_local_fixtures(
@@ -928,7 +1048,10 @@ def _local_names(
         (ScenarioArtifactKind.SOURCE, graph.source_fixture_names),
         (ScenarioArtifactKind.REF, graph.ref_fixture_names),
         (ScenarioArtifactKind.DBT_REF, graph.dbt_ref_fixture_names),
-        (ScenarioArtifactKind.SEED, graph.seed_fixture_names),
+        (
+            ScenarioArtifactKind.SEED,
+            (*graph.seed_fixture_names, *(entry.name for entry in scenario_plan.seed_entries)),
+        ),
         (ScenarioArtifactKind.MODEL, graph.model_names),
     )
     names: dict[tuple[ScenarioArtifactKind, str], str] = {}
@@ -966,6 +1089,10 @@ def _build_local_relation_plan(*, scenario_plan: ScenarioExecutionPlan) -> Scena
         name: _local_target(names[(ScenarioArtifactKind.SEED, name)])
         for name in graph.seed_fixture_names
     }
+    seed_file_locations: dict[str, CompiledRelationLocation] = {
+        entry.name: _local_target(names[(ScenarioArtifactKind.SEED, entry.name)])
+        for entry in scenario_plan.seed_entries
+    }
     return replace(
         scenario_plan.relation_plan,
         model_locations={
@@ -975,7 +1102,7 @@ def _build_local_relation_plan(*, scenario_plan: ScenarioExecutionPlan) -> Scena
             },
             **ref_fixture_locations,
         },
-        seed_locations=seed_fixture_locations,
+        seed_locations={**seed_file_locations, **seed_fixture_locations},
         source_map=source_map,
         source_fixture_locations=source_fixture_locations,
         ref_fixture_locations=ref_fixture_locations,
@@ -997,6 +1124,13 @@ def _build_relation_replacements(*, scenario_plan: ScenarioExecutionPlan) -> dic
         (ScenarioArtifactKind.REF, relation_plan.ref_fixture_locations),
         (ScenarioArtifactKind.DBT_REF, relation_plan.dbt_ref_fixture_locations),
         (ScenarioArtifactKind.SEED, relation_plan.seed_fixture_locations),
+        (
+            ScenarioArtifactKind.SEED,
+            {
+                entry.name: relation_plan.seed_locations.get(entry.name, entry.destination)
+                for entry in scenario_plan.seed_entries
+            },
+        ),
         (
             ScenarioArtifactKind.MODEL,
             {

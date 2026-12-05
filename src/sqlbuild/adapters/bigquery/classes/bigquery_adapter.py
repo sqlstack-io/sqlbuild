@@ -1692,6 +1692,11 @@ class BigQueryAdapter(
 
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type."""
+
+        return column_type
+
     def render_set_difference_operator(self) -> str:
         """Render the BigQuery set-difference operator explicitly."""
 

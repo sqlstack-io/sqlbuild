@@ -303,6 +303,11 @@ class ClickHouseAdapter(
     def requires_derived_table_aliases(self) -> bool:
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type, made Nullable."""
+
+        return nullable_type(column_type)
+
     def sql_analysis_dialect(self) -> str | None:
         return self.sql_analysis_dialect_name
 
@@ -1515,7 +1520,7 @@ class ClickHouseAdapter(
                 statement_recorder=statement_recorder,
             )
         column_definitions: str = ", ".join(
-            f"{self.render_identifier(column.name)} {nullable_type(column.type)}"
+            f"{self.render_identifier(column.name)} {self.render_seed_column_type(column.type)}"
             for column in columns
         )
         create_sql: str = (
