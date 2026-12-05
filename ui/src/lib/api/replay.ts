@@ -81,10 +81,12 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			gets.find((r) => timeless(sortedQuery(r.parsed)) === timeless(query)) ??
 			gets.find((r) => sizeless(sortedQuery(r.parsed)) === sizeless(query));
 		if (found) return answer(found);
-		const around = url.searchParams.get('run');
-		if (around && path.endsWith('/runs')) {
-			const listing = gets.find((r) => !r.parsed.searchParams.has('queued') && !r.parsed.searchParams.has('before_run_id'));
-			if (listing) return answer({ ...listing, text: JSON.stringify(runsAround(JSON.parse(listing.text) as RunRow[], around)) });
+		const family = /^(.*\/runs)\/([^/]+)\/family$/.exec(path);
+		if (family) {
+			const [, runsPath, around] = family;
+			const listing = responses.find((r) => r.method === 'GET' && r.parsed.pathname === runsPath && !r.parsed.searchParams.has('queued') && !r.parsed.searchParams.has('before_run_id'));
+			const runs = listing ? runsAround(JSON.parse(listing.text) as RunRow[], around) : [];
+			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
 		return json(404, { message: 'This demo has no recording of this page.' });
 	};
@@ -92,7 +94,12 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 
 type RunRow = { run_id: string; parent_run_id?: string | null; rerun_of_run_id?: string | null };
 
-/** A run with the runs its page shows beside it, as the server lists them for `?run=`, from the recorded listing. */
+/** A recording holds no versions, so every family read is answered whole. */
+function familyOf(runs: RunRow[]) {
+	return { version: 0, full: true, run_ids: runs.map((r) => r.run_id), runs };
+}
+
+/** A run with the runs its page shows beside it, as the server's family read answers, from the recorded listing. */
 function runsAround(runs: RunRow[], id: string): RunRow[] {
 	const run = runs.find((r) => r.run_id === id);
 	const near = new Set([id, run?.parent_run_id, run?.rerun_of_run_id].filter((x): x is string => !!x));

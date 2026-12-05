@@ -64,6 +64,14 @@ pub(crate) struct ClaimFailureTestCase {
     pub(crate) expected_run: u128,
 }
 
+/// A group run page reading its family of runs on one backend.
+pub(crate) struct RunFamilyTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many runs a read at the version held carries while the group's first member is claimed.
+    pub(crate) expected_carried_under_way: usize,
+}
+
 pub(crate) struct RunLifecycleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

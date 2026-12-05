@@ -80,6 +80,8 @@ mod test_retries;
 mod test_run_edges;
 #[path = "test_run_failure_event.rs"]
 mod test_run_failure_event;
+#[path = "test_run_family.rs"]
+mod test_run_family;
 #[path = "test_run_logs.rs"]
 mod test_run_logs;
 #[path = "test_run_warehouses.rs"]

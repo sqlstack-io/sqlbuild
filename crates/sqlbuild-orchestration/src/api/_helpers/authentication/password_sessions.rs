@@ -213,6 +213,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_node_changes),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
+            get(crate::api::_helpers::resources::person_reads::run_family),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
             get(crate::api::_helpers::resources::person_reads::run_root_failures),
         )
