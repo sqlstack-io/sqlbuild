@@ -77,5 +77,6 @@ pub(super) struct LargeOverlapTestCase {
     /// Models on one chain, each tagged with the shared tag.
     pub(super) models: usize,
     pub(super) expected_lines: usize,
-    pub(super) expected_limit: std::time::Duration,
+    /// Selections evaluated (each member once, then each of its terms once), the keys they built, and project validations (each member once, never a term).
+    pub(super) expected_work: (usize, usize, usize),
 }

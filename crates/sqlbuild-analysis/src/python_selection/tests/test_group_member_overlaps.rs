@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::graph::main::build_project_graph::build_project_graph;
 use crate::graph::models::{GraphResource, ProjectGraph};
+use crate::python_selection::_helpers::group_members::OVERLAP_WORK;
 use crate::python_selection::constants::OVERLAP_HINT;
 use crate::python_selection::main::group_member_overlaps::group_member_overlaps;
 use crate::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
@@ -158,7 +159,7 @@ fn given_group_members_when_two_build_one_node_then_every_such_node_is_named_wit
 }
 
 #[test]
-fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_every_node_is_listed_within_the_time_limit()
+fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_every_node_is_listed_with_one_selection_per_member_and_term()
  {
     let test_cases = [
         LargeOverlapTestCase {
@@ -167,7 +168,7 @@ fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_ever
             named_terms: 0,
             models: 2_000,
             expected_lines: 2_001,
-            expected_limit: std::time::Duration::from_secs(2),
+            expected_work: (40, 80_000, 20),
         },
         LargeOverlapTestCase {
             description: "2 members each also naming the 200 deepest of 2,000 chained models as separate terms",
@@ -175,7 +176,7 @@ fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_ever
             named_terms: 200,
             models: 2_000,
             expected_lines: 2_001,
-            expected_limit: std::time::Duration::from_secs(2),
+            expected_work: (404, 8_400, 2),
         },
     ];
     for test_case in test_cases {
@@ -220,9 +221,9 @@ fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_ever
             })
             .collect();
 
-        let started = std::time::Instant::now();
+        OVERLAP_WORK.with(|work| work.set((0, 0, 0)));
         let message = group_member_overlaps((sql, &python), "nightly", &members, &BTreeMap::new());
-        let elapsed = started.elapsed();
+        let work: (usize, usize, usize) = OVERLAP_WORK.with(std::cell::Cell::get);
 
         assert_eq!(
             message.map(|message| message.lines().count()),
@@ -230,9 +231,9 @@ fn given_a_large_group_whose_members_all_share_every_node_when_checked_then_ever
             "{}",
             test_case.description
         );
-        assert!(
-            elapsed < test_case.expected_limit,
-            "{}: took {elapsed:?}",
+        assert_eq!(
+            work, test_case.expected_work,
+            "{}: each member and each of its terms is selected once, never once per shared node, and only members validate the project",
             test_case.description
         );
     }

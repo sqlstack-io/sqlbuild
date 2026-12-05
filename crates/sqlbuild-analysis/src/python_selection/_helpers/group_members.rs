@@ -12,6 +12,12 @@ use crate::python_selection::models::{RunSelection, SelectionContext};
 /// A member: `(job, select terms, exclude terms)`.
 pub(crate) type Member = (String, Vec<String>, Vec<String>);
 
+#[cfg(test)]
+thread_local! {
+    /// Test-only: the selections this thread evaluated, the keys they built and the project validations it ran, a work count that runner speed can't change.
+    pub(crate) static OVERLAP_WORK: std::cell::Cell<(usize, usize, usize)> = const { std::cell::Cell::new((0, 0, 0)) };
+}
+
 /// The sources no loader writes: every declaration of the name has no loader.
 pub(crate) fn unmanaged_sources(sources: &[(String, Option<String>)]) -> BTreeSet<&str> {
     let managed: BTreeSet<&str> = sources
@@ -133,6 +139,11 @@ fn built_keys(
             keys.insert(python_run_key(context.sql.sources, (&node.kind, name)));
         }
     }
+    #[cfg(test)]
+    OVERLAP_WORK.with(|work| {
+        let (selections, built, validations) = work.get();
+        work.set((selections + 1, built + keys.len(), validations));
+    });
     keys
 }
 
