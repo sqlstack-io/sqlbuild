@@ -92,9 +92,18 @@ pub(crate) async fn publish_change(
             let held_back_by_another_member = rows.first().and_then(|row| row["status"].as_str())
                 == Some(RunOutcome::Blocked.as_str());
             if held_back_by_another_member {
-                transaction =
-                    publish_run_failure(transaction, (request, RunOutcome::Blocked), origin)
-                        .await?;
+                let next_attempts;
+                (transaction, next_attempts) = query(
+                    transaction,
+                    "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1",
+                    vec![Parameter::Id(request.run_id)],
+                )
+                .await?;
+                if next_attempts.is_empty() {
+                    transaction =
+                        publish_run_failure(transaction, (request, RunOutcome::Blocked), origin)
+                            .await?;
+                }
             } else {
                 let retried;
                 (transaction, retried) = queue_retry(transaction, request.run_id).await?;

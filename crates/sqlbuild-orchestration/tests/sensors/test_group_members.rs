@@ -20,7 +20,7 @@ use crate::runs::models::{
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::skipped_because;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::sensors::tests::helpers::{evaluate_sensors, node_finished};
+use crate::sensors::tests::helpers::{evaluate_sensors, node_finished, webhook_kinds};
 use crate::sensors::tests::test_types::{
     BlockedMemberStatusTestCase, GroupMemberSensorTestCase, SensorTestCase,
     SkippedMemberSensorTestCase,
@@ -824,6 +824,13 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
             assert_eq!(
                 blocked, expected,
                 "{}: a blocked member's run_blocked names what held it back",
+                test_case.description
+            );
+            let (posted, left) = webhook_kinds(store).await;
+            assert_eq!(
+                (posted, left),
+                (vec!["run_failed".to_owned(); test_case.expected_alerts.len()], 0),
+                "{}: the webhook receives each run_failed and never run_blocked, and moves past it",
                 test_case.description
             );
             close_test_store(fixture).await;

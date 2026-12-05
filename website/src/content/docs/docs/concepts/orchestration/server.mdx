@@ -257,7 +257,8 @@ and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 
 A member that ends `blocked` (none of its own nodes failed, but some were skipped because another
 member's failed) emits `run_blocked` instead, with the same fields: `outcome` is `blocked` and
-`root_failures` lists the root failures that held it back. `run_blocked` reaches only
+`root_failures` lists the root failures that held it back, and is empty when only a cancelled
+member held it back. `run_blocked` reaches only
 `platform_event` sensors that list `PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
 
 | Field | Meaning |

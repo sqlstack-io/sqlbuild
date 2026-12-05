@@ -45,7 +45,8 @@ name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
 - `ctx.event.url` links to the run in the UI (`None` if the server has no sign-in origin).
 - `RunEvent.root_failures` holds `RootFailure` records (`job_key`, `node_key`, `blocked_jobs`,
   `blocked_nodes`, `blocked_node_count`): a group run's first 20 root failures, or for a member
-  that ended `BLOCKED`, the ones that held it back. It is empty for other runs.
+  that ended `BLOCKED`, the ones that held it back. It is empty for other runs, and for a member
+  held back only by a cancelled one.
 - `PlatformEventKind.RUN_FAILED` and `PlatformEventKind.RUN_BLOCKED` populate `ctx.event.details`
   with the full [`run_failed` payload](/docs/concepts/orchestration/server#fields-of-run_failed).
   `RUN_BLOCKED` fires once for each member that ends blocked.
