@@ -1,7 +1,7 @@
 //! Python-free commands, the invocation facts they run with and what they print.
 
 use sqlbuild_orchestration::platform::models::PublishedGeneration;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -360,6 +360,8 @@ pub(crate) struct LocationLoad {
 pub(crate) struct LocationPlanRequest {
     pub(crate) request: serde_json::Value,
     pub(crate) reply: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
+    /// Where each `plan_progress` line the runtime writes before its reply goes, for a group plan.
+    pub(crate) progress: Option<tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
 }
 
 /// Work for the task that owns the warm runtime interpreter.
@@ -776,6 +778,15 @@ pub(crate) enum LostStdout {
     Dropped,
     /// Raised by the write: an uncaught exception, with this last line and status 1.
     Raised(String),
+}
+
+/// One plan's command line, its selected names, every setting its command gives, and whether it shows what changed.
+#[derive(Debug)]
+pub(crate) struct MemberInput {
+    pub(crate) argv: Vec<String>,
+    pub(crate) select: Vec<String>,
+    pub(crate) given: BTreeSet<String>,
+    pub(crate) consumption: bool,
 }
 
 /// What makes two plan requests identical once the generation and synced copy are the same.

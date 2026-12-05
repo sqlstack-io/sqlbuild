@@ -83,7 +83,11 @@ pub(crate) async fn sink_check(
     let request = serde_json::json!({ SINK_DELIVERIES_REQUEST: {} });
     let answered = tokio::time::timeout(
         Duration::from_secs(SINK_CHECK_TIMEOUT_SECONDS),
-        exchange_reply::<SinkDeliveryTotals>(&mut compiler, &request, "sink delivery totals"),
+        exchange_reply::<SinkDeliveryTotals>(
+            &mut compiler,
+            &request,
+            ("sink delivery totals", None),
+        ),
     )
     .await;
     let totals: SinkDeliveryTotals = match answered {

@@ -12,7 +12,7 @@ use pyo3::types::PyFrozenSet;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_analysis::python_selection::main::attach_python_jobs::attach_python_jobs;
+use sqlbuild_analysis::python_selection::main::attach_python_jobs_once::attach_python_jobs_once;
 use sqlbuild_analysis::python_selection::main::python_node_graph_indexes::python_node_graph_indexes as graph_indexes;
 use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection::resolve_python_sql_run_selection as run_selection;
 use sqlbuild_analysis::python_selection::models::{
@@ -21,10 +21,13 @@ use sqlbuild_analysis::python_selection::models::{
 };
 
 use crate::graph::models::{CompiledProjectGraph, NativeProjectGraph, PythonAwareSelection};
+use crate::group_plan::constants::JOB_SELECTION_RESOLUTIONS;
+use crate::group_plan::main::group_job_resolutions::group_job_resolutions;
 use crate::job_settings::main::needed_jobs::needed_jobs;
 use crate::planner_selection::main::graph_with_audits_and_runs::graph_with_audits_and_runs;
 use sqlbuild_analysis::graph::constants::AUDIT_KIND;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -179,13 +182,14 @@ pub(crate) fn resolve_python_node_selection<'py>(
 }
 
 impl<'g> PythonAwareSelection<'g> {
-    /// The graph of `native` with the jobs `selectors` need attached over `python_graph`.
+    /// The graph of `lineage` with the jobs `selectors` need attached over `python_graph`.
     pub fn new(
-        (project_graph, native): (&Bound<'_, CompiledProjectGraph>, &'g ProjectGraph),
+        (project_graph, lineage): (&Bound<'_, CompiledProjectGraph>, &'g NativeProjectGraph),
         python_graph: &Bound<'_, PyAny>,
         selectors: &[String],
     ) -> PyResult<Self> {
         let py: Python<'_> = project_graph.py();
+        let native: &'g ProjectGraph = lineage.graph();
         let sources: Vec<(String, Option<String>)> =
             project_sources(project_graph.get().project(py))?;
         let allow_warehouse_round_trips: bool =
@@ -194,16 +198,24 @@ impl<'g> PythonAwareSelection<'g> {
         let nodes: PythonSelectionGraph = selection_graph(python_graph)?;
         let node_names: Vec<&str> = nodes.nodes.iter().map(|node| node.name.as_str()).collect();
         let graph: Cow<'g, ProjectGraph> = match needed_jobs(py, native, selectors, &node_names)? {
-            Some(catalog) => Cow::Owned(attach_python_jobs(
-                SqlSelectionGraph {
-                    graph: native,
-                    sources: &sources,
-                    loads: &loads,
-                    allow_warehouse_round_trips,
-                },
-                &nodes,
-                catalog,
-            )),
+            Some(catalog) => {
+                let resolved = group_job_resolutions(lineage, &nodes);
+                let before: usize = resolved.borrow().len();
+                let attached: ProjectGraph = attach_python_jobs_once(
+                    SqlSelectionGraph {
+                        graph: native,
+                        sources: &sources,
+                        loads: &loads,
+                        allow_warehouse_round_trips,
+                    },
+                    &nodes,
+                    catalog,
+                    &resolved,
+                );
+                let resolutions: usize = resolved.borrow().len() - before;
+                count_stage(py, JOB_SELECTION_RESOLUTIONS, resolutions as u64)?;
+                Cow::Owned(attached)
+            }
             None => Cow::Borrowed(native),
         };
         let graph: Cow<'g, ProjectGraph> =
@@ -282,11 +294,8 @@ pub(crate) fn resolve_python_sql_run_selection(
     let project_graph: &Bound<'_, CompiledProjectGraph> = project_graph.cast()?;
     let native: &Bound<'_, NativeProjectGraph> = project_graph.get().native(py);
     let selectors: Vec<String> = select.iter().chain(&exclude).cloned().collect();
-    let resolution = PythonAwareSelection::new(
-        (project_graph, native.get().graph()),
-        python_graph,
-        &selectors,
-    )?;
+    let resolution =
+        PythonAwareSelection::new((project_graph, native.get()), python_graph, &selectors)?;
     let selection: RunSelection = compiler_guard(|| Ok(resolution.resolve(&select, &exclude)))?
         .map_err(|error| planner_error(py, error))?;
     Ok((selection.sql_keys, selection.python_node_names))
