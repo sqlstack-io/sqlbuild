@@ -6,6 +6,7 @@ import { followRun, followedStatements, newFollow, type RunFollow } from './api/
 import { errorMessage } from '$lib/platform/labels';
 import { app } from '$lib/state/app.svelte';
 import { createResource } from '$lib/state/resource.svelte';
+import { afterPaint } from '$lib/browser/paint';
 import { createSelection } from '$lib/state/selection.svelte';
 import { nodeLabel } from '$lib/operate/labels';
 import { planHref } from '$lib/run/command';
@@ -44,8 +45,15 @@ export function createRunDetailState(runId: string) {
 	// The page shows without the lineage, read once the nodes are and again when their count moves; skip causes and
 	// ready nodes wait for it. A signal asks again, which costs nothing while the count holds and retries a failed read.
 	const nodeCount = $derived(detailRes.data?.nodes.length ?? null);
+	// The reads below start after the page they arrive for has painted: started in the task that draws it, they
+	// hold its first paint back, and on a large group run there is one for each job run.
 	const edgesRes = createResource(
-		async (client, scope) => (nodeCount === null ? null : { nodeCount, edges: await client.getRunEdges(scope, runId, nodeCount) }),
+		async (client, scope) => {
+			const count = nodeCount;
+			if (count === null) return null;
+			await afterPaint();
+			return { nodeCount: count, edges: await client.getRunEdges(scope, runId, count) };
+		},
 		(): string[] => ['runs', ...runTopics()],
 		{ raw: true }
 	);
@@ -91,6 +99,7 @@ export function createRunDetailState(runId: string) {
 				const key = `${app.scope?.locationId}|${id}`;
 				const kept = held.get(key);
 				if (kept?.seen === seen) return kept.rows;
+				await afterPaint();
 				const rows = await read(id);
 				held.set(key, { seen, rows });
 				return rows;
@@ -145,7 +154,7 @@ export function createRunDetailState(runId: string) {
 	/** Each run's statements in start order, numbered from 1, run by run as the page shows them. */
 	const statements = $derived((followRes.data ?? []).flatMap((r) => r.statements));
 	// A run's cost arrives only with a warehouse sync, not as the run moves; a group run's lists its job runs' too.
-	const costRes = createResource((client, scope) => (client.supports('listRunCost') ? client.listRunCost(scope, runId) : Promise.resolve([])), ['warehouse_sync'], BULKY);
+	const costRes = createResource((client, scope) => (client.supports('listRunCost') ? afterPaint().then(() => client.listRunCost(scope, runId)) : Promise.resolve([])), ['warehouse_sync'], BULKY);
 
 	const detail = $derived(detailRes.data ?? null);
 	const run = $derived(detail?.run ?? null);
@@ -161,7 +170,7 @@ export function createRunDetailState(runId: string) {
 	 * that follow, so the versions a run took are marked as soon as it opens: for a live run, which may take the
 	 * newest at any moment, and for an ended one with a job started on another version or a version passed over.
 	 */
-	const familyRes = createResource((client, scope) => client.getRunFamily(scope, runId));
+	const familyRes = createResource((client, scope) => afterPaint().then(() => client.getRunFamily(scope, runId)));
 	const spanLimit = $derived.by(() => {
 		const family = familyRes.data;
 		const first = family?.run.kind === 'group' ? family.run.snapshotGeneration : null;
@@ -171,7 +180,13 @@ export function createRunDetailState(runId: string) {
 		const spans = isActiveRun(family.run.status) || family.run.skippedVersions.length > 0 || moved;
 		return spans ? Math.min(100, newest - first + 1) : 0;
 	});
-	const publishedRes = createResource((client, scope) => (spanLimit ? client.listPublications(scope, { limit: spanLimit }) : Promise.resolve([])), ['snapshot']);
+	const publishedRes = createResource(
+		(client, scope) => {
+			const limit = spanLimit;
+			return limit ? afterPaint().then(() => client.listPublications(scope, { limit })) : Promise.resolve([]);
+		},
+		['snapshot']
+	);
 	const published = $derived(new Map((publishedRes.data ?? []).map((c) => [c.generation, c])));
 	const nodes = $derived(detail?.nodes ?? []);
 	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */
