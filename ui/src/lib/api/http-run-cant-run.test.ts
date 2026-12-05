@@ -91,12 +91,11 @@ function server(runs: Wire['RunRecord'][], nodes: Record<string, Wire['RunNodeRe
 			if (path.endsWith('/runs')) return Response.json(runs);
 			if (path.endsWith(`/runs/${RUN}/edges`)) return edges();
 			if (path.endsWith(`/runs/${RUN}/root-failures`)) return Response.json(ROOT_FAILURES);
-			if (path.endsWith(`/runs/${RUN}/member-nodes`)) {
+			if (path.endsWith(`/runs/${RUN}/node-changes`)) {
 				const members = runs.filter((r) => r.run_id === RUN || r.parent_run_id === RUN);
-				return Response.json(members.map((r) => ({ run_id: r.run_id, nodes: nodes[r.run_id] ?? [] })));
+				return Response.json({ version: Math.max(...members.map((r) => r.last_event_storage_id)), full: true, runs: members.map((r) => ({ run_id: r.run_id, whole: true, nodes: nodes[r.run_id] ?? [] })) });
 			}
-			const run = /\/runs\/([^/]+)\/nodes$/.exec(path)?.[1];
-			return run ? Response.json(nodes[run] ?? []) : Response.json({ error: 'unexpected read' }, { status: 500 });
+			return Response.json({ error: 'unexpected read' }, { status: 500 });
 		})
 	);
 	return { client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }), paths };
@@ -153,7 +152,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 			[RUN]: keys.map((key) => failed(key, `provider region: REGION_CODE not set (missing from ${places})`))
 		});
 		expect(entries.map((e) => e.nodes)).toEqual([keys]);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/nodes`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/node-changes`]);
 	});
 
 	it('shows a sink, which fails no node, alone or beside its provider', async () => {
@@ -225,7 +224,7 @@ describe("a run's lineage over HTTP", () => {
 		const { client, paths } = server(runs, { ...nodes(), [second]: [notRun('model:customers')] }, () => Response.json({ error: 'not asked for' }, { status: 500 }));
 		const detail = (await client.getRunDetail(SCOPE, RUN))!;
 		expect(detail.nodes.map((n) => n.nodeKey).sort()).toEqual(['model:customers', 'model:order_totals', 'model:orders', 'model:stg_orders']);
-		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/member-nodes`, `/runs/${RUN}/root-failures`]);
+		expect(paths.map((path) => path.split('/targets/production')[1])).toEqual(['/runs', `/runs/${RUN}/node-changes`, `/runs/${RUN}/root-failures`]);
 	});
 
 	it('reads the lineage again when nodes join the run', async () => {

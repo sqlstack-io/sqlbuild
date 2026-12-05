@@ -73,7 +73,7 @@ pub(crate) async fn publish_change(
         }
         return Ok(transaction);
     }
-    let mut transaction = project_change(transaction, request, state).await?;
+    let mut transaction = project_change(transaction, (request, state), cursor).await?;
     if matches!(request.change, RunChange::Finished { .. }) {
         transaction = resume_held(transaction, request.run_id).await?;
     }
@@ -174,7 +174,7 @@ pub(crate) async fn publish_change(
             json!({"change": terminal}),
         )
         .await?;
-        transaction = project_change(transaction, &terminal, state).await?;
+        transaction = project_change(transaction, (&terminal, state), cursor).await?;
     }
     let (transaction, _) = query(
         transaction,

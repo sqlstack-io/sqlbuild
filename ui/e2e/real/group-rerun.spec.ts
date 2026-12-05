@@ -163,7 +163,7 @@ test("a group run's page shows its tree after one read of all its runs' nodes, h
 				.filter((r) => r.name.includes('/api/') && (!beforeTree || r.startTime <= treeAt))
 				.map((r) => new URL(r.name).pathname.replace(/^.*\/targets\/[^/]+/, '').replace(/[0-9a-f-]{36}/g, ':id'));
 		}, beforeTree);
-	expect((await reads(true)).filter((path) => /^\/runs\/:id\/(nodes|member-nodes)$/.test(path))).toEqual(['/runs/:id/member-nodes']);
+	expect((await reads(true)).filter((path) => /^\/runs\/:id\/(nodes|node-changes)$/.test(path))).toEqual(['/runs/:id/node-changes']);
 	await page.waitForLoadState('networkidle');
 	const counted = (await reads(false)).filter((path) => path.startsWith('/runs/:id/'));
 	expect(counted.length, counted.join('\n')).toBeLessThanOrEqual(FIRST_LOAD_READS);

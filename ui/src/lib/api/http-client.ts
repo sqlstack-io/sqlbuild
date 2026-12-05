@@ -5,6 +5,7 @@ import type { components, paths } from '$control/schema.d.ts';
 import { ApiError, isUnsupported, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
+import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
 import { checkDetailOf, toCheck, toCheckEvidence, toCheckSql } from './http-checks';
 import { LIVE_OUTPUT_ROWS, SEARCH_PARTS, followedOutput, outputLive, pageQuery, toNodeOutputIndex, toNodeOutputPage, toRunOutputLines, type NodeOutputAt } from './http-output';
 import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverage, toNodeRuns, toColumnLineage, toNodeStates, toNodeStatusDelta } from './http-catalog';
@@ -21,7 +22,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -455,21 +456,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!found) return null;
 			const { run, wire, listed, wires } = found;
 			const owners = [wire, ...wires.filter((w) => w.parent_run_id === run.id)];
-			const runOf = (owner: Wire['RunRecord']) => listed.find((r) => r.id === owner.run_id)!;
-			// A group run's first read: its job runs' nodes in one request, not one request per job run.
-			const unread = owners.filter((owner) => !nodeReads.has(`${scope.locationId} ${owner.run_id}`));
-			if (unread.length > 1) {
-				const all = memberNodes(scope, run.id);
-				for (const owner of unread) {
-					const read = all.then((records) => {
-						const nodes = records.find((r) => r.run_id === owner.run_id)?.nodes;
-						if (!nodes) throw new ApiError(`The group run's nodes left out its job run ${owner.run_id}`, 500);
-						return nodes.map((n) => toRunNode(n, runOf(owner)));
-					});
-					holdNodes(scope, owner, read);
-				}
-			}
-			const [own, ...children] = await Promise.all(owners.map((owner) => nodesAt(scope, owner, runOf(owner))));
+			const held = await nodeChanges(scope, run.id, owners);
+			// A node unchanged since the last answer keeps its object, so the page redoes its work only for the nodes that moved.
+			const nodesOf = (owner: Wire['RunRecord']) => {
+				const of = listed.find((r) => r.id === owner.run_id)!;
+				return [...(held.runs.get(owner.run_id)?.values() ?? [])].map((n) => runNodeOf.get(n) ?? runNodeOf.set(n, toRunNode(n, of)).get(n)!);
+			};
+			const [own, ...children] = owners.map(nodesOf);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
 			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
@@ -1700,31 +1693,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 
 	/**
-	 * Each run's node rows with the event cursor they were read at. A run's rows change only with an event of its own,
-	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
+	 * Each run page's nodes of its run and member runs, and its latest read. A read asks only for the nodes changed since
+	 * the version the last one left, so it waits for that one; a failed read leaves what is held as it was.
 	 */
-	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
+	const nodeStores = new Map<string, { held: HeldNodes; read: Promise<HeldNodes> }>();
+	/** Each node row as the page shows it, made once per row an answer brought. */
+	const runNodeOf = new WeakMap<Wire['RunNodeRecord'], RunNode>();
 	const rootFailureReads = new Map<string, { cursor: string; read: Promise<GroupRootFailure[]> }>();
 	const NODE_READS_KEPT = 200;
 	/**
-	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
-	 * state hasn't changed, so the page redoes its work for the nodes that moved, not for every node on each change.
+	 * The nodes of run `runId` and its member runs, with the changes since the page's last read applied. A node changes
+	 * only with an event of its run, so while every run listed in `owners` is held and has no event past the version
+	 * held, there is nothing to read.
 	 */
-	function nodesAt(scope: Scope, wire: Wire['RunRecord'], run: Run): Promise<RunNode[]> {
-		const key = `${scope.locationId} ${wire.run_id}`;
-		const held = nodeReads.get(key);
-		if (held && held.cursor === wire.last_event_storage_id) return held.read;
-		const before = held?.read.catch((): RunNode[] => []) ?? Promise.resolve([]);
-		return holdNodes(scope, wire, runNodes(scope, wire.run_id).then(async (records) => keepUnchanged(await before, records.map((n) => toRunNode(n, run)))));
-	}
-
-	/** Keeps `read` as the run's nodes at its current cursor, until a newer read replaces it or it fails. */
-	function holdNodes(scope: Scope, wire: Wire['RunRecord'], read: Promise<RunNode[]>): Promise<RunNode[]> {
-		const key = `${scope.locationId} ${wire.run_id}`;
-		nodeReads.delete(key);
-		nodeReads.set(key, { cursor: wire.last_event_storage_id, read });
-		if (nodeReads.size > NODE_READS_KEPT) nodeReads.delete(nodeReads.keys().next().value!);
-		read.catch(() => nodeReads.get(key)?.read === read && nodeReads.delete(key));
+	function nodeChanges(scope: Scope, runId: string, owners: Wire['RunRecord'][]): Promise<HeldNodes> {
+		const key = `${scope.locationId} ${runId}`;
+		const held = nodeStores.get(key);
+		const version = held?.held.version;
+		if (held && version != null && owners.every((o) => held.held.runs.has(o.run_id) && o.last_event_storage_id <= version)) return held.read.catch(() => held.held);
+		const store = held ?? { held: heldNodes(), read: Promise.resolve(heldNodes()) };
+		const read = store.read
+			.catch(() => store.held)
+			.then(async () => {
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes', {
+					params: { path: runPath(scope, runId), query: { since: store.held.version ?? undefined } }
+				});
+				if (response.status === 401) onUnauthorized();
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				applyNodeChanges(store.held, data);
+				return store.held;
+			});
+		nodeStores.delete(key);
+		nodeStores.set(key, { ...store, read });
+		if (nodeStores.size > NODE_READS_KEPT) nodeStores.delete(nodeStores.keys().next().value!);
 		return read;
 	}
 
@@ -1802,13 +1803,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		if (rootFailureReads.size > NODE_READS_KEPT) rootFailureReads.delete(rootFailureReads.keys().next().value!);
 		read.catch(() => rootFailureReads.get(key)?.read === read && rootFailureReads.delete(key));
 		return read;
-	}
-
-	async function memberNodes(scope: Scope, runId: string) {
-		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes', { params: { path: runPath(scope, runId) } });
-		if (response.status === 401) onUnauthorized();
-		if (!data) throw new ApiError(errorText(error, response), response.status);
-		return data;
 	}
 
 	async function runNodes(scope: Scope, runId: string) {
