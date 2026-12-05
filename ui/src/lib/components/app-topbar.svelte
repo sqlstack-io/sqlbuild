@@ -13,6 +13,8 @@
 	import { health } from '$lib/state/health.svelte';
 	import { to } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 
 	/**
 	 * `events` picks the platform problems the banner shows on this page; by default, all of them.
@@ -63,6 +65,8 @@
 <svelte:head><title>{pageTitle(title, subject)}</title></svelte:head>
 
 <div class="app-topbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-5">
+	<!-- Below 768 px the sidebar is a drawer, and this opens it. -->
+	<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2 md:hidden" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
 	<h1 class="text-[15px] font-semibold">{title}</h1>
 	<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>
 	{#if app.client.supports('getWarehouseSync')}
