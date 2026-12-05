@@ -1868,9 +1868,7 @@ def test_given_prior_loader_result_when_later_task_reads_result_then_uses_loader
             },
             command=("--no-color", "build", "--select", "+fact_events"),
             expected_exit_code=0,
-            expected_rows=(
-                ("raw_events", "skipped", "Upstream node hard-skipped: prepare_events"),
-            ),
+            expected_rows=(("raw_events", "skipped", "upstream prepare_events was not run"),),
         ),
     ),
     ids=lambda case: case.description,

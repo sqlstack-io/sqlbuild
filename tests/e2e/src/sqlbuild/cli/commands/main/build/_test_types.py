@@ -2110,6 +2110,18 @@ class SnapshotNextVersionTestCase:
 
 
 @dataclass(frozen=True)
+class AssetJoinE2ETestCase:
+    """Test case for an asset reading two assets whose outcomes vary."""
+
+    description: str
+    env: tuple[tuple[str, str], ...]
+    build_fails: bool
+    expected_calls: tuple[str, ...]
+    expected_output: str
+    expected_row: tuple[object, ...]
+
+
+@dataclass(frozen=True)
 class FailedUpstreamSkipE2ETestCase:
     """A build where the variables in `env` fail or skip one node, selected by `selector`."""
 

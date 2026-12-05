@@ -14,6 +14,7 @@ import pytest
 from sqlbuild._native import CompiledResourceType
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    AssetJoinE2ETestCase,
     EveryKindSkipE2ETestCase,
     FailedUpstreamControlE2ETestCase,
     FailedUpstreamSkipE2ETestCase,
@@ -24,6 +25,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     FailedUpstreamBuild,
     every_kind_project_files,
     failed_upstream_project_files,
+    join_project_files,
     listed_failed_upstream_selection,
     run_failed_upstream_build,
 )
@@ -257,3 +259,64 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
         )
         == []
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AssetJoinE2ETestCase(
+            description="a failed upstream skips the asset, naming the failure",
+            env=(("FIRST_FEED", "fail"),),
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
+            expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
+            description="two failed upstreams blame the first failure recorded",
+            env=(("FIRST_FEED", "fail"), ("SECOND_FEED", "fail")),
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
+            expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
+            description="a soft skip beside a success still runs the asset",
+            env=(("FIRST_FEED", "skip"),),
+            build_fails=False,
+            expected_calls=("combined_feed", "first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+OK",
+            expected_row=("combined_feed", "success", None),
+        ),
+        AssetJoinE2ETestCase(
+            description="two soft skips soft-skip the asset",
+            env=(("FIRST_FEED", "skip"), ("SECOND_FEED", "skip")),
+            build_fails=False,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed was not run",
+            expected_row=("combined_feed", "skipped", "upstream first_feed was not run"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_decide_whether_it_runs(
+    test_case: AssetJoinE2ETestCase, tmp_path: Path
+) -> None:
+    build: FailedUpstreamBuild = run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=join_project_files(),
+        command=("--no-color", "build", "--select", "+asset:combined_feed"),
+        env=test_case.env,
+    )
+
+    output: str = build.result.stdout + build.result.stderr
+    assert (build.result.returncode != 0) == test_case.build_fails, output
+    assert tuple(sorted(build.calls)) == test_case.expected_calls, output
+    assert re.search(test_case.expected_output, output), output
+    assert query_duckdb(
+        db_path=build.project_dir / FAILED_UPSTREAM_DATABASE,
+        sql=(
+            "SELECT node_name, status, error_message FROM _sqlbuild_node_results "
+            "WHERE node_type = 'asset' AND node_name = 'combined_feed'"
+        ),
+    ) == [test_case.expected_row]

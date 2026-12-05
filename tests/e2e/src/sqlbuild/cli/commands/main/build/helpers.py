@@ -2583,6 +2583,18 @@ def failed_upstream_project_files(*, round_trip: bool) -> dict[str, str]:
     return files
 
 
+def join_project_files() -> dict[str, str]:
+    """DuckShop's asset reading two assets, each set to fail or soft-skip by its environment."""
+
+    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / "join")
+    files["sqlbuild_project.toml"] = (
+        'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        f'[connection]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
+        '[targets.dev]\nschema = "main"\n'
+    )
+    return files
+
+
 def every_kind_project_files(*, landing: Path) -> dict[str, str]:
     """DuckShop's node of every kind downstream of a failure, its files load reading `landing`."""
 
