@@ -143,7 +143,9 @@ test('the timeline shows the group run and reads every schedule\'s ticks in one 
 // notices arrive and its problems and health on a wall-clock timer, so the work budgets count them
 // against a fake server instead. A read of what changed since the version the page holds answers a change
 // signal, not the load: the run's detail follows the location's runs, so any run elsewhere in the location
-// reads the family again while the page loads, or not. Those are left out, and each cold read counted once.
+// reads the family again while the page loads, or not. Those are left out of the budget, each cold read is
+// counted once, and the `since` reads are bounded by the change signals the page received, so a loop of them
+// can't hide under the exclusion.
 const FIRST_LOAD_READS = 13;
 
 test("a group run's page shows its tree after one read of all its runs' nodes, however many jobs it has", async ({ page }) => {
@@ -154,6 +156,19 @@ test("a group run's page shows its tree after one read of all its runs' nodes, h
 			seen.disconnect();
 		});
 		seen.observe(document, { childList: true, subtree: true });
+		// Every change signal the page receives: each notice on the feed, and each reconnect after the first open,
+		// which signals that any of the page's reads may have missed a change.
+		const feed = window as unknown as { signals: number; EventSource: typeof EventSource };
+		feed.signals = 0;
+		const Base = feed.EventSource;
+		feed.EventSource = class extends Base {
+			constructor(url: string | URL, init?: EventSourceInit) {
+				super(url, init);
+				let opened = false;
+				this.addEventListener('changed', () => feed.signals++);
+				this.addEventListener('open', () => (opened ? feed.signals++ : (opened = true)));
+			}
+		};
 	});
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	await page.waitForFunction(() => 'treeAt' in window, null, { timeout: 30_000 });
@@ -170,7 +185,10 @@ test("a group run's page shows its tree after one read of all its runs' nodes, h
 		}, beforeTree);
 	expect((await reads(true)).filter((path) => /^\/runs\/:id\/(nodes|node-changes)(\?since)?$/.test(path))).toEqual(['/runs/:id/node-changes']);
 	await page.waitForLoadState('networkidle');
-	const counted = (await reads(false)).filter((path) => path.startsWith('/runs/:id/') && !path.endsWith('?since'));
+	const all = await reads(false);
+	const signals = await page.evaluate(() => (window as unknown as { signals: number }).signals);
+	expect(all.filter((path) => path === '/runs/:id/family?since').length, 'at most one read of the family since the version held per change signal').toBeLessThanOrEqual(signals);
+	const counted = all.filter((path) => path.startsWith('/runs/:id/') && !path.endsWith('?since'));
 	expect(counted.filter((path) => path === '/runs/:id/family'), 'the family is read cold once').toHaveLength(1);
 	expect(counted.filter((path) => path === '/runs/:id/node-changes'), 'the nodes are read cold once').toHaveLength(1);
 	expect(counted.length, counted.join('\n')).toBeLessThanOrEqual(FIRST_LOAD_READS);
