@@ -246,13 +246,15 @@ def freeze_state(
     release_draft: bool = False,
     release_queued: bool = False,
     release_head: str = "release-head",
-    enqueued: tuple[tuple[int, int | None], ...] = (),
+    enqueued: tuple[tuple[int, int], ...] = (),
+    unreadable: tuple[int, ...] = (),
     verify_minutes_ago: int = 5,
 ) -> dict[str, object]:
     """GitHub as gh sees it: release #1775, opened 30 minutes ago, and its Verify, which started
     `verify_minutes_ago`, or none for `verify=None`; Release Please runs created before it started,
     and later ones for other pushes; each pull request in `enqueued` queued that many minutes after
-    the release opened, or unreadable for None, and others 20 minutes after; and the rest."""
+    the release opened, each in `unreadable` with no readable queue time, and others 20 minutes
+    after; and the rest."""
     now: datetime = datetime.now(tz=UTC)
     opened: datetime = now - timedelta(minutes=30)
     started: datetime = now - timedelta(minutes=verify_minutes_ago)
@@ -271,9 +273,9 @@ def freeze_state(
         "started": _iso(started),
         "opened": _iso(opened),
         "enqueued": {
-            str(number): _iso(opened + timedelta(minutes=minutes)) if minutes is not None else None
-            for number, minutes in enqueued
-        },
+            str(number): _iso(opened + timedelta(minutes=minutes)) for number, minutes in enqueued
+        }
+        | dict.fromkeys(map(str, unreadable)),
         "enqueued_by_default": _iso(opened + timedelta(minutes=20)),
         "release_please_runs": earlier + later,
         "held": [str(number) for number in held],
@@ -325,6 +327,23 @@ def run_freeze(
         check=False,
         timeout=60,
     )
+
+
+def hold_exit_code(harness: FreezeHarness, *, verify_minutes_ago: int, queued_minutes: int) -> int:
+    """How hold exits for the history's releasable group, whose pull request #1769 was queued
+    `queued_minutes` after the release pull request opened, under a release whose Verify started
+    `verify_minutes_ago`."""
+    return run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=((7, "in_progress"),),
+            verify_minutes_ago=verify_minutes_ago,
+            enqueued=((1769, queued_minutes),),
+        ),
+        run_id=8,
+        arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
+    ).returncode
 
 
 def logged(harness: FreezeHarness, pattern: str) -> list[str]:

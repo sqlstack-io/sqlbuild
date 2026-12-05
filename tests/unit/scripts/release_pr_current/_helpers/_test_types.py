@@ -78,7 +78,8 @@ class GroupQueueTimeTestCase:
     opened or unreadable, and whether hold keeps it out of the queue."""
 
     description: str
-    enqueued: tuple[tuple[int, int | None], ...]
+    enqueued: tuple[tuple[int, int], ...]
+    unreadable: tuple[int, ...]
     expected_exit_code: int
     expected_labelled: tuple[str, ...]
     expected_warning: bool

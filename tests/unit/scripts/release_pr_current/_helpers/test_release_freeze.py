@@ -1,4 +1,5 @@
 import subprocess
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from tests.unit.scripts.release_pr_current._helpers.helpers import (
     freeze_harness,
     freeze_state,
     history_sha,
+    hold_exit_code,
     logged,
     run_freeze,
     verify_concurrency,
@@ -188,19 +190,8 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
 ) -> None:
     harness: FreezeHarness = freeze_harness(tmp_path)
     exit_codes: list[int] = [
-        run_freeze(
-            harness,
-            state=freeze_state(
-                verify="pending",
-                release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
-                verify_minutes_ago=refresh,
-                enqueued=((1769, minutes),),
-            ),
-            run_id=_REQUEUEING_RUN,
-            arguments=("hold", history_sha(harness, "HEAD^"), history_sha(harness, "HEAD")),
-        ).returncode
-        for refresh in test_case.refreshes
-        for minutes in test_case.queued_minutes
+        hold_exit_code(harness, verify_minutes_ago=refresh, queued_minutes=minutes)
+        for refresh, minutes in product(test_case.refreshes, test_case.queued_minutes)
     ]
     assert (exit_codes.count(0), exit_codes.count(1)) == (
         test_case.expected_let_through,
@@ -215,6 +206,7 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
         GroupQueueTimeTestCase(
             description="a group whose pull requests were all queued before the release merges",
             enqueued=((1769, -5), (1770, -1)),
+            unreadable=(),
             expected_exit_code=0,
             expected_labelled=(),
             expected_warning=False,
@@ -223,13 +215,15 @@ def test_given_releasable_groups_when_holding_under_a_refreshing_release_then_on
             description="a group with one pull request queued after the release opened is held",
             # The late one is read first, so reading only the last would let the group through.
             enqueued=((1769, 10), (1770, -5)),
+            unreadable=(),
             expected_exit_code=1,
             expected_labelled=("1769", "1770"),
             expected_warning=False,
         ),
         GroupQueueTimeTestCase(
             description="a group whose queue time can't be read is held, with a warning",
-            enqueued=((1769, -5), (1770, None)),
+            enqueued=((1769, -5),),
+            unreadable=(1770,),
             expected_exit_code=1,
             expected_labelled=("1769", "1770"),
             expected_warning=True,
@@ -250,6 +244,7 @@ def test_given_a_group_of_two_pull_requests_when_holding_then_one_queued_after_t
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
             enqueued=test_case.enqueued,
+            unreadable=test_case.unreadable,
         ),
         run_id=_REQUEUEING_RUN,
         arguments=("hold", history_sha(harness, "HEAD^"), head),
