@@ -203,12 +203,15 @@
 	// The timeline starts as tall as its rows, so a short run leaves the room to the log below.
 	let sized = 'topFrac' in mem;
 	$effect(() => {
-		if (sized || !splitEl || !nodes.length || !hasBottom || !splitEl.clientHeight) return;
-		sized = true;
+		if (sized || !splitEl || !nodes.length || !hasBottom) return;
+		// A group's split is the one kept, so it reads no size while the page builds.
 		if (untrack(() => isGroup)) {
+			sized = true;
 			topFrac = savedSplit();
 			return;
 		}
+		if (!splitEl.clientHeight) return;
+		sized = true;
 		const rows = nodes.length;
 		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
 	});

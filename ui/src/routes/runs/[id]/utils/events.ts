@@ -383,37 +383,61 @@ export function rowsText(n: RunNode): string | null {
 }
 
 
+/** How a node's line reads at a glance: its level and colour, from its status and its checks' outcomes. */
+function outcomeTone(n: RunNode, results: readonly CheckResult[]): { level: RunEventLevel; tone: string } {
+	switch (n.status) {
+		case 'success':
+		case 'warn': {
+			// One line however many checks: the worst outcome sets its colour.
+			const worst = worstCheck(results);
+			const warned = n.status === 'warn' || worst === 'warned' || worst === 'failed';
+			if (warned) return { level: 'warn', tone: 'var(--sb-warning)' };
+			return { level: 'info', tone: n.noChangeReason ? 'var(--sb-text-faint)' : 'var(--sb-success)' };
+		}
+		case 'failed':
+			return { level: 'error', tone: 'var(--sb-error)' };
+		case 'running':
+			return { level: 'info', tone: 'var(--sb-running)' };
+		default:
+			return { level: 'info', tone: 'var(--sb-text-faint)' };
+	}
+}
+
 /**
  * What a node did, on one line: its outcome, rows, time and checks, with a warning or failed check named on it.
  * A running node's time so far is left to where the line is drawn (`LogEntry.since`).
  */
 export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: string | null): { text: string; level: RunEventLevel; tone: string } {
+	const results = checksOf(checks);
+	return { text: outcomeWords(n, results, skip), ...outcomeTone(n, results) };
+}
+
+/** A node's outcome in words, as its line says it. */
+function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string | null): string {
 	const took = n.startedAt && n.endedAt ? secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt)) : null;
 	const rows = rowsText(n);
 	const join = (parts: (string | null | false)[]) => parts.filter(Boolean).join(' · ');
 	switch (n.status) {
 		case 'success':
 		case 'warn': {
-			// One line however many checks: the worst outcome sets its colour.
-			const results = checksOf(checks);
-			const warned = n.status === 'warn' || worstCheck(results) === 'warned' || worstCheck(results) === 'failed';
-			if (n.noChangeReason && !warned) return { text: join(['✓ no change', n.noChangeReason, took, checksText(results)]), level: 'info', tone: 'var(--sb-text-faint)' };
-			return { text: join([`${warned ? '⚠' : '✓'} ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results)]), level: warned ? 'warn' : 'info', tone: warned ? 'var(--sb-warning)' : 'var(--sb-success)' };
+			const warned = outcomeTone(n, results).level === 'warn';
+			if (n.noChangeReason && !warned) return join(['✓ no change', n.noChangeReason, took, checksText(results)]);
+			return join([`${warned ? '⚠' : '✓'} ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results)]);
 		}
 		case 'failed': {
 			// Built, then failed by an error-severity check: the build's line, with its checks.
-			if (n.errorCode === CHECK_FAILED_CODE) return { text: join([`✗ ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(checksOf(checks))]), level: 'error', tone: 'var(--sb-error)' };
+			if (n.errorCode === CHECK_FAILED_CODE) return join([`✗ ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results)]);
 			const where = n.errorLocation ? (n.errorLocation.line == null ? n.errorLocation.file : `${n.errorLocation.file}:${n.errorLocation.line}`) : null;
-			return { text: join(['✗ failed', n.errorMessage ?? n.errorCode, where]), level: 'error', tone: 'var(--sb-error)' };
+			return join(['✗ failed', n.errorMessage ?? n.errorCode, where]);
 		}
 		case 'skipped':
-			return { text: join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]), level: 'info', tone: 'var(--sb-text-faint)' };
+			return join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]);
 		case 'running':
-			return { text: join([`▸ ${BUILDING[n.kind ?? 'table'] ?? `building ${n.kind}`}`, rows]), level: 'info', tone: 'var(--sb-running)' };
+			return join([`▸ ${BUILDING[n.kind ?? 'table'] ?? `building ${n.kind}`}`, rows]);
 		case 'pending':
-			return { text: '· waiting', level: 'info', tone: 'var(--sb-text-faint)' };
+			return '· waiting';
 		default:
-			return { text: '— not run', level: 'info', tone: 'var(--sb-text-faint)' };
+			return '— not run';
 	}
 }
 
@@ -433,41 +457,81 @@ function cachedNodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | nul
 function nodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null): LogEntry[] {
 	const at = n.startedAt ?? n.endedAt ?? evs[0]?.occurredAt;
 	if (!at || n.status === 'pending') return [];
-	const checks = evs.filter((e) => e.type === 'audit_completed');
-	const o = outcomeText(n, checks, skip);
-	const where = n.errorLocation ? (n.errorLocation.line == null ? n.errorLocation.file : `${n.errorLocation.file}:${n.errorLocation.line}`) : null;
-	const details: [string, string][] = [
-		['Kind', n.kind ?? 'node'],
-		...(n.startedAt ? [['Started', fullStamp(n.startedAt)] as [string, string]] : []),
-		...(n.endedAt && n.startedAt ? [['Took', secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt))] as [string, string]] : []),
-		...(rowsText(n) ? [['Rows', rowsText(n)!] as [string, string]] : []),
-		...(n.noChangeReason ? [['No change', n.noChangeReason] as [string, string]] : []),
-		...(n.errorMessage ? [['Error', n.errorMessage] as [string, string]] : []),
-		...(where ? [['Location', where] as [string, string]] : []),
-		...(n.status === 'skipped' && skip ? [['Why', skip!.replace(/^skipped: /, '')] as [string, string]] : []),
-	];
-	return [
-		{
-			id: `node-${n.runId}-${n.nodeKey}`,
-			runId: n.runId,
-			at,
-			nodeKey: n.nodeKey,
-			level: o.level,
-			category: 'nodes',
-			text: o.text,
-			title: evs.map((e) => `${e.type}: ${e.message}`).join('\n'),
-			tone: o.tone,
-			stream: null,
-			statementId: null,
-			pinned: false,
-			tag: nodeTag(n, checks),
-			details,
-			checks: checksOf(checks),
-			node: n,
-			long: n.errorDetail ?? undefined,
-			...(n.status === 'running' && n.startedAt ? { since: n.startedAt } : {})
-		}
-	];
+	return [new NodeLine(n, evs, skip, at)];
+}
+
+/**
+ * A node's log line. What the log's lists, counts and filters read of every line is set when it is made; its
+ * words, tooltip and details, which only a drawn or searched line needs, are worked out when first read, so a
+ * large run's first render builds those only for the lines on screen.
+ */
+class NodeLine implements LogEntry {
+	readonly id: string;
+	readonly runId: string;
+	readonly at: string;
+	readonly nodeKey: string;
+	readonly level: RunEventLevel;
+	readonly category = 'nodes' as const;
+	readonly tone: string;
+	readonly stream = null;
+	readonly statementId = null;
+	readonly pinned = false;
+	readonly tag: LogEntry['tag'];
+	readonly node: RunNode;
+	readonly checks: CheckResult[];
+	readonly since?: string;
+	readonly #events: readonly RunEvent[];
+	readonly #skip: string | null;
+	#words: { text: string; title: string; details: [string, string][] } | undefined;
+
+	constructor(n: RunNode, evs: readonly RunEvent[], skip: string | null, at: string) {
+		const checks = evs.filter((e) => e.type === 'audit_completed');
+		this.checks = checksOf(checks);
+		const { level, tone } = outcomeTone(n, this.checks);
+		this.id = `node-${n.runId}-${n.nodeKey}`;
+		this.runId = n.runId;
+		this.at = at;
+		this.nodeKey = n.nodeKey;
+		this.level = level;
+		this.tone = tone;
+		this.tag = nodeTag(n, checks);
+		this.node = n;
+		if (n.status === 'running' && n.startedAt) this.since = n.startedAt;
+		this.#events = evs;
+		this.#skip = skip;
+	}
+
+	get text(): string {
+		return this.#said().text;
+	}
+	get title(): string {
+		return this.#said().title;
+	}
+	get details(): [string, string][] {
+		return this.#said().details;
+	}
+	get long(): string | undefined {
+		return this.node.errorDetail ?? undefined;
+	}
+
+	#said() {
+		if (this.#words) return this.#words;
+		const n = this.node;
+		const skip = this.#skip;
+		const where = n.errorLocation ? (n.errorLocation.line == null ? n.errorLocation.file : `${n.errorLocation.file}:${n.errorLocation.line}`) : null;
+		const details: [string, string][] = [
+			['Kind', n.kind ?? 'node'],
+			...(n.startedAt ? [['Started', fullStamp(n.startedAt)] as [string, string]] : []),
+			...(n.endedAt && n.startedAt ? [['Took', secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt))] as [string, string]] : []),
+			...(rowsText(n) ? [['Rows', rowsText(n)!] as [string, string]] : []),
+			...(n.noChangeReason ? [['No change', n.noChangeReason] as [string, string]] : []),
+			...(n.errorMessage ? [['Error', n.errorMessage] as [string, string]] : []),
+			...(where ? [['Location', where] as [string, string]] : []),
+			...(n.status === 'skipped' && skip ? [['Why', skip.replace(/^skipped: /, '')] as [string, string]] : [])
+		];
+		this.#words = { text: outcomeWords(n, this.checks, skip), title: this.#events.map((e) => `${e.type}: ${e.message}`).join('\n'), details };
+		return this.#words;
+	}
 }
 
 /** The log without a failed query that is a failed audit's own query: the audit's line says it, one failure, one line. */

@@ -166,7 +166,10 @@
 	});
 	let scroller = $state<HTMLDivElement>();
 	let scrollTop = $state(0);
-	let viewHeight = $state(400);
+	// Sizes come from a resize observer once the rows are laid out, never read while the page builds:
+	// reading one there lays the whole page out before its first paint.
+	let rowsBox = $state<DOMRectReadOnly>();
+	const viewHeight = $derived(rowsBox?.height ?? 400);
 	const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN));
 	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
@@ -185,7 +188,8 @@
 	const ends = $derived(Math.max(60, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
 	const fullSpan = $derived(ends + Math.max(60, ends * 0.2));
 	const span = $derived(ui.vspan || fullSpan);
-	let trackWidth = $state(800);
+	let axisBox = $state<DOMRectReadOnly>();
+	const trackWidth = $derived(axisBox?.width ?? 800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	const ticks = $derived(axisTicks(ui.v0 + span, step).filter((t) => t >= ui.v0));
 	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
@@ -260,7 +264,7 @@
 	<div class="head">
 		<span class="name">Job · folder · node</span>
 		{#if mode === 'timeline'}
-			<div class="axis" bind:clientWidth={trackWidth}>
+			<div class="axis" bind:contentRect={axisBox}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
 				{#each shownMarks as m (m.label)}<span class="mark-label" style:--t={sec(m.at)} title={m.title} data-testid="publish-marker">{m.label}</span>{/each}
 			</div>
@@ -270,7 +274,7 @@
 	<div
 		class="rows"
 		bind:this={scroller}
-		bind:clientHeight={viewHeight}
+		bind:contentRect={rowsBox}
 		{onscroll}
 		{onwheel}
 		onpointerenter={() => ((pointing = true), hold())}
