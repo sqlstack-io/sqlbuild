@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import type { Run } from '$lib/api';
-import { groupRunNodes, keepUnchanged, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
+import { groupRunNodes, mergePlanPage, nodeKindOf, parseRunCursor, queueEntriesOf, planResultOf, runDetailOf, runRowPage, runRowPageOver, runTabCountsOf, toRunNode, toRuns, toRunEvent, toRunStatements, toRunOutput } from './http-runs';
 
 type RunRecord = components['schemas']['RunRecord'];
 type W = components['schemas'];
@@ -445,37 +445,6 @@ describe('group run nodes', () => {
 	});
 });
 
-describe('a run read again', () => {
-	it('keeps the object of every node whose state is unchanged, and takes the new one for each node that moved', () => {
-		const staging = toRuns([wire('s', { parent_run_id: 'g', job_key: 'staging' })], LOCATION)[0];
-		const read = (rows: Partial<W['RunNodeRecord']>[]) => rows.map((r) => toRunNode({ status: 'pending', ...r } as W['RunNodeRecord'], staging));
-		const before = read([
-			{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
-			{ node_key: 'model:b', status: 'running', rows_so_far: 10 },
-			{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
-			{ node_key: 'model:d' }
-		]);
-		const after = keepUnchanged(
-			before,
-			read([
-				{ node_key: 'model:a', status: 'success', ended_at: '2026-11-30T10:00:01Z' },
-				{ node_key: 'model:b', status: 'running', rows_so_far: 20 },
-				{ node_key: 'model:c', status: 'skipped', skipped_because_of: 'model:x' },
-				{ node_key: 'model:d', status: 'running' },
-				{ node_key: 'model:e' }
-			])
-		);
-		expect(after.map((n, i) => n === before[i])).toEqual([true, false, true, false, false]);
-		expect(after.map((n) => [n.nodeKey, n.status, n.rowsSoFar])).toEqual([
-			['model:a', 'success', null],
-			['model:b', 'running', 20],
-			['model:c', 'skipped', null],
-			['model:d', 'running', null],
-			['model:e', 'pending', null]
-		]);
-	});
-});
-
 describe('planResultOf', () => {
 	it.each([
 		{ description: 'a plan keeps its models and fills missing sections', outcome: { kind: 'plan', document: { selected_count: 1, models: [{ name: 'orders', reason: 'first_run' }], sections: [], migration_steps: 0 } }, expected: { plan: 'orders', error: null } },
@@ -488,6 +457,32 @@ describe('planResultOf', () => {
 		expect(result.error).toBe(expected.error);
 		expect(result.plan?.models[0]?.name ?? null).toBe(expected.plan);
 		if (result.plan) expect(result.plan.warnings).toEqual([]);
+	});
+});
+
+describe('planResultOf for a job group', () => {
+	const summary = (models: number) => ({ models: [], sections: [{ section: 'first_run', total: models, notes: [] }], migration_steps: 0, selected_count: models, timings: { total_seconds: 1 } });
+
+	it("lists each member with its stage and its own plan, or its failure as sqb plan prints it", () => {
+		const result = planResultOf({
+			kind: 'plan',
+			document: {
+				members: [
+					{ job: 'load_job', stage: 0, summary: summary(3) },
+					{ job: 'mart_job', stage: 1, error: { code: 'S027', message: 'two warehouses', help: 'split the job' } }
+				]
+			}
+		} as never);
+		expect(result.error).toBeNull();
+		expect(result.members?.map((m) => [m.job, m.stage, m.plan?.sections?.[0]?.total ?? null, m.plan?.timings ?? null, m.error])).toEqual([
+			['load_job', 0, 3, { total_seconds: 1 }, null],
+			['mart_job', 1, null, null, 'S027: two warehouses\nhelp: split the job']
+		]);
+	});
+
+	it('refuses a member summary without its section counts, naming the member', () => {
+		const result = planResultOf({ kind: 'plan', document: { members: [{ job: 'load_job', stage: 0, summary: { models: [] } }] } } as never);
+		expect([result.members, result.error]).toEqual([undefined, 'load_job: The server sent a plan without its section counts']);
 	});
 });
 

@@ -50,9 +50,10 @@ test('a group run page reads again only the job run that moved, and nothing when
 	const others = run.members.filter((m) => m !== moving).map((m) => `<${m.jobKey}>`);
 	expect(Object.keys(reads).filter((k) => others.some((o) => k.includes(o)))).toEqual([]);
 	expect(Object.keys(reads).filter((k) => k.startsWith('runs?') && !k.startsWith('runs?run='))).toEqual([]);
-	expect(reads[`runs/<${moving.jobKey}>/nodes`]).toBeGreaterThanOrEqual(1);
+	// The nodes of every run on the page come in one read, of those changed since the last.
+	expect(reads[`runs/<${GROUP}>/node-changes`]).toBeGreaterThanOrEqual(1);
 	// The group run itself has no news, so its own reads stay as they were.
-	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
+	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`) && k !== `runs/<${GROUP}>/node-changes`)).toEqual([]);
 	// A burst of signals is one reload of each read, not one per signal.
 	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
 });
@@ -97,8 +98,8 @@ test('a group run page under a steady stream of progress reads its run at most o
 		}).toBe(true);
 		const reads = fake.readsSince(from);
 		expect(reads[`runs?run=<${GROUP}>`] ?? 0, `tick ${tick}: group run`).toBeLessThanOrEqual(3);
+		expect(reads[`runs/<${GROUP}>/node-changes`] ?? 0, `tick ${tick}: node changes`).toBeLessThanOrEqual(3);
 		for (const member of run.members) {
-			expect(reads[`runs/<${member.jobKey}>/nodes`] ?? 0, `tick ${tick}: ${member.jobKey} nodes`).toBeLessThanOrEqual(3);
 			const follows = reads[`runs/<${member.jobKey}>/follow`] ?? 0;
 			expect(follows, `tick ${tick}: ${member.jobKey} follow`).toBeLessThanOrEqual(1);
 			followed.set(member.jobKey, (followed.get(member.jobKey) ?? 0) + follows);
@@ -172,9 +173,9 @@ test('a group page with its run under way reads only that run as a job run moves
 	const from = fake.requested.length;
 	fake.advance(moving);
 	fake.advance(moving);
-	const reads = await readsAfter(page, fake, from, `runs/<${moving.jobKey}>/nodes`);
-	// The run with its job runs, and the nodes of the one that moved; its cursor tells the others apart.
-	expect(reads).toEqual({ [`runs?run=<${GROUP}>`]: reads[`runs?run=<${GROUP}>`], [`runs/<${moving.jobKey}>/nodes`]: reads[`runs/<${moving.jobKey}>/nodes`] });
+	const reads = await readsAfter(page, fake, from, `runs/<${GROUP}>/node-changes`);
+	// The run with its job runs, and the nodes changed since the last read; the cursors say one moved.
+	expect(reads).toEqual({ [`runs?run=<${GROUP}>`]: reads[`runs?run=<${GROUP}>`], [`runs/<${GROUP}>/node-changes`]: reads[`runs/<${GROUP}>/node-changes`] });
 	expect(reads[`runs?run=<${GROUP}>`]).toBeLessThanOrEqual(2);
 });
 

@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
 
 type Wire = components['schemas'];
@@ -12,15 +12,36 @@ export const RUN_WINDOW = 1000;
 const PERSON = 'principal:';
 
 /** The location's answer to a plan request: the plan, `sqb plan`'s own error, or a superseded plan. */
-export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult {
+/** A plan's failure as `sqb plan` prints it: the code and message, then the help line that carries the fix. */
+type PlanFailure = { code?: string; message?: string; help?: string | null };
+const planFailureText = ({ code, message, help }: PlanFailure) => [code, message].filter(Boolean).join(': ') + (help ? `\nhelp: ${help}` : '');
+
+/**
+ * The plan in a location's answer, or why there is none. A job group's plan lists its members in the group's order, each
+ * with its own plan summary or failure; `requestId` is the caller's to add.
+ */
+export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
 	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
-	const document = outcome.document as Partial<PlanDocument> & { error?: { code?: string; message?: string; help?: string | null } };
-	// The help line carries the fix, as `sqb plan` prints it under the error.
-	if (document.error) {
-		const { code, message, help } = document.error;
-		return { plan: null, error: [code, message].filter(Boolean).join(': ') + (help ? `\nhelp: ${help}` : '') };
+	const document = outcome.document as { error?: PlanFailure; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
+	if (document.error) return { plan: null, error: planFailureText(document.error) };
+	if (!document.members) return planOf(document as Partial<PlanDocument>);
+	const members: GroupPlanMember[] = [];
+	for (const member of document.members) {
+		const at = { job: member.job, stage: member.stage };
+		if (member.error) {
+			members.push({ ...at, plan: null, error: planFailureText(member.error) });
+			continue;
+		}
+		const planned = planOf(member.summary ?? {});
+		if (!planned.plan) return { plan: null, error: `${member.job}: ${planned.error}` };
+		members.push({ ...at, plan: planned.plan, error: null });
 	}
+	return { plan: null, members, error: null };
+}
+
+/** A plan summary as the page shows it, or why it can't be shown. */
+function planOf(document: Partial<PlanDocument>): { plan: PlanDocument; error: null } | { plan: null; error: string } {
 	const list = <T>(value: T[] | undefined): T[] => value ?? [];
 	if (!document.sections || typeof document.migration_steps !== 'number') return { plan: null, error: 'The server sent a plan without its section counts' };
 	return {
@@ -43,7 +64,8 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult {
 			...(document.pages ? { pages: document.pages } : {}),
 			sections: document.sections,
 			migration_steps: document.migration_steps,
-			...(document.warning_groups ? { warning_groups: document.warning_groups } : {})
+			...(document.warning_groups ? { warning_groups: document.warning_groups } : {}),
+			...(document.timings ? { timings: document.timings } : {})
 		},
 		error: null
 	};
@@ -359,27 +381,6 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 		skippedBecauseOf: wire.skipped_because_of ? { nodeKey: wire.skipped_because_of, runId: run.id, jobKey: run.jobKey } : null,
 		action: wire.action ?? null
 	};
-}
-
-/** `next`, with each node equal to the one `previous` has under its key kept as that object. */
-export function keepUnchanged(previous: readonly RunNode[], next: RunNode[]): RunNode[] {
-	if (!previous.length) return next;
-	const before = new Map(previous.map((n) => [n.nodeKey, n]));
-	return next.map((n) => {
-		const old = before.get(n.nodeKey);
-		return old && sameNode(old, n) ? old : n;
-	});
-}
-
-function sameNode(a: RunNode, b: RunNode): boolean {
-	for (const field of Object.keys(b) as (keyof RunNode)[]) {
-		const x = a[field];
-		const y = b[field];
-		if (x === y) continue;
-		if (field === 'skippedBecauseOf' && x && y && typeof x === 'object' && typeof y === 'object' && JSON.stringify(x) === JSON.stringify(y)) continue;
-		return false;
-	}
-	return Object.keys(a).length === Object.keys(b).length;
 }
 
 /**

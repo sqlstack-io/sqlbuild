@@ -1049,14 +1049,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes": {
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listPersonRunMemberNodes"];
+        get: operations["listPersonRunNodeChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3417,6 +3417,8 @@ export interface components {
             };
             /** @enum {string} */
             kind: "plan";
+            /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
+            members?: components["schemas"]["PlanMember"][];
             selection: string[];
             settings: Record<string, never>;
         } | {
@@ -4205,6 +4207,21 @@ export interface components {
         /** @description A planned model's diff text, stored beside its plan document. */
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
+        };
+        /** @description One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin. */
+        PlanMember: {
+            job: string;
+            jobs?: {
+                [key: string]: components["schemas"]["PinnedJob"];
+            };
+            selection: string[];
+            /**
+             * Format: int32
+             * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
+             */
+            stage: number;
+            /** @description The nodes the members it waits for, directly or through others, build before it, which its plan counts as built. */
+            upstream?: string[];
         };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {
@@ -5228,6 +5245,18 @@ export interface components {
             exclude: string[];
             select: string[];
         };
+        /** @description A run's and its member runs' nodes changed since a version, by run, oldest run first. */
+        RunNodeChanges: {
+            /** @description Whether this is every node of every run, which replaces all the page holds: the answer to a read without `since`, or with one that is older than the run, newer than `version` or otherwise not this run's. */
+            full: boolean;
+            /** @description Every run in a full answer; otherwise only the runs with changes. */
+            runs: components["schemas"]["RunNodesRecord"][];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+             */
+            version: number;
+        };
         /** @description A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL. */
         RunNodeFailure: {
             error_code?: string | null;
@@ -5275,11 +5304,13 @@ export interface components {
              */
             table_rows?: number | null;
         };
-        /** @description One run's nodes, as a group run's read lists them for the group run and each of its member runs. */
+        /** @description One run's nodes as a run page reads them: all of them, or those changed since the version the page holds. */
         RunNodesRecord: {
             nodes: components["schemas"]["RunNodeRecord"][];
             /** Format: uuid */
             run_id: string;
+            /** @description Whether `nodes` are all of the run's nodes and replace those the page holds: always in a full answer, and in a delta for a run whose nodes were set again since the page's version, which can remove some. */
+            whole: boolean;
         };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
@@ -8957,6 +8988,8 @@ export interface operations {
             query: {
                 /** @description The planned model whose diff to read */
                 model: string;
+                /** @description The member the model was planned in; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {
@@ -9011,6 +9044,8 @@ export interface operations {
                 limit?: number;
                 /** @description Only rows whose name contains this, ignoring case */
                 name?: string;
+                /** @description The member whose plan to page; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {
@@ -9587,9 +9622,12 @@ export interface operations {
             };
         };
     };
-    listPersonRunMemberNodes: {
+    listPersonRunNodeChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The `version` of the last answer; without it, every node. */
+                since?: number;
+            };
             header?: never;
             path: {
                 location_id: string;
@@ -9600,13 +9638,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request */
+            /** @description The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunNodesRecord"][];
+                    "application/json": components["schemas"]["RunNodeChanges"];
                 };
             };
             /** @description Session rejected */

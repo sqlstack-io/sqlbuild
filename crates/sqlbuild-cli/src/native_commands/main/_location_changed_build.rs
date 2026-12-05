@@ -59,7 +59,7 @@ pub(super) async fn report_changed_build(
     let Some(((document, diffs), keep)) = plan_location(
         (options, runtime),
         (
-            (&BTreeSet::new(), &BTreeMap::new()),
+            ((&BTreeSet::new(), &BTreeMap::new()), &[]),
             (&settings, &BTreeSet::new()),
             false,
         ),

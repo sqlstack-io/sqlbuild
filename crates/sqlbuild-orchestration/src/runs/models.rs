@@ -666,11 +666,24 @@ pub struct RunNodeRecord {
     pub skipped_because_of: Option<String>,
 }
 
-/// One run's nodes, as a group run's read lists them for the group run and each of its member runs.
+/// One run's nodes as a run page reads them: all of them, or those changed since the version the page holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunNodesRecord {
     pub run_id: Uuid,
+    /// Whether `nodes` are all of the run's nodes and replace those the page holds: always in a full answer, and in a delta for a run whose nodes were set again since the page's version, which can remove some.
+    pub whole: bool,
     pub nodes: Vec<RunNodeRecord>,
+}
+
+/// A run's and its member runs' nodes changed since a version, by run, oldest run first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeChanges {
+    /// The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+    pub version: i64,
+    /// Whether this is every node of every run, which replaces all the page holds: the answer to a read without `since`, or with one that is older than the run, newer than `version` or otherwise not this run's.
+    pub full: bool,
+    /// Every run in a full answer; otherwise only the runs with changes.
+    pub runs: Vec<RunNodesRecord>,
 }
 
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
@@ -1426,6 +1439,14 @@ pub(crate) enum RerunFit {
     Within,
     /// It names runs but goes beyond them, so it needs `run.adhoc`, and this says how.
     Beyond(String),
+}
+
+/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
+#[derive(Debug)]
+pub(crate) struct FrozenPlan {
+    pub verb: String,
+    pub request: RunRequest,
+    pub members: Vec<crate::platform::models::PlanMember>,
 }
 
 /// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.

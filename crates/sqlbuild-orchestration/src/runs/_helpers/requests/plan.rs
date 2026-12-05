@@ -12,9 +12,9 @@ use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest, PlanRequest};
-use crate::runs::_helpers::requests::adhoc::frozen_adhoc_request;
+use crate::runs::_helpers::requests::group_plan::frozen_plan;
 use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_SETTING};
-use crate::runs::models::{AdhocCheckRequest, FrozenAdhoc, RunCommand};
+use crate::runs::models::{FrozenPlan, RunCommand};
 use crate::runs::types::CommandPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -48,23 +48,17 @@ pub(in crate::runs) async fn request_plan_in(
         }
         return Ok((transaction, false));
     }
-    let check = AdhocCheckRequest {
-        location_id,
-        target: target.to_owned(),
-        command: request.command.clone(),
-        priority: 0,
-    };
-    let (transaction, frozen) = frozen_adhoc_request(
+    let (transaction, frozen) = frozen_plan(
         transaction,
         (&context, planner),
-        (&check, request.request_id),
+        (location_id, target, request),
     )
     .await?;
-    let FrozenAdhoc {
+    let FrozenPlan {
         verb,
         request: frozen,
-        ..
-    } = frozen.map_err(ControlError::Invalid)?;
+        members,
+    } = frozen;
     if frozen.command != RunCommand::Build || verb == LOAD_VERB {
         return Err(ControlError::Invalid(format!(
             "sqb plan previews builds; sqb {verb} cannot be planned"
@@ -136,6 +130,7 @@ pub(in crate::runs) async fn request_plan_in(
                 .collect(),
             fresh: request.fresh,
             jobs: frozen.jobs,
+            members,
         },
     };
     let transaction = enqueue_location_work(

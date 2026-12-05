@@ -59,6 +59,7 @@ pub mod shell_text;
 pub mod terminal_events;
 pub mod test_command;
 pub mod text;
+pub mod thread_scope;
 
 #[cfg(test)]
 mod tests;

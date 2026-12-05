@@ -23,9 +23,9 @@ export function missingVariables(entries: PlanCantRun[]): string[] {
 /** "a", "a and b", "a, b and c". */
 const andList = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 
-/** "sink run_log needs LOG_TOKEN; every run uses sinks", once per sink a missing secret stops. */
+/** "sink run_log needs LOG_TOKEN; every run uses sinks", once per sink a missing secret stops, though a group's members each report it. */
 export function sinkLines(entries: PlanCantRun[]): string[] {
-	return entries.flatMap((e) => (e.sinks ?? []).map((sink) => `sink ${sink} needs ${andList(e.variables)}; every run uses sinks`));
+	return [...new Set(entries.flatMap((e) => (e.sinks ?? []).map((sink) => `sink ${sink} needs ${andList(e.variables)}; every run uses sinks`)))];
 }
 
 /** Whether a sink's missing secret stops the whole plan, so leaving nodes out can't help. */

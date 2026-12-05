@@ -14,8 +14,8 @@ use crate::api::_helpers::resources::runs::no_output_store;
 use crate::api::errors::ApiError;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::{
-    CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodePath, RunStatementsQuery,
-    ServerFacts, StatementSqlQuery, TargetTicksQuery,
+    CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunNodeChangesQuery, RunNodePath,
+    RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
@@ -43,14 +43,14 @@ use crate::run_output::models::{
     OutputDownloadQuery, OutputIndexQuery, OutputMatches, OutputMatchesQuery, OutputPage,
     OutputPageQuery, OutputSearch, OutputSearchQuery, OutputStream, RunOutputIndex,
 };
-use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
+use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
 use crate::runs::main::listings::list_person_root_failures::list_person_root_failures;
 use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::{
     GroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunIgnoredAuditFailure,
-    RunNodeFailure, RunNodeRecord, RunNodesRecord, RunOutput, RunStatementRecord, RunStatementSql,
+    RunNodeChanges, RunNodeFailure, RunNodeRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -102,22 +102,25 @@ pub(crate) async fn run_nodes(
     .ok_or_else(|| not_found("run not found"))
 }
 
-#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes", operation_id = "listPersonRunMemberNodes",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
-    responses((status = 200, body = Vec<RunNodesRecord>, description = "The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request"),
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes", operation_id = "listPersonRunNodeChanges",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodeChangesQuery),
+    responses((status = 200, body = RunNodeChanges, description = "The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it"),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_member_nodes(
+pub(crate) async fn run_node_changes(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
-    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    (Path((location_id, target, run_id)), Query(options)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<RunNodeChangesQuery>,
+    ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<RunNodesRecord>>, ApiError> {
-    list_person_member_nodes(
+) -> Result<Json<RunNodeChanges>, ApiError> {
+    list_person_node_changes(
         &store,
         (&context, principal),
-        (location_id, &target, run_id),
+        ((location_id, &target, run_id), options.since),
         default_role,
     )
     .await?

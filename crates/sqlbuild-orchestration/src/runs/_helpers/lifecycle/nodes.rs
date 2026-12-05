@@ -12,8 +12,8 @@ use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn project_node(
     transaction: ControlTransaction,
-    request: &RunChangeRequest,
-    counts: &BTreeMap<String, i64>,
+    (request, counts): (&RunChangeRequest, &BTreeMap<String, i64>),
+    cursor: i64,
 ) -> Result<ControlTransaction, ControlError> {
     let (node, status, (rows, table_rows, no_change), error, skipped, action) =
         match &request.change {
@@ -83,12 +83,13 @@ pub(crate) async fn project_node(
     *counts.entry(status.into()).or_default() += 1;
     let (transaction, _) = query(transaction,
         "UPDATE sqb_run_nodes SET status=$1, started_at=CASE WHEN $1='running' THEN $2 ELSE started_at END, \
-         ended_at=$3, rows_affected=$4, error_code=$5, skipped_because_of=$6, table_rows=$9, no_change_reason=$10, action=$11 \
-         WHERE run_id=$7 AND node_key=$8 AND kind='node'",
+         ended_at=$3, rows_affected=$4, error_code=$5, skipped_because_of=$6, table_rows=$9, no_change_reason=$10, action=$11, \
+         changed_storage_id=$12 WHERE run_id=$7 AND node_key=$8 AND kind='node'",
         vec![Parameter::Text(status.into()), Parameter::Time(now), Parameter::OptionalTime((status != NODE_RUNNING).then_some(now)),
             optional_integer(rows),
             Parameter::OptionalText(error), Parameter::OptionalText(skipped), Parameter::Id(request.run_id), Parameter::Text(node.clone()),
-            optional_integer(table_rows), Parameter::OptionalText(no_change), Parameter::OptionalText(action.map(str::to_owned))]).await?;
+            optional_integer(table_rows), Parameter::OptionalText(no_change), Parameter::OptionalText(action.map(str::to_owned)),
+            Parameter::Integer(cursor)]).await?;
     let (transaction, _) = query(
         transaction,
         "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.301.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.300.0...v0.301.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* read a run page's nodes as the changes since the version it holds ([#1925](https://github.com/sqlstack-io/sqlbuild/issues/1925))
+* plan a job group member by member, as its run builds them ([#1922](https://github.com/sqlstack-io/sqlbuild/issues/1922))
+
+### Features
+
+* plan a job group member by member, as its run builds them ([#1922](https://github.com/sqlstack-io/sqlbuild/issues/1922)) ([c7f2acc](https://github.com/sqlstack-io/sqlbuild/commit/c7f2acc28710ee98038c6abed842191a55f7b3c3))
+* read a run page's nodes as the changes since the version it holds ([#1925](https://github.com/sqlstack-io/sqlbuild/issues/1925)) ([8147488](https://github.com/sqlstack-io/sqlbuild/commit/8147488863a7eb0f5a999a9b1140f116bc2a637d))
+
 ## [0.300.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.1...v0.300.0) (2026-12-04)
 
 

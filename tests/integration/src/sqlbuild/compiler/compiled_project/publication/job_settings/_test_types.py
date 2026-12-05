@@ -70,3 +70,13 @@ class StalledWorkTestCase:
     expected_step: str
     limit_seconds: int
     expected_failure: str
+
+
+@dataclass(frozen=True)
+class GroupPreviewTestCase:
+    description: str
+    command: tuple[str, ...]
+    unbuilt: dict[str, str]
+    expected_cli_error: str | None
+    expected_members: list[tuple[str, int, list[str], str | None]]
+    expected_member_errors: list[str | None]

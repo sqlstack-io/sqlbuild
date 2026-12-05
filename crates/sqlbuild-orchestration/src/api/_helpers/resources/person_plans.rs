@@ -94,7 +94,8 @@ pub(crate) async fn summary(
         ("section" = inline(crate::platform::models::PlanRowSection), Query, description = "The section to page"),
         ("offset" = Option<usize>, Query, description = "Rows to skip; 0 by default"),
         ("limit" = Option<usize>, Query, description = "At most this many rows, capped at 1000"),
-        ("name" = Option<String>, Query, description = "Only rows whose name contains this, ignoring case")),
+        ("name" = Option<String>, Query, description = "Only rows whose name contains this, ignoring case"),
+        ("member" = Option<String>, Query, description = "The member whose plan to page; required for a group's plan, refused for any other")),
     responses((status = 200, body = Option<PlanRows>), (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn rows(
@@ -119,7 +120,8 @@ pub(crate) async fn rows(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/diff",
     operation_id = "readPlanDiff",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path),
-        ("model" = String, Query, description = "The planned model whose diff to read")),
+        ("model" = String, Query, description = "The planned model whose diff to read"),
+        ("member" = Option<String>, Query, description = "The member the model was planned in; required for a group's plan, refused for any other")),
     responses((status = 200, body = PlanDiffRead), (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "No diff of that model, or no view.sql on every current node")),
@@ -135,7 +137,10 @@ pub(crate) async fn diff(
     read_person_plan_diff(
         &store,
         (&context, principal),
-        ((location_id, &target, request_id), &query.model),
+        (
+            (location_id, &target, request_id),
+            (query.member.as_deref(), &query.model),
+        ),
     )
     .await?
     .map(Json)
