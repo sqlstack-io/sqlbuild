@@ -39,7 +39,6 @@ def _raised(error: BaseException) -> BaseException:
             description="a model's reason, code and phase fill its own fields",
             target=ModelExecutionResult,
             arguments={
-                "node": "fct_orders",
                 "reason": "Staging failed",
                 "error": RuntimeError("relation missing"),
                 "phase": ExecutionPhase.STAGING,
@@ -53,7 +52,7 @@ def _raised(error: BaseException) -> BaseException:
                 "failed_phase": ExecutionPhase.STAGING,
             },
             expected_record={
-                "node": "fct_orders",
+                "node": "model:fct_orders",
                 "reason": "Staging failed: relation missing",
                 "phase": "staging",
                 "error_type": "RuntimeError",
@@ -63,7 +62,6 @@ def _raised(error: BaseException) -> BaseException:
             description="a loader without a code field keeps the code only on its record",
             target=LoadExecutionResult,
             arguments={
-                "node": "raw_events",
                 "error": _raised(TimeoutError()),
                 "phase": "read",
                 "code": "E200",
@@ -79,7 +77,7 @@ def _raised(error: BaseException) -> BaseException:
                 ),
             },
             expected_record={
-                "node": "raw_events",
+                "node": "source:events",
                 "phase": "read",
                 "code": "E200",
                 "error_type": "TimeoutError",
@@ -89,14 +87,13 @@ def _raised(error: BaseException) -> BaseException:
             description="a clone item's reason fills its message",
             target=CloneItemResult,
             arguments={
-                "node": "dim_customers",
                 "reason": "Clone failed",
                 "name": "dim_customers",
                 "action": CloneAction.CLONED,
                 "status": CloneStatus.FAILED,
             },
-            expected_fields={"message": "Clone failed"},
-            expected_record={"node": "dim_customers", "reason": "Clone failed"},
+            expected_fields={"message": "Clone failed", "action": CloneAction.FAILED},
+            expected_record={"node": "clone:dim_customers", "reason": "Clone failed"},
         ),
         FailedResultTestCase(
             description="an existing result copied as failed keeps its other fields",
@@ -104,7 +101,6 @@ def _raised(error: BaseException) -> BaseException:
                 model_name="fct_orders", status=ExecutionStatus.SUCCESS, rows_affected=7
             ),
             arguments={
-                "node": "fct_orders",
                 "reason": "Timed out after 30s",
                 "status": ExecutionStatus.FAILED,
             },
@@ -114,7 +110,7 @@ def _raised(error: BaseException) -> BaseException:
                 "error_message": "Timed out after 30s",
                 "error_code": None,
             },
-            expected_record={"node": "fct_orders", "reason": "Timed out after 30s"},
+            expected_record={"node": "model:fct_orders", "reason": "Timed out after 30s"},
         ),
     ],
     ids=lambda case: case.description,
@@ -142,15 +138,15 @@ def test_given_failure_when_building_failed_result_then_result_and_record_say_wh
     [
         RefusedFailedResultTestCase(
             description="no reason and no exception is refused, naming the node and the caller",
-            arguments={"node": "fct_orders", "reason": "  "},
+            arguments={"reason": "  "},
             expected_error=FailureRecordError,
             expected_message=(
-                f"internal error: {_THIS_TEST} recorded fct_orders as failed without a reason"
+                f"internal error: {_THIS_TEST} recorded model:fct_orders as failed without a reason"
             ),
         ),
         RefusedFailedResultTestCase(
             description="a message field passed alongside the record is refused",
-            arguments={"node": "fct_orders", "reason": "Staging failed", "error_message": ""},
+            arguments={"reason": "Staging failed", "error_message": ""},
             expected_error=TypeError,
             expected_message="failed_result sets error_message from the failure record",
         ),

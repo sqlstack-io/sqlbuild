@@ -72,18 +72,21 @@ def skipped_node_result(
 ):
     """The skipped result `key` reports for `reason`, or None when the plan has no entry for it."""
 
-    skipped: ExecutionStatus = ExecutionStatus.SKIPPED
     if key.resource_type == CompiledResourceType.MODEL:
         if (model := indexes.model_entries_by_key.get(key)) is not None:
-            return ModelExecutionResult(model_name=model.name, status=skipped, skip_reason=reason)
+            return ModelExecutionResult(
+                model_name=model.name, status=ExecutionStatus.SKIPPED, skip_reason=reason
+            )
     elif key.resource_type == CompiledResourceType.SEED:
         if (seed := indexes.seed_entries_by_key.get(key)) is not None:
-            return SeedExecutionResult(seed_name=seed.name, status=skipped, skip_reason=reason)
+            return SeedExecutionResult(
+                seed_name=seed.name, status=ExecutionStatus.SKIPPED, skip_reason=reason
+            )
     elif key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
         if (function := indexes.function_entries_by_key.get(key)) is not None:
             return FunctionExecutionResult(
                 function_name=function.name,
-                status=skipped,
+                status=ExecutionStatus.SKIPPED,
                 function_kind=str(key.resource_type),
                 skip_reason=reason,
             )

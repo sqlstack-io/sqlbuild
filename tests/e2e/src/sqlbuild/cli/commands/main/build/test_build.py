@@ -1826,7 +1826,9 @@ def test_given_prior_loader_result_when_later_task_reads_result_then_uses_loader
             },
             command=("--no-color", "build", "--select", "fact_events"),
             expected_exit_code=1,
-            expected_rows=(("raw_events", "failed", "RuntimeError: loader failed"),),
+            expected_rows=(
+                ("raw_events", "failed", "Loader read failed: RuntimeError: loader failed"),
+            ),
         ),
         PythonLoaderStatusResultBuildE2ETestCase(
             description="skipped loader persists skipped result row",

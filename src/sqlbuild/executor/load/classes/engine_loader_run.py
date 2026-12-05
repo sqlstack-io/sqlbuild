@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any, cast
@@ -35,10 +36,21 @@ class EngineLoaderRun:
         self._start: Callable[[Mapping[str, Any]], tuple[Context, object]] = start
         self.context: Context | None = None
         self.skipped: LoaderSkipResult | None = None
+        self.read_error: BaseException | None = None
 
     def table_items(self, request: str) -> Iterator[Any]:
         """The items the loader returns or yields for the engine's read `request`."""
 
+        try:
+            items: Iterator[Any] = self._started_items(request)
+        except LoaderSkippedError:
+            raise
+        except (Exception, asyncio.CancelledError) as error:
+            self.read_error = error
+            raise
+        return self._reading(items)
+
+    def _started_items(self, request: str) -> Iterator[Any]:
         context, returned = self._start(json.loads(request))
         self.context = context
         if isinstance(returned, LoaderSkipResult):
@@ -57,6 +69,15 @@ class EngineLoaderRun:
         if isinstance(returned, Job):
             return iter([returned])
         return iter(cast(Iterable[Any], returned))
+
+    def _reading(self, items: Iterator[Any]) -> Iterator[Any]:
+        """`items`, keeping the error the loader raised while yielding them as its read error."""
+
+        try:
+            yield from items
+        except (Exception, asyncio.CancelledError) as error:
+            self.read_error = error
+            raise
 
     def current_state(self) -> str | None:
         """The logged position the rows crossing now commit with."""
