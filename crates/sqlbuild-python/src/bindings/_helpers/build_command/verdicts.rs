@@ -77,6 +77,8 @@ pub(crate) struct BuildVerdicts {
     outcomes: Mutex<Outcomes>,
     /// The graph ids of the plan's SQL nodes, `resource_type:name`.
     sql_ids: HashSet<String>,
+    /// The graph ids of the SQL nodes this build runs: its execution order but the sources it reads as they stand.
+    planned: HashSet<String>,
     /// The graph ids a Python node's result records to: a loader's source loads, else its own node.
     python_ids: HashMap<String, Vec<String>>,
 }
@@ -99,9 +101,12 @@ impl BuildVerdicts {
             }
             sql_ids.insert(id);
         }
+        let mut planned: HashSet<String> = HashSet::new();
         for key in native_field(plan, "execution_order")?.try_iter()? {
-            sql_ids.insert(sql_id(&key?)?);
+            planned.insert(sql_id(&key?)?);
         }
+        sql_ids.extend(planned.iter().cloned());
+        let mut loaded: HashSet<String> = HashSet::new();
         for entry in native_field(plan, "test_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
             let test: String = sql_id(&native_field(&entry, "key")?)?;
@@ -112,11 +117,14 @@ impl BuildVerdicts {
         let mut python_ids: HashMap<String, Vec<String>> = HashMap::new();
         for entry in native_field(plan, "source_load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
+            let source: String = sql_id(&native_field(&entry, "key")?)?;
+            loaded.insert(source.clone());
             python_ids
                 .entry(native_field(&entry, "loader")?.extract()?)
                 .or_default()
-                .push(sql_id(&native_field(&entry, "key")?)?);
+                .push(source);
         }
+        planned.retain(|id| !id.starts_with("source:") || loaded.contains(id));
         if let Some((graph, loader_gates)) = python {
             (python_ids, parts) = python_parts(graph, loader_gates, python_ids, parts)?;
         }
@@ -130,7 +138,7 @@ impl BuildVerdicts {
             }
         }
         parts.nodes.extend(sql_ids.iter().cloned());
-        Ok(Self::from_parts(parts, sql_ids, python_ids))
+        Ok(Self::from_parts(parts, (sql_ids, planned), python_ids))
     }
 
     /// The verdicts over the Python graph `graph` alone.
@@ -141,12 +149,16 @@ impl BuildVerdicts {
             HashMap::new(),
             GraphParts::default(),
         )?;
-        Ok(Self::from_parts(parts, HashSet::new(), python_ids))
+        Ok(Self::from_parts(
+            parts,
+            (HashSet::new(), HashSet::new()),
+            python_ids,
+        ))
     }
 
     fn from_parts(
         parts: GraphParts,
-        sql_ids: HashSet<String>,
+        (sql_ids, planned): (HashSet<String>, HashSet<String>),
         python_ids: HashMap<String, Vec<String>>,
     ) -> Self {
         let graph: ExecutionGraph = execution_graph(
@@ -160,6 +172,7 @@ impl BuildVerdicts {
             graph,
             outcomes: Mutex::new(outcomes),
             sql_ids,
+            planned,
             python_ids,
         }
     }
@@ -193,6 +206,11 @@ impl BuildVerdicts {
             self.record_id(&id, outcome)?;
         }
         Ok(())
+    }
+
+    /// Record how the SQL node `key` ended.
+    pub(crate) fn record_key(&self, key: &Bound<'_, PyAny>, outcome: NodeOutcome) -> PyResult<()> {
+        self.record_id(&sql_id(key)?, outcome.into()).map(drop)
     }
 
     fn record_id(&self, id: &str, outcome: Outcome) -> PyResult<Vec<String>> {
@@ -337,7 +355,7 @@ impl BuildVerdicts {
         {
             let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
             for id in ids_of(&self.python_ids, name) {
-                waited = unended_upstream(&self.graph, &outcomes, &id);
+                waited = unended_upstream(&self.graph, &outcomes, &id, |_| true);
                 if waited.is_some() {
                     break;
                 }
@@ -355,6 +373,19 @@ impl BuildVerdicts {
             skip_reason(name_of(&upstream), SkipCause::NotRun),
             HARD_SKIP_MODE,
         ))
+    }
+
+    /// Whether the Python node `name` still waits on a SQL node this build runs that has not ended.
+    fn waits(&self, name: &str) -> PyResult<bool> {
+        let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
+        Ok(ids_of(&self.python_ids, name).iter().any(|id| {
+            unended_upstream(&self.graph, &outcomes, id, |up| self.planned.contains(up)).is_some()
+        }))
+    }
+
+    /// The plan keys recorded as ended, which the build scheduler takes as done before it starts.
+    fn ended<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.keys_where(py, |outcomes, index| outcomes.ended_at(index).is_some())
     }
 
     /// The plan keys held back so far.

@@ -510,7 +510,6 @@ pub(crate) fn run_read_side_dependencies<'py>(
         &[
             ("python_graph", inputs.python_graph.clone()),
             ("selected_python_names", read_side_names),
-            ("scheduled_sql_names", PyFrozenSet::empty(py)?.into_any()),
             ("runtime", node_runtime(inputs)?),
             ("verdicts", verdicts.into_any()),
         ],

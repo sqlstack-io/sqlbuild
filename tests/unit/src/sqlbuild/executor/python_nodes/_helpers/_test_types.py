@@ -122,13 +122,10 @@ class IngressSchedulerSkipLifecycleTestCase:
 class ReadSidePythonTrackerTestCase:
     description: str
     selected_names: frozenset[str]
-    completed_sql_names: tuple[str, ...]
     expected_result_names: tuple[str, ...]
     expected_call_order: tuple[str, ...]
     expected_statuses: tuple[PythonNodeStatus, ...]
     expected_skip_reasons: tuple[str | None, ...] = ()
-    failed_sql_names: tuple[str, ...] = ()
-    scheduled_sql_names: frozenset[str] = frozenset({"stg_orders"})
 
 
 @dataclass(frozen=True)

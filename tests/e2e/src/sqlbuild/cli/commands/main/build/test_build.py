@@ -772,7 +772,7 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                 "SKIP",
                 "no input",
                 "fact_orders          SKIP     upstream prepare_orders was not run",
-                "Skipped (3):\n  1  upstream prepare_orders was not run: fact_orders\n",
+                "Skipped (3):\n  2  upstream prepare_orders was not run: fact_orders, raw_orders\n",
             ),
             expected_absent_tables=("raw_orders", "fact_orders"),
         ),

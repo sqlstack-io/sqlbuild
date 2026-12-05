@@ -138,7 +138,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
             ),
             expected_output_fragments=(
-                "soft skip: upstream score_orders was not run",
+                "soft skip: upstream orders was not run",
                 "Completed successfully",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
