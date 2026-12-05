@@ -900,6 +900,8 @@ pub(crate) struct GroupFreezeTestCase {
     pub(crate) backend: Backend,
     /// Each member's job and the nodes its plan counts as built by the members it waits for.
     pub(crate) expected_upstream: &'static [(&'static str, &'static [&'static str])],
-    /// How a dry run of the group, plain or narrowed, is refused.
-    pub(crate) expected_refusal: &'static str,
+    /// The dry run's error when one member's command is refused.
+    pub(crate) expected_member_refusal: &'static str,
+    /// Why the dry run says launching the group ad hoc is refused, in its launching permission.
+    pub(crate) expected_launch_refusal: &'static str,
 }

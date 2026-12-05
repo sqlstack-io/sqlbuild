@@ -33,7 +33,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// The frozen request, its verb, its rerun fit and the named runs still under way, or why the command cannot run; `run_id` comes from the caller.
+/// The frozen request, its verb, its rerun fit and the named runs still under way, or why the command cannot run, such as a build of one job group; `run_id` comes from the caller.
 pub(crate) async fn frozen_adhoc_request(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
@@ -47,7 +47,15 @@ pub(crate) async fn frozen_adhoc_request(
             Err("this target has no publication yet".into()),
         ));
     };
-    frozen_ungrouped_request(
+    let command = request.command.clone();
+    let grouped = off_worker(&publication.prepared, move |prepared| {
+        prepared.group_member_commands(&command)
+    })
+    .await?;
+    if let Ok(Some((group, _))) = grouped {
+        return Ok((transaction, Err(group_refusal(&group))));
+    }
+    frozen_publication_request(
         transaction,
         context,
         (snapshot.snapshot_id, &publication),
@@ -56,33 +64,13 @@ pub(crate) async fn frozen_adhoc_request(
     .await
 }
 
-/// [`frozen_adhoc_request`] over a publication the caller already holds; a build of one job group is refused, as only the group's own run builds its members.
-pub(crate) async fn frozen_ungrouped_request(
-    transaction: ControlTransaction,
-    context: &AuditContext,
-    (snapshot_id, publication): (Uuid, &CachedPublication),
-    (request, run_id): (&AdhocCheckRequest, Uuid),
-) -> Result<(ControlTransaction, Result<FrozenAdhoc, String>), ControlError> {
-    let command = request.command.clone();
-    let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.group_member_commands(&command)
-    })
-    .await?;
-    if let Ok(Some((group, _))) = grouped {
-        let refusal = format!(
-            "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as \
-             one build; run the group instead (its Run, or job_key \"{group}\"), which builds \
-             each member as its own build"
-        );
-        return Ok((transaction, Err(refusal)));
-    }
-    frozen_publication_request(
-        transaction,
-        context,
-        (snapshot_id, publication),
-        (request, run_id),
+/// Why an ad-hoc run of one job group is refused: only the group's own run builds its members, each as its own build.
+pub(in crate::runs) fn group_refusal(group: &str) -> String {
+    format!(
+        "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as one \
+         build; run the group instead (its Run, or job_key \"{group}\"), which builds each member \
+         as its own build"
     )
-    .await
 }
 
 /// [`frozen_adhoc_request`] over a publication the caller already holds, for any command, a group's included.

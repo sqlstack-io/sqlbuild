@@ -32,10 +32,16 @@ In a scheduled or triggered group run, each member runs as its own build, so mem
 on node-scoped settings such as `warehouse`. All members declared together on a target must agree on `vars` and `changed`
 (which affect compiled SQL); otherwise compilation fails with `D017`.
 
-`sqb build --select job:<group>` and `sqb plan --select job:<group>`, locally or as a server
-ad-hoc build, build every member as one build. There, two members giving one node different values fail with `S027`; give the
-shared node to one member, or build the members one at a time. The Web UI's Plan page plans
-`job:<group>` member by member, as a group run builds it, so it never fails with `S027`.
+Locally, `sqb build --select job:<group>` and `sqb plan --select job:<group>` build every member
+as one build. There, two members giving one node different values fail with `S027`; give the
+shared node to one member, or build the members one at a time.
+
+On the server, an ad-hoc run of `job:<group>` is refused with `S028`, with or without a narrowing
+such as `job:<group>,orders` or `--warehouse`. Run the group instead: its **Run**, or
+`POST /api/control/runs` with the group as `job_key`, builds each member as its own build. The
+ad-hoc dry run reports the same refusal as `launchable: false` and as the launching permission's
+`reason`. The Web UI's Plan page plans `job:<group>` member by member, as a group run builds it,
+so it never fails with `S027`.
 
 ## Failure handling
 

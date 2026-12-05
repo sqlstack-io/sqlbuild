@@ -14,6 +14,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    AdhocGroupRefusalTestCase,
     FrozenJobSelectorsTestCase,
     GroupPreviewTestCase,
     JobPreviewRunTestCase,
@@ -34,6 +35,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     WAREHOUSE_HOOK,
     WAREHOUSE_REFUSAL,
     JobSettingsLocation,
+    adhoc_attempt,
     adhoc_run,
     band_job,
     cli_plan,
@@ -470,9 +472,64 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
         previewed: dict[str, Any] = preview(location, command)
         planned: dict[str, Any] = cli_plan(location.project, command)
         log: str = location.log.read_text()
-    assert checked["error"] is None, checked
+    assert (checked["error"], checked["launchable"]) == (None, False), checked
     assert error_code(planned) == test_case.expected_cli_error, planned
     members: list[tuple[str, int, list[str], str | None]] = planned_members(previewed)
     assert members == test_case.expected_members, (previewed, log)
     errors: list[str | None] = [error_code(member["document"]) for member in previewed["members"]]
     assert errors == test_case.expected_member_errors, previewed
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdhocGroupRefusalTestCase(
+            description="a build of one group is refused by the dry run and the launch alike",
+            command=("build", "--select", "job:nightly_job_group"),
+            expected_launchable=False,
+            expected_refusal_code="S028:",
+            expected_launch_status=400,
+        ),
+        AdhocGroupRefusalTestCase(
+            description="a typed warehouse doesn't make a group's ad-hoc build launchable",
+            command=("build", "--select", "job:nightly_job_group", "--warehouse", "BUILD_XS"),
+            expected_launchable=False,
+            expected_refusal_code="S028:",
+            expected_launch_status=400,
+        ),
+        AdhocGroupRefusalTestCase(
+            description="a narrowed group is refused as the whole group is",
+            command=("build", "--select", "job:nightly_job_group,orders"),
+            expected_launchable=False,
+            expected_refusal_code="S028:",
+            expected_launch_status=400,
+        ),
+        AdhocGroupRefusalTestCase(
+            description="a build naming one member job still launches ad hoc",
+            command=("build", "--select", "job:orders_job"),
+            expected_launchable=True,
+            expected_refusal_code="",
+            expected_launch_status=200,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_of_one_job_group_when_launched_ad_hoc_then_it_is_refused_s028_and_the_group_run_still_runs(
+    test_case: AdhocGroupRefusalTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command: list[str] = list(test_case.command)
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES) as location:
+        checked: dict[str, Any] = dry_run(location, command)
+        status, launched = adhoc_attempt(location, command)
+        group: dict[str, Any] = job_run(location, "nightly_job_group")
+    refusal: str = checked["permissions"][0]["reason"] or ""
+    assert (checked["error"], checked["launchable"], refusal[:5]) == (
+        None,
+        test_case.expected_launchable,
+        test_case.expected_refusal_code,
+    ), f"{test_case.description}: {checked}"
+    assert (status, launched.get("error") or "") == (test_case.expected_launch_status, refusal), (
+        f"{test_case.description}: {launched}"
+    )
+    assert group["status"] == "success", f"{test_case.description}: {group}"

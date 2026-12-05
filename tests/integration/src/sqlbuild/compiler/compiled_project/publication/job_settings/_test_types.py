@@ -80,3 +80,14 @@ class GroupPreviewTestCase:
     expected_cli_error: str | None
     expected_members: list[tuple[str, int, list[str], str | None]]
     expected_member_errors: list[str | None]
+
+
+@dataclass(frozen=True)
+class AdhocGroupRefusalTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_launchable: bool
+    # The start of the dry run's launching refusal, empty when launching is allowed.
+    expected_refusal_code: str
+    # The ad-hoc launch's HTTP status; a refusal's body repeats the dry run's text exactly.
+    expected_launch_status: int

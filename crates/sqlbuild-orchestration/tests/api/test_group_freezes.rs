@@ -1,4 +1,4 @@
-//! A group's dry run is refused, as its ad-hoc launch is; its plan freezes each member as the group's run builds it, and each member counts what the members it waits for build.
+//! A group's dry run and plan freeze each member as the group's run builds it, the dry run refusing an ad-hoc launch, and each member counts what the members it waits for build.
 
 use serde_json::json;
 use uuid::Uuid;
@@ -20,7 +20,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
-fn given_a_group_whose_members_conflict_or_wait_when_dry_run_then_refused_and_when_planned_then_each_member_freezes_alone()
+fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_each_member_freezes_alone()
  {
     let expected_upstream: &[(&str, &[&str])] = &[
         ("staging_job", &[]),
@@ -28,21 +28,24 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_then_refused_and_wh
         ("marts_job", &["customers"]),
         ("reports_job", &["customers", "orders"]),
     ];
-    let refusal = "S028: job:nightly_job_group is a job group, which an ad-hoc run would build as one \
-                   build; run the group instead (its Run, or job_key \"nightly_job_group\"), which \
-                   builds each member as its own build";
+    let refusal = "marts_job: missing is not available for ad-hoc runs";
+    let launch_refusal = "S028: job:nightly_job_group is a job group, which an ad-hoc run would \
+                          build as one build; run the group instead (its Run, or job_key \
+                          \"nightly_job_group\"), which builds each member as its own build";
     let test_cases = [
         GroupFreezeTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
             expected_upstream,
-            expected_refusal: refusal,
+            expected_member_refusal: refusal,
+            expected_launch_refusal: launch_refusal,
         },
         GroupFreezeTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_upstream,
-            expected_refusal: refusal,
+            expected_member_refusal: refusal,
+            expected_launch_refusal: launch_refusal,
         },
     ];
     for test_case in test_cases {
@@ -90,20 +93,57 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_then_refused_and_wh
             publish_snapshot(store, &conflicting)
                 .await
                 .expect("publish");
-            for command in [
-                ["build", "job:nightly_job_group"],
-                ["build", "job:nightly_job_group,orders"],
-            ] {
-                let refused = check_adhoc_run(store, owner, &ExactKeyPlanner, &dry_run(&command))
-                    .await
-                    .expect("dry run");
-                assert_eq!(
-                    (refused.error.as_deref(), refused.launchable),
-                    (Some(test_case.expected_refusal), false),
-                    "{description}: {command:?} is refused, never frozen member by member",
-                    description = test_case.description
-                );
-            }
+            let checked = check_adhoc_run(
+                store,
+                owner,
+                &ExactKeyPlanner,
+                &dry_run(&["build", "job:nightly_job_group"]),
+            )
+            .await
+            .expect("dry run");
+            assert_eq!(
+                (checked.error, checked.selection),
+                (
+                    None,
+                    vec![
+                        "customers".to_owned(),
+                        "inventory".to_owned(),
+                        "orders".to_owned(),
+                        "products".to_owned()
+                    ]
+                ),
+                "{description}: members giving a shared node different warehouses dry-run one by one",
+                description = test_case.description
+            );
+            assert_eq!(
+                (
+                    checked.launchable,
+                    checked
+                        .permissions
+                        .first()
+                        .map(|launching| (launching.allowed, launching.reason.as_deref())),
+                ),
+                (
+                    false,
+                    Some((false, Some(test_case.expected_launch_refusal)))
+                ),
+                "{description}: the dry run refuses launching the group ad hoc as the launch does",
+                description = test_case.description
+            );
+            let refused = check_adhoc_run(
+                store,
+                owner,
+                &ExactKeyPlanner,
+                &dry_run(&["build", "job:nightly_job_group,missing"]),
+            )
+            .await
+            .expect("dry run");
+            assert_eq!(
+                (refused.error.as_deref(), refused.launchable),
+                (Some(test_case.expected_member_refusal), false),
+                "{description}: a refused member is named",
+                description = test_case.description
+            );
 
             let location = create_location(store, "nightly", "test-owner")
                 .await
