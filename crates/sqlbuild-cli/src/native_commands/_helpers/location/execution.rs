@@ -116,6 +116,7 @@ use sqlbuild_orchestration::dev_events::main::parse_dev_control::parse_dev_contr
 use sqlbuild_orchestration::dev_events::main::parse_dev_event::parse_dev_event;
 use sqlbuild_orchestration::dev_events::models::{DevControl, DevEvent};
 use sqlbuild_orchestration::health::models::ServerHealth;
+use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::platform::main::health::report_remote_location_health::report_remote_location_health;
 use sqlbuild_orchestration::platform::models::ConnectionCheckTrigger;
 use sqlbuild_orchestration::platform::models::LocationRuleFailure;
@@ -495,11 +496,14 @@ fn rule_failure_text(rules: &LocationRuleFailure) -> String {
     )
 }
 
-/// Send `request` as a JSON line and read the runtime's reply, a `what`; `sqb dev` events pass on.
+/// Send `request` as a JSON line and read the runtime's reply, a `what`; `sqb dev` events pass on, and each `plan_progress` line the runtime writes before its reply goes to `progress`.
 pub(crate) async fn exchange_reply<T: serde::de::DeserializeOwned>(
     compiler: &mut LocationCompiler,
     request: &impl serde::Serialize,
-    what: &str,
+    (what, progress): (
+        &str,
+        Option<&tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
+    ),
 ) -> Result<T, ControlError> {
     let mut line: Vec<u8> = serde_json::to_vec(request).map_err(std::io::Error::other)?;
     line.push(b'\n');
@@ -512,6 +516,13 @@ pub(crate) async fn exchange_reply<T: serde::de::DeserializeOwned>(
             return Err(ControlError::Invalid(
                 "location interpreter exited before replying".into(),
             ));
+        }
+        if let Some(progress) = progress
+            && let Ok(serde_json::Value::Object(mut reported)) = serde_json::from_str(&line)
+            && let Some(step) = reported.remove(PLAN_PROGRESS_KEY)
+        {
+            let _ = progress.send(step);
+            continue;
         }
         if parse_dev_event(&line).is_none() {
             return serde_json::from_str(&line).map_err(|_| {

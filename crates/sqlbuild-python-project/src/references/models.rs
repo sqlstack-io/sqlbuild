@@ -3,7 +3,7 @@
 use sqlbuild_analysis::explicit_references::types::ResourceKey;
 
 /// One attached-audit ordering edge: the audit, its target, and the gated and read resources.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct GateRow {
     pub audit_name: String,
     pub target: ResourceKey,
@@ -12,7 +12,7 @@ pub struct GateRow {
 }
 
 /// One hook-read ordering edge: the hook, the gated and read resources, and its type.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct HookRow {
     pub hook_name: String,
     pub gated: ResourceKey,

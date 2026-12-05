@@ -1,4 +1,5 @@
 pub mod attach_python_jobs;
+pub mod attach_python_jobs_once;
 pub mod published_python_graph;
 pub mod python_node_graph_indexes;
 pub mod python_run_key;
