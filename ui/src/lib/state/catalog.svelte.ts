@@ -35,7 +35,7 @@ export const catalogNodes = new CatalogNodes();
  * The shared catalog nodes as a page resource. Must be called during component initialisation;
  * reading starts for the selected scope and follows it.
  */
-export function useCatalogNodes(): Resource<CatalogNode[]> {
+export function useCatalogNodes(): Resource<CatalogNode[]> & { readonly listing: CatalogNode[] | undefined } {
 	$effect(() => {
 		const scope = app.scope;
 		if (scope) catalogNodes.ensure(scope);
@@ -43,6 +43,10 @@ export function useCatalogNodes(): Resource<CatalogNode[]> {
 	return {
 		get data() {
 			return catalogNodes.view.nodes;
+		},
+		/** The listing without node states: it changes only when the listing is read again. */
+		get listing() {
+			return catalogNodes.view.listing;
 		},
 		get error() {
 			return catalogNodes.view.error;

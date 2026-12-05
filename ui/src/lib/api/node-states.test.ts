@@ -63,6 +63,17 @@ describe('applyNodeStates', () => {
 		expect(applyNodeStates(listing, { 'model:unknown': built('model:unknown', '2026-01-02T00:00:00.000Z') })).toBe(listing);
 	});
 
+	it('works out behind through a view for the nodes reading a changed one, as working it out for every node would', () => {
+		// orders <- orders_view (a view) <- order_report; customers stands apart.
+		let nodes = withBehind([node('model:orders'), node('model:orders_view', ['model:orders'], null, 'view'), node('model:order_report', ['model:orders_view']), node('model:customers')]);
+		for (const [day, key] of [[2, 'model:orders'], [3, 'model:order_report'], [4, 'model:customers'], [5, 'model:orders']] as const) {
+			nodes = applyNodeStates(nodes, { [key]: built(key, `2026-01-0${day}T00:00:00.000Z`) });
+			expect(nodes, `after ${key} on day ${day}`).toEqual(withBehind(nodes));
+		}
+		expect(nodes[2].stale).toEqual([expect.objectContaining({ reason: 'behind', upstream: ['model:orders_view'] })]);
+		expect(nodes[3].stale).toEqual([]);
+	});
+
 	it('keeps a node state round-trip unchanged', () => {
 		const states = Object.fromEntries(listing.map((n) => [n.key, stateOf(n)]));
 		expect(applyNodeStates(listing, states)).toEqual(listing);
