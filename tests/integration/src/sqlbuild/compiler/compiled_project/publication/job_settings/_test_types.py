@@ -85,9 +85,13 @@ class GroupPreviewTestCase:
 @dataclass(frozen=True)
 class AdhocGroupRefusalTestCase:
     description: str
-    command: tuple[str, ...]
+    # Every spelling here gets the same dry run and launch.
+    commands: tuple[tuple[str, ...], ...]
+    # The start of the dry run's error: "S028:" when it refuses the whole selection.
+    expected_error_code: str
     expected_launchable: bool
-    # The start of the dry run's launching refusal, empty when launching is allowed.
-    expected_refusal_code: str
+    # The start of the launching permission's reason: "S028:" when the dry run still plans one
+    # group member by member and refuses only launching it.
+    expected_permission_code: str
     # The ad-hoc launch's HTTP status; a refusal's body repeats the dry run's text exactly.
     expected_launch_status: int

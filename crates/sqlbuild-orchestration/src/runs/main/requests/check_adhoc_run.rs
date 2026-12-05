@@ -121,7 +121,7 @@ async fn decided_permissions(
     permissions.truncate(1);
     if let Some(launching) = permissions.first_mut() {
         launching.allowed = false;
-        launching.reason = Some(group_refusal(group));
+        launching.reason = Some(group_refusal(std::slice::from_ref(group)));
     }
     for (_, member) in members {
         let decided;

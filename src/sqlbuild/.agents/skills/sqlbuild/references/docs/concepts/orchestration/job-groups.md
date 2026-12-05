@@ -45,12 +45,19 @@ Locally, `sqb build --select job:<group>` and `sqb plan --select job:<group>` bu
 as one build. There, two members giving one node different values fail with `S027`; give the
 shared node to one member, or build the members one at a time.
 
-On the server, an ad-hoc run of `job:<group>` is refused with `S028`, with or without a narrowing
-such as `job:<group>,orders` or `--warehouse`. Run the group instead: its **Run**, or
-`POST /api/control/runs` with the group as `job_key`, builds each member as its own build. The
-ad-hoc dry run reports the same refusal as `launchable: false` and as the launching permission's
-`reason`. The Web UI's Plan page plans `job:<group>` member by member, as a group run builds it,
-so it never fails with `S027`.
+On the server, an ad-hoc build whose selection resolves to a job group is refused with `S028`,
+however the group is named: `job:<group>`, the bare group name, or a `job:` pattern. Run the group
+instead: its **Run**, or `POST /api/control/runs` with the group as `job_key`, builds each member as
+its own build.
+
+What the ad-hoc dry run reports depends on the selection:
+
+| Selection | Dry run |
+|-----------|---------|
+| One group, optionally narrowed, such as `job:<group>` or `orders,job:<group>` | Plans each member as the group run builds it, with `launchable: false` and the `S028` refusal as the launching permission's `reason`. If a member can't be planned, the dry run reports that member's error instead. |
+| Several groups, or a group beside other selectors, such as `job:<group> customers` | Fails with `S028`. |
+
+The Web UI's Plan page plans one group member by member, so it never fails with `S027`.
 
 ## Failure handling
 

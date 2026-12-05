@@ -480,56 +480,82 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     assert errors == test_case.expected_member_errors, previewed
 
 
+TWO_GROUP_FILES: dict[str, str] = {
+    **GROUP_PROJECT_FILES,
+    "orchestration/job_groups/nightly_refunds_job_group.toml": (
+        'name = "nightly_refunds_job_group"\ndescription = "Refunds alone."\n'
+        'jobs = ["refunds_job"]\n'
+    ),
+}
+"""The group project with a second group, so a `job:` pattern can match two groups."""
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
         AdhocGroupRefusalTestCase(
-            description="a build of one group is refused by the dry run and the launch alike",
-            command=("build", "--select", "job:nightly_job_group"),
+            description="one group, however spelled, plans per member and refuses the launch",
+            commands=(
+                ("build", "--select", "job:nightly_job_group"),
+                ("build", "--select", "job:nightly_job_group", "--warehouse", "BUILD_XS"),
+                ("build", "--select", "job:nightly_job_group,orders"),
+                ("build", "--select", "job:nightly_job_group", "--select", "job:nightly_job_group"),
+                ("build", "-sjob:nightly_job_group"),
+                ("build", "--select", "orders,job:nightly_job_group"),
+                ("build", "nightly_job_group"),
+                ("build", "--select", "job:nightly_job*"),
+            ),
+            expected_error_code="",
             expected_launchable=False,
-            expected_refusal_code="S028:",
+            expected_permission_code="S028:",
             expected_launch_status=400,
         ),
         AdhocGroupRefusalTestCase(
-            description="a typed warehouse doesn't make a group's ad-hoc build launchable",
-            command=("build", "--select", "job:nightly_job_group", "--warehouse", "BUILD_XS"),
+            description="two groups, or a group beside another selector, are refused outright",
+            commands=(
+                ("build", "--select", "job:nightly_*"),
+                ("build", "--select", "job:nightly_job_group", "order_summary"),
+            ),
+            expected_error_code="S028:",
             expected_launchable=False,
-            expected_refusal_code="S028:",
-            expected_launch_status=400,
-        ),
-        AdhocGroupRefusalTestCase(
-            description="a narrowed group is refused as the whole group is",
-            command=("build", "--select", "job:nightly_job_group,orders"),
-            expected_launchable=False,
-            expected_refusal_code="S028:",
+            expected_permission_code="",
             expected_launch_status=400,
         ),
         AdhocGroupRefusalTestCase(
             description="a build naming one member job still launches ad hoc",
-            command=("build", "--select", "job:orders_job"),
+            commands=(("build", "--select", "job:orders_job"),),
+            expected_error_code="",
             expected_launchable=True,
-            expected_refusal_code="",
+            expected_permission_code="",
             expected_launch_status=200,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_build_of_one_job_group_when_launched_ad_hoc_then_it_is_refused_s028_and_the_group_run_still_runs(
+def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_refused_s028_and_the_group_run_still_runs(
     test_case: AdhocGroupRefusalTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command: list[str] = list(test_case.command)
     location: JobSettingsLocation
-    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES) as location:
-        checked: dict[str, Any] = dry_run(location, command)
-        status, launched = adhoc_attempt(location, command)
+    with job_settings_location(tmp_path, monkeypatch, TWO_GROUP_FILES) as location:
+        attempts: list[tuple[list[str], dict[str, Any], tuple[int, dict[str, Any]]]] = [
+            (
+                list(command),
+                dry_run(location, list(command)),
+                adhoc_attempt(location, list(command)),
+            )
+            for command in test_case.commands
+        ]
         group: dict[str, Any] = job_run(location, "nightly_job_group")
-    refusal: str = checked["permissions"][0]["reason"] or ""
-    assert (checked["error"], checked["launchable"], refusal[:5]) == (
-        None,
-        test_case.expected_launchable,
-        test_case.expected_refusal_code,
-    ), f"{test_case.description}: {checked}"
-    assert (status, launched.get("error") or "") == (test_case.expected_launch_status, refusal), (
-        f"{test_case.description}: {launched}"
-    )
-    assert group["status"] == "success", f"{test_case.description}: {group}"
+    for command, checked, (status, launched) in attempts:
+        error: str = checked["error"] or ""
+        reason: str = next((first["reason"] for first in checked["permissions"][:1]), None) or ""
+        assert (error[:5], checked["launchable"], reason[:5]) == (
+            test_case.expected_error_code,
+            test_case.expected_launchable,
+            test_case.expected_permission_code,
+        ), f"{command}: {checked}"
+        assert (status, launched.get("error") or "") == (
+            test_case.expected_launch_status,
+            error or reason,
+        ), f"{command}: {launched}"
+    assert group["status"] == "success", group

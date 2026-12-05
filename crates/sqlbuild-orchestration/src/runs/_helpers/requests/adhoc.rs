@@ -27,7 +27,7 @@ use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan,
     FrozenAdhoc, RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
-use crate::runs::types::{CommandPlanner, PastRuns};
+use crate::runs::types::{CommandPlanner, GroupedBuild, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -49,11 +49,15 @@ pub(crate) async fn frozen_adhoc_request(
     };
     let command = request.command.clone();
     let grouped = off_worker(&publication.prepared, move |prepared| {
-        prepared.group_member_commands(&command)
+        prepared.grouped_build(&command)
     })
     .await?;
-    if let Ok(Some((group, _))) = grouped {
-        return Ok((transaction, Err(group_refusal(&group))));
+    if let Ok(Some(grouped)) = grouped {
+        let groups: Vec<String> = match grouped {
+            GroupedBuild::Members(group, _) => vec![group],
+            GroupedBuild::Merged(groups) => groups,
+        };
+        return Ok((transaction, Err(group_refusal(&groups))));
     }
     frozen_publication_request(
         transaction,
@@ -64,13 +68,32 @@ pub(crate) async fn frozen_adhoc_request(
     .await
 }
 
-/// Why an ad-hoc run of one job group is refused: only the group's own run builds its members, each as its own build.
-pub(in crate::runs) fn group_refusal(group: &str) -> String {
+/// Why an ad-hoc run that builds job groups is refused: only a group's own run builds its members, each as its own build.
+pub(in crate::runs) fn group_refusal(groups: &[String]) -> String {
+    if let [group] = groups {
+        return format!(
+            "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as one \
+             build; run the group instead (its Run, or job_key \"{group}\"), which builds each \
+             member as its own build"
+        );
+    }
+    let named: Vec<String> = groups.iter().map(|group| format!("job:{group}")).collect();
+    let keys: Vec<String> = groups.iter().map(|group| format!("\"{group}\"")).collect();
     format!(
-        "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as one \
-         build; run the group instead (its Run, or job_key \"{group}\"), which builds each member \
-         as its own build"
+        "{ADHOC_GROUP_CODE}: {} are job groups, which an ad-hoc run would build as one build; run \
+         each group instead (its Run, or job_key {}), which builds each member as its own build",
+        listed(&named),
+        listed(&keys)
     )
+}
+
+/// `items` as an English list: `a and b`, `a, b and c`.
+fn listed(items: &[String]) -> String {
+    match items.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
 }
 
 /// [`frozen_adhoc_request`] over a publication the caller already holds, for any command, a group's included.

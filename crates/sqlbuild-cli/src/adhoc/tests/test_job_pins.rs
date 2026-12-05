@@ -7,9 +7,11 @@ use sqlbuild_orchestration::runs::models::PublishedJobs;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
-use crate::adhoc::tests::helpers::{expected_pins, nightly_pin, resource, weekly_pin};
+use crate::adhoc::tests::helpers::{
+    expected_pins, merged_groups, nightly_pin, resource, split_group, weekly_pin,
+};
 use crate::adhoc::tests::test_types::{
-    FunctionPinTestCase, GroupMemberCommandTestCase, JobPinTestCase, SplitCommands,
+    FunctionPinTestCase, GroupMemberCommandTestCase, JobPinTestCase,
 };
 
 #[test]
@@ -274,7 +276,7 @@ fn given_jobs_reaching_a_function_when_planned_then_only_a_job_naming_it_gives_i
 }
 
 #[test]
-fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_gets_the_command_naming_it()
+fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_member_and_any_other_is_merged()
  {
     let keys =
         |keys: &[&str]| -> BTreeSet<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
@@ -289,11 +291,15 @@ fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_ge
                 "reports".to_owned(),
                 keys(&["model:customers", "model:order_totals", "model:orders"]),
             ),
+            ("rollups".to_owned(), keys(&["model:customers"])),
         ]),
-        groups: BTreeMap::from([(
-            "reports".to_owned(),
-            vec!["nightly".to_owned(), "weekly".to_owned()],
-        )]),
+        groups: BTreeMap::from([
+            (
+                "reports".to_owned(),
+                vec!["nightly".to_owned(), "weekly".to_owned()],
+            ),
+            ("rollups".to_owned(), vec!["weekly".to_owned()]),
+        ]),
         ..Default::default()
     };
     let publication = adhoc_planner().prepare(
@@ -304,11 +310,20 @@ fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_ge
         ],
         jobs,
     );
+    let both = || {
+        Some(split_group(
+            "reports",
+            &[
+                ("nightly", &["build", "job:nightly"]),
+                ("weekly", &["build", "job:weekly"]),
+            ],
+        ))
+    };
     let test_cases = [
         GroupMemberCommandTestCase {
             description: "a group by --select keeps the other flags",
             command: &["build", "--select", "job:reports", "--full-refresh"],
-            expected_commands: Some((
+            expected_grouping: Some(split_group(
                 "reports",
                 &[
                     (
@@ -325,36 +340,98 @@ fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_ge
         GroupMemberCommandTestCase {
             description: "a positional group",
             command: &["build", "job:reports"],
-            expected_commands: Some((
-                "reports",
-                &[
-                    ("nightly", &["build", "job:nightly"]),
-                    ("weekly", &["build", "job:weekly"]),
-                ],
-            )),
+            expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
             description: "a narrowed group leaves out a member the narrowing empties",
             command: &["build", "--select", "job:reports,tag:daily"],
-            expected_commands: Some((
+            expected_grouping: Some(split_group(
                 "reports",
                 &[("nightly", &["build", "--select", "job:nightly,tag:daily"])],
             )),
         },
         GroupMemberCommandTestCase {
-            description: "a job that is not a group",
-            command: &["build", "--select", "job:nightly"],
-            expected_commands: None,
+            description: "a repeated group is the group once",
+            command: &[
+                "build",
+                "--select",
+                "job:reports",
+                "--select",
+                "job:reports",
+            ],
+            expected_grouping: Some(split_group(
+                "reports",
+                &[
+                    (
+                        "nightly",
+                        &[
+                            "build",
+                            "--select",
+                            "job:nightly",
+                            "--select",
+                            "job:nightly",
+                        ],
+                    ),
+                    (
+                        "weekly",
+                        &["build", "--select", "job:weekly", "--select", "job:weekly"],
+                    ),
+                ],
+            )),
         },
         GroupMemberCommandTestCase {
-            description: "a group beside another selector is one build",
-            command: &["build", "--select", "job:reports", "model:customers"],
-            expected_commands: None,
+            description: "a group attached to the short option",
+            command: &["build", "-sjob:reports"],
+            expected_grouping: Some(split_group(
+                "reports",
+                &[
+                    ("nightly", &["build", "-sjob:nightly"]),
+                    ("weekly", &["build", "-sjob:weekly"]),
+                ],
+            )),
+        },
+        GroupMemberCommandTestCase {
+            description: "a narrowing written before the group",
+            command: &["build", "--select", "tag:daily,job:reports"],
+            expected_grouping: Some(split_group(
+                "reports",
+                &[("nightly", &["build", "--select", "tag:daily,job:nightly"])],
+            )),
+        },
+        GroupMemberCommandTestCase {
+            description: "the bare group name",
+            command: &["build", "reports"],
+            expected_grouping: both(),
+        },
+        GroupMemberCommandTestCase {
+            description: "a pattern matching one group",
+            command: &["build", "job:rep*"],
+            expected_grouping: both(),
+        },
+        GroupMemberCommandTestCase {
+            description: "a pattern matching two groups is merged",
+            command: &["build", "job:r*"],
+            expected_grouping: Some(merged_groups(&["reports", "rollups"])),
+        },
+        GroupMemberCommandTestCase {
+            description: "a pattern matching a group and a job is merged",
+            command: &["build", "job:[nr][ie]*"],
+            expected_grouping: Some(merged_groups(&["reports"])),
+        },
+        GroupMemberCommandTestCase {
+            description: "a group beside another selector is merged",
+            command: &["build", "--select", "job:reports", "customers"],
+            expected_grouping: Some(merged_groups(&["reports"])),
+        },
+        GroupMemberCommandTestCase {
+            description: "a job that is not a group",
+            command: &["build", "--select", "job:nightly"],
+            expected_grouping: None,
         },
         GroupMemberCommandTestCase {
             description: "a group to seed is not a build",
             command: &["seed", "--select", "job:reports"],
-            expected_commands: None,
+            expected_grouping: None,
         },
     ];
     for test_case in test_cases {
@@ -363,24 +440,11 @@ fn given_a_build_of_one_group_when_split_then_each_member_that_selects_a_node_ge
             .iter()
             .map(|token| (*token).to_owned())
             .collect();
-        let split = publication
-            .group_member_commands(&command)
-            .expect("the command parses");
-        let actual: SplitCommands<'_> = split.as_ref().map(|(group, members)| {
-            let members = members
-                .iter()
-                .map(|(member, argv)| (member.as_str(), argv.iter().map(String::as_str).collect()))
-                .collect();
-            (group.as_str(), members)
-        });
         assert_eq!(
-            actual,
-            test_case.expected_commands.map(|(group, members)| {
-                let members = members
-                    .iter()
-                    .map(|(member, argv)| (*member, argv.to_vec()));
-                (group, members.collect())
-            }),
+            publication
+                .grouped_build(&command)
+                .expect("the command parses"),
+            test_case.expected_grouping,
             "{}",
             test_case.description
         );
