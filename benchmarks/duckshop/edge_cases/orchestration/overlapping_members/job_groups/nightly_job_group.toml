@@ -1,0 +1,4 @@
+# Each overlapping node is built by two members, so compile refuses the group with D017.
+name = "nightly_job_group"
+description = "Customers, orders and finance."
+jobs = ["customers_job", "orders_job", "finance_job"]

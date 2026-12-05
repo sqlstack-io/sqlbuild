@@ -419,23 +419,24 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
     "test_case",
     [
         GroupPreviewTestCase(
-            description="members on different warehouses reaching one seed preview one by one",
+            description="members naming one function on different warehouses preview one by one",
             command=("build", "--select", "job:nightly_job_group"),
             unbuilt={},
             expected_cli_error="S027",
             expected_members=[
-                ("orders_job", 0, ["orders", "raw_orders"], "ORDERS_WH"),
-                ("refunds_job", 0, ["raw_orders", "refunds"], "REFUNDS_WH"),
-                ("reports_job", 1, ["order_summary"], None),
+                ("seeds_job", 0, ["raw_orders"], None),
+                ("orders_job", 1, ["orders"], "ORDERS_WH"),
+                ("refunds_job", 1, ["refunds"], "REFUNDS_WH"),
+                ("reports_job", 2, ["order_summary"], None),
             ],
-            expected_member_errors=[None, None, None],
+            expected_member_errors=[None, None, None, None],
         ),
         GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
-            command=("build", "--select", "job:nightly_job_group,orders"),
+            command=("build", "--select", "job:nightly_job_group,raw_orders"),
             unbuilt={},
             expected_cli_error=None,
-            expected_members=[("orders_job", 0, ["orders"], "ORDERS_WH")],
+            expected_members=[("seeds_job", 0, ["raw_orders"], None)],
             expected_member_errors=[None],
         ),
         GroupPreviewTestCase(

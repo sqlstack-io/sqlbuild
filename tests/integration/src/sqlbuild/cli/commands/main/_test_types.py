@@ -1744,3 +1744,12 @@ class InvalidWorkJobTestCase:
     files: dict[str, str]
     # Each fragment the failed compile's output names.
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GroupOverlapTestCase:
+    description: str
+    # The group file the project compiles with.
+    group: str
+    # The lines of the D017 error, each node with its members and their selector terms.
+    expected_lines: tuple[str, ...]

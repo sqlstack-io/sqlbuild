@@ -1,0 +1,4 @@
+# Its orders tag also catches revenue, and +stg_orders reaches the regions seed customers_job builds.
+name = "orders_job"
+description = "Build the order models and what staging reads."
+select = "tag:orders +stg_orders"
