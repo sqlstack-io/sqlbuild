@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -16,6 +16,18 @@ const small = [node('small', 'a', 'pending'), node('small', 'b', 'pending'), nod
 const catalog = new Map([...staging.map((n) => entry(n.nodeKey.slice(6), 'sql/models/core/staging/x.sql')), ...marts.map((n) => entry(n.nodeKey.slice(6), 'sql/models/core/marts/x.sql'))]);
 const members = [run('small', 'small_job', 'queued'), run('big', 'big_job', 'failed')];
 const tree = runTree(members, [...staging, ...marts, ...small], catalog);
+
+/** A row's roll-up; with `below`, worked out from the rows under it instead of read off the row. */
+function rollup(row: TreeRow, below = false): Pick<TreeRow, 'counts' | 'start' | 'end' | 'worst'> {
+	if (!below) return { counts: row.counts, start: row.start, end: row.end, worst: row.worst };
+	const rows = row.children.map((c) => rollup(c, c.kind !== 'node'));
+	const counts = Object.fromEntries(Object.keys(row.counts).map((k) => [k, rows.reduce((n, c) => n + c.counts[k as keyof typeof c.counts], 0)])) as TreeRow['counts'];
+	const starts = rows.flatMap((c) => (c.start === null ? [] : [c.start]));
+	const open = rows.some((c) => c.end === null && c.counts.running + c.counts.waiting > 0);
+	const ends = rows.flatMap((c) => (c.end === null ? [] : [c.end]));
+	const order = ['running', 'failed', 'not_run', 'skipped', 'waiting', 'built'] as const;
+	return { counts, start: starts.length ? Math.min(...starts) : null, end: open || !ends.length ? null : Math.max(...ends), worst: order.find((s) => counts[s] > 0) ?? 'waiting' };
+}
 
 const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
 const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
@@ -39,8 +51,29 @@ describe('runTree', () => {
 			// The job that did not move keeps its row's children, the same arrays.
 			const other = nodes[i].runId === 'big' ? 'small_job' : 'big_job';
 			expect(after.find((r) => r.label === other)!.children).toBe(before.find((r) => r.label === other)!.children);
+			// A job that ended reads its nodes' roll-up: the same counts, span and state as its rows below it give.
+			for (const job of runTree(jobs.map((j) => ({ ...j, status: 'failed' }) as Run), nodes, listing)) expect(rollup(job), `step ${step}`).toEqual(rollup({ ...job, children: [...job.children] }, true));
 			before = after;
 		}
+	});
+
+	it('builds no folder or node row of a job until something reads its rows', () => {
+		let read = 0;
+		const counting = new (class extends Map<string, CatalogNode> {
+			override get(key: string) {
+				read += 1;
+				return super.get(key);
+			}
+		})(catalog);
+		const jobs = runTree(members, [...staging, ...marts, ...small], counting);
+		expect(jobs.map((j) => [j.label, j.counts.total, j.worst])).toEqual([
+			['big_job', 60, 'running'],
+			['small_job', 3, 'waiting']
+		]);
+		expect(visibleRows(jobs, view()).length).toBe(2);
+		expect(read, 'catalog reads for a closed tree').toBe(0);
+		expect(jobs[0].children.length).toBe(2);
+		expect(read).toBeGreaterThan(0);
 	});
 
 	it('puts the failed job first and groups a big job by folder, naming the shared chain once', () => {

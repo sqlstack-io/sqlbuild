@@ -244,15 +244,53 @@ function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, Ca
 }
 
 /**
+ * A job's row, rolled up from its nodes as `branch` rolls up their rows. Its folders and node rows are built when
+ * first read, from `rowsOf`: a closed job draws none of them, and a group run opens with every job closed.
+ *
  * A job still under way is running from its worker's start, though no node of it runs yet while the worker
  * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past.
  */
-function jobRow(run: Run, row: TreeRow): TreeRow {
-	if (runRank(run.status) !== 0) return row;
-	// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
-	const started = run.startedAt ? Date.parse(run.startedAt) : null;
-	const start = started === null ? row.start : row.start === null ? started : Math.min(row.start, started);
-	return { ...row, start, end: null, worst: 'running' };
+function jobRow(run: Run, nodes: readonly RunNode[], rowsOf: () => TreeRow[]): TreeRow {
+	const counts = emptyCounts();
+	let first = Infinity;
+	let last = 0;
+	let open = false;
+	for (const n of nodes) {
+		const state = stateOfNode(n);
+		counts[state] += 1;
+		counts.total += 1;
+		if (n.startedAt) first = Math.min(first, Date.parse(n.startedAt));
+		if (state === 'running' || state === 'waiting') open = true;
+		else if (n.endedAt) last = Math.max(last, Date.parse(n.endedAt));
+	}
+	let start = Number.isFinite(first) ? first : null;
+	let end = open || !last ? null : last;
+	let worst: RowState = ROW_STATES.find((s) => counts[s] > 0) ?? 'waiting';
+	if (runRank(run.status) === 0) {
+		// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
+		const started = run.startedAt ? Date.parse(run.startedAt) : null;
+		start = started === null ? start : start === null ? started : Math.min(start, started);
+		end = null;
+		worst = 'running';
+	}
+	let children: TreeRow[] | undefined;
+	const key = run.jobKey ?? run.id;
+	return {
+		id: `j:${run.id}`,
+		kind: 'job',
+		label: key,
+		selector: [`job:${key}`],
+		runId: run.id,
+		run,
+		node: null,
+		get children() {
+			return (children ??= rowsOf());
+		},
+		counts,
+		start,
+		end,
+		worst
+	};
 }
 
 /** Running first, as what a reader looks for, then failed, then those that ended, then those still queued. */
@@ -303,7 +341,10 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 	};
 	// One row per job: its latest attempt. Earlier attempts are in the job's panel.
 	return latestAttempts(members)
-		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, rowsOf(run.id, byJob.get(run.jobKey ?? run.id) ?? []))))
+		.map((run) => {
+			const own = byJob.get(run.jobKey ?? run.id) ?? [];
+			return jobRow(run, own, () => rowsOf(run.id, own));
+		})
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 
