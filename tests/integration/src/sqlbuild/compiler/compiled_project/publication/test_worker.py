@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
+    SelfSkippingRetryTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -69,6 +70,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     REGION_PROVIDER_FILES,
     STAGING_CANCEL,
     awaits_grant,
+    blocked_group_files,
     blocked_member_group,
     blocked_sensor_files,
     cancel_member,
@@ -121,6 +123,9 @@ ENV_FILE_REGION_FILES: dict[str, str] = {
     ".env": "WORKER_ENV_REGION_CODE=42\nWORKER_ENV_TOKEN=worker-token\n"
 } | REGION_PROVIDER_FILES
 
+# The status reason of a worker run that ended as its nodes did.
+_COMPLETED: str = "worker executor completed and closed its connections"
+
 # marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
 NOTHING_OF_ITS_OWN_FILES: dict[str, str] = {
     "orchestration/jobs/marts_job.toml": (
@@ -172,6 +177,25 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             [(17,)],
             expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
             expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
+        ),
+        GroupExecutionTestCase(
+            "a member whose build is only a new asset that skips itself succeeds",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM broken_orders",
+            "success",
+            [(17,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
+            expected_staging_reason=_COMPLETED,
+            files={
+                "python/nodes/assets/export_totals/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+                ).read_text(),
+                "orchestration/jobs/marts_job.toml": (
+                    'name = "marts_job"\ndescription = "Build marts."\nselect = "export_totals"\n'
+                ),
+            },
+            expected_totals=None,
         ),
         GroupExecutionTestCase(
             "a platform sensor starts group parents and children",
@@ -182,6 +206,7 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             expected_origin="sensor",
             expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
             expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
             files={
                 "orchestration/job_groups/annual_orders_job_group.toml": (
                     'name = "annual_orders_job_group"\n'
@@ -295,6 +320,11 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
                 ).fetchone()
                 == test_case.expected_totals
             )
+            (staging_reason,) = control.execute(
+                "SELECT status_reason FROM sqb_runs WHERE run_id=?",
+                (runs["staging_job"]["run_id"],),
+            ).fetchone()
+            assert staging_reason.startswith(test_case.expected_staging_reason), staging_reason
             assert control.execute(
                 "SELECT status FROM sqb_run_nodes WHERE run_id=? AND node_key='model:broken_orders'",
                 (runs["staging_job"]["run_id"],),
@@ -644,6 +674,110 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
         assert (
             warehouse.sql("SELECT amount FROM broken_orders").fetchall()
             == test_case.expected_amounts
+        )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelfSkippingRetryTestCase(
+            f"{name}, the retry builds only new assets that skip themselves",
+            backend,
+            expected_first_reason="asset:export_summary failed: ",
+            expected_retry=("success", 2, _COMPLETED),
+            expected_nodes=[
+                ("asset:export_summary", "skipped", None),
+                ("asset:export_totals", "skipped", None),
+            ],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_version_where_they_skip_themselves_then_the_retry_succeeds(
+    test_case: SelfSkippingRetryTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    self_skipping: str = Path(
+        "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+    ).read_text()
+    failing: str = self_skipping.replace(
+        'return ctx.skip(reason="the export is not set up yet")',
+        'raise RuntimeError("the export target is unreachable")',
+    )
+    assert failing != self_skipping
+
+    def exports(source: str) -> dict[str, str]:
+        return {
+            f"python/nodes/assets/{name}/asset.py": source.replace("export_totals", name)
+            for name in ("export_totals", "export_summary")
+        }
+
+    # gate_job also reads what export_job stages, so it waits for marts_job and export_job, then
+    # holds the group run open on the gate until the retry is queued.
+    gate: str = blocked_group_files(tmp_path / "feed.csv", tmp_path / "gate.fifo")[
+        "sql/models/gate_orders.sql"
+    ]
+    files: dict[str, str] = exports(failing) | {
+        "sql/models/export_orders.sql": (
+            "MODEL (description 'Orders to export.', materialized table);\n"
+            'SELECT amount FROM __ref("stg_orders")\n'
+        ),
+        "sql/models/gate_orders.sql": gate.replace(
+            '__ref("orders") AS o', '__ref("orders") AS o CROSS JOIN __ref("export_orders") AS e'
+        ),
+        "orchestration/jobs/export_job.toml": (
+            'name = "export_job"\ndescription = "Export orders."\n'
+            'select = "export_orders export_totals export_summary"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts, export, then the gated orders."\n'
+            'jobs = ["marts_job", "staging_job", "export_job", "gate_job"]\n'
+            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+            'starts_at = "2000-01-01T00:00:00Z" }\n'
+        ),
+    }
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        first: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="export_job"
+        )
+        assert first["status"] == "failed", group.worker.log.read_text()
+        ((first_reason,),) = control_query(
+            group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", first["run_id"]
+        )
+        assert str(first_reason).startswith(test_case.expected_first_reason), first_reason
+        write_files(project_dir=group.worker.project, files=exports(self_skipping))
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        assert retry_group_member(group, tmp_path / "control", "export_job") == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key='export_job' ORDER BY queued_at DESC",
+            )[0][0]
+        )
+        open_gate(group.gate)
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        ((retry_reason,),) = control_query(
+            group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", retry_id
+        )
+        assert (
+            retried["status"],
+            retried["snapshot_generation"],
+            retry_reason,
+        ) == test_case.expected_retry, group.worker.log.read_text()
+        assert (
+            control_query(
+                group.database,
+                "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                retry_id,
+            )
+            == test_case.expected_nodes
         )
 
 
@@ -1818,7 +1952,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     "test_case",
     [
         WorkerExecutionTestCase(
-            "a worker that can't open its warehouse fails without a housekeeping reason",
+            "a worker that can't open its warehouse fails with what never ran, not a housekeeping reason",
             "SELECT 3 AS amount",
             "SELECT amount FROM orders",
             "failed",
@@ -1827,7 +1961,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failure_has_no_housekeeping_message(
+def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_reason_names_what_never_ran(
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
@@ -1867,11 +2001,11 @@ def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failur
         finally:
             lock.close()
     assert run["status"] == test_case.expected_status, worker.log.read_text()
-    assert run["status_reason"] is None, worker.log.read_text()
+    assert run["status_reason"] == "model:orders never ran", worker.log.read_text()
     failure: dict[str, Any] = run["failure"]
     assert failure["phase"] in {"load", "planning"}, failure
     assert failure["code"], failure
-    assert failure["message"] is None, failure
+    assert failure["message"] == run["status_reason"], failure
 
 
 @pytest.mark.parametrize(
@@ -3044,7 +3178,7 @@ NODE_RESULT_FILES: dict[str, str] = {
             "rebuilt tables report their rows and a hard skip names itself to what it blocks",
             "SELECT 11 AS amount",
             "SELECT count(*) FROM events",
-            "failed",
+            "success",
             [(3,)],
             files=NODE_RESULT_FILES,
             expected_node_results=[

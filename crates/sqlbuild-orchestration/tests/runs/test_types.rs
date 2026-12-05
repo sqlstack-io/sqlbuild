@@ -78,6 +78,19 @@ pub(crate) struct RunLifecycleTestCase {
     pub(crate) expected_status: RunStatus,
 }
 
+/// Node facts a worker reports, with the outcome and reason the run they finish must end with.
+pub(crate) struct RunVerdictTestCase {
+    pub(crate) description: &'static str,
+    /// The case's run, which the case queues and finishes on its own.
+    pub(crate) run_number: u128,
+    /// Each node's outcome and the node it was skipped because of.
+    pub(crate) nodes: [(&'static str, NodeOutcome, Option<&'static str>); 2],
+    pub(crate) expected_outcome: RunOutcome,
+    pub(crate) expected_reason: Option<&'static str>,
+    /// A finish the server refuses because the node facts do not give it.
+    pub(crate) expected_refused: RunOutcome,
+}
+
 pub(crate) struct RerunExecutionTestCase {
     pub(crate) description: &'static str,
     pub(crate) request: RerunRequest,
