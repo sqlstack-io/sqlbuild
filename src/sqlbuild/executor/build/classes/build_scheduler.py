@@ -90,6 +90,7 @@ from sqlbuild.executor.build.constants import (
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
     CLAIM_POLL_SECONDS,
+    UNREPORTED_NODE_REASON,
 )
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
@@ -153,6 +154,7 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -495,10 +497,14 @@ class BuildScheduler:
                     if not self._pre_dispatch(key):
                         self._mark_complete(key)
                         continue
-                    result: LoadExecutionResult = cast(
-                        LoadExecutionResult,
-                        self._execute_node(key=key, connection=connection),
-                    )
+                    try:
+                        result: LoadExecutionResult = cast(
+                            LoadExecutionResult,
+                            self._execute_node(key=key, connection=connection),
+                        )
+                    except Exception as error:
+                        self._fail_unreported_node(key=key, error=error)
+                        raise
                     self._handle_completion(key=key, result=result)
                     continue
                 if key in self._blocked_by:
@@ -508,13 +514,17 @@ class BuildScheduler:
                 if not self._pre_dispatch(key):
                     self._mark_complete(key)
                     continue
-                result: (
-                    ModelExecutionResult
-                    | SeedExecutionResult
-                    | FunctionExecutionResult
-                    | SqlTestExecutionResult
-                    | LoadExecutionResult
-                ) = self._execute_node(key=key, connection=connection)
+                try:
+                    result: (
+                        ModelExecutionResult
+                        | SeedExecutionResult
+                        | FunctionExecutionResult
+                        | SqlTestExecutionResult
+                        | LoadExecutionResult
+                    ) = self._execute_node(key=key, connection=connection)
+                except Exception as error:
+                    self._fail_unreported_node(key=key, error=error)
+                    raise
                 connection = self._connection_recovery.usable(connection)
                 self._handle_completion(key=key, result=result)
         finally:
@@ -601,6 +611,7 @@ class BuildScheduler:
                     if escaped is None:
                         escaped = completion.error
                     self._stop = True
+                    self._fail_unreported_node(key=completion.key, error=completion.error)
                     continue
                 if completion.result is not None:
                     self._handle_completion(key=completion.key, result=completion.result)
@@ -1296,6 +1307,20 @@ class BuildScheduler:
         if failure is None:
             return None
         return self._failed_node_result(key=key, reason=failure)
+
+    def _fail_unreported_node(self, *, key: CompiledObjectKey, error: BaseException) -> None:
+        """Fail a node whose execution raised before reporting a result, unless the build stopped.
+
+        A cancelled run (`KeyboardInterrupt`) and the build's own time limit stop the build
+        rather than fail the node that happened to be running.
+        """
+
+        if not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError):
+            return
+        self._handle_completion(
+            key=key,
+            result=self._failed_node_result(key=key, reason=UNREPORTED_NODE_REASON, error=error),
+        )
 
     def _failed_node_result(
         self,
