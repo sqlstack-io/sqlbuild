@@ -1,0 +1,13 @@
+sources:
+  - name: bucket_orders
+    description: Orders from the bucket.
+    managed: true
+    columns:
+      - name: order_id
+        type: BIGINT
+  - name: bucket_totals
+    description: Totals of the bucket.
+    managed: true
+    columns:
+      - name: total
+        type: BIGINT

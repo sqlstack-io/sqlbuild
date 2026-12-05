@@ -16,17 +16,25 @@ pub enum Outcome {
     Succeeded,
     /// Downstream nodes do not run, and this node is their root.
     Failed,
-    /// This node did not run on its own account, and downstream nodes do not run either.
+    /// This node did not run, and downstream nodes do not run either; a node held back keeps its root.
     NotRun,
-    /// This node was held back for an upstream's sake: its downstream keep that upstream as their root.
-    Skipped,
+    /// This node did not run, but what it last produced stands, so downstream nodes may run.
+    Kept,
 }
 
 /// Whether a node runs, given what its upstream nodes did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Run,
-    Skip { root: String, cause: SkipCause },
+    /// The node does not run, and neither does anything downstream of it.
+    Skip {
+        root: String,
+        cause: SkipCause,
+    },
+    /// The node does not run because `root` did not succeed, but what it last produced stands.
+    Keep {
+        root: String,
+    },
 }
 
 /// Every node a build can run, SQL and Python alike, and every edge between them, `depends_on` included.
@@ -35,6 +43,11 @@ pub struct ExecutionGraph {
     pub(crate) names: Vec<String>,
     pub(crate) index: HashMap<String, usize>,
     pub(crate) downstream: Vec<Vec<usize>>,
+    /// The nodes a test checks, which its failure also holds back.
+    pub(crate) checks: HashMap<usize, Vec<usize>>,
+    /// A node's gating upstreams, each marked when it is on the frontier: one frontier gate that
+    /// succeeded lets the node run; otherwise any gate that did not succeed keeps it.
+    pub(crate) gates: HashMap<usize, Vec<(usize, bool)>>,
     pub(crate) edges: usize,
 }
 
@@ -44,12 +57,19 @@ impl ExecutionGraph {
     pub fn edge_count(&self) -> usize {
         self.edges
     }
+
+    /// The index of the node `id`, if the graph holds it.
+    #[must_use]
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        self.index.get(id).copied()
+    }
 }
 
 /// What a build's completed nodes decided so far: for each node held back, its root and why.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Outcomes {
     pub(crate) held: Vec<Option<(usize, SkipCause)>>,
+    pub(crate) ended: Vec<Option<Outcome>>,
     /// Nodes visited while holding nodes back, for the guard that bounds the work per completion.
     pub visits: u64,
 }
@@ -58,6 +78,23 @@ impl Outcomes {
     /// Nothing decided yet, for every node of `graph`.
     #[must_use]
     pub fn for_graph(graph: &ExecutionGraph) -> Self {
-        Self { held: vec![None; graph.names.len()], visits: 0 }
+        let count: usize = graph.names.len();
+        Self {
+            held: vec![None; count],
+            ended: vec![None; count],
+            visits: 0,
+        }
+    }
+
+    /// The root and cause holding back the node at `index`, if one does.
+    #[must_use]
+    pub fn held_at(&self, index: usize) -> Option<(usize, SkipCause)> {
+        self.held.get(index).copied().flatten()
+    }
+
+    /// How the node at `index` ended, if it has.
+    #[must_use]
+    pub fn ended_at(&self, index: usize) -> Option<Outcome> {
+        self.ended.get(index).copied().flatten()
     }
 }

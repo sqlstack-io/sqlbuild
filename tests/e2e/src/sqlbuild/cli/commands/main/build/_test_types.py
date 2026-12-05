@@ -2107,3 +2107,15 @@ class SnapshotNextVersionTestCase:
     description: str
     model: str
     expected_versions: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class FailedUpstreamSkipE2ETestCase:
+    """A build where `fail` breaks one node, selected by `selector`."""
+
+    description: str
+    round_trip: bool
+    fail: str | None
+    selector: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_reason: str | None

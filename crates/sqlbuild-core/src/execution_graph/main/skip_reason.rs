@@ -2,7 +2,7 @@
 
 use crate::execution_graph::models::SkipCause;
 
-/// Why a node held back by `root` does not run.
+/// Why a node held back by the node named `root` does not run.
 #[must_use]
 pub fn skip_reason(root: &str, cause: SkipCause) -> String {
     match cause {

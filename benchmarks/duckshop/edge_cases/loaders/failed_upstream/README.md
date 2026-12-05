@@ -1,0 +1,13 @@
+# Nothing runs after a failure
+
+`project/` chains three assets, `fetch_orders`, `clean_orders` and `stage_orders`, into the loader
+`bucket_orders`, whose source `orders_from_bucket` reads. A second loader, `bucket_totals`, depends
+on `bucket_orders`. Every node notes its name in the file `CALLS_FILE` names when it runs.
+
+Setting `FAIL_FETCH` fails `fetch_orders`: no loader may run, and the model skips with `upstream
+fetch_orders failed`, whether the build selects everything, the loader by name with its upstream,
+or its source with its upstream. Setting `FAIL_LOAD` fails `bucket_orders` instead, which must skip
+`bucket_totals`.
+
+`round_trip/` replaces `fetch_orders` with one that reads the model `orders`, so the loader is a
+warehouse round trip and its load waits on SQL; tests add `allow_warehouse_round_trips = true`.

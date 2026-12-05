@@ -1825,6 +1825,27 @@ class NativeOrchestrationWorker:
         traceback: TracebackType | None,
     ) -> None: ...
 
+class NodeOutcome:
+    """How a completed node ended, as far as the nodes downstream of it are concerned."""
+
+    SUCCEEDED: ClassVar[NodeOutcome]
+    FAILED: ClassVar[NodeOutcome]
+    NOT_RUN: ClassVar[NodeOutcome]
+    KEPT: ClassVar[NodeOutcome]
+
+class BuildVerdicts:
+    """The one decision of whether each node of a build runs, given what its upstream nodes did."""
+
+    @staticmethod
+    def for_plan(plan: PlanOutput) -> BuildVerdicts: ...
+    def record(
+        self, key: CompiledObjectKey, outcome: NodeOutcome
+    ) -> tuple[CompiledObjectKey, ...]: ...
+    def holds(self, key: CompiledObjectKey) -> bool: ...
+    def skip(self, key: CompiledObjectKey) -> tuple[str, str] | None: ...
+    def held(self) -> frozenset[CompiledObjectKey]: ...
+    def unbuilt(self) -> frozenset[CompiledObjectKey]: ...
+
 class WriteClaims:
     """A worker build's write claims: the nodes other runs still hold, and the ones it gives up."""
 

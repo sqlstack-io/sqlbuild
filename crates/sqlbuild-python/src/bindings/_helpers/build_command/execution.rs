@@ -530,10 +530,6 @@ pub(crate) fn execute_build_plan<'py>(
                 native_field(pipeline, "custom_materializations")?,
             ),
             ("loader_functions", lifecycle.loader_functions(py)?),
-            (
-                "source_load_gate",
-                DirectPythonLifecycle::source_load_gate(&preparation.lifecycle)?.into_any(),
-            ),
         ],
     )?;
     let initial_state: Bound<'py, PyAny> = call_with(
@@ -544,16 +540,13 @@ pub(crate) fn execute_build_plan<'py>(
                 with_skipped_keys(&plan, lifecycle.precompleted_keys(py)?, &prepared)?,
             ),
             ("initial_load_results", lifecycle.ingress_load_results(py)),
-            (
-                "initial_blocked_causes",
-                lifecycle.blocked_causes(py)?.into_any(),
-            ),
+            ("verdicts", lifecycle.verdicts(py).into_any()),
         ],
     )?;
     let result: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::RunBuildPipeline)?,
         &[
-            ("plan", lifecycle.ordered_plan(&plan)?),
+            ("plan", lifecycle.plan(py)),
             ("connection_config", connection_config.clone()),
             ("adapter", adapter.clone()),
             ("settings", native_field(&project, "settings")?),
