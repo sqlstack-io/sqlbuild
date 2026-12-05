@@ -22,7 +22,9 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
 - Plans for commands naming a job include that job's `[settings]`.
 - A command whose only selector is `job:<group>` or `job:<group>,<narrowing>` is planned member by
   member, as the group's run builds them: each member gets its own plan, with its own settings and
-  warehouse, listed in the group's order. Read a member's rows and diffs with the `member` query
+  warehouse, listed in the group's order. A member counts what the members it waits for build as
+  built, so a group whose earlier members haven't run yet on the target still plans. The dry run
+  checks each member the same way. Read a member's rows and diffs with the `member` query
   parameter.
 - Identical requests reuse a cached plan for up to 10 minutes while the publication and synced copy
   are unchanged; click **Plan again** (or pass `"fresh": true`) for a fresh plan.

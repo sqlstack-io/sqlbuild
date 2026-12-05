@@ -4220,6 +4220,8 @@ export interface components {
              * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
              */
             stage: number;
+            /** @description The nodes the members it waits for, directly or through others, build before it, which its plan counts as built. */
+            upstream?: string[];
         };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {

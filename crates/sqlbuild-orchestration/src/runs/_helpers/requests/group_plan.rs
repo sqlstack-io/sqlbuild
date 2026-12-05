@@ -1,4 +1,4 @@
-//! A plan of a group freezes each member as the group's run builds it, so the preview never merges the members' settings.
+//! A plan or dry run of a group freezes each member as the group's run builds it, so neither ever merges the members' settings.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,43 +10,117 @@ use crate::platform::models::{PlanMember, PlanRequest};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::frozen_publication_request;
 use crate::runs::_helpers::requests::prepared_calls::off_worker;
-use crate::runs::models::{AdhocCheckRequest, FrozenAdhoc, FrozenPlan, RunRequest};
-use crate::runs::types::CommandPlanner;
+use crate::runs::models::{
+    AdhocCheckRequest, CachedPublication, FrozenAdhoc, FrozenPlan, RerunFit, RunRequest,
+};
+use crate::runs::types::{CommandPlanner, FrozenCommand};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
-/// The frozen command; for a command naming one group, its members frozen one by one in the group's order, with their nodes, writers and jobs together.
+/// The frozen command, or why it cannot run; for a build naming one group, its members frozen one by one and joined into one request, with the group's name and each member's own request.
+pub(in crate::runs) async fn frozen_command(
+    mut transaction: ControlTransaction,
+    context: &AuditContext,
+    (snapshot_id, publication): (Uuid, &CachedPublication),
+    (request, run_id): (&AdhocCheckRequest, Uuid),
+) -> Result<(ControlTransaction, Result<FrozenCommand, String>), ControlError> {
+    let command = request.command.clone();
+    let grouped = off_worker(&publication.prepared, move |prepared| {
+        prepared.group_member_commands(&command)
+    })
+    .await?;
+    let (group, commands) = match grouped {
+        Err(refusal) => return Ok((transaction, Err(refusal))),
+        Ok(None) => {
+            let (transaction, frozen) = frozen_publication_request(
+                transaction,
+                context,
+                (snapshot_id, publication),
+                (request, run_id),
+            )
+            .await?;
+            return Ok((transaction, frozen.map(|frozen| (frozen, None))));
+        }
+        Ok(Some(grouped)) => grouped,
+    };
+    let mut together: Option<FrozenAdhoc> = None;
+    let mut members: Vec<(String, RunRequest)> = Vec::new();
+    for (job, command) in commands {
+        let member_request = AdhocCheckRequest {
+            command,
+            ..request.clone()
+        };
+        let frozen;
+        (transaction, frozen) = frozen_publication_request(
+            transaction,
+            context,
+            (snapshot_id, publication),
+            (&member_request, run_id),
+        )
+        .await?;
+        let member: FrozenAdhoc = match frozen {
+            Ok(member) => member,
+            Err(refusal) => return Ok((transaction, Err(format!("{job}: {refusal}")))),
+        };
+        members.push((job, member.request.clone()));
+        together = Some(joined(together, member));
+    }
+    let Some(together) = together else {
+        return Ok((
+            transaction,
+            Err(format!("no member of {group} selects a node")),
+        ));
+    };
+    Ok((transaction, Ok((together, Some((group, members))))))
+}
+
+/// `member` added to the members frozen so far: their nodes, writers, jobs and runs still under way together, a rerun only when every member is one.
+fn joined(together: Option<FrozenAdhoc>, member: FrozenAdhoc) -> FrozenAdhoc {
+    let Some(mut all) = together else {
+        return member;
+    };
+    all.request.selection.extend(member.request.selection);
+    all.request.write_set.extend(member.request.write_set);
+    all.request.jobs.extend(member.request.jobs);
+    all.fit = match (all.fit, member.fit) {
+        (RerunFit::Beyond(how), _) | (_, RerunFit::Beyond(how)) => RerunFit::Beyond(how),
+        (RerunFit::Within, RerunFit::Within) => RerunFit::Within,
+        _ => RerunFit::NotRerun,
+    };
+    for run in member.still_running {
+        if !all.still_running.contains(&run) {
+            all.still_running.push(run);
+        }
+    }
+    all
+}
+
+/// The frozen command; for a command naming one group, its members in the group's order, each with the nodes the members it waits for build before it.
 pub(in crate::runs) async fn frozen_plan(
     transaction: ControlTransaction,
     (context, planner): (&AuditContext, &dyn CommandPlanner),
     (location_id, target, request): (Uuid, &str, &PlanRequest),
 ) -> Result<(ControlTransaction, FrozenPlan), ControlError> {
-    let check = |command: &[String]| AdhocCheckRequest {
-        location_id,
-        target: target.to_owned(),
-        command: command.to_vec(),
-        priority: 0,
-    };
     let (transaction, current) =
         current_publication(transaction, planner, (location_id, target)).await?;
     let (snapshot, publication) = current
         .ok_or_else(|| ControlError::Invalid("this target has no publication yet".into()))?;
     let snapshot_id = snapshot.snapshot_id;
-    let command = request.command.clone();
-    let Some((group, commands)) = off_worker(&publication.prepared, move |prepared| {
-        prepared.group_member_commands(&command)
-    })
-    .await?
-    .map_err(ControlError::Invalid)?
-    else {
-        let (transaction, frozen) = frozen_publication_request(
-            transaction,
-            context,
-            (snapshot_id, &publication),
-            (&check(&request.command), request.request_id),
-        )
-        .await?;
-        let FrozenAdhoc { verb, request, .. } = frozen.map_err(ControlError::Invalid)?;
+    let check = AdhocCheckRequest {
+        location_id,
+        target: target.to_owned(),
+        command: request.command.clone(),
+        priority: 0,
+    };
+    let (transaction, frozen) = frozen_command(
+        transaction,
+        context,
+        (snapshot_id, &publication),
+        (&check, request.request_id),
+    )
+    .await?;
+    let (FrozenAdhoc { verb, request, .. }, group) = frozen.map_err(ControlError::Invalid)?;
+    let Some((group, frozen_members)) = group else {
         let plan = FrozenPlan {
             verb,
             request,
@@ -54,48 +128,29 @@ pub(in crate::runs) async fn frozen_plan(
         };
         return Ok((transaction, plan));
     };
-    let (mut transaction, mut definitions) = frozen_definitions(transaction, [snapshot_id]).await?;
-    let stages: BTreeMap<String, u32> = definitions
+    let (transaction, mut definitions) = frozen_definitions(transaction, [snapshot_id]).await?;
+    let waits: BTreeMap<String, BTreeSet<String>> = definitions
         .take(snapshot_id)?
         .groups
         .get(&group)
-        .map(|group| member_stages(&group.jobs))
+        .map(|group| group.jobs.clone())
         .unwrap_or_default();
-    let mut together: Option<(String, RunRequest)> = None;
-    let mut members: Vec<PlanMember> = Vec::new();
-    for (job, command) in commands {
-        let frozen;
-        (transaction, frozen) = frozen_publication_request(
-            transaction,
-            context,
-            (snapshot_id, &publication),
-            (&check(&command), request.request_id),
-        )
-        .await?;
-        let FrozenAdhoc {
-            verb,
-            request: member,
-            ..
-        } = frozen.map_err(|refusal| ControlError::Invalid(format!("{job}: {refusal}")))?;
-        members.push(PlanMember {
-            stage: stages.get(&job).copied().unwrap_or_default(),
-            job,
+    let stages: BTreeMap<String, u32> = member_stages(&waits);
+    let selections: BTreeMap<&str, &BTreeSet<String>> = frozen_members
+        .iter()
+        .map(|(job, member)| (job.as_str(), &member.selection))
+        .collect();
+    let mut members: Vec<PlanMember> = frozen_members
+        .iter()
+        .map(|(job, member)| PlanMember {
+            job: job.clone(),
+            stage: stages.get(job).copied().unwrap_or_default(),
             selection: member.selection.clone(),
             jobs: member.jobs.clone(),
-        });
-        together = Some(match together {
-            None => (verb, member),
-            Some((verb, mut all)) => {
-                all.selection.extend(member.selection);
-                all.write_set.extend(member.write_set);
-                all.jobs.extend(member.jobs);
-                (verb, all)
-            }
-        });
-    }
+            upstream: built_before(&waits, &selections, (job, &member.selection)),
+        })
+        .collect();
     members.sort_by(|left, right| (left.stage, &left.job).cmp(&(right.stage, &right.job)));
-    let (verb, request) = together
-        .ok_or_else(|| ControlError::Invalid(format!("no member of {group} selects a node")))?;
     Ok((
         transaction,
         FrozenPlan {
@@ -104,6 +159,36 @@ pub(in crate::runs) async fn frozen_plan(
             members,
         },
     ))
+}
+
+/// The nodes the members `job` waits for build, less its own `selection`: what its plan may count as built.
+fn built_before(
+    waits: &BTreeMap<String, BTreeSet<String>>,
+    selections: &BTreeMap<&str, &BTreeSet<String>>,
+    (job, selection): (&str, &BTreeSet<String>),
+) -> BTreeSet<String> {
+    let mut built: BTreeSet<String> = BTreeSet::new();
+    for upstream in waited_for(waits, job) {
+        if let Some(upstream) = selections.get(upstream.as_str()) {
+            built.extend(upstream.difference(selection).cloned());
+        }
+    }
+    built
+}
+
+/// Every member `member` waits for, directly or through the members those wait for.
+fn waited_for(waits: &BTreeMap<String, BTreeSet<String>>, member: &str) -> BTreeSet<String> {
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let mut pending: Vec<&str> = vec![member];
+    while let Some(next) = pending.pop() {
+        for upstream in waits.get(next).into_iter().flatten() {
+            if found.insert(upstream.clone()) {
+                pending.push(upstream);
+            }
+        }
+    }
+    found.remove(member);
+    found
 }
 
 /// Each member's stage: 0 when it waits for no other member, else one more than the latest stage it waits for.
