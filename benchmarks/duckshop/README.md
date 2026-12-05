@@ -127,7 +127,8 @@ project and does not change it:
   (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare;
 - jobs, job groups and sensors in `orchestration/*/edge_cases/`, among them
   `edge_named_warehouse_job`, which names a warehouse only the `edge` target defines and is limited
-  to that target.
+  to that target, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
+  so `jobpath:edge_cases` reaches a subfolder.
 
 It has 179 models (14 staging, 145 intermediate, 20 marts), 5 Python functions, a SQL table
 function, a hook-created JavaScript function, 207 unit tests and 5 scenarios, in nine groups:

@@ -80,6 +80,8 @@ export interface ApiClient extends PlatformApi {
 	supports(method: keyof ApiClient): boolean;
 
 	bootstrap(): Promise<Bootstrap>;
+	/** Sets whether the signed-in person's job graphs draw their jobs by folder. */
+	setJobGraphFolders(on: boolean): Promise<void>;
 
 	navCounts(scope: Scope): Promise<NavCounts>;
 

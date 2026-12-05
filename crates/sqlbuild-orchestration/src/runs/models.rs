@@ -514,6 +514,8 @@ pub struct PublishedJobs {
     pub settings: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
     /// Each job's selector and exclude tokens as written, where its snapshot recorded them.
     pub written: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    /// Each job's and group's declaration file relative to the project, where its snapshot recorded it.
+    pub files: BTreeMap<String, String>,
 }
 
 /// The `sqb build` selectors one run of a job was narrowed with.
@@ -1699,6 +1701,8 @@ pub struct SelectionVocabulary {
     pub paths: Vec<VocabularyEntry>,
     /// `job:` names: the nodes each job or job group selects.
     pub jobs: Vec<VocabularyEntry>,
+    /// `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth.
+    pub job_paths: Vec<VocabularyEntry>,
     /// `source:` names, one node each.
     pub sources: Vec<VocabularyEntry>,
     /// `seed:` names, one node each.

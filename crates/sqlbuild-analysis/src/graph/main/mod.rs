@@ -6,6 +6,7 @@ pub mod build_resources;
 pub mod downstream_edges;
 pub mod edge_keys;
 pub mod graph_from_indexes;
+pub mod job_folder;
 pub mod match_selector;
 pub mod model_layer_count;
 pub mod named_selector_atoms;

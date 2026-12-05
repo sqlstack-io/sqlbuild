@@ -189,7 +189,15 @@ fn published_jobs(jobs: &PublishedJobs, include_python: bool) -> BTreeMap<String
             .filter_map(|key| object_key(key))
             .collect();
         let written: Option<(Vec<String>, Vec<String>)> = jobs.written.get(name).cloned();
-        selections.insert(name.clone(), JobSelection::Resolved { keys, written });
+        let file: Option<String> = jobs.files.get(name).cloned();
+        selections.insert(
+            name.clone(),
+            JobSelection::Resolved {
+                keys,
+                written,
+                file,
+            },
+        );
     }
     selections
 }

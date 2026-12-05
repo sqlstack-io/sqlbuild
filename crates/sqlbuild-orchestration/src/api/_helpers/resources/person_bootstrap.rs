@@ -7,6 +7,7 @@ use crate::api::errors::ApiError;
 use crate::api::models::{ControlBootstrap, LoginMode, ProxyLogoutUrl, ProxyProfile};
 use crate::authorization::main::people::read_person_access::read_person_access;
 use crate::credentials::models::{AuthenticatedPerson, DefaultRole};
+use crate::preferences::main::read_person_preferences::read_person_preferences;
 use crate::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/bootstrap", operation_id = "readBootstrap",
@@ -41,5 +42,6 @@ pub(crate) async fn read(
         display_name: profile.display_name,
         email: profile.email,
         logout_url: logout_url.map(|Extension(ProxyLogoutUrl(url))| url),
+        preferences: read_person_preferences(&store, principal).await?,
     }))
 }

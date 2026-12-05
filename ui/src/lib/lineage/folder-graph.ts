@@ -403,6 +403,8 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		if (!r) throw new Error(`${n.id} was not laid out`);
 		const position = n.parentId ? { x: BOX_PAD + r.x, y: BOX_PAD + BOX_HEADER + r.y } : { x: MARGIN + r.x, y: MARGIN + r.y };
 		const size = sizes.get(n.id);
-		return size ? { ...n, position, width: size.width, height: size.height } : { ...n, position };
+		// A box is drawn at the size given here: its measure from an earlier draw would hold the old size until
+		// the library measures it again, and a fit in between would frame the old graph.
+		return size ? { ...n, position, width: size.width, height: size.height, measured: { ...size } } : { ...n, position };
 	});
 }

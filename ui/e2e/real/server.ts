@@ -20,6 +20,8 @@ const SQB = process.env.SQB || 'sqb';
 const LOCATION = 'shop';
 const TARGET = 'dev';
 const USER = 'tester';
+/** A second person the trusted proxy signs in, for what one person keeps apart from another. */
+const COLLEAGUE = 'colleague';
 const POSTGRES = process.env.SQB_TEST_CONTROL_POSTGRES_URL;
 
 export type RunRecord = {
@@ -139,6 +141,7 @@ export class RealServer {
 	private uiPort = 0;
 	private uiChild: ChildProcess | null = null;
 	private personId = '';
+	private colleagueId = '';
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
@@ -223,7 +226,7 @@ export class RealServer {
 	/** A server's config: it serves the UI's origin and launches runs that report back to its own URL. */
 	private serverToml(port: number, url: string): string {
 		return (
-			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
+			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n${COLLEAGUE} = "${this.colleagueId}"\n\n` +
 			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 	}
@@ -406,6 +409,7 @@ export class RealServer {
 		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
 		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
 		this.personId = this.admin('create-user', USER).principal_id;
+		this.colleagueId = this.admin('create-principal', COLLEAGUE).principal_id;
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
 		const token = this.admin('issue-location-token', this.locationId, '--expires-at', expiry).bearer;
@@ -462,6 +466,17 @@ export class RealServer {
 			await new Promise((r) => setTimeout(r, 250));
 		}
 		throw new Error(`Timed out waiting for ${what}\n${this.tail()}`);
+	}
+
+	/** Sends `method` to the server's `path`, such as `/api/control/bootstrap`, signed in as `person` through the trusted proxy, and answers its status and parsed body. */
+	async send(person: 'tester' | 'colleague', method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+		const response = await fetch(`${this.apiBase}${path}`, {
+			method,
+			headers: { 'x-sqb-user': person, origin: this.uiUrl, host: new URL(this.uiUrl).host, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+			...(body === undefined ? {} : { body: JSON.stringify(body) })
+		});
+		const text = await response.text();
+		return { status: response.status, body: text ? JSON.parse(text) : null };
 	}
 
 	private async api<T>(path: string): Promise<T> {

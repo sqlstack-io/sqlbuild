@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use sqlbuild_analysis::graph::main::job_folder::job_folder;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
@@ -76,6 +77,7 @@ pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabular
         tags: entries(tags),
         paths: entries(paths),
         jobs: entries(jobs),
+        job_paths: entries(job_paths(publication)),
         sources: entries(sources),
         seeds: entries(seeds),
         kinds: entries(kinds),
@@ -87,6 +89,28 @@ pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabular
                 .collect(),
         ),
     }
+}
+
+/// Each folder jobs are declared in, at any depth below `orchestration/jobs`, with the number of nodes its jobs
+/// select. Read from the files the publication names, so listing them builds no graph with its jobs attached.
+fn job_paths(publication: &IndexedPublication) -> BTreeMap<String, u64> {
+    let mut keys: BTreeMap<String, BTreeSet<&String>> = BTreeMap::new();
+    for (name, file) in &publication.jobs.files {
+        let (Some(folder), Some(selected)) =
+            (job_folder(file), publication.jobs.selections.get(name))
+        else {
+            continue;
+        };
+        let parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
+        for depth in 1..=parts.len() {
+            keys.entry(parts[..depth].join("/"))
+                .or_default()
+                .extend(selected);
+        }
+    }
+    keys.into_iter()
+        .map(|(folder, keys)| (folder, keys.len() as u64))
+        .collect()
 }
 
 fn tokens(text: &str) -> Vec<String> {
@@ -262,6 +286,7 @@ fn candidates(publication: &IndexedPublication, kind: &str) -> Vec<String> {
         "path" => values(vocabulary.paths),
         "kind" => values(vocabulary.kinds),
         "job" => values(vocabulary.jobs),
+        "jobpath" => values(vocabulary.job_paths),
         "test" => publication.names.tests.iter().cloned().collect(),
         "name" => publication
             .names

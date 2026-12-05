@@ -129,6 +129,7 @@ fn selections() -> BTreeMap<String, JobSelection> {
         select: texts(select),
         exclude: Vec::new(),
         written: None,
+        file: None,
     };
     BTreeMap::from([
         ("orders_job".to_owned(), job(&["+orders"])),
@@ -240,6 +241,7 @@ pub(super) fn function_settings(select: &[&str]) -> Result<NodeJobSettings, Node
                 select: texts(select),
                 exclude: Vec::new(),
                 written,
+                file: None,
             };
             ((*name).to_owned(), selection)
         })

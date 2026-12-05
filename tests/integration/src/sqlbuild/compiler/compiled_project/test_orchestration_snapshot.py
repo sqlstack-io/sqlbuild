@@ -1415,13 +1415,13 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             expected_schedules=("edge_snapshot_orders_job",),
             expected_trigger_declared_at={
                 "edge_snapshot_orders_job": {
-                    "path": "orchestration/jobs/edge_cases/edge_snapshot_orders_job.toml",
+                    "path": "orchestration/jobs/edge_cases/snapshots/edge_snapshot_orders_job.toml",
                     "line": 2,
                 },
             },
             expected_declared_at={
                 "edge_snapshot_orders_job": {
-                    "path": "orchestration/jobs/edge_cases/edge_snapshot_orders_job.toml",
+                    "path": "orchestration/jobs/edge_cases/snapshots/edge_snapshot_orders_job.toml",
                     "line": 2,
                 },
                 "edge_snapshot_job_group": {

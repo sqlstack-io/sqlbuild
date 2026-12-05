@@ -82,6 +82,7 @@ pub(crate) fn with_frozen_job<T>(
         select: selectors,
         exclude: Vec::new(),
         written,
+        file: None,
     };
     let declared = DeclaredRun::Job {
         settings,
@@ -127,11 +128,13 @@ fn pinned_catalog(
             true => JobSelection::Resolved {
                 keys: Vec::new(),
                 written: None,
+                file: None,
             },
             false => JobSelection::Job {
                 select: select.clone(),
                 exclude: Vec::new(),
                 written: None,
+                file: None,
             },
         };
         catalog.insert(name.clone(), selection);
@@ -271,7 +274,7 @@ pub(crate) fn catalog_where(
             catalog.insert(run.name.value.clone(), selection);
         }
     };
-    for (_, job) in &inventory.jobs {
+    for (path, job) in &inventory.jobs {
         let selection: JobSelection = match &job.select {
             Some(select) => JobSelection::Job {
                 select: tokens(&select.value),
@@ -281,6 +284,7 @@ pub(crate) fn catalog_where(
                     .map(|exclude| tokens(&exclude.value))
                     .unwrap_or_default(),
                 written: None,
+                file: Some(path.clone()),
             },
             None => JobSelection::Unselectable {
                 reason: JANITOR_JOB_SELECTION.to_owned(),
