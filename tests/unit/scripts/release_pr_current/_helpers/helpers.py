@@ -104,7 +104,9 @@ def _git(repo: Path, arguments: tuple[str, ...]) -> str:
 # Stands in for gh in release_freeze.sh's tests: answers each call from the JSON state file
 # FAKE_GH_STATE, logs it to FAKE_GH_LOG, and applies --jq with jq as gh does. A held pull
 # request answers isInMergeQueue true for its `queued` count of calls, so it leaves the queue
-# only after the script has waited. It never answers gh's label search, which lags a new label.
+# only after the script has waited. A pull request's queue entry was made at its `enqueued` time,
+# or after the release pull request opened when it has none; null leaves it unreadable. It never
+# answers gh's label search, which lags a new label.
 _FAKE_GH: str = r"""
 import json, os, re, subprocess, sys
 
@@ -131,7 +133,7 @@ if arguments[:2] == ["run", "view"]:
     reply = {"status": status, "conclusion": conclusion or None}
 elif arguments[:2] == ["pr", "list"] and "autorelease: pending" in arguments:
     release = {"number": state["release"], "headRefOid": "release-head"}
-    reply = [release | {"isDraft": state["release_draft"]}]
+    reply = [release | {"isDraft": state["release_draft"], "createdAt": state["opened"]}]
 elif arguments[:2] == ["pr", "list"]:
     reply = []
 elif arguments[:2] == ["api", "graphql"] and "dequeuePullRequest" in command:
@@ -140,6 +142,11 @@ elif arguments[:2] == ["api", "graphql"] and "autorelease: pending" in command:
     release = {"id": "release-node", "number": state["release"]}
     release |= {"isInMergeQueue": state["release_queued"], "headRefOid": state["release_head"]}
     reply = {"data": {"repository": {"pullRequests": {"nodes": [release]}}}}
+elif arguments[:2] == ["api", "graphql"] and "mergeQueueEntry" in command:
+    number = re.search(r"number=(\d+)", command).group(1)
+    enqueued = state["enqueued"].get(number, state["enqueued_by_default"])
+    entry = {"enqueuedAt": enqueued} if enqueued else None
+    reply = {"data": {"repository": {"pullRequest": {"mergeQueueEntry": entry}}}}
 elif arguments[:2] == ["api", "graphql"]:
     number = re.search(r"number=(\d+)", command).group(1)
     remaining = state["queued"].get(number, 0)
@@ -239,12 +246,16 @@ def freeze_state(
     release_draft: bool = False,
     release_queued: bool = False,
     release_head: str = "release-head",
+    enqueued: tuple[tuple[int, int | None], ...] = (),
+    verify_minutes_ago: int = 5,
 ) -> dict[str, object]:
-    """GitHub as gh sees it: release #1775's Verify, which started 5 minutes ago, or none for
-    `verify=None`; Release Please runs created before it started, and later ones for other pushes;
-    and the rest."""
+    """GitHub as gh sees it: release #1775, opened 30 minutes ago, and its Verify, which started
+    `verify_minutes_ago`, or none for `verify=None`; Release Please runs created before it started,
+    and later ones for other pushes; each pull request in `enqueued` queued that many minutes after
+    the release opened, or unreadable for None, and others 20 minutes after; and the rest."""
     now: datetime = datetime.now(tz=UTC)
-    started: datetime = now - timedelta(minutes=5)
+    opened: datetime = now - timedelta(minutes=30)
+    started: datetime = now - timedelta(minutes=verify_minutes_ago)
     earlier: list[dict[str, object]] = _release_please_runs(
         release_please_runs, created_at=now - timedelta(minutes=10)
     )
@@ -258,6 +269,12 @@ def freeze_state(
         "release_head": release_head,
         "verify": verify,
         "started": _iso(started),
+        "opened": _iso(opened),
+        "enqueued": {
+            str(number): _iso(opened + timedelta(minutes=minutes)) if minutes is not None else None
+            for number, minutes in enqueued
+        },
+        "enqueued_by_default": _iso(opened + timedelta(minutes=20)),
         "release_please_runs": earlier + later,
         "held": [str(number) for number in held],
         "queued": {str(number): count for number, count in queued},

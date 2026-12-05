@@ -61,6 +61,30 @@ class DraftReleaseHoldTestCase:
 
 
 @dataclass(frozen=True)
+class QueuedBeforeReleaseTestCase:
+    """Groups queued at each of `queued_minutes` after the release pull request opened, held or
+    let through under each of its refreshes, whose Verify started `refreshes` minutes ago."""
+
+    description: str
+    queued_minutes: tuple[int, ...]
+    refreshes: tuple[int, ...]
+    expected_let_through: int
+    expected_held: int
+
+
+@dataclass(frozen=True)
+class GroupQueueTimeTestCase:
+    """A group of two pull requests, each queued so many minutes after the release pull request
+    opened or unreadable, and whether hold keeps it out of the queue."""
+
+    description: str
+    enqueued: tuple[tuple[int, int | None], ...]
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+    expected_warning: bool
+
+
+@dataclass(frozen=True)
 class FreezeSequenceTestCase:
     """A group held under a release attempt, its runs, and what hold and requeue do to them."""
 
