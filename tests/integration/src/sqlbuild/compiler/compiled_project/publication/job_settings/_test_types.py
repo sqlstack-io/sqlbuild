@@ -80,6 +80,10 @@ class GroupPreviewTestCase:
     expected_cli_error: str | None
     expected_members: list[tuple[str, int, list[str], str | None]]
     expected_member_errors: list[str | None]
+    # One preview resolves each of the project's jobs, and each member's pinned selection, at most
+    # once, and builds the gate edges once if any member plans.
+    project_jobs: int
+    expected_gate_builds: int
 
 
 @dataclass(frozen=True)

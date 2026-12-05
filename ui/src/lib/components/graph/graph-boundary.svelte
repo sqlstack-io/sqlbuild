@@ -7,7 +7,7 @@
 	 * Around every graph: a graph that cannot be laid out says so in place of a pile of cards, with the
 	 * error, and Reset view draws it again as it opened (folders and jobs closed). The error is logged too.
 	 */
-	let { children }: { children: Snippet } = $props();
+	let { children, onreset }: { children: Snippet; /** Puts the page's own view state back as the graph opened, before it is drawn again. */ onreset?: () => void } = $props();
 
 	function report(error: unknown) {
 		console.error("Couldn't lay out this graph", error);
@@ -21,7 +21,14 @@
 		<div class="graph-failed" role="alert" data-testid="graph-failed">
 			<p><b>Couldn't lay out this graph.</b> {text(error).split('\n')[0]}</p>
 			<div class="actions">
-				<Button size="sm" variant="outline" onclick={reset}>Reset view</Button>
+				<Button
+					size="sm"
+					variant="outline"
+					onclick={() => {
+						onreset?.();
+						reset();
+					}}>Reset view</Button
+				>
 				<ViewError error={error instanceof Error && error.stack ? error.stack : text(error)} />
 			</div>
 		</div>

@@ -152,11 +152,12 @@ export function memberReach(members: readonly JobGroupMember[]): { up: Map<strin
  * it, so the waits the drawing leaves implied still light up; plus what touches its box. For a node
  * inside a member, just the edges that touch it.
  */
-export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly Pick<Node, 'id' | 'parentId'>[], reach: ReturnType<typeof memberReach>): Set<string> {
+export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly Pick<Node, 'id' | 'parentId' | 'type' | 'data'>[], reach: ReturnType<typeof memberReach>): Set<string> {
 	const lit = edgesTouching(focus, edges, nodes);
-	const prefix = memberNodeId('');
-	const member = focus.startsWith(prefix) ? focus.slice(prefix.length) : null;
-	if (member === null) return lit;
+	const card = nodes.find((n) => n.id === focus);
+	// An opened member is its box, under the same id.
+	if (card?.type !== 'member' && card?.type !== 'memberBox') return lit;
+	const member = String(card.data.jobKey);
 	const up = reach.up.get(member) ?? new Set<string>();
 	const down = reach.down.get(member) ?? new Set<string>();
 	for (const e of edges) {

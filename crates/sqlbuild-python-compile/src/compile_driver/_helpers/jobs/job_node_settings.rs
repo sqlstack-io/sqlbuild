@@ -209,11 +209,8 @@ pub(crate) fn planned_job_settings(
     }
     let all: Vec<String> = select.iter().chain(&exclude).cloned().collect();
     let compiled: Bound<'_, CompiledProjectGraph> = project_graph(project)?.cast_into()?;
-    let selection = PythonAwareSelection::new(
-        (&compiled, native.graph()),
-        &python_node_graph(discovered)?,
-        &all,
-    )?;
+    let selection =
+        PythonAwareSelection::new((&compiled, native), &python_node_graph(discovered)?, &all)?;
     let token_nodes =
         |token: &str, exclude: &[String]| selection.resolve_keys(&[token.to_owned()], exclude);
     let resolved = compiler_guard(|| {

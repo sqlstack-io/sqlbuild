@@ -224,6 +224,9 @@ describe('a large group whose waits list every member upstream', () => {
 		const litFrom = new Set(edges.filter((e) => lit.has(e.id)).map((e) => ends(e).from));
 		for (const u of reach.up.get(focus)!) expect(litFrom.has(u)).toBe(true);
 		expect(lit.size).toBeLessThan(edges.length);
+		// Opened, the member is drawn as its box under the same id, and lights the same.
+		const opened = nodes.map((n) => (n.id === memberNodeId(focus) ? { ...n, type: 'memberBox' } : n));
+		expect(litEdges(memberNodeId(focus), edges, opened, reach)).toEqual(lit);
 	});
 
 	it('lists a member’s direct waits first, then each implied one with the wait it comes through', () => {

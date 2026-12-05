@@ -1,7 +1,8 @@
 // What every graph on the canvas does between its data and the screen: draw cards, let Svelte Flow measure
 // them, lay them out, then keep the clicked card where it was on screen or fit the view. A component makes
-// one `GraphFlow` while it starts, binds `GraphCanvas`'s nodes, edges and view to it, and hands it each
-// graph it draws with `show`.
+// one `GraphFlow` while it starts, binds `GraphCanvas`'s nodes, edges and view to it, passes it as `flow`,
+// and hands it each graph it draws with `show`. The canvas lays the graph out (`follow`), so a layout that
+// fails fails inside the canvas, where the graph's error boundary catches it.
 
 import type { Edge, Node } from '@xyflow/svelte';
 import { tick, untrack } from 'svelte';
@@ -20,6 +21,8 @@ export type GraphFlowOptions = {
 	fitEachLayout?: boolean;
 	/** Lay out again when a card's measured height changes, such as a card showing more fields. */
 	followHeights?: boolean;
+	/** The page's own view after a layout of a shown graph, such as centring on a node a search found; true when it placed the view, so it isn't fitted. */
+	place?: () => boolean;
 };
 
 export class GraphFlow {
@@ -35,22 +38,27 @@ export class GraphFlow {
 	#laidOutShape = '';
 	#laidOut = '';
 	#refit = false;
+	/** Asks the canvas to lay out what is drawn again, as a Reset does. */
+	#again = $state(0);
 	#anchor: { id: string; before: { x: number; y: number }; view: Viewport } | null = null;
 	#options: GraphFlowOptions;
 
 	constructor(options: GraphFlowOptions) {
 		this.#options = options;
-		$effect(() => {
-			const nodes = this.nodes;
-			if (!nodes.length) return;
-			const cards = nodes.filter(measuredByFlow);
-			if (!cards.every((n) => n.measured?.width && n.measured?.height)) return;
-			const key = options.followHeights ? `${this.#shape}|${cards.map((n) => Math.round(n.measured!.height!)).join(',')}` : this.#shape;
-			if (key === this.#laidOut) return;
-			this.#laidOut = key;
-			this.#laidOutShape = this.#shape;
-			untrack(() => this.#layOut());
-		});
+	}
+
+	/** Lays out what is drawn once its cards are measured; the canvas runs it in an effect of its own. */
+	follow() {
+		const nodes = this.nodes;
+		void this.#again;
+		if (!nodes.length) return;
+		const cards = nodes.filter(measuredByFlow);
+		if (!cards.every((n) => n.measured?.width && n.measured?.height)) return;
+		const key = this.#options.followHeights ? `${this.#shape}|${cards.map((n) => Math.round(n.measured!.height!)).join(',')}` : this.#shape;
+		if (key === this.#laidOut) return;
+		this.#laidOut = key;
+		this.#laidOutShape = this.#shape;
+		untrack(() => this.#layOut());
 	}
 
 	/** The cards are on the page but not yet laid out. */
@@ -103,9 +111,10 @@ export class GraphFlow {
 	async relayout() {
 		await tick();
 		if (!this.nodes.length) return;
-		if (this.pending) return this.refit();
 		this.#refit = true;
-		this.#layOut();
+		if (this.pending) return;
+		this.#laidOut = '';
+		this.#again++;
 	}
 
 	/** Pans, at the same zoom, so card `id` shows in a panel `size` when it would end up out of view, as when a side panel opens. */
@@ -123,6 +132,7 @@ export class GraphFlow {
 			requestAnimationFrame(() => {
 				const after = held && absolutePosition(this.nodes, held.id);
 				if (held && after && this.setViewport && this.fitted) this.setViewport(anchoredViewport(held.view, held.before, after));
+				else if (this.fitted && this.#options.place?.()) this.#refit = false;
 				else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
 					this.#refit = false;
 					this.fit?.({ duration: 0 });

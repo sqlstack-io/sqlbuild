@@ -134,23 +134,32 @@ export function openLoops(
 ): { open: Set<string>; opened: Map<string, string[]> } {
 	const now = new Set(open);
 	const opened = new Map<string, string[]>();
-	const ITEM = '\u0000';
 	for (;;) {
-		const at = (item: string) => closedAround(tree, now, item) ?? `${ITEM}${item}`;
+		// Each end of a wait is a closed folder around the item, or the item itself; numbered, so neither can be taken for the other.
+		const ends: { folder: string | null; item: string }[] = [];
+		const index = new Map<string, number>();
+		const at = (item: string) => {
+			const folder = closedAround(tree, now, item) ?? null;
+			const key = folder === null ? `item\t${item}` : `folder\t${folder}`;
+			if (!index.has(key)) index.set(key, ends.push({ folder, item }) - 1);
+			return String(index.get(key));
+		};
 		const pairs = new Map<string, [string, string]>();
 		for (const [item, ups] of waits) {
 			const to = at(item);
 			for (const up of ups) {
 				const from = at(up);
-				if (from !== to) pairs.set(`${from}\u0001${to}`, [from, to]);
+				if (from !== to) pairs.set(`${from}>${to}`, [from, to]);
 			}
 		}
 		const loops = loopsOf(pairs.values());
-		const next = [...loops.keys()].filter((id) => !id.startsWith(ITEM) && !kept.has(id) && !now.has(id));
+		const named = (key: string) => ends[Number(key)];
+		const next = [...loops.keys()].map(named).flatMap((e) => (e.folder !== null && !kept.has(e.folder) && !now.has(e.folder) ? [e.folder] : []));
 		if (!next.length) return { open: now, opened };
 		for (const folder of next) {
 			now.add(folder);
-			opened.set(folder, loops.get(folder)!.filter((x) => x !== folder).map((x) => x.replace(ITEM, '')));
+			const own = String(index.get(`folder\t${folder}`));
+			opened.set(folder, loops.get(own)!.filter((x) => x !== own).map((x) => { const e = named(x); return e.folder ?? e.item; }));
 		}
 	}
 }
@@ -232,10 +241,15 @@ export function folderGraph(
 	const { open, opened } = openLoops(tree, new Set([...given, ...top.opened]), waits, kept);
 	const labelOf = (x: string) => tree.folders.get(x)?.label ?? shortName(x);
 	const drawn: Node[] = [];
+	/** Each closed folder's card, by its id, with the folder's label: what an edge to it is called. */
+	const folderLabels = new Map<string, string>();
 	const inside = (box: string | null) => (box ? { parentId: box, extent: 'parent' as const } : {});
 	const cardOf = (f: Folder): GroupCard => groupCard(f.id, itemsIn(tree, f.id).map((k) => byKey.get(k)!));
 	placeFolders(tree, top.folders, open, {
-		card: (f, box) => void drawn.push({ id: folderCardId(f.id), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(box), data: { ...cardOf(f), label: f.label } }),
+		card: (f, box) => {
+			folderLabels.set(folderCardId(f.id), f.label);
+			drawn.push({ id: folderCardId(f.id), type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(box), data: { ...cardOf(f), label: f.label } });
+		},
 		box: (f, box) => {
 			const card = cardOf(f);
 			const loopedWith = opened.get(f.id);
@@ -250,7 +264,7 @@ export function folderGraph(
 
 	const standIn = standInOf(tree, open);
 	const links = nodes.flatMap((n) => n.upstream.filter((up) => byKey.has(up)).map((up) => ({ from: up, to: n.key })));
-	const label = (id: string) => (id.startsWith('group:') ? tree.folders.get(id.slice('group:'.length))?.label ?? id : shortName(id));
+	const label = (id: string) => folderLabels.get(id) ?? shortName(id);
 	return { nodes: drawn, edges: twoWayEdges(visibleEdges(links, standIn, { label }), label), open };
 }
 

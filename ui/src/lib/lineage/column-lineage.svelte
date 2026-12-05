@@ -337,7 +337,7 @@
 			}}
 		>
 			{#if selectedCol}
-				<GraphCanvas bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} readable={false} fitOnInit {nodeTypes} fitViewOptions={{ padding: 0.12, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} nodesDraggable />
+				<GraphCanvas graph={flow} bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} readable={false} fitOnInit {nodeTypes} fitViewOptions={{ padding: 0.12, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} nodesDraggable />
 
 			{:else}
 				<div class="text-[var(--sb-text-faint)] grid h-full place-items-center text-[12px]">Select a column to trace its lineage.</div>

@@ -258,7 +258,7 @@
 		</div>
 	{/if}
 	{#if foldersError}<p class="folders-error" role="alert">{foldersError}</p>{/if}
-	<GraphCanvas
+	<GraphCanvas graph={flow}
 		bind:nodes={flow.nodes}
 		bind:edges={flow.edges}
 		bind:fit={flow.fit}

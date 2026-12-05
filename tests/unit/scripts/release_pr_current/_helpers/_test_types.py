@@ -80,3 +80,40 @@ class VerifyConcurrencyTestCase:
     second: dict[str, object]
     expected_same_group: bool
     expected_cancel_in_progress: bool
+
+
+@dataclass(frozen=True)
+class DequeueTestCase:
+    """A queued or unqueued release pull request built on a main commit, the head GitHub reports
+    for it (its branch, or a commit the checkout can't read), a push that lands only a ci commit,
+    and whether Release Please's run takes it out of the merge queue."""
+
+    description: str
+    release_queued: bool
+    built_on: str
+    release_head: str
+    expected_dequeued: bool
+
+
+@dataclass(frozen=True)
+class PendingAttemptTestCase:
+    """A pending Verify, the Release Please runs created before and after it started, and whether
+    hold keeps a releasable group out of the queue."""
+
+    description: str
+    release_please_runs: tuple[tuple[int, str], ...]
+    later_release_please_runs: tuple[tuple[int, str], ...]
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WatchRunTestCase:
+    """How many times gh run watch fails, what each gh run view reads, and whether
+    watch_workflow_run.sh reports the run as passed after how many watches."""
+
+    description: str
+    watch_failures: int
+    views: tuple[str, ...]
+    expected_exit_code: int
+    expected_watches: int
