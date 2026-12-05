@@ -116,7 +116,7 @@ def build_failed_result(target: Any, inputs: FailureInputs, fields: dict[str, An
         if isinstance(target, type)
         else {f.name: getattr(target, f.name) for f in dataclasses.fields(target)} | fields
     )
-    record: FailureRecord = _record(
+    record: FailureRecord = record_failure(
         node=shape.node(values),
         inputs=inputs,
         earlier=None if isinstance(target, type) else target.failure,
@@ -140,7 +140,9 @@ def build_failed_result(target: Any, inputs: FailureInputs, fields: dict[str, An
     return dataclasses.replace(target, **filled)
 
 
-def _record(*, node: str, inputs: FailureInputs, earlier: FailureRecord | None) -> FailureRecord:
+def record_failure(
+    *, node: str, inputs: FailureInputs, earlier: FailureRecord | None
+) -> FailureRecord:
     """The site's record: one it passes through, or a new one keeping what `earlier` knew."""
 
     if inputs.failure is not None:

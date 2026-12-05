@@ -42,6 +42,8 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeRuntime,
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, OwnedResultCallback
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._failure_record import failure_record
 from sqlbuild.provider.main.runtime import (
     ProviderContainer,
     _empty_provider_container,
@@ -200,31 +202,31 @@ def _execute_ready_node_in_cost_scope(
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, "fan_in"
     if decision.action == PythonNodeFanInAction.BLOCK:
-        result: PythonNodeExecutionResult = PythonNodeExecutionResult(
+        result: PythonNodeExecutionResult = failed_result(
+            PythonNodeExecutionResult,
+            reason=decision.reason,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=decision.reason,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
     runtime, warehouse_failure = node_runtime(runtime=runtime, name=node.name)
     if warehouse_failure is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=warehouse_failure,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=warehouse_failure,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
     never_discovered: str | None = placeholder_failure(node)
     if never_discovered is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=never_discovered,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=never_discovered,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
@@ -243,11 +245,11 @@ def _execute_ready_node_in_cost_scope(
         node=node, node_kind=node_kind, context=context, upstream_results=upstream_results
     )
     if missing is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=missing,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=missing,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
@@ -311,7 +313,11 @@ def _persist_python_node_result(
                     status=NodeResultStatus.FAILED.value,
                     payload=None,
                     metadata={},
-                    error_message=str(error),
+                    error_message=failure_record(
+                        node=f"{result.kind.value}:{result.node_name}",
+                        reason="could not record the node's result",
+                        error=error,
+                    ).reason,
                     materialized=result.materialized,
                 )
             )
