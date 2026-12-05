@@ -699,6 +699,12 @@ class ClickHouseAdapter(
 
         return f"{function.lower()}OrNull({operand})"
 
+    def render_cursor_text(self, *, expression: str, cursor_type: str) -> str:
+        """Read a cursor bound as String, ClickHouse's text type; VARCHAR is only its alias."""
+
+        del cursor_type
+        return f"CAST({expression} AS String)"
+
     def render_cursor_bound_literal(self, *, value: str, cursor_type: str | None) -> str:
         if cursor_type == CursorKind.INTEGER:
             return value

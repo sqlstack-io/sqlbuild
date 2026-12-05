@@ -1802,12 +1802,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         alias: str,
         seed: int,
     ) -> str:
-        """Render a stable hash over one canonical composite key representation."""
+        """Render a stable hash over one canonical composite key, keys as the warehouse's text."""
 
+        text_type: str = self.render_framework_type(FrameworkType.STRING)
         key_parts: list[str] = []
         key: str
         for key in keys:
-            value_sql: str = f"CAST({alias}.{key} AS VARCHAR)"
+            value_sql: str = f"CAST({alias}.{key} AS {text_type})"
             key_parts.append(f"CONCAT(LENGTH({value_sql}), ':', {value_sql})")
         payload_parts: str = ", ".join((f"'{seed}'", *key_parts))
         return self._render_row_diff_digest(f"CONCAT_WS('|', {payload_parts})")
