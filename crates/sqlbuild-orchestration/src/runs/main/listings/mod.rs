@@ -11,4 +11,5 @@ pub mod list_runs;
 pub mod recall_deliveries;
 pub mod recall_delivery_page;
 pub mod run_invocations;
+pub mod run_root_causes;
 pub mod runs_invocations;

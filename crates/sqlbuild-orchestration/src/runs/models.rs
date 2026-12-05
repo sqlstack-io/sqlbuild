@@ -847,6 +847,18 @@ pub struct GroupRootFailure {
     pub blocked_node_count: i64,
 }
 
+/// What held a run back, with its node counts: a group run's root failures, or a blocked member's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunRootCauses {
+    /// The first 20 root failures.
+    pub root_failures: Vec<GroupRootFailure>,
+    pub root_failure_count: i64,
+    pub failed_node_count: i64,
+    pub skipped_node_count: i64,
+    /// Skipped nodes whose cause another member job built; zero outside a group run.
+    pub upstream_skipped_node_count: i64,
+}
+
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {

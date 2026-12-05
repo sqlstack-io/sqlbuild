@@ -29,7 +29,7 @@ name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
 
 | `when` | Triggered once for | `ctx.event` type and fields |
 | --- | --- | --- |
-| `run_event(job="...", kinds=[...])` | Each run of the job or group ending in `kinds` (optional `executed_successfully`) | `RunEvent`: `id`, `occurred_at`, `job`, `run_id`, `status`, `error`, `failed_nodes`, `failed_checks`, `target`, `url` |
+| `run_event(job="...", kinds=[...])` | Each run of the job or group ending in `kinds` (optional `executed_successfully`) | `RunEvent`: `id`, `occurred_at`, `job`, `run_id`, `status`, `error`, `failed_nodes`, `failed_checks`, `target`, `url`, `root_failures`, `failed_node_count`, `skipped_node_count`, `upstream_skipped_node_count` |
 | `node_event(select="...", kinds=[...])` | Each success, failure, or recovery of selected nodes in any run | `NodeEvent`: `id`, `occurred_at`, `run_id`, `job`, `node`, `event`, `target`, `url` |
 | `check_event(select="...", kinds=[...])` | Each check, audit, or SQL test failing or warning inside a job, group, or manual build (not standalone `sqb test` / `sqb audit` / `sqb scenario test`) | `CheckEvent`: `id`, `occurred_at`, `run_id`, `job`, `check`, `status`, `target`, `url` |
 | `source_new_data(select="...")` | Each new data version of selected sources | `SourceNewDataEvent`: `id`, `occurred_at`, `source`, `data_version`, `target` |
@@ -43,8 +43,47 @@ name. Sensors run in the code location (`sqb location serve` or `sqb dev`).
 - A `run_event` on a job also fires when that job finishes inside a job group; a `run_event` on the
   group fires once when the whole group ends.
 - `ctx.event.url` links to the run in the UI (`None` if the server has no sign-in origin).
-- `PlatformEventKind.RUN_FAILED` populates `ctx.event.details` with the full
-  [`run_failed` payload](/docs/concepts/orchestration/server#fields-of-run_failed).
+- `RunEvent.root_failures` holds `RootFailure` records (`job_key`, `node_key`, `blocked_jobs`,
+  `blocked_nodes`, `blocked_node_count`): a group run's first 20 root failures, or for a member
+  that ended `BLOCKED`, the ones that held it back. It is empty for other runs, and for a member
+  held back only by a cancelled one.
+- `PlatformEventKind.RUN_FAILED` and `PlatformEventKind.RUN_BLOCKED` populate `ctx.event.details`
+  with the full [`run_failed` payload](/docs/concepts/orchestration/server#fields-of-run_failed).
+  `RUN_BLOCKED` fires once for each member that ends blocked.
+
+### Alert once per root cause
+
+When one member of a group fails, later members end `BLOCKED` rather than `FAILED`. To send one
+alert per cause rather than one per member, watch the group's `run_failed` and post each root
+failure:
+
+```python
+# orchestration/sensors/orders/root_cause_alert_sensor.py
+from sqlbuild.orchestration import (
+    PlatformEvent,
+    PlatformEventKind,
+    SensorContext,
+    SkipReason,
+    platform_event,
+    sensor,
+)
+
+
+@sensor(
+    description="Post one alert per root cause of a failed job group run",
+    when=platform_event(kinds=[PlatformEventKind.RUN_FAILED]),
+)
+def root_cause_alert_sensor(ctx: SensorContext[PlatformEvent], team_chat):
+    failure = ctx.event.details
+    if failure["run_kind"] != "group":
+        return SkipReason("Not a group run; its group's alert covers a member")
+    for root in failure["root_failures"]:
+        held = ", ".join(root["blocked_jobs"]) or "nothing else"
+        team_chat.post(
+            f"{root['job_key']} failed at {root['node_key'] or 'startup'}; "
+            f"held back {held} ({root['blocked_node_count']} nodes) {failure['url'] or ''}"
+        )
+```
 
 ## Return values and options
 

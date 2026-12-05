@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::runs::constants::SUPERSEDED_CHILD;
+use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::RunOutcome;
 use crate::sensors::_helpers::events::conditions::{page_clause, run_url};
 use crate::sensors::constants::{
@@ -188,6 +189,7 @@ async fn run_event(
         keys.dedup();
         keys
     };
+    let (transaction, causes) = run_root_causes(transaction, run.run_id).await?;
     Ok((
         transaction,
         SensorEvent::Run {
@@ -201,6 +203,10 @@ async fn run_event(
             failed_checks: failed(true),
             target: scope.target.into(),
             url: run_url(scope.origin, run.run_id),
+            root_failures: causes.root_failures,
+            failed_node_count: causes.failed_node_count,
+            skipped_node_count: causes.skipped_node_count,
+            upstream_skipped_node_count: causes.upstream_skipped_node_count,
         },
     ))
 }
