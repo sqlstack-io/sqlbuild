@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CostContext,
     DiscoveredCheckFunction,
     DiscoveredPythonNode,
@@ -58,6 +59,7 @@ def execute_python_check_nodes(
     upstream_load_results: tuple[LoadExecutionResult, ...],
     runtime: PythonNodeRuntime,
     run_state: PythonNodeRunState,
+    verdicts: BuildVerdicts,
     upstream_load_results_by_loader_name: Mapping[str, LoadExecutionResult] | None = None,
     callbacks: PythonCheckCallbacks | None = None,
     require_upstream_results: bool = True,
@@ -102,16 +104,15 @@ def execute_python_check_nodes(
     results: list[PythonCheckExecutionResult] = []
     check_function: DiscoveredCheckFunction
     for check_function in check_functions:
-        upstream_results: tuple[PythonNodeExecutionResult, ...] = _check_upstream_results(
-            upstream_names=python_graph.upstream_deps.get(check_function.name, ()),
-            selected_check_names=selected_check_names,
-            python_results_by_name=python_results_by_name,
-            loader_results_by_name=loader_results_by_name,
-            require_upstream_results=require_upstream_results,
-        )
+        if require_upstream_results:
+            _require_upstream_results(
+                upstream_names=python_graph.upstream_deps.get(check_function.name, ()),
+                selected_check_names=selected_check_names,
+                python_results_by_name=python_results_by_name,
+                loader_results_by_name=loader_results_by_name,
+            )
         blocked: PythonCheckExecutionResult | None = _blocked_check_result(
-            check=check_function,
-            upstream_results=upstream_results,
+            check=check_function, verdicts=verdicts
         )
         result: PythonCheckExecutionResult = _execute_one_python_check(
             check_function=check_function,
@@ -283,76 +284,47 @@ def _persist_check_result(
     )
 
 
-def _upstream_result(
-    *,
-    upstream_name: str,
-    python_results_by_name: Mapping[str, PythonNodeExecutionResult],
-    loader_results_by_name: Mapping[str, PythonNodeExecutionResult],
-) -> PythonNodeExecutionResult:
-    result: PythonNodeExecutionResult | None = python_results_by_name.get(
-        upstream_name
-    ) or loader_results_by_name.get(upstream_name)
-    if result is None:
-        raise ExecutorInputError(
-            f"Python check dependency '{upstream_name}' did not run before check execution"
-        )
-    return result
-
-
-def _check_upstream_results(
+def _require_upstream_results(
     *,
     upstream_names: tuple[str, ...],
     selected_check_names: frozenset[str],
     python_results_by_name: Mapping[str, PythonNodeExecutionResult],
     loader_results_by_name: Mapping[str, PythonNodeExecutionResult],
-    require_upstream_results: bool,
-) -> tuple[PythonNodeExecutionResult, ...]:
-    results: list[PythonNodeExecutionResult] = []
+) -> None:
+    """Raise when a check's upstream outside the selected checks has no result to check."""
+
     upstream_name: str
     for upstream_name in upstream_names:
         if upstream_name in selected_check_names:
             continue
-        if require_upstream_results:
-            results.append(
-                _upstream_result(
-                    upstream_name=upstream_name,
-                    python_results_by_name=python_results_by_name,
-                    loader_results_by_name=loader_results_by_name,
-                )
+        if (
+            upstream_name not in python_results_by_name
+            and upstream_name not in loader_results_by_name
+        ):
+            raise ExecutorInputError(
+                f"Python check dependency '{upstream_name}' did not run before check execution"
             )
-            continue
-        result: PythonNodeExecutionResult | None = python_results_by_name.get(
-            upstream_name
-        ) or loader_results_by_name.get(upstream_name)
-        if result is not None:
-            results.append(result)
-    return tuple(results)
 
 
 def _blocked_check_result(
-    *, check: DiscoveredCheckFunction, upstream_results: tuple[PythonNodeExecutionResult, ...]
+    *, check: DiscoveredCheckFunction, verdicts: BuildVerdicts
 ) -> PythonCheckExecutionResult | None:
-    failed_names: tuple[str, ...] = tuple(
-        result.node_name for result in upstream_results if result.status == PythonNodeStatus.FAILED
-    )
-    if failed_names:
+    """The result of a check its upstream keeps from running: an error when a failure blocks it."""
+
+    skip: tuple[str, bool] | None = verdicts.skip_check(check.name)
+    if skip is None:
+        return None
+    reason, failed = skip
+    if failed:
         return PythonCheckExecutionResult(
             node_name=check.name,
             passed=False,
             severity=PythonCheckSeverity.ERROR,
-            error_message=f"Upstream Python node failed: {', '.join(failed_names)}",
+            error_message=reason,
         )
-    skipped_names: tuple[str, ...] = tuple(
-        result.node_name for result in upstream_results if result.status == PythonNodeStatus.SKIPPED
+    return PythonCheckExecutionResult(
+        node_name=check.name, passed=False, severity=PythonCheckSeverity.WARN, message=reason
     )
-    if skipped_names:
-        return PythonCheckExecutionResult(
-            node_name=check.name,
-            passed=False,
-            severity=PythonCheckSeverity.WARN,
-            message=f"Upstream Python node skipped: {', '.join(skipped_names)}",
-        )
-    return None
 
 
 def _load_result_to_python_result(

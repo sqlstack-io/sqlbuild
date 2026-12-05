@@ -2,7 +2,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
@@ -21,15 +20,6 @@ class PythonNodeReturnNormalizationTestCase:
     expected_materialized: bool | None
     expected_skip_mode: SkipMode | None
     expected_skip_reason: str | None
-
-
-@dataclass(frozen=True)
-class PythonNodeFanInPolicyTestCase:
-    description: str
-    upstream_statuses: tuple[PythonNodeStatus, ...]
-    upstream_skip_modes: tuple[SkipMode | None, ...]
-    expected_action: PythonNodeFanInAction
-    expected_reason: str | None
 
 
 @dataclass(frozen=True)

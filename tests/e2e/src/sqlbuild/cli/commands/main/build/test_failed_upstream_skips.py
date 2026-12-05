@@ -14,18 +14,22 @@ import pytest
 from sqlbuild._native import CompiledResourceType
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    AssetJoinE2ETestCase,
     EveryKindSkipE2ETestCase,
     FailedUpstreamControlE2ETestCase,
     FailedUpstreamSkipE2ETestCase,
     NodeKindRegistryTestCase,
+    ReadSideFailureE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     FAILED_UPSTREAM_DATABASE,
     FailedUpstreamBuild,
+    asset_case_files,
     every_kind_project_files,
     failed_upstream_project_files,
     listed_failed_upstream_selection,
     run_failed_upstream_build,
+    run_read_side_build,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, table_exists
 
@@ -257,3 +261,131 @@ def test_given_a_node_of_every_kind_downstream_of_a_failure_when_building_then_n
         )
         == []
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AssetJoinE2ETestCase(
+            description="a failed upstream skips the asset, naming the failure",
+            env=(("FIRST_FEED", "fail"),),
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
+            expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
+            description="two failed upstreams blame the first failure recorded",
+            env=(("FIRST_FEED", "fail"), ("SECOND_FEED", "fail")),
+            build_fails=True,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed failed",
+            expected_row=("combined_feed", "skipped", "upstream first_feed failed"),
+        ),
+        AssetJoinE2ETestCase(
+            description="a soft skip beside a success still runs the asset",
+            env=(("FIRST_FEED", "skip"),),
+            build_fails=False,
+            expected_calls=("combined_feed", "first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+OK",
+            expected_row=("combined_feed", "success", None),
+        ),
+        AssetJoinE2ETestCase(
+            description="two soft skips soft-skip the asset",
+            env=(("FIRST_FEED", "skip"), ("SECOND_FEED", "skip")),
+            build_fails=False,
+            expected_calls=("first_feed", "second_feed"),
+            expected_output=r"combined_feed\s+SKIP\s+upstream first_feed was not run",
+            expected_row=("combined_feed", "skipped", "upstream first_feed was not run"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_decide_whether_it_runs(
+    test_case: AssetJoinE2ETestCase, tmp_path: Path
+) -> None:
+    build: FailedUpstreamBuild = run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=asset_case_files("join"),
+        command=("--no-color", "build", "--select", "+asset:combined_feed"),
+        env=test_case.env,
+    )
+
+    output: str = build.result.stdout + build.result.stderr
+    assert (build.result.returncode != 0) == test_case.build_fails, output
+    assert tuple(sorted(build.calls)) == test_case.expected_calls, output
+    assert re.search(test_case.expected_output, output), output
+    assert query_duckdb(
+        db_path=build.project_dir / FAILED_UPSTREAM_DATABASE,
+        sql=(
+            "SELECT node_name, status, error_message FROM _sqlbuild_node_results "
+            "WHERE node_type = 'asset' AND node_name = 'combined_feed'"
+        ),
+    ) == [test_case.expected_row]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReadSideFailureE2ETestCase(
+            description="the asset reading it skips and the check names the same root",
+            command=("--no-color", "build", "--exclude", "broken_feed"),
+            expected_calls=("order_snapshot",),
+            expected_output=(r"order_summary\s+SKIP\s+upstream order_snapshot failed",),
+            expected_rows=(
+                ("asset", "order_snapshot", "failed", "snapshot store offline"),
+                ("asset", "order_summary", "skipped", "upstream order_snapshot failed"),
+                ("check", "summary_check", "failed", "upstream order_snapshot failed"),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_read_side_asset_failing_when_building_then_what_reads_it_names_the_failure(
+    test_case: ReadSideFailureE2ETestCase, tmp_path: Path
+) -> None:
+    build: FailedUpstreamBuild = run_read_side_build(tmp_path=tmp_path, command=test_case.command)
+
+    output: str = build.result.stdout + build.result.stderr
+    assert build.result.returncode != 0, output
+    assert tuple(sorted(build.calls)) == test_case.expected_calls, output
+    assert all(re.search(pattern, output) for pattern in test_case.expected_output), output
+    assert (
+        tuple(
+            query_duckdb(
+                db_path=build.project_dir / FAILED_UPSTREAM_DATABASE,
+                sql=(
+                    "SELECT node_type, node_name, status, error_message FROM _sqlbuild_node_results "
+                    "WHERE node_type IN ('asset', 'check') ORDER BY node_name"
+                ),
+            )
+        )
+        == test_case.expected_rows
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReadSideFailureE2ETestCase(
+            description="--fail-fast stops the model it reads, which both assets name",
+            command=("--no-color", "build", "--fail-fast", "--concurrency", "1"),
+            expected_calls=(),
+            expected_output=(
+                r"orders\s+SKIP\s+--fail-fast stopped the build",
+                r"order_snapshot\s+SKIP\s+upstream orders was not run",
+                r"order_summary\s+SKIP\s+upstream orders was not run",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_fail_fast_stopping_a_read_model_when_building_then_its_readers_name_it(
+    test_case: ReadSideFailureE2ETestCase, tmp_path: Path
+) -> None:
+    build: FailedUpstreamBuild = run_read_side_build(tmp_path=tmp_path, command=test_case.command)
+
+    output: str = build.result.stdout + build.result.stderr
+    assert build.result.returncode != 0, output
+    assert tuple(sorted(build.calls)) == test_case.expected_calls, output
+    assert all(re.search(pattern, output) for pattern in test_case.expected_output), output

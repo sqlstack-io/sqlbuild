@@ -2583,6 +2583,18 @@ def failed_upstream_project_files(*, round_trip: bool) -> dict[str, str]:
     return files
 
 
+def asset_case_files(case: str) -> dict[str, str]:
+    """DuckShop's failed-upstream asset case `case`, such as `join` or `read_side`, as a project."""
+
+    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / case)
+    files["sqlbuild_project.toml"] = (
+        'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        f'[connection]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
+        '[targets.dev]\nschema = "main"\n'
+    )
+    return files
+
+
 def every_kind_project_files(*, landing: Path) -> dict[str, str]:
     """DuckShop's node of every kind downstream of a failure, its files load reading `landing`."""
 
@@ -2621,3 +2633,14 @@ def run_failed_upstream_build(
     )
     calls: tuple[str, ...] = tuple(calls_file.read_text(encoding="utf-8").split())
     return FailedUpstreamBuild(result=result, calls=calls, project_dir=project_dir)
+
+
+def run_read_side_build(*, tmp_path: Path, command: tuple[str, ...]) -> FailedUpstreamBuild:
+    """Build DuckShop's `read_side` case with `command`, its snapshot set to fail."""
+
+    return run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=asset_case_files("read_side"),
+        command=command,
+        env=(("FAIL_SNAPSHOT", "1"),),
+    )

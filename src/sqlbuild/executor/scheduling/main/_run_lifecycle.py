@@ -19,8 +19,11 @@ def run_lifecycle_scheduler(
     *,
     nodes: tuple[LifecycleExecutionNode, ...],
     handler: Callable[[LifecycleExecutionNode], LifecycleNodeResult],
+    skip: Callable[[LifecycleExecutionNode], LifecycleNodeResult | None],
     concurrency: LifecycleConcurrency | None = None,
 ) -> LifecycleSchedulerResult:
-    """Run lifecycle nodes serially in topological order, except those `concurrency` runs."""
+    """Run lifecycle nodes in topological order; `concurrency` runs some and `skip` skips some."""
 
-    return _run_lifecycle_scheduler(nodes=nodes, handler=handler, concurrency=concurrency)
+    return _run_lifecycle_scheduler(
+        nodes=nodes, handler=handler, skip=skip, concurrency=concurrency
+    )

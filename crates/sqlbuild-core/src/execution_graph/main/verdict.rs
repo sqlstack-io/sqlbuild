@@ -2,7 +2,7 @@
 
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
 
-/// Whether `node` runs, is held back by an upstream outcome, or keeps its output because a gate did not succeed.
+/// Whether `node` runs, is held back by an upstream outcome, or keeps its output as its join or gates decide.
 #[must_use]
 pub fn verdict(graph: &ExecutionGraph, outcomes: &Outcomes, node: &str) -> Verdict {
     let Some(&i) = graph.index.get(node) else {
@@ -14,10 +14,20 @@ pub fn verdict(graph: &ExecutionGraph, outcomes: &Outcomes, node: &str) -> Verdi
             cause,
         };
     }
+    let succeeded = |node: usize| outcomes.ended[node] == Some(Outcome::Succeeded);
+    if let Some(upstreams) = graph.any_of.get(&i)
+        && !upstreams.iter().any(|&up| succeeded(up))
+        && let Some(&kept) = upstreams
+            .iter()
+            .find(|&&up| outcomes.ended[up] == Some(Outcome::Kept))
+    {
+        return Verdict::Keep {
+            root: graph.names[kept].clone(),
+        };
+    }
     let Some(gates) = graph.gates.get(&i) else {
         return Verdict::Run;
     };
-    let succeeded = |gate: usize| outcomes.ended[gate] == Some(Outcome::Succeeded);
     if gates
         .iter()
         .any(|&(gate, frontier)| frontier && succeeded(gate))
