@@ -35,6 +35,8 @@ use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
+use sqlbuild_python_output::build_progress::main::rows_written_callback::rows_written_callback;
+use sqlbuild_python_output::build_progress::models::BuildProgressCallbacks;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
 use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 use sqlbuild_python_project::graph::main::python_nodes::native_run_lifecycle::native_run_lifecycle;
@@ -49,6 +51,8 @@ pub(crate) struct LifecycleInputs<'py> {
     pub(crate) cursors: [Bound<'py, PyAny>; 4],
     pub(crate) on_node_start: Bound<'py, PyAny>,
     pub(crate) on_node_complete: Bound<'py, PyAny>,
+    /// The build's progress, which takes a running load's rows so far whichever stage runs it.
+    pub(crate) progress: Bound<'py, BuildProgressCallbacks>,
     pub(crate) providers: Bound<'py, PyAny>,
 }
 
@@ -592,6 +596,10 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                     ("on_node_complete", inputs.on_node_complete.clone()),
                     ("on_asset_start", on_asset_start.clone()),
                     ("on_node_cancelled", on_node_cancelled.clone()),
+                    (
+                        "on_rows_written",
+                        rows_written_callback(inputs.progress.as_any())?,
+                    ),
                 ],
             )?;
             call_with(
