@@ -5,6 +5,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { untrack } from 'svelte';
+	import { afterPaint } from '$lib/browser/paint';
 	import { browser } from '$app/environment';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -47,6 +48,15 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	// The tabs below the view, the log among them, are drawn in the task after the run first paints: on a large
+	// run, building them in the same task holds back its first paint.
+	let tabsShown = $state(false);
+	$effect(() => {
+		if (!detail || tabsShown) return;
+		let gone = false;
+		void afterPaint().then(() => !gone && (tabsShown = true));
+		return () => (gone = true);
+	});
 	const cantRun = $derived(detail ? runDetailCantRun(detail) : []);
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
@@ -320,7 +330,7 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-					<RunTabs {view} />
+					{#if tabsShown}<RunTabs {view} />{/if}
 				</div>
 				{/if}
 			</div>

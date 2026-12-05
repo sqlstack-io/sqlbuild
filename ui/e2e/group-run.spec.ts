@@ -492,6 +492,91 @@ test('a 3,000-node group run draws only the rows in view, collapsed or with ever
 	expect(Math.max(0, ...(await longTasks(page)))).toBeLessThan(500);
 });
 
+/**
+ * Watches the page from before its scripts run until the run's tree first paints: the reads the page starts once
+ * the run's nodes have arrived, which the task drawing the tree starts, the sizes it reads from the layout (each
+ * lays the page out at once), and, at the first frame with tree rows, how many tree and log rows are drawn. A
+ * frame callback runs just before its frame paints.
+ */
+function watchFirstPaint() {
+	type Watch = { __reads: string[]; __nodesAt: number; __sizeReads: number; __firstPaint?: { reads: string[]; sizeReads: number; treeRows: number; logRows: number } };
+	const w = window as unknown as Watch;
+	w.__reads = [];
+	w.__nodesAt = 0;
+	w.__sizeReads = 0;
+	const fetched = window.fetch;
+	window.fetch = (input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		w.__reads.push(url);
+		const answer = fetched(input, init);
+		// The run's nodes are the detail's last read: what starts after their answer, the tree's task starts.
+		if (url.includes('/node-changes')) void answer.then(() => (w.__nodesAt = w.__reads.length));
+		return answer;
+	};
+	for (const name of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight', 'scrollWidth', 'scrollHeight'] as const) {
+		const proto = name.startsWith('offset') ? HTMLElement.prototype : Element.prototype;
+		const size = Object.getOwnPropertyDescriptor(proto, name)!;
+		Object.defineProperty(proto, name, { ...size, get() { w.__sizeReads++; return size.get!.call(this); } });
+	}
+	const rect = Element.prototype.getBoundingClientRect;
+	Element.prototype.getBoundingClientRect = function () {
+		w.__sizeReads++;
+		return rect.call(this);
+	};
+	const look = () => {
+		const treeRows = document.querySelectorAll('[data-testid=run-tree] [role=treeitem]').length;
+		if (!treeRows) return void requestAnimationFrame(look);
+		w.__firstPaint = { reads: w.__reads.slice(w.__nodesAt), sizeReads: w.__sizeReads, treeRows, logRows: document.querySelectorAll('table.log tbody tr').length };
+	};
+	requestAnimationFrame(look);
+}
+
+test("a 3,000-node group run paints its tree first: no read of its log, lineage or cost and no size read before it, and its log words only the lines it draws", async ({ page }) => {
+	const { fake, run } = server(Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`), 150);
+	for (const [i, member] of run.members.entries()) {
+		const keys = Object.keys(member.nodes);
+		keys.forEach((k, j) => (member.nodes[k] = j < 120 ? 'success' : j < 123 ? 'running' : 'pending'));
+		if (i === 3) member.nodes[keys[10]] = 'failed';
+	}
+	await fake.install(page);
+	// Every function's calls, to count how many lines' words the log built: the one function that words a node's
+	// outcome is found by a phrase only it holds, which survives minifying.
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Debugger.enable');
+	await cdp.send('Profiler.enable');
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	// Before any of the app's scripts: from the shell's first read on, so a size read by the shell would count too.
+	await page.addInitScript(watchFirstPaint);
+	await page.goto(`/runs/${run.id}`);
+	await expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.locator('table.log tbody tr').first()).toBeVisible({ timeout: 30_000 });
+	await expect.poll(() => fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(run.members.length + 1);
+	await page.waitForTimeout(1000);
+	const first = await page.evaluate(() => (window as unknown as { __firstPaint: { reads: string[]; sizeReads: number; treeRows: number; logRows: number } }).__firstPaint);
+	const logRows = await page.locator('table.log tbody tr').count();
+	const { result } = await cdp.send('Profiler.takePreciseCoverage');
+	let worded = 0;
+	for (const script of result.filter((s) => s.url.includes('/_app/immutable/'))) {
+		const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId: script.scriptId });
+		const at = scriptSource.indexOf('✓ no change');
+		if (at < 0) continue;
+		const holder = script.functions.filter((f) => f.ranges[0].startOffset <= at && at < f.ranges[0].endOffset).sort((a, b) => a.ranges[0].endOffset - a.ranges[0].startOffset - (b.ranges[0].endOffset - b.ranges[0].startOffset))[0];
+		worded += holder?.ranges[0].count ?? 0;
+	}
+	console.info(`FIRST PAINT ${JSON.stringify({ ...first, reads: first.reads.length })} worded=${worded} logRows=${logRows}`);
+	console.info(`READS IN THE TREE'S TASK ${first.reads.map((u) => new URL(u).pathname.replace(/.*\/targets\/[^/]+\//, '')).join(' ')}`);
+
+	// The first paint holds the tree's first screen, and the log comes in the task after it.
+	expect(first.treeRows).toBeGreaterThan(0);
+	expect(first.treeRows).toBeLessThan(80);
+	expect(first.logRows, 'log rows drawn in the task that first paints the run').toBe(0);
+	// The reads of the log, the lineage and the cost start once the tree has painted, not in the task that draws it.
+	expect(first.reads.filter((u) => /\/runs\/[^/?]+\/(follow|edges|cost)\b/.test(u)).map((u) => new URL(u).pathname)).toEqual([]);
+	expect(first.sizeReads, 'sizes read from the layout before the first paint').toBe(0);
+	// Each line's words are built when it is drawn: thousands of node lines, a screen of words.
+	expect(worded, `node lines worded for ${logRows} log rows drawn`).toBeLessThanOrEqual(5 * logRows);
+});
+
 test('a live update costs what the jobs it moved hold, not what the whole group run holds', async ({ browser, baseURL }) => {
 	// The same five jobs move in a run of 20 jobs and in one of 40, each job the same size.
 	const cost = async (jobs: number) => {
@@ -571,9 +656,10 @@ test("a group run's page reads only the event types it shows, for the group and 
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /load_orders/ }).first()).toBeVisible({ timeout: 20_000 });
-	const reads = fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r));
-	const runsRead = new Set(reads.map((r) => r.split('/')[1]));
-	expect([...runsRead].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
+	// The page follows each run once its tree has painted.
+	const follows = () => fake.requested.filter((r) => /^runs\/[^/]+\/follow\?/.test(r));
+	await expect.poll(() => [...new Set(follows().map((r) => r.split('/')[1]))].sort()).toEqual([run.id, ...run.members.map((m) => m.id)].sort());
+	const reads = follows();
 	const types = new Set(reads.map((r) => new URLSearchParams(r.split('?')[1]).get('event_types')));
 	expect(types.size, `every read asks for the same types: ${[...types].join(' | ')}`).toBe(1);
 	const asked = [...types][0]!.split(',');

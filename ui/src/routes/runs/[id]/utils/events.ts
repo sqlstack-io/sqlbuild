@@ -404,15 +404,9 @@ function outcomeTone(n: RunNode, results: readonly CheckResult[]): { level: RunE
 }
 
 /**
- * What a node did, on one line: its outcome, rows, time and checks, with a warning or failed check named on it.
- * A running node's time so far is left to where the line is drawn (`LogEntry.since`).
+ * What a node did, in words on one line: its outcome, rows, time and checks, with a warning or failed check named
+ * on it. A running node's time so far is left to where the line is drawn (`LogEntry.since`).
  */
-export function outcomeText(n: RunNode, checks: readonly RunEvent[], skip: string | null): { text: string; level: RunEventLevel; tone: string } {
-	const results = checksOf(checks);
-	return { text: outcomeWords(n, results, skip), ...outcomeTone(n, results) };
-}
-
-/** A node's outcome in words, as its line says it. */
 function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string | null): string {
 	const took = n.startedAt && n.endedAt ? secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt)) : null;
 	const rows = rowsText(n);

@@ -34,10 +34,12 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 
 	function attach(el: HTMLElement) {
 		const onScroll = () => (scrollTop = el.scrollTop);
-		const ro = new ResizeObserver(() => (viewHeight = el.clientHeight));
+		// Sized by the observer once laid out: reading a size here would lay the page out while it builds.
+		const ro = new ResizeObserver(() => {
+			viewHeight = el.clientHeight;
+			scrollTop = el.scrollTop;
+		});
 		ro.observe(el);
-		viewHeight = el.clientHeight;
-		scrollTop = el.scrollTop;
 		el.addEventListener('scroll', onScroll, { passive: true });
 		return () => {
 			ro.disconnect();
@@ -54,7 +56,6 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(scroller);
-		measure();
 		scroller.addEventListener('scroll', measure, { passive: true });
 		return () => {
 			ro.disconnect();
