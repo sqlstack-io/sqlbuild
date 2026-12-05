@@ -274,14 +274,19 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         Ok(selected.difference(&excluded).cloned().collect())
     }
 
-    /// `build job:<group>` alone: each member as `build job:<member>`.
+    /// `build job:<group>` or `build job:<group>,<narrowing>` alone: each member as `build job:<member>`, narrowed the same way.
     fn group_member_commands(
         &self,
         command: &[String],
     ) -> Result<Option<crate::runs::types::GroupMemberCommands>, String> {
-        let group = match command {
+        let named = match command {
             [verb, token] if verb == "build" => token.strip_prefix("job:"),
             _ => None,
+        };
+        let (group, narrowing) = match named.map(|named| named.split_once(',')) {
+            Some(Some((group, narrowing))) => (Some(group), format!(",{narrowing}")),
+            Some(None) => (named, String::new()),
+            None => (None, String::new()),
         };
         let members = group.and_then(|group| Some((group, self.jobs.groups.get(group)?)));
         Ok(members.map(|(group, members)| {
@@ -290,7 +295,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                 .map(|member| {
                     (
                         member.clone(),
-                        vec!["build".into(), format!("job:{member}")],
+                        vec!["build".into(), format!("job:{member}{narrowing}")],
                     )
                 })
                 .collect();
@@ -442,11 +447,15 @@ impl ExactKeyPublication {
             None if self.resources.iter().any(|resource| resource.key == bare) => {
                 std::iter::once(bare.to_owned()).collect()
             }
-            None => bare
-                .strip_prefix("job:")
-                .and_then(|name| self.jobs.selections.get(name))
-                .cloned()
-                .ok_or(format!("{bare} is not available for ad-hoc runs"))?,
+            None => {
+                let name: Option<&str> = bare.strip_prefix("job:");
+                if let Some(conflict) = name.and_then(|name| self.warehouse_conflict(name)) {
+                    return Err(conflict);
+                }
+                name.and_then(|name| self.jobs.selections.get(name))
+                    .cloned()
+                    .ok_or(format!("{bare} is not available for ad-hoc runs"))?
+            }
         };
         let mut grown = part.ends_with('+');
         while grown {
@@ -461,6 +470,37 @@ impl ExactKeyPublication {
             keys.extend(dependents);
         }
         Ok(keys)
+    }
+}
+
+impl ExactKeyPublication {
+    /// As the CLI's planner refuses one build of a group: two members giving one node different warehouses fail with S027.
+    fn warehouse_conflict(&self, group: &str) -> Option<String> {
+        let members: &Vec<String> = self.jobs.groups.get(group)?;
+        let warehouse = |job: &str| {
+            self.jobs
+                .settings
+                .get(job)
+                .and_then(|settings| settings.get("warehouse"))
+        };
+        for (index, first) in members.iter().enumerate() {
+            for second in &members[index + 1..] {
+                let (Some(left), Some(right)) = (
+                    self.jobs.selections.get(first),
+                    self.jobs.selections.get(second),
+                ) else {
+                    continue;
+                };
+                if let Some(node) = left.intersection(right).next()
+                    && warehouse(first) != warehouse(second)
+                {
+                    return Some(format!(
+                        "S027: {node} is selected through jobs {first} and {second}, which set warehouse differently"
+                    ));
+                }
+            }
+        }
+        None
     }
 }
 

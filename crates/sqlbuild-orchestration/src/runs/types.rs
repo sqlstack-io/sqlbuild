@@ -63,6 +63,12 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
 /// A group and each of its members with the command that builds that member alone.
 pub type GroupMemberCommands = (String, Vec<(String, Vec<String>)>);
 
+/// When a frozen command names one group: the group and each member with its own frozen request.
+pub(crate) type FrozenGroup = Option<(String, Vec<(String, crate::runs::models::RunRequest)>)>;
+
+/// A frozen command and, when it names one group, the group with each member's own frozen request.
+pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenGroup);
+
 /// Which runs of one location and target to list.
 #[derive(Clone, Debug)]
 pub enum RunsListing {
