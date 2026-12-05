@@ -1,0 +1,5 @@
+{
+  "description": "A local worker is killed with SIGKILL while stage_held runs: a @loader no source declares, which the managed source raw_held waits for and a job reaches through +orders. The worker reports the loader's start under its source key, so the scheduler finds it running when the worker is gone: it fails with the lost-worker code and a message naming the worker and its last heartbeat, the source and model it held back end not run, and the run fails.",
+  "expected_statuses": {"model:orders": ["not_run", null], "source:raw_held": ["not_run", null], "source:stage_held": ["failed", "R013"]},
+  "expected_message": "^Worker lost while building this node: worker {worker_id} exited with code 137 before finishing it; its last heartbeat reached the server at (?P<heard>\\d{{4}}-\\d{{2}}-\\d{{2}} \\d{{2}}:\\d{{2}}:\\d{{2}}) UTC$"
+}
