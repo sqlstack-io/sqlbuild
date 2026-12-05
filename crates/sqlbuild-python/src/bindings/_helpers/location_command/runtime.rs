@@ -21,7 +21,7 @@ use crate::bindings::_helpers::location_command::command::location_arguments;
 use crate::bindings::_helpers::location_command::command::publish_location;
 use crate::bindings::_helpers::location_command::constants::DUCKDB_LOCK_CONFLICT;
 use crate::bindings::_helpers::location_command::constants::PLAN_REQUEST;
-use crate::bindings::_helpers::location_command::runtime_plan::runtime_plan;
+use crate::bindings::_helpers::location_command::runtime_plan::{runtime_group_plan, runtime_plan};
 use crate::bindings::_helpers::location_command::runtime_resume::runtime_resume;
 use crate::bindings::_helpers::location_command::types::HeldProject;
 use crate::bindings::_helpers::native_host::orchestration_sensors::{SensorCall, evaluate_sensor};
@@ -33,7 +33,7 @@ use sqlbuild_orchestration::discovered_sets::models::{
     DiscoveredSetCheck, DiscoveryPublishRequest,
 };
 use sqlbuild_orchestration::platform::constants::{
-    RECALL_DELIVERY_REQUEST, SINK_DELIVERIES_REQUEST,
+    GROUP_PLAN_REQUEST, RECALL_DELIVERY_REQUEST, SINK_DELIVERIES_REQUEST,
 };
 use sqlbuild_python_base::boundary::main::error_text_fields::error_text_fields;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
@@ -153,6 +153,8 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     serde_json::to_string(&checked_set(&arguments, held_discovered, check)?)
                 } else if let Some(plan) = request.get(PLAN_REQUEST) {
                     serde_json::to_string(&runtime_plan(py, held.as_ref(), plan)?)
+                } else if let Some(group) = request.get(GROUP_PLAN_REQUEST) {
+                    serde_json::to_string(&runtime_group_plan(py, held.as_ref(), group)?)
                 } else if let Some(locations) = request.get(DYNAMIC_RESUME_REQUEST) {
                     serde_json::to_string(&match runtime_resume(py, &options, locations) {
                         Ok(resumed) => DynamicResumeReply::Resumed(resumed),

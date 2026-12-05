@@ -430,6 +430,8 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
                 ("reports_job", 2, ["order_summary"], None),
             ],
             expected_member_errors=[None, None, None, None],
+            project_jobs=4,
+            expected_gate_builds=1,
         ),
         GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
@@ -438,6 +440,8 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_cli_error=None,
             expected_members=[("seeds_job", 0, ["raw_orders"], None)],
             expected_member_errors=[None],
+            project_jobs=4,
+            expected_gate_builds=1,
         ),
         GroupPreviewTestCase(
             description="a later stage counts what the member it waits for builds first",
@@ -449,6 +453,8 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
                 ("late_summary_job", 1, ["late_summary"], None),
             ],
             expected_member_errors=[None, None],
+            project_jobs=5,
+            expected_gate_builds=1,
         ),
         GroupPreviewTestCase(
             description="a later stage whose builder is narrowed away still misses it",
@@ -457,6 +463,8 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_cli_error="S301",
             expected_members=[("late_summary_job", 1, [], None)],
             expected_member_errors=["S301"],
+            project_jobs=5,
+            expected_gate_builds=0,
         ),
     ],
     ids=lambda case: case.description,
@@ -479,6 +487,16 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     assert members == test_case.expected_members, (previewed, log)
     errors: list[str | None] = [error_code(member["document"]) for member in previewed["members"]]
     assert errors == test_case.expected_member_errors, previewed
+    work: list[dict[str, int]] = [
+        member["document"].get("timings", {}).get("work", {}) for member in previewed["members"]
+    ]
+    resolutions: int = sum(counts.get("job_selection_resolutions", 0) for counts in work)
+    gate_builds: int = sum(counts.get("execution_gate_edge_builds", 0) for counts in work)
+    # Shared across members: each job resolves once, plus one per member; a member that fails
+    # before planning resolves none.
+    assert resolutions <= test_case.project_jobs + len(work), work
+    assert (resolutions > 0) == (test_case.expected_gate_builds > 0), work
+    assert gate_builds == test_case.expected_gate_builds, work
 
 
 TWO_GROUP_FILES: dict[str, str] = {
