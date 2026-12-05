@@ -35,6 +35,7 @@ from sqlbuild.executor.scenario.models import (
     ScenarioRunResult,
     ScenarioStepResults,
 )
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
@@ -240,9 +241,6 @@ def _finish_scenario(
     error_code: str | None = resolved_failure.error_code
     error_help: str | None = resolved_failure.error_help
     error_message: str | None = resolved_failure.error_message
-    status: ExecutionStatus = (
-        ExecutionStatus.FAILED if error_message is not None else ExecutionStatus.SUCCESS
-    )
     cleanup_result: ScenarioCleanupExecutionResult | None = None
     if interrupts.stop_requested.is_set():
         interrupts.announce_stop()
@@ -254,7 +252,6 @@ def _finish_scenario(
                 connection=connection,
             )
         if cleanup_result.status == ExecutionStatus.FAILED:
-            status = ExecutionStatus.FAILED
             if error_code is None:
                 error_code = cleanup_result.error_code or SCENARIO_EXEC_CLEANUP_FAILED
                 error_help = cleanup_result.error_help
@@ -263,9 +260,9 @@ def _finish_scenario(
                 error_message = f"Cleanup failed: {cleanup_error}"
             else:
                 error_message = f"{error_message}\nCleanup failed: {cleanup_error}"
-    return ScenarioRunResult(
+    result: ScenarioRunResult = ScenarioRunResult(
         scenario_name=scenario_plan.name,
-        status=status,
+        status=ExecutionStatus.SUCCESS,
         retained=retain,
         relation_map=scenario_plan.relation_plan.relation_map,
         fixture_results=resolved_results.fixture_results,
@@ -275,10 +272,10 @@ def _finish_scenario(
         assertion_results=resolved_results.assertion_results,
         prepare_cleanup_result=prepare_cleanup_result,
         cleanup_result=cleanup_result,
-        error_code=error_code,
-        error_help=error_help,
-        error_message=error_message,
     )
+    if error_message is None:
+        return result
+    return failed_result(result, reason=error_message, code=error_code, error_help=error_help)
 
 
 def _scenario_failure(
@@ -291,15 +288,15 @@ def _scenario_failure(
     error_code: str | None = None,
     error_help: str | None = None,
 ) -> ScenarioRunResult:
-    return ScenarioRunResult(
+    return failed_result(
+        ScenarioRunResult,
+        reason=error_message or "scenario preparation cleanup failed without a message",
+        code=error_code,
         scenario_name=scenario_name,
-        status=ExecutionStatus.FAILED,
         retained=retained,
         relation_map=relation_map,
         prepare_cleanup_result=prepare_cleanup_result,
-        error_code=error_code,
         error_help=error_help,
-        error_message=error_message,
     )
 
 
