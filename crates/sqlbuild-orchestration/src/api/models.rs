@@ -48,6 +48,7 @@ use crate::api::_helpers::resources::{
     person_operations::attention_acknowledgements,
     person_reads::run_nodes,
     person_reads::run_node_changes,
+    person_reads::run_family,
     person_reads::run_root_failures,
     person_reads::run_edges,
     person_reads::nodes,
@@ -170,7 +171,6 @@ pub(crate) struct RunsQuery {
     pub(crate) queued: bool,
     pub(crate) before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
     pub(crate) before_run_id: Option<uuid::Uuid>,
-    pub(crate) run: Option<uuid::Uuid>,
     pub(crate) node: Option<String>,
 }
 
@@ -249,6 +249,15 @@ pub(crate) struct RunEventsQuery {
 #[serde(deny_unknown_fields)]
 pub(crate) struct RunNodeChangesQuery {
     /// The `version` of the last answer; without it, every node.
+    pub(crate) since: Option<i64>,
+}
+
+/// The version of a run's family a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunFamilyQuery {
+    /// The `version` of the last answer; without it, every run.
     pub(crate) since: Option<i64>,
 }
 

@@ -12,7 +12,8 @@ use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::runs::models::{
-    RunEdgeRecord, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord,
+    RunEdgeRecord, RunFamily, RunKind, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord,
+    RunStatus,
 };
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -32,7 +33,6 @@ pub(crate) async fn list_runs_in(
         RunsListing::Newest(limit, before) => (*limit, *before, None),
         RunsListing::Selecting(node, limit, before) => (*limit, *before, Some(node.clone())),
         RunsListing::Queue(limit) => (*limit, None, None),
-        RunsListing::Around(_) => (1000, None, None),
     };
     let mut parameters = vec![
         Parameter::Id(location_id),
@@ -40,15 +40,6 @@ pub(crate) async fn list_runs_in(
         Parameter::Integer(i64::from(limit.min(1000))),
     ];
     let filter = match (&listing, before) {
-        (RunsListing::Around(run_id), _) => {
-            parameters.push(Parameter::Id(*run_id));
-            "AND r.run_id IN (SELECT run_id FROM sqb_runs WHERE run_id=$4 \
-             UNION SELECT run_id FROM sqb_runs WHERE parent_run_id=$4 \
-             UNION SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$4 \
-             UNION SELECT parent_run_id FROM sqb_runs WHERE run_id=$4 \
-             UNION SELECT rerun_of_run_id FROM sqb_runs WHERE run_id=$4) \
-             ORDER BY r.queued_at DESC, r.run_id DESC".to_owned()
-        }
         (RunsListing::Queue(_), _) => {
             "AND r.status='queued' AND r.worker_instance IS NULL ORDER BY r.priority DESC, r.queued_at, r.run_id".to_owned()
         }
@@ -65,7 +56,101 @@ pub(crate) async fn list_runs_in(
             format!("{selecting}{after}ORDER BY r.queued_at DESC, r.run_id DESC")
         }
     };
-    let (transaction, mut runs) = query_records(transaction, &format!(
+    let (transaction, runs) = runs_where(transaction, &filter, parameters).await?;
+    let queue = matches!(listing, RunsListing::Queue(_));
+    describe_runs(transaction, (location_id, target), runs, queue).await
+}
+
+/// A run and the runs its page shows beside it, changed since `since`; `None` when the run is not in this location and target. The family is read whole, a few rows, and only the runs the answer brings are described: each run whose version moved past `since`, and each group run or claimed run not ended. Those change while under way without an event that moves their version (heartbeats, waits another run clears, what members tell their group); a run still waiting in the queue, or ended, changes only by its own events. A `since` newer than the family's version gets every run, marked full.
+pub(crate) async fn run_family_in(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    (run_id, since): (Uuid, Option<i64>),
+) -> Result<(ControlTransaction, Option<RunFamily>), ControlError> {
+    let parameters = vec![
+        Parameter::Id(location_id),
+        Parameter::Text(target.into()),
+        Parameter::Integer(1000),
+        Parameter::Id(run_id),
+    ];
+    let filter = "AND r.run_id IN (SELECT run_id FROM sqb_runs WHERE run_id=$4 \
+         UNION SELECT run_id FROM sqb_runs WHERE parent_run_id=$4 \
+         UNION SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$4 \
+         UNION SELECT parent_run_id FROM sqb_runs WHERE run_id=$4 \
+         UNION SELECT rerun_of_run_id FROM sqb_runs WHERE run_id=$4) \
+         ORDER BY r.queued_at DESC, r.run_id DESC";
+    let (mut transaction, mut runs) = runs_where(transaction, filter, parameters).await?;
+    if !runs.iter().any(|run| run.run_id == run_id) {
+        return Ok((transaction, None));
+    }
+    let version = runs
+        .iter()
+        .map(|run| run.last_event_storage_id)
+        .max()
+        .unwrap_or(0);
+    let since = since.filter(|since| *since <= version);
+    let run_ids: Vec<Uuid> = runs.iter().map(|run| run.run_id).collect();
+    if let Some(since) = since {
+        let unmoved: Vec<Uuid> = runs
+            .iter()
+            .filter(|run| run.last_event_storage_id <= since && !run.status.is_terminal())
+            .map(|run| run.run_id)
+            .collect();
+        let claimed: BTreeSet<Uuid>;
+        (transaction, claimed) = claimed_runs(transaction, &unmoved).await?;
+        runs.retain(|run| {
+            run.last_event_storage_id > since
+                || (!run.status.is_terminal()
+                    && (run.kind == RunKind::Group
+                        || run.status != RunStatus::Queued
+                        || claimed.contains(&run.run_id)))
+        });
+    }
+    let (transaction, runs) =
+        describe_runs(transaction, (location_id, target), runs, false).await?;
+    Ok((
+        transaction,
+        Some(RunFamily {
+            version,
+            full: since.is_none(),
+            run_ids,
+            runs,
+        }),
+    ))
+}
+
+/// Which of `run_ids` a worker has claimed.
+async fn claimed_runs(
+    transaction: ControlTransaction,
+    run_ids: &[Uuid],
+) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
+    if run_ids.is_empty() {
+        return Ok((transaction, BTreeSet::new()));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT run_id FROM sqb_runs WHERE worker_instance IS NOT NULL AND run_id IN ({})",
+            Parameter::placeholders(1..=run_ids.len())
+        ),
+        run_ids.iter().copied().map(Parameter::Id).collect(),
+    )
+    .await?;
+    let claimed: Result<BTreeSet<Uuid>, ControlError> = rows
+        .iter()
+        .filter_map(|row| row.get("run_id").and_then(Value::as_str))
+        .map(|id| Uuid::parse_str(id).map_err(|error| ControlError::Invalid(error.to_string())))
+        .collect();
+    Ok((transaction, claimed?))
+}
+
+/// The runs `filter` keeps, after the location and target in `$1` and `$2` and at most `$3` of them.
+async fn runs_where(
+    transaction: ControlTransaction,
+    filter: &str,
+    parameters: Vec<Parameter>,
+) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
+    query_records(transaction, &format!(
         "SELECT r.run_id, r.location_id, r.target, r.snapshot_id, s.generation AS snapshot_generation, s.git_revision, \
          s.git_dirty, s.sqb_version, r.image_id, r.job_key, r.kind, r.origin, r.parent_run_id, r.root_run_id, \
          r.trigger_id, t.name AS trigger_name, r.tick_id, r.rerun_of_run_id, r.requested_by, p.name AS requester_name, r.priority, \
@@ -76,16 +161,25 @@ pub(crate) async fn list_runs_in(
          LEFT JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
          LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
          WHERE r.location_id=$1 AND r.target=$2 {filter} LIMIT $3"),
-        parameters).await?;
+        parameters).await
+}
+
+/// What `runs` reads from beyond their own rows: version policies, failure causes, cancellations, and the nodes each waits on, or with `queue`, its place in the queue.
+async fn describe_runs(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    mut runs: Vec<RunRecord>,
+    queue: bool,
+) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
     let transaction = version_policies(transaction, &mut runs).await?;
     let transaction = skipped_versions(transaction, &mut runs).await?;
     let transaction = failure_causes(transaction, &mut runs).await?;
     let transaction = with_cancellations(transaction, &mut runs).await?;
-    if !matches!(listing, RunsListing::Queue(_)) {
-        let transaction = node_waits(transaction, (location_id, target), &mut runs).await?;
-        return Ok((transaction, runs));
-    }
-    let transaction = queue_states(transaction, (location_id, target), &mut runs).await?;
+    let transaction = if queue {
+        queue_states(transaction, (location_id, target), &mut runs).await?
+    } else {
+        node_waits(transaction, (location_id, target), &mut runs).await?
+    };
     Ok((transaction, runs))
 }
 

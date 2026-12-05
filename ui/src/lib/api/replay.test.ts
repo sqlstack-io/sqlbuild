@@ -49,10 +49,10 @@ describe('demo replay', () => {
 			{ run_id: 'group', queued_at: at }
 		];
 		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', '/api/l/runs?limit=1000', runs), ok('GET', '/api/l/runs?queued=true&limit=1000', [])] }), () => now);
-		const ids = async (url: string) => ((await (await get(fetch, url)).json()) as { run_id: string }[]).map((r) => r.run_id);
-		expect(await ids('/api/l/runs?run=group')).toEqual(['rerun', 'member', 'group']);
-		expect(await ids('/api/l/runs?run=member')).toEqual(['member', 'group']);
-		expect(await ids('/api/l/runs?run=missing')).toEqual([]);
+		const ids = async (url: string) => ((await (await get(fetch, url)).json()) as { run_ids: string[] }).run_ids;
+		expect(await ids('/api/l/runs/group/family')).toEqual(['rerun', 'member', 'group']);
+		expect(await ids('/api/l/runs/member/family')).toEqual(['member', 'group']);
+		expect((await get(fetch, '/api/l/runs/missing/family')).status).toBe(404);
 	});
 
 	it('refuses every write with the read-only message', async () => {

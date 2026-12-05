@@ -348,10 +348,9 @@ pub(crate) async fn change_trigger(
         ("before_queued_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "With before_run_id: continue after this run of the previous page"),
         ("before_run_id" = Option<Uuid>, Query),
         ("queued" = Option<bool>, Query, description = "List queued runs in claim order, each with its position and what it waits on"),
-        ("run" = Option<Uuid>, Query, description = "List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns"),
         ("node" = Option<String>, Query, description = "List only the runs that select this node key, newest first; pages with the before_* pair")),
     responses((status = 200, body = Vec<RunRecord>, description = "Runs newest first, or the queue in claim order"),
-        (status = 400, description = "Only one of the before_* pair was given, a cursor or node with queued, or run with any other option"),
+        (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn recent_runs(
@@ -366,27 +365,17 @@ pub(crate) async fn recent_runs(
         None => RunsListing::Newest(limit, before),
     };
     let listing = match (
-        options.run,
         options.queued,
         options.before_queued_at,
         options.before_run_id,
     ) {
-        (Some(run_id), false, None, None) if options.limit.is_none() && options.node.is_none() => {
-            RunsListing::Around(run_id)
-        }
-        (Some(_), ..) => {
-            return Err(ControlError::Invalid(
-                "run lists one run and its related runs; it takes no other options".into(),
-            )
-            .into());
-        }
-        (None, false, Some(queued_at), Some(run_id)) => newest(Some((queued_at, run_id))),
-        (None, false, None, None) => newest(None),
-        (None, true, None, None) if options.node.is_none() => RunsListing::Queue(limit),
-        (None, true, None, None) => {
+        (false, Some(queued_at), Some(run_id)) => newest(Some((queued_at, run_id))),
+        (false, None, None) => newest(None),
+        (true, None, None) if options.node.is_none() => RunsListing::Queue(limit),
+        (true, None, None) => {
             return Err(ControlError::Invalid("the queue is not filtered by node".into()).into());
         }
-        (None, true, ..) => {
+        (true, ..) => {
             return Err(ControlError::Invalid("the queue is not paged".into()).into());
         }
         _ => {

@@ -517,7 +517,9 @@ describe('listing requests', () => {
 				// The listing answers with the runs queued when it was asked; the first is held until the launch is queued.
 				const runs = launched ? [queuedAdhocRun(launched)] : [];
 				if (!launched) await olderListingHeld;
-				return Response.json(new URL(request.url).pathname.endsWith('/runs') ? runs : []);
+				const path = new URL(request.url).pathname;
+				if (path.endsWith('/family')) return Response.json({ version: 1, full: true, run_ids: runs.map((r) => r.run_id), runs });
+				return Response.json(path.endsWith('/runs') ? runs : []);
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });

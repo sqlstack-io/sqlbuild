@@ -237,10 +237,12 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	// again and can be retried once more: that is news of its own.
 	await refuse();
 	failing.failed = false;
+	fake.moved(failing);
 	fake.notify();
 	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	failing.failed = true;
+	fake.moved(failing);
 	fake.notify();
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await expect(page.getByRole('alert')).toHaveCount(0);

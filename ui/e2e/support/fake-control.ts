@@ -171,20 +171,24 @@ export class FakeControl {
 	advance(member: FakeMemberRun) {
 		const next = Object.entries(member.nodes).find(([, status]) => status !== 'success');
 		if (next) member.nodes[next[0]] = next[1] === 'pending' ? 'running' : 'success';
-		// Storage IDs are the server's, shared by every run, so a move is past every version a page holds.
-		member.cursor = 1 + Math.max(...(this.groupRun?.members ?? [member]).map((m) => m.cursor));
+		this.moved(member);
 		this.notify(`run:${member.id}`);
+	}
+
+	/** A job run changed, as each change on the server is an event: storage IDs are shared by every run, so its cursor moves past every version a page holds. */
+	moved(member: FakeMemberRun) {
+		member.cursor = 1 + Math.max(...(this.groupRun?.members ?? [member]).map((m) => m.cursor));
 	}
 
 	/**
 	 * Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. A run's follow
-	 * and node-changes reads are counted without their query, as their cursors move with every read.
+	 * node-changes and family reads are counted without their query, as their cursors move with every read.
 	 */
 	readsSince(from: number): Record<string, number> {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow|\/node-changes)\?.*$/, '$1'));
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow|\/node-changes|\/family)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -322,9 +326,6 @@ export class FakeControl {
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
 		if (rest === 'runs') {
 			if (query.get('queued')) return [];
-			const around = query.get('run');
-			// As the server: the run with its job runs, or a job run with its group run.
-			if (around) return all.filter((r) => r.id === around || around === live.id || r.id === live.id && all.some((m) => m.id === around)).map(record).reverse();
 			return all.map(record).reverse();
 		}
 		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);
@@ -333,6 +334,17 @@ export class FakeControl {
 		if (!run) return null;
 		const [, , part] = scoped;
 		// As the server: the run's nodes and each of its job runs', by run.
+		// As the server: the run with its job runs, or a job run with its group run, newest first; with `since`, each run
+		// moved past it, and the group run and each job run under way while they have not ended. No fake job run is
+		// claimed while still queued.
+		if (part === 'family') {
+			const family = all.filter((r) => run === live || r === run || r === live).map(record).reverse();
+			const version = Math.max(...family.map((r) => r.last_event_storage_id));
+			const since = query.has('since') ? Number(query.get('since')) : null;
+			const full = since === null || since > version;
+			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'group' && r.status === 'queued');
+			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
+		}
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
 		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.
