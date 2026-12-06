@@ -329,8 +329,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
         with urlopen(request, timeout=5) as response:
             runs: dict[str, Any] = {
                 run["job_key"]: run
-                for run in json.load(response)
-                if run["root_run_id"] == parent["run_id"]
+                for run in filter(
+                    lambda run: run["root_run_id"] == parent["run_id"], json.load(response)
+                )
             }
         assert set(runs) == {"annual_orders_job_group", *test_case.expected_child_statuses}
         assert all(
