@@ -97,6 +97,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     publish_generation,
     report_worker_change,
     request_adhoc,
+    restarted_scheduler,
     retry_cancelled_member,
     retry_group_member,
     round_trip_loader_files,
@@ -111,6 +112,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     skipped_member_reasons,
     snapshot_api,
     uncooperative_worker_pid,
+    version_skip_alerts,
     wait_for_log,
     wait_for_run,
     wait_for_sensor_past,
@@ -932,6 +934,20 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
             (skip["generation"], skip["reason_code"], skip["message"])
             for skip in ended["skipped_versions"]
         ] == test_case.expected_skipped
+        # Each job that stayed on the old version is one alert, though the group succeeded.
+        alerts: list[dict[str, Any]] = version_skip_alerts(group)
+        assert (
+            sorted(
+                (alert["skipped_generation"], alert["reason_code"], alert["message"])
+                for alert in alerts
+            )
+            == test_case.expected_skipped
+        )
+        assert {(alert["group_run_id"], alert["started_generation"]) for alert in alerts} <= {
+            (group.group_id, 1)
+        }
+        with restarted_scheduler(group):
+            assert version_skip_alerts(group) == alerts
     with duckdb.connect(
         str(group.worker.project / "warehouse.duckdb"), read_only=True
     ) as warehouse:

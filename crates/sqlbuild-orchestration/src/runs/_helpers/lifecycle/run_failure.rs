@@ -8,11 +8,12 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
+use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
     RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure, RunOrigin,
-    RunOutcome, RunTrigger, RunTriggerKind,
+    RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -132,6 +133,12 @@ pub(crate) async fn publish_run_failure(
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
     let causes;
     (transaction, causes) = run_root_causes(transaction, request.run_id).await?;
+    let mut skipped_versions: Vec<SkippedVersion> = Vec::new();
+    if run_kind == RunKind::Group {
+        let mut skips;
+        (transaction, skips) = group_skipped_versions(transaction, &[request.run_id]).await?;
+        skipped_versions = skips.remove(&request.run_id).unwrap_or_default();
+    }
     let event = Box::new(RunFailureEvent {
         run_id: request.run_id,
         run_kind,
@@ -160,6 +167,7 @@ pub(crate) async fn publish_run_failure(
         upstream_skipped_node_count: causes.upstream_skipped_node_count,
         root_failures: causes.root_failures,
         root_failure_count: causes.root_failure_count,
+        skipped_versions,
     });
     let (platform, name): (PlatformEvent, &[u8]) = if outcome == RunOutcome::Blocked {
         (PlatformEvent::RunBlocked(event), b"platform-run-blocked")
