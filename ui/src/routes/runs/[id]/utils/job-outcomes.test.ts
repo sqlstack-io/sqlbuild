@@ -51,17 +51,18 @@ describe('member outcomes of a group run', () => {
 });
 
 describe('root causes of a group run', () => {
+	// crash_job skipped a node for load_job's failure too, but it failed on its own, so it is a cause, not held back.
 	it("lists the server's root failures by job, most held back first, with what failed and whether its run stopped short", () => {
 		const causes = rootCauses(members, failures, nodes);
 		expect(causes.map((c) => [c.run.jobKey, c.failedNodes, c.held.map((h) => h.jobKey), c.stopped])).toEqual([
-			['load_job', ['loader:raw'], ['crash_job', 'stage_job'], false],
 			['crash_job', [], ['publish_job'], true],
+			['load_job', ['loader:raw'], ['stage_job'], false],
 			['report_job', ['model:rep'], [], false]
 		]);
 	});
 	it('makes one cause of a job with two failed nodes, counting each job it held back once', () => {
 		const twice = rootCauses(members, [root('load_job', 'loader:a', ['stage_job']), root('load_job', 'loader:raw', ['stage_job', 'crash_job'])], nodes);
-		expect(twice.map((c) => [c.run.jobKey, c.failedNodes, c.held.map((h) => h.jobKey)])).toEqual([['load_job', ['loader:a', 'loader:raw'], ['stage_job', 'crash_job']]]);
+		expect(twice.map((c) => [c.run.jobKey, c.failedNodes, c.held.map((h) => h.jobKey)])).toEqual([['load_job', ['loader:a', 'loader:raw'], ['stage_job']]]);
 		expect(causeLine(twice[0])).toBe('a failed (+1)');
 	});
 });
@@ -74,7 +75,7 @@ describe('the line a root cause says', () => {
 	});
 	it('says what failed, why a run stopped short, and where an attempt stopped before any node', () => {
 		const said = rootCauses(members, failures, nodes).map(causeLine);
-		expect(said).toEqual(['raw failed', 'worker stopped; physical exit or absence confirmed', 'rep failed']);
+		expect(said).toEqual(['worker stopped; physical exit or absence confirmed', 'raw failed', 'rep failed']);
 		const retry = { ...member('load2', 'load_job', 'failed', null, housekeeping), memberAttempt: 2, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } } as unknown as Run;
 		expect(causeLine({ run: retry, failedNodes: [], held: [], stopped: true })).toBe("attempt 2 couldn't start: PythonNodeDiscoveryError");
 	});

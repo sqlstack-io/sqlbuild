@@ -47,8 +47,10 @@ export function rootCauses(members: readonly Run[], failures: readonly GroupRoot
 	return [...byJob]
 		.flatMap(([job, { failedNodes, held }]) => {
 			const run = latest.get(job);
-			// A held job with no run of its own in the group (none read yet) can't be named or opened, so it isn't listed.
-			return run ? [{ run, failedNodes, held: [...held].flatMap((k) => latest.get(k) ?? []), stopped: stopped.has(run.id) }] : [];
+			// Held means blocked: the server also lists a job that failed or still runs and had a node skipped for this one,
+			// which is its own cause or not over yet. A held job with no run in the group (none read yet) can't be named.
+			const blocked = [...held].flatMap((k) => (latest.get(k)?.status === 'blocked' ? [latest.get(k)!] : []));
+			return run ? [{ run, failedNodes, held: blocked, stopped: stopped.has(run.id) }] : [];
 		})
 		.sort((a, b) => b.held.length - a.held.length || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
 }
