@@ -8,11 +8,10 @@ import { fileURLToPath } from 'node:url';
 // awaited animation frames. Per gesture the suite counts, from a Chrome trace of it, the style and layout
 // invalidations the page's own changes cause, the style recalculations and layouts the app's scripts
 // force, the largest style recalculation, the animations started and the elements they restyled
-// (`render`); DOM mutation records (every Svelte
-// re-render that touches the page); the DOM nodes outside the head and in it, and the cards or rows on the
-// page afterwards; the mock
-// client's reads; and the UI's own JavaScript function calls (V8's precise coverage call counts for the
-// app's scripts, less the mock client's, which stands in for the server), which catch script work that
+// (`render`); DOM mutation records (every Svelte re-render that touches the page); the DOM nodes outside
+// the head and in it, and the cards or rows on the page afterwards; the mock client's reads; and the UI's
+// own JavaScript function calls (V8's precise coverage call counts for the app's scripts, less the mock
+// client's, which stands in for the server), which catch script work that
 // changes nothing on the page. Not the recalculations and layouts themselves: Chrome runs one per frame
 // that has any pending, and a running animation restyles on every frame, so how many there are depends
 // on how many frames the machine draws. Budgets sit just above the measured values; the breakdown next
@@ -44,6 +43,15 @@ async function frames(page: Page, count = 2) {
 async function counters(page: Page, cdp: CDPSession) {
 	// Nodes counts detached nodes until they are collected, so collect first.
 	await cdp.send('HeapProfiler.collectGarbage');
+	// The head's nodes don't count: they are the bundler's preload links and styles, and how many there are follows how
+	// the app is split into files, not what the page draws. Nodes held after they left the page still count. The head
+	// is walked first, so a link added before the node count is read raises the reading rather than hiding.
+	const head = await page.evaluate(() => {
+		const walker = document.createTreeWalker(document.head, NodeFilter.SHOW_ALL);
+		let n = 1;
+		while (walker.nextNode()) n++;
+		return n;
+	});
 	const { metrics } = await cdp.send('Performance.getMetrics');
 	const value = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
 	const page_ = await page.evaluate(() => {
@@ -53,14 +61,6 @@ async function counters(page: Page, cdp: CDPSession) {
 	const reads = Object.entries(page_.readsByName)
 		.filter(([name]) => !NOT_COUNTED.has(name))
 		.reduce((a, [, n]) => a + n, 0);
-	// The head's nodes don't count: they are the bundler's preload links and styles, and how many there are follows how
-	// the app is split into files, not what the page draws. Nodes held after they left the page still count.
-	const head = await page.evaluate(() => {
-		const walker = document.createTreeWalker(document.head, NodeFilter.SHOW_ALL);
-		let n = 1;
-		while (walker.nextNode()) n++;
-		return n;
-	});
 	return { nodes: value('Nodes') - head, head, mutations: page_.mutations, reads, readsByName: page_.readsByName };
 }
 
@@ -609,7 +609,7 @@ const BUDGETS: Record<string, Budget> = {
 	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 137, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
-	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,619 nodes (as garbage
+	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage
 	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
 	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
 	// where sorting them cost 880,000.
@@ -618,7 +618,7 @@ const BUDGETS: Record<string, Budget> = {
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
 	// 8,700 more. Measured restyles 1,055, relayouts 33,393, forced 0, widest 357, mutations 4,672;
-	// 3,364–4,296 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
+	// 3,364–4,310 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
 	// and only added or redrawn rows are styled).
 	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4476, head: 128, drawn: 32, reads: 0, calls: 942_000 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
