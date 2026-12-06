@@ -733,11 +733,10 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
                 'name = "annual_orders_job_group"\n'
                 'description = "Export, then load the export back."\n'
                 'jobs = ["marts_job", "staging_job"]\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             ),
         }
         | test_case.files,
+        queued=("annual_orders_job_group",),
     )
     with (
         control_database(test_case.backend) as url,

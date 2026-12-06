@@ -2103,19 +2103,15 @@ def cron_owners(source: str) -> set[str]:
 def _statement_label(statement: ast.stmt) -> str:
     """A top-level statement's name: its function or class name, else its first assigned name,
     else its line number."""
-    named: object = getattr(statement, "name", None)
-    if isinstance(named, str):
-        return named
-    targets: list[ast.expr] = (
-        statement.targets
-        if isinstance(statement, ast.Assign)
-        else [statement.target]
-        if isinstance(statement, ast.AnnAssign)
-        else []
-    )
-    return next(
-        (target.id for target in targets if isinstance(target, ast.Name)), str(statement.lineno)
-    )
+    targets: list[ast.expr] = [
+        *getattr(statement, "targets", []),
+        *filter(None, [getattr(statement, "target", None)]),
+    ]
+    names: list[object] = [
+        getattr(statement, "name", None),
+        *(getattr(target, "id", None) for target in targets),
+    ]
+    return str(next(filter(None, names), statement.lineno))
 
 
 def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:
