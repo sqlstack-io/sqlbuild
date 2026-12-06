@@ -8,6 +8,7 @@ import { assertLayoutInput, layoutLayer, loopsOf, type LayoutItem } from './job-
 import { layoutCompound } from './layout';
 import { twoWayEdges, visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
+import { groupedCount } from '$lib/format/plural';
 import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
 
 /**
@@ -123,14 +124,15 @@ export function itemsIn(tree: FolderTree, folder: string): string[] {
  * waits in a loop with what else is drawn. Such a folder holds items that come both before and after
  * another, so drawn closed it would sit on the wrong side of something. Each opens one level, then the
  * graph is checked again; nodes and jobs never wait in a loop, so this ends. `kept` stays closed, loop
- * or not: a person closed it. `opened` names, for each folder opened here, what it looped with.
- * `waits` maps an item to the items it waits for.
+ * or not: a person closed it, and so does a folder `may` refuses. `opened` names, for each folder opened
+ * here, what it looped with. `waits` maps an item to the items it waits for.
  */
 export function openLoops(
 	tree: FolderTree,
 	open: ReadonlySet<string>,
 	waits: ReadonlyMap<string, readonly string[]>,
-	kept: ReadonlySet<string> = new Set()
+	kept: ReadonlySet<string> = new Set(),
+	may: (folder: string, now: ReadonlySet<string>) => boolean = () => true
 ): { open: Set<string>; opened: Map<string, string[]> } {
 	const now = new Set(open);
 	const opened = new Map<string, string[]>();
@@ -155,12 +157,15 @@ export function openLoops(
 		const loops = loopsOf(pairs.values());
 		const named = (key: string) => ends[Number(key)];
 		const next = [...loops.keys()].map(named).flatMap((e) => (e.folder !== null && !kept.has(e.folder) && !now.has(e.folder) ? [e.folder] : []));
-		if (!next.length) return { open: now, opened };
+		let added = false;
 		for (const folder of next) {
+			if (!may(folder, now)) continue;
+			added = true;
 			now.add(folder);
 			const own = String(index.get(`folder\t${folder}`));
 			opened.set(folder, loops.get(own)!.filter((x) => x !== own).map((x) => { const e = named(x); return e.folder ?? e.item; }));
 		}
+		if (!added) return { open: now, opened };
 	}
 }
 
@@ -230,15 +235,15 @@ export type FolderBoxData = {
  */
 export function folderGraph(
 	nodes: CatalogNode[],
-	given: ReadonlySet<string>,
-	{ tree = folderTree(nodes), onclose, scope = [], kept = new Set() }: { tree?: FolderTree; onclose?: (folder: string) => void; scope?: readonly string[]; kept?: ReadonlySet<string> } = {}
-): { nodes: Node[]; edges: Edge[]; open: Set<string> } {
+	given: Iterable<string>,
+	{ tree = folderTree(nodes), onclose, onmore, scope = [], kept = new Set(), reserve = 0, explicit = false }: { tree?: FolderTree; onclose?: (folder: string) => void; onmore?: () => void; scope?: readonly string[]; kept?: ReadonlySet<string>; reserve?: number; explicit?: boolean } = {}
+): { nodes: Node[]; edges: Edge[]; open: Set<string>; fit: FolderFit } {
 	const byKey = new Map(nodes.map((n) => [n.key, n]));
-	const top = scopeTop(tree, scope);
-	// The scope's own folders, and every folder around them, are open: the scope is what is drawn. A folder
-	// that would wait in a loop drawn closed opens too, unless a person closed it (`kept`).
+	// What opens is decided once, for every way folders open: the scope, then the opens asked for while
+	// they fit, then loop folders within the room left, unless a person closed them (`kept`).
 	const waits = new Map(nodes.map((n) => [n.key, n.upstream.filter((up) => byKey.has(up))]));
-	const { open, opened } = openLoops(tree, new Set([...given, ...top.opened]), waits, kept);
+	const fit = fitOpenFolders(tree, given, waits, { scope, kept, reserve, explicit });
+	const { open, opened, top } = fit;
 	const labelOf = (x: string) => tree.folders.get(x)?.label ?? shortName(x);
 	const drawn: Node[] = [];
 	/** Each closed folder's card, by its id, with the folder's label: what an edge to it is called. */
@@ -261,12 +266,19 @@ export function folderGraph(
 		item: (key, box) => void drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, parentId: box, extent: 'parent', data: cardData(byKey.get(key)!) })
 	});
 	for (const key of top.nodes) drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, data: cardData(byKey.get(key)!) });
+	if (fit.more) drawn.push({ id: MORE_ID, type: 'stub', position: { x: 0, y: 0 }, selectable: false, data: { folder: '', label: `+${groupedCount(fit.more)} more · Pick folders`, title: 'Pick the folders to draw', onadd: onmore } });
 
 	const standIn = standInOf(tree, open);
 	const links = nodes.flatMap((n) => n.upstream.filter((up) => byKey.has(up)).map((up) => ({ from: up, to: n.key })));
 	const label = (id: string) => folderLabels.get(id) ?? shortName(id);
-	return { nodes: drawn, edges: twoWayEdges(visibleEdges(links, standIn, { label }), label), open };
+	const edges = twoWayEdges(visibleEdges(links, standIn, { label }), label);
+	// Lineage to a folder left out for room leads nowhere drawn.
+	const ids = fit.more ? new Set(drawn.map((n) => n.id)) : null;
+	return { nodes: drawn, edges: ids ? edges.filter((e) => ids.has(e.source) && ids.has(e.target)) : edges, open, fit };
 }
+
+/** The id of the card standing for the top-level folders left out for room. */
+export const MORE_ID = 'more:folders';
 
 /**
  * What a scope draws at its top level. No scope: the project's top folders. One folder: its
@@ -292,47 +304,113 @@ export function scopeTop(tree: FolderTree, scope: readonly string[]): { folders:
 	return { folders: known, nodes: [], opened };
 }
 
-/** How many cards and boxes a folder graph of the scope draws with `open` folders open. */
-export function drawnCount(tree: FolderTree, open: ReadonlySet<string>, scope: readonly string[] = []): number {
-	const top = scopeTop(tree, scope);
-	const all = new Set([...open, ...top.opened]);
-	const count = (folder: string): number => {
-		if (!all.has(folder)) return 1;
-		const f = tree.folders.get(folder)!;
-		return 1 + f.nodes.length + f.folders.reduce((sum, sub) => sum + count(sub), 0);
-	};
-	return top.nodes.length + top.folders.reduce((sum, f) => sum + count(f), 0);
+/** Every folder a scope draws, outermost first: its top level's folders and every folder inside them. */
+export function foldersInScope(tree: FolderTree, scope: readonly string[] = []): string[] {
+	const queue = [...scopeTop(tree, scope).folders];
+	for (let i = 0; i < queue.length; i++) queue.push(...tree.folders.get(queue[i])!.folders);
+	return queue;
 }
 
+/** What a folder graph draws: which folders open, what its top level holds, and what was held back. */
+export type FolderFit = {
+	/** Every folder drawn open: the scope's, the opens granted, and those opened for a loop. */
+	open: Set<string>;
+	/** The opens asked for that are drawn. */
+	granted: Set<string>;
+	/** The opens asked for that are not: drawing them would go over the limit. */
+	held: string[];
+	/** Each folder opened for a loop, with what it looped with. */
+	opened: Map<string, string[]>;
+	/** The top level drawn: the scope's folders and nodes, less any left out for room. */
+	top: { folders: string[]; nodes: string[] };
+	/** Top-level folders and nodes left out for room, drawn as one "+N more" card. */
+	more: number;
+	/** The cards and boxes drawn, the "+N more" card among them. */
+	count: number;
+	/** False only for an explicit view whose top level alone is over the limit: nothing is drawn. */
+	fits: boolean;
+};
+
+export type FitOptions = {
+	/** The folders the graph is scoped to; empty for the whole tree. */
+	scope?: readonly string[];
+	/** Folders a person closed: no loop opens them. */
+	kept?: ReadonlySet<string>;
+	/** The most cards and boxes drawn. */
+	cap?: number;
+	/** Cards drawn beside the folder graph, such as a selection's stubs, counted against the cap. */
+	reserve?: number;
+	/**
+	 * A view a person asked for, such as a selection: when even its top level is over the limit it is not
+	 * cut down to its largest folders, as that would draw something other than what was asked for.
+	 */
+	explicit?: boolean;
+};
+
 /**
- * Every folder in the scope opened, outermost first, until opening the next would draw more than
- * `cap` cards and boxes. `complete` says whether every folder opened; `opened` and `total` count the
- * scope's folders open and in all, for saying where it stopped.
+ * The one decision of what a folder graph opens, for every way folders open: the first draw, opening or
+ * closing a folder, Open all, revealing a node. `requested` are the opens asked for, oldest first; each
+ * is granted in that order while the graph stays within the cap, and an open that doesn't fit is held
+ * back, never closing one granted before it. Then, within the room left, a closed folder inside an open
+ * one that would wait in a loop opens to show the order; a top-level folder never opens for a loop, as
+ * opening every looped top folder of a large project is what draws thousands of cards. Nothing here
+ * blanks the graph: a scope of several folders whose boxes don't fit draws them closed, and a top level
+ * over the limit draws its largest folders and a "+N more" card, unless the view is `explicit`.
  */
-export function expandAll(tree: FolderTree, open: ReadonlySet<string>, scope: readonly string[] = [], cap = MAX_DRAWN): { open: Set<string>; complete: boolean; opened: number; total: number } {
-	const next = new Set(open);
-	const queue = [...scopeTop(tree, scope).folders];
-	const inScope: string[] = [];
-	for (let i = 0; i < queue.length; i++) {
-		inScope.push(queue[i]);
-		queue.push(...tree.folders.get(queue[i])!.folders);
+export function fitOpenFolders(tree: FolderTree, requested: Iterable<string>, waits: ReadonlyMap<string, readonly string[]>, { scope = [], kept = new Set(), cap = MAX_DRAWN, reserve = 0, explicit = false }: FitOptions = {}): FolderFit {
+	const room = cap - reserve;
+	const scoped = scopeTop(tree, scope);
+	let top = { folders: scoped.folders, nodes: scoped.nodes };
+	let base = new Set(scoped.opened);
+	const count = (open: ReadonlySet<string>, more: number) => {
+		const of = (folder: string): number => {
+			if (!open.has(folder)) return 1;
+			const f = tree.folders.get(folder)!;
+			return 1 + f.nodes.length + f.folders.reduce((sum, sub) => sum + of(sub), 0);
+		};
+		return top.nodes.length + top.folders.reduce((sum, f) => sum + of(f), 0) + (more ? 1 : 0);
+	};
+	// Several folders are drawn as boxes; when those don't fit, they are drawn closed, one level shallower.
+	if (count(base, 0) > room && top.folders.some((f) => base.has(f))) base = new Set([...base].filter((f) => !top.folders.includes(f)));
+	let more = 0;
+	if (count(base, 0) > room) {
+		const held = [...requested];
+		if (explicit) return { open: base, granted: new Set(), held, opened: new Map(), top, more: 0, count: count(base, 0), fits: false };
+		// The largest folders, by what they hold and then by path, then the top level's own nodes.
+		const sizeOf = (folder: string) => itemsIn(tree, folder).length;
+		const folders = [...top.folders].sort((a, b) => sizeOf(b) - sizeOf(a) || a.localeCompare(b));
+		const keep = Math.max(room - 1, 0);
+		more = folders.length + top.nodes.length - keep;
+		top = { folders: folders.slice(0, keep), nodes: top.nodes.slice(0, Math.max(keep - folders.length, 0)) };
 	}
-	let complete = true;
-	for (const folder of inScope) {
-		if (next.has(folder)) continue;
-		next.add(folder);
-		if (drawnCount(tree, next, scope) > cap) {
-			next.delete(folder);
-			complete = false;
-			break;
+	const open = new Set(base);
+	const granted = new Set<string>();
+	const held: string[] = [];
+	for (const folder of requested) {
+		if (open.has(folder) || !tree.folders.has(folder)) continue;
+		open.add(folder);
+		if (count(open, more) <= room) granted.add(folder);
+		else {
+			open.delete(folder);
+			held.push(folder);
 		}
 	}
-	return { open: next, complete, opened: inScope.filter((f) => next.has(f)).length, total: inScope.length };
+	const atTop = new Set(top.folders);
+	const loops = openLoops(tree, open, waits, kept, (folder, now) => !atTop.has(folder) && count(new Set([...now, folder]), more) <= room);
+	return { open: loops.open, granted, held, opened: loops.opened, top, more, count: count(loops.open, more), fits: true };
+}
+
+/** What a fit held back, for the toolbar: empty when every open asked for was drawn. */
+export function heldNote(tree: FolderTree, fit: FolderFit | undefined): string {
+	const held = fit?.held ?? [];
+	if (!held.length) return '';
+	const what = held.length === 1 ? (tree.folders.get(held[0])?.label ?? shortName(held[0])) : `${groupedCount(held.length)} folders`;
+	return `${what} left closed · limit ${groupedCount(MAX_DRAWN)} cards`;
 }
 
 export type ScopeGraphOptions = {
-	/** Folders open below the scope, when drawing by folder. */
-	open: ReadonlySet<string>;
+	/** Folders asked to open below the scope, oldest first, when drawing by folder. */
+	open: Iterable<string>;
 	/** The folders the graph is scoped to; empty for the whole of `nodes`. */
 	scope?: readonly string[];
 	tree?: FolderTree;
@@ -341,6 +419,12 @@ export type ScopeGraphOptions = {
 	onclose?: (folder: string) => void;
 	/** Folders a person closed: they stay closed even when the graph would open them to show the order. */
 	kept?: ReadonlySet<string>;
+	/** Cards drawn beside the graph, counted against the cap. */
+	reserve?: number;
+	/** A view a person asked for: its top level is never cut down to fit. */
+	explicit?: boolean;
+	/** "+N more folders · Pick folders" was clicked. */
+	onmore?: () => void;
 };
 
 /** Whether a scope of this many nodes opens by folder. */
@@ -352,10 +436,10 @@ export const opensByFolder = (count: number) => count > GROUPED_ABOVE;
  * level's folders as closed cards (or `open` boxes) and its own nodes as cards; a smaller one node
  * by node. `nodes` are the scope's nodes; lineage to nodes outside them is left out.
  */
-export function scopeGraph(nodes: CatalogNode[], { open, scope = [], tree = folderTree(nodes), grouped = opensByFolder(nodes.length), onclose, kept }: ScopeGraphOptions): { nodes: Node[]; edges: Edge[]; grouped: boolean; standIn: (key: string) => string } {
+export function scopeGraph(nodes: CatalogNode[], { open, scope = [], tree = folderTree(nodes), grouped = opensByFolder(nodes.length), onclose, kept, reserve, explicit, onmore }: ScopeGraphOptions): { nodes: Node[]; edges: Edge[]; grouped: boolean; standIn: (key: string) => string; fit?: FolderFit } {
 	if (grouped) {
-		const graph = folderGraph(nodes, open, { tree, onclose, scope, kept });
-		return { nodes: graph.nodes, edges: graph.edges, grouped, standIn: standInOf(tree, graph.open) };
+		const graph = folderGraph(nodes, open, { tree, onclose, scope, kept, reserve, explicit, onmore });
+		return { nodes: graph.nodes, edges: graph.edges, grouped, standIn: standInOf(tree, graph.open), fit: graph.fit };
 	}
 	const keys = new Set(nodes.map((n) => n.key));
 	const graph = catalogGraph(nodes);
