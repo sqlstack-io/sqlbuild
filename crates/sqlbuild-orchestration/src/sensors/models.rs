@@ -615,6 +615,20 @@ pub(crate) struct StoredEvaluationEvent {
     pub(crate) fact_json: serde_json::Value,
 }
 
+/// A current sensor and its newest requested tick, if it has one.
+#[derive(Debug, Deserialize)]
+pub(crate) struct NewestTick {
+    pub(crate) trigger_id: Uuid,
+    pub(crate) evaluation_id: Option<Uuid>,
+}
+
+/// A run one of those newest ticks requested.
+#[derive(Debug, Deserialize)]
+pub(crate) struct NewestRunRequest {
+    pub(crate) run_id: Uuid,
+    pub(crate) evaluation_id: Uuid,
+}
+
 /// A run key the sensor requested and the run it made.
 #[derive(Debug, Deserialize)]
 pub(crate) struct StoredRunRequest {

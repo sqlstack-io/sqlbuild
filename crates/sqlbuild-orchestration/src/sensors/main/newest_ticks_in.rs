@@ -2,19 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::sensors::_helpers::ticks::person_ticks::projected;
 use crate::sensors::_helpers::ticks::unreadable::with_requested_runs;
-use crate::sensors::models::{PersonSensorEvaluation, StoredEvaluationEvent};
+use crate::sensors::models::{
+    NewestRunRequest, NewestTick, PersonSensorEvaluation, StoredEvaluationEvent,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Each current sensor's newest tick in the target, as its own history lists it first; three statements however many
-/// sensors the target has, each reading only those sensors' rows through their primary-key prefix.
-pub async fn newest_ticks_in(
+/// Each current sensor's newest tick, as its own history lists it first, in three statements however many sensors.
+pub(crate) async fn newest_ticks_in(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     evidence: bool,
@@ -57,16 +57,4 @@ pub async fn newest_ticks_in(
         .filter_map(|tick| Some((*sensor.get(&tick.evaluation_id)?, tick)))
         .collect();
     Ok((transaction, ticks))
-}
-
-#[derive(Debug, Deserialize)]
-struct NewestTick {
-    trigger_id: Uuid,
-    evaluation_id: Option<Uuid>,
-}
-
-#[derive(Debug, Deserialize)]
-struct NewestRunRequest {
-    run_id: Uuid,
-    evaluation_id: Uuid,
 }

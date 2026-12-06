@@ -1,11 +1,11 @@
 //! Authored trigger controls and bounded calendars evaluated only in the location interpreter.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use chrono_tz::Tz;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use serde_json::{Value, json};
 use sqlbuild_analysis::graph::models::ProjectGraph;
@@ -14,8 +14,11 @@ use sqlbuild_orchestration::declarations::models::Schedule;
 use sqlbuild_orchestration::scheduler::constants::MAX_TICKS_PER_BATCH;
 
 use crate::graph::models::ProjectSelection;
+use crate::project_snapshot::constants::{CALENDAR_CONSUMER, SENSOR_CONSUMER};
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::constants::CALENDAR_WINDOW_PARAMETER;
+use sqlbuild_python_base::native_host::constants::SENSOR_CONTEXT_PARAMETER;
+use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_base::native_host::constants::SOURCE_NEW_DATA_CONDITION;
 use sqlbuild_python_base::native_host::constants::SOURCE_STALE_CONDITION;
 use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
@@ -153,4 +156,34 @@ pub(crate) fn sensor_nodes(
         )));
     }
     Ok(json!(nodes))
+}
+
+/// The sensors `target` publishes and the calendars, each as its Used by entry, its function and its own argument.
+pub(crate) fn orchestration_consumers<'py>(
+    py: Python<'py>,
+    (sensors, calendars, target): (
+        &[AuthoredSensor],
+        &BTreeMap<String, Bound<'py, PyAny>>,
+        &str,
+    ),
+) -> PyResult<Vec<(Value, Bound<'py, PyAny>, &'static str)>> {
+    let mut called: Vec<(Value, Bound<'py, PyAny>, &'static str)> = Vec::new();
+    for sensor in sensors {
+        let published = sensor.targets.is_empty() || sensor.targets.iter().any(|t| t == target);
+        if let (true, Some(name), Some(function)) = (published, &sensor.name, &sensor.function) {
+            called.push((
+                json!({ "kind": SENSOR_CONSUMER, "name": name }),
+                function.bind(py).clone(),
+                SENSOR_CONTEXT_PARAMETER,
+            ));
+        }
+    }
+    for (name, calendar) in calendars {
+        called.push((
+            json!({ "kind": CALENDAR_CONSUMER, "name": name }),
+            calendar.getattr("function")?,
+            CALENDAR_WINDOW_PARAMETER,
+        ));
+    }
+    Ok(called)
 }
