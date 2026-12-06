@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.306.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.306.0...v0.306.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* count the models --changed leaves alone as done for the assets that read them ([#1958](https://github.com/sqlstack-io/sqlbuild/issues/1958)) ([b0c0b93](https://github.com/sqlstack-io/sqlbuild/commit/b0c0b93467d04f5f84b981e8d29d65d9361de306))
+* report a running loader as its source so a lost worker fails it R013 ([#1933](https://github.com/sqlstack-io/sqlbuild/issues/1933)) ([999cee2](https://github.com/sqlstack-io/sqlbuild/commit/999cee2ddc18d1a7eccf8dcab2fc1d105b8f2adc))
+
 ## [0.306.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.305.0...v0.306.0) (2026-12-06)
 
 
