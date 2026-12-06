@@ -133,9 +133,7 @@ _EXISTING_ROWS: str = (
             select=("+asset:count_orders",),
             orders_sql=_FAILING_ORDERS_SQL,
             expected_exit_code=1,
-            expected_output_patterns=(
-                r"count_orders\s+SKIP\s+Upstream SQL resource did not succeed: orders",
-            ),
+            expected_output_patterns=(r"count_orders\s+SKIP\s+upstream orders failed",),
             expected_row_counts={},
             expected_node_counts={},
             expected_missing_tables=("count_orders_result",),
@@ -145,9 +143,7 @@ _EXISTING_ROWS: str = (
             select=("+asset:orders_extract",),
             orders_sql=_FAILING_ORDERS_SQL,
             expected_exit_code=1,
-            expected_output_patterns=(
-                r"orders_extract\s+SKIP\s+Upstream SQL resource did not succeed: orders",
-            ),
+            expected_output_patterns=(r"orders_extract\s+SKIP\s+upstream orders failed",),
             expected_row_counts={},
             expected_node_counts={},
             expected_missing_tables=("orders_extract_result",),
@@ -157,10 +153,7 @@ _EXISTING_ROWS: str = (
             select=("+asset:count_order_summary",),
             orders_sql=_FAILING_ORDERS_SQL,
             expected_exit_code=1,
-            expected_output_patterns=(
-                r"count_order_summary\s+SKIP\s+"
-                r"Upstream SQL resource did not succeed: order_summary",
-            ),
+            expected_output_patterns=(r"count_order_summary\s+SKIP\s+upstream orders failed",),
             expected_row_counts={},
             expected_node_counts={},
             expected_missing_tables=("count_order_summary_result",),

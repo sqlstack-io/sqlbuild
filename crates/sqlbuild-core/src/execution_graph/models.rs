@@ -47,6 +47,8 @@ pub struct ExecutionGraph {
     pub(crate) checks: HashMap<usize, Vec<usize>>,
     /// A node's gating upstreams; one succeeded frontier gate runs it, else any unsucceeded gate keeps it.
     pub(crate) gates: HashMap<usize, Vec<(usize, bool)>>,
+    /// The upstreams of each node that joins any of them: one success runs it, all kept keeps it.
+    pub(crate) any_of: HashMap<usize, Vec<usize>>,
     pub(crate) edges: usize,
 }
 

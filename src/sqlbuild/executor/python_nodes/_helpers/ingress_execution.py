@@ -9,6 +9,7 @@ from functools import partial
 from typing import Any
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CostContext,
     DiscoveredAssetFunction,
     DiscoveredLoaderFunction,
@@ -74,6 +75,7 @@ def execute_ingress_python_loader_nodes(
     source_map: Mapping[str, SourceEntry],
     sql_stage_sources: tuple[str, ...],
     runtime: PythonNodeRuntime,
+    verdicts: BuildVerdicts,
     callbacks: IngressCallbacks | None = None,
 ) -> PythonIngressLoaderExecutorResult:
     """Run ingress nodes in lifecycle order, first refusing a window any run loader can't apply."""
@@ -121,7 +123,7 @@ def execute_ingress_python_loader_nodes(
         ),
         python_graph=python_graph,
     )
-    results: IngressResultAccumulator = IngressResultAccumulator()
+    results: IngressResultAccumulator = IngressResultAccumulator(verdicts)
     resolved_result_store: Any | None = (
         runtime.result_store
         if runtime.result_store is not None
@@ -157,6 +159,7 @@ def execute_ingress_python_loader_nodes(
     scheduler_result: LifecycleSchedulerResult = run_lifecycle_scheduler(
         nodes=lifecycle_nodes,
         handler=lambda node: execute(node=node, on_runtime=node_runtime),
+        skip=lambda node: _verdict_skip(node=node, verdicts=verdicts),
         concurrency=_item_concurrency(
             nodes=lifecycle_nodes,
             python_graph=python_graph,
@@ -245,6 +248,7 @@ def _item_concurrency(
         DiscoveredItemPool(
             runtime=runtime,
             run_state=run_state,
+            verdicts=results.verdicts,
             callbacks=DiscoveredItemCallbacks(
                 ready=lambda: tuple(
                     _to_executable_python_node(python_graph.nodes_by_name[node.name])
@@ -267,6 +271,24 @@ def _item_concurrency(
 
     return LifecycleConcurrency(
         eligible=lambda node: node.name in parallel or node.name in loader_names, run=run_ready
+    )
+
+
+def _verdict_skip(
+    *, node: LifecycleExecutionNode, verdicts: BuildVerdicts
+) -> LifecycleNodeResult | None:
+    """The skipped result of `node` when the build's verdicts keep it from running."""
+
+    skip: tuple[str, str] | None = verdicts.skip_node(node.name)
+    if skip is None:
+        return None
+    reason, mode = skip
+    return LifecycleNodeResult(
+        name=node.name,
+        kind=node.kind,
+        status=LifecycleNodeStatus.SKIPPED,
+        skip_reason=reason,
+        skip_mode=SkipMode(mode),
     )
 
 
@@ -330,6 +352,7 @@ def _execute_ingress_python_node(
     result: PythonNodeExecutionResult = run_ready_python_node(
         node=executable_node,
         upstream_results=upstream_results,
+        verdicts=results.verdicts,
         runtime=replace(runtime, on_start=callbacks.on_asset_start),
         statement_recorder=StatementRecorder(),
         run_state=run_state,

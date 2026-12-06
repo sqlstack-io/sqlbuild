@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from sqlbuild._native import DiscoveredCheckFunction, PythonNodeGraph
+from sqlbuild._native import BuildVerdicts, DiscoveredCheckFunction, PythonNodeGraph
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
     execute_ingress_python_loader_nodes,
@@ -33,6 +33,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import (
     ingress_source_map,
     missing_warehouse_runtime,
     python_check_function_for_case,
+    recorded_verdicts,
     reset_ingress_calls,
 )
 from tests.unit.src.sqlbuild.executor.scheduling.classes.helpers import MissingWarehouseAdapter
@@ -69,6 +70,7 @@ def test_given_an_unusable_job_warehouse_when_running_ingress_then_only_that_nod
 
     result: PythonIngressLoaderExecutorResult = execute_ingress_python_loader_nodes(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset({"prepare_ingress_orders", "load_ingress_orders"}),
         loader_functions=(ingress_loader_function(),),
         source_map=ingress_source_map(),
@@ -99,7 +101,7 @@ def test_given_an_unusable_job_warehouse_when_running_ingress_then_only_that_nod
         CheckWarehouseFailureTestCase(
             description="a blocked check keeps its block and never switches",
             upstream_status=PythonNodeStatus.FAILED,
-            expected_error_message="Upstream Python node failed: upstream_task",
+            expected_error_message="upstream upstream_task failed",
             expected_switch_attempts=0,
         ),
     ],
@@ -111,16 +113,16 @@ def test_given_an_unusable_job_warehouse_when_running_a_check_then_it_fails_alon
     check_function: DiscoveredCheckFunction = python_check_function_for_case("passes")
     adapter: MissingWarehouseAdapter = MissingWarehouseAdapter(session_warehouse=None)
 
+    graph: PythonNodeGraph = build_python_check_graph(check_function=check_function)
+    upstream: PythonNodeExecutionResult = PythonNodeExecutionResult(
+        node_name="upstream_task", kind=PythonNodeKind.ASSET, status=test_case.upstream_status
+    )
+
     results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
         check_functions=(check_function,),
-        python_graph=build_python_check_graph(check_function=check_function),
-        upstream_python_results=(
-            PythonNodeExecutionResult(
-                node_name="upstream_task",
-                kind=PythonNodeKind.ASSET,
-                status=test_case.upstream_status,
-            ),
-        ),
+        python_graph=graph,
+        verdicts=recorded_verdicts(graph, upstream),
+        upstream_python_results=(upstream,),
         upstream_load_results=(),
         run_state=PythonNodeRunState(),
         runtime=missing_warehouse_runtime(adapter=adapter, node=check_function.name),

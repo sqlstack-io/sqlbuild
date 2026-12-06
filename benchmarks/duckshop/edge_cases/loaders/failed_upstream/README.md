@@ -17,3 +17,16 @@ warehouse round trip and its load waits on SQL; tests add `allow_warehouse_round
 `broken_model` fails at run time and the asset `broken_asset` raises. A model, a scalar and a table
 function read the model, an asset and a check depend on it, and a loader and a files load depend on
 the asset. None of them may run. The unit test of `after_model` reads its fixtures, so it still runs.
+
+`join/` has the asset `combined_feed` read two assets, `first_feed` and `second_feed`. Setting
+`FIRST_FEED` or `SECOND_FEED` to `fail` fails that asset and to `skip` soft-skips it. A failure
+skips `combined_feed` with `upstream first_feed failed`, naming the first failure when both fail.
+One soft skip beside a success still runs it; two soft skips soft-skip it with `upstream first_feed
+was not run`.
+
+`read_side/` has the asset `order_snapshot` read the model `orders`, the asset `order_summary` read
+`order_snapshot`, and the check `summary_check` read `order_summary`. Setting `FAIL_SNAPSHOT` fails
+`order_snapshot`: `order_summary` skips with `upstream order_snapshot failed`, and the check fails
+naming the same root rather than the asset between them. The model `broken_feed` fails ahead of
+`orders`, so under `--fail-fast` `orders` never runs, and both assets skip with `upstream orders was
+not run` rather than one naming the other.
