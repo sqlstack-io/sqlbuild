@@ -1028,12 +1028,13 @@ describe('node error text', () => {
 				if (path.endsWith('/bootstrap')) {
 					return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'cara', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } });
 				}
-				const body = await request.json();
+				const body = (await request.json()) as { nodes: { node_key: string }[] };
 				asked.push({ path, body });
-				return Response.json([
-					{ run_id: RUN, node_key: 'model:orders', error: { node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' }, refusal: null, decision_id: null },
-					{ run_id: RUN, node_key: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers', decision_id: '0191f0ff-0000-7000-8000-000000000009' }
-				]);
+				const answers: Record<string, unknown> = {
+					'model:orders': { run_id: RUN, node_key: 'model:orders', error: { node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' }, refusal: null, decision_id: null },
+					'model:customers': { run_id: RUN, node_key: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers', decision_id: '0191f0ff-0000-7000-8000-000000000009' }
+				};
+				return Response.json(body.nodes.map((n) => answers[n.node_key]));
 			})
 		);
 		return asked;
@@ -1062,7 +1063,11 @@ describe('node error text', () => {
 		await client.bootstrap();
 		await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:orders' }, { runId: RUN, nodeKey: 'model:customers' }]);
 		expect(await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:customers' }])).toEqual([{ runId: RUN, nodeKey: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers' }]);
-		await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:customers' }, { runId: RUN, nodeKey: 'model:orders' }]);
+		// Answered in the order asked, the remembered refusal among the read errors.
+		expect((await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:orders' }, { runId: RUN, nodeKey: 'model:customers' }])).map((r) => [r.nodeKey, r.refusal, r.error?.errorCode ?? null])).toEqual([
+			['model:orders', null, 'T002'],
+			['model:customers', 'missing view.evidence on model:customers', null]
+		]);
 		expect(asked.map((a) => a.body)).toEqual([
 			{ nodes: [{ run_id: RUN, node_key: 'model:orders' }, { run_id: RUN, node_key: 'model:customers' }] },
 			{ nodes: [{ run_id: RUN, node_key: 'model:orders' }] }

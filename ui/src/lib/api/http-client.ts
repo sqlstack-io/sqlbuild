@@ -661,14 +661,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		async getRunNodeErrors(scope: Scope, nodes: readonly { runId: string; nodeKey: string }[]): Promise<RunNodeErrorRead[]> {
 			if (!evidenceLocations.has(scope.locationId)) throw new ApiError("You may not view node error text here", 403);
 			const refusalKey = (runId: string, nodeKey: string) => `${scope.locationId}|${runId}|${nodeKey}`;
-			const known: RunNodeErrorRead[] = [];
-			const asking: { run_id: string; node_key: string }[] = [];
-			for (const n of nodes) {
-				const refusal = errorRefused.get(refusalKey(n.runId, n.nodeKey));
-				if (refusal) known.push({ runId: n.runId, nodeKey: n.nodeKey, error: null, refusal });
-				else asking.push({ run_id: n.runId, node_key: n.nodeKey });
-			}
-			if (!asking.length) return known;
+			const asking = nodes.filter((n) => !errorRefused.has(refusalKey(n.runId, n.nodeKey))).map((n) => ({ run_id: n.runId, node_key: n.nodeKey }));
+			const answers = new Map<string, RunNodeErrorRead>();
+			const answer = () => nodes.map((n) => answers.get(refusalKey(n.runId, n.nodeKey)) ?? { runId: n.runId, nodeKey: n.nodeKey, error: null, refusal: errorRefused.get(refusalKey(n.runId, n.nodeKey)) ?? null });
+			if (!asking.length) return answer();
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const { data, error, response } = await http.POST('/api/control/locations/{location_id}/targets/{target}/node-errors', {
 				params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } },
@@ -676,16 +672,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			for (const r of data) if (r.refusal) errorRefused.set(refusalKey(r.run_id, r.node_key), r.refusal);
-			return [
-				...known,
-				...data.map((r) => ({
+			for (const r of data) {
+				if (r.refusal) errorRefused.set(refusalKey(r.run_id, r.node_key), r.refusal);
+				answers.set(refusalKey(r.run_id, r.node_key), {
 					runId: r.run_id,
 					nodeKey: r.node_key,
 					error: r.error ? { nodeKey: r.node_key, errorCode: r.error.error_code ?? null, message: r.error.message ?? null, file: r.error.path ?? null } : null,
 					refusal: r.refusal ?? null
-				}))
-			];
+				});
+			}
+			return answer();
 		},
 		async getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
 			const refusal = `${scope.locationId}|${runId}`;
