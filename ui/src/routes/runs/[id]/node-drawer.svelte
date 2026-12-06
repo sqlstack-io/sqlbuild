@@ -2,6 +2,8 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
+	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
+	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunDrawer from './run-drawer.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
@@ -71,6 +73,9 @@
 		return st?.sqlRecorded && app.client.supports('getStatementSql') ? client.getStatementSql(scope, st.runId, st.id).then((r) => r.sql) : Promise.resolve(null);
 	});
 	let sqlMode = $state<'raw' | 'compiled'>('compiled');
+	let sqlOpen = $state(false);
+	// The panel shows this many lines of a statement in its scrolling box; Expand has the rest.
+	const SQL_PANEL_LINES = 400;
 
 	// "open in warehouse" only where the adapter has a URL for a query; per-adapter URLs come later.
 	const queryHref = $derived(running?.queryId ? warehouseQueryUrl(app.location?.target.adapter, running.queryId) : null);
@@ -82,16 +87,20 @@
 {#if n && key}
 	<RunDrawer label="{name} in this run" testid="node-drawer" onclose={() => view.openDrawer(null)} bind:width>
 		{#snippet header()}
-			<span class="name" title={key}>{name}</span>
+			<!-- The name alone beside ✕, cut short when long; the links go with the facts under it. -->
+			<div class="name-row">
+				<span class="name" title={key} data-testid="node-panel-name">{name}</span>
+				<CopyButton value={name} label="Copy node name" showValue={false} />
+			</div>
 			<div class="meta">
 				<span>{n.kind}</span>
 				{#if d?.group}<span>{d.group}</span>{/if}
 				{#if n.jobKey && view.detail?.children.length}<span><a href={to(`/runs/${n.runId}`)}>{n.jobKey} · {shortRunId(n.runId)}</a></span>{/if}
+				<span class="links">
+					<a class="link" href={to(`/catalog/${key}`)} title="Open {key} in the Catalog">Catalog ↗</a>
+					<a class="link" href={to(`/lineage?focus=${encodeURIComponent(key)}`)} title="Open {key} on Lineage">Lineage ↗</a>
+				</span>
 			</div>
-		{/snippet}
-		{#snippet actions()}
-			<a class="link" href={to(`/catalog/${key}`)} title="Open {key} in the Catalog">Catalog ↗</a>
-			<a class="link" href={to(`/lineage?focus=${encodeURIComponent(key)}`)} title="Open {key} on Lineage">Lineage ↗</a>
 		{/snippet}
 			<InspectorSection title="In this run">
 				{#if traceback}
@@ -172,7 +181,7 @@
 
 			{#if d?.sql}
 				<InspectorSection title="SQL as it ran">
-					<CodePreview file="{name}.sql" code={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} maxLines={16} />
+					<CodePreview file="{name}.sql" code={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} maxLines={SQL_PANEL_LINES} scroll onOpen={() => (sqlOpen = true)} />
 				</InspectorSection>
 			{:else if d?.code}
 				<InspectorSection title="Code">
@@ -191,16 +200,43 @@
 			{#if d}
 				<InspectorSection title="Details">
 					<dl class="kv">
-						{#if d.relation}<div><dt>Relation</dt><dd class="mono">{relationName(d.relation)}</dd></div>{/if}
-						{#if d.path}<div><dt>File</dt><dd class="mono">{d.path}</dd></div>{/if}
+						{#if d.relation}{@render path('Relation', relationName(d.relation))}{/if}
+						{#if d.path}{@render path('File', d.path)}{/if}
 					</dl>
 					{#if d.description}<p class="desc">{d.description}</p>{/if}
 				</InspectorSection>
 			{/if}
 	</RunDrawer>
+	{#if sqlOpen && d?.sql}
+		<!-- The whole statement, large, over the page; Esc closes it and leaves the panel open. -->
+		<div class="sql-full" role="dialog" aria-modal="true" aria-label="{name}.sql" data-testid="sql-viewer">
+			<SqlViewer name={name} raw={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} onClose={() => (sqlOpen = false)} />
+		</div>
+	{/if}
 {/if}
 
+<svelte:window onkeydowncapture={(e) => {
+	if (sqlOpen && e.key === 'Escape') {
+		e.preventDefault();
+		sqlOpen = false;
+	}
+}} />
+
+<!-- A relation or file path, which breaks between its parts rather than inside one, with a copy button. -->
+{#snippet path(label: string, value: string)}
+	<div>
+		<dt>{label}</dt>
+		<dd class="mono path"><span data-testid="node-panel-{label.toLowerCase()}">{#each value.split(/(?<=[./_])/) as part, i (i)}{part}<wbr />{/each}</span> <CopyButton {value} label="Copy {label.toLowerCase()}" showValue={false} /></dd>
+	</div>
+{/snippet}
+
 <style>
+	.name-row {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+		gap: 4px;
+	}
 	.name {
 		overflow: hidden;
 		min-width: 0;
@@ -225,6 +261,31 @@
 		content: '·';
 		margin-right: 12px;
 		color: var(--sb-text-faint);
+	}
+	.meta .links {
+		display: flex;
+		gap: 12px;
+		margin-left: auto;
+	}
+	.meta .links::before {
+		content: none;
+	}
+	.path {
+		overflow-wrap: break-word;
+	}
+	.sql-full {
+		position: fixed;
+		inset: 24px;
+		z-index: 40;
+		display: flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		background: var(--background);
+		box-shadow: 0 0 0 24px rgb(0 0 0 / 0.5), 0 12px 40px rgb(0 0 0 / 0.45);
+	}
+	.sql-full > :global(*) {
+		min-width: 0;
+		flex: 1;
 	}
 	.status-top {
 		margin: 2px 0 8px;
@@ -256,7 +317,7 @@
 	}
 	.kv div {
 		display: grid;
-		grid-template-columns: 90px 1fr;
+		grid-template-columns: 90px minmax(0, 1fr);
 	}
 	dt {
 		color: var(--sb-text-faint);
