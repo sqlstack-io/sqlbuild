@@ -1153,3 +1153,43 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await note.click();
 	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
 });
+
+test('a group run names the jobs a failure held back, says on each row what held it, and its +N shows them all; idle ticks stay within budget', async ({ page }) => {
+	const { fake, run } = server(Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`), 150);
+	const [failed, ...held] = run.members;
+	for (const k of Object.keys(failed.nodes)) failed.nodes[k] = 'success';
+	failed.nodes['model:job_00_10'] = 'failed';
+	failed.nodes['model:job_00_11'] = 'failed';
+	failed.failed = true;
+	for (const m of held) {
+		m.blockedBy = failed.jobKey;
+		for (const k of Object.keys(m.nodes)) m.nodes[k] = 'skipped';
+	}
+	await page.clock.install();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	// The header names two of the 19 jobs held back and counts the rest; the failed job's row says nothing of being held.
+	const heldBack = page.getByTestId('held-back');
+	await expect(heldBack).toHaveText(/held back\s+job_01,\s*job_02\s*\+17/, { timeout: 30_000 });
+	const tree = page.getByTestId('run-tree');
+	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(`^Open ${job}\\b`) }).first();
+	await expect(row('job_01')).toContainText('blocked by job_00 · job_00_10 failed (+1)');
+	await expect(row('job_00')).not.toContainText('blocked by');
+
+	// Clock ticks on an ended run with 19 blocked rows do no pass over its 3,000 nodes or its failures.
+	const settle = await countCalls(page, fake);
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(4000);
+	await settle();
+	await page.clock.runFor(5000);
+	const idle = await settle();
+	expect(idle, `calls in 5 idle ticks: ${idle}`).toBeLessThan(5 * IDLE_CALLS_PER_TICK);
+
+	// +17 shows the blocked jobs in the tree: the failed job leaves it, the held ones stay.
+	await heldBack.getByRole('button', { name: '+17' }).click();
+	await page.clock.runFor(1000);
+	await expect(row('job_00')).toHaveCount(0);
+	await expect(row('job_01')).toBeVisible();
+	await page.screenshot({ path: test.info().outputPath('held-back-more.png') });
+});
