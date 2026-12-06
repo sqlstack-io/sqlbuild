@@ -32,8 +32,9 @@ jobs:
             say "Another nightly-verify issue is still open; releases stay held"
             exit 0
           fi
-          head_sha="$(gh api "repos/${GH_REPO}/pulls?state=open&per_page=100" \
-            --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].head.sha // empty')"
+          head_sha="$(gh api --paginate "repos/${GH_REPO}/pulls?state=open&per_page=100" \
+            --jq '.[] | select(any(.labels[]; .name == "autorelease: pending")) | .head.sha')"
+          head_sha="${head_sha%%$'\n'*}"
           if [[ -z "${head_sha}" ]]; then
             say "No release pull request is open"
             exit 0

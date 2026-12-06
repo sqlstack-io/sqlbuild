@@ -68,7 +68,8 @@ if arguments[:2] == ["issue", "list"]:
 elif arguments[:2] == ["pr", "list"]:
     reply = [{"headRefOid": "release-head"}] if state["release_open"] else []
 elif arguments[0] == "api" and "/issues?" in command:
-    reply = [{"number": number} for number in state["open_issues"]]
+    # May still list the issue that just closed; a pull request with the label is not an issue.
+    reply = [{"number": number} for number in state["open_issues"] + [state["closed_issue"]]]
     reply.append({"number": 1801, "pull_request": {}})
 elif arguments[0] == "api" and "/pulls?" in command:
     labels = [{"name": "autorelease: pending"}] if state["release_open"] else []
