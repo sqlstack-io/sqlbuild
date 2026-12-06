@@ -105,6 +105,7 @@ test('at phone width the menu opens the sidebar as a drawer, and it closes every
 
 for (const [width, height] of [
 	[390, 844],
+	[1024, 768],
 	[1440, 900]
 ] as const) {
 	test(`at ${width} px the Plan, Runs, Run and Lineage pages fit the viewport`, async ({ page }) => {

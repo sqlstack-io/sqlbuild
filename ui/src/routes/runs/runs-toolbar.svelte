@@ -143,7 +143,6 @@
 	.tabs-bar {
 		display: flex;
 		flex: 0 0 auto;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 0 20px;
@@ -190,7 +189,6 @@
 	.filter-bar {
 		display: flex;
 		flex: 0 0 auto;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 9px 20px;
@@ -198,7 +196,7 @@
 	}
 	.search {
 		display: flex;
-		width: min(380px, 100%);
+		width: 380px;
 		height: 30px;
 		align-items: center;
 		gap: 7px;
@@ -207,6 +205,16 @@
 		border-radius: 2px;
 		background: var(--background);
 		color: var(--sb-text-faint);
+	}
+	/* At phone width the toolbars wrap whole controls, and the search fits the row. */
+	@media (max-width: 767px) {
+		.tabs-bar,
+		.filter-bar {
+			flex-wrap: wrap;
+		}
+		.search {
+			width: 100%;
+		}
 	}
 	.search:focus-within {
 		border-color: color-mix(in srgb, var(--primary) 55%, var(--border));

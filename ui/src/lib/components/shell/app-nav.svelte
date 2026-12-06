@@ -4,10 +4,10 @@
 	import AppSidebar from '../app-sidebar.svelte';
 	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 
-	/** The sidebar beside the page from 768 px; below that, a drawer the page header's menu button opens. */
+	/** The sidebar beside the page from 48rem (768 px), Tailwind's `md`; below that, a drawer the page header's menu button opens. */
 	let { blocked = false }: { blocked?: boolean } = $props();
 
-	const wide = new MediaQuery('min-width: 768px');
+	const wide = new MediaQuery('min-width: 48rem');
 	let dialog = $state<HTMLDialogElement>();
 
 	// A modal dialog moves focus into itself, keeps the page behind it inert, closes on Escape and, on closing,
