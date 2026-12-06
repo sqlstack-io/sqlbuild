@@ -331,8 +331,8 @@ impl BuildVerdicts {
         Ok(self.decide_node(name)?.and_then(skip_of))
     }
 
-    /// Why the Python check `name` does not run, and whether a failure upstream blocks it.
-    fn skip_check(&self, name: &str) -> PyResult<Option<(String, bool)>> {
+    /// Why the Python check `name` does not run, `hard` or `soft` as `skip` words it, and whether a failure blocks it.
+    fn skip_check(&self, name: &str) -> PyResult<Option<(String, &'static str, bool)>> {
         let verdict: Option<Verdict> = self.decide_node(name)?;
         let failed: bool = matches!(
             verdict,
@@ -343,7 +343,7 @@ impl BuildVerdicts {
         );
         Ok(verdict
             .and_then(skip_of)
-            .map(|(reason, _)| (reason, failed)))
+            .map(|(reason, mode)| (reason, mode, failed)))
     }
 
     /// Why the Python node `name`, which never became ready, did not run; records it as not run.
