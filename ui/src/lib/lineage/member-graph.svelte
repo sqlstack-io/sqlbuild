@@ -64,6 +64,7 @@
 		selection = { member: jobKey };
 		anchorOn(memberNodeId(jobKey), memberNodeId(jobKey));
 		expanded = toggled(expanded, jobKey);
+		folderNote = '';
 	}
 	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
 	// the view fits only when the graph first shows and on the Fit button.
@@ -75,7 +76,7 @@
 		const drawn = graph.fits.get(jobKey);
 		if (!drawn) return;
 		const settled = settleOpens(drawn.tree, next, drawn.fit);
-		expandNote = settled.note;
+		folderNote = settled.note;
 		if (settled.asked !== next) openFolders = new Map([...openFolders, [jobKey, settled.asked]]);
 	}
 	/** For each member, the folders inside it a person closed. */
@@ -153,6 +154,8 @@
 	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, kept: keptClosed, onclose: closeMemberFolder } : undefined);
 
 	let expandNote = $state('');
+	/** What the last folder opened inside a member held back; cleared when a member opens or closes. */
+	let folderNote = $state('');
 	/** Opens every folder, then every member whose nodes are known, in order, stopping before the graph draws too many cards. */
 	function expandEverything() {
 		openMemberFolders = new Set(tree.folders.keys());
@@ -175,6 +178,7 @@
 		openMemberFolders = new Set();
 		keptClosed = new Set();
 		expandNote = '';
+		folderNote = '';
 	}
 	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. Folders stays as chosen. */
 	export async function reset() {
@@ -254,7 +258,7 @@
 <div class="member-graph">
 	{#if toolbar === true}<GraphToolbar
 		folders={hasFolders ? { on: foldersOn, toggle: toggleFolders } : undefined}
-		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: expandNote }}
+		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: folderNote || expandNote }}
 		focus={{ on: !!focusOn, can: !!selection, toggle: toggleFocus, title: 'Show only the selected job and the jobs it waits for or that wait for it' }}
 		onreset={reset}
 		{details}
