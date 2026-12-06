@@ -332,20 +332,51 @@ export function createRunDetailState(runId: string) {
 	}
 
 	// ---- failed nodes' error text ----
-	// An audited evidence read: once per node, and only when the error is shown.
-	const errorsReadable = $derived(app.client.supports('getRunNodeError') && app.can('view.evidence'));
+	// An audited evidence read: once per node, and only for errors shown, so a row read once is never read again.
+	const errorsReadable = $derived(app.client.supports('getRunNodeErrors') && app.can('view.evidence'));
 	let nodeErrors = $state<Record<string, RunNodeError | { failure: string }>>({});
 	const errorsAsked = new Set<string>();
-	async function loadNodeError(n: RunNode) {
-		const k = `${n.runId}/${n.nodeKey}`;
-		if (!errorsReadable || n.errorDetail || errorsAsked.has(k) || !app.scope) return;
-		errorsAsked.add(k);
-		try {
-			nodeErrors[k] = await app.client.getRunNodeError(app.scope, n.runId, n.nodeKey);
-		} catch (error) {
-			nodeErrors[k] = { failure: errorMessage(error) };
+	/** The most nodes one read asks for, as the server allows. */
+	const ERRORS_PER_READ = 100;
+	/** Failed nodes asked for since the last read went out: rows drawn in one frame are read together. */
+	let pendingErrors: RunNode[] = [];
+	let errorsFlush: Promise<void> | null = null;
+	/** Reads the errors of these failed nodes not read yet, after the next paint, up to 100 a request; each node's outcome is its own. */
+	function loadNodeErrors(shown: readonly RunNode[]): Promise<void> {
+		for (const n of shown) {
+			const k = `${n.runId}/${n.nodeKey}`;
+			if (n.status !== 'failed' || n.errorDetail || errorsAsked.has(k)) continue;
+			errorsAsked.add(k);
+			pendingErrors.push(n);
 		}
+		if (!pendingErrors.length) return Promise.resolve();
+		return (errorsFlush ??= afterPaint().then(readPendingErrors));
 	}
+	async function readPendingErrors() {
+		const asking = pendingErrors;
+		pendingErrors = [];
+		errorsFlush = null;
+		const scope = app.scope;
+		if (!errorsReadable || !scope) {
+			for (const n of asking) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure: 'you may not view node error text here' };
+			return;
+		}
+		const batches: RunNode[][] = [];
+		for (let i = 0; i < asking.length; i += ERRORS_PER_READ) batches.push(asking.slice(i, i + ERRORS_PER_READ));
+		await Promise.all(
+			batches.map(async (batch) => {
+				try {
+					for (const read of await app.client.getRunNodeErrors(scope, batch)) {
+						nodeErrors[`${read.runId}/${read.nodeKey}`] = read.error ?? { failure: read.refusal ?? 'the server has no record of it in this run' };
+					}
+				} catch (error) {
+					const failure = errorMessage(error);
+					for (const n of batch) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure };
+				}
+			})
+		);
+	}
+	const loadNodeError = (n: RunNode) => loadNodeErrors([n]);
 
 	// A failed audit's warehouse error: its result's evidence read, audited like a node's error, once per result.
 	const auditErrorsReadable = $derived(app.client.supports('getCheckEvidence') && app.can('view.evidence'));
@@ -594,6 +625,7 @@ export function createRunDetailState(runId: string) {
 		},
 		loadFailureText,
 		loadNodeError,
+		loadNodeErrors,
 		/** The error read for a failed node, once it has been. */
 		nodeError(n: RunNode): RunNodeError | null {
 			const found = nodeErrors[`${n.runId}/${n.nodeKey}`];

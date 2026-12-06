@@ -3,6 +3,7 @@
 pub(crate) mod authorize_listing;
 pub(crate) mod authorize_person;
 pub(crate) mod begin_authorized;
+pub(crate) mod decide_person_grants;
 pub(crate) mod decide_person_scopes;
 pub(crate) mod deny_authorization;
 pub(crate) mod holds_target_in;

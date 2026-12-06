@@ -30,7 +30,7 @@ import type {
 	RunFollowFrom,
 	RunFollowRead,
 	RunListQuery,
-	RunNodeError,
+	RunNodeErrorRead,
 	RunOutputLine,
 	NodeOutputIndex,
 	NodeOutputPage,
@@ -164,8 +164,9 @@ export interface ApiClient extends PlatformApi {
 	nodeOutputDownloadUrl?(scope: Scope, runId: string, nodeKey: string): string;
 	/** The rows a run kept of one check result, by the result's ID. `view.evidence` on the run, audited */
 	getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence>;
-	/** One failed node's error text, fetched when its row is expanded. `view.evidence` on the node */
-	getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError>;
+	/** Up to 100 failed nodes' error texts, from any of the target's runs, in the order asked; a node refused or not
+	 *  in its run says so on its own entry. `view.evidence` on each node, audited per node */
+	getRunNodeErrors(scope: Scope, nodes: readonly { runId: string; nodeKey: string }[]): Promise<RunNodeErrorRead[]>;
 	/** Queued runs in claim order, with why each one waits. */
 	listQueue(scope: Scope): Promise<QueueEntry[]>;
 	timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline>;
