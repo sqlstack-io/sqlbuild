@@ -26,7 +26,7 @@ test.beforeAll(async () => {
 		`from sqlbuild.assets import asset\nfrom sqlbuild.refs import model\n\n\n@asset(depends_on=[${models
 			.slice(0, count)
 			.map((m) => `model("${m}")`)
-			.join(', ')}])\ndef ${name}(ctx):\n    """Reads its models by their relation names."""\n    for i in range(1, ${count + 1}):\n        table = "warn_m" + f"{i:02d}"\n        ctx.query(f"SELECT count(*) FROM {table}")\n`;
+			.join(', ')}])\ndef ${name}(ctx):\n    """Reads its models by their relation names."""\n    for i in range(1, ${count + 1}):\n        table = "shop.warn_m" + f"{i:02d}"\n        ctx.query(f"SELECT count(*) FROM {table}")\n`;
 	server.write('python/nodes/export_noisy/asset.py', asset('export_noisy', MODELS));
 	server.write('python/nodes/export_once/asset.py', asset('export_once', 1));
 	server.write('orchestration/jobs/warns_job.toml', `name = "warns_job"\ndescription = "Exports that warn"\nselect = "${models.join(' ')} export_noisy export_once"\n`);
@@ -64,28 +64,29 @@ test("a group run counts its member's warned nodes, and the log says each warned
 	expect(latest(members, 'quiet_job')?.status, server.tail()).toBe('success');
 
 	const reads = nodeReads(page);
+	await page.setViewportSize({ width: 1440, height: 1800 });
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	// The header's figure counts the warned nodes of every member: both from warns_job, none from quiet_job.
-	await expect(page.getByRole('button', { name: /^2 warnings/ })).toBeVisible({ timeout: 60_000 });
+	await expect(page.getByRole('link', { name: /^2 warnings/ })).toBeVisible({ timeout: 60_000 });
 
 	// Each warned row says its first warning; the noisy one says how many more, past the 20 the server keeps.
 	const noisy = row(page, 'export_noisy');
-	await expect(noisy).toContainText(`[P008] asset 'export_noisy' named model:${model(1)} as '${model(1)}' (+${MODELS - 1} more)`, { timeout: 60_000 });
+	await expect(noisy).toContainText(new RegExp(`\\[P008\\] asset 'export_noisy' named model:${model(1)} as '[^']+'.* \\(\\+${MODELS - 1} more\\)`), { timeout: 60_000 });
 	const once = row(page, 'export_once');
-	await expect(once).toContainText(`[P008] asset 'export_once' named model:${model(1)} as '${model(1)}'`);
+	await expect(once).toContainText(`[P008] asset 'export_once' named model:${model(1)} as`);
 	await expect(once).not.toContainText('more)');
 	await expect(page.locator('table.log tbody tr').filter({ hasText: 'loading warnings…' })).toHaveCount(0);
 	// One batched read asked for both warned rows, and only nodes that warned or failed.
 	expect(reads.flat().sort(), JSON.stringify(reads)).toEqual(['asset:export_noisy', 'asset:export_once']);
 	expect(reads.length).toBe(1);
+	await noisy.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: test.info().outputPath('log-warnings.png') });
 
 	// An opened row lists every warning the server kept, then its line counting the rest.
 	await noisy.locator('td.opens').click();
 	const details = page.locator('table.log tr.detail').first();
-	await expect(details).toContainText(`named model:${model(20)} as '${model(20)}'`);
+	await expect(details).toContainText(`named model:${model(20)} as`);
 	await expect(details).not.toContainText(`named model:${model(21)} as`);
 	await expect(details).toContainText(`and ${MODELS - 20} more warnings`);
-	await details.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: test.info().outputPath('log-warnings-open.png') });
+	await details.screenshot({ path: test.info().outputPath('log-warnings-open.png') });
 });

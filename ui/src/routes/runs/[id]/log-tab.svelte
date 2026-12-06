@@ -674,6 +674,7 @@
 		margin: 0;
 		font-family: var(--font-mono);
 		overflow-wrap: anywhere;
+		white-space: pre-line;
 	}
 	pre {
 		margin: 6px 0 2px 14px;
