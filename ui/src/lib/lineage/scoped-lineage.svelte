@@ -12,7 +12,6 @@
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '$lib/lineage/fit';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
-	import { layoutGraph } from '$lib/lineage/layout';
 	import { untrack } from 'svelte';
 
 	import { app } from '$lib/state/app.svelte';
@@ -93,7 +92,7 @@
 
 
 	// Laid out and fitted whenever the neighbourhood drawn changes or a card's height settles.
-	const flow = new GraphFlow({ layout: (n, e) => layoutGraph(n, e), fitEachLayout: true, followHeights: true });
+	const flow = new GraphFlow({ layout: () => ({ kind: 'graph' }), fitEachLayout: true, followHeights: true });
 
 	// Rebuilt only when the visible neighbourhood changes (depth steppers, focal node): a person's selection stays otherwise.
 	let builtKey = '';

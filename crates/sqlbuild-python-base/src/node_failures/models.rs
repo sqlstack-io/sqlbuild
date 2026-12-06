@@ -9,7 +9,7 @@ use sqlbuild_core::node_failures::models::{FailureParts, FailureRecord};
 use crate::native_host::main::raised_exception::raised_exception;
 use crate::node_failures::_helpers::exception_types::FailureRecordError;
 
-/// Why a node failed. Constructing one with neither a reason nor an exception raises `FailureRecordError`.
+/// Why a node failed. Constructing one without a reason or exception, or without a code, raises `FailureRecordError`.
 #[pyclass(name = "FailureRecord", module = "sqlbuild._native", frozen)]
 #[derive(Debug)]
 pub struct PythonFailureRecord {

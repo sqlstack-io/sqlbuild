@@ -1,17 +1,5 @@
 // Labels, tones and small mappings for the BUILD area's vocabulary. Pure; no side effects.
 
-import Database from '@lucide/svelte/icons/database';
-import Download from '@lucide/svelte/icons/download';
-import Eye from '@lucide/svelte/icons/eye';
-import GitMerge from '@lucide/svelte/icons/git-merge';
-import Layers from '@lucide/svelte/icons/layers';
-import ChartGantt from '@lucide/svelte/icons/chart-gantt';
-import Repeat from '@lucide/svelte/icons/repeat';
-import Package from '@lucide/svelte/icons/package';
-import SquareFunction from '@lucide/svelte/icons/square-function';
-import TableProperties from '@lucide/svelte/icons/table-properties';
-import Sprout from '@lucide/svelte/icons/sprout';
-import Table2 from '@lucide/svelte/icons/table-2';
 import type {
 	BuiltDefinition,
 	CatalogNode,
@@ -90,21 +78,6 @@ export function nodeIconKey(node: Pick<CatalogNode, 'kind' | 'materialization'>)
 	if (node.kind === 'incremental') return node.materialization?.includes('microbatch') ? 'microbatch' : node.materialization?.includes('merge') ? 'merge' : 'delete_insert';
 	return node.kind;
 }
-
-export const nodeIcon: Record<string, typeof Table2> = {
-	source: Database,
-	loader: Download,
-	seed: Sprout,
-	view: Eye,
-	table: Table2,
-	incremental: Layers,
-	merge: GitMerge,
-	delete_insert: Repeat,
-	microbatch: ChartGantt,
-	asset: Package,
-	udf: SquareFunction,
-	table_fn: TableProperties
-};
 
 /** `incremental · merge` style kind line, falling back to the node kind. */
 export function kindLine(node: Pick<CatalogNode, 'kind' | 'materialization'>): string {

@@ -11,8 +11,8 @@
 	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
-	import { folderGraph, folderTree, foldersInScope, layoutFolderGraph, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
-	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
+	import { folderGraph, folderTree, foldersInScope, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
+	import { jobGraph, type JobBox } from '$lib/lineage/job-graph';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
@@ -34,7 +34,7 @@
 	const nodeTypes = { asset: AssetNode, job: JobBoxNode, folder: FolderNode, folderBox: JobBoxNode };
 	const edgeTypes = { count: CountEdge };
 	// Each new shape is laid out and fitted once its cards are measured.
-	const flow = new GraphFlow({ layout: (n, e) => (folderMode ? layoutFolderGraph(n, e) : layoutJobGraph(n, e)), fitEachLayout: true });
+	const flow = new GraphFlow({ layout: () => (folderMode ? { kind: 'folder' } : { kind: 'job' }), fitEachLayout: true });
 	/** Boxes showing only their header. */
 	let collapsed = $state<ReadonlySet<string>>(new Set());
 	function toggle(jobKey: string) {

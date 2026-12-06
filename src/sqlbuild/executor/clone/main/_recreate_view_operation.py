@@ -10,6 +10,7 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.executor.clone.models import CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
@@ -38,6 +39,7 @@ def recreate_view_by_names(
         return failed_result(
             CloneItemResult,
             error=exc,
+            code=node_error_code(exc),
             name=name,
             origin_relation=origin_relation,
             destination_relation=destination_relation,

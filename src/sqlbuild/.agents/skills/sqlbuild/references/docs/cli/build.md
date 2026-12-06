@@ -14,6 +14,7 @@ Online: https://sqlbuild.com/docs/cli/build/
 - Building only what changed
 - Execution order and output
 - Limits
+- Failure codes
 - Fingerprints and artifacts
 
 Compiles, plans, and executes the selected build lifecycle—sources, seeds, tests, models, audits,
@@ -162,6 +163,23 @@ item's first warehouse statement (cleanup/rollback always runs and is excluded):
 | SQL Server | Driver cancel | Lock waits count |
 
 When limits nest, the earliest deadline wins.
+
+## Failure codes
+
+Every failed node has an error code. It appears as `error_code` in `sqb build --json` and on the
+node's failed event in [Recall](../concepts/observability/recall.md). A model failing in one of
+its phases has that phase's `R` code; other failures have one of these:
+
+| Code | Meaning |
+|---|---|
+| `N001` | The node's own work failed, such as a loader, Python node or load table error, or its warehouse couldn't be switched. An error that carries its own code keeps it. |
+| `N002` | The node's resource type is unknown, or it is the placeholder of a discovered set that has never found items. |
+| `N003` | The build has no entry for the model. |
+| `N004` | The model's custom materialization isn't registered. |
+| `N005` | A source the node reads failed its freshness check. |
+| `N006` | An incremental model planned as a first build already exists, so it was left unchanged. |
+| `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
+| `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
 
 ## Fingerprints and artifacts
 

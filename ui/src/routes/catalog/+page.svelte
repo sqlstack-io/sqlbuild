@@ -29,7 +29,8 @@
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { statusLabel } from '$lib/build-area/node-status';
-	import { KIND_TABS, kindLine, kindTabLabel, kindTabOf, nodeIcon, nodeIconKey, parseKindTab, shortName, shortRunId, type KindTab } from '$lib/build-area/labels';
+	import { KIND_TABS, kindLine, kindTabLabel, kindTabOf, nodeIconKey, parseKindTab, shortName, shortRunId, type KindTab } from '$lib/build-area/labels';
+	import { nodeIcon } from '$lib/build-area/node-icons';
 
 	type StatusFilter = 'stale' | 'changed' | 'behind' | 'failed' | 'warn';
 

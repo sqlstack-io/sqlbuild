@@ -4,8 +4,8 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
-import { assertLayoutInput, layoutLayer, loopsOf, type LayoutItem } from './job-graph';
-import { layoutCompound } from './layout';
+import { layoutLayer, loopsOf, type LayoutItem } from './job-graph';
+import { assertLayoutInput, layoutCompound } from './layout';
 import { twoWayEdges, visibleEdges } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 import { groupedCount } from '$lib/format/plural';
@@ -415,12 +415,8 @@ export function scopeGraph(nodes: CatalogNode[], { open, scope = [], tree = fold
  */
 export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 	if (!nodes.length) return [];
-	assertLayoutInput(nodes);
+	assertLayoutInput(nodes, edges);
 	const parentOf = new Map(nodes.map((n) => [n.id, n.parentId ?? null]));
-	for (const e of edges) {
-		const missing = [e.source, e.target].find((id) => !parentOf.has(id));
-		if (missing) throw new Error(`${e.source} → ${e.target} links ${missing}, which is not drawn`);
-	}
 	const children = Map.groupBy(nodes, (n) => n.parentId ?? '');
 	const sizes = new Map<string, { width: number; height: number }>();
 	const rects = new Map<string, { x: number; y: number }>();

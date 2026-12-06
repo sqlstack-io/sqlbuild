@@ -7,7 +7,6 @@ from types import TracebackType
 from typing import Any
 
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
-from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.models import LoadExecutionResult
@@ -43,7 +42,7 @@ def failed_node_result(
     plan: PlanOutput,
     reason: str | None = None,
     error: BaseException | None = None,
-    code: str = BUILD_WORKER_FAILED_CODE,
+    code: str,
     phase: ExecutionPhase | None = None,
 ) -> (
     ModelExecutionResult

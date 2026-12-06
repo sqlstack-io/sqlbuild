@@ -124,7 +124,7 @@ def test_given_models_in_attached_database_when_building_twice_then_incremental_
             hidden_relation="inc",
             expected_exit_code=1,
             expected_fragments=(
-                "[B006]",
+                "[N006]",
                 "incremental model 'inc' was planned as a first build, but",
                 "already exists",
             ),
