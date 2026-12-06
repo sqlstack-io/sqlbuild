@@ -4,13 +4,12 @@
 //
 // Needs `sqb` on PATH (its Python with numpy, for DuckShop's Luhn check) and `uv`. The script writes
 // a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (demo/project/), serves it with
-// `sqb dev`, runs the nightly group twice (the second time with a unique audit on a column that is
-// not unique, so a member fails and the marts are blocked), opens every page in a browser and
-// records what the pages read with record-demo.mjs.
+// `sqb dev`, runs the nightly group twice, opens every page in a browser and records what the pages
+// read with record-demo.mjs.
 
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,7 +20,6 @@ const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] ?? join(ui, 'demo/recording.json.gz');
 const PROJECT_PATH = '/home/demo/duckshop';
 const RUNS = ['01a00000-0000-7000-8000-000000000001', '01a00000-0000-7000-8000-000000000002'];
-const AUDITED = 'sql/models/intermediate/orders/int_orders_enriched.sql';
 
 const work = mkdtempSync(join(tmpdir(), 'sqb-demo-'));
 const project = join(work, 'duckshop');
@@ -69,7 +67,6 @@ async function until(what, test, seconds = 600) {
 try {
 	const location = await until('sqb dev', async () => (await api('/api/control/bootstrap')).access.locations[0]);
 	const base = `/api/control/locations/${location.location_id}/targets/${location.target}`;
-	const snapshots = async () => (await api(`${base}/snapshots`)).length;
 	async function runGroup(runId, expected) {
 		await api('/api/control/runs', { run_id: runId, location_id: location.location_id, target: location.target, job_key: 'nightly_job_group', priority: 0, reason: 'Started from the web UI' });
 		const status = await until(`run ${runId}`, async () => {
@@ -82,15 +79,8 @@ try {
 	console.log('Running the nightly group...');
 	await runGroup(RUNS[0], 'success');
 
-	console.log('Adding a unique audit on customer_id, which fails, and running the group again...');
-	const before = await snapshots();
-	const audited = join(project, AUDITED);
-	const sql = readFileSync(audited, 'utf8');
-	const changed = sql.replace('customer_id (type VARCHAR, audits [not_null])', 'customer_id (type VARCHAR, audits [not_null, unique])');
-	if (changed === sql) throw new Error(`${AUDITED} no longer declares customer_id as the demo expects.`);
-	writeFileSync(audited, changed);
-	await until('sqb dev to reload the project', async () => (await snapshots()) > before);
-	await runGroup(RUNS[1], 'failed');
+	console.log('Running the nightly group again...');
+	await runGroup(RUNS[1], 'success');
 
 	console.log('Opening every page...');
 	const har = join(work, 'session.har');
@@ -125,7 +115,7 @@ try {
 			await page.waitForLoadState('networkidle');
 		}
 	}
-	// Every check that didn't pass, such as the failing unique audit, so the Checks page has them to open.
+	// Every check that didn't pass, so the Checks page has them to open.
 	for (const check of (await api(`${base}/checks`)).filter((c) => c.outcome !== 'pass')) {
 		await page.goto(`${server}/checks/${check.binding_key}`, { waitUntil: 'networkidle' });
 	}

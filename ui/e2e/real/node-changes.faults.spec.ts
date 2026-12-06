@@ -130,6 +130,7 @@ test('node changes applied in turn over a live group run, across a server restar
 
 	// The version lives in the control database: after a restart the next read is still a change, not everything.
 	const before = held.version;
+	if (before === null) throw new Error('the held nodes have no version before the restart');
 	await server.killServer();
 	await server.restartServer();
 	// It answers while it connects to the control database, with 503s until then.
