@@ -26,7 +26,7 @@ def persist_loader_result(
             {
                 "source_name": result.source_name,
                 "loader_name": result.loader_name,
-                "rows_loaded": result.rows_loaded,
+                "rows_loaded": result.rows_affected,
                 "target": result.target,
                 **result.result_metadata,
             },

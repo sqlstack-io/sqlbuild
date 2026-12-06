@@ -57,7 +57,7 @@ class SourceLoadExecutionContextTestCase:
     is_reload: bool
     expected_target: str
     expected_status: ExecutionStatus
-    expected_rows_loaded: int
+    expected_rows_affected: int | None
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ class SourceLoadNoneReturnTestCase:
     loader_name: str
     loader_target: str | None
     expected_status: ExecutionStatus
-    expected_rows_loaded: int
+    expected_rows_affected: int | None
     expected_error_fragment: str = ""
 
 

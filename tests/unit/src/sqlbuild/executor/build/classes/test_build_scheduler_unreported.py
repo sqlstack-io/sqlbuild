@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from sqlbuild._native import CompiledResourceType
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import UnreportedNodeTestCase
@@ -21,6 +22,7 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_build_who
                     "orders",
                     ExecutionStatus.FAILED,
                     "execution ended before the node reported a result: warehouse connection reset",
+                    None,
                 )
             ],
         ),
@@ -33,6 +35,33 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_build_who
                     "orders",
                     ExecutionStatus.FAILED,
                     "execution ended before the node reported a result: warehouse connection reset",
+                    None,
+                )
+            ],
+        ),
+        UnreportedNodeTestCase(
+            description="a load that raised before it counted its rows fails with no row count",
+            error=ConnectionResetError("warehouse connection reset"),
+            resource_type=CompiledResourceType.LOAD,
+            expected_recorded=[
+                (
+                    "orders",
+                    ExecutionStatus.FAILED,
+                    "execution ended before the node reported a result: warehouse connection reset",
+                    None,
+                )
+            ],
+        ),
+        UnreportedNodeTestCase(
+            description="a source that raised before it counted its rows fails with no row count",
+            error=ConnectionResetError("warehouse connection reset"),
+            resource_type=CompiledResourceType.SOURCE,
+            expected_recorded=[
+                (
+                    "orders",
+                    ExecutionStatus.FAILED,
+                    "execution ended before the node reported a result: warehouse connection reset",
+                    None,
                 )
             ],
         ),
@@ -55,7 +84,9 @@ def test_given_a_node_that_raises_when_the_build_runs_then_only_a_node_error_fai
     test_case: UnreportedNodeTestCase,
 ) -> None:
     escaped, recorded = run_build_whose_node_raises(
-        test_case.error, recording_error=test_case.recording_error
+        test_case.error,
+        recording_error=test_case.recording_error,
+        resource_type=test_case.resource_type,
     )
 
     assert escaped is type(test_case.error)

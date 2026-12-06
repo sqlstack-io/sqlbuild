@@ -627,7 +627,6 @@ pub struct LoadExecutionResult<V> {
     pub target: String,
     pub resource_kind: ExecutionResourceKind,
     pub staging_relation: Option<String>,
-    pub rows_loaded: i64,
     pub rows_affected: Option<i64>,
     pub duration_ms: Option<i64>,
     pub lifecycle_events: Vec<LifeCycleEvent>,

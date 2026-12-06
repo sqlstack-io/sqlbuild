@@ -312,7 +312,7 @@ impl BuildVerdicts {
 
     /// Why `key` does not run, `hard` when held back and `soft` when what it last produced stands.
     fn skip(&self, key: &Bound<'_, PyAny>) -> PyResult<Option<(String, &'static str)>> {
-        Ok(skip_of(self.verdict_of(key)?))
+        Ok(skip_of(self.verdict_of(key)?).map(|(reason, mode, _)| (reason, mode)))
     }
 
     /// The verdicts over a Python graph alone, for a command that runs its nodes without a build plan.
@@ -326,8 +326,8 @@ impl BuildVerdicts {
         self.record_python(result)
     }
 
-    /// Whether the Python node `name` runs: when it does not, records it as not run and says why.
-    fn skip_node(&self, name: &str) -> PyResult<Option<(String, &'static str)>> {
+    /// Whether the Python node `name` runs: when it does not, records it as not run and says why, `hard` or `soft`, and which node's outcome held it back, by graph id such as `model:orders`.
+    fn skip_node(&self, name: &str) -> PyResult<Option<(String, &'static str, String)>> {
         Ok(self.decide_node(name)?.and_then(skip_of))
     }
 
@@ -343,11 +343,11 @@ impl BuildVerdicts {
         );
         Ok(verdict
             .and_then(skip_of)
-            .map(|(reason, mode)| (reason, mode, failed)))
+            .map(|(reason, mode, _)| (reason, mode, failed)))
     }
 
     /// Why the Python node `name`, which never became ready, did not run; records it as not run.
-    fn not_run(&self, name: &str) -> PyResult<(String, &'static str)> {
+    fn not_run(&self, name: &str) -> PyResult<(String, &'static str, String)> {
         if let Some(skip) = self.skip_node(name)? {
             return Ok(skip);
         }
@@ -372,6 +372,7 @@ impl BuildVerdicts {
         Ok((
             skip_reason(name_of(&upstream), SkipCause::NotRun),
             HARD_SKIP_MODE,
+            upstream,
         ))
     }
 
@@ -460,14 +461,17 @@ fn python_parts(
     Ok((python_ids, parts))
 }
 
-/// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands.
-fn skip_of(verdict: Verdict) -> Option<(String, &'static str)> {
+/// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands, with the graph id of the node whose outcome decided it.
+fn skip_of(verdict: Verdict) -> Option<(String, &'static str, String)> {
     match verdict {
         Verdict::Run => None,
-        Verdict::Skip { root, cause } => Some((skip_reason(name_of(&root), cause), HARD_SKIP_MODE)),
+        Verdict::Skip { root, cause } => {
+            Some((skip_reason(name_of(&root), cause), HARD_SKIP_MODE, root))
+        }
         Verdict::Keep { root } => Some((
             skip_reason(name_of(&root), SkipCause::NotRun),
             SOFT_SKIP_MODE,
+            root,
         )),
     }
 }

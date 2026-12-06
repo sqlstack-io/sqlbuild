@@ -134,7 +134,7 @@ def engine_result(
         "loader_name": run.name,
         "target": sqlbuild.destination,
         "resource_kind": load_resource_kind(source_entry),
-        "rows_loaded": rows,
+        "rows_affected": rows,
         "duration_ms": int((time.monotonic() - started_at) * 1000),
         "lifecycle_events": sqlbuild.statement_recorder.snapshot(),
         "result_metadata": {"changes": list(chain.from_iterable(t["changes"] for t in tables))},
@@ -143,13 +143,12 @@ def engine_result(
     if run.skipped is not None:
         return LoadExecutionResult(
             status=ExecutionStatus.SKIPPED,
-            rows_affected=rows,
             skip_mode=run.skipped.mode,
             skip_reason=run.skipped.reason,
             **fields,
         )
     if not errors:
-        return LoadExecutionResult(status=ExecutionStatus.SUCCESS, rows_affected=rows, **fields)
+        return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
     read_error: BaseException | None = run.read_error
     if read_error is not None and not error_message(read_error).strip():
         return failed_result(
