@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from textwrap import dedent
+from types import FunctionType
 from typing import Any
 
 import duckdb
@@ -32,6 +34,16 @@ from sqlbuild.executor.build.models import (
     BuildRuntimeParams,
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
+    CliRun,
+    files_load,
+    land_file,
+    loader_file,
+    managed_source,
+    query,
+    run_sqb,
+    write_project,
+)
 from tests.integration.src.sqlbuild.executor.build._test_types import (
     BuildExecutionTestCase,
 )
@@ -545,3 +557,164 @@ def duckdb_row_count(*, database: Path, table: str) -> int:
     with duckdb.connect(str(database)) as connection:
         rows: list[tuple[int]] = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchall()
     return rows[0][0]
+
+
+NODE_KINDS_MODELS: dict[str, str] = {
+    "order_count": (
+        "MODEL (description 'Loaded orders.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __source("shop__orders")\n'
+    ),
+    "event_count": (
+        "MODEL (description 'Loaded events.', materialized table);\n"
+        'SELECT COUNT(*) AS events FROM __source("landed_events")\n'
+    ),
+    "region_count": (
+        "MODEL (description 'Seeded regions.', materialized table);\n"
+        'SELECT COUNT(*) AS regions FROM __seed("regions")\n'
+    ),
+    "doubled": (
+        "MODEL (description 'Calls a function.', materialized table);\n"
+        'SELECT __udf("udf__doubled")(2) AS amount\n'
+    ),
+    "revenue": "MODEL (description 'Revenue.', materialized table);\nSELECT 10 AS amount\n",
+    "revenue_share": (
+        "MODEL (description 'Depends on revenue.', materialized table);\n"
+        'SELECT amount FROM __ref("revenue")\n'
+    ),
+}
+_NODE_KINDS_FILES: tuple[tuple[str, str], ...] = (
+    loader_file("landed_events", [{"event_id": 1}]),
+    (
+        "sql/sources/landed.yml",
+        managed_source(
+            "landed_events", "    columns:\n      - name: event_id\n        type: BIGINT\n"
+        ),
+    ),
+    ("sql/seeds/regions.csv", "id\n1\n2\n"),
+    (
+        "sql/seeds/regions.yml",
+        "seeds:\n  - name: regions\n    description: Regions.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n",
+    ),
+    (
+        "sql/functions/sql/udf__doubled.sql",
+        'FUNCTION (\n  description "Twice its argument",\n  arguments (value INTEGER),\n'
+        "  returns INTEGER,\n);\nvalue * 2\n",
+    ),
+    (
+        "tests/unit/test_revenue.sql",
+        "TEST ();\nWITH __ref__revenue AS (SELECT 10 AS amount),\n"
+        "__expected__revenue_share AS (SELECT 10 AS amount)\nSELECT 1\n",
+    ),
+)
+# Every node of the node-kinds project.
+NODE_KINDS_NODES: tuple[str, ...] = (
+    *NODE_KINDS_MODELS,
+    "regions",
+    "landed_events",
+    "shop",
+    "udf__doubled",
+    "test_revenue",
+)
+# Each kind's function in the build, and how its node's name is read from its arguments.
+_NODE_NAMES: dict[str, Callable[[dict[str, Any]], str]] = {
+    "execute_seed": lambda kwargs: kwargs["seed_entry"].name,
+    "run_on_engine": lambda kwargs: kwargs["source_entry"].name,
+    "run_load": lambda kwargs: kwargs["entry"].name,
+    "execute_function": lambda kwargs: kwargs["function_entry"].name,
+    "execute_sql_test": lambda kwargs: kwargs["test_entry"].name,
+    "_dispatch_model": lambda kwargs: kwargs["context"].entry.name,
+}
+# A check's status as the same word an asset uses.
+_CHECK_STATUSES: dict[str, str] = {"pass": "success", "error": "failed"}
+
+
+def _raise(error: BaseException) -> None:
+    raise error
+
+
+def raising_in(node: str, error: Exception, original: FunctionType) -> Callable[..., Any]:
+    """`original`, raising `error` instead when it runs node `node`."""
+
+    name: Callable[[dict[str, Any]], str] = _NODE_NAMES[original.__name__]
+
+    def run(**kwargs: Any) -> Any:
+        return {node: partial(_raise, error)}.get(name(kwargs), partial(original, **kwargs))()
+
+    return run
+
+
+def _drop_connection(context: Any) -> None:
+    context.connection.close()
+    raise ConnectionResetError("connection reset by peer")
+
+
+def dropping_connection_in(node: str, original: Callable[..., Any]) -> Callable[..., Any]:
+    """`_dispatch_model`, closing model `node`'s connection and failing as a dropped one would."""
+
+    def run(**kwargs: Any) -> Any:
+        context: Any = kwargs["context"]
+        return {node: partial(_drop_connection, context)}.get(
+            context.entry.name, partial(original, **kwargs)
+        )()
+
+    return run
+
+
+def _drop_load_connection(kwargs: dict[str, Any]) -> None:
+    kwargs["base_connection"].close()
+    raise ConnectionResetError("connection reset by peer")
+
+
+def dropping_load_connection_in(node: str, original: Callable[..., Any]) -> Callable[..., Any]:
+    """`run_load`, closing load `node`'s connection and failing as a dropped one would."""
+
+    def run(**kwargs: Any) -> Any:
+        return {node: partial(_drop_load_connection, kwargs)}.get(
+            kwargs["entry"].name, partial(original, **kwargs)
+        )()
+
+    return run
+
+
+def without_load_projects(original: Callable[..., Any]) -> Callable[..., Any]:
+    """`execute_build_load_node` given no load projects, so the load's own code raises."""
+
+    def run(**kwargs: Any) -> Any:
+        runtime: Any = replace(kwargs.pop("runtime"), load_projects={})
+        return original(runtime=runtime, **kwargs)
+
+    return run
+
+
+def build_node_kinds_project(
+    *, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> tuple[CliRun, dict[str, tuple[str, str | None]]]:
+    """Build the node-kinds project: each node's status and error message, loads' from the node
+    results the build recorded."""
+
+    project_dir: Path = write_project(
+        root=tmp_path,
+        sources_yml=files_load(table_name="shop__orders", source="shop__orders"),
+        models=NODE_KINDS_MODELS,
+        files=_NODE_KINDS_FILES,
+    )
+    land_file(root=tmp_path, name="a.csv", text="id,name\n1,a\n2,b\n")
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build", "--json"), capsys=capsys)
+    report: dict[str, Any] = json.loads(run.stdout)
+    outcomes: dict[str, tuple[str, str | None]] = {
+        node["name"]: (
+            _CHECK_STATUSES.get(node["status"], node["status"]),
+            node.get("error_message"),
+        )
+        for node in [*report["assets"], *report["checks"]]
+    }
+    outcomes.update(
+        (str(name), (str(status), message))
+        for name, status, message in query(
+            project_dir=project_dir,
+            sql="SELECT node_name, status, error_message FROM dev._sqlbuild_node_results "
+            "WHERE node_type = 'load'",
+        )
+    )
+    return run, outcomes

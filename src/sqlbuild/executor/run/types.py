@@ -51,6 +51,7 @@ class RuntimeCursorWatermarkMode(StrEnum):
 
 
 class ExecutionPhase(StrEnum):
+    EXECUTE = "execute"
     PRE_HOOK = "pre_hook"
     STAGING = "staging"
     SCHEMA_CHANGE = "schema_change"

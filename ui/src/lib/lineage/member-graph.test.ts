@@ -163,7 +163,7 @@ describe('member graph edges at the visible level', () => {
 
 	it('draws every wait between cards without links, and nothing for a group without members', () => {
 		expect(pairs(memberGraph(members, info).edges)).toHaveLength(3);
-		expect(memberGraph([], new Map())).toEqual({ nodes: [], edges: [] });
+		expect(memberGraph([], new Map())).toEqual({ nodes: [], edges: [], fits: new Map() });
 	});
 
 	it('lays an expanded member out as a box around its nodes, upstream members to its left', () => {
