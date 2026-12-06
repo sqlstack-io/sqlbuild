@@ -21,20 +21,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CLOSED_ISSUE: ${{ github.event.issue.number }}
         run: |
-          still_open="$(gh issue list --label nightly-verify --state open --json number --jq length)"
+          say() { echo "$1"; echo "$1" >> "${GITHUB_STEP_SUMMARY}"; }
+          # Lists, not search (gh issue list and gh pr list with --label): the search index
+          # still shows the issue that closed seconds ago as open, which kept releases held.
+          still_open="$(gh api "repos/${GH_REPO}/issues?labels=nightly-verify&state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .number != ${CLOSED_ISSUE})] | length")"
           if [[ "${still_open}" != "0" ]]; then
-            echo "Another nightly-verify issue is still open; releases stay held" >> "${GITHUB_STEP_SUMMARY}"
+            say "Another nightly-verify issue is still open; releases stay held"
             exit 0
           fi
-          head_sha="$(gh pr list --state open --label "autorelease: pending" \
-            --json headRefOid --jq '.[0].headRefOid // empty')"
-          [[ -n "${head_sha}" ]] || exit 0
+          head_sha="$(gh api "repos/${GH_REPO}/pulls?state=open&per_page=100" \
+            --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].head.sha // empty')"
+          if [[ -z "${head_sha}" ]]; then
+            say "No release pull request is open"
+            exit 0
+          fi
           held="$(gh api "repos/${GH_REPO}/commits/${head_sha}/status" \
             --jq '[.statuses[] | select(.context == "Verify")][0].description // "" | startswith("Held by nightly Verify")')"
           if [[ "${held}" != "true" ]]; then
-            echo "The release pull request is not held by nightly Verify" >> "${GITHUB_STEP_SUMMARY}"
+            say "The release pull request is not held by nightly Verify"
             exit 0
           fi
           gh workflow run release-please.yml --ref main
-          echo "Started Release Please on main to re-check the held release" >> "${GITHUB_STEP_SUMMARY}"
+          say "Started Release Please on main to re-check the held release"
