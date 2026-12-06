@@ -18,7 +18,7 @@ def persist_load_result(
         result=result,
         run_id=run_id,
         details=(
-            {"rows_loaded": result.rows_loaded, **result.result_metadata},
+            {"rows_loaded": result.rows_affected, **result.result_metadata},
             result.error_message,
         ),
     )

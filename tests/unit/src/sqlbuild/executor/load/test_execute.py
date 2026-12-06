@@ -49,7 +49,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import Execu
             is_reload=True,
             expected_target="analytics.raw.orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -100,7 +100,7 @@ def test_given_source_loader_when_executing_then_context_includes_runtime_metada
 
     context: LoaderContext = observed_contexts[0]
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == test_case.expected_rows_loaded
+    assert result.rows_affected == test_case.expected_rows_affected
     assert context.destination == test_case.expected_target
     assert context.destination_database == test_case.database
     assert context.destination_schema == test_case.schema
@@ -134,7 +134,7 @@ def test_given_source_loader_when_executing_then_context_includes_runtime_metada
             is_reload=False,
             expected_target="orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -183,7 +183,7 @@ def test_given_provider_parameter_when_executing_source_loader_then_provider_is_
     )
 
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == test_case.expected_rows_loaded
+    assert result.rows_affected == test_case.expected_rows_affected
     assert tuple(observed_labels) == ("dev:slack",)
 
 
@@ -203,7 +203,7 @@ def test_given_provider_parameter_when_executing_source_loader_then_provider_is_
             is_reload=False,
             expected_target="orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -255,7 +255,7 @@ def test_given_provider_container_when_executing_source_loader_then_context_expo
     )
 
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == test_case.expected_rows_loaded
+    assert result.rows_affected == test_case.expected_rows_affected
     assert tuple(observed_labels) == ("slack:slack",)
 
 
@@ -275,7 +275,7 @@ def test_given_provider_container_when_executing_source_loader_then_context_expo
             is_reload=False,
             expected_target="orders",
             expected_status=ExecutionStatus.FAILED,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -317,7 +317,7 @@ def test_given_missing_provider_container_when_executing_source_loader_then_fail
     )
 
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == test_case.expected_rows_loaded
+    assert result.rows_affected == test_case.expected_rows_affected
     assert (
         "Provider parameter 'slack_provider' requires provider 'slack_provider', "
         "but no provider container is available"
@@ -333,7 +333,7 @@ def test_given_missing_provider_container_when_executing_source_loader_then_fail
             loader_name="fetch_orders",
             loader_target="staging_fetch_orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
         ),
         SourceLoadNoneReturnTestCase(
             description="fails untargeted self-managed intermediate loader returning none",
@@ -341,7 +341,7 @@ def test_given_missing_provider_container_when_executing_source_loader_then_fail
             loader_name="fetch_orders",
             loader_target=None,
             expected_status=ExecutionStatus.FAILED,
-            expected_rows_loaded=0,
+            expected_rows_affected=None,
             expected_error_fragment="returned no rows and has no destination declared",
         ),
     ],
@@ -381,5 +381,5 @@ def test_given_self_managed_intermediate_loader_when_returning_none_then_applies
     )
 
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == test_case.expected_rows_loaded
+    assert result.rows_affected == test_case.expected_rows_affected
     assert test_case.expected_error_fragment in (result.error_message or "")

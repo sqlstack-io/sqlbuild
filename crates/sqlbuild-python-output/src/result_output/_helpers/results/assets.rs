@@ -406,7 +406,7 @@ pub(crate) fn load_assets<'py>(
                 ("target", any(py, &result.target)?),
                 ("staging_relation", any(py, &result.staging_relation)?),
                 ("loader", any(py, &result.loader_name)?),
-                ("rows_loaded", any(py, result.rows_loaded)?),
+                ("rows_loaded", any(py, result.rows_affected)?),
                 (
                     "skip_mode",
                     any(py, result.skip_mode.map(ResultEnum::value))?,

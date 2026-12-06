@@ -105,7 +105,8 @@ pub struct LoadRowText {
     pub loader_name: String,
     pub resource_kind: String,
     pub status: String,
-    pub rows_loaded: i64,
+    /// The rows it wrote; none when its run raised before it could count them.
+    pub rows_affected: Option<i64>,
     pub duration_ms: Option<f64>,
     pub events: Vec<LifecycleEventText>,
     pub skip: SkipText,
