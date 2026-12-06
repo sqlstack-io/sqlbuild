@@ -52,6 +52,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
+    SiblingAssetLoadTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -77,6 +78,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     cancel_member,
     cancel_running_statement,
     claimed_worker,
+    control_database,
     control_query,
     current_snapshot,
     duckdb_rows,
@@ -258,6 +260,27 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             },
         ),
         GroupExecutionTestCase(
+            "a member whose model an unselected failed load holds back blocks the next, naming the load",
+            'SELECT CAST(order_id AS BIGINT) AS amount FROM __source("raw_orders")',
+            "SELECT amount FROM broken_orders",
+            "failed",
+            [(99,)],
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
+            expected_totals=("skipped", "source:raw_orders"),
+            expected_staging_reason="model:broken_orders was blocked by source:raw_orders",
+            expected_broken_orders="skipped",
+            files={
+                "python/nodes/loads/raw_orders/loader.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/failing_orders_loader.py"
+                ).read_text(),
+                "sql/sources/raw_orders.yml": (
+                    "sources:\n  - name: raw_orders\n    description: Partner orders.\n"
+                    "    managed: true\n    table: raw_orders\n    columns:\n"
+                    "      - name: order_id\n        type: BIGINT\n"
+                ),
+            },
+        ),
+        GroupExecutionTestCase(
             "a failed critical node stops nothing beyond the default policy",
             "WITH source(value) AS (VALUES ('invalid')) SELECT CAST(value AS INTEGER) AS amount FROM source",
             "SELECT amount FROM orders",
@@ -372,7 +395,10 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
                 "SELECT status FROM sqb_run_nodes WHERE run_id=? AND node_key='model:broken_orders'",
                 (runs["staging_job"]["run_id"],),
             ).fetchone() == (
-                {"success": "success", "warn": "success"}.get(test_case.expected_status, "failed"),
+                test_case.expected_broken_orders
+                or {"success": "success", "warn": "success"}.get(
+                    test_case.expected_status, "failed"
+                ),
             )
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
@@ -562,6 +588,188 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             test_case.expected_nodes,
             False,
         ), group.worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SiblingAssetLoadTestCase(
+            "SQLite, a failed asset blocks the loader in the next member, naming the asset",
+            "sqlite",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/failing_export.py"
+            ).read_text(),
+            expected_group="failed",
+            expected_marts="blocked",
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
+        ),
+        SiblingAssetLoadTestCase(
+            "SQLite, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "sqlite",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
+            ).read_text(),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+            files={
+                "python/nodes/assets/relay_export/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
+                ).read_text()
+            },
+            loader_reads="relay_export",
+            staging_select="stg_orders export_orders relay_export",
+            expected_relay=[("skipped", "asset:export_orders")],
+        ),
+        SiblingAssetLoadTestCase(
+            "SQLite, an asset that skips itself leaves the next member's loader to run",
+            "sqlite",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+            )
+            .read_text()
+            .replace("export_totals", "export_orders"),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+        ),
+        SiblingAssetLoadTestCase(
+            "PostgreSQL, a failed asset blocks the loader in the next member, naming the asset",
+            "postgres",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/failing_export.py"
+            ).read_text(),
+            expected_group="failed",
+            expected_marts="blocked",
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
+        ),
+        SiblingAssetLoadTestCase(
+            "PostgreSQL, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "postgres",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
+            ).read_text(),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+            files={
+                "python/nodes/assets/relay_export/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
+                ).read_text()
+            },
+            loader_reads="relay_export",
+            staging_select="stg_orders export_orders relay_export",
+            expected_relay=[("skipped", "asset:export_orders")],
+        ),
+        SiblingAssetLoadTestCase(
+            "PostgreSQL, an asset that skips itself leaves the next member's loader to run",
+            "postgres",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+            )
+            .read_text()
+            .replace("export_totals", "export_orders"),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_only_the_asset_s_failure_blocks_it(
+    test_case: SiblingAssetLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 11 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        files={
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\n'
+                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                '[targets.development]\nschema = "main"\n'
+                "[settings]\nallow_warehouse_round_trips = true\n"
+            ),
+            "sql/models/stg_orders.sql": (
+                "MODEL (description 'Staged orders.', materialized table);\nSELECT 11 AS amount\n"
+            ),
+            "python/nodes/assets/export_orders/asset.py": test_case.asset_source,
+            "python/nodes/loads/raw_exports/loader.py": (
+                (edge_cases / "blocked_producer_loader.py")
+                .read_text()
+                .replace("export_orders", test_case.loader_reads)
+            ),
+            "sql/sources/raw_exports.yml": (edge_cases / "blocked_producer_loader.yml").read_text(),
+            "orchestration/jobs/staging_job.toml": (
+                'name = "staging_job"\ndescription = "Stage and export orders."\n'
+                f'select = "{test_case.staging_select}"\n'
+            ),
+            "orchestration/jobs/marts_job.toml": (
+                'name = "marts_job"\ndescription = "Load the export back."\n'
+                'select = "raw_exports"\n'
+            ),
+            "orchestration/job_groups/annual_orders_job_group.toml": (
+                'name = "annual_orders_job_group"\n'
+                'description = "Export, then load the export back."\n'
+                'jobs = ["marts_job", "staging_job"]\n'
+                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                'starts_at = "2000-01-01T00:00:00Z" }\n'
+            ),
+        }
+        | test_case.files,
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
+    ):
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        database: str = url or f"sqlite://{worker.control_store}"
+        statuses: dict[str, str] = dict(
+            control_query(
+                database,
+                "SELECT job_key, status FROM sqb_runs WHERE root_run_id=? AND kind='job'",
+                group["run_id"],
+            )
+        )
+        load: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.status, n.skipped_because_of FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id "
+            "WHERE r.root_run_id=? AND r.job_key='marts_job' AND n.node_key='source:raw_exports'",
+            group["run_id"],
+        )
+        relay: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.status, n.skipped_because_of FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id "
+            "WHERE r.root_run_id=? AND r.job_key='staging_job' AND n.node_key='asset:relay_export'",
+            group["run_id"],
+        )
+        assert (
+            group["status"],
+            statuses.get("marts_job"),
+            [tuple(row) for row in load],
+            [tuple(row) for row in relay],
+            bool(list(worker.project.rglob("raw_exports.called"))),
+        ) == (
+            test_case.expected_group,
+            test_case.expected_marts,
+            [test_case.expected_load],
+            test_case.expected_relay,
+            test_case.expected_loader_called,
+        ), worker.log.read_text()
 
 
 @pytest.mark.parametrize(
