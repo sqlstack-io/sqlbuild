@@ -13,6 +13,17 @@ from sqlbuild.orchestration_declarations.types import (
 
 
 @dataclass(frozen=True, kw_only=True)
+class RootFailure:
+    """A failed member job and node of a group run, with the other jobs and nodes it held back."""
+
+    job_key: str
+    node_key: str | None
+    blocked_jobs: tuple[str, ...]
+    blocked_nodes: tuple[str, ...]
+    blocked_node_count: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class RunEvent:
     """A run of the watched job or group ended; `url` opens it when the server knows its address."""
 
@@ -26,6 +37,10 @@ class RunEvent:
     failed_checks: tuple[str, ...]
     target: str
     url: str | None
+    root_failures: tuple[RootFailure, ...] = ()
+    failed_node_count: int = 0
+    skipped_node_count: int = 0
+    upstream_skipped_node_count: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)

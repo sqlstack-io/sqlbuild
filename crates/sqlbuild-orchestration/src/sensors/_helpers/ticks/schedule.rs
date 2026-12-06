@@ -85,7 +85,7 @@ pub(crate) async fn tick_event(
         NextEvent::Found {
             event,
             cursor_after,
-        } => Ok((transaction, Some((Some(event), Some(cursor_after))))),
+        } => Ok((transaction, Some((Some(*event), Some(cursor_after))))),
         NextEvent::Nothing {
             cursor: moved,
             more,

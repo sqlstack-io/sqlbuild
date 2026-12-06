@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.305.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.304.0...v0.305.0) (2026-12-05)
+
+
+### Features
+
+* blocked group members name their root cause, with an opt-in run_blocked platform event ([#1935](https://github.com/sqlstack-io/sqlbuild/issues/1935)) ([cb69091](https://github.com/sqlstack-io/sqlbuild/commit/cb69091e3aada6a4c4dc69d6785aef31e3c5e856))
+
+
+### Bug Fixes
+
+* build the lineage graph without a mutable project borrow ([#1954](https://github.com/sqlstack-io/sqlbuild/issues/1954)) ([3d494e0](https://github.com/sqlstack-io/sqlbuild/commit/3d494e0d3b10cf62b7fb40308ad06b8e7dbc8be1))
+* hold back every node downstream of a failed one, whatever the selection ([#1950](https://github.com/sqlstack-io/sqlbuild/issues/1950)) ([6906fbe](https://github.com/sqlstack-io/sqlbuild/commit/6906fbefd33de200edb2efdc1901bf959cc81c0c))
+* read cursor bounds and row-diff keys as text in each warehouse's own string type ([#1939](https://github.com/sqlstack-io/sqlbuild/issues/1939)) ([c87f350](https://github.com/sqlstack-io/sqlbuild/commit/c87f3504b2cb7da67d604957f21700405eda5e15))
+
+## [0.304.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.1...v0.304.0) (2026-12-05)
+
+
+### Features
+
+* **ui:** list a job group's plan by stage, with waits on hover and the members in its graph ([#1945](https://github.com/sqlstack-io/sqlbuild/issues/1945)) ([5238ac5](https://github.com/sqlstack-io/sqlbuild/commit/5238ac582201529857d428d937fbcf35dc91d61b))
+
+## [0.303.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.0...v0.303.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* plan a job group's members in one runtime call that shares their common work ([#1946](https://github.com/sqlstack-io/sqlbuild/issues/1946)) ([ade4846](https://github.com/sqlstack-io/sqlbuild/commit/ade4846095683a0b16628de7dc2a063622a2b16c))
+
 ## [0.303.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.302.0...v0.303.0) (2026-12-05)
 
 
