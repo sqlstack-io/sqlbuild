@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupRootFailure, Run, RunNode } from '$lib/api';
-import { causeLine, memberOutcomes, rootCauses } from './job-outcomes';
+import { blockedBy, causeLine, memberOutcomes, rootCauses } from './job-outcomes';
 
 const member = (id: string, jobKey: string, status: Run['status'], endedAt: string | null = null, statusReason: string | null = null) =>
 	({ id, jobKey, status, endedAt, statusReason, memberAttempt: null, rerunOfRunId: null, parentRunId: 'g' }) as unknown as Run;
@@ -53,15 +53,15 @@ describe('member outcomes of a group run', () => {
 describe('root causes of a group run', () => {
 	it("lists the server's root failures by job, most held back first, with what failed and whether its run stopped short", () => {
 		const causes = rootCauses(members, failures, nodes);
-		expect(causes.map((c) => [c.run.jobKey, c.failedNodes, c.heldBack, c.stopped])).toEqual([
-			['load_job', ['loader:raw'], 2, false],
-			['crash_job', [], 1, true],
-			['report_job', ['model:rep'], 0, false]
+		expect(causes.map((c) => [c.run.jobKey, c.failedNodes, c.held.map((h) => h.jobKey), c.stopped])).toEqual([
+			['load_job', ['loader:raw'], ['crash_job', 'stage_job'], false],
+			['crash_job', [], ['publish_job'], true],
+			['report_job', ['model:rep'], [], false]
 		]);
 	});
 	it('makes one cause of a job with two failed nodes, counting each job it held back once', () => {
 		const twice = rootCauses(members, [root('load_job', 'loader:a', ['stage_job']), root('load_job', 'loader:raw', ['stage_job', 'crash_job'])], nodes);
-		expect(twice.map((c) => [c.run.jobKey, c.failedNodes, c.heldBack])).toEqual([['load_job', ['loader:a', 'loader:raw'], 2]]);
+		expect(twice.map((c) => [c.run.jobKey, c.failedNodes, c.held.map((h) => h.jobKey)])).toEqual([['load_job', ['loader:a', 'loader:raw'], ['stage_job', 'crash_job']]]);
 		expect(causeLine(twice[0])).toBe('a failed (+1)');
 	});
 });
@@ -76,6 +76,22 @@ describe('the line a root cause says', () => {
 		const said = rootCauses(members, failures, nodes).map(causeLine);
 		expect(said).toEqual(['raw failed', 'worker stopped; physical exit or absence confirmed', 'rep failed']);
 		const retry = { ...member('load2', 'load_job', 'failed', null, housekeeping), memberAttempt: 2, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } } as unknown as Run;
-		expect(causeLine({ run: retry, failedNodes: [], heldBack: 0, stopped: true })).toBe("attempt 2 couldn't start: PythonNodeDiscoveryError");
+		expect(causeLine({ run: retry, failedNodes: [], held: [], stopped: true })).toBe("attempt 2 couldn't start: PythonNodeDiscoveryError");
+	});
+});
+
+describe('why a blocked job was held back', () => {
+	it('names the job and the node that failed upstream, from the root failures that list it', () => {
+		expect(blockedBy('stage_job', failures)).toBe('blocked by load_job · raw failed');
+		// A job held back by a job that failed before any node of its own: that job, with no node.
+		expect(blockedBy('publish_job', failures)).toBe('blocked by crash_job · failed');
+	});
+	it('counts a second failed node in the same job, and other jobs, rather than listing them', () => {
+		const two = [root('load_job', 'loader:a', ['stage_job']), root('load_job', 'loader:raw', ['stage_job']), root('crash_job', null, ['stage_job']), root('report_job', 'model:rep', ['stage_job'])];
+		expect(blockedBy('stage_job', two)).toBe('blocked by load_job · a failed (+1), and 2 more jobs');
+	});
+	it('says nothing for a job no root failure names, or a root failure that held back nothing', () => {
+		expect(blockedBy('ok_job', failures)).toBeNull();
+		expect(blockedBy('report_job', failures)).toBeNull();
 	});
 });

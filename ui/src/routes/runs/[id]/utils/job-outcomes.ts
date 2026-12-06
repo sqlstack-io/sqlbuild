@@ -27,8 +27,8 @@ export function memberOutcomes(members: readonly Run[]): Map<string, string> {
 	return out;
 }
 
-/** A job that failed on its own account, its failed nodes, and how many other jobs it held back. */
-export type RootCause = { run: Run; failedNodes: string[]; heldBack: number; stopped: boolean };
+/** A job that failed on its own account, its failed nodes, and the other jobs it held back (their latest attempts). */
+export type RootCause = { run: Run; failedNodes: string[]; held: Run[]; stopped: boolean };
 
 /**
  * A group run's root causes, from the root failures the server lists, one per job: its latest attempt, its failed
@@ -47,9 +47,10 @@ export function rootCauses(members: readonly Run[], failures: readonly GroupRoot
 	return [...byJob]
 		.flatMap(([job, { failedNodes, held }]) => {
 			const run = latest.get(job);
-			return run ? [{ run, failedNodes, heldBack: held.size, stopped: stopped.has(run.id) }] : [];
+			// A held job with no run of its own in the group (none read yet) can't be named or opened, so it isn't listed.
+			return run ? [{ run, failedNodes, held: [...held].flatMap((k) => latest.get(k) ?? []), stopped: stopped.has(run.id) }] : [];
 		})
-		.sort((a, b) => b.heldBack - a.heldBack || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
+		.sort((a, b) => b.held.length - a.held.length || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
 }
 
 /**
@@ -65,4 +66,18 @@ export function causeLine(c: RootCause): string {
 	const why = c.stopped ? c.run.statusReason : null;
 	const failed = first ? `${nodeLabel(first)} failed${rest.length ? ` (+${rest.length})` : ''}` : c.stopped ? null : 'a check failed';
 	return [failed, why].filter(Boolean).join(': ') || 'failed';
+}
+
+/**
+ * Why a blocked job didn't run, for its row: the job that held it back and what failed there, from the server's root
+ * failures; a second cause is a count. Null for a job no root failure names, which says only that it was blocked.
+ */
+export function blockedBy(jobKey: string, failures: readonly GroupRootFailure[]): string | null {
+	const by = failures.filter((f) => f.blockedJobs.includes(jobKey));
+	if (!by.length) return null;
+	const [first] = by;
+	const jobs = new Set(by.map((f) => f.jobKey));
+	const nodes = by.filter((f) => f.jobKey === first.jobKey && f.nodeKey).length;
+	const what = first.nodeKey ? `${nodeLabel(first.nodeKey)} failed${nodes > 1 ? ` (+${nodes - 1})` : ''}` : 'failed';
+	return `blocked by ${first.jobKey} · ${what}${jobs.size > 1 ? `, and ${jobs.size - 1} more ${jobs.size === 2 ? 'job' : 'jobs'}` : ''}`;
 }
