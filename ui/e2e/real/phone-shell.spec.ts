@@ -53,8 +53,14 @@ async function cutOff(page: Page): Promise<string[]> {
 		// and a text box keeps room to type in.
 		for (const el of document.querySelectorAll('button, a[href], input, [role="tab"]')) {
 			const r = el.getBoundingClientRect();
-			if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || inScroller(el) || el.closest('.svelte-flow, dialog')) continue;
-			const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('.svelte-flow, dialog')) continue;
+			// A tab on screen in the visible part of its row, which scrolls, must be reachable; one scrolled out of it
+			// is reached by scrolling.
+			const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+			const row = el.getAttribute('role') === 'tab' ? el.closest('[role="tablist"]')?.getBoundingClientRect() : null;
+			const shown = !!row && x >= row.left && x <= row.right && y >= 0 && y <= innerHeight;
+			if (!shown && inScroller(el)) continue;
+			const hit = document.elementFromPoint(x, y);
 			if (!hit || !(el.contains(hit) || hit.contains(el))) out.push(`hidden ${name(el)} ${el.textContent?.trim().slice(0, 20) ?? ''}`);
 			if (el instanceof HTMLInputElement && !['checkbox', 'range'].includes(el.type) && r.width < 80) out.push(`narrow ${name(el)} ${Math.round(r.width)}px`);
 		}

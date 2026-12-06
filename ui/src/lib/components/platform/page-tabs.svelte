@@ -55,6 +55,10 @@
 	button:hover {
 		color: var(--foreground);
 	}
+	/* Inside the row, which scrolls and so clips what is drawn past it. */
+	button:focus-visible {
+		outline-offset: -2px;
+	}
 	button.on {
 		border-color: var(--primary);
 		color: var(--foreground);

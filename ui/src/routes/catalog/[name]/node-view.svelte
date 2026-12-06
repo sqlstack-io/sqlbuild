@@ -231,6 +231,8 @@
 		color: var(--muted-foreground);
 	}
 	.title-row h2 {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		margin: 0 6px 0 0;
 		font-size: 20px;
 		font-weight: 600;
