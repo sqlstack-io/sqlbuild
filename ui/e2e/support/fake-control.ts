@@ -48,7 +48,7 @@ export type FakeMemberRun = {
 	id: string;
 	jobKey: string;
 	cursor: number;
-	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped'>;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run'>;
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
