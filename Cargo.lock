@@ -6534,6 +6534,7 @@ dependencies = [
  "tower-http",
  "uuid",
  "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
  "windows-sys 0.60.2",
  "windows-sys 0.61.2",
  "zerocopy",

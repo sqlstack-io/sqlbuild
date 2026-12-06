@@ -299,6 +299,7 @@ tokio-stream = { version = "0.1", default-features = false }
 tokio-util = { version = "0.7", default-features = false }
 toml_writer = { version = "1.1", default-features = false }
 windows-sys-v052 = { package = "windows-sys", version = "0.52", default-features = false }
+windows-sys-v059 = { package = "windows-sys", version = "0.59", default-features = false }
 windows-sys-v060 = { package = "windows-sys", version = "0.60", default-features = false }
 zerocopy = { version = "0.8", default-features = false }
 zeroize = { version = "1.9", default-features = false }
