@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RunEvent, RunNode } from '$lib/api';
-import { preparingSpan } from './preparing';
+import { preparation, preparingSpan } from './preparing';
 
 const event = (type: RunEvent['type'], at: string, extra: Partial<RunEvent> = {}): RunEvent => ({
 	id: `${type}-${at}`,
@@ -26,17 +26,20 @@ describe('preparing span', () => {
 	];
 
 	it("runs from the worker's launch to the first node's start, with its steps", () => {
-		expect(preparingSpan(events, 'run', [node('2026-11-23T10:00:17Z'), node(null)], 0)).toEqual({
+		const now = vi.fn(() => 0);
+		expect(preparingSpan(preparation(events, 'run', [node('2026-11-23T10:00:17Z'), node(null)])!, now)).toEqual({
 			start: Date.parse('2026-11-23T10:00:00Z'),
 			end: Date.parse('2026-11-23T10:00:17Z'),
 			live: false,
 			steps: ['Compiled project · 12 models · 4.1 s']
 		});
+		// Once a node started, the span is fixed: a tick doesn't read the clock for it.
+		expect(now).not.toHaveBeenCalled();
 	});
 
 	it('runs to now while the worker still prepares, and is absent before it launches', () => {
 		const now = Date.parse('2026-11-23T10:00:12Z');
-		expect(preparingSpan(events, 'run', [node(null)], now)).toMatchObject({ end: now, live: true });
-		expect(preparingSpan([], 'run', [], now)).toBeNull();
+		expect(preparingSpan(preparation(events, 'run', [node(null)])!, () => now)).toMatchObject({ end: now, live: true });
+		expect(preparation([], 'run', [])).toBeNull();
 	});
 });
