@@ -142,6 +142,7 @@ use std::time::Instant;
 pub struct BuildResultRefs<'a, V> {
     pub failed: bool,
     pub warning_count: i64,
+    pub unrecorded_fingerprints: Option<String>,
     pub models: Vec<&'a ModelExecutionResult<V>>,
     pub seeds: Vec<&'a SeedExecutionResult>,
     pub functions: Vec<&'a FunctionExecutionResult>,
@@ -157,6 +158,7 @@ impl BuildResultRefs<'_, Bound<'_, PyAny>> {
         Ok(BuildResultText {
             failed: self.failed,
             warning_count: self.warning_count,
+            unrecorded_fingerprints: self.unrecorded_fingerprints.clone(),
             models: self
                 .models
                 .iter()

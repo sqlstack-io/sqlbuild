@@ -1,4 +1,4 @@
-"""The fingerprint tables and recorded identities one build writes through."""
+"""The fingerprint tables and held rows one build writes through."""
 
 from __future__ import annotations
 
@@ -8,40 +8,34 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from sqlbuild._native import AUDIT_GATE_METADATA_KEY, Fingerprint
-from sqlbuild.executor.run.types import FingerprintTableLocation
+from sqlbuild.executor.run.types import FingerprintRowsWriter, FingerprintTableLocation
 
 _AUDIT_GATE_RUN_KEY: str = "run_id"
 
 
 class FingerprintWrites:
-    """Set up each fingerprint table once per build and skip rows identical to the latest one."""
+    """Set up each fingerprint table once per build, and hold unchanged rows for one write."""
 
-    def __init__(self, *, skips_identical: bool = True) -> None:
-        """Skip identical rows unless the build applies migrations, which rename matching needs."""
-
-        self._skips_identical: bool = skips_identical
+    def __init__(self) -> None:
         self._lock: threading.Lock = threading.Lock()
         self._ready: set[FingerprintTableLocation] = set()
-        self._recreated: set[FingerprintTableLocation] = set()
         self._setup_locks: dict[FingerprintTableLocation, threading.Lock] = {}
+        self._held: dict[FingerprintTableLocation, list[Fingerprint]] = {}
 
-    def records(
+    def holds(
         self,
         *,
         location: FingerprintTableLocation,
         previous: Fingerprint | None,
         current: Fingerprint,
     ) -> bool:
-        """Whether ``current`` must be appended: the latest row differs, or the table was lost."""
+        """Hold ``current`` for the end of the build when only its time and run differ."""
 
+        if previous is None or _identity(previous) != _identity(current):
+            return False
         with self._lock:
-            if location in self._recreated:
-                return True
-        return (
-            not self._skips_identical
-            or previous is None
-            or _identity(previous) != _identity(current)
-        )
+            self._held.setdefault(location, []).append(current)
+        return True
 
     @contextmanager
     def setting_up(self, *, location: FingerprintTableLocation) -> Iterator[bool]:
@@ -61,15 +55,31 @@ class FingerprintWrites:
                 return
         yield False
 
-    def written(
-        self, *, location: FingerprintTableLocation, requested_setup: bool, set_up: bool
-    ) -> None:
-        """Note a write; a table set up only because its insert failed was lost mid-run."""
+    def written(self, *, location: FingerprintTableLocation) -> None:
+        """Note that the table at ``location`` exists for later writes."""
 
         with self._lock:
-            if set_up and not requested_setup:
-                self._recreated.add(location)
             self._ready.add(location)
+
+    def flush(self, *, write: FingerprintRowsWriter) -> tuple[int, str] | None:
+        """Write every held row; the count of rows not written and the first error, if any."""
+
+        with self._lock:
+            held: dict[FingerprintTableLocation, list[Fingerprint]] = self._held
+            self._held = {}
+        unwritten: int = 0
+        first_error: str | None = None
+        location: FingerprintTableLocation
+        for location in sorted(held, key=lambda location: (location[0] or "", location[1])):
+            rows: tuple[Fingerprint, ...] = tuple(held[location])
+            try:
+                write(location=location, rows=rows)
+            except Exception as error:
+                unwritten += len(rows)
+                first_error = first_error or str(error) or type(error).__name__
+        if first_error is None:
+            return None
+        return unwritten, first_error
 
 
 def _identity(fingerprint: Fingerprint) -> tuple[object, ...]:

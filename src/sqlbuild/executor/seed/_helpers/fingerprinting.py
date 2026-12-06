@@ -60,7 +60,7 @@ def write_seed_fingerprint(
             else fingerprint_writes.setting_up(location=location)
         )
         with setting_up as requested_setup:
-            set_up: bool = write_fingerprint(
+            _ = write_fingerprint(
                 ensure_table=requested_setup,
                 connection=connection,
                 execute=adapter.execute,
@@ -75,9 +75,7 @@ def write_seed_fingerprint(
                 render_create_index_sqls=adapter.render_create_fingerprint_index_sqls,
             )
             if fingerprint_writes is not None:
-                fingerprint_writes.written(
-                    location=location, requested_setup=requested_setup, set_up=set_up
-                )
+                fingerprint_writes.written(location=location)
     except Exception as exc:
         raise FingerprintWriteError(kind="seed", name=seed_entry.name, error=exc) from exc
     return ()

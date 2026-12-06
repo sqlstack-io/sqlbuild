@@ -262,7 +262,8 @@ record!(BuildExecutionResult<V> {
     source_audit_results, end_audit_results, success_count, failure_count, timeout_count,
     skipped_count, warning_count, insufficient_count, ignored_audit_failure_count, not_run_count,
     audit_result_projection_attempted_count,
-    audit_result_projection_written_count, audit_result_projection_failed_count, timings,
+    audit_result_projection_written_count, audit_result_projection_failed_count,
+    unrecorded_fingerprint_count, unrecorded_fingerprint_error, timings,
 });
 
 fn mapping<'py>(value: &Bound<'py, PyAny>) -> PyResult<Vec<(String, Bound<'py, PyAny>)>> {

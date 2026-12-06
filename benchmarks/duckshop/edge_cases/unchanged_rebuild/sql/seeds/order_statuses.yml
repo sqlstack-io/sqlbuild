@@ -1,0 +1,6 @@
+seeds:
+  - name: order_statuses
+    description: Order statuses, loaded again by every build.
+    columns:
+      - name: status
+        type: VARCHAR

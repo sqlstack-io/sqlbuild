@@ -3,8 +3,9 @@
 use crate::build_progress::_helpers::error_rows::failure_error_block;
 use crate::build_progress::_helpers::text::{pad, skip_detail};
 use crate::build_progress::constants::{
-    DELTA_SUFFIX, ERROR, FAILED, NOT_RUN, PASS, PYTHON_NODE_NAME_WIDTH, SKIP_CAUSE_UNRECORDED,
-    SKIPPED, SKIPPED_CAUSE_CAP, SKIPPED_EXAMPLE_NAMES, WARN,
+    DELTA_SUFFIX, ERROR, FAILED, FINGERPRINTS_UNRECORDED_CODE, NOT_RUN, PASS,
+    PYTHON_NODE_NAME_WIDTH, SKIP_CAUSE_UNRECORDED, SKIPPED, SKIPPED_CAUSE_CAP,
+    SKIPPED_EXAMPLE_NAMES, WARN,
 };
 use crate::build_progress::models::{
     AuditResultText, BuildResultText, ErrorText, PythonNodeText, SkipText, StatusCounts,
@@ -130,6 +131,12 @@ pub(crate) fn warning_details(
     style: CliStyle,
 ) -> Vec<String> {
     let mut section: Section = Section::new(style.warning_strong("Warnings:"));
+    if let Some(warning) = &result.unrecorded_fingerprints {
+        section.entry(
+            "  fingerprints".to_owned(),
+            [format!("    {FINGERPRINTS_UNRECORDED_CODE} {warning}")],
+        );
+    }
     for model in &result.models {
         let mut warnings: Vec<String> = model
             .audits

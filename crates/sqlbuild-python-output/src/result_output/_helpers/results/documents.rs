@@ -27,6 +27,7 @@ use crate::result_output::_helpers::results::checks::scenario_result;
 use crate::result_output::_helpers::results::checks::sql_test_checks;
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use sqlbuild_core::build_progress::main::unrecorded_fingerprints_warning::unrecorded_fingerprints_warning;
 use sqlbuild_core::build_progress::models::{BuildResultCounts, StatusCounts};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::indented_json::indented_json;
@@ -320,9 +321,26 @@ pub(crate) fn build_json<'py>(
     )?);
     assets.extend(load_assets(&projection, &retained.loads)?);
     assets.extend(python_node_assets(&projection, &nodes)?);
+    let unrecorded_fingerprints: Option<(&str, String)> = unrecorded_fingerprints_warning(
+        result.unrecorded_fingerprint_count,
+        result.unrecorded_fingerprint_error.as_deref(),
+    );
+    let mut trailing = trailing;
+    if let Some((code, message)) = &unrecorded_fingerprints {
+        let warning: Bound<'py, PyDict> = dict(
+            py,
+            vec![
+                ("code", any(py, *code)?),
+                ("model_count", any(py, result.unrecorded_fingerprint_count)?),
+                ("message", any(py, message.as_str())?),
+            ],
+        )?;
+        trailing.push(("warnings", PyList::new(py, [warning])?.into_any()));
+    }
     let mut counts: BuildResultCounts = BuildResultRefs {
         failed: result.status == BuildStatus::Failed,
         warning_count: result.warning_count,
+        unrecorded_fingerprints: unrecorded_fingerprints.map(|(_, message)| message),
         models: retained.models,
         seeds: retained.seeds,
         functions: retained.functions,
