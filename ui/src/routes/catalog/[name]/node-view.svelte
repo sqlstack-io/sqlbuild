@@ -4,6 +4,7 @@
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import { to } from '$lib/paths';
+	import { alreadyShown } from '$lib/state/prefetch';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -36,7 +37,9 @@
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import { upstreamNote, type Tab } from './utils';
 
-	let { name }: { name: string } = $props();
+	// `name` is this node's while the page is mounted: the page mounts afresh for another node, so reads take it
+	// untracked, and settling a bare name on the node's key reads nothing again.
+	let { name, onsettle }: { name: string; onsettle?: (key: string) => void } = $props();
 	const COST_DAYS = 30;
 
 	const catalog = useCatalogNodes();
@@ -53,14 +56,18 @@
 	const res = createResource((client, scope) => {
 		void checksRead;
 		if (!checksSettled) return new Promise<never>(() => {});
-		return client.getCatalogNode(scope, name, untrack(() => catalog.data), checkList);
+		return client.getCatalogNode(scope, untrack(() => name), untrack(() => catalog.data), checkList);
 	});
 	const n = $derived(res.data ?? null);
 	// Checks and migrations link nodes by bare name; settle on the node key so the graph and links agree.
 	$effect(() => {
-		if (n && n.key !== name) goto(to(`/catalog/${n.key}${page.url.search}`), { replaceState: true });
+		if (n && n.key !== name) {
+			onsettle?.(n.key);
+			alreadyShown(`/catalog/${n.key}`);
+			goto(to(`/catalog/${n.key}${page.url.search}`), { replaceState: true });
+		}
 	});
-	const colLineage = createResource((client, scope) => client.getColumnLineage(scope, name, untrack(() => catalog.data)), ['snapshot']);
+	const colLineage = createResource((client, scope) => client.getColumnLineage(scope, untrack(() => name), untrack(() => catalog.data)), ['snapshot']);
 	const costs = createResource((client, scope) => (n && client.supports('listNodeCosts') ? client.listNodeCosts(scope, n.key, COST_DAYS) : Promise.resolve([])), ['runs', 'warehouse_sync']);
 
 	const tabs = $derived.by<[Tab, string][]>(() => {
