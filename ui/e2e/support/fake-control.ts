@@ -48,7 +48,7 @@ export type FakeMemberRun = {
 	id: string;
 	jobKey: string;
 	cursor: number;
-	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped'>;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run'>;
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
@@ -382,7 +382,7 @@ export class FakeControl {
 		if (part === 'nodes') {
 			if (!('nodes' in run)) return [];
 			const at = run.nodesAt ?? Date.now();
-			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date(at).toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
 		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;

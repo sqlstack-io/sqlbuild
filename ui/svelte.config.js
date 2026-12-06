@@ -10,6 +10,8 @@ const config = {
 		// Wire types come from the client generated from the server's OpenAPI document. The logos
 		// and favicon are the website's approved files, so the two cannot drift apart.
 		alias: { $control: '../clients/typescript/src', $website: '../website' },
+		// `npm run check` type-checks the Playwright specs and their support code too.
+		typescript: { config: (tsconfig) => ({ ...tsconfig, include: [...tsconfig.include, '../e2e/**/*.ts', '../playwright.config.ts'] }) },
 		// `sqb server` serves the UI at the root; a build for another path, such as the static
 		// demo at `/demo`, sets SQB_UI_BASE and links through `$lib/paths`.
 		paths: { base: process.env.SQB_UI_BASE ?? '' },

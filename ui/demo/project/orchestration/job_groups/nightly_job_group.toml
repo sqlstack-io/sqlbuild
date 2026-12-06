@@ -1,0 +1,8 @@
+name = "nightly_job_group"
+description = "Staging, then intermediate, then the marts"
+jobs = ["staging_job", "intermediate_job", "marts_job"]
+schedule = { cron = "0 2 * * *", timezone = "Europe/London" }
+
+[dependencies]
+wait_for = "job"
+on_failure = "partial"

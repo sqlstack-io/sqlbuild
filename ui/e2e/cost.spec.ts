@@ -48,7 +48,7 @@ test('a Change cell whose tone a refresh rewrites keeps its column’s alignment
 	const cell = rows(page).first().locator('td.change');
 	await expect(cell).toHaveClass(/\bnum\b.*\btrunc\b|\btrunc\b.*\bnum\b/);
 	// A refresh that keeps the rows drawn sets the cell's class whole, as Svelte does for `class="change {tone}"`.
-	await cell.evaluate((td) => (td.className = `change ${td.classList.contains('up') ? 'down' : 'up'}`));
+	await cell.evaluate((td) => td.setAttribute('class', `change ${td.classList.contains('up') ? 'down' : 'up'}`));
 	await expect(cell).toHaveClass(/\bnum\b/);
 	await expect(cell).toHaveClass(/\btrunc\b/);
 	expect(await cell.evaluate((td) => getComputedStyle(td).textAlign)).toBe('right');

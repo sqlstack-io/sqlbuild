@@ -29,8 +29,11 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, QUEUED_FOLD, timesOf, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount } from '$lib/format/plural';
+	import { splitMiddle } from '$lib/list/choice';
+	import { browser } from '$app/environment';
 
 	let {
 		tree,
@@ -87,6 +90,27 @@
 
 	const ROW = 27;
 	const OVERSCAN = 8;
+
+	// ---- the name column: dragged wider or narrower, remembered per browser ----
+	const NAME_KEY = 'sqlbuild.run.treeName';
+	const NAME_DEFAULT = 360;
+	let treeBox = $state<DOMRectReadOnly>();
+	let nameWant = $state((browser && Number(localStorage.getItem(NAME_KEY))) || NAME_DEFAULT);
+	/** From 200 px to 720 px or half the tree, whichever is less. */
+	const nameMax = $derived(Math.max(200, Math.min(720, (treeBox?.width ?? 2 * NAME_DEFAULT) / 2)));
+	const nameW = $derived(Math.round(Math.min(nameMax, Math.max(200, nameWant))));
+	let dragFrom: { x: number; w: number } | null = null;
+	function setName(w: number) {
+		nameWant = Math.min(nameMax, Math.max(200, w));
+		localStorage.setItem(NAME_KEY, String(Math.round(nameWant)));
+	}
+	function onresize(e: KeyboardEvent) {
+		const step = e.shiftKey ? 64 : 16;
+		if (e.key === 'ArrowLeft') setName(nameW - step);
+		else if (e.key === 'ArrowRight') setName(nameW + step);
+		else return;
+		e.preventDefault();
+	}
 
 	function toggleOpen(id: string, isOpen: boolean) {
 		const open = new Set(ui.open);
@@ -220,22 +244,39 @@
 	const countsOf = (c: RowCounts) => countsText(c, live);
 	/** About how wide a character of a bar's words is, in pixels. */
 	const CHAR_PX = 6.5;
-	function barOf(r: TreeRow): { s: number; e: number; label: string; before: boolean; room: number } | null {
+	/** A finished row's words: the clock no longer changes them, so a tick doesn't work them out again. */
+	const finishedWords = new WeakMap<TreeRow, { label: string; title: string }>();
+	/** A row's bar: a node's from its start to its end; a job's or folder's as its nodes' busy stretches, joined by a faint line across the gaps. */
+	function barOf(r: TreeRow): { s: number; e: number; label: string; title: string; before: boolean; room: number; segments: [number, number][] | null } | null {
 		const s = sec(r.start);
 		if (s === null) return null;
 		const e = sec(r.end) ?? nowSec;
-		const length = formatSpan(Math.max(0, e - s));
-		// A building node's rows so far ride on its bar.
-		const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
-		const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
-		const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-		const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+		// A job's or folder's number is its nodes' work summed; the span is only in its bar and tooltip.
+		const timing = r.kind === 'node' ? null : groupTiming(timesOf(r), now, [origin + ui.v0 * 1000, origin + (ui.v0 + span) * 1000], (2 / trackWidth) * span * 1000);
+		let words = r.end === null ? undefined : finishedWords.get(r);
+		if (!words) {
+			// A job still preparing has no node work yet: its time since its worker started.
+			const length = formatSpan(Math.max(0, timing && timing.start !== null ? timing.work / 1000 : e - s));
+			// A building node's rows so far ride on its bar.
+			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
+			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
+			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
+			const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+			words = { label, title: timing ? [label, ...timingLines(timing, origin, r.end === null)].join('\n') : label };
+			if (r.end !== null) finishedWords.set(r, words);
+		}
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
 		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
-		const fits = (room: number) => room >= label.length * CHAR_PX;
-		const before = !fits(after) && (fits(ahead) || ahead > after);
-		return { s, e, label, before, room: Math.max(0, before ? ahead : after) };
+		const need = words.label.length * CHAR_PX;
+		const before = after < need && (ahead >= need || ahead > after);
+		// A job with no node work yet, such as one still preparing, keeps a plain bar from its worker's start.
+		let segments: [number, number][] | null = null;
+		if (timing && timing.start !== null) {
+			segments = [];
+			for (const [a, b] of timing.segments) segments.push([(a - origin) / 1000, (b - origin) / 1000]);
+		}
+		return { s, e, label: words.label, title: words.title, before, room: Math.max(0, before ? ahead : after), segments };
 	}
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
@@ -245,7 +286,7 @@
 <svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
 <svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
 
-<div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span}>
+<div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span} style:--name={mode === 'timeline' ? `${nameW}px` : undefined} bind:contentRect={treeBox}>
 	<div class="bar">
 		<label class="search">
 			<SearchIcon size={13} aria-hidden="true" />
@@ -267,6 +308,29 @@
 	<div class="head">
 		<span class="name">Job · folder · node</span>
 		{#if mode === 'timeline'}
+			<!-- The name column's edge, in the header: drag it, or use the arrow keys, to widen or narrow every name. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				class="resize"
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Name column width"
+				aria-valuemin={200}
+				aria-valuemax={Math.round(nameMax)}
+				aria-valuenow={nameW}
+				tabindex="0"
+				data-testid="name-resize"
+				onkeydown={onresize}
+				onpointerdown={(e) => {
+					if (e.button !== 0) return;
+					e.currentTarget.setPointerCapture(e.pointerId);
+					dragFrom = { x: e.clientX, w: nameW };
+				}}
+				onpointermove={(e) => dragFrom && setName(dragFrom.w + e.clientX - dragFrom.x)}
+				onpointerup={() => (dragFrom = null)}
+				onpointercancel={() => (dragFrom = null)}
+				onlostpointercapture={() => (dragFrom = null)}
+			></div>
 			<div class="axis" bind:contentRect={axisBox}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
 				{#each shownMarks as m (m.label)}<span class="mark-label" style:--t={sec(m.at)} title={m.title} data-testid="publish-marker">{m.label}</span>{/each}
@@ -316,6 +380,7 @@
 						</div>
 					{:else}
 						{@const r = line.row}
+						{@const parts = splitMiddle(r.label)}
 						{@const bar = mode === 'timeline' ? barOf(r) : null}
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
 						     detail; the caret and the name are the keyboard's way. -->
@@ -329,7 +394,7 @@
 								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title="Add to the selection, which narrows the view beside the tree, or take it out" onchange={() => ontick!(r, tick === 'all')} />{/if}
 								<span class="sb-mark" data-state={r.worst}></span>
 								{#if r.kind === 'folder'}
-									<span class="label" title={r.label}>{r.label}</span>
+									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
 								{:else}
 									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
 									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={() => {
@@ -337,7 +402,7 @@
 											const showing = focus === r.id;
 											if (!showing && !line.open) toggleOpen(r.id, false);
 											onopenjob(r.runId, !showing);
-										}}>{r.label}</button>
+										}}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</button>
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
@@ -347,8 +412,13 @@
 							{#if mode === 'timeline'}
 								<div class="track">
 									{#if bar}
-										<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.label}>{bar.label}</span>
+										{#if bar.segments}
+											<span class="gaps" style:--s={bar.s} style:--e={bar.e} title={bar.title}></span>
+											{#each bar.segments as [a, b] (a)}<span class="span" style:--s={a} style:--e={b} title={bar.title}></span>{/each}
+										{:else}
+											<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
+										{/if}
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
@@ -452,6 +522,7 @@
 		grid-template-columns: 1fr;
 	}
 	.head {
+		position: relative;
 		height: 22px;
 		align-items: center;
 		border-bottom: 1px solid var(--border-subtle);
@@ -520,12 +591,36 @@
 	.caret :global(.open) {
 		transform: rotate(90deg);
 	}
+	/* A long name shrinks in the middle: its start goes behind an ellipsis, its end stays. */
 	.label {
+		display: inline-flex;
 		min-width: 0;
 		overflow: hidden;
 		text-align: left;
-		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.lhead {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.ltail {
+		flex: none;
+	}
+	.resize {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(var(--name) - 3px);
+		z-index: 2;
+		width: 6px;
+		cursor: col-resize;
+		touch-action: none;
+	}
+	.resize:hover,
+	.resize:focus-visible {
+		background: color-mix(in srgb, var(--primary) 45%, transparent);
+		outline: none;
 	}
 	.node .label {
 		font-family: var(--font-mono);
@@ -568,6 +663,14 @@
 		height: 11px;
 		border-radius: 1px;
 		background: var(--tone);
+	}
+	/* A job's or folder's first start to its last end, under its busy stretches: there, not work. */
+	.gaps {
+		position: absolute;
+		top: 13px;
+		left: calc((var(--s) - var(--v0)) / var(--vspan) * 100%);
+		width: calc((var(--e) - var(--s)) / var(--vspan) * 100%);
+		border-top: 1px dashed color-mix(in srgb, var(--tone) 55%, transparent);
 	}
 	.note {
 		position: absolute;

@@ -308,6 +308,17 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
+// A job whose worker started but whose nodes haven't has no node work to draw: its bar runs from the worker's start.
+test("a preparing job's timeline row draws one bar from its worker's start", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const row = page.getByTestId('run-tree').locator('.line.job');
+	await expect(row.locator('.note')).toHaveText(/^preparing · .* so far$/, { timeout: 20_000 });
+	await expect(row.locator('.track .span')).toHaveCount(1);
+	await expect(row.locator('.track .gaps')).toHaveCount(0);
+});
+
 // The log is built when nodes or events change, not each second: a running node's line draws its time so far
 // itself, and keeps it current as the clock moves.
 test("a running node's log line keeps its time so far current", async ({ page }) => {
@@ -1218,7 +1229,10 @@ test('a group run names the jobs a failure held back, says on each row what held
 	await expect(heldBack).toHaveText(/held back\s+job_01,\s*job_02\s*\+17/, { timeout: 30_000 });
 	const tree = page.getByTestId('run-tree');
 	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(`^Open ${job}\\b`) }).first();
-	await expect(row('job_01')).toContainText('blocked by job_00 · job_00_10 failed (+1)');
+	// The held jobs never started, so they have no bar: each says what held it beside its name.
+	const firstHeld = tree.getByRole('treeitem', { name: /^Open job_(0[1-9]|1\d)\b/ }).first();
+	await expect(firstHeld).toContainText('blocked by job_00 · job_00_10 failed (+1)');
+	const job = (await firstHeld.getByRole('button', { name: /^job_\d+$/ }).textContent())!.trim();
 	await expect(row('job_00')).not.toContainText('blocked by');
 
 	// Clock ticks on an ended run with 19 blocked rows do no pass over its 3,000 nodes or its failures.
@@ -1234,13 +1248,13 @@ test('a group run names the jobs a failure held back, says on each row what held
 	await heldBack.getByRole('button', { name: '+17' }).click();
 	await page.clock.runFor(1000);
 	await expect(row('job_00')).toHaveCount(0);
-	await expect(row('job_01')).toBeVisible();
+	await expect(row(job)).toBeVisible();
 	await page.screenshot({ path: test.info().outputPath('held-back-more.png') });
 
 	// A held job's panel goes from the failure upstream, through the job's own nodes it skipped, to what that left.
-	await row('job_01').getByRole('button', { name: 'job_01', exact: true }).click();
+	await row(job).getByRole('button', { name: job, exact: true }).click();
 	await page.clock.runFor(1000);
 	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
-	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, /^job_01_0,\s*job_01_1\s*\+148\s*skipped$/, '150 nodes in this job skipped · 0 ran']);
+	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, new RegExp(`^${job}_0,\\s*${job}_1\\s*\\+148\\s*skipped$`), '150 nodes in this job skipped · 0 ran']);
 	await page.screenshot({ path: test.info().outputPath('held-back-panel.png') });
 });

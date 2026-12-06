@@ -2,15 +2,12 @@
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Button from '$lib/components/ui/button/button.svelte';
-	import { to } from '$lib/paths';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { RunNode } from '$lib/api';
 	import { nodeActionLabel, nodeLabel, nodeStatusTone } from '$lib/operate/labels';
 	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
 	import type { PreparingSpan } from './utils/preparing';
-
-	export type GanttGroup = { runId: string; label: string; tone: string; href: string };
+	import { nodeTimes } from './utils/run-timing';
 
 	let {
 		nodes,
@@ -19,7 +16,6 @@
 		now,
 		selected = [],
 		excluded = [],
-		groups = [],
 		active = false,
 		skipText: causeOf = () => null,
 		tag = () => null,
@@ -37,8 +33,6 @@
 		selected?: string[];
 		/** Nodes the selection leaves out (`--exclude`): struck through, faintly. */
 		excluded?: string[];
-		/** Child runs of a group, to section the rows. */
-		groups?: GanttGroup[];
 		/** The run is still going, so a node that hasn't started is waiting, not left out. */
 		active?: boolean;
 		/** A quiet tag after the name: a group run's member job. */
@@ -55,16 +49,22 @@
 		opened?: string | null;
 	} = $props();
 
-	const startOf = (n: RunNode) => (n.startedAt ? (Date.parse(n.startedAt) - origin) / 1000 : null);
-	const endOf = (n: RunNode) => (n.startedAt ? ((n.endedAt ? Date.parse(n.endedAt) : now) - origin) / 1000 : null);
+	/** A node's bar, in seconds from the axis's start: the timeline tree's leaf timing, a running node's up to now. */
+	function barOf(n: RunNode): [number, number] | null {
+		const t = nodeTimes(n);
+		const [s, e] = t.intervals[0] ?? (t.runningFrom === null ? [null, null] : [t.runningFrom, now]);
+		return s === null ? null : [(s - origin) / 1000, (e! - origin) / 1000];
+	}
+	const startOf = (n: RunNode) => barOf(n)?.[0] ?? null;
+	const endOf = (n: RunNode) => barOf(n)?.[1] ?? null;
 	/** The last end among the nodes that ended, and whether any still runs: worked out when the nodes change, not on each tick. */
 	const ends = $derived.by(() => {
 		let ended = 0;
 		let running = false;
 		for (const n of nodes) {
-			if (!n.startedAt) continue;
-			if (n.endedAt) ended = Math.max(ended, (Date.parse(n.endedAt) - origin) / 1000);
-			else running = true;
+			const t = nodeTimes(n);
+			if (t.runningFrom !== null) running = true;
+			else if (t.intervals[0]) ended = Math.max(ended, (t.intervals[0][1] - origin) / 1000);
 		}
 		return { ended, running };
 	});
@@ -153,22 +153,7 @@
 	// Rows run in start order, so the bars read as a cascade; nodes that never started go last.
 	const ordered = $derived([...nodes].sort((a, b) => (a.startedAt ?? '\uffff').localeCompare(b.startedAt ?? '\uffff')));
 
-	type Row = { type: 'group'; group: GanttGroup; count: number } | { type: 'node'; node: RunNode };
-	/** Job runs whose node rows are folded away. */
-	let collapsed = $state<Set<string>>(new Set());
-	function toggleGroup(runId: string) {
-		const next = new Set(collapsed);
-		if (!next.delete(runId)) next.add(runId);
-		collapsed = next;
-	}
-	const rows = $derived.by((): Row[] => {
-		if (groups.length < 2) return ordered.map((node) => ({ type: 'node', node }));
-		return groups.flatMap((group): Row[] => {
-			const own = ordered.filter((n) => n.runId === group.runId);
-			const head: Row = { type: 'group', group, count: own.length };
-			return collapsed.has(group.runId) ? [head] : [head, ...own.map((node): Row => ({ type: 'node', node }))];
-		});
-	});
+	const rows = $derived(ordered);
 
 	// Only the rows on screen are drawn, with a few either side, so a large run draws as many rows as a
 	// small one. Every row is ROW high and the rows start below the axis and the Preparing row, so the
@@ -264,64 +249,43 @@
 				</div>
 			{/if}
 			<div class="rows" style:height="{rows.length * ROW}px" style:padding-top="{first * ROW}px">
-			{#each inView as row (row.type === 'group' ? `g-${row.group.runId}` : `${row.node.runId}-${row.node.nodeKey}`)}
-				{#if row.type === 'group'}
-					<div class="row group-row">
-						<div class="gutter cell" class:shadow={scrolledX} style:width="{gutterW}px">
-							<!-- raw-button: the fold control in a group row of the chart's name column -->
-							<button
-								class="fold"
-								class:open={!collapsed.has(row.group.runId)}
-								onclick={() => toggleGroup(row.group.runId)}
-								aria-expanded={!collapsed.has(row.group.runId)}
-								aria-label="{collapsed.has(row.group.runId) ? 'Show' : 'Hide'} the nodes of {row.group.label}"
-							>
-								<ChevronRightIcon size={13} />
-							</button>
-							<i style:background={row.group.tone}></i>
-							<a href={to(row.group.href)}>{row.group.label}</a>
-							<span class="faint">{row.count}</span>
-						</div>
-					</div>
-				{:else}
-					{@const n = row.node}
-					{@const s = startOf(n)}
-					{@const e = endOf(n)}
-					<!-- A row of the chart: a click opens its node's details; its tick box selects it. -->
-					<div class="row" class:sel={selected.includes(n.nodeKey)} class:opened={opened === n.nodeKey} aria-current={opened === n.nodeKey ? 'true' : undefined} role="button" tabindex="0" onclick={() => onopen(n.nodeKey)} onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && onopen(n.nodeKey)} title="Show {n.nodeKey}: its details, and the log narrowed to it">
-						<span
-							class="gutter cell"
-							class:shadow={scrolledX}
-							style:width="{gutterW}px"
-							style:color={n.status === 'failed' ? 'var(--sb-error)' : s == null ? 'var(--sb-text-faint)' : undefined}
-							title={n.nodeKey}
-						>
-							{#if selected.includes(n.nodeKey)}<span class="sel-bar"></span>{/if}
-							<input
-								type="checkbox"
-								class="sb-check tick"
-								checked={selected.includes(n.nodeKey)}
-								onclick={(ev) => {
-									ev.stopPropagation();
-									onselect(n.nodeKey);
-								}}
-								aria-label="Select {n.nodeKey}"
-								title="Add to the selection, or take it out"
-							/>
-							<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}
-						</span>
-						<span class="track">
-							{#if s == null || e == null}
-								<span class="note">{skipText(n)}</span>
-							{:else}
-								<span class="bar" class:live={n.status === 'running'} style:--s={s} style:--e={e} style:background={nodeStatusTone[n.status]}></span>
-								<!-- A building node's live progress, on its bar. -->
-								{@const dur = `${actionOf(n) ? `${actionOf(n)} · ` : ''}${formatSpan(e - s)}${n.status === 'running' ? ` so far${rowsText(n) ? ` · ${rowsText(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
-								<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
-							{/if}
-						</span>
-					</div>
-				{/if}
+			{#each inView as n (`${n.runId}-${n.nodeKey}`)}
+				{@const s = startOf(n)}
+				{@const e = endOf(n)}
+				<!-- A row of the chart: a click opens its node's details; its tick box selects it. -->
+				<div class="row" class:sel={selected.includes(n.nodeKey)} class:opened={opened === n.nodeKey} aria-current={opened === n.nodeKey ? 'true' : undefined} role="button" tabindex="0" onclick={() => onopen(n.nodeKey)} onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && onopen(n.nodeKey)} title="Show {n.nodeKey}: its details, and the log narrowed to it">
+					<span
+						class="gutter cell"
+						class:shadow={scrolledX}
+						style:width="{gutterW}px"
+						style:color={n.status === 'failed' ? 'var(--sb-error)' : s == null ? 'var(--sb-text-faint)' : undefined}
+						title={n.nodeKey}
+					>
+						{#if selected.includes(n.nodeKey)}<span class="sel-bar"></span>{/if}
+						<input
+							type="checkbox"
+							class="sb-check tick"
+							checked={selected.includes(n.nodeKey)}
+							onclick={(ev) => {
+								ev.stopPropagation();
+								onselect(n.nodeKey);
+							}}
+							aria-label="Select {n.nodeKey}"
+							title="Add to the selection, or take it out"
+						/>
+						<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}
+					</span>
+					<span class="track">
+						{#if s == null || e == null}
+							<span class="note">{skipText(n)}</span>
+						{:else}
+							<span class="bar" class:live={n.status === 'running'} style:--s={s} style:--e={e} style:background={nodeStatusTone[n.status]}></span>
+							<!-- A building node's live progress, on its bar. -->
+							{@const dur = `${actionOf(n) ? `${actionOf(n)} · ` : ''}${formatSpan(e - s)}${n.status === 'running' ? ` so far${rowsText(n) ? ` · ${rowsText(n)?.replace(/ so far$/, '')}` : ''}` : ''}`}
+							<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
+						{/if}
+					</span>
+				</div>
 			{/each}
 			</div>
 		</div>
@@ -517,39 +481,6 @@
 		left: 0;
 		width: 2px;
 		background: var(--primary);
-	}
-	.group-row {
-		background: var(--sb-surface-low);
-	}
-	.group-row .cell {
-		font-family: var(--font-sans);
-		font-weight: 600;
-		color: var(--foreground);
-	}
-	.fold {
-		display: grid;
-		width: 16px;
-		height: 16px;
-		margin-left: -4px;
-		place-items: center;
-		color: var(--muted-foreground);
-	}
-	.fold:hover {
-		color: var(--foreground);
-	}
-	.fold :global(svg) {
-		transition: transform 0.12s;
-	}
-	.fold.open :global(svg) {
-		transform: rotate(90deg);
-	}
-	.group-row i {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-	}
-	.group-row a:hover {
-		color: var(--primary);
 	}
 	.faint {
 		color: var(--sb-text-faint);
