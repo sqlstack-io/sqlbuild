@@ -54,6 +54,18 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* At phone width the line wraps instead, so what a failure held back is still read. */
+	@media (max-width: 767px) {
+		.causes {
+			align-items: flex-start;
+		}
+		.causes :global(.x) {
+			margin-top: 2px;
+		}
+		.line {
+			white-space: normal;
+		}
+	}
 	.sep {
 		margin: 0 8px;
 		color: var(--sb-text-faint);
