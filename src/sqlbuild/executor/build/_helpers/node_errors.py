@@ -46,8 +46,10 @@ def failed_node_result(
     error: BaseException | None = None,
     code: str = BUILD_WORKER_FAILED_CODE,
     phase: ExecutionPhase | None = None,
+    rows: int | None = None,
 ) -> BuildNodeResult:
-    """The failed result of the node's own kind, so its kind's failure handling applies."""
+    """The failed result of the node's own kind, so its kind's failure handling applies; `rows`
+    is what the node reported writing before it failed, for kinds that count rows."""
 
     said: dict[str, Any] = {"reason": reason, "error": error, "code": code, "phase": phase}
     if key.resource_type == CompiledResourceType.SEED:
@@ -60,7 +62,7 @@ def failed_node_result(
             loader_name=source.loader or "",
             target=source.table or source.name,
             resource_kind=load_resource_kind(source),
-            rows_affected=None,
+            rows_affected=rows,
             **said,
         )
     if key.resource_type == CompiledResourceType.LOAD:
@@ -70,7 +72,7 @@ def failed_node_result(
             loader_name="",
             target=key.name,
             resource_kind=ExecutionResourceKind.LOAD,
-            rows_affected=None,
+            rows_affected=rows,
             **said,
         )
     if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
@@ -82,7 +84,7 @@ def failed_node_result(
         )
     if key.resource_type == CompiledResourceType.SQL_TEST:
         return failed_result(SqlTestExecutionResult, test_name=key.name, **said)
-    return failed_result(ModelExecutionResult, model_name=key.name, **said)
+    return failed_result(ModelExecutionResult, model_name=key.name, rows_affected=rows, **said)
 
 
 def _own_code_place(error: BaseException) -> str | None:

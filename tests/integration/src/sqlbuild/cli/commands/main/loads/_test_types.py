@@ -141,8 +141,9 @@ class CaseOnlyColumnTestCase:
 
 @dataclass(frozen=True)
 class RaisedAfterCommitTestCase:
-    """A load whose run raises after its rows committed, and the rows its failure reports."""
+    """A load whose run raises after its rows committed, and the rows its failure reports: None
+    when nothing committed."""
 
     description: str
     landed: tuple[tuple[str, str], ...]
-    expected_rows_loaded: int
+    expected_rows_loaded: int | None

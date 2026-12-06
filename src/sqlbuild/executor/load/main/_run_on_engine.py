@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import CostContext, DiscoveredLoaderFunction, SourceEntry, run_sqlload_loader
@@ -14,6 +13,7 @@ from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
 from sqlbuild.executor.load.constants import LOADER_SESSION, NOT_CALLED
 from sqlbuild.executor.load.models import LoaderRunState, LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
+from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 
 
 def run_on_engine(
@@ -53,7 +53,9 @@ def run_on_engine(
                         else runtime.default_database
                     ),
                 ),
-                on_rows=_rows_reporter(source_entry=source_entry, runtime=runtime),
+                on_rows=rows_reporter(
+                    on_rows_written=runtime.on_rows_written, label=f"source:{source_entry.name}"
+                ),
             )
         )
     result: LoadExecutionResult = engine_result(
@@ -62,15 +64,3 @@ def run_on_engine(
     if runtime.on_rows_written is not None and result.rows_affected:
         runtime.on_rows_written(f"source:{source_entry.name}", result.rows_affected)
     return result
-
-
-def _rows_reporter(
-    *, source_entry: SourceEntry, runtime: LoadRuntimeParams
-) -> Callable[[int], None] | None:
-    """Report the loader's committed rows to the build as each commit lands."""
-
-    on_rows_written: Callable[[str, int], None] | None = runtime.on_rows_written
-    if on_rows_written is None:
-        return None
-    key: str = f"source:{source_entry.name}"
-    return lambda total: on_rows_written(key, total)

@@ -91,6 +91,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
 from sqlbuild.executor.build._helpers.skipped_node import skipped_node_result
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
+from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.constants import (
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
@@ -235,7 +236,8 @@ class BuildScheduler:
         if runtime.promotion_mode is None:
             raise ExecutorInputError("build scheduler requires a resolved promotion mode")
         self._runtime: BuildRuntimeParams = runtime
-        self._callbacks: BuildCallbacks = callbacks
+        self._progress: NodeProgress = NodeProgress(callbacks)
+        self._callbacks: BuildCallbacks = self._progress.callbacks
         self._plan: PlanOutput = plan
         self._indexes: BuildIndexes = build_execution_indexes(plan)
         self._table_type_entries: dict[str, TableTypePlanEntry] = {
@@ -1374,6 +1376,7 @@ class BuildScheduler:
             error=error,
             code=error_code(error=error, fallback_code=BUILD_WORKER_FAILED_CODE),
             phase=ExecutionPhase.EXECUTE,
+            rows=self._progress.rows(key),
         )
 
     def _scheduler_failure(

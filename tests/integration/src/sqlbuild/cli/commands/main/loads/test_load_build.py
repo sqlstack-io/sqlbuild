@@ -593,6 +593,11 @@ def test_given_a_load_depends_on_when_an_unrelated_model_changes_then_compiling_
             landed=(("a.csv", "id,name\n1,a\n"), ("b.csv", "id,name\n2,b\n")),
             expected_rows_loaded=2,
         ),
+        RaisedAfterCommitTestCase(
+            description="a load raising with nothing committed reports no row count",
+            landed=(),
+            expected_rows_loaded=None,
+        ),
     ],
     ids=lambda case: case.description,
 )
