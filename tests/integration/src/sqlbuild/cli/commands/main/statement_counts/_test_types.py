@@ -32,6 +32,46 @@ class FingerprintWriteTestCase:
 
 
 @dataclass(frozen=True)
+class UnchangedModelsTestCase:
+    """Table models rebuilt unchanged, and the fingerprint statements the rebuild issues."""
+
+    description: str
+    models: int
+    expected_setups: int
+    expected_inserts: int
+
+
+@dataclass(frozen=True)
+class SeededRebuildTestCase:
+    """A seed and a table model over it, rebuilt unchanged."""
+
+    description: str
+    seed: str
+    model: str
+    expected_same_run: bool
+
+
+@dataclass(frozen=True)
+class HeldFingerprintFailureTestCase:
+    """An end-of-build fingerprint write that fails, and the warning the build reports."""
+
+    description: str
+    error: str
+    expected_warning: str
+    expected_diagnostic: str
+    expected_rows: dict[str, int]
+
+
+@dataclass(frozen=True)
+class StoppedBuildTestCase:
+    """A build stopped by its time limit after its unchanged models were rebuilt."""
+
+    description: str
+    error: str
+    expected_rows: dict[str, int]
+
+
+@dataclass(frozen=True)
 class FingerprintLossTestCase:
     """A fingerprint table dropped by a model's post hook in the middle of a build."""
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 from collections import Counter
@@ -152,6 +153,9 @@ def matching(statements: tuple[str, ...], predicate: Callable[[str], bool]) -> t
 
 
 ORDERS_DATABASE: str = "orders.duckdb"
+UNCHANGED_REBUILD_FIXTURE: Path = (
+    Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/unchanged_rebuild"
+)
 _RAW_ORDERS_SQL: str = (
     "CREATE OR REPLACE TABLE main.raw_orders AS SELECT * FROM (VALUES "
     "(1, TIMESTAMP '2026-01-01 08:00:00', 10.00), "
@@ -291,6 +295,24 @@ def write_orders_project(*, project_dir: Path) -> Path:
     return project_dir
 
 
+def write_seeded_table_project(*, project_dir: Path) -> Path:
+    """Write DuckShop's unchanged-rebuild case: a seed and a table model that reads it."""
+
+    write_files(
+        project_dir=project_dir,
+        files={
+            "sqlbuild_project.toml": ORDERS_FILES["sqlbuild_project.toml"],
+            **{
+                path.relative_to(UNCHANGED_REBUILD_FIXTURE).as_posix(): path.read_text(
+                    encoding="utf-8"
+                )
+                for path in sorted(UNCHANGED_REBUILD_FIXTURE.glob("sql/*/*"))
+            },
+        },
+    )
+    return project_dir
+
+
 def write_table_chain_project(*, project_dir: Path, models: int, unrelated_tables: int) -> Path:
     """Write ``models`` chained, typed table models into a warehouse holding other tables."""
 
@@ -345,6 +367,33 @@ def fingerprint_rows(project_dir: Path) -> dict[str, int]:
             "WHERE node_type = 'model' GROUP BY node_name ORDER BY node_name",
         )
     }
+
+
+def newest_fingerprints(project_dir: Path) -> dict[str, tuple[str, object]]:
+    """Each node's newest fingerprint row: the run that wrote it and when."""
+
+    return {
+        str(name): (str(run_id), ts)
+        for name, run_id, ts in query_rows(
+            project_dir,
+            "SELECT node_name, arg_max(run_id, ts), max(ts) FROM main._sqlbuild_fingerprints "
+            "GROUP BY node_name ORDER BY node_name",
+        )
+    }
+
+
+def recall_rows(
+    *, project_dir: Path, sql: str, capsys: pytest.CaptureFixture[str]
+) -> list[list[object]]:
+    """Rows of one read-only Recall query over the project's invocations."""
+
+    _ = capsys.readouterr()
+    exit_code: int = main(
+        ["--project-dir", str(project_dir), "--no-color", "recall", "query", "--json", sql]
+    )
+    output: str = capsys.readouterr().out
+    assert exit_code == 0, output
+    return json.loads(output)["rows"]
 
 
 def row_counts(project_dir: Path, names: tuple[str, ...]) -> dict[str, int]:

@@ -259,4 +259,6 @@ class BuildExecutionResult:
     audit_result_projection_attempted_count: int = 0
     audit_result_projection_written_count: int = 0
     audit_result_projection_failed_count: int = 0
+    unrecorded_fingerprint_count: int = 0
+    unrecorded_fingerprint_error: str | None = None
     timings: BuildExecutionTimings = field(default_factory=BuildExecutionTimings)

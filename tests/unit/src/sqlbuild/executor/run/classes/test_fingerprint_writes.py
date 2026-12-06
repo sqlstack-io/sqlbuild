@@ -7,8 +7,16 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import pytest
 
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
-from sqlbuild.executor.run.types import FingerprintTableLocation
-from tests.unit.src.sqlbuild.executor.run.classes._test_types import FingerprintSetupTestCase
+from sqlbuild.executor.run.types import FingerprintRowsWriter, FingerprintTableLocation
+from tests.unit.src.sqlbuild.executor.run.classes._test_types import (
+    FingerprintSetupTestCase,
+    HeldFlushTestCase,
+)
+from tests.unit.src.sqlbuild.executor.run.classes.helpers import (
+    failing_writer,
+    model_fingerprint,
+    recording_writer,
+)
 
 _LOCATION: FingerprintTableLocation = ("analytics", "orders")
 
@@ -37,9 +45,7 @@ def test_given_concurrent_writers_when_setting_up_a_table_then_only_one_sets_it_
     second_started: threading.Event = threading.Event()
     requests: list[bool] = []
     finish_actions: dict[bool, Callable[[bool], None]] = {
-        True: lambda requested: writes.written(
-            location=_LOCATION, requested_setup=requested, set_up=requested
-        ),
+        True: lambda _requested: writes.written(location=_LOCATION),
         False: lambda _requested: None,
     }
 
@@ -61,3 +67,46 @@ def test_given_concurrent_writers_when_setting_up_a_table_then_only_one_sets_it_
         _ = [future.result(timeout=10) for future in futures]
 
     assert tuple(requests) == test_case.expected_requests
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldFlushTestCase(
+            description="unchanged rows are written once per schema, in schema order",
+            held=(("sales", "orders"), ("finance", "invoices"), ("sales", "returns")),
+            make_writer=recording_writer,
+            expected_written=(("finance", ("invoices",)), ("sales", ("orders", "returns"))),
+            expected_unrecorded=None,
+        ),
+        HeldFlushTestCase(
+            description="failed schemas count all their rows and report the first error",
+            held=(("sales", "orders"), ("finance", "invoices"), ("sales", "returns")),
+            make_writer=failing_writer,
+            expected_written=(),
+            expected_unrecorded=(3, "finance is read-only (1 rows)"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_held_rows_when_flushing_then_each_schema_writes_once_and_failures_are_counted(
+    test_case: HeldFlushTestCase,
+) -> None:
+    writes: FingerprintWrites = FingerprintWrites()
+    held: tuple[bool, ...] = tuple(
+        writes.holds(
+            location=("analytics", schema),
+            previous=model_fingerprint(schema=schema, name=name, run_id="run_1"),
+            current=model_fingerprint(schema=schema, name=name, run_id="run_2"),
+        )
+        for schema, name in test_case.held
+    )
+    written: list[tuple[str, tuple[str, ...]]] = []
+    write: FingerprintRowsWriter = test_case.make_writer(written)
+
+    unrecorded: tuple[int, str] | None = writes.flush(write=write)
+
+    assert all(held)
+    assert tuple(written) == test_case.expected_written
+    assert unrecorded == test_case.expected_unrecorded
+    assert writes.flush(write=write) is None

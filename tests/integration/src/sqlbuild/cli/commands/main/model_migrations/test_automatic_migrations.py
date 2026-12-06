@@ -472,8 +472,8 @@ def test_given_fingerprinted_upstream_when_retrying_failed_downstream_then_histo
     "test_case",
     [
         FingerprintHistoryTestCase(
-            description="rename history keeps every rebuilt incremental model recording",
-            expected_rows_without_history=0,
+            description="every rebuilt model records, with or without rename history",
+            expected_rows_without_history=3,
             expected_min_rows_after_history=1,
         )
     ],
