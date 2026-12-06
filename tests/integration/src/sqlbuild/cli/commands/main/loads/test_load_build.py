@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import sqlbuild.executor.build._helpers.load_node as load_node_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
@@ -16,6 +18,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     LoadPlanTestCase,
     MissingTableTestCase,
     PhysicalTableTestCase,
+    RaisedAfterCommitTestCase,
     UnmatchedTableTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
@@ -580,3 +583,46 @@ def test_given_a_load_depends_on_when_an_unrelated_model_changes_then_compiling_
     assert first.exit_code == 0, first.output
     assert second.exit_code == 0, second.output
     assert test_case.expected_line in second.output, second.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RaisedAfterCommitTestCase(
+            description="a load raising after two files committed reports their rows",
+            landed=(("a.csv", "id,name\n1,a\n"), ("b.csv", "id,name\n2,b\n")),
+            expected_rows_loaded=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_raising_after_rows_committed_when_building_then_it_reports_those_rows(
+    test_case: RaisedAfterCommitTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    for name, text in test_case.landed:
+        land_file(root=tmp_path, name=name, text=text)
+    loaded: Any = load_node_module.run_load
+
+    def raising_after_load(**arguments: Any) -> Any:
+        _ = loaded(**arguments)
+        raise RuntimeError("connection lost after the commit")
+
+    monkeypatch.setattr(load_node_module, "run_load", raising_after_load)
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build",), capsys=capsys)
+    rows: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT status, metadata_json_b64 FROM dev._sqlbuild_node_results "
+        "WHERE node_type = 'load'",
+    )
+
+    assert run.exit_code == 1, run.output
+    assert [
+        (status, json.loads(base64.b64decode(metadata))["rows_loaded"]) for status, metadata in rows
+    ] == [("failed", test_case.expected_rows_loaded)], run.output

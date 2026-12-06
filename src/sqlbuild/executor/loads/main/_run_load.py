@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from sqlbuild._native import LoadPlanEntry, SourceEntry, run_sqlload_project
@@ -27,8 +27,10 @@ def run_load(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
+    on_rows: Callable[[int], None] | None = None,
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads; nothing loads when its plan leaves out a source's table."""
+    """Each table `entry` loads, `on_rows` hearing the rows committed so far after each commit;
+    nothing loads when its plan leaves out a source's table."""
     report: dict[str, Any] = json.loads(
         run_sqlload_project(
             project=project.text,
@@ -44,6 +46,7 @@ def run_load(
                 required_tables(entry=entry, source_map=source_map),
             ),
             reload=entry.is_reload,
+            on_rows=on_rows,
         )
     )
     if report["missing"]:

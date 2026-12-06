@@ -41,6 +41,14 @@ def execute_build_load_node(
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...] = ()
     raised: LoadRunError | RuntimeError | KeyError | None = None
+    # The rows the load has committed so far; a load that raises reports these.
+    committed: list[int] = []
+
+    def on_rows(total: int) -> None:
+        committed.append(total)
+        if callbacks.on_rows_written is not None:
+            callbacks.on_rows_written(f"load:{entry.name}", total)
+
     rows_affected: int | None = None
     try:
         tables = run_load(
@@ -51,10 +59,12 @@ def execute_build_load_node(
             connection_config=connection_config,
             base_connection=connection,
             database=runtime.default_database,
+            on_rows=on_rows,
         )
         rows_affected = sum(table.rows or 0 for table in tables)
     except (LoadRunError, RuntimeError, KeyError) as error:
         raised = error
+        rows_affected = max(committed, default=None)
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
         "source_name": entry.name,

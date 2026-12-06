@@ -137,3 +137,12 @@ class CaseOnlyColumnTestCase:
     expected_exit: int
     expected_fragments: tuple[str, ...]
     unexpected_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RaisedAfterCommitTestCase:
+    """A load whose run raises after its rows committed, and the rows its failure reports."""
+
+    description: str
+    landed: tuple[tuple[str, str], ...]
+    expected_rows_loaded: int
