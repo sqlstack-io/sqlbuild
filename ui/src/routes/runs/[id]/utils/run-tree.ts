@@ -107,13 +107,16 @@ function leaf(runId: string, n: RunNode): TreeRow {
 	};
 }
 
-/** A job or folder row, rolled up from its children in one pass over them. */
-function branch(row: Pick<TreeRow, 'id' | 'kind' | 'label' | 'selector' | 'runId' | 'run'>, children: TreeRow[]): TreeRow {
+/** What a branch row shows of the nodes under it: their counts, span and the state it shows first. */
+type Rollup = Pick<TreeRow, 'counts' | 'start' | 'end' | 'worst'>;
+
+/** Rows rolled up in one pass over them. */
+function rollup(rows: readonly Rollup[]): Rollup {
 	const counts = emptyCounts();
 	let start = Infinity;
 	let end = 0;
 	let open = false;
-	for (const c of children) {
+	for (const c of rows) {
 		for (const s of ROW_STATES) counts[s] += c.counts[s];
 		counts.total += c.counts.total;
 		if (c.start !== null && c.start < start) start = c.start;
@@ -121,7 +124,63 @@ function branch(row: Pick<TreeRow, 'id' | 'kind' | 'label' | 'selector' | 'runId
 		else if (c.end > end) end = c.end;
 	}
 	const worst = ROW_STATES.find((s) => counts[s] > 0) ?? 'waiting';
-	return { ...row, node: null, children, counts, start: Number.isFinite(start) ? start : null, end: open || !end ? null : end, worst };
+	return { counts, start: Number.isFinite(start) ? start : null, end: open || !end ? null : end, worst };
+}
+
+/** Nodes rolled up: as `rollup` of their rows gives, with what an update needs to bring it up to date. */
+type NodeRollup = { nodes: readonly RunNode[]; roll: Rollup; first: number; last: number };
+
+const startOf = (n: RunNode) => (n.startedAt ? Date.parse(n.startedAt) : Infinity);
+/** When a node finished, for the span; 0 while it runs or waits, or without an end. */
+function endOf(n: RunNode): number {
+	const state = stateOfNode(n);
+	return state === 'running' || state === 'waiting' || !n.endedAt ? 0 : Date.parse(n.endedAt);
+}
+
+/**
+ * `nodes` rolled up, from `held` when it holds the same nodes by key and order: the nodes that changed come out
+ * of its counts and go back in, so an update costs what it changed. It counts afresh when a changed node held
+ * the first start or the last end.
+ */
+function nodeRollup(held: NodeRollup | undefined, nodes: readonly RunNode[]): NodeRollup {
+	let counts: RowCounts;
+	let first = Infinity;
+	let last = 0;
+	let whole = !held || !sameKeys(held.nodes, nodes);
+	if (held && !whole) {
+		counts = { ...held.roll.counts };
+		({ first, last } = held);
+		for (let i = 0; i < nodes.length && !whole; i++) {
+			const [was, n] = [held.nodes[i], nodes[i]];
+			if (was === n) continue;
+			counts[stateOfNode(was)]--;
+			counts[stateOfNode(n)]++;
+			const [s0, s1, e0, e1] = [startOf(was), startOf(n), endOf(was), endOf(n)];
+			if (s1 < first) first = s1;
+			else if (s0 === first && s1 !== s0) whole = true;
+			if (e1 > last) last = e1;
+			else if (e0 === last && e0 && e1 !== e0) whole = true;
+		}
+	}
+	if (whole) {
+		counts = emptyCounts();
+		first = Infinity;
+		last = 0;
+		for (const n of nodes) {
+			counts[stateOfNode(n)]++;
+			first = Math.min(first, startOf(n));
+			last = Math.max(last, endOf(n));
+		}
+		counts.total = nodes.length;
+	}
+	const open = counts!.running + counts!.waiting > 0;
+	const worst = ROW_STATES.find((s) => counts![s] > 0) ?? 'waiting';
+	return { nodes, first, last, roll: { counts: counts!, start: Number.isFinite(first) ? first : null, end: open || !last ? null : last, worst } };
+}
+
+/** A folder row, rolled up from its children. */
+function branch(row: Pick<TreeRow, 'id' | 'kind' | 'label' | 'selector' | 'runId' | 'run'>, children: TreeRow[]): TreeRow {
+	return { ...row, node: null, children, ...rollup(children) };
 }
 
 const byStart = (a: RunNode, b: RunNode) => (a.startedAt ?? '\uffff').localeCompare(b.startedAt ?? '\uffff') || a.nodeKey.localeCompare(b.nodeKey);
@@ -184,7 +243,7 @@ function underJob(top: TreeRow, c: TreeRow): TreeRow {
  * last built, a node whose object changed rebuilds only its row and the folders above it; the folders follow the
  * nodes' keys, so a new or departed node builds the job's rows afresh.
  */
-function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
+function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: () => ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
 	if (nodes.length < FOLDERLESS_BELOW) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
 	if (held?.root && held.holder && sameKeys(held.nodes, nodes)) {
 		for (let i = 0; i < nodes.length; i++) {
@@ -218,7 +277,7 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 	return { nodes, holder, root, rows: rowsOfRoot(runId, root, catalog, inProject) };
 }
 
-function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, CatalogNode>, inProject: ReadonlyMap<string, number>): TreeRow[] {
+function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, CatalogNode>, inProject: () => ReadonlyMap<string, number>): TreeRow[] {
 	const fileOf = (n: RunNode) => catalog.get(n.nodeKey)?.path ?? '';
 	function emit(f: Folder, names: string[], trail: string[]): TreeRow {
 		if (f.row) return f.row;
@@ -234,7 +293,7 @@ function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, Ca
 			// folder, seeds, or a directory shared with other jobs or unbuilt nodes name them instead.
 			const under = children.flatMap(nodesUnder);
 			const inDir = (n: RunNode) => fileOf(n).startsWith(`${f.dir}/`);
-			const byPath = canSelectByPath(f.dir) && under.every(inDir) && inProject.get(f.dir) === under.length;
+			const byPath = canSelectByPath(f.dir) && under.every(inDir) && inProject().get(f.dir) === under.length;
 			f.selector = byPath ? [`path:${f.dir}`] : under.map((n) => nodeLabel(n.nodeKey)).sort();
 		}
 		return (f.row = branch({ id: `f:${runId}:${trail.join('/')}`, kind: 'folder', label: names.join('/'), selector: f.selector, runId, run: null }, children));
@@ -244,15 +303,39 @@ function rowsOfRoot(runId: string, root: Folder, catalog: ReadonlyMap<string, Ca
 }
 
 /**
+ * A job's row. Its folders and node rows are built when first read, by `rowsOf`: a group run opens with every job
+ * closed, and a closed job draws none of them.
+ *
  * A job still under way is running from its worker's start, though no node of it runs yet while the worker
  * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past.
  */
-function jobRow(run: Run, row: TreeRow): TreeRow {
-	if (runRank(run.status) !== 0) return row;
-	// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
-	const started = run.startedAt ? Date.parse(run.startedAt) : null;
-	const start = started === null ? row.start : row.start === null ? started : Math.min(row.start, started);
-	return { ...row, start, end: null, worst: 'running' };
+function jobRow(run: Run, roll: Rollup, rowsOf: () => TreeRow[]): TreeRow {
+	let { start, end, worst } = roll;
+	if (runRank(run.status) === 0) {
+		// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
+		const started = run.startedAt ? Date.parse(run.startedAt) : null;
+		start = started === null ? start : start === null ? started : Math.min(start, started);
+		end = null;
+		worst = 'running';
+	}
+	let children: TreeRow[] | undefined;
+	const key = run.jobKey ?? run.id;
+	return {
+		id: `j:${run.id}`,
+		kind: 'job',
+		label: key,
+		selector: [`job:${key}`],
+		runId: run.id,
+		run,
+		node: null,
+		get children() {
+			return (children ??= rowsOf());
+		},
+		counts: roll.counts,
+		start,
+		end,
+		worst
+	};
 }
 
 /** Running first, as what a reader looks for, then failed, then those that ended, then those still queued. */
@@ -263,21 +346,33 @@ function runRank(status: Run['status']): number {
 }
 
 /**
- * Per catalog: how many of the project's nodes each directory holds, and each job's rows as last built
- * from it, by member run. A new catalog starts afresh, since folders and selectors come from it.
+ * Per catalog: how many of the project's nodes each directory holds, counted once a folder's selector first needs
+ * it, and each job's rows as last built from it, by member run. A new catalog starts afresh, since folders and
+ * selectors come from it.
  */
-const byCatalog = new WeakMap<ReadonlyMap<string, CatalogNode>, { inProject: Map<string, number>; rows: Map<string, JobRows> }>();
+type CatalogMemo = {
+	inProject: () => ReadonlyMap<string, number>;
+	rows: Map<string, JobRows>;
+	/** A job whose rows were never read: its nodes as last rolled up, and what they rolled up to. */
+	rollups: Map<string, NodeRollup>;
+};
+const byCatalog = new WeakMap<ReadonlyMap<string, CatalogNode>, CatalogMemo>();
 function catalogMemo(catalog: ReadonlyMap<string, CatalogNode>) {
 	let memo = byCatalog.get(catalog);
 	if (memo) return memo;
-	const inProject = new Map<string, number>();
-	for (const c of catalog.values()) {
-		for (let at = c.path.lastIndexOf('/'); at > 0; at = c.path.lastIndexOf('/', at - 1)) {
-			const dir = c.path.slice(0, at);
-			inProject.set(dir, (inProject.get(dir) ?? 0) + 1);
+	let counted: Map<string, number> | undefined;
+	const inProject = () => {
+		if (counted) return counted;
+		counted = new Map();
+		for (const c of catalog.values()) {
+			for (let at = c.path.lastIndexOf('/'); at > 0; at = c.path.lastIndexOf('/', at - 1)) {
+				const dir = c.path.slice(0, at);
+				counted.set(dir, (counted.get(dir) ?? 0) + 1);
+			}
 		}
-	}
-	byCatalog.set(catalog, (memo = { inProject, rows: new Map() }));
+		return counted;
+	};
+	byCatalog.set(catalog, (memo = { inProject, rows: new Map(), rollups: new Map() }));
 	return memo;
 }
 
@@ -292,7 +387,7 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		if (own) own.push(n);
 		else byJob.set(job, [n]);
 	}
-	const { inProject, rows: built } = catalogMemo(catalog);
+	const { inProject, rows: built, rollups } = catalogMemo(catalog);
 	/** A job's rows: a live update rebuilds the rows of the nodes it changed and the folders above them, and no others. */
 	const rowsOf = (runId: string, own: RunNode[]) => {
 		const held = built.get(runId);
@@ -301,9 +396,20 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		built.set(runId, rows);
 		return rows.rows;
 	};
-	// One row per job: its latest attempt. Earlier attempts are in the job's panel.
+	// One row per job: its latest attempt. Earlier attempts are in the job's panel. A job whose rows were read rolls
+	// up from them, which a live update rebuilds only where it moved; one never read rolls up from its nodes, again
+	// only once they change.
 	return latestAttempts(members)
-		.map((run) => jobRow(run, branch({ id: `j:${run.id}`, kind: 'job', label: run.jobKey ?? run.id, selector: [`job:${run.jobKey ?? run.id}`], runId: run.id, run }, rowsOf(run.id, byJob.get(run.jobKey ?? run.id) ?? []))))
+		.map((run) => {
+			const own = byJob.get(run.jobKey ?? run.id) ?? [];
+			if (built.has(run.id)) {
+				const rows = rowsOf(run.id, own);
+				return jobRow(run, rollup(rows), () => rows);
+			}
+			const roll = nodeRollup(rollups.get(run.id), own);
+			rollups.set(run.id, roll);
+			return jobRow(run, roll.roll, () => rowsOf(run.id, own));
+		})
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
 }
 

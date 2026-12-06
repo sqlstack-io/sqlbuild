@@ -34,10 +34,12 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 
 	function attach(el: HTMLElement) {
 		const onScroll = () => (scrollTop = el.scrollTop);
-		const ro = new ResizeObserver(() => (viewHeight = el.clientHeight));
+		// Sized by the observer once laid out: reading a size here would lay the page out while it builds.
+		const ro = new ResizeObserver(() => {
+			viewHeight = el.clientHeight;
+			scrollTop = el.scrollTop;
+		});
 		ro.observe(el);
-		viewHeight = el.clientHeight;
-		scrollTop = el.scrollTop;
 		el.addEventListener('scroll', onScroll, { passive: true });
 		return () => {
 			ro.disconnect();
@@ -45,20 +47,33 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 		};
 	}
 
-	/** The list's own scroll position is how far its top has scrolled above the scroller's top. */
+	/**
+	 * The list's own scroll position is how far its top has scrolled above the scroller's top. The scroller is found
+	 * once the list is laid out: its styles read while the page builds would work out the whole page's styles at once.
+	 */
 	function attachWithin(el: HTMLElement) {
-		const scroller = scrollParent(el);
+		let scroller: HTMLElement | null = null;
 		const measure = () => {
+			if (!scroller) return;
 			scrollTop = Math.max(0, scroller.getBoundingClientRect().top - el.getBoundingClientRect().top);
 			viewHeight = scroller.clientHeight;
 		};
-		const ro = new ResizeObserver(measure);
-		ro.observe(scroller);
-		measure();
-		scroller.addEventListener('scroll', measure, { passive: true });
+		let frame = 0;
+		const ro = new ResizeObserver(() => {
+			if (!scroller) {
+				scroller = scrollParent(el);
+				scroller.addEventListener('scroll', measure, { passive: true });
+				// Watched from the next frame: an element above the one reported, watched inside its report, would only
+				// be reported a frame later, and the browser counts that as a resize loop.
+				frame = requestAnimationFrame(() => ro.observe(scroller!));
+			}
+			measure();
+		});
+		ro.observe(el);
 		return () => {
+			cancelAnimationFrame(frame);
 			ro.disconnect();
-			scroller.removeEventListener('scroll', measure);
+			scroller?.removeEventListener('scroll', measure);
 		};
 	}
 

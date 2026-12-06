@@ -1094,6 +1094,91 @@ def test_given_a_stale_source_when_a_worker_builds_then_blocked_nodes_finish_ski
     "test_case",
     [
         WorkerExecutionTestCase(
+            description="a seed, a function, a table, a view, a source, the loader it waits for and an asset",
+            model_sql=(
+                'SELECT __udf("order_double")(CAST(order_id AS INTEGER)) AS amount '
+                'FROM __source("raw_shipments")'
+            ),
+            warehouse_query="SELECT amount FROM order_view",
+            expected_status="success",
+            expected_rows=[(18,)],
+            expected_node_count=7,
+            files={
+                "sql/sources/shipments.yml": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"
+                ).read_text(),
+                **node_module_files(
+                    "python/nodes/loaders/shipments.py",
+                    Path(
+                        "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.py"
+                    ).read_text(),
+                ),
+                "sql/seeds/order_codes.csv": "code\nA\n",
+                "sql/seeds/order_codes.yml": (
+                    "seeds:\n  - name: order_codes\n    description: Order codes.\n"
+                    "    columns:\n      - name: code\n        type: VARCHAR\n"
+                ),
+                "sql/functions/sql/order_double.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/member_retry_functions/"
+                    "order_double.sql"
+                ).read_text(),
+                "sql/models/order_view.sql": (
+                    "MODEL (description 'Orders as a view.', materialized view);\n"
+                    'SELECT amount FROM __ref("orders")\n'
+                ),
+                **node_module_files(
+                    "python/nodes/fulfil.py",
+                    "from sqlbuild.assets import AssetContext, asset\n"
+                    "from sqlbuild.refs import model\n\n\n"
+                    '@asset(depends_on=model("order_view"))\n'
+                    "def fulfil(ctx: AssetContext) -> None:\n"
+                    '    """Fulfil the orders."""\n',
+                ),
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Build every kind of node."\n'
+                    'select = "+orders order_codes order_view fulfil"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_every_buildable_kind_when_a_worker_builds_then_each_node_reports_its_start_before_it_finishes(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str, bool]] = [
+                (key, status, started is not None and started <= ended)
+                for key, status, started, ended in control.execute(
+                    "SELECT node_key, status, started_at, ended_at FROM sqb_run_nodes "
+                    "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                    (run["run_id"],),
+                )
+            ]
+    assert nodes == [
+        ("asset:fulfil", "success", True),
+        ("model:order_view", "success", True),
+        ("model:orders", "success", True),
+        ("seed:order_codes", "success", True),
+        ("source:raw_shipments", "success", True),
+        ("source:stage_shipments", "success", True),
+        ("udf:order_double", "success", True),
+    ], worker.log.read_text()
+    assert run["status"] == test_case.expected_status, worker.log.read_text()
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
             description="a failing seed audit fails its seed, and what reads it is skipped",
             model_sql="SELECT 3 AS amount",
             warehouse_query="SELECT count(*) FROM duckdb_tables() WHERE table_name='coded_orders'",
