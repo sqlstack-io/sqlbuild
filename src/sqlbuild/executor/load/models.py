@@ -211,7 +211,7 @@ class LoaderRunState(DependencyResultReader):
 
 @dataclass(frozen=True)
 class LoadExecutionResult:
-    """Execution result for one source loader; `rows_affected` is None unless it wrote rows."""
+    """One source loader's result; `rows_affected` is None when SQLBuild has no row count."""
 
     source_name: str
     loader_name: str
@@ -219,8 +219,7 @@ class LoadExecutionResult:
     target: str
     resource_kind: ExecutionResourceKind = ExecutionResourceKind.SOURCE
     staging_relation: str | None = None
-    rows_loaded: int = 0
-    rows_affected: int | None = None
+    rows_affected: int | None = field(kw_only=True)
     duration_ms: int | None = None
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     skip_mode: SkipMode | None = None

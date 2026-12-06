@@ -235,7 +235,7 @@ pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> 
         loader_name: load.loader_name.clone(),
         resource_kind: load.resource_kind.value().to_owned(),
         status: load.status.value().to_owned(),
-        rows_loaded: load.rows_loaded,
+        rows_affected: load.rows_affected,
         duration_ms: load.duration_ms.map(|duration| duration as f64),
         events: events(&load.lifecycle_events),
         skip: SkipText {

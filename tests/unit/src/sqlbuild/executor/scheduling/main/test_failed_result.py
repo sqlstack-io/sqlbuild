@@ -64,11 +64,13 @@ _THIS_TEST: str = (
                 "loader_name": "raw_events",
                 "status": ExecutionStatus.FAILED,
                 "target": "raw.events",
+                "rows_affected": None,
             },
             expected_fields={
                 "error_message": (
                     'TimeoutError raised without a message (File "helpers.py", line 10, in raised)'
                 ),
+                "rows_affected": None,
             },
             expected_record={
                 "node": "source:events",

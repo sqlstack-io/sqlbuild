@@ -3750,8 +3750,8 @@ NODE_RESULT_FILES: dict[str, str] = {
                 ("model:gated", "skipped", None, None, None, "source:raw_gate"),
                 ("model:orders", "success", None, 1, None, None),
                 ("source:raw_events", "success", 3, None, 3, None),
-                ("source:raw_gate", "skipped", None, None, None, None),
-                ("source:raw_gated", "skipped", None, None, None, "source:raw_gate"),
+                ("source:raw_gate", "skipped", 0, None, None, None),
+                ("source:raw_gated", "skipped", 0, None, None, "source:raw_gate"),
             ],
         ),
         NodeResultsTestCase(
