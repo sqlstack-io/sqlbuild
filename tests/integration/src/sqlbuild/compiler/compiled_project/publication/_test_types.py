@@ -173,6 +173,13 @@ class FailedNodeReasonTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class NodeWarningsTestCase(WorkerExecutionTestCase):
+    description: str
+    # Each run node as (key, status, warning count, its warnings, each cut at " in SQL;").
+    expected_warnings: list[tuple[str, str, int, list[str]]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class CheckResultsTestCase(WorkerExecutionTestCase):
     description: str
     # Each attached check the run reported, as (key, status).

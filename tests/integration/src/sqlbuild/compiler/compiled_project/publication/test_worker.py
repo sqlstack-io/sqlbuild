@@ -49,6 +49,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     MemberCancelTestCase,
     MemberRetryFunctionTestCase,
     NodeResultsTestCase,
+    NodeWarningsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
@@ -1767,6 +1768,77 @@ def test_given_a_failing_node_when_a_worker_builds_then_its_finish_says_why_and_
         assert [
             (key, message.split(" (File ")[0], phase) for key, message, phase in failures
         ] == test_case.expected_failures, worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NodeWarningsTestCase(
+            description="an asset naming a model by its relation name reports why it warned",
+            model_sql="SELECT 1 AS amount",
+            warehouse_query="SELECT 1",
+            expected_status="warn",
+            expected_rows=[],
+            default_job_files={
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Build and export orders."\n'
+                    'select = "+asset:export_orders"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                    'starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+            files={
+                "python/nodes/tasks/export/asset.py": (
+                    "from sqlbuild.refs import model\n"
+                    "from sqlbuild.assets import asset\n\n\n"
+                    '@asset(depends_on=model("orders"))\n'
+                    "def export_orders(ctx):\n"
+                    '    """Export orders."""\n'
+                    '    table = "ord" + "ers"\n'
+                    '    ctx.query(f"SELECT count(*) FROM {table}")\n'
+                ),
+            },
+            expected_warnings=[
+                (
+                    "asset:export_orders",
+                    "warn",
+                    1,
+                    ["[P008] asset 'export_orders' named model:orders as 'orders'"],
+                ),
+                ("model:orders", "success", 0, []),
+            ],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_node_that_warns_when_a_worker_builds_then_its_finish_carries_the_warnings_and_the_run_counts_them(
+    test_case: NodeWarningsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str, int, str | None]] = control.execute(
+                "SELECT n.node_key, n.status, n.warning_count, "
+                "json_extract(e.payload, '$.change.change.warnings') "
+                "FROM sqb_run_nodes n JOIN recall_events e ON e.storage_id=n.finished_storage_id "
+                "WHERE n.run_id=? AND n.kind='node' ORDER BY n.node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert [
+            (
+                key,
+                status,
+                count,
+                list(
+                    map(lambda warning: warning.split(" in SQL;")[0], json.loads(warnings or "[]"))
+                ),
+            )
+            for key, status, count, warnings in nodes
+        ] == test_case.expected_warnings, worker.log.read_text()
 
 
 @pytest.mark.parametrize(

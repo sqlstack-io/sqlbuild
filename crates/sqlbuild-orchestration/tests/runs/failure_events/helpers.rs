@@ -53,6 +53,7 @@ pub(crate) fn finished(node_key: &str, outcome: NodeOutcome, phase: Option<&str>
         error_message: None,
         phase: phase.map(str::to_owned),
         action: None,
+        warnings: Vec::new(),
     }
 }
 
