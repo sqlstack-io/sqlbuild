@@ -57,16 +57,16 @@ pub async fn read_person_sensor(
         return Ok(None);
     };
     let limit = Parameter::Integer(i64::from(limit.min(1000)));
-    let (transaction, evaluations) =
-        evaluations(transaction, (trigger_id, limit.clone()), evidence).await?;
     let (transaction, requests): (_, Vec<StoredRunRequest>) = query_records(
         transaction,
         "SELECT q.run_key, q.run_id, q.evaluation_id, r.queued_at, r.status FROM sqb_run_requests q \
          JOIN sqb_runs r ON r.run_id=q.run_id WHERE q.trigger_id=$1 \
          ORDER BY r.queued_at DESC, q.run_key LIMIT $2",
-        vec![Parameter::Id(trigger_id), limit],
+        vec![Parameter::Id(trigger_id), limit.clone()],
     )
     .await?;
+    let (transaction, evaluations) =
+        evaluations(transaction, (trigger_id, limit), (evidence, &requests)).await?;
     let (transaction, failing) = sensor_failing(transaction, trigger_id).await?;
     commit(transaction).await?;
     let run_requests: Vec<PersonSensorRunRequest> = requests
@@ -90,22 +90,16 @@ pub async fn read_person_sensor(
             .as_ref()
             .map(|cursor| shown_cursor(cursor, evidence)),
         definition_fingerprint: definition_fingerprint(&sensor.definition_json)?,
-        evaluations: with_requested_runs(
-            evaluations,
-            &run_requests
-                .iter()
-                .map(|request| (request.evaluation_id, request.run_id))
-                .collect::<Vec<_>>(),
-        ),
+        evaluations,
         run_requests,
     }))
 }
 
-/// The newest `limit` ticks, each projected from its recorded phases.
+/// The newest `limit` ticks, each projected from its recorded phases, with the runs `requests` started for it.
 async fn evaluations(
     transaction: ControlTransaction,
     (trigger_id, limit): (Uuid, Parameter),
-    evidence: bool,
+    (evidence, requests): (bool, &[StoredRunRequest]),
 ) -> Result<(ControlTransaction, Vec<PersonSensorEvaluation>), ControlError> {
     let (transaction, events): (_, Vec<StoredEvaluationEvent>) = query_records(
         transaction,
@@ -115,5 +109,9 @@ async fn evaluations(
         vec![Parameter::Id(trigger_id), limit],
     )
     .await?;
-    Ok((transaction, projected(events, evidence)))
+    let started: Vec<(Uuid, Uuid)> = requests
+        .iter()
+        .map(|request| (request.evaluation_id, request.run_id))
+        .collect();
+    Ok((transaction, with_requested_runs(projected(events, evidence), &started)))
 }

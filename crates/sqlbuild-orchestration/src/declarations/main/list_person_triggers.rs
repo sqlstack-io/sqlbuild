@@ -10,7 +10,7 @@ use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
 use crate::declarations::models::PersonTriggerRecord;
-use crate::sensors::_helpers::ticks::person_ticks::newest_ticks_in;
+use crate::sensors::main::newest_ticks_in::newest_ticks_in;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::SensorFailing;
 use crate::store::errors::ControlError;
@@ -39,7 +39,6 @@ pub async fn list_person_triggers(
         default_role,
     )
     .await?;
-    // A sensor's ticks are its evaluations, read as its own page reads them.
     let (mut transaction, mut newest) =
         newest_ticks_in(transaction, (location_id, target), evidence).await?;
     let mut failing: BTreeMap<Uuid, SensorFailing> = BTreeMap::new();

@@ -1,5 +1,6 @@
 pub mod begin_sensor_evaluation;
 pub mod complete_sensor;
+pub mod newest_ticks_in;
 pub(crate) mod publish_sensors;
 pub mod read_person_sensor;
 pub mod read_person_sensor_events;
