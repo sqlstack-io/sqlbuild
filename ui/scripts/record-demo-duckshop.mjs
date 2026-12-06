@@ -1,15 +1,23 @@
 // Records the click-through demo from DuckShop on `sqb dev`, in one command:
 //
-//   node scripts/record-demo-duckshop.mjs [demo/recording.json.gz]
+//   node scripts/record-demo-duckshop.mjs [demo/recording.json.gz] [--snowflake <sqlbuild_local.toml>]
+//
+// With --snowflake it records DuckShop's own Snowflake project instead of the DuckDB copy, connected
+// with the given local config (see benchmarks/duckshop/project/sqlbuild_local.toml.example). The
+// recording then replaces the config's account, user, role, warehouse, database and schema with the
+// project's placeholders. Every run uses warehouse credits.
 //
 // Needs `sqb` on PATH (its Python with numpy, for DuckShop's Luhn check) and `uv`. The script writes
 // a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (demo/project/), serves it with
-// `sqb dev`, runs the nightly group twice, opens every page in a browser and records what the pages
-// read with record-demo.mjs.
+// `sqb dev` and runs the nightly group, moves a mart with `sqb mv` and runs the group again, so the
+// move is migrated. Then it turns the sensor on, which posts each group run to the team chat
+// provider. Last it opens every page in a browser and records what the pages read with
+// record-demo.mjs.
 
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,17 +25,54 @@ import { fileURLToPath } from 'node:url';
 import { openEveryPlanSection } from './demo-plan.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
-const out = process.argv[2] ?? join(ui, 'demo/recording.json.gz');
+const args = process.argv.slice(2);
+const flag = args.indexOf('--snowflake');
+const snowflake = flag === -1 ? null : args.splice(flag, 2)[1];
+if (flag !== -1 && !snowflake) throw new Error('--snowflake needs the path of a sqlbuild_local.toml.');
+const out = args[0] ?? join(ui, 'demo/recording.json.gz');
 const PROJECT_PATH = '/home/demo/duckshop';
 const RUNS = ['01a00000-0000-7000-8000-000000000001', '01a00000-0000-7000-8000-000000000002'];
+// The mart `sqb mv` moves between the two group runs, and where to.
+const MOVE = ['rpt_stock_outs_weekly', 'sql/models/marts/inventory/rpt_stockouts_weekly.sql'];
+const SENSOR = 'nightly_done_sensor';
 
 const work = mkdtempSync(join(tmpdir(), 'sqb-demo-'));
 const project = join(work, 'duckshop');
 const run = (cmd, args, cwd = ui) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
 
-console.log('Writing the DuckDB copy of DuckShop...');
-run('uv', ['run', '--script', join(ui, '../benchmarks/duckshop/scripts/duckdb_project.py'), project]);
+// The project path, and on Snowflake the connection's names, become the public placeholders.
+const replace = [`${project}=${PROJECT_PATH}`];
+if (snowflake) {
+	console.log('Copying DuckShop for Snowflake...');
+	run('python3', [join(ui, '../benchmarks/duckshop/scripts/core_project.py'), project]);
+	cpSync(snowflake, join(project, 'sqlbuild_local.toml'));
+	const local = readFileSync(snowflake, 'utf8');
+	const value = (key) => local.match(new RegExp(`^${key}\\s*=\\s*"([^"$]+)"`, 'm'))?.[1];
+	// The qualified name first, so the schema's own name can stay as it is elsewhere.
+	const names = [
+		[`${value('database')}.${value('schema')}`, 'DUCKSHOP.DEV'],
+		[value('database'), 'DUCKSHOP'],
+		[value('account'), 'example-account'],
+		[value('user'), 'example_user'],
+		[value('role'), 'EXAMPLE_ROLE'],
+		[value('warehouse'), 'EXAMPLE_WH']
+	];
+	for (const [from, to] of names) {
+		if (!from || from.includes('undefined')) throw new Error(`${snowflake} has no value for ${to}'s key.`);
+		for (const form of new Set([from, from.toUpperCase(), from.toLowerCase()])) replace.push(`${form}=${to}`);
+	}
+} else {
+	console.log('Writing the DuckDB copy of DuckShop...');
+	run('uv', ['run', '--script', join(ui, '../benchmarks/duckshop/scripts/duckdb_project.py'), project]);
+}
 cpSync(join(ui, 'demo/project'), project, { recursive: true });
+if (snowflake) {
+	// A build on Snowflake waits on each statement's round trip, so the jobs build 8 nodes at once,
+	// as many queries as an X-Small warehouse runs together. The DuckDB copy keeps one at a time.
+	for (const job of readdirSync(join(project, 'orchestration/jobs'))) {
+		appendFileSync(join(project, 'orchestration/jobs', job), '\n[settings]\nconcurrency = 8\n');
+	}
+}
 
 const port = await new Promise((resolve) => {
 	const probe = createServer().listen(0, '127.0.0.1', () => {
@@ -57,6 +102,7 @@ async function api(path, body) {
 }
 async function until(what, test, seconds = 600) {
 	for (let i = 0; i < seconds; i++) {
+		if (dev.exitCode !== null || dev.signalCode !== null) throw new Error(`sqb dev exited while waiting for ${what}.\n${devLog.slice(-4000)}`);
 		const value = await test().catch(() => null);
 		if (value) return value;
 		await sleep(1000);
@@ -67,20 +113,41 @@ async function until(what, test, seconds = 600) {
 try {
 	const location = await until('sqb dev', async () => (await api('/api/control/bootstrap')).access.locations[0]);
 	const base = `/api/control/locations/${location.location_id}/targets/${location.target}`;
-	async function runGroup(runId, expected) {
-		await api('/api/control/runs', { run_id: runId, location_id: location.location_id, target: location.target, job_key: 'nightly_job_group', priority: 0, reason: 'Started from the web UI' });
-		const status = await until(`run ${runId}`, async () => {
-			const found = (await api(`${base}/runs?limit=100`)).find((r) => r.run_id === runId);
-			return found && found.ended_at ? found.status : null;
-		});
-		if (status !== expected) throw new Error(`The nightly group ended ${status}, not ${expected}.\n${devLog.slice(-4000)}`);
+	const snapshots = async () => (await api(`${base}/snapshots`)).length;
+	const ended = (test) => async () => {
+		const found = (await api(`${base}/runs?limit=100`)).find(test);
+		return found && found.ended_at ? found : null;
+	};
+	async function runJob(runId, job) {
+		await api('/api/control/runs', { run_id: runId, location_id: location.location_id, target: location.target, job_key: job, priority: 0, reason: 'Started from the web UI' });
+		// A run always ends, as a success or a failure, so the wait has no time limit; it stops early
+		// only if sqb dev exits.
+		const { status } = await until(`run ${runId}`, ended((r) => r.run_id === runId), Infinity);
+		if (status !== 'success') throw new Error(`${job} ended ${status}, not success.\n${devLog.slice(-4000)}`);
 	}
 
 	console.log('Running the nightly group...');
-	await runGroup(RUNS[0], 'success');
+	await runJob(RUNS[0], 'nightly_job_group');
 
-	console.log('Running the nightly group again...');
-	await runGroup(RUNS[1], 'success');
+	console.log(`Moving ${MOVE[0]} with sqb mv...`);
+	const before = await snapshots();
+	run('sqb', ['mv', ...MOVE], project);
+	await until('sqb dev to publish the move', async () => (await snapshots()) > before);
+
+	console.log('Running the nightly group again, which migrates the move...');
+	await runJob(RUNS[1], 'nightly_job_group');
+
+	// Turned on, the sensor reads the retained events, so it posts both group runs.
+	console.log(`Turning ${SENSOR} on...`);
+	const sensor = (await api(`${base}/triggers`)).find((t) => t.name === SENSOR);
+	if (!sensor) throw new Error(`${SENSOR} is not published.`);
+	await api('/api/control/triggers', { trigger_id: sensor.trigger_id, event_id: randomUUID(), actor: '', reason: 'Turned on for the demo', change: { kind: 'enable' } });
+	const ticks = await until(`${SENSOR} to post both group runs`, async () => {
+		const read = await api(`${base}/triggers/${sensor.trigger_id}/sensor?limit=100`);
+		return read.failing || read.evaluations.length >= RUNS.length ? read : null;
+	});
+	if (ticks.failing) throw new Error(`${SENSOR} is failing: ${JSON.stringify(ticks.failing)}\n${devLog.slice(-4000)}`);
+	console.log(`${SENSOR}: ${ticks.evaluations.length} evaluations.`);
 
 	console.log('Opening every page...');
 	const har = join(work, 'session.har');
@@ -122,7 +189,7 @@ try {
 	await context.close();
 	await browser.close();
 
-	run('node', [join(ui, 'scripts/record-demo.mjs'), out, '--server', server, '--replace', `${project}=${PROJECT_PATH}`, har]);
+	run('node', [join(ui, 'scripts/record-demo.mjs'), out, '--server', server, ...replace.flatMap((r) => ['--replace', r]), har]);
 } finally {
 	stop();
 }
