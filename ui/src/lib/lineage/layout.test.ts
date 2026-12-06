@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import dagre from '@dagrejs/dagre';
 import type { Edge, Node } from '@xyflow/svelte';
 import { compoundPairs, layoutCompound, layoutGraph } from './layout';
+import { runLayout } from './layout-request';
 
 // A chain a → b → c → d, a source s read only by d, and a separate chain x → y. Plain dagre pulls s
 // next to d, its only reader; on longest-path ranking it starts in the first column with a and x.
@@ -136,5 +137,13 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		const at = spans(layoutCompound(nodes, edges.slice(0, 2), { size, nodesep: 24 }));
 		// a1 and b1 are a column apart: a card's width and one rank gap.
 		expect(at('b1').left - at('a1').right).toBeCloseTo(64, 6);
+	});
+});
+
+describe('a layout asked to place an edge to a card it does not draw', () => {
+	// What the graph's error panel shows: the edge and the card it names, so a graph builder's slip reads from a screenshot.
+	const cards = [{ id: 'a', position: { x: 0, y: 0 } }, { id: 'b', position: { x: 0, y: 0 } }];
+	it.each(['graph', 'folder', 'job', 'member'] as const)('names them in the %s layout', (kind) => {
+		expect(() => runLayout({ kind }, cards, [{ id: 'a-c', source: 'a', target: 'c' }])).toThrow('a → c links c, which is not drawn');
 	});
 });

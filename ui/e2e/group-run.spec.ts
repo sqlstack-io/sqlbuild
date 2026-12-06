@@ -679,6 +679,34 @@ test("a group run's graph redraws a job's card as the job moves", async ({ page 
 	await expect(card('stage_orders')).toHaveText(/running/i);
 });
 
+test("a live update while a job run's graph lays out keeps the cards still waiting for their places hidden", async ({ page }) => {
+	// Every layout answers eight seconds late, so the update lands while one runs.
+	await page.route('**/layout.worker*.js', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: `const post = self.postMessage.bind(self); self.postMessage = (m) => setTimeout(() => post(m), 8000);\n${await response.text()}` });
+	});
+	const { fake, run } = server(['load_orders', 'stage_orders'], 8);
+	const member = run.members[0];
+	await fake.install(page);
+	await page.goto(`/runs/${member.id}`);
+	await page.getByRole('tab', { name: 'Graph' }).click();
+	const waiting = page.locator('.svelte-flow__node.unplaced');
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_1"]')).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(0, { timeout: 20_000 });
+	// Closing a folder draws its card, hidden until the layout places it.
+	await page.getByTitle(/^Close .*part_1;/).click();
+	await expect(waiting).not.toHaveCount(0);
+	const hidden = await waiting.count();
+	// The run's first node starts, in the folder still open.
+	fake.advance(member);
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_0"]')).toContainText(/running/i);
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(1);
+	await expect(waiting).toHaveCount(hidden);
+	await expect(waiting.first()).toBeHidden();
+	// Then the layout places them.
+	await expect(waiting).toHaveCount(0, { timeout: 15_000 });
+});
+
 test("a live update to a group run's graph costs what the jobs it moved hold, not what the whole group holds", async ({ browser, baseURL }) => {
 	// As above, with the Graph tab open: the same five jobs move in a run of 20 jobs and in one of 40.
 	const cost = async (jobs: number) => {
@@ -829,6 +857,8 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// Once the inner box is laid out and shown.
+	await expect(heads.last()).toBeVisible();
 	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;
