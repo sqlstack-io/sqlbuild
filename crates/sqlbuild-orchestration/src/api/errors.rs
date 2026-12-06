@@ -21,6 +21,12 @@ pub enum ClientError {
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
+    /// The server refused a request as invalid or conflicting and said why.
+    #[error("API refused the request with HTTP {status}: {reason}")]
+    Refused {
+        status: reqwest::StatusCode,
+        reason: String,
+    },
 }
 
 impl ClientError {
@@ -29,7 +35,7 @@ impl ClientError {
         match self {
             Self::Transport(_) => true,
             Self::Rejected(status) => Self::retryable_status(*status),
-            Self::Configuration(_) => false,
+            Self::Configuration(_) | Self::Refused { .. } => false,
         }
     }
 
