@@ -32,6 +32,7 @@ from sqlbuild.executor.load.models import (
     LoadRuntimeParams,
 )
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
@@ -188,6 +189,7 @@ def _execute_source_load(
             LoadExecutionResult,
             reason=f"Loader {phase} failed",
             error=error,
+            code=node_error_code(error),
             phase=phase,
             source_name=source_entry.name,
             loader_name=loader_function.name,

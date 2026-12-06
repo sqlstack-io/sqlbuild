@@ -12,7 +12,7 @@
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
@@ -68,7 +68,7 @@
 	}
 	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
 	// the view fits only when the graph first shows and on the Fit button.
-	const flow = new GraphFlow({ layout: layoutMemberGraph });
+	const flow = new GraphFlow({ layout: () => ({ kind: 'member' }) });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
 	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {

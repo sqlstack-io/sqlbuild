@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.311.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.310.1...v0.311.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* build failure codes are now N001-N008; compile codes are unchanged.
+
+### Features
+
+* **ui:** a timeline's job and folder rows say their nodes' summed work, and its name column resizes ([#1973](https://github.com/sqlstack-io/sqlbuild/issues/1973)) ([ff8ee2a](https://github.com/sqlstack-io/sqlbuild/commit/ff8ee2a05559e34ad0d3f693cd25fb655047e20e))
+
+
+### Bug Fixes
+
+* every failed node records an error code, and build failure codes move to N001-N008 ([#1994](https://github.com/sqlstack-io/sqlbuild/issues/1994)) ([803c415](https://github.com/sqlstack-io/sqlbuild/commit/803c4156a6b873fc17403cd046eb0f762519775a))
+* **ui:** a node opened by its bare name settles on its key without reading it twice ([#1997](https://github.com/sqlstack-io/sqlbuild/issues/1997)) ([ece9eb5](https://github.com/sqlstack-io/sqlbuild/commit/ece9eb53fdfa219cd6ada77fbd161414e66e8d78))
+* **ui:** record the demo again from DuckShop, in one command ([#1990](https://github.com/sqlstack-io/sqlbuild/issues/1990)) ([89e457d](https://github.com/sqlstack-io/sqlbuild/commit/89e457d3a5b0be04c8a48c99c2e16b580b638f40))
+* **ui:** the run page's node panel shows a long node and its SQL whole ([#1995](https://github.com/sqlstack-io/sqlbuild/issues/1995)) ([02b836a](https://github.com/sqlstack-io/sqlbuild/commit/02b836a8f36de20d07e124c5aaf63718fe707439))
+
+
+### Performance Improvements
+
+* **ui:** lay out graphs in a worker, so Expand all never freezes the page ([#1991](https://github.com/sqlstack-io/sqlbuild/issues/1991)) ([800fe65](https://github.com/sqlstack-io/sqlbuild/commit/800fe65027ef0f5afcbe6523f0c40a4ec33a09d3))
+
+## [0.310.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.310.0...v0.310.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ui:** a job run's clock tick no longer passes over its nodes ([#1984](https://github.com/sqlstack-io/sqlbuild/issues/1984)) ([195ac75](https://github.com/sqlstack-io/sqlbuild/commit/195ac75250cd26f194138fa53bb029317940d7ad))
+* **ui:** never open a folder because of a loop ([#1983](https://github.com/sqlstack-io/sqlbuild/issues/1983)) ([b3562e8](https://github.com/sqlstack-io/sqlbuild/commit/b3562e83b17f6a66140db463d9bddccc5d022adb))
+
 ## [0.310.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.309.0...v0.310.0) (2026-12-06)
 
 

@@ -18,6 +18,11 @@ from sqlbuild.compiler.python_nodes.types import (
     SkipMode,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.build.constants import (
+    BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
+    BUILD_UPSTREAM_NEVER_BUILT_CODE,
+    BUILD_WORKER_FAILED_CODE,
+)
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.node_results.models import NodeResultRecord
 from sqlbuild.executor.node_results.types import NodeResultStatus
@@ -165,7 +170,7 @@ def _execute_ready_node(
                     skip_mode=result.skip_mode.value if result.skip_mode is not None else None,
                 )
             elif result.status == PythonNodeStatus.FAILED:
-                lifecycle.failed()
+                lifecycle.failed(error_code=None if result.failure is None else result.failure.code)
             return result
 
 
@@ -209,6 +214,7 @@ def _execute_ready_node_in_cost_scope(
         result = failed_result(
             PythonNodeExecutionResult,
             reason=warehouse_failure,
+            code=BUILD_WORKER_FAILED_CODE,
             node_name=node.name,
             kind=node_kind,
         )
@@ -219,6 +225,7 @@ def _execute_ready_node_in_cost_scope(
         result = failed_result(
             PythonNodeExecutionResult,
             reason=never_discovered,
+            code=BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
             node_name=node.name,
             kind=node_kind,
         )
@@ -242,6 +249,7 @@ def _execute_ready_node_in_cost_scope(
         result = failed_result(
             PythonNodeExecutionResult,
             reason=missing,
+            code=BUILD_UPSTREAM_NEVER_BUILT_CODE,
             node_name=node.name,
             kind=node_kind,
         )

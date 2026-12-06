@@ -39,6 +39,13 @@ class ItemPoolOrderTestCase:
 
 
 @dataclass(frozen=True)
+class ItemPoolPlaceholderTestCase:
+    description: str
+    discovery_error: str
+    expected_result: tuple[str, str, str]
+
+
+@dataclass(frozen=True)
 class ItemPoolSerialTestCase:
     description: str
     max_parallel: int | None

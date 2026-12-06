@@ -10,6 +10,7 @@ from typing import Any
 from sqlbuild._native import CompiledObjectKey, CostContext, LoadPlanEntry, PlanOutput
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
+from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
@@ -61,7 +62,12 @@ def execute_build_load_node(
         "warning_messages": tuple(chain.from_iterable(table.warnings for table in tables)),
     }
     if failures:
-        return failed_result(LoadExecutionResult, reason="\n".join(failures), **fields)
+        return failed_result(
+            LoadExecutionResult,
+            reason="\n".join(failures),
+            code=BUILD_WORKER_FAILED_CODE,
+            **fields,
+        )
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
 
 

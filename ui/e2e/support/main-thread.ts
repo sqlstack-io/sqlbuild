@@ -39,7 +39,8 @@ function covered(events: TraceEvent[]): number {
 export async function interactionCost(page: Page, act: () => Promise<void>, window = 50): Promise<InteractionCost> {
 	const cdp = await page.context().newCDPSession(page);
 	const events: TraceEvent[] = [];
-	cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as TraceEvent[])));
+	// The protocol types trace events as string maps; their timings are numbers.
+	cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as unknown as TraceEvent[])));
 	const done = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
 	await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
 	await act();

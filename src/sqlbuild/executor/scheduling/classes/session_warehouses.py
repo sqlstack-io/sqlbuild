@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.scheduling.constants import CONFIGURED_WAREHOUSE_KEY
 
 _CONNECTION_WAREHOUSE_KEY: str = "warehouse"
 _UNSET_PREFIX: str = "<none"
@@ -36,6 +37,20 @@ def with_session_warehouse(
     if warehouse is None:
         return connection_config
     return {**connection_config, _CONNECTION_WAREHOUSE_KEY: warehouse}
+
+
+def split_configured_warehouse(
+    connection_config: dict[str, object],
+) -> tuple[dict[str, object], tuple[bool, object]]:
+    """The connection config without the recorded build warehouse, and whether it had one."""
+
+    return (
+        {key: value for key, value in connection_config.items() if key != CONFIGURED_WAREHOUSE_KEY},
+        (
+            CONFIGURED_WAREHOUSE_KEY in connection_config,
+            connection_config.get(CONFIGURED_WAREHOUSE_KEY),
+        ),
+    )
 
 
 def _same_warehouse(*, first: str, second: str) -> bool:

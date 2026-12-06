@@ -16,11 +16,32 @@ const recent = new Map<string, Map<string, { x: number; y: number }>>();
 const RECENT_MAX = 8;
 
 /**
+ * What a layout needs of the graph it is given: every parent drawn, before its children, as Svelte Flow
+ * draws them, and every edge's ends drawn. A graph that breaks this fails with what is wrong, naming the
+ * card or edge, rather than leaving cards at the origin or failing inside dagre.
+ */
+export function assertLayoutInput(nodes: readonly Node[], edges: readonly Pick<Edge, 'source' | 'target'>[]): void {
+	const seen = new Set<string>();
+	for (const n of nodes) {
+		if (n.parentId && !seen.has(n.parentId)) {
+			const drawn = nodes.some((p) => p.id === n.parentId);
+			throw new Error(drawn ? `${n.id} is drawn before its parent ${n.parentId}` : `${n.id} is inside ${n.parentId}, which is not drawn`);
+		}
+		seen.add(n.id);
+	}
+	for (const e of edges) {
+		const missing = [e.source, e.target].find((id) => !seen.has(id));
+		if (missing) throw new Error(`${e.source} → ${e.target} links ${missing}, which is not drawn`);
+	}
+}
+
+/**
  * Layered left-to-right layout via dagre, each node in its longest-path column, so sources are on the left. Uses each node's measured size when
  * available (so taller nodes — e.g. with extra Node fields enabled — get the
  * right spacing and the graph reflows cleanly on toggle).
  */
 export function layoutGraph(nodes: Node[], edges: Edge[], opts: LayoutOptions = {}): Node[] {
+	assertLayoutInput(nodes, edges);
 	const size = (node: Node) => ({
 		width: node.measured?.width ?? (node.width as number) ?? CARD_WIDTH,
 		height: node.measured?.height ?? (node.height as number) ?? CARD_HEIGHT
