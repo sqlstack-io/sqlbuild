@@ -384,6 +384,8 @@ test('Checks: second visit with thousands of checks, then scrolling the list', a
 	// Timers still run, but the app's one-second clock keeps one value, so the rows' relative times
 	// ("5 s ago") don't rewrite their text in whatever settle window a tick happens to land.
 	await page.clock.setFixedTime(Date.now());
+	// The mock client's reply latency: each gesture counts the replies to the reads it started, however fast they land.
+	await page.addInitScript(holdReads, 120);
 	const cdp = await open(page, '/?mock&awkward&still', 'nav a');
 	await nav('Checks').click();
 	await page.locator(ROW).first().waitFor();
@@ -469,7 +471,9 @@ async function overviewGestures(page: Page, size: number): Promise<Record<string
 	// The mock client's reply latency (`latencyMs`).
 	await page.addInitScript(holdReads, 120);
 	// The Overview's items and ages are worked out from the time, and the mock's data is dated from it: a fixed
-	// time keeps what each gesture redraws the same however long the steps before it took.
+	// time keeps what each gesture redraws the same however long the steps before it took. What still moves,
+	// about ±20 calls, is the Overview's attention list worked out once more or less as its reads' replies land
+	// in one render or two.
 	await page.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'));
 	const cdp = await open(page, `/?mock&huge=${size}&still`, ISSUE);
 	const quiet = async () => {
