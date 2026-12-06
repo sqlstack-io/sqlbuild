@@ -649,7 +649,7 @@ jobs:
 
   e2e_shards:
     name: DuckDB E2E (${{ matrix.name }})
-    needs: [changes, lockfile]
+    needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.duckdb == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -670,6 +670,7 @@ jobs:
           - name: integrations
             target: test-e2e-duckdb-integrations
     env:
+      UV_NO_SYNC: "1"
       PYTEST_XDIST_AUTO_NUM_WORKERS: "4"
     steps:
       - uses: actions/checkout@v4
@@ -677,20 +678,18 @@ jobs:
         with:
           version: "0.12.3"
           enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            Cargo.lock
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: verify-linux
-          save-if: false
       - name: Install Python
         run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync --locked --all-groups --all-extras
+      # The shards test the extension and CLI native_build already built for this run, rather than
+      # compiling them again in each shard.
+      - name: Install dependencies without building the packages
+        run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
       - name: Report runner CPU topology
         run: |
           echo "nproc=$(nproc)"
@@ -1078,8 +1077,9 @@ jobs:
     needs: [changes, lockfile]
     if: needs.changes.outputs.performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # Two release builds: about 20 minutes on a warm cache, past 40 when Cargo.lock changed.
-    timeout-minutes: 60
+    # Two release builds, head and base, so it can't reuse native_build's wheel: about 25 minutes
+    # on a warm cache, and about 30 minutes for each build when a dependency change misses the cache.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
