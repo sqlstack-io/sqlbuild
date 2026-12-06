@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.310.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.310.0...v0.310.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **ui:** never open a folder because of a loop ([#1983](https://github.com/sqlstack-io/sqlbuild/issues/1983)) ([b3562e8](https://github.com/sqlstack-io/sqlbuild/commit/b3562e83b17f6a66140db463d9bddccc5d022adb))
+
 ## [0.310.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.309.0...v0.310.0) (2026-12-06)
 
 
