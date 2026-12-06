@@ -726,6 +726,7 @@
 <style>
 	.cmd {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px;
 		padding: 10px 24px;
@@ -735,7 +736,7 @@
 		position: relative;
 		display: flex;
 		min-width: 0;
-		flex: 1;
+		flex: 1 1 320px;
 		align-items: center;
 		gap: 10px;
 		padding: 1px 2px 1px 10px;

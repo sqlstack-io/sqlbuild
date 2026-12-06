@@ -420,6 +420,15 @@
 		flex-direction: column;
 		gap: 1px;
 	}
+	/* At phone width the pane goes under its index, at the full width. */
+	@media (max-width: 767px) {
+		.plan-browser {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.index {
+			position: static;
+		}
+	}
 	.heading {
 		display: flex;
 		align-items: baseline;

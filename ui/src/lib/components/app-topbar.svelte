@@ -64,16 +64,17 @@
 
 <svelte:head><title>{pageTitle(title, subject)}</title></svelte:head>
 
-<div class="app-topbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-5">
+<div class="app-topbar flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-3 md:gap-3 md:px-5">
 	<!-- Below 768 px the sidebar is a drawer, and this opens it. -->
 	<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2 md:hidden" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
-	<h1 class="text-[15px] font-semibold">{title}</h1>
-	<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>
+	<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
+	<!-- Below 768 px the drawer's location switcher says where, and the Status page the warehouse sync. -->
+	<span class="text-muted-foreground hidden min-w-0 truncate text-[12.5px] md:inline" title={where}>{where}</span>
 	{#if app.client.supports('getWarehouseSync')}
-		<span class="text-[var(--sb-text-faint)]">·</span>
-		<WarehouseSyncStatus />
+		<span class="hidden text-[var(--sb-text-faint)] md:inline">·</span>
+		<span class="hidden md:contents"><WarehouseSyncStatus /></span>
 	{/if}
-	<div class="ml-auto flex items-center gap-2.5">
+	<div class="ml-auto flex items-center gap-2 md:gap-2.5">
 		<span
 			class="text-muted-foreground flex items-center gap-[7px] text-[12px]"
 			data-testid="server-indicator"
@@ -84,10 +85,10 @@
 					: 'Nothing deployed to this location yet'}`}
 		>
 			<!-- A fixed slot, so going from Connecting to Live doesn't shift the bar. -->
-			<a class="connection" href={to('/status')}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span>{indicatorLabel}</a>
+			<a class="connection" href={to('/status')} aria-label={indicatorLabel}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span><span class="hidden md:inline">{indicatorLabel}</span></a>
 			{#if snapshot !== undefined}
-				<span class="text-[var(--sb-text-faint)]">·</span>
-				<span class="whitespace-nowrap">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
+				<span class="hidden text-[var(--sb-text-faint)] md:inline">·</span>
+				<span class="hidden whitespace-nowrap md:inline">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
 			{/if}
 		</span>
 		{#if dropped}
@@ -98,7 +99,7 @@
 				<Button variant="link" size="inline" class="text-[12px]" data-testid="reload" title="Load the page again, reading everything afresh" onclick={() => window.location.reload()}>Reload</Button>
 			{/if}
 		{/if}
-		{#if children}<span class="ml-1 flex items-center gap-2.5">{@render children()}</span>{/if}
+		{#if children}<span class="ml-1 flex items-center gap-2 md:gap-2.5">{@render children()}</span>{/if}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground" aria-label="Toggle theme" title="Toggle theme" onclick={toggleTheme}>
 			{#if theme.value === 'dark'}<SunIcon />{:else}<MoonIcon />{/if}
 		</Button>
@@ -115,6 +116,12 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 7px;
+	}
+	/* At phone width the dot alone says the connection; its name is the link's label. */
+	@media (max-width: 767px) {
+		.connection {
+			min-width: 0;
+		}
 	}
 	.app-topbar {
 		background: color-mix(in srgb, var(--background) 94%, transparent);

@@ -143,6 +143,7 @@
 	.tabs-bar {
 		display: flex;
 		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px;
 		padding: 0 20px;
@@ -189,6 +190,7 @@
 	.filter-bar {
 		display: flex;
 		flex: 0 0 auto;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 9px 20px;
@@ -196,7 +198,7 @@
 	}
 	.search {
 		display: flex;
-		width: 380px;
+		width: min(380px, 100%);
 		height: 30px;
 		align-items: center;
 		gap: 7px;
