@@ -73,6 +73,7 @@ from sqlbuild.executor.scenario.models import (
 )
 from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import RecoveringConnectionPool
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
@@ -212,13 +213,13 @@ def run_scenario_test_pipeline(
                 connection_pool.put(connection)
 
         def failed(*, scenario_name: str, exc: Exception) -> ScenarioRunResult:
-            return ScenarioRunResult(
+            return failed_result(
+                ScenarioRunResult,
+                error=exc,
+                code=error_code(error=exc, fallback_code=SCENARIO_EXEC_INTERNAL),
                 scenario_name=scenario_name,
-                status=ExecutionStatus.FAILED,
                 retained=retain,
-                error_code=error_code(error=exc, fallback_code=SCENARIO_EXEC_INTERNAL),
                 error_help=_scenario_failure_help(exc),
-                error_message=error_message(exc),
             )
 
         try:
@@ -320,14 +321,14 @@ def run_scenario_local_test_pipeline(
         )
 
     def failed(*, scenario_name: str, exc: Exception) -> ScenarioRunResult:
-        return ScenarioRunResult(
+        return failed_result(
+            ScenarioRunResult,
+            error=exc,
+            code=error_code(error=exc, fallback_code=SCENARIO_LOCAL_INTERNAL),
             scenario_name=scenario_name,
-            status=ExecutionStatus.FAILED,
             local_status=ScenarioLocalRunStatus.ERROR,
             retained=False,
-            error_code=error_code(error=exc, fallback_code=SCENARIO_LOCAL_INTERNAL),
             error_help=_scenario_failure_help(exc),
-            error_message=error_message(exc),
         )
 
     return _run_scenarios(

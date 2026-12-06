@@ -9,6 +9,7 @@ from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_sql
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.compile.exceptions import CompileInputError
 from sqlbuild.errors.contracts.exceptions import LocalRunRefusedError
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing._helpers.comparison import compare_actual_outputs
 from sqlbuild.executor.testing._helpers.expected_column_probe import (
     missing_expected_columns_message,
@@ -95,9 +96,12 @@ def _execute_sql_test(
         )
     except CompileInputError as error:
         error_message: str = str(error)
-        return SqlTestExecutionResult(
-            test_name=test_entry.name,
+        return failed_result(
+            SqlTestExecutionResult,
             outcome=SqlTestOutcome.ERROR,
+            reason=error_message,
+            code=SQL_TEST_TOO_LARGE_CODE,
+            test_name=test_entry.name,
             source_path=test_entry.source_path,
             block_index=test_entry.block_index,
             parent_name=test_entry.parent_name,
@@ -114,8 +118,6 @@ def _execute_sql_test(
                     error_message=error_message,
                 ),
             ),
-            error_code=SQL_TEST_TOO_LARGE_CODE,
-            error_message=error_message,
         )
 
     with OperationLifecycle(
@@ -166,9 +168,12 @@ def _execute_sql_test(
                 f"test '{test_entry.name}' encountered an execution error while running "
                 f"'{error_model_name}': {error}"
             )
-            return SqlTestExecutionResult(
-                test_name=test_entry.name,
+            return failed_result(
+                SqlTestExecutionResult,
                 outcome=SqlTestOutcome.ERROR,
+                reason=error_message,
+                code=error_code,
+                test_name=test_entry.name,
                 source_path=test_entry.source_path,
                 block_index=test_entry.block_index,
                 parent_name=test_entry.parent_name,
@@ -186,9 +191,7 @@ def _execute_sql_test(
                         error_message=error_message,
                     ),
                 ),
-                error_code=error_code,
                 error_help=None if refused is None else refused.help,
-                error_message=error_message,
                 local_refusal=None
                 if refused is None
                 else {
@@ -206,16 +209,9 @@ def _execute_sql_test(
                 overall_outcome = SqlTestOutcome.FAIL
         lifecycle.completed()
 
-    error_message: str | None = None
-    if overall_outcome == SqlTestOutcome.FAIL:
-        failed_models: list[str] = [
-            r.model_name for r in step_results if r.outcome == SqlTestOutcome.FAIL
-        ]
-        error_message = f"test '{test_entry.name}' failed for models: {', '.join(failed_models)}"
-
-    return SqlTestExecutionResult(
+    result: SqlTestExecutionResult = SqlTestExecutionResult(
         test_name=test_entry.name,
-        outcome=overall_outcome,
+        outcome=SqlTestOutcome.PASS,
         source_path=test_entry.source_path,
         block_index=test_entry.block_index,
         parent_name=test_entry.parent_name,
@@ -225,8 +221,15 @@ def _execute_sql_test(
         parameter_schema=test_entry.parameter_schema,
         parameter_values=test_entry.parameter_values,
         step_results=tuple(step_results),
-        error_code=SQL_TEST_ASSERTION_FAILED_CODE
-        if overall_outcome == SqlTestOutcome.FAIL
-        else None,
-        error_message=error_message,
+    )
+    if overall_outcome == SqlTestOutcome.PASS:
+        return result
+    failed_models: list[str] = [
+        r.model_name for r in step_results if r.outcome == SqlTestOutcome.FAIL
+    ]
+    return failed_result(
+        result,
+        outcome=SqlTestOutcome.FAIL,
+        reason=f"test '{test_entry.name}' failed for models: {', '.join(failed_models)}",
+        code=SQL_TEST_ASSERTION_FAILED_CODE,
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import replace
+from typing import Any
 
 from sqlbuild._native import (
     CloneSourcePlanEntry,
@@ -22,6 +23,7 @@ from sqlbuild.executor.clone._helpers.retention import apply_clone_retention
 from sqlbuild.executor.clone.models import CloneExecutionInput, CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -56,19 +58,19 @@ def execute_clone_function_item(
         query_change_tracking=inputs.query_change_tracking,
         schema_prepared=True,
     )
-    succeeded: bool = function_result.status == ExecutionStatus.SUCCESS
+    fields: dict[str, Any] = {
+        "name": destination_entry.name,
+        "destination_relation": destination_entry.destination.qualified_name,
+        "duration_seconds": time.monotonic() - start,
+        "executed_statements": function_result.lifecycle_events,
+    }
+    if function_result.status != ExecutionStatus.SUCCESS:
+        return failed_result(CloneItemResult, failure=function_result.failure, **fields)
     return CloneItemResult(
-        name=destination_entry.name,
-        action=CloneAction.RECREATED_FUNCTION if succeeded else CloneAction.FAILED,
-        status=CloneStatus.SUCCESS if succeeded else CloneStatus.FAILED,
-        message=(
-            "; ".join(function_result.warning_messages)
-            if succeeded and function_result.warning_messages
-            else function_result.error_message
-        ),
-        destination_relation=destination_entry.destination.qualified_name,
-        duration_seconds=time.monotonic() - start,
-        executed_statements=function_result.lifecycle_events,
+        action=CloneAction.RECREATED_FUNCTION,
+        status=CloneStatus.SUCCESS,
+        message="; ".join(function_result.warning_messages) or None,
+        **fields,
     )
 
 
@@ -181,11 +183,8 @@ def _with_destination_retention(
             connection=inputs.destination_connection,
         )
     except Exception as error:
-        return replace(
-            result,
-            action=CloneAction.FAILED,
-            status=CloneStatus.FAILED,
-            message=f"destination retention reconciliation failed: {error}",
+        return failed_result(
+            result, reason="destination retention reconciliation failed", error=error
         )
     if not statements:
         return result

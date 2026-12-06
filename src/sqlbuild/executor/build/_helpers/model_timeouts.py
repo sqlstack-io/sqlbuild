@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import dataclasses
-
 from sqlbuild._native import ModelPlanEntry
 from sqlbuild.executor.run.models import ModelExecutionResult
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
 from sqlbuild.runtime.execution_limits.main.timeout_report_lines import timeout_report_lines
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, ItemTimeoutReport
@@ -37,9 +36,4 @@ def timed_out_model_result(
         "To allow more time, raise max_duration in the model's MODEL() header, its",
         '[path_defaults] entry or [defaults] in sqlbuild_project.toml, or set it to "disabled".',
     ]
-    return dataclasses.replace(
-        result,
-        error_code=ITEM_TIMEOUT_CODE,
-        error_message="\n".join(lines),
-        error_help=None,
-    )
+    return failed_result(result, reason="\n".join(lines), code=ITEM_TIMEOUT_CODE, error_help=None)

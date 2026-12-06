@@ -11,6 +11,7 @@ from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.executor.run.main._execute import execute_table_entry, execute_view_entry
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
 from sqlbuild.executor.scenario.constants import SCENARIO_EXEC_MODEL_FAILED
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -31,15 +32,15 @@ def execute_scenario_model(
         entry.action == PlanAction.CUSTOM
         or entry.materialization_type == MaterializationType.CUSTOM
     ):
-        return ModelExecutionResult(
-            model_name=entry.name,
-            status=ExecutionStatus.FAILED,
-            error_code=SCENARIO_EXEC_MODEL_FAILED,
-            error_help="Custom materializations are not supported in scenario runs yet.",
-            error_message=(
+        return failed_result(
+            ModelExecutionResult,
+            reason=(
                 f"scenario '{scenario_plan.name}' model '{entry.name}' uses unsupported "
                 "custom materialization"
             ),
+            code=SCENARIO_EXEC_MODEL_FAILED,
+            model_name=entry.name,
+            error_help="Custom materializations are not supported in scenario runs yet.",
         )
 
     if (
@@ -95,12 +96,12 @@ def execute_scenario_model(
 def _with_scenario_model_error_code(result: ModelExecutionResult) -> ModelExecutionResult:
     if result.status != ExecutionStatus.FAILED:
         return result
-    return replace(
+    return failed_result(
         result,
-        error_code=result.error_code or SCENARIO_EXEC_MODEL_FAILED,
-        error_help=result.error_help
-        or "Rerun with --retain to inspect scenario-owned relations and generated SQL.",
-        error_message=f"scenario model '{result.model_name}' failed: {result.error_message}"
+        reason=f"scenario model '{result.model_name}' failed: {result.error_message}"
         if result.error_message is not None
         else f"scenario model '{result.model_name}' failed",
+        code=result.error_code or SCENARIO_EXEC_MODEL_FAILED,
+        error_help=result.error_help
+        or "Rerun with --retain to inspect scenario-owned relations and generated SQL.",
     )

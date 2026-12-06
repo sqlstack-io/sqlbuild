@@ -17,6 +17,7 @@ from sqlbuild._native import (
     DateValue,
     DiscoveredHookFunction,
     Duration,
+    FailureRecord,
     FutureCursorSafetyEvidence,
     FutureCursorsConfig,
     IntegerValue,
@@ -164,6 +165,7 @@ class HookExecutionResult:
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
     error_message: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -222,6 +224,7 @@ class ModelExecutionResult:
     microbatch_limit_count: int | None = None
     microbatch_limit_action: MicrobatchLimitAction | None = None
     microbatch_limit_warning: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

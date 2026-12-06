@@ -1,5 +1,6 @@
 //! Public records of project snapshot.
 
+use crate::compiled_project::constants::FAILED_STATUS;
 use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
@@ -9,6 +10,7 @@ use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
 use crate::native_host::models::DeferredCost;
 use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
+use crate::project_snapshot::_helpers::snapshot::recorded_failures::recorded_failure;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
@@ -816,28 +818,25 @@ impl WorkerBuild {
         let cancelled = !passed && self.worker.bind(py).get().refresh_cancellation(py)?;
         let name: String = field(result, "test_name")?.extract()?;
         let key = format!("{SQL_TEST_KEY_PREFIX}{name}");
-        let error: Option<String> = match result.getattr_opt("error_code")? {
-            Some(value) => value.extract()?,
-            None => None,
-        };
-        let message: Option<String> = match result.getattr_opt("error_message")? {
-            Some(value) => value.extract()?,
-            None => None,
+        let (error, _, message) = if passed {
+            (None, None, None)
+        } else {
+            recorded_failure(result, &key)?
         };
         let node = match (passed, cancelled) {
             (true, _) => NodeOutcome::Success,
             (false, true) => NodeOutcome::Cancelled,
             (false, false) => NodeOutcome::Failed,
         };
-        let failure = |outcome| Completion {
+        let completion_of = |outcome| Completion {
             error_code: error.clone(),
             error_message: message.clone(),
             ..Completion::of(outcome)
         };
-        self.complete(py, &key, failure(node))?;
+        self.complete(py, &key, completion_of(node))?;
         if !passed && !cancelled {
             for model in self.blocked.get(&key).into_iter().flatten() {
-                self.complete(py, model, failure(NodeOutcome::Failed))?;
+                self.complete(py, model, completion_of(NodeOutcome::Failed))?;
             }
         }
         self.release_tested(py, &key)
@@ -962,7 +961,7 @@ impl WorkerBuild {
                         NodeOutcome::Success
                     }
                 }
-                "failed" => {
+                FAILED_STATUS => {
                     if self
                         .worker
                         .bind(result.py())
@@ -993,27 +992,18 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
-            let error = match result.getattr_opt("error_code")? {
-                Some(value) => value.extract()?,
-                None => None,
-            };
-            let phase: Option<String> = match result.getattr_opt("failed_phase")? {
-                Some(value) if !value.is_none() => Some(match value.getattr_opt("value")? {
-                    Some(inner) => inner.extract()?,
-                    None => value.str()?.extract()?,
-                }),
-                _ => None,
-            };
-            let detail: Option<String> = match result.getattr_opt("error_detail")? {
-                Some(value) => value.extract()?,
-                None => None,
-            };
-            let message: Option<String> = match detail {
-                Some(detail) => Some(detail),
-                None => match result.getattr_opt("error_message")? {
+            let (error, phase, message) = if status == FAILED_STATUS {
+                recorded_failure(result, key)?
+            } else {
+                let error: Option<String> = match result.getattr_opt("error_code")? {
                     Some(value) => value.extract()?,
                     None => None,
-                },
+                };
+                let message: Option<String> = match result.getattr_opt("error_message")? {
+                    Some(value) => value.extract()?,
+                    None => None,
+                };
+                (error, None, message)
             };
             let events: Vec<LifeCycleEvent> = match result.getattr_opt("lifecycle_events")? {
                 Some(value) => Vec::<LifeCycleEvent>::read(&value)?,
