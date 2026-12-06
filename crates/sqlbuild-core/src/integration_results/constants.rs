@@ -30,11 +30,12 @@ pub(crate) const CHECK_KINDS: [&str; 3] = [AUDIT_KIND, "python_check", "sql_test
 pub(crate) const EXTRA_RESOURCE_KINDS: [&str; 3] = ["audit", "check", "test"];
 pub(crate) const MODEL_RESOURCE_KINDS: [&str; 5] = ["custom", "model", "snapshot", "table", "view"];
 pub(crate) const ASSET_STATUSES: [&str; 4] = ["failed", "skipped", "success", "warning"];
-pub(crate) const FAILED_PHASES: [&str; 12] = [
+pub(crate) const FAILED_PHASES: [&str; 13] = [
     "audit",
     "contract",
     "custom_materialization",
     "dml",
+    "execute",
     "fingerprint",
     "microbatch_state",
     "post_hook",

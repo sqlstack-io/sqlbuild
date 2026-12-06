@@ -8,8 +8,9 @@ import queue
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from contextvars import copy_context
 from functools import partial
 from itertools import chain
@@ -39,6 +40,7 @@ from sqlbuild._native import (
     WriteClaims,
     audit_resource_id,
     current_native_progress_projector,
+    error_code,
     output_node_scope,
     sql_test_resource_id,
 )
@@ -64,11 +66,17 @@ from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
-    failed_load_result,
+    own_failure_or_recorded,
+    record_build_load_result,
 )
 from sqlbuild.executor.build._helpers.model_timeouts import (
     model_timeout_policy,
     timed_out_model_result,
+)
+from sqlbuild.executor.build._helpers.node_errors import (
+    failed_node_result,
+    node_error_reason,
+    stops_build,
 )
 from sqlbuild.executor.build._helpers.retention import (
     apply_table_type_conversion,
@@ -88,8 +96,9 @@ from sqlbuild.executor.build.constants import (
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
     CLAIM_POLL_SECONDS,
-    UNREPORTED_NODE_REASON,
+    SCHEDULER_FAILURE_REASON,
 )
+from sqlbuild.executor.build.exceptions import BuildSchedulerError
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
     BuildCustomizations,
@@ -126,7 +135,7 @@ from sqlbuild.executor.run.models import (
     ModelExecutionResult,
     ModelMaterializationContext,
 )
-from sqlbuild.executor.run.types import MicrobatchBatchExecutor
+from sqlbuild.executor.run.types import ExecutionPhase, MicrobatchBatchExecutor
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import RecoveringConnectionPool
 from sqlbuild.executor.scheduling.classes.session_warehouses import (
     SessionWarehouses,
@@ -152,7 +161,6 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -175,6 +183,10 @@ def _test_result_authored_order(*, plan: PlanOutput, result: SqlTestExecutionRes
         ):
             return index
     return len(plan.test_entries)
+
+
+def _node_label(key: CompiledObjectKey) -> str:
+    return f"{key.resource_type}:{key.name}"
 
 
 def _claim_key(key: CompiledObjectKey) -> str:
@@ -476,7 +488,7 @@ class BuildScheduler:
                     self._wait_for_claims()
                     continue
                 key: CompiledObjectKey = next_key
-                if key.resource_type == CompiledResourceType.SOURCE:
+                with self._scheduler_step(step=f"dispatching {_node_label(key)}"):
                     if self._verdicts.holds(key):
                         self._record_skipped(key)
                         self._mark_complete(key)
@@ -484,24 +496,7 @@ class BuildScheduler:
                     if not self._pre_dispatch(key):
                         self._mark_complete(key)
                         continue
-                    try:
-                        result: LoadExecutionResult = cast(
-                            LoadExecutionResult,
-                            self._execute_node(key=key, connection=connection),
-                        )
-                    except Exception as error:
-                        self._fail_unreported_node(key=key, error=error)
-                        raise
-                    self._handle_completion(key=key, result=result)
-                    continue
-                if self._verdicts.holds(key):
-                    self._record_skipped(key)
-                    self._mark_complete(key)
-                    continue
-                if not self._pre_dispatch(key):
-                    self._mark_complete(key)
-                    continue
-                try:
+                with self._scheduler_step(step=f"running {_node_label(key)}", key=key):
                     result: (
                         ModelExecutionResult
                         | SeedExecutionResult
@@ -509,11 +504,9 @@ class BuildScheduler:
                         | SqlTestExecutionResult
                         | LoadExecutionResult
                     ) = self._execute_node(key=key, connection=connection)
-                except Exception as error:
-                    self._fail_unreported_node(key=key, error=error)
-                    raise
                 connection = self._connection_recovery.usable(connection)
-                self._handle_completion(key=key, result=result)
+                with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
+                    self._handle_completion(key=key, result=result)
         finally:
             self._connection_pool.put(connection)
 
@@ -521,90 +514,144 @@ class BuildScheduler:
         escaped: BaseException | None = None
         with ThreadPoolExecutor(max_workers=self._max_concurrency) as pool:
             self._report_scheduler_state()
-            while self._ready or self._in_flight:
-                enforce_execution_deadline()
-                if self._stop and not self._in_flight:
-                    break
-
-                self._update_microbatch_coordinator_demand()
-
-                while self._ready and len(self._in_flight) < self._max_concurrency:
-                    if self._stop:
-                        break
-                    next_key: CompiledObjectKey | None = self._take_ready_key()
-                    if next_key is None:
-                        break
-                    key: CompiledObjectKey = next_key
-                    if key.resource_type == CompiledResourceType.SOURCE:
-                        if self._verdicts.holds(key):
-                            self._record_skipped(key)
-                            self._mark_complete(key)
-                            continue
-                        if not self._pre_dispatch(key):
-                            self._mark_complete(key)
-                            continue
-                        self._start_in_flight(key)
-                        pool.submit(copy_context().run, self._worker, key)
-                        continue
-                    if self._verdicts.holds(key):
-                        self._record_skipped(key)
-                        self._mark_complete(key)
-                        continue
-                    if self._is_concurrent_microbatch(key) and any(
-                        not self._is_concurrent_microbatch(candidate)
-                        and self._has_job_room(candidate)
-                        for candidate in self._ready
-                    ):
-                        self._ready.append(key)
-                        continue
-                    if not self._pre_dispatch(key):
-                        self._mark_complete(key)
-                        continue
-                    if self._is_concurrent_microbatch(key):
-                        with self._microbatch_coordinator_lock:
-                            if (
-                                len(self._microbatch_coordinators) + self._microbatch_subworkers
-                                >= self._max_concurrency
-                            ):
-                                self._ready.appendleft(key)
-                                break
-                            self._microbatch_coordinators.add(key)
-                        self._start_in_flight(key)
-                        pool.submit(
-                            copy_context().run,
-                            self._concurrent_microbatch_worker,
-                            key=key,
-                            pool=pool,
-                        )
-                        continue
-                    self._start_in_flight(key)
-                    pool.submit(copy_context().run, self._worker, key)
-
-                self._report_scheduler_state()
-                if not self._in_flight:
-                    if not self._ready or self._stop:
-                        break
-                    self._wait_for_claims()
-                    continue
-
-                try:
-                    completion: NodeCompletion = self._completion_queue.get(
-                        timeout=CLAIM_POLL_SECONDS if self._ready and self._write_claims else None
-                    )
-                except queue.Empty:
-                    continue
-                self._finish_in_flight(completion.key)
-                if completion.error is not None:
-                    if escaped is None:
-                        escaped = completion.error
-                    self._stop = True
-                    self._fail_unreported_node(key=completion.key, error=completion.error)
-                    continue
-                if completion.result is not None:
-                    self._handle_completion(key=completion.key, result=completion.result)
+            try:
+                escaped = self._dispatch_concurrently(pool)
+            except BuildSchedulerError as failure:
+                self._record_in_flight(failure)
+                raise
             self._report_scheduler_state()
         if escaped is not None:
             raise escaped
+
+    def _dispatch_concurrently(self, pool: ThreadPoolExecutor) -> BaseException | None:
+        """Run ready nodes on `pool` until none is left; the first error that stops the build."""
+
+        escaped: BaseException | None = None
+        while self._ready or self._in_flight:
+            enforce_execution_deadline()
+            if self._stop and not self._in_flight:
+                break
+
+            self._update_microbatch_coordinator_demand()
+
+            with self._scheduler_step(step="dispatching ready nodes"):
+                self._dispatch_ready(pool)
+
+            self._report_scheduler_state()
+            if not self._in_flight:
+                if not self._ready or self._stop:
+                    break
+                self._wait_for_claims()
+                continue
+
+            try:
+                completion: NodeCompletion = self._completion_queue.get(
+                    timeout=CLAIM_POLL_SECONDS if self._ready and self._write_claims else None
+                )
+            except queue.Empty:
+                continue
+            self._finish_in_flight(completion.key)
+            if completion.error is not None:
+                self._stop = True
+                if escaped is None and not stops_build(completion.error):
+                    raise self._scheduler_failure(
+                        step=f"running {_node_label(completion.key)}",
+                        error=cast(Exception, completion.error),
+                        key=completion.key,
+                    ) from completion.error
+                if escaped is None:
+                    escaped = completion.error
+                continue
+            if completion.result is not None:
+                with self._scheduler_step(step=f"recording {_node_label(completion.key)}'s result"):
+                    self._handle_completion(key=completion.key, result=completion.result)
+        return escaped
+
+    def _dispatch_ready(self, pool: ThreadPoolExecutor) -> None:
+        while self._ready and len(self._in_flight) < self._max_concurrency:
+            if self._stop:
+                break
+            next_key: CompiledObjectKey | None = self._take_ready_key()
+            if next_key is None:
+                break
+            key: CompiledObjectKey = next_key
+            if key.resource_type == CompiledResourceType.SOURCE:
+                if self._verdicts.holds(key):
+                    self._record_skipped(key)
+                    self._mark_complete(key)
+                    continue
+                if not self._pre_dispatch(key):
+                    self._mark_complete(key)
+                    continue
+                self._start_in_flight(key)
+                pool.submit(copy_context().run, self._worker, key)
+                continue
+            if self._verdicts.holds(key):
+                self._record_skipped(key)
+                self._mark_complete(key)
+                continue
+            if self._is_concurrent_microbatch(key) and any(
+                not self._is_concurrent_microbatch(candidate) and self._has_job_room(candidate)
+                for candidate in self._ready
+            ):
+                self._ready.append(key)
+                continue
+            if not self._pre_dispatch(key):
+                self._mark_complete(key)
+                continue
+            if self._is_concurrent_microbatch(key):
+                with self._microbatch_coordinator_lock:
+                    if (
+                        len(self._microbatch_coordinators) + self._microbatch_subworkers
+                        >= self._max_concurrency
+                    ):
+                        self._ready.appendleft(key)
+                        break
+                    self._microbatch_coordinators.add(key)
+                self._start_in_flight(key)
+                pool.submit(
+                    copy_context().run,
+                    self._concurrent_microbatch_worker,
+                    key=key,
+                    pool=pool,
+                )
+                continue
+            self._start_in_flight(key)
+            pool.submit(copy_context().run, self._worker, key)
+
+    @contextmanager
+    def _scheduler_step(self, *, step: str, key: CompiledObjectKey | None = None) -> Iterator[None]:
+        """Stop the build with a `BuildSchedulerError` naming `step` if its own work raises."""
+
+        try:
+            yield
+        except Exception as error:
+            if stops_build(error):
+                raise
+            self._stop = True
+            raise self._scheduler_failure(step=step, error=error, key=key) from error
+
+    def _record_in_flight(self, failure: BuildSchedulerError) -> None:
+        """Record the result of each node still running, so none is left without one."""
+
+        while self._in_flight:
+            completion: NodeCompletion = self._completion_queue.get()
+            self._finish_in_flight(completion.key)
+            if completion.error is not None and not stops_build(completion.error):
+                escaped: BuildSchedulerError = self._scheduler_failure(
+                    step=f"running {_node_label(completion.key)}",
+                    error=cast(Exception, completion.error),
+                    key=completion.key,
+                )
+                failure.add_note("\n".join([str(escaped), *getattr(escaped, "__notes__", ())]))
+            if completion.result is None:
+                continue
+            try:
+                self._handle_completion(key=completion.key, result=completion.result)
+            except Exception as error:  # noqa: BLE001 - the scheduler's first error escapes
+                failure.add_note(
+                    f"Recording {_node_label(completion.key)}'s result also failed: {error}"
+                )
 
     def _update_microbatch_coordinator_demand(self) -> None:
         """Count the running coordinators and the queued ones whose jobs would let them start."""
@@ -824,32 +871,43 @@ class BuildScheduler:
                     on_statement_complete=self._on_statement_complete,
                 ),
             ):
-                failure: str | None = self._switch_failure(key=key, connection=connection)
-                if failure is not None:
-                    return failed_result(
-                        ModelExecutionResult,
-                        code=BUILD_WORKER_FAILED_CODE,
-                        model_name=key.name,
-                        reason=failure,
-                    )
-                return self._execute_model_node(
+                return self._at_node_boundary(
                     key=key,
                     connection=connection,
-                    microbatch_batch_runner=lambda batches, concurrency, execute: (
-                        self._run_microbatch_subwork(
-                            pool=pool,
-                            jobs=self._node_jobs.get(key, ()),
-                            warehouse=self._node_warehouses.get(key),
-                            coordinator_connection=connection,
-                            batches=batches,
-                            concurrency=concurrency,
-                            execute=execute,
-                        )
+                    work=lambda: self._run_concurrent_microbatch_model(
+                        key=key, pool=pool, connection=connection
                     ),
                 )
         finally:
             with self._microbatch_coordinator_lock:
                 self._microbatch_coordinators.discard(key)
+
+    def _run_concurrent_microbatch_model(
+        self, *, key: CompiledObjectKey, pool: ThreadPoolExecutor, connection: Any
+    ) -> ModelExecutionResult:
+        failure: str | None = self._switch_failure(key=key, connection=connection)
+        if failure is not None:
+            return failed_result(
+                ModelExecutionResult,
+                code=BUILD_WORKER_FAILED_CODE,
+                model_name=key.name,
+                reason=failure,
+            )
+        return self._execute_model_node(
+            key=key,
+            connection=connection,
+            microbatch_batch_runner=lambda batches, concurrency, execute: (
+                self._run_microbatch_subwork(
+                    pool=pool,
+                    jobs=self._node_jobs.get(key, ()),
+                    warehouse=self._node_warehouses.get(key),
+                    coordinator_connection=connection,
+                    batches=batches,
+                    concurrency=concurrency,
+                    execute=execute,
+                )
+            ),
+        )
 
     def _run_microbatch_subwork(
         self,
@@ -900,14 +958,18 @@ class BuildScheduler:
             submitted_future, submitted_batch = submit_one()
             in_flight[submitted_future] = submitted_batch
         coordinator_batch: BatchWindow = pending_batches.popleft()
-        coordinator_result: MicrobatchPhaseOutcome = execute(
-            coordinator_batch, coordinator_connection
-        )
+        try:
+            coordinator_result: MicrobatchPhaseOutcome = execute(
+                coordinator_batch, coordinator_connection
+            )
+        except BaseException:
+            self._cancel_microbatch_subworkers(futures=tuple(in_flight), jobs=jobs)
+            _ = wait(tuple(in_flight))
+            raise
         results[coordinator_batch.index] = coordinator_result
         failed: bool = coordinator_result.failure is not None
         if failed:
-            for future in in_flight:
-                self._cancel_microbatch_subworker(future=future, jobs=jobs)
+            self._cancel_microbatch_subworkers(futures=tuple(in_flight), jobs=jobs)
         first_exception: BaseException | None = None
         while in_flight:
             completed, _ = wait(tuple(in_flight), return_when=FIRST_COMPLETED)
@@ -921,14 +983,12 @@ class BuildScheduler:
                     if first_exception is None:
                         first_exception = exc
                     failed = True
-                    for sibling in in_flight:
-                        self._cancel_microbatch_subworker(future=sibling, jobs=jobs)
+                    self._cancel_microbatch_subworkers(futures=tuple(in_flight), jobs=jobs)
                     continue
                 results[batch.index] = outcome
                 if outcome.failure is not None:
                     failed = True
-                    for sibling in in_flight:
-                        self._cancel_microbatch_subworker(future=sibling, jobs=jobs)
+                    self._cancel_microbatch_subworkers(futures=tuple(in_flight), jobs=jobs)
             while (
                 not failed
                 and pending_batches
@@ -991,11 +1051,12 @@ class BuildScheduler:
             with self._job_lock:
                 self._add_job_running(jobs=jobs, change=-1)
 
-    def _cancel_microbatch_subworker(
-        self, *, future: Future[MicrobatchPhaseOutcome], jobs: tuple[str, ...]
+    def _cancel_microbatch_subworkers(
+        self, *, futures: tuple[Future[MicrobatchPhaseOutcome], ...], jobs: tuple[str, ...]
     ) -> None:
-        if not future.cancelled() and future.cancel():
-            self._release_microbatch_subworker(jobs)
+        for future in futures:
+            if not future.cancelled() and future.cancel():
+                self._release_microbatch_subworker(jobs)
 
     def _pre_dispatch(self, key: CompiledObjectKey) -> bool:
         """Run pre-dispatch checks. Returns False if the node should be skipped."""
@@ -1177,7 +1238,28 @@ class BuildScheduler:
                     | FunctionExecutionResult
                     | SqlTestExecutionResult
                     | LoadExecutionResult
-                ) = self._execute_node_with_cost_context(key=key, connection=connection)
+                ) = self._at_node_boundary(
+                    key=key,
+                    connection=connection,
+                    work=lambda: self._execute_node_with_cost_context(
+                        key=key, connection=connection
+                    ),
+                )
+                if key.resource_type == CompiledResourceType.LOAD:
+                    load_result: LoadExecutionResult = cast(LoadExecutionResult, result)
+                    result = own_failure_or_recorded(
+                        result=load_result,
+                        recorded=self._at_node_boundary(
+                            key=key,
+                            connection=connection,
+                            work=lambda: record_build_load_result(
+                                result=load_result,
+                                adapter=self._adapter,
+                                connection=connection,
+                                runtime=self._runtime,
+                            ),
+                        ),
+                    )
             if _resource_result_failed(result):
                 lifecycle.failed(error_code=getattr(result, "error_code", None))
             elif getattr(result, "status", None) == ExecutionStatus.SKIPPED:
@@ -1303,29 +1385,22 @@ class BuildScheduler:
         failure: str | None = self._switch_failure(key=key, connection=connection)
         if failure is None:
             return None
-        return self._failed_node_result(key=key, reason=failure)
+        return failed_node_result(key=key, plan=self._plan, reason=failure)
 
-    def _fail_unreported_node(self, *, key: CompiledObjectKey, error: BaseException) -> None:
-        """Fail a node whose execution raised an `Exception`, other than the build's time limit."""
+    def _at_node_boundary[ResultT](
+        self, *, key: CompiledObjectKey, connection: Any, work: Callable[[], ResultT]
+    ) -> ResultT:
+        """The node boundary: `work`'s result, or the node's failure when its own work raises."""
 
-        if not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError):
-            return
         try:
-            self._handle_completion(
-                key=key,
-                result=self._failed_node_result(
-                    key=key, reason=UNREPORTED_NODE_REASON, error=error
-                ),
+            return work()
+        except Exception as error:
+            return cast(
+                ResultT, self._node_error_result(key=key, connection=connection, error=error)
             )
-        except Exception as recording_error:  # noqa: BLE001 - the node's own error still escapes
-            error.add_note(f"Recording the node's failure also failed: {recording_error}")
 
-    def _failed_node_result(
-        self,
-        *,
-        key: CompiledObjectKey,
-        reason: str | None = None,
-        error: BaseException | None = None,
+    def _node_error_result(
+        self, *, key: CompiledObjectKey, connection: Any, error: Exception
     ) -> (
         ModelExecutionResult
         | SeedExecutionResult
@@ -1333,41 +1408,38 @@ class BuildScheduler:
         | SqlTestExecutionResult
         | LoadExecutionResult
     ):
-        """The failed result of the node's own kind, so its kind's failure handling applies."""
+        """Node `key`'s failure for `error`, which escapes instead when it stops the build."""
 
-        said: dict[str, Any] = {"reason": reason, "error": error}
-        if key.resource_type == CompiledResourceType.SEED:
-            return failed_result(
-                SeedExecutionResult, code=BUILD_WORKER_FAILED_CODE, seed_name=key.name, **said
-            )
-        if key.resource_type == CompiledResourceType.SOURCE:
-            source: SourceEntry = self._plan.source_map[key.name]
-            return failed_result(
-                LoadExecutionResult,
-                source_name=source.name,
-                loader_name=source.loader or "",
-                target=source.table or source.name,
-                resource_kind=load_resource_kind(source),
-                rows_affected=None,
-                **said,
-            )
-        if key.resource_type == CompiledResourceType.LOAD:
-            return failed_load_result(key=key, **said)
-        if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
-            return failed_result(
-                FunctionExecutionResult,
-                code=BUILD_WORKER_FAILED_CODE,
-                function_name=key.name,
-                function_kind=str(key.resource_type),
-                **said,
-            )
-        if key.resource_type == CompiledResourceType.SQL_TEST:
-            return failed_result(
-                SqlTestExecutionResult, code=BUILD_WORKER_FAILED_CODE, test_name=key.name, **said
-            )
-        return failed_result(
-            ModelExecutionResult, code=BUILD_WORKER_FAILED_CODE, model_name=key.name, **said
+        if stops_build(error):
+            raise error
+        self._connection_recovery.check_before_reuse(connection)
+        return failed_node_result(
+            key=key,
+            plan=self._plan,
+            reason=node_error_reason(error),
+            error=error,
+            code=error_code(error=error, fallback_code=BUILD_WORKER_FAILED_CODE),
+            phase=ExecutionPhase.EXECUTE,
         )
+
+    def _scheduler_failure(
+        self, *, step: str, error: Exception, key: CompiledObjectKey | None = None
+    ) -> BuildSchedulerError:
+        """Stop the build at `step`, first failing node `key` when it has no result yet."""
+
+        reason: str = SCHEDULER_FAILURE_REASON.format(step=step)
+        failure: BuildSchedulerError = BuildSchedulerError(
+            f"{reason}: {type(error).__name__}: {error}"
+        )
+        if key is not None and key not in self._completed_keys:
+            try:
+                self._handle_completion(
+                    key=key,
+                    result=failed_node_result(key=key, plan=self._plan, reason=reason, error=error),
+                )
+            except Exception as recording_error:  # noqa: BLE001 - the scheduler's error escapes
+                failure.add_note(f"Recording the node's failure also failed: {recording_error}")
+        return failure
 
     def _execute_source_node(
         self, *, key: CompiledObjectKey, connection: Any
@@ -1421,17 +1493,8 @@ class BuildScheduler:
             sqlbuild_phase="load",
             sqlbuild_kind="seed",
         ):
-            try:
-                if self._before_node_write is not None:
-                    self._before_node_write(entry=seed_entry, connection=connection)
-            except Exception as error:
-                return failed_result(
-                    SeedExecutionResult,
-                    error=error,
-                    code=BUILD_WORKER_FAILED_CODE,
-                    seed_name=seed_entry.name,
-                    duration_ms=int((time.monotonic() - start) * 1000),
-                )
+            if self._before_node_write is not None:
+                self._before_node_write(entry=seed_entry, connection=connection)
             result: SeedExecutionResult = execute_seed(
                 seed_entry=seed_entry,
                 adapter=self._adapter,
@@ -1687,11 +1750,9 @@ class BuildScheduler:
                             ),
                         )
             except Exception as error:
-                result = failed_result(
+                result = cast(
                     ModelExecutionResult,
-                    error=error,
-                    code=BUILD_WORKER_FAILED_CODE,
-                    model_name=model_entry.name,
+                    self._node_error_result(key=key, connection=connection, error=error),
                 )
         if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
