@@ -1077,8 +1077,8 @@ jobs:
     needs: [changes, lockfile]
     if: needs.changes.outputs.performance == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # Two release builds, head and base, so it can't reuse native_build's wheel: about 25 minutes
-    # on a warm cache, and about 30 minutes for each build when a dependency change misses the cache.
+    # Builds both head and base itself, in release mode on this runner: about 25 minutes on a warm
+    # cache, and about 30 minutes for each build when a dependency change misses the cache.
     timeout-minutes: 90
     strategy:
       fail-fast: false
