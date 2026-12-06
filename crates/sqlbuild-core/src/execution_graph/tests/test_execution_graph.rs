@@ -245,7 +245,7 @@ fn given_a_node_that_never_became_ready_when_asking_why_then_names_its_first_une
             outcomes = record_outcome(&g, outcomes, node, *outcome).0;
         }
         assert_eq!(
-            unended_upstream(&g, &outcomes, "asset:z").as_deref(),
+            unended_upstream(&g, &outcomes, "asset:z", |_| true).as_deref(),
             test_case.expected_upstream,
             "{}",
             test_case.description

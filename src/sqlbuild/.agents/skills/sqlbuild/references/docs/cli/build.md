@@ -99,6 +99,8 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 - **Reach (`--reach job` default):** Stops propagating downstream at a model owned by another
   scheduled job (schedule, calendar, or sensor) unless the current job also owns it. `--reach all`
   builds every downstream model.
+- **Python assets:** A selected read-side asset runs when a model it reads runs. An asset whose
+  models are all unchanged or held back is skipped and keeps its last output.
 - **Limitations:** Sources are compared by freshness only (sources without freshness always count
   as changed when `source_data` is enabled); time-dependent (`current_date`) or random SQL never
   looks changed. Builds record inputs in `_sqlbuild_consumption` (pruned by `sqb janitor`).

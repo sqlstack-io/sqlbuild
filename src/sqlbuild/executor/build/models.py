@@ -151,10 +151,9 @@ class BuildInitialState:
     """Pre-seeded scheduler state carried in from earlier lifecycle phases."""
 
     warehouse_relations: dict[str, RelationInfo] | None = None
-    precompleted_keys: frozenset[CompiledObjectKey] = frozenset()
     initial_load_results: tuple[LoadExecutionResult, ...] = ()
     verdicts: BuildVerdicts | None = None
-    """Whether each node runs, given what ingress Python decided; the plan's own when None."""
+    """Whether each node runs, and the SQL nodes already done; the plan's own when None."""
 
 
 @dataclass(frozen=True)

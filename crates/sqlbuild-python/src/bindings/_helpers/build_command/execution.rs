@@ -19,6 +19,7 @@ use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::lifecycle::DirectPythonLifecycle;
 use crate::bindings::_helpers::build_command::lifecycle::LifecycleInputs;
 use crate::bindings::_helpers::build_command::lifecycle::prepare_direct_python_lifecycle;
+use crate::bindings::_helpers::build_command::verdicts::NodeOutcome;
 use crate::bindings::_helpers::check::check_core::build_check_relation_targets;
 use crate::bindings::_helpers::check::check_core::load_results_by_loader_name;
 use crate::bindings::_helpers::check::check_core::record_python_run_state_results;
@@ -533,13 +534,10 @@ pub(crate) fn execute_build_plan<'py>(
             ("loader_functions", lifecycle.loader_functions(py)?),
         ],
     )?;
+    lifecycle.record_done(py, &changed_done(&plan, &prepared)?)?;
     let initial_state: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::BuildInitialState)?,
         &[
-            (
-                "precompleted_keys",
-                with_skipped_keys(&plan, lifecycle.precompleted_keys(py)?, &prepared)?,
-            ),
             ("initial_load_results", lifecycle.ingress_load_results(py)),
             ("verdicts", lifecycle.verdicts(py).into_any()),
         ],
@@ -658,17 +656,15 @@ fn report_changed_decision(context: &BuildContext<'_>, prepared: &Prepared<'_>) 
     Ok(())
 }
 
-/// `precompleted` with the plan keys of the models and seeds `--changed` skips.
-fn with_skipped_keys<'py>(
+/// The models and seeds `--changed` does not run, each keeping what it last built.
+fn changed_done<'py>(
     plan: &Bound<'py, PyAny>,
-    precompleted: Bound<'py, PyAny>,
     prepared: &Prepared<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<Vec<(Bound<'py, PyAny>, NodeOutcome)>> {
     let Some(decision) = &prepared.decision else {
-        return Ok(precompleted);
+        return Ok(Vec::new());
     };
-    let py: Python<'py> = plan.py();
-    let mut keys: Vec<Bound<'py, PyAny>> = precompleted.try_iter()?.collect::<PyResult<_>>()?;
+    let mut done: Vec<(Bound<'py, PyAny>, NodeOutcome)> = Vec::new();
     for (entries, kind) in [("model_entries", "model"), ("seed_entries", "seed")] {
         for entry in native_field(plan, entries)?.try_iter()? {
             let entry: Bound<'py, PyAny> = entry?;
@@ -677,11 +673,11 @@ fn with_skipped_keys<'py>(
                 .not_run()
                 .any(|key| key.kind == kind && key.name == name)
             {
-                keys.push(native_field(&entry, "key")?);
+                done.push((native_field(&entry, "key")?, NodeOutcome::Kept));
             }
         }
     }
-    frozenset(py, &keys)
+    Ok(done)
 }
 
 fn check_runtime<'py>(
