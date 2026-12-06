@@ -325,8 +325,13 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
+        # A run another schedule tick queues, such as at midnight UTC, is not this group's.
         with urlopen(request, timeout=5) as response:
-            runs: dict[str, Any] = {run["job_key"]: run for run in json.load(response)}
+            runs: dict[str, Any] = {
+                run["job_key"]: run
+                for run in json.load(response)
+                if run["root_run_id"] == parent["run_id"]
+            }
         assert set(runs) == {"annual_orders_job_group", *test_case.expected_child_statuses}
         assert all(
             runs[name]["status"] in statuses
@@ -342,7 +347,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             ).fetchone() == (test_case.expected_origin,)
             assert (
                 control.execute(
-                    "SELECT parent_run_id, root_run_id FROM sqb_runs WHERE kind='job' ORDER BY job_key"
+                    "SELECT parent_run_id, root_run_id FROM sqb_runs "
+                    "WHERE kind='job' AND (parent_run_id=? OR root_run_id=?) ORDER BY job_key",
+                    (parent["run_id"],) * 2,
                 ).fetchall()
                 == [(runs["annual_orders_job_group"]["run_id"],) * 2] * 2
             )
@@ -366,7 +373,8 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             )
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
+                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL AND root_run_id=?",
+                (parent["run_id"],),
             ).fetchone() == (0,)
             launched: set[tuple[str, str | None]] = set()
             for (context,) in control.execute(
@@ -1427,7 +1435,8 @@ def test_given_opposing_group_limits_when_scheduled_then_each_group_holds_every_
                 ("annual_orders_job_group", "orders_limit", 1),
             ]
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE status='success'"
+                "SELECT count(*) FROM sqb_runs WHERE status='success' AND root_run_id IN (?, ?)",
+                (orders["run_id"], inventory["run_id"]),
             ).fetchone() == (4,)
             assert control.execute("SELECT count(*) FROM sqb_concurrency_slots").fetchone() == (0,)
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
@@ -2719,7 +2728,8 @@ def test_given_an_executing_group_when_parent_cancelled_then_all_children_stop_b
         assert completed["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             assert control.execute(
-                "SELECT job_key, status FROM sqb_runs ORDER BY job_key"
+                "SELECT job_key, status FROM sqb_runs WHERE root_run_id=? ORDER BY job_key",
+                (parent["run_id"],),
             ).fetchall() == [
                 ("annual_orders_job_group", "cancelled"),
                 ("long_orders_job", "cancelled"),
@@ -2731,7 +2741,8 @@ def test_given_an_executing_group_when_parent_cancelled_then_all_children_stop_b
             ).fetchone() == (0,)
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
+                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL AND root_run_id=?",
+                (parent["run_id"],),
             ).fetchone() == (0,)
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
