@@ -1779,8 +1779,6 @@ def test_given_a_failing_node_when_a_worker_builds_then_its_finish_says_why_and_
                     'name = "annual_orders_job"\n'
                     'description = "Build and export orders."\n'
                     'select = "+asset:export_orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             files={
