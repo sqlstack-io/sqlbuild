@@ -92,9 +92,7 @@ def test_given_an_ad_hoc_command_when_checked_and_launched_then_the_worker_runs_
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
                 'description = "Build orders."\n'
-                'select = "orders"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n' + test_case.job_settings
+                'select = "orders"\n' + test_case.job_settings
             )
         },
     )

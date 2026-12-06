@@ -295,8 +295,6 @@ def test_given_a_published_calendar_when_a_real_worker_compiles_then_it_does_not
                 'name = "order_reporting_job"\n'
                 'description = "Order reporting."\n'
                 'select = "orders"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             ),
             "orchestration/jobs/deliveries_job.toml": (
                 'name = "deliveries_job"\n'
@@ -314,6 +312,7 @@ def test_given_a_published_calendar_when_a_real_worker_compiles_then_it_does_not
             ),
         },
         default_job_files={},
+        queued=("order_reporting_job",),
     )
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         assert evaluated.read_text() == "evaluated"

@@ -43,13 +43,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.sensor
                     ),
                     "orchestration/jobs/annual_orders_job.toml": (
                         'name = "annual_orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
-                        'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                        'starts_at = "2000-01-01T00:00:00Z" }\n'
                         "\n[settings]\nignore_audit_failures = true\n"
                     ),
                     **recording_sensors("orders"),
                 },
-                default_job_files={},
             ),
             expected_check_events=[
                 ("audit:accepted_values:model:orders:amount", "failed"),
@@ -84,12 +81,9 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.sensor
                     "orchestration/jobs/annual_orders_job.toml": (
                         'name = "annual_orders_job"\ndescription = "Build orders."\n'
                         'select = "orders raw_orders stg_orders"\n'
-                        'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                        'starts_at = "2000-01-01T00:00:00Z" }\n'
                     ),
                     **recording_sensors("stg_orders"),
                 },
-                default_job_files={},
             ),
             expected_check_events=[("sql_test:stg_orders__doubles_amounts", "failed")],
             expected_failed_checks=["sql_test:stg_orders__doubles_amounts"],

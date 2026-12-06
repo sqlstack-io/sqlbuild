@@ -55,10 +55,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
             launcher="docker",
             files={
                 "orchestration/jobs/annual_orders_job.toml": (
-                    'name = "annual_orders_job"\n'
-                    'description = "Build orders."\n'
-                    'select = "orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
+                    'name = "annual_orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
                 )
             },
         ),

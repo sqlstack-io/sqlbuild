@@ -76,10 +76,10 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
                 'name = "annual_orders_job_group"\n'
                 'description = "Retry boundaries."\n'
                 'jobs = ["stock_job", "marts_job", "staging_job"]\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
             ),
         },
         default_job_files={},
+        queued=("annual_orders_job_group",),
     )
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         source: dict[str, Any] = wait_for_run(
@@ -162,13 +162,10 @@ def test_given_a_job_with_retry_when_a_node_fails_mid_run_then_its_retry_starts_
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
                 'description = "Orders and a slow total."\n'
-                'select = "broken_orders slow_totals"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n\n'
+                'select = "broken_orders slow_totals"\n\n'
                 "[retry]\nattempts = 2\ndelay_seconds = 0\n"
             ),
         },
-        default_job_files={},
     )
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         source: dict[str, Any] = wait_for_run(
