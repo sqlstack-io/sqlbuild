@@ -252,7 +252,8 @@
 		const timing = r.kind === 'node' ? null : groupTiming(timesOf(r), now, [origin + ui.v0 * 1000, origin + (ui.v0 + span) * 1000], (2 / trackWidth) * span * 1000);
 		let words = r.end === null ? undefined : finishedWords.get(r);
 		if (!words) {
-			const length = formatSpan(Math.max(0, timing ? timing.work / 1000 : e - s));
+			// A job still preparing has no node work yet: its time since its worker started.
+			const length = formatSpan(Math.max(0, timing && timing.start !== null ? timing.work / 1000 : e - s));
 			// A building node's rows so far ride on its bar.
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
@@ -317,12 +318,14 @@
 				data-testid="name-resize"
 				onkeydown={onresize}
 				onpointerdown={(e) => {
+					if (e.button !== 0) return;
 					e.currentTarget.setPointerCapture(e.pointerId);
 					dragFrom = { x: e.clientX, w: nameW };
 				}}
 				onpointermove={(e) => dragFrom && setName(dragFrom.w + e.clientX - dragFrom.x)}
 				onpointerup={() => (dragFrom = null)}
 				onpointercancel={() => (dragFrom = null)}
+				onlostpointercapture={() => (dragFrom = null)}
 			></div>
 			<div class="axis" bind:contentRect={axisBox}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}

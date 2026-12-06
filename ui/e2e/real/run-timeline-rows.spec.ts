@@ -146,6 +146,8 @@ test("a group run's job and folder rows draw at most 24 stretches for 3,500 node
 	test.info().annotations.push({ type: 'stretches per row', description: JSON.stringify(stretches) });
 	expect(stretches.length).toBeGreaterThan(1);
 	expect(Math.max(...stretches)).toBeLessThanOrEqual(24);
+	// Job and folder rows draw their nodes' stretches over a dashed line, not one bar.
+	await expect(tree.locator('.line.job .gaps')).toHaveCount(1);
 });
 
 test("the timeline beside a group run's tree column reaches every node, drawing only those on screen", async ({ page }) => {
