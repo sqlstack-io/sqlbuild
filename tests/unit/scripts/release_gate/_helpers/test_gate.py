@@ -9,6 +9,7 @@ from scripts.release_gate._helpers.gate import get_release_gate_errors, verify_c
 from scripts.release_gate.models import WorkflowEvent
 from tests.unit.scripts.release_gate._helpers._test_types import (
     GateViolationTestCase,
+    RecheckTestCase,
     RepositoryGateTestCase,
     VerificationSuitesTestCase,
     VerifyCheckNameTestCase,
@@ -17,6 +18,7 @@ from tests.unit.scripts.release_gate._helpers.helpers import (
     REPOSITORY,
     REPOSITORY_ROOT,
     read_verify_job,
+    run_recheck,
     write_workflows,
 )
 
@@ -359,6 +361,60 @@ def test_given_selected_suites_when_aggregating_then_failures_and_skips_resolve(
         timeout=5,
     )
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecheckTestCase(
+            "last issue closed while search still lists it",
+            (),
+            True,
+            "Held by nightly Verify: open nightly-verify issues",
+            True,
+            "Started Release Please on main to re-check the held release",
+        ),
+        RecheckTestCase(
+            "another issue still open",
+            (1799,),
+            True,
+            "Held by nightly Verify: open nightly-verify issues",
+            False,
+            "Another nightly-verify issue is still open; releases stay held",
+        ),
+        RecheckTestCase(
+            "release not held",
+            (),
+            True,
+            "passed",
+            False,
+            "The release pull request is not held by nightly Verify",
+        ),
+        RecheckTestCase(
+            "no release pull request",
+            (),
+            False,
+            "Held by nightly Verify: open nightly-verify issues",
+            False,
+            "No release pull request is open",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_closed_nightly_issue_when_rechecking_then_only_a_held_release_restarts(
+    test_case: RecheckTestCase, tmp_path: Path
+) -> None:
+    result, calls = run_recheck(
+        tmp_path,
+        open_issues=test_case.open_issues,
+        release_open=test_case.release_open,
+        verify=test_case.verify,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("workflow run release-please.yml --ref main" in calls) is test_case.expected_dispatch
+    assert result.stdout.strip() == test_case.expected_message
+    summary: str = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert summary.strip() == test_case.expected_message
 
 
 if __name__ == "__main__":

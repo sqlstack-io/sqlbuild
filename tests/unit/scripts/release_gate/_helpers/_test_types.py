@@ -81,3 +81,13 @@ class UnsupportedExpressionTestCase:
     description: str
     expression: str
     expected_message: str
+
+
+@dataclass(frozen=True)
+class RecheckTestCase:
+    description: str
+    open_issues: tuple[int, ...]
+    release_open: bool
+    verify: str
+    expected_dispatch: bool
+    expected_message: str
