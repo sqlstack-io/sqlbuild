@@ -132,6 +132,9 @@ for (const [label, want] of [
 		const viewer = page.getByTestId('sql-viewer');
 		await expect(viewer).toBeVisible();
 		await expect(viewer.getByRole('button', { name: /Copy/ })).toBeVisible();
+		// Its count is of the statement it shows, the same as the panel's.
+		const shown = (await code.getByRole('button', { name: /^Show all \d+ lines$/ }).textContent())!.match(/\d+/)![0];
+		await expect(viewer.getByText(`${shown} lines`, { exact: true })).toBeVisible();
 		await viewer.getByText(`AS amount_plus_${COLUMNS - 1},`).scrollIntoViewIfNeeded();
 		await expect(viewer.getByText(`AS amount_plus_${COLUMNS - 1},`)).toBeVisible();
 		await page.screenshot({ path: test.info().outputPath(`node-panel-${label}-expanded.png`) });

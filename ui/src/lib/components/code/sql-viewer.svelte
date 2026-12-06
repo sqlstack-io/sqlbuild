@@ -128,7 +128,7 @@
 <section class="sql-viewer" aria-label="SQL for {name}" bind:clientWidth={viewerW}>
 	<header>
 		<span class="file">{name}.sql</span>
-		<span class="meta">{raw.split('\n').length} lines</span>
+		<span class="meta">{(mode === 'raw' ? raw : mode === 'drift' ? driftAfter : compiled).split('\n').length} lines</span>
 		<div class="ml-auto">
 			<SegmentedFilter label="View" bind:value={mode} options={[{ value: 'raw' as Mode, label: 'Raw' }, { value: 'compiled' as Mode, label: 'Compiled' }, { value: 'diff' as Mode, label: 'Side by side' }, ...(versions.length ? [{ value: 'drift' as Mode, label: 'Drift' }] : [])]} />
 		</div>
