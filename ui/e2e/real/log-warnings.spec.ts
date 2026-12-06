@@ -75,7 +75,6 @@ test("a group run counts its member's warned nodes, and the log says each warned
 	const once = row(page, 'export_once');
 	await expect(once).toContainText(`[P008] asset 'export_once' named model:${model(1)} as`);
 	await expect(once).not.toContainText('more)');
-	await expect(page.locator('table.log tbody tr').filter({ hasText: 'loading warnings…' })).toHaveCount(0);
 	// One batched read asked for both warned rows, and only nodes that warned or failed.
 	expect(reads.flat().sort(), JSON.stringify(reads)).toEqual(['asset:export_noisy', 'asset:export_once']);
 	expect(reads.length).toBe(1);

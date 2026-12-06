@@ -385,10 +385,9 @@ export function rowsText(n: RunNode): string | null {
 }
 
 
-/** A node's warnings in its row: the first one's first line and how many more, the server's count line included; null with none. */
+/** A node's warnings in its row: the first one's first line and how many more, the server's count line included; null with none or before they are read. */
 function warningsText(n: RunNode): string | null {
-	if (!n.warningCount) return null;
-	if (!n.warnings) return 'loading warnings…';
+	if (!n.warningCount || !n.warnings) return null;
 	const [first, ...rest] = n.warnings;
 	const counted = Number(/^and (\d+) more warnings$/.exec(rest.at(-1) ?? '')?.[1] ?? 0);
 	const more = rest.length - (counted ? 1 : 0) + counted;
