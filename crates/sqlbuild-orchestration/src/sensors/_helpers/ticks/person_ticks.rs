@@ -41,8 +41,9 @@ pub(crate) async fn newest_ticks_in(
     let (transaction, requests): (_, Vec<NewestRunRequest>) = query_records(
         transaction,
         &format!(
-            "SELECT q.run_id, q.evaluation_id FROM sqb_run_requests q \
-             WHERE q.evaluation_id IN (SELECT evaluation_id FROM ({NEWEST}) newest)"
+            // Joined on the trigger, the requests' primary-key prefix, so only these sensors' requests are read.
+            "SELECT q.run_id, q.evaluation_id FROM ({NEWEST}) newest \
+             JOIN sqb_run_requests q ON q.trigger_id=newest.trigger_id AND q.evaluation_id=newest.evaluation_id"
         ),
         scope(),
     )

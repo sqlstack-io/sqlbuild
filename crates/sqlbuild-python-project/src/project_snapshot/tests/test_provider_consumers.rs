@@ -47,7 +47,8 @@ const SITES: [(&str, &[&str]); 9] = [
 ];
 
 /// Where injection is resolved: the shared resolver, in Rust by its import and in Python by a call.
-const RUST_RESOLVER: &str = "python_files::provider_usages::provider_usages;";
+// Without the path before it or a `;` after it, so a grouped `use` matches too.
+const RUST_RESOLVER: &str = "provider_usages::provider_usages";
 const RUST_DEFINITION: &str =
     "crates/sqlbuild-python-front/src/discovery/main/python_files/provider_usages.rs";
 const PYTHON_RESOLVER: &str = "provider_usages(";

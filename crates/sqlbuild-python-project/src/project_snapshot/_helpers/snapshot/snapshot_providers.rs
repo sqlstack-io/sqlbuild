@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use std::path::Path;
 
+use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::snapshots::models::SnapshotNode;
@@ -96,7 +97,15 @@ pub(crate) fn with_orchestration_consumers<'py>(
     let by_name = provider_by_name(&providers)?;
     let mut used_by: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for (kind, name, function, own) in called {
-        for usage in provider_usages(&function, &by_name)?.try_iter()? {
+        // Parameters that can't be resolved here, such as an annotation imported only for type checking, leave
+        // this consumer out of Used by. A sensor reports the error as a failed tick; a calendar's own compile
+        // fails the publish.
+        let usages = match provider_usages(&function, &by_name) {
+            Ok(usages) => usages,
+            Err(error) if error.is_instance_of::<PyException>(py) => continue,
+            Err(error) => return Err(error),
+        };
+        for usage in usages.try_iter()? {
             let usage = usage?;
             if field(&usage, "parameter_name")?.extract::<String>()? == own {
                 continue;
