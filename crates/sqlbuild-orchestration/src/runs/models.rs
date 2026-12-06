@@ -849,6 +849,32 @@ pub struct RunNodeFailure {
     pub logs_url: Option<String>,
 }
 
+/// A node in one run of a location target, such as a group member's run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorKey {
+    pub run_id: Uuid,
+    pub node_key: String,
+}
+
+/// Up to 100 nodes whose errors to read, from any runs of the location target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorsRequest {
+    pub nodes: Vec<RunNodeErrorKey>,
+}
+
+/// One node's error read: its failure, its refusal, or neither when the node is not in that run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorRead {
+    pub run_id: Uuid,
+    pub node_key: String,
+    /// Null when refused or when the node is not in that run.
+    pub error: Option<RunNodeFailure>,
+    /// Why the person may not read this node's error; null when they may.
+    pub refusal: Option<String>,
+    /// The audited decision behind a refusal; null when allowed.
+    pub decision_id: Option<Uuid>,
+}
+
 /// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct GroupRootFailure {

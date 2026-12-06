@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from functools import partial
 from operator import attrgetter
 from queue import Queue
 from types import SimpleNamespace
@@ -191,6 +192,12 @@ def _no_pause() -> None:
     """A node that finishes at once."""
 
 
+def _raise(error: Exception | None) -> None:
+    """Raise `error`, as a failing completion callback does."""
+
+    raise cast(Exception, error)
+
+
 def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, bool]:
     """Each node whose claim the build released, and whether the slow node was running then."""
 
@@ -249,6 +256,37 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._release_settled_claims()
     scheduler._run_concurrent()
     return {node.removeprefix("model:"): running for node, running in claims.released.items()}
+
+
+def run_build_whose_node_raises(
+    error: BaseException, *, recording_error: Exception | None = None
+) -> tuple[type[BaseException], list[tuple[str, ExecutionStatus, str | None]]]:
+    """What escapes a build whose one node raises `error`, and each node result it then records."""
+
+    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
+    recorded: list[tuple[str, ExecutionStatus, str | None]] = []
+    scheduler._ready.append(model_key("orders"))
+
+    def worker(key: CompiledObjectKey) -> None:
+        try:
+            raise error
+        except BaseException as raised:  # noqa: BLE001 - the worker hands every error back
+            scheduler._completion_queue.put(NodeCompletion(key=key, error=raised))
+
+    def handle_completion(*, key: CompiledObjectKey, result: ModelExecutionResult) -> None:
+        recorded.append((key.name, result.status, result.error_message))
+        {None: _no_pause}.get(recording_error, partial(_raise, recording_error))()
+
+    scheduler._worker = worker
+    scheduler._handle_completion = handle_completion
+    scheduler._pre_dispatch = lambda _key: True
+    scheduler._is_concurrent_microbatch = lambda _key: False
+    scheduler._report_scheduler_state = lambda: None
+    try:
+        scheduler._run_concurrent()
+    except BaseException as escaped:  # noqa: BLE001 - the test reports what escaped
+        return type(escaped), recorded
+    raise AssertionError("the build swallowed the node's error")
 
 
 def reserve_subworkers(test_case: SubworkerReservationTestCase) -> tuple[int, tuple[bool, ...]]:

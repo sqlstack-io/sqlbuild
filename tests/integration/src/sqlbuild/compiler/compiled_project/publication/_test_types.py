@@ -166,6 +166,13 @@ class NodeResultsTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class FailedNodeReasonTestCase(WorkerExecutionTestCase):
+    description: str
+    # Each failed run node as (key, error message up to its traceback place, phase).
+    expected_failures: list[tuple[str, str, str | None]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class CheckResultsTestCase(WorkerExecutionTestCase):
     description: str
     # Each attached check the run reported, as (key, status).
@@ -254,8 +261,11 @@ class PersonJourneyTestCase(WorkerExecutionTestCase):
 class GroupExecutionTestCase(WorkerExecutionTestCase):
     description: str
     expected_child_statuses: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    expected_totals: tuple[str, str | None] = ("skipped", "model:broken_orders")
+    # model:totals in marts_job as (status, skipped because of); None when marts_job leaves it out.
+    expected_totals: tuple[str, str | None] | None = ("skipped", "model:broken_orders")
     expected_marts_started: bool = True
+    # How staging_job's status reason starts: a failed run names the node that failed.
+    expected_staging_reason: str = "model:broken_orders failed"
 
 
 @dataclass(frozen=True)
@@ -286,6 +296,18 @@ class BlockedProducerLoadTestCase:
     # The members the loader's member waits for in the published group.
     expected_waits: list[str]
     # The checked attempt's nodes, as (key, status, the node it was skipped because of).
+    expected_nodes: list[tuple[str, str, str | None]]
+
+
+@dataclass(frozen=True)
+class SelfSkippingRetryTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # How the first attempt's status reason starts: it names an asset that failed, never its error.
+    expected_first_reason: str
+    # The retry's status, version and status reason.
+    expected_retry: tuple[str, int, str]
+    # The retry's nodes, as (key, status, the node it was skipped because of).
     expected_nodes: list[tuple[str, str, str | None]]
 
 

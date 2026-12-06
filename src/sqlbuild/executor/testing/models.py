@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from sqlbuild._native import SqlTestParameterDeclaration, SqlValue
+from sqlbuild._native import FailureRecord, SqlTestParameterDeclaration, SqlValue
 from sqlbuild.executor.testing.types import SqlTestOutcome
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutReport
 
@@ -67,3 +67,4 @@ class SqlTestExecutionResult:
     real_model_count: int | None = None
     timeout: ItemTimeoutReport | None = None
     local_refusal: Mapping[str, str] | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)

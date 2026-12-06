@@ -5,11 +5,12 @@ use uuid::Uuid;
 
 use crate::api::errors::ClientError;
 use crate::api::main::client_response::client_response;
-use crate::api::models::MutationResponse;
+use crate::api::models::{ApiErrorBody, MutationResponse};
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{
     OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
+use crate::worker::constants::MAX_REFUSAL_REASON_CHARS;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 
@@ -108,18 +109,36 @@ impl WorkerClient {
         Ok(result.applied)
     }
 
-    /// Send queued changes in order; a retried batch keeps its event IDs, so each change is stored once.
+    /// Send queued changes in order; a retried batch keeps its event IDs, so each change is stored once. A batch the server refuses as invalid or conflicting fails with the reason it gives.
     pub(crate) async fn report_batch(
         &self,
         changes: &[RunChangeRequest],
     ) -> Result<RunChangeBatchReceipt, ClientError> {
-        client_response(
-            self.connection
-                .client
-                .post(format!("{}events/batches", self.run_url))
-                .json(&serde_json::json!({ "changes": changes })),
-        )
-        .await
+        let response = self
+            .connection
+            .client
+            .post(format!("{}events/batches", self.run_url))
+            .json(&serde_json::json!({ "changes": changes }))
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response.json().await.map_err(reqwest::Error::without_url)?);
+        }
+        if !matches!(
+            status,
+            reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::CONFLICT
+        ) {
+            return Err(ClientError::Rejected(status));
+        }
+        match response.json::<ApiErrorBody>().await {
+            Ok(body) => Err(ClientError::Refused {
+                status,
+                reason: body.error.chars().take(MAX_REFUSAL_REASON_CHARS).collect(),
+            }),
+            Err(_) => Err(ClientError::Rejected(status)),
+        }
     }
 
     /// Retry the same chunks after an uncertain response; differing retries never overwrite bytes.

@@ -2185,3 +2185,12 @@ class EveryKindSkipE2ETestCase:
     expected_calls: tuple[str, ...]
     expected_skipped: tuple[tuple[str, str], ...]
     expected_load_line: str
+
+
+@dataclass(frozen=True)
+class MessagelessLoadFailureE2ETestCase:
+    """A load whose run raises an exception with no message, which once recorded a success."""
+
+    description: str
+    raised: str
+    expected_message: str

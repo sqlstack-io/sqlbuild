@@ -199,6 +199,30 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                     ],
                 ),
                 (
+                    "run node error".to_owned(),
+                    "view.evidence",
+                    vec![
+                        (
+                            read(
+                                inventory,
+                                &format!("runs/{}/nodes/orders/error", queued.run_id),
+                            ),
+                            None,
+                        ),
+                        (
+                            read(inventory, &format!("runs/{unknown_run}/nodes/orders/error")),
+                            None,
+                        ),
+                        (
+                            read(
+                                roles.location_id,
+                                &format!("runs/{unknown_run}/nodes/orders/error"),
+                            ),
+                            None,
+                        ),
+                    ],
+                ),
+                (
                     "trigger ticks".to_owned(),
                     "view",
                     vec![

@@ -17,6 +17,7 @@ from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
@@ -39,7 +40,7 @@ def execute_build_load_node(
         callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.LOAD)
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...] = ()
-    error: str | None = None
+    raised: LoadRunError | RuntimeError | KeyError | None = None
     rows_affected: int | None = None
     try:
         tables = run_load(
@@ -52,23 +53,26 @@ def execute_build_load_node(
             database=runtime.default_database,
         )
         rows_affected = sum(table.rows or 0 for table in tables)
-    except (LoadRunError, RuntimeError, KeyError) as raised:
-        error = str(raised)
+    except (LoadRunError, RuntimeError, KeyError) as error:
+        raised = error
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
-    if failures:
-        error = "\n".join(failures)
-    result: LoadExecutionResult = LoadExecutionResult(
-        source_name=entry.name,
-        loader_name="",
-        status=ExecutionStatus.FAILED if error else ExecutionStatus.SUCCESS,
-        target=entry.name,
-        resource_kind=ExecutionResourceKind.LOAD,
-        rows_affected=rows_affected,
-        duration_ms=int((time.monotonic() - start) * 1000),
-        error_message=error,
-        result_payload=[_table_report(table=table) for table in tables],
-        result_metadata={"tables": [table.table for table in tables]},
-        warning_messages=tuple(chain.from_iterable(table.warnings for table in tables)),
+    fields: dict[str, Any] = {
+        "source_name": entry.name,
+        "loader_name": "",
+        "target": entry.name,
+        "resource_kind": ExecutionResourceKind.LOAD,
+        "rows_affected": rows_affected,
+        "duration_ms": int((time.monotonic() - start) * 1000),
+        "result_payload": [_table_report(table=table) for table in tables],
+        "result_metadata": {"tables": [table.table for table in tables]},
+        "warning_messages": tuple(chain.from_iterable(table.warnings for table in tables)),
+    }
+    result: LoadExecutionResult = (
+        failed_result(
+            LoadExecutionResult, reason="\n".join(failures) or None, error=raised, **fields
+        )
+        if raised is not None or failures
+        else LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
     )
     result_store: DirectNodeResultStore = build_direct_node_result_store(
         adapter=adapter,
@@ -84,17 +88,20 @@ def execute_build_load_node(
     return result
 
 
-def failed_load_result(*, key: CompiledObjectKey, error_message: str) -> LoadExecutionResult:
+def failed_load_result(
+    *, key: CompiledObjectKey, reason: str | None = None, error: BaseException | None = None
+) -> LoadExecutionResult:
     """The failed result of the load `key`, so a load's failure handling applies."""
 
-    return LoadExecutionResult(
+    return failed_result(
+        LoadExecutionResult,
+        reason=reason,
+        error=error,
         source_name=key.name,
         loader_name="",
-        status=ExecutionStatus.FAILED,
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
         rows_affected=None,
-        error_message=error_message,
     )
 
 

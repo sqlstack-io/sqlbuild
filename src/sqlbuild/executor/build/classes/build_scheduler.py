@@ -88,6 +88,7 @@ from sqlbuild.executor.build.constants import (
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
     CLAIM_POLL_SECONDS,
+    UNREPORTED_NODE_REASON,
 )
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
@@ -133,6 +134,7 @@ from sqlbuild.executor.scheduling.classes.session_warehouses import (
     with_session_warehouse,
 )
 from sqlbuild.executor.scheduling.constants import CONFIGURED_WAREHOUSE_KEY
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._run_worker import run_worker_with_completion
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed.constants import SEED_ENTRY_MISSING_CODE
@@ -150,6 +152,7 @@ from sqlbuild.microbatches.types import MicrobatchEventStore
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -481,10 +484,14 @@ class BuildScheduler:
                     if not self._pre_dispatch(key):
                         self._mark_complete(key)
                         continue
-                    result: LoadExecutionResult = cast(
-                        LoadExecutionResult,
-                        self._execute_node(key=key, connection=connection),
-                    )
+                    try:
+                        result: LoadExecutionResult = cast(
+                            LoadExecutionResult,
+                            self._execute_node(key=key, connection=connection),
+                        )
+                    except Exception as error:
+                        self._fail_unreported_node(key=key, error=error)
+                        raise
                     self._handle_completion(key=key, result=result)
                     continue
                 if self._verdicts.holds(key):
@@ -494,13 +501,17 @@ class BuildScheduler:
                 if not self._pre_dispatch(key):
                     self._mark_complete(key)
                     continue
-                result: (
-                    ModelExecutionResult
-                    | SeedExecutionResult
-                    | FunctionExecutionResult
-                    | SqlTestExecutionResult
-                    | LoadExecutionResult
-                ) = self._execute_node(key=key, connection=connection)
+                try:
+                    result: (
+                        ModelExecutionResult
+                        | SeedExecutionResult
+                        | FunctionExecutionResult
+                        | SqlTestExecutionResult
+                        | LoadExecutionResult
+                    ) = self._execute_node(key=key, connection=connection)
+                except Exception as error:
+                    self._fail_unreported_node(key=key, error=error)
+                    raise
                 connection = self._connection_recovery.usable(connection)
                 self._handle_completion(key=key, result=result)
         finally:
@@ -587,6 +598,7 @@ class BuildScheduler:
                     if escaped is None:
                         escaped = completion.error
                     self._stop = True
+                    self._fail_unreported_node(key=completion.key, error=completion.error)
                     continue
                 if completion.result is not None:
                     self._handle_completion(key=completion.key, result=completion.result)
@@ -814,7 +826,12 @@ class BuildScheduler:
             ):
                 failure: str | None = self._switch_failure(key=key, connection=connection)
                 if failure is not None:
-                    return self._failed_model_result(key=key, error_message=failure)
+                    return failed_result(
+                        ModelExecutionResult,
+                        code=BUILD_WORKER_FAILED_CODE,
+                        model_name=key.name,
+                        reason=failure,
+                    )
                 return self._execute_model_node(
                     key=key,
                     connection=connection,
@@ -1238,11 +1255,11 @@ class BuildScheduler:
             return self._execute_test_node(key=key, connection=connection)
         if key.resource_type == CompiledResourceType.MODEL:
             return self._execute_model_node(key=key, connection=connection)
-        return ModelExecutionResult(
+        return failed_result(
+            ModelExecutionResult,
+            reason=f"unknown executable resource type '{key.resource_type}'",
+            code=BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
             model_name=key.name,
-            status=ExecutionStatus.FAILED,
-            error_code=BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
-            error_message=f"unknown executable resource type '{key.resource_type}'",
         )
 
     def _build_warehouse(self, connection: Any) -> str | None:
@@ -1286,20 +1303,29 @@ class BuildScheduler:
         failure: str | None = self._switch_failure(key=key, connection=connection)
         if failure is None:
             return None
-        return self._failed_node_result(key=key, error_message=failure)
+        return self._failed_node_result(key=key, reason=failure)
 
-    def _failed_model_result(
-        self, *, key: CompiledObjectKey, error_message: str
-    ) -> ModelExecutionResult:
-        return ModelExecutionResult(
-            model_name=key.name,
-            status=ExecutionStatus.FAILED,
-            error_code=BUILD_WORKER_FAILED_CODE,
-            error_message=error_message,
-        )
+    def _fail_unreported_node(self, *, key: CompiledObjectKey, error: BaseException) -> None:
+        """Fail a node whose execution raised an `Exception`, other than the build's time limit."""
+
+        if not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError):
+            return
+        try:
+            self._handle_completion(
+                key=key,
+                result=self._failed_node_result(
+                    key=key, reason=UNREPORTED_NODE_REASON, error=error
+                ),
+            )
+        except Exception as recording_error:  # noqa: BLE001 - the node's own error still escapes
+            error.add_note(f"Recording the node's failure also failed: {recording_error}")
 
     def _failed_node_result(
-        self, *, key: CompiledObjectKey, error_message: str
+        self,
+        *,
+        key: CompiledObjectKey,
+        reason: str | None = None,
+        error: BaseException | None = None,
     ) -> (
         ModelExecutionResult
         | SeedExecutionResult
@@ -1309,42 +1335,39 @@ class BuildScheduler:
     ):
         """The failed result of the node's own kind, so its kind's failure handling applies."""
 
+        said: dict[str, Any] = {"reason": reason, "error": error}
         if key.resource_type == CompiledResourceType.SEED:
-            return SeedExecutionResult(
-                seed_name=key.name,
-                status=ExecutionStatus.FAILED,
-                error_code=BUILD_WORKER_FAILED_CODE,
-                error_message=error_message,
+            return failed_result(
+                SeedExecutionResult, code=BUILD_WORKER_FAILED_CODE, seed_name=key.name, **said
             )
         if key.resource_type == CompiledResourceType.SOURCE:
             source: SourceEntry = self._plan.source_map[key.name]
-            return LoadExecutionResult(
+            return failed_result(
+                LoadExecutionResult,
                 source_name=source.name,
                 loader_name=source.loader or "",
-                status=ExecutionStatus.FAILED,
                 target=source.table or source.name,
                 resource_kind=load_resource_kind(source),
                 rows_affected=None,
-                error_message=error_message,
+                **said,
             )
         if key.resource_type == CompiledResourceType.LOAD:
-            return failed_load_result(key=key, error_message=error_message)
+            return failed_load_result(key=key, **said)
         if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
-            return FunctionExecutionResult(
+            return failed_result(
+                FunctionExecutionResult,
+                code=BUILD_WORKER_FAILED_CODE,
                 function_name=key.name,
-                status=ExecutionStatus.FAILED,
                 function_kind=str(key.resource_type),
-                error_code=BUILD_WORKER_FAILED_CODE,
-                error_message=error_message,
+                **said,
             )
         if key.resource_type == CompiledResourceType.SQL_TEST:
-            return SqlTestExecutionResult(
-                test_name=key.name,
-                outcome=SqlTestOutcome.ERROR,
-                error_code=BUILD_WORKER_FAILED_CODE,
-                error_message=error_message,
+            return failed_result(
+                SqlTestExecutionResult, code=BUILD_WORKER_FAILED_CODE, test_name=key.name, **said
             )
-        return self._failed_model_result(key=key, error_message=error_message)
+        return failed_result(
+            ModelExecutionResult, code=BUILD_WORKER_FAILED_CODE, model_name=key.name, **said
+        )
 
     def _execute_source_node(
         self, *, key: CompiledObjectKey, connection: Any
@@ -1373,11 +1396,11 @@ class BuildScheduler:
     def _execute_seed_node(self, *, key: CompiledObjectKey, connection: Any) -> SeedExecutionResult:
         seed_entry: SeedPlanEntry | None = self._indexes.seed_entries_by_key.get(key)
         if seed_entry is None:
-            return SeedExecutionResult(
+            return failed_result(
+                SeedExecutionResult,
+                reason="seed entry not found",
+                code=SEED_ENTRY_MISSING_CODE,
                 seed_name=key.name,
-                status=ExecutionStatus.FAILED,
-                error_code=SEED_ENTRY_MISSING_CODE,
-                error_message="seed entry not found",
             )
         if self._on_progress is not None:
             self._on_progress(f"seed: {seed_entry.name}")
@@ -1402,11 +1425,11 @@ class BuildScheduler:
                 if self._before_node_write is not None:
                     self._before_node_write(entry=seed_entry, connection=connection)
             except Exception as error:
-                return SeedExecutionResult(
+                return failed_result(
+                    SeedExecutionResult,
+                    error=error,
+                    code=BUILD_WORKER_FAILED_CODE,
                     seed_name=seed_entry.name,
-                    status=ExecutionStatus.FAILED,
-                    error_code=BUILD_WORKER_FAILED_CODE,
-                    error_message=str(error),
                     duration_ms=int((time.monotonic() - start) * 1000),
                 )
             result: SeedExecutionResult = execute_seed(
@@ -1439,11 +1462,11 @@ class BuildScheduler:
     ) -> SqlTestExecutionResult:
         test_entry: SqlTestPlanEntry | None = self._indexes.test_entries_by_key.get(key)
         if test_entry is None:
-            return SqlTestExecutionResult(
+            return failed_result(
+                SqlTestExecutionResult,
+                reason="test entry not found",
+                code=SQL_TEST_ENTRY_MISSING_CODE,
                 test_name=key.name,
-                outcome=SqlTestOutcome.ERROR,
-                error_code=SQL_TEST_ENTRY_MISSING_CODE,
-                error_message="test entry not found",
             )
         if self._on_progress is not None:
             self._on_progress(f"test: {test_entry.name}")
@@ -1484,12 +1507,12 @@ class BuildScheduler:
     ) -> FunctionExecutionResult:
         function_entry: FunctionPlanEntry | None = self._indexes.function_entries_by_key.get(key)
         if function_entry is None:
-            return FunctionExecutionResult(
+            return failed_result(
+                FunctionExecutionResult,
+                reason="function entry not found",
+                code=FUNCTION_ENTRY_MISSING_CODE,
                 function_name=key.name,
-                status=ExecutionStatus.FAILED,
                 function_kind=str(key.resource_type),
-                error_code=FUNCTION_ENTRY_MISSING_CODE,
-                error_message="function entry not found",
             )
         if self._on_progress is not None:
             self._on_progress(f"{str(key.resource_type)}: {function_entry.name}")
@@ -1528,11 +1551,11 @@ class BuildScheduler:
     ) -> ModelExecutionResult:
         model_entry: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         if model_entry is None:
-            return ModelExecutionResult(
+            return failed_result(
+                ModelExecutionResult,
+                reason="model entry not found",
+                code=BUILD_MODEL_ENTRY_MISSING_CODE,
                 model_name=key.name,
-                status=ExecutionStatus.FAILED,
-                error_code=BUILD_MODEL_ENTRY_MISSING_CODE,
-                error_message="model entry not found",
             )
         if self._on_progress is not None:
             self._on_progress(f"model: {model_entry.name}")
@@ -1664,13 +1687,13 @@ class BuildScheduler:
                             ),
                         )
             except Exception as error:
-                result = ModelExecutionResult(
+                result = failed_result(
+                    ModelExecutionResult,
+                    error=error,
+                    code=BUILD_WORKER_FAILED_CODE,
                     model_name=model_entry.name,
-                    status=ExecutionStatus.FAILED,
-                    error_code=BUILD_WORKER_FAILED_CODE,
-                    error_message=str(error),
                 )
-        if deadline is not None and deadline.expired and result.status != ExecutionStatus.SUCCESS:
+        if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
         duration: int = int((time.monotonic() - start) * 1000)
         completed_result: ModelExecutionResult = dataclasses.replace(result, duration_ms=duration)
@@ -1713,13 +1736,7 @@ class BuildScheduler:
                 run_id=self._run_id,
             )
         except ExecutorInputError as error:
-            return dataclasses.replace(
-                result,
-                status=ExecutionStatus.FAILED,
-                error_code=error.code,
-                error_help=error.help,
-                error_message=error.message,
-            )
+            return failed_result(result, error=error, code=error.code, error_help=error.help)
         if not warnings:
             return result
         return dataclasses.replace(result, warning_messages=(*result.warning_messages, *warnings))
@@ -1826,13 +1843,11 @@ class BuildScheduler:
         self._seed_audit_results[key] = results
         if not any(audit.blocks for audit in results):
             return result
-        return dataclasses.replace(
+        return failed_result(
             result,
-            status=ExecutionStatus.FAILED,
-            error_code=RUN_AUDIT_FAILED_CODE,
-            error_message=audit_failure_message(
-                audit_results=results, consequence="seed already loaded"
-            ),
+            reason=audit_failure_message(audit_results=results, consequence="seed already loaded"),
+            code=RUN_AUDIT_FAILED_CODE,
+            phase="audit",
         )
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:

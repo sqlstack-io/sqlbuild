@@ -9,6 +9,7 @@ from sqlbuild._native import (
     CloneSourcePlanEntry,
     CompiledObjectKey,
     CompiledRelationLocation,
+    FailureRecord,
     FunctionPlanEntry,
     ModelPlanEntry,
     SeedPlanEntry,
@@ -70,6 +71,7 @@ class CloneItemResult:
     destination_relation: str | None = None
     duration_seconds: float | None = None
     executed_statements: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

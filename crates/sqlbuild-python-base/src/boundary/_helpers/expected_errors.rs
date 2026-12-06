@@ -4,6 +4,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyRes
 use pyo3::types::PyString;
 use pyo3::{pyfunction, wrap_pyfunction};
 
+use crate::native_host::main::raised_message::raised_message;
+
 /// Return a stable code from an expected exception-like object.
 #[pyfunction]
 #[pyo3(signature = (*, error, fallback_code))]
@@ -25,10 +27,7 @@ fn error_help<'py>(error: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyAn
 /// Return a stable message from an expected exception-like object.
 #[pyfunction]
 fn error_message(error: &Bound<'_, PyAny>) -> PyResult<String> {
-    match error.getattr_opt("message")? {
-        Some(message) => Ok(message.str()?.to_string()),
-        None => Ok(error.str()?.to_string()),
-    }
+    raised_message(error)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

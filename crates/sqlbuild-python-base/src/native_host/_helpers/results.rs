@@ -7,6 +7,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyInt;
 use sqlbuild_core::json::models::JsonInteger;
+use sqlbuild_core::node_failures::models::FailureRecord;
 use sqlbuild_core::scenario_command::models::RetainedRelation;
 use sqlbuild_host::models::{
     AttachedAuditTargetKind, AuditAttachmentKind, AuditEvaluationMode, AuditExecutionResult,
@@ -22,6 +23,7 @@ use sqlbuild_host::models::{
 };
 use sqlbuild_host::types::ResultEnum;
 
+use crate::node_failures::models::PythonFailureRecord;
 use crate::records::main::construct::enum_from_value::enum_from_value;
 use crate::records::main::fields::field::field;
 use crate::records::types::RecordId;
@@ -76,6 +78,21 @@ impl<'py, A: ReadResult<'py>, B: ReadResult<'py>> ReadResult<'py> for (A, B) {
     fn read(value: &Bound<'py, PyAny>) -> PyResult<Self> {
         let (first, second): (Bound<'py, PyAny>, Bound<'py, PyAny>) = value.extract()?;
         Ok((A::read(&first)?, B::read(&second)?))
+    }
+}
+
+impl<'py> ReadResult<'py> for FailureRecord {
+    fn read(value: &Bound<'py, PyAny>) -> PyResult<Self> {
+        let record = value.cast::<PythonFailureRecord>()?.get();
+        Ok(Self {
+            node: record.node.clone(),
+            reason: record.reason.clone(),
+            phase: record.phase.clone(),
+            code: record.code.clone(),
+            error_type: record.error_type.clone(),
+            detail: record.detail.clone(),
+            code_path: record.code_path.clone(),
+        })
     }
 }
 
@@ -150,6 +167,7 @@ record!(HookExecutionResult {
     skip_mode,
     skip_reason,
     error_message,
+    failure,
 });
 record!(MicrobatchAccountingInterval {
     partition_start,
@@ -176,6 +194,7 @@ record!(ModelExecutionResult<V> {
     microbatch_concurrent_enabled, microbatch_batch_concurrency, microbatch_global_concurrency,
     microbatch_replay_requirement_state, microbatch_accounting_intervals,
     microbatch_limit, microbatch_limit_count, microbatch_limit_action, microbatch_limit_warning,
+    failure,
 });
 record!(SeedExecutionResult {
     seed_name,
@@ -187,6 +206,7 @@ record!(SeedExecutionResult {
     error_message,
     warning_messages,
     skip_reason,
+    failure,
 });
 record!(FunctionExecutionResult {
     function_name,
@@ -199,6 +219,7 @@ record!(FunctionExecutionResult {
     warning_messages,
     lifecycle_events,
     skip_reason,
+    failure,
 });
 record!(SqlTestDifferenceSample { values });
 record!(SqlTestColumnDifference {
@@ -234,7 +255,7 @@ record!(ItemTimeoutReport {
 record!(SqlTestExecutionResult<V> {
     test_name, outcome, source_path, block_index, parent_name, case_name, case_index,
     case_fingerprint, parameter_schema, parameter_values, step_results, error_code, error_help,
-    error_message, real_model_count, timeout, local_refusal,
+    error_message, real_model_count, timeout, local_refusal, failure,
 });
 record!(BuildExecutionResult<V> {
     status, model_results, seed_results, function_results, load_results, test_results,
@@ -370,6 +391,7 @@ impl<'py> ReadResult<'py> for LoadExecutionResult<Bound<'py, PyAny>> {
             result_metadata: mapping(&field(value, "result_metadata")?)?,
             result_materialized: ReadResult::read(&field(value, "result_materialized")?)?,
             warning_messages: ReadResult::read(&field(value, "warning_messages")?)?,
+            failure: ReadResult::read(&field(value, "failure")?)?,
         })
     }
 }

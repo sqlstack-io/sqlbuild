@@ -63,6 +63,7 @@ use sqlbuild_cli::launcher::constants::LAUNCH_RECORD_OPTION;
 use sqlbuild_core::cli_text::main::format_coded_error::format_coded_error;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -953,9 +954,26 @@ fn execute_parsed_invocation<'py>(
             )
         }
     });
+    let dispatched: PyResult<Bound<'py, PyAny>> = dispatched.and_then(|code| {
+        if code.is_instance_of::<PyInt>() {
+            Ok(code)
+        } else {
+            Err(pyo3::exceptions::PyRuntimeError::new_err(format!(
+                "internal error: the command returned {} instead of an exit code",
+                code.get_type().name()?
+            )))
+        }
+    });
     let exit_status: Option<i64> = match &dispatched {
-        Ok(code) if code.is_instance_of::<PyInt>() => Some(code.extract().unwrap_or(1)),
-        Ok(_) | Err(_) => None,
+        Ok(code) => Some(code.extract().unwrap_or(1)),
+        Err(error) if error.is_instance_of::<PySystemExit>(py) => Some(
+            match native_field(&error.value(py).clone().into_any(), "code") {
+                Ok(code) if code.is_none() => 0,
+                Ok(code) if code.is_instance_of::<PyInt>() => code.extract().unwrap_or(1),
+                Ok(_) | Err(_) => 1,
+            },
+        ),
+        Err(_) => None,
     };
     let finished: PyResult<()> =
         finish_invocation_recall(py, &recall, exit_status, env!("CARGO_PKG_VERSION"));
@@ -967,6 +985,24 @@ fn execute_parsed_invocation<'py>(
         })?
         .take();
     if let Some(worker) = worker {
+        let failed = match (&dispatched, &finished) {
+            (Err(error), _)
+                if !error.is_instance_of::<PySystemExit>(py)
+                    && !error.is_instance_of::<PyKeyboardInterrupt>(py)
+                    && !control_server_lost(py, error) =>
+            {
+                Some(("The command failed", error))
+            }
+            (_, Err(error)) => Some(("Recall couldn't record this invocation", error)),
+            _ => None,
+        };
+        if let Some((what, error)) = failed {
+            write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
+            worker.refuse(&format!(
+                "{what} ({}); the worker log has its error",
+                error.get_type(py).name()?
+            ))?;
+        }
         let code = match &finished {
             Ok(()) => exit_status.unwrap_or(1),
             Err(_) => 1,

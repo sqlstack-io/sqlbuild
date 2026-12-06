@@ -38,6 +38,8 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeRunState,
     PythonNodeRuntime,
 )
+from sqlbuild.executor.scheduling.main._carried_failure import carried_failure
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import (
     ProviderContainer,
@@ -330,17 +332,23 @@ def _blocked_check_result(
 def _load_result_to_python_result(
     *, result: LoadExecutionResult, node_name: str | None = None
 ) -> PythonNodeExecutionResult:
-    status: PythonNodeStatus = (
-        PythonNodeStatus.SUCCESS
-        if result.status == ExecutionStatus.SUCCESS
-        else PythonNodeStatus.SKIPPED
-        if result.status == ExecutionStatus.SKIPPED
-        else PythonNodeStatus.FAILED
-    )
+    name: str = result.source_name if node_name is None else node_name
+    if result.status == ExecutionStatus.FAILED:
+        return failed_result(
+            PythonNodeExecutionResult,
+            node_name=name,
+            kind=PythonNodeKind.LOADER,
+            payload=result,
+            **carried_failure(result),
+        )
     return PythonNodeExecutionResult(
-        node_name=result.source_name if node_name is None else node_name,
+        node_name=name,
         kind=PythonNodeKind.LOADER,
-        status=status,
+        status=(
+            PythonNodeStatus.SUCCESS
+            if result.status == ExecutionStatus.SUCCESS
+            else PythonNodeStatus.SKIPPED
+        ),
         payload=result,
         error_message=result.error_message,
     )

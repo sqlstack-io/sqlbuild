@@ -10,7 +10,7 @@ from typing import Any, cast
 
 from sqlload_api import Context, literal_paths
 
-from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry
+from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry, error_message
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load._helpers.loader_windows import declared_cursor_type, loader_window
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
@@ -20,6 +20,8 @@ from sqlbuild.executor.load.constants import (
     INTERMEDIATE_LOADER_NAMING,
     INTERMEDIATE_WRITE_STRATEGY,
     LOADER_NAMING,
+    LOADER_READ_PHASE,
+    LOADER_WRITE_PHASE,
     NATIVE_CURSOR_TYPE_PREFIX,
     NOT_CALLED,
     UNKNOWN_CURSOR_TYPE,
@@ -31,6 +33,7 @@ from sqlbuild.executor.load.models import (
     LoadExecutionResult,
     LoadRuntimeParams,
 )
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
@@ -126,31 +129,46 @@ def engine_result(
     tables: list[dict[str, Any]] = list(report["tables"])
     errors: list[str] = [] if run.skipped is not None else _table_errors(tables)
     rows: int = sum(table["rows"] or 0 for table in tables)
-    return LoadExecutionResult(
-        source_name=source_entry.name,
-        loader_name=run.name,
-        status=_status(skipped=run.skipped is not None, failed=bool(errors)),
-        target=sqlbuild.destination,
-        resource_kind=load_resource_kind(source_entry),
-        rows_affected=rows,
-        duration_ms=int((time.monotonic() - started_at) * 1000),
-        lifecycle_events=sqlbuild.statement_recorder.snapshot(),
-        skip_mode=None if run.skipped is None else run.skipped.mode,
-        skip_reason=None if run.skipped is None else run.skipped.reason,
-        error_message="\n".join(errors) if errors else None,
-        result_metadata={"changes": list(chain.from_iterable(t["changes"] for t in tables))},
-        warning_messages=tuple(chain.from_iterable(table["warnings"] for table in tables)),
+    fields: dict[str, Any] = {
+        "source_name": source_entry.name,
+        "loader_name": run.name,
+        "target": sqlbuild.destination,
+        "resource_kind": load_resource_kind(source_entry),
+        "rows_affected": rows,
+        "duration_ms": int((time.monotonic() - started_at) * 1000),
+        "lifecycle_events": sqlbuild.statement_recorder.snapshot(),
+        "result_metadata": {"changes": list(chain.from_iterable(t["changes"] for t in tables))},
+        "warning_messages": tuple(chain.from_iterable(table["warnings"] for table in tables)),
+    }
+    if run.skipped is not None:
+        return LoadExecutionResult(
+            status=ExecutionStatus.SKIPPED,
+            skip_mode=run.skipped.mode,
+            skip_reason=run.skipped.reason,
+            **fields,
+        )
+    if not errors:
+        return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+    read_error: BaseException | None = run.read_error
+    if read_error is not None and not error_message(read_error).strip():
+        return failed_result(
+            LoadExecutionResult,
+            reason=f"Loader {LOADER_READ_PHASE} failed",
+            error=read_error,
+            phase=LOADER_READ_PHASE,
+            **fields,
+        )
+    phase: str = LOADER_WRITE_PHASE if read_error is None else LOADER_READ_PHASE
+    return failed_result(
+        LoadExecutionResult,
+        reason=f"Loader {phase} failed: " + "\n".join(errors),
+        phase=phase,
+        **fields,
     )
 
 
 def _table_errors(tables: list[dict[str, Any]]) -> list[str]:
     return [table["error"] for table in tables if table["error"]]
-
-
-def _status(*, skipped: bool, failed: bool) -> ExecutionStatus:
-    if skipped:
-        return ExecutionStatus.SKIPPED
-    return ExecutionStatus.FAILED if failed else ExecutionStatus.SUCCESS
 
 
 def _run_source(

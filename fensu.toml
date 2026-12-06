@@ -1397,6 +1397,10 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
+paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_policy/rules/execution_observability.py"]
+reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 
@@ -1637,6 +1641,16 @@ rule = "FFS120"
 path = "src/sqlbuild/integrations/dbt/main/render_jinja.py"
 symbols = ["jinja"]
 reason = "jinja takes its template positional-only so that any name, `template` included, can be passed to the template as a keyword."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
+path = "src/sqlbuild/executor/scheduling/main/_failed_result.py"
+reason = "failed_result, the module's only function and typed by overload, takes its result class or result positional-only so that every result field, a loader's `target` included, can be passed as a keyword."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR401"
+path = "src/sqlbuild/executor/scheduling/main/_failed_result.py"
+reason = "The entry's one function, failed_result, has two @overload stubs so a type checker returns the result type a call builds, whether it passes a result class or a result to copy."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
@@ -2119,6 +2133,12 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs"
+symbols = ["logged_refusal"]
+reason = "A worker's report the server refuses as invalid ends that worker's run; the server log is where operators find which run and why, beside the reason the response gives the worker. The request has no caller to return it to beyond its 400 or 409 response."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

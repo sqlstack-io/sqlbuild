@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -17,6 +18,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DeferCloneBuildE2ETestCase,
     DirectChangesOnlyBuildE2ETestCase,
     DirectPythonBuildHardeningE2ETestCase,
+    MessagelessLoadFailureE2ETestCase,
     PythonBuildE2ETestCase,
     PythonLoaderPersistedResultBuildE2ETestCase,
     PythonLoaderStatusResultBuildE2ETestCase,
@@ -55,6 +57,16 @@ _TARGET_PROBE_SINK: str = (
     "def probe_events(event: LifecycleEvent, target_probe: TargetProbe) -> None:\n"
     "    del event, target_probe\n"
 )
+_LOAD_RAISES_WITHOUT_MESSAGE: str = """
+import sqlbuild.executor.build._helpers.load_node as load_node
+
+
+def _raised(**arguments):
+    raise {raised}
+
+
+load_node.run_load = _raised
+"""
 
 
 @pytest.mark.parametrize(
@@ -1826,7 +1838,74 @@ def test_given_prior_loader_result_when_later_task_reads_result_then_uses_loader
             },
             command=("--no-color", "build", "--select", "fact_events"),
             expected_exit_code=1,
-            expected_rows=(("raw_events", "failed", "RuntimeError: loader failed"),),
+            expected_rows=(
+                ("raw_events", "failed", "Loader read failed: RuntimeError: loader failed"),
+            ),
+        ),
+        PythonLoaderStatusResultBuildE2ETestCase(
+            description="each failed loader's row names the phase it failed in and why",
+            project_name="python_loader_failure_phases_project",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "python_loader_failure_phases_project"\n'
+                    'adapter = "duckdb"\n\n'
+                    "[connection]\n"
+                    'database = "python_loader_failure_phases_project.duckdb"\n'
+                ),
+                "python/nodes/loaders/read_failed/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def read_failed(ctx):\n"
+                    "    '''A feed that is down.'''\n"
+                    "    raise RuntimeError('feed unavailable')\n"
+                ),
+                "python/nodes/loaders/cancelled_feed/loader.py": (
+                    "import asyncio\n\n"
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def cancelled_feed(ctx):\n"
+                    "    '''A feed whose client cancels its own request.'''\n"
+                    "    raise asyncio.CancelledError()\n"
+                ),
+                "python/nodes/loaders/write_failed/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def write_failed(ctx):\n"
+                    "    '''A feed whose rows do not fit the declared column.'''\n"
+                    "    return [{'event_id': 'not a number'}]\n"
+                ),
+                "python/nodes/loaders/healthy_feed/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def healthy_feed(ctx):\n"
+                    "    '''A feed that loads.'''\n"
+                    "    return [{'event_id': 1}]\n"
+                ),
+                "sql/sources/raw.yml": "sources:\n"
+                + "".join(
+                    f"  - name: {name}\n    description: Feed {name}.\n    managed: true\n"
+                    "    columns:\n      - name: event_id\n        type: BIGINT\n"
+                    for name in ("read_failed", "cancelled_feed", "write_failed", "healthy_feed")
+                ),
+            },
+            command=("--no-color", "build"),
+            expected_exit_code=1,
+            expected_rows=(
+                (
+                    "cancelled_feed",
+                    "failed",
+                    "Loader read failed: CancelledError raised without a message",
+                ),
+                ("healthy_feed", "success", None),
+                ("read_failed", "failed", "Loader read failed: RuntimeError: feed unavailable"),
+                (
+                    "write_failed",
+                    "failed",
+                    "Loader write failed: column event_id: Cast error: Cannot cast string "
+                    "'not a number' to value of Int64 type; pin a type for event_id in columns "
+                    "that holds every value",
+                ),
+            ),
         ),
         PythonLoaderStatusResultBuildE2ETestCase(
             description="skipped loader persists skipped result row",
@@ -2482,3 +2561,66 @@ def test_given_waffle_shop_project_when_running_build_then_warehouse_state_match
     assert (
         tuple(tuple(r) for r in partitioned_rows) == test_case.expected_daily_order_partitioned_data
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MessagelessLoadFailureE2ETestCase(
+            description="a load run raising a bare RuntimeError fails naming it",
+            raised="RuntimeError()",
+            expected_message="RuntimeError raised without a message",
+        ),
+        MessagelessLoadFailureE2ETestCase(
+            description="a load run raising a bare KeyError fails naming it",
+            raised="KeyError()",
+            expected_message="KeyError raised without a message",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_that_raises_without_a_message_when_building_then_it_fails_naming_the_exception(
+    tmp_path: Path, test_case: MessagelessLoadFailureE2ETestCase
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="load_without_message",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "load_without_message"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "load_without_message.duckdb"\n\n'
+                '[connections.landing]\nkind = "filesystem"\nroot = "landing"\n'
+            ),
+            "sql/sources/shop.yml": (
+                "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+                "  path: orders/\n  format: csv\n  table_name: shop__orders\n"
+                "sources:\n  - name: shop__orders\n    description: Orders.\n"
+                "    columns:\n      - name: id\n        type: BIGINT\n"
+            ),
+        },
+    )
+    extlib: Path = tmp_path / "extlib"
+    extlib.mkdir()
+    _ = (extlib / "sitecustomize.py").write_text(
+        _LOAD_RAISES_WITHOUT_MESSAGE.format(raised=test_case.raised), encoding="utf-8"
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+        env={
+            "PYTHONPATH": os.pathsep.join(
+                filter(None, (str(extlib), os.environ.get("PYTHONPATH")))
+            ),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+
+    assert result.returncode == 1, test_case.description
+    assert query_duckdb(
+        db_path=project_dir / "load_without_message.duckdb",
+        sql=(
+            "SELECT node_name, status, split_part(error_message, ' (File ', 1) "
+            "FROM _sqlbuild_node_results WHERE node_name = 'shop'"
+        ),
+    ) == [("shop", "failed", test_case.expected_message)], test_case.description

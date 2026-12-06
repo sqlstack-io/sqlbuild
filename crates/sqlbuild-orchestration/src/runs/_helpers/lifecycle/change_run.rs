@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::runs::_helpers::lifecycle::changes::{
-    check_launch_claim, validate_authority, validate_change, validate_retry,
+    check_finish, check_launch_claim, validate_authority, validate_change, validate_retry,
 };
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::models::{ChangingRun, RunAuthority, RunChange, RunChangeRequest};
@@ -50,6 +50,7 @@ pub(crate) async fn change_run_in(
         transaction = check_launch_claim(transaction, request).await?;
     } else {
         validate_change(&state, request)?;
+        transaction = check_finish(transaction, request).await?;
     }
     let origin = match authority {
         RunAuthority::Scheduler(lease) => lease.origin.as_deref().or(origin),

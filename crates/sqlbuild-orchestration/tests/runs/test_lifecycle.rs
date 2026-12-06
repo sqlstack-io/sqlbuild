@@ -5,6 +5,7 @@ use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
+use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{
@@ -15,13 +16,14 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::Parameter;
 use crate::store::tests::helpers::read_recall_events;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::holders;
-use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::runs::tests::test_types::{RunLifecycleTestCase, TransactionFault};
+use crate::runs::tests::helpers::{queue, request, rows, snapshot};
+use crate::runs::tests::test_types::{RunLifecycleTestCase, RunVerdictTestCase, TransactionFault};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::lease_helpers::expire_lease;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -830,4 +832,166 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outcome_the_worker_derives()
+ {
+    let test_cases = [
+        RunVerdictTestCase {
+            description: "an asset that skipped itself leaves the run successful",
+            run_number: 10,
+            nodes: [
+                ("customers", NodeOutcome::Success, None),
+                ("orders", NodeOutcome::Skipped, None),
+            ],
+            expected_outcome: RunOutcome::Success,
+            expected_reason: None,
+            expected_refused: RunOutcome::Warn,
+        },
+        RunVerdictTestCase {
+            description: "a node skipped below one that skipped itself leaves the run successful",
+            run_number: 11,
+            nodes: [
+                ("customers", NodeOutcome::Skipped, None),
+                ("orders", NodeOutcome::Skipped, Some("customers")),
+            ],
+            expected_outcome: RunOutcome::Success,
+            expected_reason: None,
+            expected_refused: RunOutcome::Warn,
+        },
+        RunVerdictTestCase {
+            description: "a node a failed sibling member blocked fails the run and names the blocker",
+            run_number: 12,
+            nodes: [
+                ("customers", NodeOutcome::Success, None),
+                ("orders", NodeOutcome::Skipped, Some("inventory")),
+            ],
+            expected_outcome: RunOutcome::Failed,
+            expected_reason: Some("orders was blocked by inventory, which failed"),
+            expected_refused: RunOutcome::Success,
+        },
+    ];
+    run(async {
+        let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+            return;
+        };
+        let store = &fixture.store;
+        migrate_store(store).await.expect("migrate");
+        let location = create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+        let published = publish_snapshot(store, &snapshot(location))
+            .await
+            .expect("snapshot");
+        let lease = acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+        for test_case in &test_cases {
+            queue(
+                store,
+                &request(
+                    (location, published.snapshot_id),
+                    test_case.run_number,
+                    1,
+                    &["customers", "orders"],
+                ),
+            )
+            .await;
+            let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("available");
+            let worker = RunAuthority::Worker {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id,
+            };
+            let report = |change| RunChangeRequest {
+                event_id: Uuid::now_v7(),
+                run_id: claim.request.run_id,
+                claim_id: Some(claim.claim_id),
+                change,
+            };
+            change_run(store, worker, &report(RunChange::Started))
+                .await
+                .expect("started");
+            for (node, outcome, cause) in test_case.nodes {
+                change_run(
+                    store,
+                    worker,
+                    &report(RunChange::NodeFinished {
+                        node_key: node.into(),
+                        outcome,
+                        rows_affected: None,
+                        table_rows: None,
+                        no_change_reason: None,
+                        error_code: None,
+                        skipped_because_of: cause.map(str::to_owned),
+                        error_message: None,
+                        phase: None,
+                        action: None,
+                    }),
+                )
+                .await
+                .expect("node finished");
+            }
+            let facts: BTreeMap<String, (NodeOutcome, Option<String>)> = test_case
+                .nodes
+                .iter()
+                .map(|(node, outcome, cause)| {
+                    ((*node).to_owned(), (*outcome, cause.map(str::to_owned)))
+                })
+                .collect();
+            let (outcome, reason) = run_verdict(&facts);
+            assert_eq!(
+                (outcome, reason.as_deref()),
+                (test_case.expected_outcome, test_case.expected_reason),
+                "{}",
+                test_case.description
+            );
+            let finished = |outcome| {
+                report(RunChange::Finished {
+                    outcome,
+                    reason: reason.clone().unwrap_or_else(|| "completed".into()),
+                    exit_code: Some(0),
+                })
+            };
+            assert!(
+                change_run(store, worker, &finished(test_case.expected_refused))
+                    .await
+                    .is_err(),
+                "{}: the server refuses {:?}",
+                test_case.description,
+                test_case.expected_refused
+            );
+            change_run(store, worker, &finished(outcome))
+                .await
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "{}: the server refused {outcome:?}: {error}",
+                        test_case.description
+                    )
+                });
+            let stored = rows(
+                store,
+                "SELECT status, status_reason FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(claim.request.run_id)],
+            )
+            .await;
+            assert_eq!(
+                (
+                    stored[0]["status"].as_str(),
+                    stored[0]["status_reason"].as_str()
+                ),
+                (
+                    Some(test_case.expected_outcome.as_str()),
+                    Some(test_case.expected_reason.unwrap_or("completed"))
+                ),
+                "{}",
+                test_case.description
+            );
+        }
+        close_test_store(fixture).await;
+    });
 }

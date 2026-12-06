@@ -13,6 +13,7 @@ from sqlbuild._native import (
     CompiledObjectKey,
     CompiledRelationLocation,
     DiscoveredLoaderFunction,
+    FailureRecord,
     FunctionPlanEntry,
     LoadPlanEntry,
     ModelPlanEntry,
@@ -169,6 +170,7 @@ class SeedExecutionResult:
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,7 @@ class FunctionExecutionResult:
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
