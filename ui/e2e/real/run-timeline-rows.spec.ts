@@ -96,9 +96,16 @@ async function sweep(page: Page) {
 		return n;
 	};
 	const metric = async (name: string) => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === name)!.value;
-	// What is counted is the scrolling, however long the sweep takes: the app's one-second clock keeps one value,
-	// so a tick that lands in the sweep redraws nothing, and the page's reads wait until the counts are taken.
-	await page.clock.setFixedTime(Date.now());
+	// What is counted is the scrolling, however long the sweep takes: the page's time stands still, so a tick that
+	// lands in the sweep redraws nothing, and the page's reads wait until the counts are taken. Only `Date.now` is
+	// held, not Playwright's clock, which would also replace the frames the sweep and the page wait on. The second
+	// after it lets the tick that takes up the held time redraw before the counts start.
+	await page.evaluate(() => {
+		const [at, real] = [Date.now(), Date.now];
+		Date.now = () => at;
+		(window as unknown as { __thaw: () => void }).__thaw = () => void (Date.now = real);
+	});
+	await page.waitForTimeout(1_100);
 	const held: Route[] = [];
 	let holding = true;
 	const hold = (route: Route) => (holding ? void held.push(route) : route.continue());
@@ -140,6 +147,7 @@ async function sweep(page: Page) {
 	holding = false;
 	await Promise.all(held.map((route) => route.continue()));
 	await page.unroute('**/api/**', hold);
+	await page.evaluate(() => (window as unknown as { __thaw: () => void }).__thaw());
 	const per = (n: number) => Math.round(n / swept.windows);
 	return { ...swept, perWindow: { calls: per(work.calls), layouts: per(work.layouts), restyles: per(work.restyles) } };
 }
@@ -147,6 +155,8 @@ async function sweep(page: Page) {
 /** Scrolling the longer list costs each window about what the shorter one does, in calls and in layout and style passes. */
 function scrollsInStep(short: Awaited<ReturnType<typeof sweep>>, long: Awaited<ReturnType<typeof sweep>>, shortLabel: string, longLabel: string) {
 	const said = `per window scrolled: ${JSON.stringify(short.perWindow)} at ${shortLabel} rows, ${JSON.stringify(long.perWindow)} at ${longLabel}`;
+	// The page's own scripts were counted at all: a count of 0 on both sides would compare as in step.
+	expect(short.perWindow.calls, `calls ${said}`).toBeGreaterThan(0);
 	expect(long.perWindow.calls, `calls ${said}`).toBeLessThanOrEqual(GROWTH * short.perWindow.calls);
 	for (const { perWindow } of [short, long]) {
 		expect(perWindow.layouts, `layout passes ${said}`).toBeLessThanOrEqual(PASSES);
