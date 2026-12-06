@@ -7084,8 +7084,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean"
-version = "0.12.5"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=8e7a27b9daf4c657feeb864f00f387d38616c13e#8e7a27b9daf4c657feeb864f00f387d38616c13e"
+version = "0.13.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=849865168f3c41d251700c92541dac42edcb65d6#849865168f3c41d251700c92541dac42edcb65d6"
 dependencies = [
  "rayon",
  "rustc-hash",
@@ -7103,8 +7103,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-lint"
-version = "0.12.5"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=8e7a27b9daf4c657feeb864f00f387d38616c13e#8e7a27b9daf4c657feeb864f00f387d38616c13e"
+version = "0.13.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=849865168f3c41d251700c92541dac42edcb65d6#849865168f3c41d251700c92541dac42edcb65d6"
 dependencies = [
  "rayon",
  "serde",
@@ -7118,8 +7118,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-rules"
-version = "0.12.5"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=8e7a27b9daf4c657feeb864f00f387d38616c13e#8e7a27b9daf4c657feeb864f00f387d38616c13e"
+version = "0.13.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=849865168f3c41d251700c92541dac42edcb65d6#849865168f3c41d251700c92541dac42edcb65d6"
 dependencies = [
  "sqlbabel-syntax",
 ]
