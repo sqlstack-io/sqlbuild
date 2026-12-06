@@ -73,7 +73,24 @@
 		return st?.sqlRecorded && app.client.supports('getStatementSql') ? client.getStatementSql(scope, st.runId, st.id).then((r) => r.sql) : Promise.resolve(null);
 	});
 	let sqlMode = $state<'raw' | 'compiled'>('compiled');
+	// The whole statement, open over the page: for this node only, in its own mode, with focus in it.
 	let sqlOpen = $state(false);
+	let viewerMode = $state<'raw' | 'compiled' | 'diff' | 'drift'>('compiled');
+	let opener: HTMLElement | null = null;
+	const sqlShown = $derived(sqlOpen && !!d?.sql);
+	$effect.pre(() => {
+		void key;
+		sqlOpen = false;
+	});
+	function openSql() {
+		opener = document.activeElement as HTMLElement | null;
+		viewerMode = sqlMode;
+		sqlOpen = true;
+	}
+	function closeSql() {
+		sqlOpen = false;
+		opener?.focus();
+	}
 	// The panel shows this many lines of a statement in its scrolling box; Expand has the rest.
 	const SQL_PANEL_LINES = 400;
 
@@ -181,7 +198,7 @@
 
 			{#if d?.sql}
 				<InspectorSection title="SQL as it ran">
-					<CodePreview file="{name}.sql" code={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} maxLines={SQL_PANEL_LINES} scroll onOpen={() => (sqlOpen = true)} />
+					<CodePreview file="{name}.sql" code={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} maxLines={SQL_PANEL_LINES} scroll onOpen={openSql} />
 				</InspectorSection>
 			{:else if d?.code}
 				<InspectorSection title="Code">
@@ -207,18 +224,20 @@
 				</InspectorSection>
 			{/if}
 	</RunDrawer>
-	{#if sqlOpen && d?.sql}
-		<!-- The whole statement, large, over the page; Esc closes it and leaves the panel open. -->
-		<div class="sql-full" role="dialog" aria-modal="true" aria-label="{name}.sql" data-testid="sql-viewer">
-			<SqlViewer name={name} raw={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={sqlMode} onClose={() => (sqlOpen = false)} />
+	{#if sqlShown && d?.sql}
+		<!-- The whole statement, large, over the page; Esc or a click beside it closes it and leaves the panel open. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="sql-backdrop" onclick={closeSql}></div>
+		<div class="sql-full" role="dialog" aria-modal="true" aria-label="{name}.sql" tabindex="-1" data-testid="sql-viewer" {@attach (el) => el.focus()}>
+			<SqlViewer name={name} raw={d.sql.raw} compiled={ran.data ?? d.sql.compiled} bind:mode={viewerMode} onClose={closeSql} />
 		</div>
 	{/if}
 {/if}
 
 <svelte:window onkeydowncapture={(e) => {
-	if (sqlOpen && e.key === 'Escape') {
+	if (sqlShown && e.key === 'Escape') {
 		e.preventDefault();
-		sqlOpen = false;
+		closeSql();
 	}
 }} />
 
@@ -273,6 +292,12 @@
 	.path {
 		overflow-wrap: break-word;
 	}
+	.sql-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+		background: rgb(0 0 0 / 0.5);
+	}
 	.sql-full {
 		position: fixed;
 		inset: 24px;
@@ -281,7 +306,8 @@
 		overflow: hidden;
 		border: 1px solid var(--border);
 		background: var(--background);
-		box-shadow: 0 0 0 24px rgb(0 0 0 / 0.5), 0 12px 40px rgb(0 0 0 / 0.45);
+		box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+		outline: none;
 	}
 	.sql-full > :global(*) {
 		min-width: 0;

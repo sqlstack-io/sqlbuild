@@ -98,6 +98,7 @@ for (const [label, want] of [
 		for (const link of [header.getByRole('link', { name: /Catalog/ }), header.getByRole('link', { name: /Lineage/ }), header.getByRole('button', { name: 'Close' })])
 			expect(overlap(await box(name), await box(link)), `name under ${await link.textContent()}`).toBe(false);
 		expect(await name.evaluate((el) => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true);
+		if (label !== 'wide') expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth), 'the name is cut short').toBe(true);
 		await expect(header.getByRole('button', { name: 'Copy node name' })).toBeVisible();
 
 		// The Raw/Compiled toggle sits whole inside the SQL box's header, beside the file name, not over it.
@@ -121,6 +122,7 @@ for (const [label, want] of [
 		for (const what of ['Relation', 'File']) {
 			const value = panel.getByTestId(`node-panel-${what.toLowerCase()}`);
 			const lines = await laidOutLines(value);
+			if (label === 'narrowest') expect(lines.length, `${what} on one line at the narrowest width`).toBeGreaterThan(1);
 			for (const line of lines.slice(0, -1)) expect(line, `${what} broke inside a part: ${JSON.stringify(lines)}`).toMatch(/[./_]$/);
 			await expect(panel.getByRole('button', { name: `Copy ${what.toLowerCase()}` })).toBeVisible();
 		}
@@ -133,8 +135,19 @@ for (const [label, want] of [
 		await viewer.getByText(`AS amount_plus_${COLUMNS - 1},`).scrollIntoViewIfNeeded();
 		await expect(viewer.getByText(`AS amount_plus_${COLUMNS - 1},`)).toBeVisible();
 		await page.screenshot({ path: test.info().outputPath(`node-panel-${label}-expanded.png`) });
+		// Side by side in the large view leaves the panel's own Raw/Compiled as it was.
+		await viewer.getByRole('tab', { name: 'Side by side' }).click();
 		await page.keyboard.press('Escape');
 		await expect(viewer).toBeHidden();
 		await expect(panel).toBeVisible();
+		await expect(code.getByRole('tab', { name: 'Compiled' })).toHaveAttribute('aria-selected', 'true');
+		await expect(code.getByRole('button', { name: 'Open full view' })).toBeFocused();
+		// A click beside the large view closes it too; the next Esc closes the panel.
+		await code.getByRole('button', { name: 'Open full view' }).click();
+		await expect(viewer).toBeFocused();
+		await page.mouse.click(8, 450);
+		await expect(viewer).toBeHidden();
+		await page.keyboard.press('Escape');
+		await expect(panel).toBeHidden();
 	});
 }
