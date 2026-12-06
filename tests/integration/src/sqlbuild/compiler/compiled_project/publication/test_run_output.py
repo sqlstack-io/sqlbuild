@@ -167,8 +167,6 @@ def test_given_a_node_printing_a_large_log_when_a_worker_runs_it_then_its_lines_
                     'name = "annual_orders_job"\n'
                     'description = "Build orders and score them."\n'
                     'select = "orders score_orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_error_start="Traceback (most recent call last):\n  ... ",
@@ -287,8 +285,6 @@ NUL_FAILURE_FILES: dict[str, str] = {
         'name = "annual_orders_job"\n'
         'description = "Build orders and score them."\n'
         'select = "orders score_orders"\n'
-        'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-        'starts_at = "2000-01-01T00:00:00Z" }\n'
     ),
 }
 
@@ -408,8 +404,6 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
                     'name = "annual_orders_job"\n'
                     'description = "Score orders."\n'
                     'select = "score_orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_phases=(

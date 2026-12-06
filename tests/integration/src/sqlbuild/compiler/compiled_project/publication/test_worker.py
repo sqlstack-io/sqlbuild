@@ -470,6 +470,15 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             }
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+            assert warehouse.sql(
+                "SELECT DISTINCT sqlbuild_user FROM main._sqlbuild_runs"
+            ).fetchall() == [
+                (
+                    {"schedule": "system:schedule", "sensor": "system:sensor"}[
+                        test_case.expected_origin
+                    ],
+                )
+            ]
 
 
 @pytest.mark.parametrize(
@@ -774,11 +783,10 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
                 'name = "annual_orders_job_group"\n'
                 'description = "Export, then load the export back."\n'
                 'jobs = ["marts_job", "staging_job"]\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             ),
         }
         | test_case.files,
+        queued=("annual_orders_job_group",),
     )
     with (
         control_database(test_case.backend) as url,
@@ -1063,8 +1071,6 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
             'name = "annual_orders_job_group"\n'
             'description = "Stage, build marts, export, then the gated orders."\n'
             'jobs = ["marts_job", "staging_job", "export_job", "gate_job"]\n'
-            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-            'starts_at = "2000-01-01T00:00:00Z" }\n'
         ),
     }
     with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
@@ -1217,7 +1223,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders raw_orders stg_orders order_totals"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_run_nodes=[
@@ -1259,7 +1264,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders raw_orders stg_orders order_totals"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_run_nodes=[
@@ -1301,7 +1305,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders raw_orders stg_orders order_totals"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_run_nodes=[
@@ -1348,7 +1351,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders raw_orders udf__order_band stg_orders order_totals"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_run_nodes=[
@@ -1399,7 +1401,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders raw_orders udf__order_band stg_orders order_totals"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_run_nodes=[
@@ -1444,7 +1445,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders udf__band parity_lookup parity_events"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                     "\n[settings]\nfull_refresh = true\nrun_tests = false\n"
                     "ignore_audit_failures = true\n"
                 ),
@@ -1510,7 +1510,6 @@ def test_given_a_failing_unit_test_when_a_worker_builds_then_its_model_fails_and
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders stale_orders late_orders returns"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
         )
@@ -1592,7 +1591,6 @@ def test_given_a_stale_source_when_a_worker_builds_then_blocked_nodes_finish_ski
                     'name = "annual_orders_job"\n'
                     'description = "Build every kind of node."\n'
                     'select = "+orders order_codes order_view fulfil"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
         )
@@ -1651,7 +1649,6 @@ def test_given_every_buildable_kind_when_a_worker_builds_then_each_node_reports_
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders order_codes coded_orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
         )
@@ -1787,8 +1784,6 @@ def test_given_a_failing_post_hook_when_a_worker_builds_then_the_node_reports_it
                     'name = "annual_orders_job"\n'
                     'description = "Load events and build orders."\n'
                     'select = "orders source:raw_events"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_failures=[
@@ -1833,8 +1828,6 @@ def test_given_a_failing_node_when_a_worker_builds_then_its_finish_says_why_and_
                     'name = "annual_orders_job"\n'
                     'description = "Build and export orders."\n'
                     'select = "+asset:export_orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             files={
@@ -1953,17 +1946,16 @@ def test_given_a_running_build_when_its_run_is_cancelled_then_it_ends_cancelled_
                     'description = "Orders group."\n'
                     'jobs = ["orders_job"]\n'
                     "pools = { orders_limit = 1 }\n"
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
                 "orchestration/job_groups/annual_inventory_job_group.toml": (
                     'name = "annual_inventory_job_group"\n'
                     'description = "Inventory group."\n'
                     'jobs = ["inventory_job"]\n'
                     "pools = { inventory_limit = 1 }\n"
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             default_job_files={},
+            queued=("annual_orders_job_group", "annual_inventory_job_group"),
             store_setup=(
                 "CREATE TABLE test_slot_claims (run_id TEXT, group_key TEXT, occupied INTEGER);\n"
                 "CREATE TRIGGER test_observe_slots AFTER INSERT ON sqb_concurrency_slots BEGIN "
@@ -2183,14 +2175,15 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
     "test_case",
     [
         WorkerExecutionTestCase(
-            "a scheduled run records itself in the runs table as the CLI does, with the server run",
+            "a queued run records itself in the runs table as the CLI does, with the server run "
+            "and who queued it",
             "SELECT 5 AS amount",
             "SELECT phase, command, orchestration_run_id IS NOT NULL, sqlbuild_user, attempt, "
             "retry_of_run_id, status FROM main._sqlbuild_runs ORDER BY recorded_at, phase DESC",
             "success",
             [
-                ("started", "build", True, "system:schedule", 1, None, None),
-                ("finished", "build", True, "system:schedule", 1, None, "succeeded"),
+                ("started", "build", True, "local-control-store-owner", 1, None, None),
+                ("finished", "build", True, "local-control-store-owner", 1, None, "succeeded"),
             ],
         ),
         WorkerExecutionTestCase(
@@ -2225,6 +2218,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             "success",
             [(47,)],
             expected_origin="sensor",
+            default_job_files={},
             files={
                 "orchestration/jobs/annual_orders_job.toml": (
                     'name = "annual_orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
@@ -2253,7 +2247,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                     "\n"
                     "[settings]\n"
                     "vars = { batch = 23 }\n"
@@ -2274,7 +2267,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                     "\n"
                     "[settings]\n"
                     "no_sql_validation = true\n"
@@ -2293,7 +2285,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                     'name = "annual_orders_job"\n'
                     'description = "Build orders."\n'
                     'select = "orders"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                     "\n"
                     "[settings]\n"
                     "no_cache = true\n"
@@ -2314,7 +2305,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                 ).read_text(),
                 **duckshop_orchestration("upstream_source_orders"),
             },
-            default_job_files={},
             warehouse_setup=lambda path: (
                 duckdb.connect(str(path))
                 .execute("CREATE TABLE raw_orders AS SELECT CAST(23 AS BIGINT) AS order_id")
@@ -2335,7 +2325,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                 ).read_text(),
                 **duckshop_orchestration("upstream_source_orders"),
             },
-            default_job_files={},
             warehouse_setup=lambda path: (
                 duckdb.connect(str(path))
                 .execute("CREATE TABLE raw_orders AS SELECT CAST(23 AS BIGINT) AS order_id")
@@ -2356,7 +2345,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             "success",
             [(42,)],
             expected_node_count=2,
-            default_job_files={},
             files=ENV_FILE_REGION_FILES | duckshop_orchestration("upstream_loaded_orders"),
         ),
         WorkerExecutionTestCase(
@@ -2407,7 +2395,6 @@ def test_given_a_scheduled_job_when_published_then_an_isolated_worker_reports_re
             "",
             "failed",
             [],
-            default_job_files={},
             files=REGION_PROVIDER_FILES | duckshop_orchestration("upstream_loaded_orders"),
         ),
     ],
@@ -2492,7 +2479,6 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             "success",
             [(9,)],
             files=INTERMEDIATE_LOADER_FILES | {**duckshop_orchestration("upstream_loaded_orders")},
-            default_job_files={},
             expected_node_count=3,
             expected_write_set=frozenset(
                 {"model:orders", "source:raw_shipments", "source:stage_shipments"}
@@ -2920,6 +2906,8 @@ def test_given_an_attached_check_query_when_cancelled_then_it_cannot_trigger_fai
             "success",
             [(59,)],
             expected_origin="sensor",
+            default_job_files={},
+            queued=("source_job_group",),
             files={
                 "orchestration/jobs/source_orders_job.toml": (
                     'name = "source_orders_job"\ndescription = "Source orders."\nselect = "orders"\n'
@@ -2928,7 +2916,6 @@ def test_given_an_attached_check_query_when_cancelled_then_it_cannot_trigger_fai
                     'name = "source_job_group"\n'
                     'description = "Source group."\n'
                     'jobs = ["source_orders_job"]\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
                 "orchestration/jobs/annual_orders_job.toml": (
                     'name = "annual_orders_job"\n'
@@ -2988,6 +2975,8 @@ def test_given_a_real_group_completion_when_a_run_sensor_matches_then_one_destin
             "success",
             [(67,)],
             expected_origin="sensor",
+            default_job_files={},
+            queued=("source_job_group",),
             files={
                 "sql/models/stg_orders.sql": "MODEL (description 'Staging orders.');\nSELECT 71 AS amount\n",
                 "orchestration/jobs/source_orders_job.toml": (
@@ -2997,7 +2986,6 @@ def test_given_a_real_group_completion_when_a_run_sensor_matches_then_one_destin
                     'name = "source_job_group"\n'
                     'description = "Source group."\n'
                     'jobs = ["source_orders_job"]\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
                 "orchestration/jobs/annual_orders_job.toml": (
                     'name = "annual_orders_job"\n'
@@ -3208,8 +3196,6 @@ def test_given_an_executing_scheduled_worker_when_cancelled_then_the_statement_s
                     'name = "annual_orders_job"\n'
                     'description = "Build orders, refunds and returns."\n'
                     'select = "orders refunds returns"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             store_setup=(
@@ -3266,10 +3252,10 @@ def test_given_a_rejected_node_report_when_concurrent_then_the_run_stops_before_
                     'name = "annual_orders_job_group"\n'
                     'description = "Cancellable group."\n'
                     'jobs = ["waiting_totals_job", "long_orders_job"]\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             default_job_files={},
+            queued=("annual_orders_job_group",),
         ),
     ],
     ids=lambda case: case.description,
@@ -3778,7 +3764,6 @@ NODE_RESULT_FILES: dict[str, str] = {
         'name = "annual_orders_job"\n'
         'description = "Build orders."\n'
         'select = "+orders +event_view +gated"\n'
-        'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
     ),
 }
 
@@ -3815,8 +3800,6 @@ NODE_RESULT_FILES: dict[str, str] = {
                     'name = "annual_orders_job"\n'
                     'description = "Build orders and load events."\n'
                     'select = "orders source:raw_events"\n'
-                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                    'starts_at = "2000-01-01T00:00:00Z" }\n'
                 ),
             },
             expected_node_results=[

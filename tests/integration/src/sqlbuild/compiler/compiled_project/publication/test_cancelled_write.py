@@ -138,8 +138,6 @@ def test_given_steps_finishing_as_a_cancel_lands_when_a_write_is_cancelled_then_
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
                 f"{test_case.job_settings}"
             )
         },

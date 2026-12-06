@@ -5,7 +5,7 @@
     "sql/models/totals.sql": "MODEL (description 'Order totals.', materialized table);\nSELECT amount FROM __ref(\"stg_orders\")\n",
     "orchestration/jobs/staging_job.toml": "name = \"staging_job\"\ndescription = \"Stage orders.\"\nselect = \"hold stg_orders\"\n",
     "orchestration/jobs/marts_job.toml": "name = \"marts_job\"\ndescription = \"Build totals.\"\nselect = \"totals\"\n",
-    "orchestration/job_groups/nightly_job_group.toml": "name = \"nightly_job_group\"\ndescription = \"Stage then build totals.\"\njobs = [\"marts_job\", \"staging_job\"]\npin_version = true\nschedule = { cron = \"0 0 * * *\", timezone = \"UTC\", starts_at = \"2000-01-01T00:00:00Z\" }\n"
+    "orchestration/job_groups/nightly_job_group.toml": "name = \"nightly_job_group\"\ndescription = \"Stage then build totals.\"\njobs = [\"marts_job\", \"staging_job\"]\npin_version = true\n"
   },
   "version_two": {
     "sql/models/totals.sql": "MODEL (description 'Order totals.', materialized table);\nSELECT amount * 2 AS amount FROM __ref(\"stg_orders\")\n"

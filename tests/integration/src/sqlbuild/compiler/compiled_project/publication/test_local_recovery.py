@@ -178,7 +178,6 @@ def test_given_a_running_local_worker_when_scheduler_dies_then_restart_adopts_an
             files={
                 **duckshop_orchestration("local_recovery_orders"),
             },
-            default_job_files={},
             store_setup=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/local_recovery_publication_fault.sql"
             ).read_text(),
@@ -415,8 +414,6 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
                 'name = "annual_orders_job"\n'
                 'description = "Build orders, then fulfil them."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
         },
     )
