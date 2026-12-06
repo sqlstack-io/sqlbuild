@@ -5,11 +5,13 @@
 	import { causeLine, type RootCause } from './utils/job-outcomes';
 
 	// A group run's root causes under its title, one line: the job that failed on its own account, what
-	// failed or why its run stopped, and how many jobs it held back. A job's name opens it in the panel;
-	// past two causes the rest are a count, which shows the failed jobs in the tree.
-	let { causes, onopen, onmore }: { causes: RootCause[]; onopen: (runId: string) => void; onmore: () => void } = $props();
+	// failed or why its run stopped, and the jobs it held back. A job's name opens it in the panel; past two
+	// causes the rest are a count, which shows the failed jobs in the tree, and past two held jobs the rest are a
+	// count, which shows the blocked jobs.
+	let { causes, onopen, onmore, onblocked }: { causes: RootCause[]; onopen: (runId: string) => void; onmore: () => void; onblocked: () => void } = $props();
 
 	const SHOWN = 2;
+	const HELD_SHOWN = 2;
 </script>
 
 {#if causes.length}
@@ -23,7 +25,13 @@
 					<button class="job" onclick={() => onopen(c.run.id)} title="Open {c.run.jobKey} in the panel">{c.run.jobKey ?? c.run.id}</button>
 					<span class="what">{causeLine(c)}</span>
 					{#if c.run.endedAt}<span class="faint" title={formatStamp(c.run.endedAt)}>at {formatClock(c.run.endedAt, app.now)}</span>{/if}
-					{#if c.heldBack}<span class="faint">· held back {c.heldBack === 1 ? '1 job' : `${c.heldBack} jobs`}</span>{/if}
+					{#if c.held.length}
+						<span class="faint held" data-testid="held-back">· held back
+							{#each c.held.slice(0, HELD_SHOWN) as h, j (h.id)}{#if j}<span>,&nbsp;</span>{/if}<!-- raw-button: opens the held-back job in the panel --><button class="job held-job" onclick={() => onopen(h.id)} title="Open {h.jobKey} in the panel">{h.jobKey ?? h.id}</button>{/each}
+							<!-- raw-button: shows the blocked jobs in the tree -->
+							{#if c.held.length > HELD_SHOWN}<button class="more" onclick={onblocked} title="Show the blocked jobs in the tree">+{c.held.length - HELD_SHOWN}</button>{/if}
+						</span>
+					{/if}
 				</span>
 			{/each}
 		</span>
@@ -74,6 +82,11 @@
 		color: var(--sb-error);
 		font-family: var(--font-mono);
 		font-weight: 500;
+	}
+	/* A job held back failed nothing of its own: named quietly, beside the cause that held it. */
+	.held-job {
+		color: var(--foreground);
+		font-weight: 400;
 	}
 	.job:hover,
 	.more:hover {

@@ -53,7 +53,8 @@
 		focus = null,
 		baseVersion = null,
 		publishedAt = () => null,
-		marks = []
+		marks = [],
+		blockers = new Map()
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -83,6 +84,8 @@
 		publishedAt?: (generation: number | null) => string | null;
 		/** Moments to mark on the timeline, in ms since the epoch: a version published while the run went. */
 		marks?: { label: string; at: number; title: string }[];
+		/** Why each blocked job was held back, by run ID: the job and the node that failed upstream. */
+		blockers?: ReadonlyMap<string, string>;
 	} = $props();
 
 	const ROW = 27;
@@ -265,7 +268,7 @@
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
 			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
-			const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
+			const label = r.kind === 'node' ? (action ? `${action} · ${time}` : time) : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', countsOf(r.counts), time].filter(Boolean).join(' · ');
 			words = { label, title: timing ? [label, ...timingLines(timing, origin, r.end === null)].join('\n') : label };
 			if (r.end !== null) finishedWords.set(r, words);
 		}
@@ -411,7 +414,7 @@
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 								{/if}
-								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
+								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">
@@ -426,7 +429,7 @@
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting for a free slot</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
+										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}
@@ -649,6 +652,10 @@
 	.counts b {
 		color: var(--sb-error);
 		font-weight: 500;
+	}
+	.blocked {
+		color: var(--muted-foreground);
+		cursor: help;
 	}
 	.track {
 		position: relative;

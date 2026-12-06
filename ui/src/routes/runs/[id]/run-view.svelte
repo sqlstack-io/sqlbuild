@@ -29,7 +29,7 @@
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { memberOutcomes, rootCauses } from './utils/job-outcomes';
+	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
 	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
@@ -174,6 +174,15 @@
 	const outcomes = $derived(memberOutcomes(view.detail?.children ?? []));
 	/** The jobs that failed on their own account, as the server lists them, for the line under the title as soon as one does. */
 	const causes = $derived(isGroup ? rootCauses(view.detail?.children ?? [], view.detail?.rootFailures ?? [], view.currentNodes) : []);
+	/** What held back each blocked job, by the run ID of its latest attempt, for its row. */
+	const blockers = $derived.by(() => {
+		const out = new Map<string, string>();
+		for (const m of view.detail?.children ?? []) {
+			const why = outcomes.get(m.id) === 'blocked' && m.jobKey ? blockedBy(m.jobKey, view.detail?.rootFailures ?? []) : null;
+			if (why) out.set(m.id, why);
+		}
+		return out;
+	});
 	const shownTree = $derived(view.jobFilter ? tree.filter((r) => outcomes.get(r.runId) === view.jobFilter) : tree);
 	/**
 	 * Opening a job zooms the timeline to it. The window is taken once, when the job opens, so a
@@ -253,7 +262,7 @@
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
-		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} />{/if}
+		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} onblocked={() => (view.jobFilter = 'blocked')} />{/if}
 		<!-- A group's failure is its jobs': the root causes say it, so the banner shows only one no job explains. -->
 		<RunBanners banners={causes.length ? view.banners.filter((b) => b.key !== 'failed') : view.banners} />
 		{#if cantRun.length}
@@ -266,7 +275,7 @@
 
 		<div class="flex min-h-0 flex-1">
 		{#if columnMode && viewShown}
-			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} {blockers} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
 			{#if nodes.length}
@@ -302,10 +311,10 @@
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
-								<RunTree tree={shownTree} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
+								<RunTree tree={shownTree} {blockers} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} />
 							{:else if isGroup}
 								<div class="graph-with-tree">
-									<div class="tree-filter"><RunTree tree={shownTree} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
+									<div class="tree-filter"><RunTree tree={shownTree} {blockers} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}

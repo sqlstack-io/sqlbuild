@@ -54,11 +54,11 @@ test("a stopped worker's unreached nodes read as not run, and the jobs that read
 	const afterRow = page.locator(`.line.node[data-row="n:${crashRunId}:${[...crashNodes.values()].find((n) => n.node_key.endsWith('crash_after'))!.node_key}"]`);
 	await expect(afterRow.locator('.sb-mark')).toHaveAttribute('data-state', 'not_run');
 
-	// The line under the title names the job that stopped and why, and that it held one job back, first.
+	// The line under the title names the job that stopped and why, and the job it held back, first.
 	const cause = page.getByTestId('root-cause').first();
 	await expect(cause).toContainText('crash_job');
 	await expect(cause).toContainText(/crash_wait failed: the worker (exited with code \d+|stopped) without reporting a result/);
-	await expect(cause).toContainText('held back 1 job');
+	await expect(cause.getByTestId('held-back')).toHaveText(/held back\s+after_crash_job\s*$/);
 	await expect(page.getByTestId('run-summary')).toContainText('1 not run');
 
 	// A skipped node names the unreached node in the other job, and opens it.
