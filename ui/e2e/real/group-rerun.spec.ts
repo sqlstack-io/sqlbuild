@@ -111,7 +111,7 @@ test('a run\'s statements read one at a time from the cursor are the same as one
 			for (const s of page) paged.set(s.statement_id, s.outcome);
 			after = page[0].cursor;
 		}
-		expect(paged, member.job_key).toEqual(new Map(whole.map((s) => [s.statement_id, s.outcome])));
+		expect(paged, member.job_key ?? member.run_id).toEqual(new Map(whole.map((s) => [s.statement_id, s.outcome])));
 		total += whole.length;
 	}
 	expect(total).toBeGreaterThan(0);
