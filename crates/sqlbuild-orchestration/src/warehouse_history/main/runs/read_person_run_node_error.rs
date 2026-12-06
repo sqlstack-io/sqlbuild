@@ -49,12 +49,15 @@ pub async fn read_person_run_node_error(
     .await?;
     let mut result = None;
     if let Some(row) = rows.into_iter().next() {
-        let (message, phase) = match &row["payload"] {
-            Value::Null => (None, None),
-            payload => serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?
-                .change
-                .node_failure(),
+        let ((message, phase), warnings) = match &row["payload"] {
+            Value::Null => ((None, None), Vec::new()),
+            payload => {
+                let change = serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?
+                    .change;
+                let warnings = change.node_warnings();
+                (change.node_failure(), warnings)
+            }
         };
         let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
@@ -70,6 +73,7 @@ pub async fn read_person_run_node_error(
                 .and_then(Value::as_str)
                 .map(|path| path.replace('\\', "/")),
             phase,
+            warnings,
             url: None,
             logs_url: None,
         });

@@ -1,4 +1,4 @@
-//! A failed node's error text is redacted and bounded once a worker reports it, and only evidence on that node reads it.
+//! A failed node's error text and its warnings are redacted and bounded once a worker reports them, and only evidence on that node reads them; the run's nodes give only how many warnings each has.
 
 use std::collections::BTreeMap;
 
@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::credentials::tests::role_helpers::{credentials, orders_grant, role_fixture};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::models::{RunAuthority, RunChangeRequest};
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::RunNodeErrorTestCase;
@@ -90,7 +91,10 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 json!({"kind": "started"}),
                 json!({"kind": "node_finished", "node_key": "orders", "outcome": "failed",
                     "rows_affected": null, "error_code": "T002", "skipped_because_of": null,
-                    "error_message": raw}),
+                    "error_message": raw, "warnings": [
+                        "AUTOMATIC START CAPPED: password=orders-db-pass",
+                        "no batches to process",
+                        "AUTOMATIC START CAPPED: password=orders-db-pass"]}),
                 json!({"kind": "node_finished", "node_key": "customers", "outcome": "skipped",
                     "rows_affected": null, "error_code": null, "skipped_because_of": "orders"}),
             ] {
@@ -135,6 +139,27 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 "{}: secrets are redacted before the cut: {message}",
                 test_case.description
             );
+            assert_eq!(
+                error.warnings,
+                [
+                    "AUTOMATIC START CAPPED: password=[REDACTED]",
+                    "no batches to process"
+                ],
+                "{}: warnings are redacted and a repeat is kept once",
+                test_case.description
+            );
+            let counts: Vec<(String, i64)> = list_run_nodes(store, run_id)
+                .await
+                .expect("run nodes")
+                .into_iter()
+                .map(|node| (node.node_key, node.warning_count))
+                .collect();
+            assert_eq!(
+                counts,
+                [("customers".to_owned(), 0), ("orders".to_owned(), 2)],
+                "{}: the run's nodes count warnings without their text",
+                test_case.description
+            );
             assert!(
                 matches!(
                     read(member, run_id, "customers").await,
@@ -149,8 +174,8 @@ fn given_a_failed_node_when_people_read_its_error_then_only_evidence_on_that_nod
                 .expect("administrator")
                 .expect("customers was selected");
             assert_eq!(
-                (skipped.message, skipped.path),
-                (None, None),
+                (skipped.message, skipped.path, skipped.warnings.len()),
+                (None, None, 0),
                 "{}: no reported text and no published path",
                 test_case.description
             );

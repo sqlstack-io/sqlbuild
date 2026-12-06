@@ -662,6 +662,9 @@ pub struct RunNodeRecord {
     #[serde(default)]
     pub action: Option<NodeAction>,
     pub error_code: Option<String>,
+    /// How many warnings the node reported; read their text from the node's error read, which needs view.evidence.
+    #[serde(default)]
+    pub warning_count: i64,
     /// For a node that failed unstarted because a provider was missing secrets, its redacted message naming the provider, variables and places looked; never other error text.
     #[serde(default)]
     pub missing_secret: Option<String>,
@@ -843,6 +846,9 @@ pub struct RunNodeFailure {
     pub path: Option<String>,
     /// Where a model failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported.
     pub phase: Option<String>,
+    /// What the node warned of while it ran, such as a capped cursor window. Only the node error reads, which need view.evidence, return them; absent when there are none or the run's history has been pruned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     /// The node in the run's UI page; null when the server has no origin.
     pub url: Option<String>,
     /// The node's output in the UI; null when the server has no origin.
@@ -965,6 +971,45 @@ pub struct RunExecution {
     /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_exclude: Option<String>,
+    /// Whether the server takes a node's warnings on `node_finished`. It travels in the execution response's `x-sqlbuild-accepts` header, never the body, which older workers refuse a new field in; an older server sends no header, so its workers leave warnings out.
+    #[serde(skip)]
+    pub accepts_node_warnings: bool,
+}
+
+impl RunExecution {
+    /// `change` as this run's server takes it: a node's warnings left out when the server never said it accepts them, so an older server still records the node's outcome.
+    #[must_use]
+    pub fn reportable(&self, change: RunChange) -> RunChange {
+        match change {
+            RunChange::NodeFinished { .. } if self.accepts_node_warnings => change,
+            RunChange::NodeFinished {
+                node_key,
+                outcome,
+                rows_affected,
+                table_rows,
+                no_change_reason,
+                error_code,
+                skipped_because_of,
+                error_message,
+                phase,
+                action,
+                warnings: _,
+            } => RunChange::NodeFinished {
+                node_key,
+                outcome,
+                rows_affected,
+                table_rows,
+                no_change_reason,
+                error_code,
+                skipped_because_of,
+                error_message,
+                phase,
+                action,
+                warnings: Vec::new(),
+            },
+            other => other,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1066,6 +1111,13 @@ pub enum RunChange {
         /// What a clone or janitor run did to the node; builds send none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action: Option<NodeAction>,
+        /// What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A worker sends it only to a server whose execution says it accepts it.
+        #[serde(
+            default,
+            skip_serializing_if = "Vec::is_empty",
+            deserialize_with = "crate::runs::_helpers::lifecycle::error_text::node_warnings"
+        )]
+        warnings: Vec<String>,
     },
     /// Observational attached-check facts never expand the frozen execution selection.
     CheckStarted {
@@ -1167,6 +1219,14 @@ impl RunChange {
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
+        }
+    }
+
+    /// The warnings a node's finishing fact reports; none for any other change.
+    pub(crate) fn node_warnings(&self) -> Vec<String> {
+        match self {
+            Self::NodeFinished { warnings, .. } => warnings.clone(),
+            _ => Vec::new(),
         }
     }
 

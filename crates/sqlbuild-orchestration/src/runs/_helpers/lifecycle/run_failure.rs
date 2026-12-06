@@ -114,6 +114,7 @@ pub(crate) async fn publish_run_failure(
                 .and_then(Value::as_str)
                 .map(|path| path.replace('\\', "/")),
             phase,
+            warnings: Vec::new(),
             url: links.node(&node_key, false),
             logs_url: links.node(&node_key, true),
             node_key,

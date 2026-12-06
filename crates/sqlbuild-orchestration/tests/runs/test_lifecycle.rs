@@ -252,6 +252,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     },
                     ..started.clone()
                 };
@@ -504,6 +505,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     message: None,
                     path: None,
                     phase: None,
+                    warnings: Vec::new(),
                     url: None,
                     logs_url: None,
                 }],

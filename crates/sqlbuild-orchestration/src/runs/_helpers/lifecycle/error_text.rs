@@ -3,6 +3,7 @@
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::runs::models::RunChangeRequest;
@@ -15,6 +16,15 @@ pub(crate) fn bounded_error_text<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     Ok(Option::<String>::deserialize(deserializer)?.map(|text| redact_error_text(&text)))
+}
+
+/// A node's warnings as a worker reports them, bounded again whoever sends them.
+pub(crate) fn node_warnings<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<String>, D::Error> {
+    Ok(bounded_warnings(
+        Option::<Vec<String>>::deserialize(deserializer)?.unwrap_or_default(),
+    ))
 }
 
 /// A failure phase as a worker reports it: kept only as a short lowercase token, so it can't carry text.

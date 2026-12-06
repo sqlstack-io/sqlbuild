@@ -82,6 +82,8 @@ pub async fn run_execution(
         waiting_nodes,
         job_select,
         job_exclude,
+        // The execution route says so in a header; a worker reads it from there.
+        accepts_node_warnings: true,
     }))
 }
 

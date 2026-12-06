@@ -1,4 +1,4 @@
-//! A newer server in front of the real API: it adds a field to a worker's execution and passes its run events through.
+//! A newer or older server in front of the real API: a newer one adds a field to a worker's execution, an older one refuses report fields it predates, and both pass the rest of a worker's requests through.
 
 use axum::Router;
 use axum::body::Bytes;
@@ -14,6 +14,15 @@ use crate::tls::main::client_builder::client_builder;
 
 /// Serve a newer server over `real` that makes `edit` to a worker's execution.
 pub(crate) async fn newer_server(real: &str, edit: NewerEdit) -> TestApi {
+    serve_over(real, edit, false).await
+}
+
+/// Serve a server over `real` that predates node warnings: its execution says nothing of them, and it refuses a report that carries them as unprocessable, as its strict reader did.
+pub(crate) async fn older_server(real: &str) -> TestApi {
+    serve_over(real, None, true).await
+}
+
+async fn serve_over(real: &str, edit: NewerEdit, refuses_warnings: bool) -> TestApi {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("newer server socket");
@@ -27,6 +36,7 @@ pub(crate) async fn newer_server(real: &str, edit: NewerEdit) -> TestApi {
         .with_state(Newer {
             real: real.trim_end_matches('/').to_owned(),
             edit,
+            refuses_warnings,
         });
     let (shutdown, signal) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(async move {
@@ -81,6 +91,9 @@ async fn passthrough(
     headers: HeaderMap,
     body: Bytes,
 ) -> (StatusCode, Bytes) {
+    if newer.refuses_warnings && body.windows(10).any(|part| part == b"\"warnings\"") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Bytes::new());
+    }
     let method = reqwest::Method::from_bytes(method.as_str().as_bytes()).expect("method");
     let (status, response) = forward(&newer, method, (&run_id, &endpoint), (headers, body)).await;
     (status, response.bytes().await.expect("real API response"))

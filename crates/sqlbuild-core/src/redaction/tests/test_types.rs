@@ -18,3 +18,9 @@ pub(crate) struct NulPositionTestCase {
     pub(crate) shapes: &'static [&'static str],
     pub(crate) expected_exposed: usize,
 }
+
+pub(crate) struct BoundedWarningsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) expected: Vec<String>,
+}

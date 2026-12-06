@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::api::errors::ClientError;
 use crate::api::main::client_response::client_response;
+use crate::api::main::client_response_headers::client_response_headers;
 use crate::api::models::MutationResponse;
+use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY};
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{
     OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
@@ -65,15 +67,23 @@ impl WorkerClient {
             .spawn(move || send(&independent, &runtime))?)
     }
 
-    /// Fetch the launcher's immutable request, not the location's latest deployment; a field this release can't read refuses it rather than run part of what was asked.
+    /// Fetch the launcher's immutable request, not the location's latest deployment; a field this release can't read refuses it rather than run part of what was asked. What the server takes beyond the first report contract comes in a header, which older workers ignore.
     pub async fn execution(&self) -> Result<RunExecution, WorkerError> {
-        let body: serde_json::Value = client_response(
+        let (headers, body): (_, serde_json::Value) = client_response_headers(
             self.connection
                 .client
                 .get(format!("{}execution", self.run_url)),
         )
         .await?;
-        let execution: RunExecution = read_execution(body)?;
+        let mut execution: RunExecution = read_execution(body)?;
+        execution.accepts_node_warnings = headers
+            .get(ACCEPTS_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| {
+                value
+                    .split(',')
+                    .any(|capability| capability.trim() == NODE_WARNINGS_CAPABILITY)
+            });
         if execution.claim.request.run_id != self.run_id
             || execution.claim.claim_id != self.claim_id
         {
