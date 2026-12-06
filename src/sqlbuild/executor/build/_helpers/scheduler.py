@@ -50,6 +50,7 @@ from sqlbuild.executor.run.main._execute import (
     with_waiting_on_empty_inputs_warning,
 )
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
@@ -130,11 +131,11 @@ def _dispatch_model_entry(
         mat_name: str | None = entry.custom_materialization_name
         registry: Mapping[str, Callable[..., MaterializationResult]] = custom_materializations or {}
         if mat_name is None or mat_name not in registry:
-            return ModelExecutionResult(
+            return failed_result(
+                ModelExecutionResult,
+                reason=f"custom materialization '{mat_name}' not found in registry",
+                code=BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE,
                 model_name=entry.name,
-                status=ExecutionStatus.FAILED,
-                error_code=BUILD_CUSTOM_MATERIALIZATION_MISSING_CODE,
-                error_message=f"custom materialization '{mat_name}' not found in registry",
             )
         existing: RelationInfo | None = (warehouse_relations or {}).get(entry.name)
         return execute_custom_entry(
@@ -217,11 +218,11 @@ def _first_build_over_existing_result(
     relation: str = resolve_relation_location_qualified_name(
         adapter=context.adapter, location=entry.destination
     )
-    return ModelExecutionResult(
+    return failed_result(
+        ModelExecutionResult,
         model_name=entry.name,
-        status=ExecutionStatus.FAILED,
-        error_code=BUILD_FIRST_BUILD_OVER_EXISTING_CODE,
-        error_message=(
+        code=BUILD_FIRST_BUILD_OVER_EXISTING_CODE,
+        reason=(
             f"incremental model '{entry.name}' was planned as a first build, but {relation} "
             "already exists; a first build would replace its rows, so nothing was changed"
         ),

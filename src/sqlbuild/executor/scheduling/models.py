@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any
 
+from sqlbuild._native import FailureRecord
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.scheduling.types import LifecycleNodeStatus
 
@@ -31,6 +33,7 @@ class LifecycleNodeResult:
     skip_mode: SkipMode | None = None
     # The node whose outcome held this one back, by graph id such as `model:orders`.
     skipped_because_of: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -38,3 +41,16 @@ class LifecycleSchedulerResult:
     """Result bundle for one serial lifecycle scheduler run."""
 
     results: tuple[LifecycleNodeResult, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FailureInputs:
+    """What a failure site says about why its node failed."""
+
+    code_path: str
+    reason: str | None = None
+    error: BaseException | None = None
+    phase: Enum | str | None = None
+    code: str | None = None
+    detail: str | None = None
+    failure: FailureRecord | None = None

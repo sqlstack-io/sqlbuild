@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlbuild._native import SqlTestPlanEntry
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing.constants import (
     INLINED_MODEL_DISPLAY_LIMIT,
     MINUTE_SUGGESTION_THRESHOLD_SECONDS,
@@ -32,9 +33,12 @@ def timed_out_result(
         (step.model_name for step in test_entry.chain if step.expected_cte_sql is not None),
         test_entry.name,
     )
-    return SqlTestExecutionResult(
-        test_name=test_entry.name,
+    return failed_result(
+        SqlTestExecutionResult,
         outcome=SqlTestOutcome.TIMEOUT,
+        reason=message,
+        code=SQL_TEST_TIMEOUT_CODE,
+        test_name=test_entry.name,
         source_path=test_entry.source_path,
         block_index=test_entry.block_index,
         parent_name=test_entry.parent_name,
@@ -51,8 +55,6 @@ def timed_out_result(
                 error_message=message,
             ),
         ),
-        error_code=SQL_TEST_TIMEOUT_CODE,
-        error_message=message,
         real_model_count=test_entry.real_model_count,
         timeout=report,
     )

@@ -184,6 +184,8 @@ export type LogEntry = {
 	tag?: { text: string; tone: string; repeats?: boolean };
 	/** A node line's node: its failure, file and statements, for what its details open to. */
 	node?: RunNode;
+	/** A failed node line's error code, written `[code]` in its text and drawn as a tag there. */
+	code?: string | null;
 	/** A node line's checks, problems first, for the table its details open to. */
 	checks?: CheckResult[];
 	/** A capped live view's marker: this many earlier lines of the node's output are in the viewer. */
@@ -403,6 +405,9 @@ function outcomeTone(n: RunNode, results: readonly CheckResult[]): { level: RunE
 	}
 }
 
+/** A failed node's error code, for its tag; none for a node failed by its checks, whose line names them. */
+const codeOf = (n: RunNode) => (n.status === 'failed' && n.errorCode && n.errorCode !== CHECK_FAILED_CODE ? n.errorCode : null);
+
 /**
  * What a node did, in words on one line: its outcome, rows, time and checks, with a warning or failed check named
  * on it. A running node's time so far is left to where the line is drawn (`LogEntry.since`).
@@ -422,7 +427,9 @@ function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string 
 			// Built, then failed by an error-severity check: the build's line, with its checks.
 			if (n.errorCode === CHECK_FAILED_CODE) return join([`✗ ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results)]);
 			const where = n.errorLocation ? (n.errorLocation.line == null ? n.errorLocation.file : `${n.errorLocation.file}:${n.errorLocation.line}`) : null;
-			return join(['✗ failed', n.errorMessage ?? n.errorCode, where]);
+			// The code is a tag beside the message, never in its place: a row whose error isn't read yet says so.
+			const said = [codeOf(n) && `[${codeOf(n)}]`, n.errorMessage ?? 'loading error…'].filter(Boolean).join(' ');
+			return join([`✗ failed ${said}`, where]);
 		}
 		case 'skipped':
 			return join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]);
@@ -472,6 +479,7 @@ class NodeLine implements LogEntry {
 	readonly pinned = false;
 	readonly tag: LogEntry['tag'];
 	readonly node: RunNode;
+	readonly code: string | null;
 	readonly checks: CheckResult[];
 	readonly since?: string;
 	readonly #events: readonly RunEvent[];
@@ -490,6 +498,7 @@ class NodeLine implements LogEntry {
 		this.tone = tone;
 		this.tag = nodeTag(n, checks);
 		this.node = n;
+		this.code = codeOf(n);
 		if (n.status === 'running' && n.startedAt) this.since = n.startedAt;
 		this.#events = evs;
 		this.#skip = skip;

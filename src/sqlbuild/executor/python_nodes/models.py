@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlbuild._native import TargetSettings
+from sqlbuild._native import FailureRecord, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -116,6 +116,7 @@ class PythonNodeExecutionResult:
     error_detail: str | None = None
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     dropped_log_lines: int = 0
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 from sqlbuild.executor.python_nodes.classes.run_state import PythonNodeRunState  # noqa: E402

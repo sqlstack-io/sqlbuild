@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import DataTable from '$lib/components/list/data-table.svelte';
@@ -14,6 +15,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
+	import type { Attempt } from './types';
 	import { countsOf, inTimeOrder, perPart } from './utils/events';
 	import { describeQuery, holdsText, isError, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
 	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
@@ -39,6 +41,9 @@
 		onnode,
 		onstatement,
 		onopenfailure,
+		onshownfailures,
+		attemptOf = () => null,
+		earlier = () => [],
 		query = $bindable('')
 	}: {
 		/**
@@ -68,6 +73,12 @@
 		onstatement?: (nodeKey: string) => void;
 		/** A failed node's row opened: its error is read, if it hasn't been. */
 		onopenfailure?: (node: RunNode) => void;
+		/** The failed nodes of the rows drawn, whenever they change: their errors are read, if they haven't been. */
+		onshownfailures?: (nodes: RunNode[]) => void;
+		/** A retried job's attempt at a member run: which it is, of how many, when it started and on which version. */
+		attemptOf?: (runId: string) => Attempt | null;
+		/** A failed node's earlier attempts in its job, oldest first. */
+		earlier?: (node: RunNode) => RunNode[];
 	} = $props();
 
 	// The levels, each its own button: one level at a time, pressed again for every level. Errors and
@@ -246,6 +257,15 @@
 		a.click();
 		URL.revokeObjectURL(url);
 	}
+	// The rows drawn: their failed nodes' errors are read as they come into view, and never twice.
+	let drawn = $state({ first: 0, last: 0 });
+	$effect(() => {
+		if (!onshownfailures) return;
+		const failed: RunNode[] = [];
+		// A row left open on an earlier visit lists its earlier attempts' errors too.
+		for (const e of shown.slice(drawn.first, drawn.last)) if (e.node?.status === 'failed') failed.push(e.node, ...(detailOpen.has(e.id) ? earlier(e.node) : []));
+		if (failed.length) untrack(() => onshownfailures(failed));
+	});
 	const logColumns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
 		{ id: 'time', label: 'Time', width: '206px' },
@@ -313,7 +333,9 @@
 </div>
 </div>
 
-<DataTable class="static compact log" embedded columns={logColumns} rows={shown} key={(e) => e.id} empty={entryCount ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
+<DataTable class="static compact log" embedded columns={logColumns} rows={shown} key={(e) => e.id} onwindow={(r) => {
+		if (r.first !== drawn.first || r.last !== drawn.last) drawn = r;
+	}} empty={entryCount ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
 	{#snippet row(e)}
 			<tr class:error={e.level === 'error'} class:warn={e.level === 'warn'} class:stderr={e.stream === 'stderr'}>
 				<td class="faint nowrap mono stamp" title={formatStamp(e.at)}>{fullStamp(e.at)}</td>
@@ -350,7 +372,11 @@
 							{#if e.category === 'nodes' && e.id.startsWith('node-')}
 								<!-- A node's outcome line: its glyph in its colour, then what it did. -->
 								{@const said = e.since ? `${e.text} · ${soFarText(e.since, app.now)}` : e.text}
-								<span class="said" class:whole={!e.details?.length} title={said}><b class="glyph" style:color={e.tone}>{said.slice(0, 1)}</b>{said.slice(1)}</span>
+								<!-- A failed node's code is a tag beside its message, which reads on from it. -->
+								{@const code = e.code ? `[${e.code}]` : ''}
+								{@const at = code ? said.indexOf(code) : -1}
+								<span class="said" class:whole={!e.details?.length} title={said}><b class="glyph" style:color={e.tone}>{said.slice(0, 1)}</b>{#if at > 0}{said.slice(1, at)}<span class="code" data-testid="error-code">{e.code}</span>{said.slice(at + code.length)}{:else}{said.slice(1)}{/if}</span>
+								{#if e.node?.status === 'failed'}{@const a = attemptOf(e.runId)}{#if a}<span class="attempt" data-testid="row-attempt">attempt {a.k}/{a.n}</span>{/if}{/if}
 							{:else}
 								<span class="said" class:whole={!e.details?.length} title={e.text}>{e.text}</span>
 							{/if}
@@ -390,6 +416,18 @@
 						<dl>
 							{#each e.details as [k, v], i (i)}<dt>{k}</dt><dd>{v}</dd>{/each}
 						</dl>
+						{#if e.node?.status === 'failed'}
+							{@const before = earlier(e.node)}
+							{#if before.length}
+								<!-- The job's earlier attempts at this node, each with its own error. -->
+								<ul class="earlier" data-testid="earlier-attempts">
+									{#each before as b (b.runId)}
+										{@const a = attemptOf(b.runId)}
+										<li>↳ attempt {a?.k ?? 1}{a?.at ? ` (${formatStamp(a.at)}${a.version != null ? `, v${a.version}` : ''})` : ''}: {b.errorMessage ?? 'loading error…'}</li>
+									{/each}
+								</ul>
+							{/if}
+						{/if}
 						{#if e.checks?.length}
 							<div class="checks-wrap"><CheckList checks={e.checks} runId={e.runId} {statements} onstatement={onquery && e.nodeKey ? (id) => onquery(id, e.nodeKey!) : undefined} /></div>
 						{/if}
@@ -549,6 +587,28 @@
 		font-size: 11px;
 		line-height: 17px;
 		text-align: center;
+	}
+	.code {
+		margin: 0 1px;
+		padding: 0 4px;
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--sb-error) 12%, transparent);
+		color: var(--sb-error);
+		font-family: var(--font-mono, monospace);
+		font-size: 11px;
+	}
+	.attempt {
+		margin-left: 8px;
+		color: var(--sb-text-faint);
+		font-size: 11.5px;
+		white-space: nowrap;
+	}
+	.earlier {
+		margin: 4px 0 0;
+		padding: 0;
+		list-style: none;
+		color: var(--sb-text-muted, var(--sb-text-faint));
+		font-size: 12px;
 	}
 	.caret {
 		display: inline-block;

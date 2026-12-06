@@ -9,6 +9,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.executor.clone.models import CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
 
 
@@ -53,11 +54,10 @@ def clone_relation_by_names(
                 statement_recorder=recorder,
             )
     except Exception as exc:
-        return CloneItemResult(
+        return failed_result(
+            CloneItemResult,
+            error=exc,
             name=name,
-            action=CloneAction.FAILED,
-            status=CloneStatus.FAILED,
-            message=str(exc),
             origin_relation=origin_relation,
             destination_relation=destination_relation,
             duration_seconds=time.monotonic() - start,

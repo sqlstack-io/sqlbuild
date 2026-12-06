@@ -23,6 +23,7 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeResult,
     PythonNodeSkipResult,
 )
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
@@ -85,12 +86,12 @@ def build_python_node_failure_result(
 ) -> PythonNodeExecutionResult:
     """Normalize an exception into a failed Python-node execution result."""
 
-    return PythonNodeExecutionResult(
+    return failed_result(
+        PythonNodeExecutionResult,
+        error=error,
+        detail=traceback_tail(error=error),
         node_name=node_name,
         kind=kind,
-        status=PythonNodeStatus.FAILED,
-        error_message=str(error),
-        error_detail=traceback_tail(error=error),
     )
 
 

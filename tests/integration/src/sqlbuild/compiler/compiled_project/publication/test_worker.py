@@ -41,6 +41,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     CheckResultsTestCase,
     ClaimedLoadTestCase,
     ClaimedWorker,
+    FailedNodeReasonTestCase,
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
@@ -1654,6 +1655,128 @@ def test_given_a_failing_post_hook_when_a_worker_builds_then_the_node_reports_it
                 (run["run_id"],),
             ).fetchall()
         assert phases == test_case.expected_failed_phases, worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FailedNodeReasonTestCase(
+            description="a custom materialization reporting failure with no error says so",
+            model_sql="SELECT 1 AS amount",
+            warehouse_query="SELECT 1",
+            expected_status="failed",
+            expected_rows=[],
+            files={
+                "python/materializations/refuse_orders.py": (
+                    "from sqlbuild.executor.custom.models import (\n"
+                    "    MaterializationContext,\n"
+                    "    MaterializationResult,\n"
+                    ")\n\n\n"
+                    "def materialize(ctx: MaterializationContext) -> MaterializationResult:\n"
+                    "    return MaterializationResult(relation=ctx.destination, failed=True)\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.', materialized refuse_orders);\n"
+                    "SELECT 1 AS amount\n"
+                ),
+            },
+            expected_failures=[
+                (
+                    "model:orders",
+                    "custom materialization returned failure without an exception",
+                    "custom_materialization",
+                )
+            ],
+        ),
+        FailedNodeReasonTestCase(
+            description="a loader failing as it reads names the read phase",
+            model_sql="SELECT 1 AS amount",
+            warehouse_query="SELECT 1",
+            expected_status="failed",
+            expected_rows=[],
+            expected_node_counts={"failed": 1, "skipped": 1},
+            files={
+                "python/nodes/loaders/raw_events/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def raw_events(ctx):\n"
+                    "    '''Events from a feed that is down.'''\n"
+                    "    raise RuntimeError('feed unavailable')\n"
+                ),
+                "sql/sources/raw.yml": (
+                    "sources:\n"
+                    "  - name: raw_events\n    description: Events.\n    managed: true\n"
+                    "    columns:\n      - name: event_id\n        type: BIGINT\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.', materialized table);\n"
+                    'SELECT event_id AS amount FROM __source("raw_events")\n'
+                ),
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Load events and build orders."\n'
+                    'select = "orders source:raw_events"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                    'starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+            expected_failures=[
+                ("source:raw_events", "Loader read failed: RuntimeError: feed unavailable", "read")
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failing_node_when_a_worker_builds_then_its_finish_says_why_and_in_which_phase(
+    test_case: FailedNodeReasonTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            failures: list[tuple[str, str, str | None]] = control.execute(
+                "SELECT n.node_key, json_extract(e.payload, '$.change.change.error_message'), "
+                "json_extract(e.payload, '$.change.change.phase') "
+                "FROM sqb_run_nodes n JOIN recall_events e ON e.storage_id=n.finished_storage_id "
+                "WHERE n.run_id=? AND n.kind='node' AND n.status='failed' ORDER BY n.node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert [
+            (key, message.split(" (File ")[0], phase) for key, message, phase in failures
+        ] == test_case.expected_failures, worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a run cancelled while its model's statement runs",
+            Path(
+                "benchmarks/duckshop/edge_cases/orchestration/local_worker_recovery.sql"
+            ).read_text(),
+            "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'orders'",
+            "cancelled",
+            [(0,)],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_running_build_when_its_run_is_cancelled_then_it_ends_cancelled_with_no_failed_node(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        cancel_running_statement(worker)
+        run: dict[str, Any] = worker_result(worker, test_case)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str]] = control.execute(
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert nodes == [("model:orders", "cancelled")], worker.log.read_text()
 
 
 @pytest.mark.parametrize(
