@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use sqlbuild_core::json::models::JsonInteger;
+use sqlbuild_core::node_failures::models::FailureRecord;
 
 use crate::types::ResultEnum;
 
@@ -471,6 +472,8 @@ pub struct HookExecutionResult {
     pub skip_mode: Option<SkipMode>,
     pub skip_reason: Option<String>,
     pub error_message: Option<String>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// One partition interval a microbatch run accounted for. Mirrors `sqlbuild.executor.run.models.MicrobatchAccountingInterval`.
@@ -578,6 +581,8 @@ pub struct ModelExecutionResult<V> {
     pub microbatch_limit_count: Option<i64>,
     pub microbatch_limit_action: Option<MicrobatchLimitAction>,
     pub microbatch_limit_warning: Option<String>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// One loaded seed. Mirrors `sqlbuild.executor.build.models.SeedExecutionResult`.
@@ -592,6 +597,8 @@ pub struct SeedExecutionResult {
     pub error_message: Option<String>,
     pub warning_messages: Vec<String>,
     pub skip_reason: Option<String>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// One created function. Mirrors `sqlbuild.executor.build.models.FunctionExecutionResult`.
@@ -607,6 +614,8 @@ pub struct FunctionExecutionResult {
     pub warning_messages: Vec<String>,
     pub lifecycle_events: Vec<LifeCycleEvent>,
     pub skip_reason: Option<String>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// One source or loader load. Mirrors `sqlbuild.executor.load.models.LoadExecutionResult`; `V` is a host value.
@@ -629,6 +638,8 @@ pub struct LoadExecutionResult<V> {
     pub result_metadata: Vec<(String, V)>,
     pub result_materialized: Option<bool>,
     pub warning_messages: Vec<String>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// One sampled row a SQL test step found missing or unexpected. Mirrors `sqlbuild.executor.testing.models.SqlTestDifferenceSample`.
@@ -697,6 +708,8 @@ pub struct SqlTestExecutionResult<V> {
     pub timeout: Option<ItemTimeoutReport>,
     /// Why a local run failed where the warehouse would not: `test`, `category`, `construct`, `reason`.
     pub local_refusal: Option<V>,
+    /// Why it failed, as the site that failed it recorded; none unless it failed.
+    pub failure: Option<FailureRecord>,
 }
 
 /// Everything one build executed, as the executor returns it. Mirrors `sqlbuild.executor.build.models.BuildExecutionResult`; `V` is a host value.

@@ -25,7 +25,6 @@ from sqlbuild._native import (
     SourceEntry,
     error_code,
     error_help,
-    error_message,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter
@@ -89,6 +88,7 @@ from sqlbuild.executor.scenario.models import (
     ScenarioRunResult,
 )
 from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
@@ -180,15 +180,15 @@ def execute_local_scenario_run(
             )
     except Exception as exc:
         result = _with_local_refusal(
-            ScenarioRunResult(
+            failed_result(
+                ScenarioRunResult,
+                error=exc,
+                code=error_code(error=exc, fallback_code=SCENARIO_LOCAL_INTERNAL),
                 scenario_name=scenario_plan.name,
-                status=ExecutionStatus.FAILED,
                 local_status=ScenarioLocalRunStatus.ERROR,
                 retained=True,
                 local_duckdb_path=duckdb_path,
-                error_code=error_code(error=exc, fallback_code=SCENARIO_LOCAL_INTERNAL),
                 error_help=error_help(exc),
-                error_message=error_message(exc),
             )
         )
     finally:
@@ -415,16 +415,16 @@ def _load_local_seeds(
             except duckdb.InterruptException:
                 raise
             except (OSError, ValueError, csv.Error, duckdb.Error) as error:
-                result: SeedExecutionResult = SeedExecutionResult(
+                result: SeedExecutionResult = failed_result(
+                    SeedExecutionResult,
+                    reason=(
+                        f"scenario seed '{load.seed.name}' failed to load from {load.seed.path}"
+                    ),
+                    error=error,
+                    code=SCENARIO_EXEC_SEED_FAILED,
                     seed_name=load.seed.name,
-                    status=ExecutionStatus.FAILED,
-                    error_code=SCENARIO_EXEC_SEED_FAILED,
                     error_help=(
                         f"Check the seed file {load.seed.path} and its declared column types."
-                    ),
-                    error_message=(
-                        f"scenario seed '{load.seed.name}' failed to load from {load.seed.path}: "
-                        f"{error}"
                     ),
                 )
                 lifecycle.failed(error_code=result.error_code)
@@ -1019,16 +1019,16 @@ def _execute_local_functions(
                 query_change_tracking=False,
             )
             if result.status == ExecutionStatus.FAILED:
-                result = replace(
+                result = failed_result(
                     result,
-                    error_code=SCENARIO_LOCAL_FUNCTION_FAILED,
-                    error_help=(
-                        "Inspect the retained local DuckDB database and function definition."
-                    ),
-                    error_message=(
+                    reason=(
                         f"local function '{result.function_name}' failed: {result.error_message}"
                         if result.error_message is not None
                         else f"local function '{result.function_name}' failed"
+                    ),
+                    code=SCENARIO_LOCAL_FUNCTION_FAILED,
+                    error_help=(
+                        "Inspect the retained local DuckDB database and function definition."
                     ),
                 )
                 lifecycle.failed(error_code=result.error_code)
@@ -1166,9 +1166,7 @@ def _local_result(
     )
     result: ScenarioRunResult = ScenarioRunResult(
         scenario_name=scenario_plan.name,
-        status=ExecutionStatus.SUCCESS
-        if local_status == ScenarioLocalRunStatus.PASS
-        else ExecutionStatus.FAILED,
+        status=ExecutionStatus.SUCCESS,
         local_status=local_status,
         retained=True,
         local_duckdb_path=duckdb_path,
@@ -1179,11 +1177,16 @@ def _local_result(
         model_results=model_results,
         expected_results=expected_results,
         assertion_results=assertion_results,
-        error_code=resolved_failure.error_code,
-        error_help=resolved_failure.error_help,
-        error_message=resolved_failure.error_message,
     )
-    return _with_local_refusal(result) if local_status == ScenarioLocalRunStatus.ERROR else result
+    if local_status == ScenarioLocalRunStatus.PASS:
+        return result
+    failed: ScenarioRunResult = failed_result(
+        result,
+        reason=resolved_failure.error_message,
+        code=resolved_failure.error_code,
+        error_help=resolved_failure.error_help,
+    )
+    return _with_local_refusal(failed) if local_status == ScenarioLocalRunStatus.ERROR else failed
 
 
 def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
@@ -1205,11 +1208,11 @@ def _with_local_refusal(result: ScenarioRunResult) -> ScenarioRunResult:
         refused: LocalRunRefusedError | None = local_failure_refusal(message)
         if refused is None:
             continue
-        return replace(
+        return failed_result(
             result,
-            error_code=CANNOT_RUN_LOCALLY_CODE,
+            reason=refused.message,
+            code=CANNOT_RUN_LOCALLY_CODE,
             error_help=_CANNOT_RUN_LOCALLY_HELP,
-            error_message=refused.message,
             local_refusal={
                 "test": result.scenario_name,
                 "category": refused.category,
@@ -1251,15 +1254,15 @@ def _with_local_model_error_codes(
     results: tuple[ModelExecutionResult, ...],
 ) -> tuple[ModelExecutionResult, ...]:
     return tuple(
-        replace(
+        failed_result(
             result,
-            error_code=SCENARIO_LOCAL_MODEL_FAILED,
-            error_help=result.error_help or "Inspect the retained local DuckDB database.",
-            error_message=(
+            reason=(
                 f"local model '{result.model_name}' failed: {result.error_message}"
                 if result.error_message is not None
                 else f"local model '{result.model_name}' failed"
             ),
+            code=SCENARIO_LOCAL_MODEL_FAILED,
+            error_help=result.error_help or "Inspect the retained local DuckDB database.",
         )
         if result.status == ExecutionStatus.FAILED
         else result

@@ -51,8 +51,9 @@ use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::{
     GroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily,
-    RunIgnoredAuditFailure, RunNodeChanges, RunNodeFailure, RunNodeRecord, RunOutput,
-    RunStatementRecord, RunStatementSql,
+    RunIgnoredAuditFailure, RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead,
+    RunNodeErrorsRequest, RunNodeFailure, RunNodeRecord, RunOutput, RunStatementRecord,
+    RunStatementSql,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -62,6 +63,7 @@ use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::models::{EffectiveWarehouse, PublishedSnapshot};
+use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
@@ -70,7 +72,7 @@ use crate::warehouse_history::main::costs::read_person_run_cost::read_person_run
 use crate::warehouse_history::main::runs::read_person_node_runs::read_person_node_runs;
 use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
-use crate::warehouse_history::main::runs::read_person_run_node_error::read_person_run_node_error;
+use crate::warehouse_history::main::runs::read_person_run_node_errors::read_person_run_node_errors;
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
@@ -534,15 +536,53 @@ pub(crate) async fn run_node_error(
     Path(path): Path<RunNodePath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RunNodeFailure>, ApiError> {
-    read_person_run_node_error(
+    let key = RunNodeErrorKey {
+        run_id: path.run_id,
+        node_key: path.node_key,
+    };
+    let read = read_person_run_node_errors(
         &store,
         (&context, principal),
         (path.location_id, &path.target),
-        (path.run_id, &path.node_key),
+        std::slice::from_ref(&key),
     )
     .await?
-    .map(Json)
-    .ok_or_else(|| not_found("node not found in this run"))
+    .pop()
+    .ok_or_else(|| not_found("node not found in this run"))?;
+    if let (Some(reason), Some(decision_id)) = (read.refusal, read.decision_id) {
+        return Err(ControlError::Denied {
+            reason,
+            decision_id,
+        }
+        .into());
+    }
+    read.error
+        .map(Json)
+        .ok_or_else(|| not_found("node not found in this run"))
+}
+
+#[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/node-errors", operation_id = "readPersonRunNodeErrors",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
+    request_body = RunNodeErrorsRequest,
+    responses((status = 200, body = Vec<RunNodeErrorRead>, description = "Each asked node's error, refusal, or neither when it is not in that run, in the order asked"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
+        (status = 401, description = "Session rejected")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_node_errors(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<RunNodeErrorsRequest>,
+) -> Result<Json<Vec<RunNodeErrorRead>>, ApiError> {
+    Ok(Json(
+        read_person_run_node_errors(
+            &store,
+            (&context, principal),
+            (location_id, &target),
+            &request.nodes,
+        )
+        .await?,
+    ))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output", operation_id = "readPersonRunOutput",

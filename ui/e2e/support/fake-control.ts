@@ -221,6 +221,14 @@ export class FakeControl {
 		const path = url.pathname;
 		if (path === '/api/health') return this.#serverHealth(route);
 		if (path === '/api/control/runs/retry-member' && request.method() === 'POST') return this.#retryMember(route, request.postDataJSON() as Record<string, unknown>);
+		if (path.endsWith('/node-errors') && request.method() === 'POST') {
+			// As the server: each asked node's error, in the order asked; a node no run reported has none.
+			const asked = (request.postDataJSON() as { nodes: { run_id: string; node_key: string }[] }).nodes;
+			return json(route, asked.map(({ run_id, node_key }) => {
+				const message = this.nodeErrors[`${run_id}/${node_key}`];
+				return { run_id, node_key, error: message === undefined ? null : { node_key, error_code: null, message, path: null }, refusal: null, decision_id: null };
+			}));
+		}
 		if (this.signedOut && path === '/api/control/bootstrap') return json(route, { error: 'sign in required' }, 401);
 		if (path === '/api/control/bootstrap') {
 			return json(route, {
@@ -385,12 +393,6 @@ export class FakeControl {
 			const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 			const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
 			return { events, statements: [], output };
-		}
-		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
-		if (nodeError) {
-			const key = decodeURIComponent(nodeError[1]);
-			const message = this.nodeErrors[`${run.id}/${key}`];
-			return message === undefined ? null : { node_key: key, error_code: null, message, path: null };
 		}
 		const evidence = /^checks\/([^/]+)\/evidence$/.exec(part);
 		if (evidence) return this.checkEvidence[`${run.id}/${evidence[1]}`] ?? null;

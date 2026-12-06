@@ -134,8 +134,9 @@ test('node changes applied in turn over a live group run, across a server restar
 	await server.restartServer();
 	// It answers while it connects to the control database, with 503s until then.
 	await server.until('the restarted server to read the control database', async () => !!(await read()));
+	// The version is the group's newest run event, so any event since the last read moves it on.
 	const afterRestart = answers.at(-1)!;
-	expect([afterRestart.full, afterRestart.version], 'the first read after the restart').toEqual([false, before]);
+	expect([afterRestart.full, afterRestart.version >= before], 'the first read after the restart').toEqual([false, true]);
 
 	server.release();
 	await server.until('the group run to end', async () => {

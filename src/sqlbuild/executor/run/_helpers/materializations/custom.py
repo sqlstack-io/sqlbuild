@@ -266,7 +266,10 @@ def _run_custom_materialization(
             failure=build_failed_result(
                 entry=entry,
                 phase=ExecutionPhase.CUSTOM_MATERIALIZATION,
-                error=materialization_result.error or "custom materialization reported failure",
+                error=(
+                    materialization_result.error
+                    or "custom materialization returned failure without an exception"
+                ),
                 warnings=state.warnings,
                 audit_results=user_audit_results,
                 statement_recorder=state.statement_recorder,

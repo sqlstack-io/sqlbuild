@@ -1,0 +1,67 @@
+//! Error text can quote warehouse data, so each node's needs view.evidence on that node; each read is audited like evidence.
+
+use std::collections::BTreeSet;
+
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
+use crate::authorization::main::decisions::deny_authorization::deny;
+use crate::credentials::models::{Action, AuditContext, PermissionScope};
+use crate::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
+use crate::store::errors::ControlError;
+use crate::store::main::{begin::begin, commit::commit};
+use crate::store::models::{ControlStore, TransactionMode};
+use crate::warehouse_history::_helpers::run_failures::{
+    audit_node_error_reads, read_node_failures,
+};
+use crate::warehouse_history::constants::MAX_NODE_ERRORS_PER_READ;
+
+/// Each listed node's error in its run of this target, in the order asked, a refused node refused on its own entry.
+pub async fn read_person_run_node_errors(
+    store: &ControlStore,
+    (context, principal_id): (&AuditContext, Uuid),
+    (location_id, target): (Uuid, &str),
+    keys: &[RunNodeErrorKey],
+) -> Result<Vec<RunNodeErrorRead>, ControlError> {
+    if keys.is_empty() || keys.len() > MAX_NODE_ERRORS_PER_READ {
+        return Err(ControlError::Invalid(format!(
+            "ask for 1 to {MAX_NODE_ERRORS_PER_READ} node errors at a time, not {}",
+            keys.len()
+        )));
+    }
+    let scope_of = |nodes: BTreeSet<String>| PermissionScope {
+        action: Action::ViewEvidence,
+        location_id: Some(location_id),
+        target: Some(target.into()),
+        nodes,
+    };
+    let scopes: Vec<PermissionScope> = keys
+        .iter()
+        .map(|key| scope_of([key.node_key.clone()].into()))
+        .collect();
+    let context = AuditContext {
+        actor: format!("principal:{principal_id}"),
+        granting_role: "none".into(),
+        ..context.clone()
+    };
+    let transaction = begin(store, TransactionMode::Read).await?;
+    let (transaction, grants) =
+        decide_person_grants(transaction, principal_id, (target, &scopes)).await?;
+    let Some(grants) = grants else {
+        let asked = scope_of(keys.iter().map(|key| key.node_key.clone()).collect());
+        return deny(
+            transaction,
+            &context,
+            json!(asked),
+            "authenticated active person required",
+        )
+        .await;
+    };
+    let (transaction, found) =
+        read_node_failures(transaction, (location_id, target), (keys, &grants)).await?;
+    let (transaction, reads) =
+        audit_node_error_reads(transaction, context, (keys, &scopes), (grants, &found)).await?;
+    commit(transaction).await?;
+    Ok(reads)
+}

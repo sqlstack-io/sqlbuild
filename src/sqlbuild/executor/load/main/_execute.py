@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -21,6 +22,7 @@ from sqlbuild.executor.load._helpers.loader_invocation import (
     interpret_loader_return,
 )
 from sqlbuild.executor.load.classes.loader_context import LoaderContext
+from sqlbuild.executor.load.constants import LOADER_READ_PHASE, LOADER_WRITE_PHASE
 from sqlbuild.executor.load.main._run_on_engine import run_on_engine
 from sqlbuild.executor.load.models import (
     LoaderDestination,
@@ -29,7 +31,7 @@ from sqlbuild.executor.load.models import (
     LoadExecutionResult,
     LoadRuntimeParams,
 )
-from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
@@ -101,6 +103,7 @@ def _execute_source_load(
     )
     start: float = time.monotonic()
     resource_kind: ExecutionResourceKind = load_resource_kind(source_entry)
+    phase: str = LOADER_WRITE_PHASE
     try:
         if not runtime.schema_prepared:
             adapter.ensure_schema(
@@ -109,6 +112,7 @@ def _execute_source_load(
                 schema=source_entry.schema,
                 statement_recorder=statement_recorder,
             )
+        phase = LOADER_READ_PHASE
         context: LoaderRunState = build_loader_run_state(
             source_entry=source_entry,
             loader_function=loader_function,
@@ -122,6 +126,7 @@ def _execute_source_load(
             on_progress=on_progress,
         )
         if source_entry.write_strategy is not None:
+            phase = LOADER_WRITE_PHASE
             return run_on_engine(
                 source_entry=source_entry,
                 loader_function=loader_function,
@@ -168,6 +173,7 @@ def _execute_source_load(
         )
         if early_result is not None:
             return early_result
+        phase = LOADER_WRITE_PHASE
         return run_on_engine(
             source_entry=source_entry,
             loader_function=loader_function,
@@ -177,14 +183,16 @@ def _execute_source_load(
             sqlbuild=context,
             returned=returned,
         )
-    except Exception as error:
-        return LoadExecutionResult(
+    except (Exception, asyncio.CancelledError) as error:
+        return failed_result(
+            LoadExecutionResult,
+            reason=f"Loader {phase} failed",
+            error=error,
+            phase=phase,
             source_name=source_entry.name,
             loader_name=loader_function.name,
-            status=ExecutionStatus.FAILED,
             target=destination_relation,
             resource_kind=resource_kind,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
-            error_message=str(error),
         )

@@ -13,6 +13,7 @@ from sqlbuild._native import (
     CompiledObjectKey,
     CompiledRelationLocation,
     DiscoveredLoaderFunction,
+    FailureRecord,
     FunctionPlanEntry,
     LoadPlanEntry,
     ModelPlanEntry,
@@ -151,10 +152,9 @@ class BuildInitialState:
     """Pre-seeded scheduler state carried in from earlier lifecycle phases."""
 
     warehouse_relations: dict[str, RelationInfo] | None = None
-    precompleted_keys: frozenset[CompiledObjectKey] = frozenset()
     initial_load_results: tuple[LoadExecutionResult, ...] = ()
     verdicts: BuildVerdicts | None = None
-    """Whether each node runs, given what ingress Python decided; the plan's own when None."""
+    """Whether each node runs, and the SQL nodes already done; the plan's own when None."""
 
 
 @dataclass(frozen=True)
@@ -170,6 +170,7 @@ class SeedExecutionResult:
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,7 @@ class FunctionExecutionResult:
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

@@ -366,7 +366,7 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 		runId: run.id,
 		jobKey: run.jobKey,
 		status: nodeStatus(wire.status),
-		attempt: 1,
+		attempt: run.memberAttempt ?? 1,
 		startedAt: wire.started_at ?? null,
 		endedAt: wire.ended_at ?? null,
 		rowsAffected: wire.rows_affected ?? null,

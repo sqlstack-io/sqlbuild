@@ -298,6 +298,14 @@ export type RunNodeError = {
 	file: string | null;
 };
 
+/** One node's error read in a batch: its error, why it was refused, or neither when the node is not in that run. */
+export type RunNodeErrorRead = {
+	runId: string;
+	nodeKey: string;
+	error: RunNodeError | null;
+	refusal: string | null;
+};
+
 export type RunEdge = { from: string; to: string };
 
 export const RECALL_EVENT_TYPES = [

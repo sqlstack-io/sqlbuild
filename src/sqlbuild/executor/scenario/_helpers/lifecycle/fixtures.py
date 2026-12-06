@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 from sqlbuild._native import ScenarioFixturePlan, SeedPlanEntry
@@ -12,6 +11,7 @@ from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.scenario.constants import SCENARIO_EXEC_SEED_FAILED
 from sqlbuild.executor.scenario.main._fixtures import execute_scenario_fixture
 from sqlbuild.executor.scenario.models import ScenarioFixtureExecutionResult
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed.main._execute import execute_seed
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
@@ -72,14 +72,14 @@ def execute_scenario_seed_entries(
             )
             if result.status == ExecutionStatus.FAILED:
                 error_message: str = result.error_message or "seed load failed"
-                result = replace(
+                result = failed_result(
                     result,
-                    error_code=result.error_code or SCENARIO_EXEC_SEED_FAILED,
+                    code=result.error_code or SCENARIO_EXEC_SEED_FAILED,
                     error_help=(
                         result.error_help
                         or "Check the seed file, schema metadata, and scenario relation target."
                     ),
-                    error_message=(
+                    reason=(
                         f"scenario seed '{seed_entry.name}' failed to load into "
                         "'"
                         f"{seed_entry.destination.qualified_name or seed_entry.destination.name}': "

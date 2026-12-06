@@ -71,7 +71,8 @@ pub(crate) async fn report(
         (RunAuthority::Worker { run_id, claim_id }, &request),
         facts.origin.as_deref(),
     )
-    .await?;
+    .await
+    .map_err(logged_refusal(run_id))?;
     Ok(Json(MutationResponse { applied }))
 }
 
@@ -88,7 +89,7 @@ pub(crate) async fn report_batch(
 ) -> Result<Json<RunChangeBatchReceipt>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     if batch.changes.len() > MAX_RUN_CHANGE_BATCH {
-        return Err(ApiError {
+        return Err(logged_refusal(run_id)(ApiError {
             status: StatusCode::BAD_REQUEST,
             message: format!(
                 "a batch holds at most {MAX_RUN_CHANGE_BATCH} changes, not {}",
@@ -96,7 +97,7 @@ pub(crate) async fn report_batch(
             ),
             decision_id: None,
             cause: None,
-        });
+        }));
     }
     if batch
         .changes
@@ -115,8 +116,23 @@ pub(crate) async fn report_batch(
         (RunAuthority::Worker { run_id, claim_id }, &batch.changes),
         facts.origin.as_deref(),
     )
-    .await?;
+    .await
+    .map_err(logged_refusal(run_id))?;
     Ok(Json(RunChangeBatchReceipt { applied }))
+}
+
+/// Log a worker's report the server refuses as invalid or conflicting, by its run, before the worker hears why; the worker's own log and the run's record name the same reason.
+fn logged_refusal<E: Into<ApiError>>(run_id: Uuid) -> impl FnOnce(E) -> ApiError {
+    move |error| {
+        let error: ApiError = error.into();
+        if matches!(error.status, StatusCode::BAD_REQUEST | StatusCode::CONFLICT) {
+            eprintln!(
+                "run {run_id}: refused a worker's report with HTTP {}: {}",
+                error.status, error.message
+            );
+        }
+        error
+    }
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/heartbeat", params(("run_id" = Uuid, Path)),

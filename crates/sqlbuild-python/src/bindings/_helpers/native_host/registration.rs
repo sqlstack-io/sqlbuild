@@ -8,6 +8,7 @@ use sqlbuild_python_front::discovered_sets::main::register_discover_runner::regi
 use crate::bindings::_helpers::native_host::discover_runner::run_discover;
 
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::node_failures::main::register_node_failures::register_node_failures;
 use sqlbuild_python_planner::live_reads::main::register_live_reads::register_live_reads;
 use sqlbuild_python_planner::planner_warehouse::main::reads::register_exception_types::register_exception_types;
 
@@ -18,6 +19,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     register_exception_types(module)?;
     module.add_class::<Dialect>()?;
+    register_node_failures(module)?;
     register_live_reads(module)?;
     register_discover_runner(run_discover);
     sqlbuild_python_base::orchestration_reads::main::register_orchestration_declarations::register_orchestration_declarations(module)

@@ -43,6 +43,7 @@ from sqlbuild.executor.run.models import (
     TableTargets,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
@@ -63,31 +64,23 @@ def build_failed_result(
 ) -> ModelExecutionResult:
     """Build a failed ModelExecutionResult for a specific phase."""
 
-    rendered_error, rendered_code, rendered_help = _render_failure_error(
+    _, rendered_code, rendered_help = _render_failure_error(
         error=error, fallback_code=_fallback_code_for_phase(phase)
     )
-    if error_prefix is not None:
-        rendered_error = f"{error_prefix}: {rendered_error}"
-
-    statement_recorder.log(
-        message=f"model {entry.name} failed phase={phase.value} error={rendered_error}"
-    )
-    if staging_relation is not None:
-        statement_recorder.log(message=f"staging relation kept for inspection: {staging_relation}")
-
-    return ModelExecutionResult(
+    stated: bool = isinstance(error, str)
+    result: ModelExecutionResult = failed_result(
+        ModelExecutionResult,
+        reason=_stated_reason(error=error, prefix=error_prefix) if stated else error_prefix,
+        error=None if isinstance(error, str) else error,
+        phase=phase,
+        code=rendered_code,
         model_name=entry.name,
-        status=ExecutionStatus.FAILED,
-        failed_phase=phase,
         staging_relation=staging_relation,
         promoted_relation=promoted_relation,
         audit_results=tuple(audit_results),
         warning_messages=tuple(warnings),
-        lifecycle_events=statement_recorder.snapshot(),
         hook_results=tuple(hook_results or ()),
-        error_code=rendered_code,
         error_help=rendered_help,
-        error_message=rendered_error,
         failed_sql=_failed_sql(error),
         future_cursor_safety=_future_cursor_safety(entry),
         maximum_start_safety=_maximum_start_safety(entry=entry, error=error),
@@ -98,6 +91,18 @@ def build_failed_result(
         microbatch_strategy=entry.microbatch_strategy,
         microbatch_plan_reason=entry.reason.value,
     )
+    statement_recorder.log(
+        message=f"model {entry.name} failed phase={phase.value} error={result.error_message}"
+    )
+    if staging_relation is not None:
+        statement_recorder.log(message=f"staging relation kept for inspection: {staging_relation}")
+    return replace(result, lifecycle_events=statement_recorder.snapshot())
+
+
+def _stated_reason(*, error: str | BaseException, prefix: str | None) -> str:
+    """A string failure as the site states it, after its prefix when it has one."""
+
+    return str(error) if prefix is None else f"{prefix}: {error}"
 
 
 def _failed_sql(error: str | BaseException) -> str | None:

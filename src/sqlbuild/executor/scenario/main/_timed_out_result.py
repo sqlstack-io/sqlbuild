@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import dataclasses
-
 from sqlbuild.executor.scenario.models import ScenarioRunResult
-from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
 from sqlbuild.runtime.execution_limits.main.timeout_report_lines import timeout_report_lines
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutReport
@@ -23,10 +21,4 @@ def timed_out_scenario_result(
         "[settings] scenario_timeout in sqlbuild_project.toml (or sqlbuild_local.toml), or",
         "--scenario-timeout for one run.",
     ]
-    return dataclasses.replace(
-        result,
-        status=ExecutionStatus.FAILED,
-        error_code=ITEM_TIMEOUT_CODE,
-        error_help=None,
-        error_message="\n".join(lines),
-    )
+    return failed_result(result, reason="\n".join(lines), code=ITEM_TIMEOUT_CODE, error_help=None)

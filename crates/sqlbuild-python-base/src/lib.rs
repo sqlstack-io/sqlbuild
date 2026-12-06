@@ -18,6 +18,7 @@ pub mod frontier;
 pub mod invocation_phases;
 pub mod native_host;
 pub mod native_threads;
+pub mod node_failures;
 pub mod orchestration_reads;
 pub mod planner_identity;
 pub mod presentation_text;

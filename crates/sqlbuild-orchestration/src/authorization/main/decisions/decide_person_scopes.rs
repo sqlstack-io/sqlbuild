@@ -2,11 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::denial_reason;
-use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
-};
-use crate::credentials::models::{DefaultRole, PermissionScope};
+use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
+use crate::credentials::models::PermissionScope;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -14,18 +11,17 @@ use crate::store::models::ControlTransaction;
 pub(crate) async fn decide_person_scopes(
     transaction: ControlTransaction,
     principal_id: Uuid,
-    (target, scopes): (&str, &[PermissionScope]),
+    scopes: (&str, &[PermissionScope]),
 ) -> Result<(ControlTransaction, Option<Vec<Option<String>>>), ControlError> {
-    let (transaction, rows) =
-        person_role_rows(transaction, principal_id, Some(target.into())).await?;
-    let Some(rows) = rows else {
+    let (transaction, grants) = decide_person_grants(transaction, principal_id, scopes).await?;
+    let Some(grants) = grants else {
         return Ok((transaction, None));
     };
-    let mut refusals: Vec<Option<String>> = Vec::new();
-    for scope in scopes {
-        refusals.push(match decide_grant(&rows, scope, DefaultRole::None) {
-            GrantDecision::Granted(_) => None,
-            GrantDecision::Denied(missing) => Some(denial_reason(scope.action, &missing)?.1),
+    let mut refusals: Vec<Option<String>> = Vec::with_capacity(grants.len());
+    for grant in grants {
+        refusals.push(match grant {
+            Ok(_) => None,
+            Err((_, shown)) => Some(shown),
         });
     }
     Ok((transaction, Some(refusals)))
