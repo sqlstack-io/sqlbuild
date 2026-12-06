@@ -138,8 +138,7 @@ export class GraphFlow {
 					const kept = anchoredViewport(held.view, held.before, after);
 					const pane = this.pane?.();
 					this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
-				}
-				else if (this.fitted && this.#options.place?.()) this.#refit = false;
+				} else if (this.fitted && this.#options.place?.()) this.#refit = false;
 				else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
 					this.#refit = false;
 					this.fit?.({ duration: 0 });
