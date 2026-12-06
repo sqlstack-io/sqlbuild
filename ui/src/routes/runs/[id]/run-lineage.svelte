@@ -11,7 +11,7 @@
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
-	import { folderTree, layoutFolderGraph, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
+	import { folderTree, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
 	import type { CatalogNode, RunNode } from '$lib/api';
@@ -58,7 +58,7 @@
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	let open = $state<ReadonlySet<string> | null>(null);
 	// Laid out and fitted whenever what is drawn changes; a live update to the same cards keeps their places.
-	const flow = new GraphFlow({ layout: layoutFolderGraph, fitEachLayout: true });
+	const flow = new GraphFlow({ layout: () => ({ kind: 'folder' }), fitEachLayout: true });
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
 	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {

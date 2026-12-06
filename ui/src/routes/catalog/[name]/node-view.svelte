@@ -24,7 +24,8 @@
 	import { untrack } from 'svelte';
 	import { formatAgo } from '$lib/format/time';
 	import { statusLabel } from '$lib/build-area/node-status';
-	import { kindLine, kindTabLabel, kindTabOf, nodeIcon, nodeIconKey, shortName, sqlVersions } from '$lib/build-area/labels';
+	import { kindLine, kindTabLabel, kindTabOf, nodeIconKey, shortName, sqlVersions } from '$lib/build-area/labels';
+	import { nodeIcon } from '$lib/build-area/node-icons';
 	import { cardData } from '$lib/lineage/catalog-graph';
 	import OverviewTab from './overview-tab.svelte';
 	import DriftTab from './drift-tab.svelte';

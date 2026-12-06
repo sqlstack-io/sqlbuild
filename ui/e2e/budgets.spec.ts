@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url';
 // on how many frames the machine draws. Budgets sit just above the measured values; the breakdown next
 // to each says where the count comes from.
 
-type Cost = { restyles: number; relayouts: number; forced: number; widest: number; animations: number; animated: number; mutations: number; nodes: number; drawn: number; reads: number; calls: number };
-// Only some gestures budget their calls, restyles and relayouts; the rest report them.
-type Budget = Omit<Cost, 'calls' | 'restyles' | 'relayouts'> & Partial<Pick<Cost, 'calls' | 'restyles' | 'relayouts'>>;
+type Cost = { restyles: number; relayouts: number; forced: number; widest: number; animations: number; animated: number; mutations: number; nodes: number; drawn: number; reads: number; calls: number; layout: number };
+// Only some gestures budget their calls, restyles and relayouts, and the page thread's layout calls; the rest report them.
+type Budget = Omit<Cost, 'calls' | 'restyles' | 'relayouts' | 'layout'> & Partial<Pick<Cost, 'calls' | 'restyles' | 'relayouts' | 'layout'>>;
 
 const RATE = Number(process.env.BUDGET_CPU_RATE ?? '1');
 const TRACE = !!process.env.BUDGET_TRACE;
@@ -182,26 +182,28 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 }
 
 const MOCK_SOURCE = '/src/lib/api/mock/';
-const inMock = new Map<string, (offset: number) => boolean>();
+/** The graph layout's own code and dagre's: a layout run on the page's thread calls into these. */
+const LAYOUT_SOURCES = ['/src/lib/lineage/layout.ts', '/@dagrejs/dagre/'];
+const sources = new Map<string, (offset: number) => string>();
 /** Whether the build has source maps: its route modules each have one. */
 let mapped: boolean | undefined;
 const buildHasMaps = () => (mapped ??= readdirSync(fileURLToPath(new URL('../build/_app/immutable/nodes', import.meta.url))).some((f) => f.endsWith('.js.map')));
 
 /**
- * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
- * the build's source maps (`vite build --sourcemap`). The mock answers every read in the page, as the
- * server would outside it, so its calls are the server's work, not the UI's.
+ * The source file of the function starting at `offset` of the built script at `pathname`, from the build's
+ * source maps (`vite build --sourcemap`); empty when the script has no source of its own. The mock answers
+ * every read in the page, as the server would outside it, so its calls are the server's work, not the UI's.
  */
-function mockAt(pathname: string): (offset: number) => boolean {
-	const known = inMock.get(pathname);
+function sourceAt(pathname: string): (offset: number) => string {
+	const known = sources.get(pathname);
 	if (known) return known;
 	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
 	const source = readFileSync(file, 'utf8');
 	// A script the bundler wrote with no source of its own, such as its module preload helper, has no map
 	// and holds none of the mock's code; in a build with maps, every other script names its map.
 	if (!source.includes('//# sourceMappingURL=') && buildHasMaps()) {
-		const none = () => false;
-		inMock.set(pathname, none);
+		const none = () => '';
+		sources.set(pathname, none);
 		return none;
 	}
 	let map: TraceMap;
@@ -212,33 +214,42 @@ function mockAt(pathname: string): (offset: number) => boolean {
 	}
 	const lineStarts = [0];
 	for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
-	const test = (offset: number) => {
+	const at = (offset: number) => {
 		let line = 0;
 		for (let step = 1 << 20; step > 0; step >>= 1) if (line + step < lineStarts.length && lineStarts[line + step] <= offset) line += step;
-		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source?.includes(MOCK_SOURCE) ?? false;
+		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source ?? '';
 	};
-	inMock.set(pathname, test);
-	return test;
+	sources.set(pathname, at);
+	return at;
 }
 
 /** The function call counts since the last take, which resets them. */
 const takeCalls = async (cdp: CDPSession) => (await cdp.send('Profiler.takePreciseCoverage')).result;
 
 /**
- * The UI's function calls in a take. Only the app's own scripts count: Playwright's injected scripts poll
- * locators on a timer, so their calls depend on how fast the machine runs. Of those, the mock client's
- * are left out (`mockAt`), which reads source maps, so it runs after the gesture's other counts are read.
+ * The UI's function calls in a take on the page's thread, and how many of them are the graph layout's. Only
+ * the app's own scripts count: Playwright's injected scripts poll locators on a timer, so their calls depend
+ * on how fast the machine runs. Of those, the mock client's are left out (`sourceAt`), which reads source
+ * maps, so it runs after the gesture's other counts are read. A worker's calls are its own, outside the page.
  */
-function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): number {
+function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): { calls: number; layout: number } {
 	const origin = new URL(page.url()).origin;
 	let calls = 0;
+	let layout = 0;
 	for (const script of result) {
 		if (!script.url.startsWith(origin)) continue;
 		const { pathname } = new URL(script.url);
-		const mock = pathname.endsWith('.js') ? mockAt(pathname) : () => false;
-		for (const fn of script.functions) if (fn.ranges[0].count > 0 && !mock(fn.ranges[0].startOffset)) calls += fn.ranges[0].count;
+		const source = pathname.endsWith('.js') ? sourceAt(pathname) : () => '';
+		for (const fn of script.functions) {
+			const count = fn.ranges[0].count;
+			if (!count) continue;
+			const from = source(fn.ranges[0].startOffset);
+			if (from.includes(MOCK_SOURCE)) continue;
+			calls += count;
+			if (LAYOUT_SOURCES.some((s) => from.includes(s))) layout += count;
+		}
 	}
-	return calls;
+	return { calls, layout };
 }
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
@@ -262,7 +273,7 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 	const took = await takeCalls(cdp);
 	const after = await counters(page, cdp);
 	await counting(page, false);
-	const calls = uiCalls(page, took);
+	const { calls, layout } = uiCalls(page, took);
 	const readNames = Object.entries(after.readsByName)
 		.map(([name, n]) => [name, n - (before.readsByName[name] ?? 0)] as const)
 		.filter(([, n]) => n > 0)
@@ -281,7 +292,8 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 		nodes: after.nodes,
 		drawn: await page.locator(drawnSelector).count(),
 		reads: after.reads - before.reads,
-		calls
+		calls,
+		layout
 	};
 }
 
@@ -374,6 +386,20 @@ for (const { name, path } of GRAPHS) {
 		judge(`${name} drag-pan`, await cost(page, cdp, CARD, () => drag(page, empty, 40)), BUDGETS[`${name} drag-pan`]);
 	});
 }
+
+// Expand all on a project whose folders all wait on each other, at every depth: it opens what fits in
+// the 600 cards drawn, about 590, and lays them out on the compound path. The layout's own work, and
+// dagre's, is the worker's; the page's thread only draws what it sends back.
+test('Lineage: Expand all on a project whose folders all wait on each other', async ({ page }) => {
+	test.setTimeout(240_000);
+	const cdp = await open(page, '/lineage?mock&tangled&still', `.graph-canvas:not(.unfitted) ${CARD}`);
+	const measured = await cost(page, cdp, CARD, async () => {
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await page.locator('.expand-note').waitFor();
+		await page.locator('.graph-canvas:not(.laying):not(.unfitted) .svelte-flow__node-folderBox:not(.unplaced)').first().waitFor({ timeout: 120_000 });
+	});
+	judge('Lineage Expand all', measured, BUDGETS['Lineage Expand all']);
+});
 
 const ROW = 'table.sb-table tbody tr:not(.spacer)';
 
@@ -585,6 +611,11 @@ const BUDGETS: Record<string, Budget> = {
 	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3400, drawn: 16, reads: 0 },
 	// 40 transform writes, 2 card classes and the settle. Measured restyles 48, relayouts 0, forced 0–1,
 	// widest 50, mutations 44.
+	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
+	// (44.6 million of its 54.5 million calls before the worker). New cards are drawn hidden until placed,
+	// which restyles each card's contents as it shows. Measured restyles 9592, relayouts 41655, forced 2,
+	// widest 17735, mutations 9611, nodes 59091, drawn 594, calls 10,346,521.
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 17920, animations: 339, animated: 86, mutations: 9710, nodes: 59700, drawn: 600, reads: 0, calls: 10_450_000, layout: 0 },
 	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3400, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '@xyflow/svelte/dist/style.css';
 	import { Controls, SvelteFlow, ViewportPortal, type Edge, type Node, type Viewport } from '@xyflow/svelte';
-	import { setContext, untrack } from 'svelte';
+	import { onDestroy, setContext, untrack } from 'svelte';
 	import { COMPACT_TAILS, compactTitleOf, siblingLeads, siblingTails, type CompactTails } from './compact-tails';
 	import { unzoom } from '$lib/lineage/hit-area';
 	import { obstacles, shareObstacles } from '$lib/lineage/edge-routes';
@@ -71,6 +71,7 @@
 	// and run through the gaps between cards rather than across them. Where the cards are is worked out
 	// when the nodes change (a layout, a measure, a drop), never as the view pans or zooms.
 	$effect(() => graph?.follow());
+	onDestroy(() => graph?.stop());
 	$effect(() => {
 		if (graph && element) graph.pane = () => element!.getBoundingClientRect();
 	});
@@ -156,7 +157,7 @@
 	const controlScale = $derived(unzoom(settledZoom));
 </script>
 
-<div class="graph-canvas sb-flow" class:framed class:compact class:moving class:unfitted={!fitted && nodes.length > 0} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
+<div class="graph-canvas sb-flow" class:framed class:compact class:moving class:unfitted={!fitted && nodes.length > 0} class:laying={graph?.laying} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
 	<SvelteFlow bind:nodes bind:edges edgeTypes={allEdgeTypes} fitView={fitOnInit || undefined} elevateEdgesOnSelect={false} minZoom={0.1} proOptions={{ hideAttribution: true }} {...flow}>
 		<FlowController bind:fitView={fit} bind:fitted bind:viewport bind:setViewport {fitFloor} {readable} {minFitZoom} />
 		<!-- The dot grid lives in the viewport, so it moves and scales with the graph's layer. -->
@@ -166,6 +167,7 @@
 		{#if controls === 'fit'}<FitControls onfit={() => fit?.()} {showLock} label={fitLabel} />{:else if controls === 'full'}<Controls {showLock} />{/if}
 		{@render children?.()}
 	</SvelteFlow>
+	{#if graph?.laying}<div class="laying-note" role="status">Laying out…</div>{/if}
 </div>
 
 <style>
@@ -224,6 +226,40 @@
 		background-position: 32px 32px;
 		background-size: 64px 64px;
 		pointer-events: none;
+	}
+	/* A card or edge a layout still has to place: measured, but neither seen nor clicked until placed. Over
+	   the visibility Svelte Flow sets on each card it has measured. */
+	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).unplaced) {
+		visibility: hidden !important;
+	}
+	/* What the graph no longer has stays in sight until the new layout replaces it, but takes no pointer. */
+	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).leaving),
+	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).leaving *) {
+		pointer-events: none !important;
+	}
+	/* Shown only when a layout takes long enough to notice. */
+	.laying-note {
+		position: absolute;
+		top: 8px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 10;
+		padding: 2px 8px;
+		border: 1px solid var(--border);
+		border-radius: 2px;
+		background: var(--card);
+		color: var(--muted-foreground);
+		font-size: 12px;
+		pointer-events: none;
+		animation: laying-shown 0s 300ms both;
+	}
+	@keyframes laying-shown {
+		from {
+			visibility: hidden;
+		}
+		to {
+			visibility: visible;
+		}
 	}
 	.unfitted :global(.svelte-flow__viewport),
 	.unfitted :global(.svelte-flow__controls) {

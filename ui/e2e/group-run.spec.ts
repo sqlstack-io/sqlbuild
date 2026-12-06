@@ -774,6 +774,8 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// Once the inner box is laid out and shown.
+	await expect(heads.last()).toBeVisible();
 	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;

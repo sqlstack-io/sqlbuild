@@ -10,12 +10,17 @@ test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const MAX_DRAWN = 600;
+/** The cards Expand all draws on the tangled project: what fits in the cap. */
+const EXPANDED = 593;
 const sql = (from: string) => `MODEL (\n  description "Orders by region",\n  columns (\n    order_id (type BIGINT),\n  ),\n);\n\nSELECT order_id FROM __ref("${from}")\n`;
 const cards = (page: Page) => page.locator('.svelte-flow__node');
 const tooMany = (page: Page) => page.getByRole('status').filter({ hasText: 'Too many nodes to draw at once' });
 
 /** Waits for the graph to settle, then checks it draws something, within the cap, with no "too many" card. */
 async function drawnWithinCap(page: Page): Promise<number> {
+	// Laid out: no card waiting for its place or kept in sight from the drawing before.
+	await expect(page.locator('.svelte-flow__node:is(.unplaced, .leaving)')).toHaveCount(0, { timeout: 60_000 });
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(0, { timeout: 60_000 });
 	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0, { timeout: 60_000 });
 	await expect(cards(page).first()).toBeVisible({ timeout: 60_000 });
 	// Something to look at: a card inside the canvas, not only somewhere off the view.
@@ -69,6 +74,16 @@ test.describe('a deep project whose folders all wait on each other', () => {
 
 	test('every way of opening folders draws within the cap, and a loop never opens a folder', async ({ page }) => {
 		test.setTimeout(300_000);
+		// Every layout answers two seconds late, as on a slow machine, so a click lands while one runs.
+		await page.route('**/layout.worker*.js', async (route) => {
+			const response = await route.fetch();
+			await route.fulfill({ response, body: `const post = self.postMessage.bind(self); self.postMessage = (m) => setTimeout(() => post(m), 2000);\n${await response.text()}` });
+		});
+		// The page's own scripts, not the layout worker's.
+		const scripts: Promise<string>[] = [];
+		page.on('response', (r) => {
+			if (r.request().resourceType() === 'script' && !r.url().includes('layout.worker')) scripts.push(r.text());
+		});
 		await page.goto(`${server.uiUrl}/lineage`);
 		// The first draw: tangled top-level folders stay closed, waits both ways drawn as one edge each.
 		const first = await drawnWithinCap(page);
@@ -100,19 +115,30 @@ test.describe('a deep project whose folders all wait on each other', () => {
 		await expect(page.locator('.svelte-flow__node[data-id="group:north"]')).toHaveCount(1);
 		await drawnWithinCap(page);
 
-		// Expand all opens what fits and says what it left closed.
-		// Long tasks while it lays out, for the record: the layout runs on the page's thread.
-		await page.evaluate(() => {
-			(window as unknown as { longest: number }).longest = 0;
-			new PerformanceObserver((list) => {
-				for (const e of list.getEntries()) (window as unknown as { longest: number }).longest = Math.max((window as unknown as { longest: number }).longest, e.duration);
-			}).observe({ type: 'longtask' });
-		});
+		// Expand all opens what fits and says what it left closed. The layout runs in the layout worker: no
+		// script on the page holds layout code, and the page answers a second click while the worker lays out.
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await expect(page.getByRole('status').filter({ hasText: 'Laying out…' })).toBeVisible();
+		// Meanwhile the drawing before stays in sight, and nothing new shows until it is placed.
+		for (const top of TOPS) await expect(page.locator(`.svelte-flow__node.leaving[data-id="group:${top}"]`)).toBeVisible();
+		await expect(page.locator('.svelte-flow__node.unplaced').first()).toBeHidden();
+		await page.screenshot({ path: test.info().outputPath('laying-out.png') });
+		// Collapse all while Expand all lays out: the page draws the collapse, and the expand never lands.
+		await page.getByRole('button', { name: 'Collapse all' }).click();
+		expect(await drawnWithinCap(page)).toBe(first);
+		// Past when the expand's layout would have answered.
+		await page.waitForTimeout(2_500);
+		expect(await drawnWithinCap(page)).toBe(first);
+		for (const top of TOPS) await expect(page.locator(`.svelte-flow__node[data-id="group:${top}"]:not(.unplaced)`)).toHaveCount(1);
+		await expect(page.locator('.expand-note')).toHaveCount(0);
+
 		await page.getByRole('button', { name: 'Expand all' }).click();
 		await expect(page.locator('.expand-note')).toContainText('left closed · limit 600 cards');
-		await drawnWithinCap(page);
+		expect(await drawnWithinCap(page)).toBe(EXPANDED);
 		await page.screenshot({ path: test.info().outputPath('expand-all.png') });
-		console.log('expand-all longest task ms', await page.evaluate(() => (window as unknown as { longest: number }).longest), 'cards', await cards(page).count());
+		// Dagre's own error text marks its code: it ships in the worker's script, which the page never loads.
+		expect(scripts.length).toBeGreaterThan(0);
+		expect((await Promise.all(scripts)).filter((s) => s.includes('Not possible to find intersection inside of the rectangle'))).toEqual([]);
 
 		// A link to one node, deep inside the last folder the chain reaches, draws that node.
 		const deepest = name(leaves.at(-1)!, PER_LEAF - 1);
