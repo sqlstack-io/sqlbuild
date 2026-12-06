@@ -11,6 +11,7 @@
 		maxLines = 12,
 		compiled,
 		mode = $bindable<'raw' | 'compiled'>('raw'),
+		scroll = false,
 		onOpen
 	}: {
 		file: string;
@@ -20,6 +21,8 @@
 		/** Compiled SQL from the server; defaults to substituting refs in `code`. */
 		compiled?: string;
 		mode?: 'raw' | 'compiled';
+		/** Grows with the code, then scrolls; long lines scroll sideways instead of wrapping. */
+		scroll?: boolean;
 		onOpen?: () => void;
 	} = $props();
 
@@ -31,19 +34,19 @@
 	);
 </script>
 
-<div class="code-preview">
+<div class="code-preview" data-testid="code-preview">
 	<div class="head">
 		<span class="file">{file}</span>
 		{#if language === 'sql'}
-			<div class="ml-auto">
+			<div class="toggle">
 				<SegmentedFilter label="SQL" bind:value={mode} options={[{ value: 'raw', label: 'Raw' }, { value: 'compiled', label: 'Compiled' }]} />
 			</div>
 		{/if}
 		{#if onOpen}
-			<Button variant="ghost" size="icon-sm" class={language !== 'sql' ? 'ml-auto' : ''} onclick={onOpen} title="Open full view" aria-label="Open full view"><Maximize2Icon /></Button>
+			<Button variant="ghost" size="icon-sm" onclick={onOpen} title="Open full view" aria-label="Open full view"><Maximize2Icon /></Button>
 		{/if}
 	</div>
-	<div class="body">
+	<div class="body" class:scroll>
 		{#each lines.slice(0, maxLines) as line, i (i)}
 			<div class="line"><span class="ln">{i + 1}</span><code>{@html line || ' '}</code></div>
 		{/each}
@@ -70,7 +73,10 @@
 		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
+	/* The name gives way to the toggle and the open button, which stay whole at the right. */
 	.file {
+		min-width: 0;
+		flex: 1;
 		overflow: hidden;
 		font: 500 12px var(--font-mono);
 		text-overflow: ellipsis;
@@ -94,11 +100,30 @@
 		text-align: right;
 		user-select: none;
 	}
+	.toggle {
+		flex: none;
+	}
 	.line code {
 		min-width: 0;
 		font: inherit;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	.body.scroll {
+		max-height: 70vh;
+		overflow: auto;
+	}
+	.body.scroll .line {
+		width: max-content;
+		min-width: 100%;
+	}
+	.body.scroll code {
+		white-space: pre;
+	}
+	.body.scroll .ln {
+		position: sticky;
+		left: 0;
+		background: var(--sb-inset);
 	}
 	.more {
 		display: flex;

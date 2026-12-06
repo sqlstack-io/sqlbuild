@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
 	});
 	names.set(group, 'group');
-	for (const member of await server.members(group)) names.set(member.run_id, member.job_key);
+	for (const member of await server.members(group)) names.set(member.run_id, member.job_key ?? member.run_id);
 });
 
 test.afterAll(async () => {

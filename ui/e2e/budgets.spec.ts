@@ -8,18 +8,18 @@ import { fileURLToPath } from 'node:url';
 // awaited animation frames. Per gesture the suite counts, from a Chrome trace of it, the style and layout
 // invalidations the page's own changes cause, the style recalculations and layouts the app's scripts
 // force, the largest style recalculation, the animations started and the elements they restyled
-// (`render`); DOM mutation records (every Svelte
-// re-render that touches the page); the DOM nodes and cards or rows on the page afterwards; the mock
-// client's reads; and the UI's own JavaScript function calls (V8's precise coverage call counts for the
-// app's scripts, less the mock client's, which stands in for the server), which catch script work that
+// (`render`); DOM mutation records (every Svelte re-render that touches the page); the DOM nodes outside
+// the head and in it, and the cards or rows on the page afterwards; the mock client's reads; and the UI's
+// own JavaScript function calls (V8's precise coverage call counts for the app's scripts, less the mock
+// client's, which stands in for the server), which catch script work that
 // changes nothing on the page. Not the recalculations and layouts themselves: Chrome runs one per frame
 // that has any pending, and a running animation restyles on every frame, so how many there are depends
 // on how many frames the machine draws. Budgets sit just above the measured values; the breakdown next
 // to each says where the count comes from.
 
-type Cost = { restyles: number; relayouts: number; forced: number; widest: number; animations: number; animated: number; mutations: number; nodes: number; drawn: number; reads: number; calls: number };
-// Only some gestures budget their calls, restyles and relayouts; the rest report them.
-type Budget = Omit<Cost, 'calls' | 'restyles' | 'relayouts'> & Partial<Pick<Cost, 'calls' | 'restyles' | 'relayouts'>>;
+type Cost = { restyles: number; relayouts: number; forced: number; widest: number; animations: number; animated: number; mutations: number; nodes: number; head: number; drawn: number; reads: number; calls: number; layout: number };
+// Only some gestures budget their calls, restyles and relayouts, and the page thread's layout calls; the rest report them.
+type Budget = Omit<Cost, 'calls' | 'restyles' | 'relayouts' | 'layout'> & Partial<Pick<Cost, 'calls' | 'restyles' | 'relayouts' | 'layout'>>;
 
 const RATE = Number(process.env.BUDGET_CPU_RATE ?? '1');
 const TRACE = !!process.env.BUDGET_TRACE;
@@ -43,6 +43,15 @@ async function frames(page: Page, count = 2) {
 async function counters(page: Page, cdp: CDPSession) {
 	// Nodes counts detached nodes until they are collected, so collect first.
 	await cdp.send('HeapProfiler.collectGarbage');
+	// The head's nodes don't count: they are the bundler's preload links and styles, and how many there are follows how
+	// the app is split into files, not what the page draws. Nodes held after they left the page still count. The head
+	// is walked first, so a link added before the node count is read raises the reading rather than hiding.
+	const head = await page.evaluate(() => {
+		const walker = document.createTreeWalker(document.head, NodeFilter.SHOW_ALL);
+		let n = 1;
+		while (walker.nextNode()) n++;
+		return n;
+	});
 	const { metrics } = await cdp.send('Performance.getMetrics');
 	const value = (name: string) => metrics.find((m) => m.name === name)?.value ?? 0;
 	const page_ = await page.evaluate(() => {
@@ -52,7 +61,7 @@ async function counters(page: Page, cdp: CDPSession) {
 	const reads = Object.entries(page_.readsByName)
 		.filter(([name]) => !NOT_COUNTED.has(name))
 		.reduce((a, [, n]) => a + n, 0);
-	return { nodes: value('Nodes'), mutations: page_.mutations, reads, readsByName: page_.readsByName };
+	return { nodes: value('Nodes') - head, head, mutations: page_.mutations, reads, readsByName: page_.readsByName };
 }
 
 // What `render` reads: style and layout work (`devtools.timeline`), forced updates (`blink`), the
@@ -182,26 +191,28 @@ async function open(page: Page, path: string, ready: string): Promise<CDPSession
 }
 
 const MOCK_SOURCE = '/src/lib/api/mock/';
-const inMock = new Map<string, (offset: number) => boolean>();
+/** The graph layout's own code and dagre's: a layout run on the page's thread calls into these. */
+const LAYOUT_SOURCES = ['/src/lib/lineage/layout.ts', '/@dagrejs/dagre/'];
+const sources = new Map<string, (offset: number) => string>();
 /** Whether the build has source maps: its route modules each have one. */
 let mapped: boolean | undefined;
 const buildHasMaps = () => (mapped ??= readdirSync(fileURLToPath(new URL('../build/_app/immutable/nodes', import.meta.url))).some((f) => f.endsWith('.js.map')));
 
 /**
- * Whether the function starting at `offset` of the built script at `pathname` is the mock client's, from
- * the build's source maps (`vite build --sourcemap`). The mock answers every read in the page, as the
- * server would outside it, so its calls are the server's work, not the UI's.
+ * The source file of the function starting at `offset` of the built script at `pathname`, from the build's
+ * source maps (`vite build --sourcemap`); empty when the script has no source of its own. The mock answers
+ * every read in the page, as the server would outside it, so its calls are the server's work, not the UI's.
  */
-function mockAt(pathname: string): (offset: number) => boolean {
-	const known = inMock.get(pathname);
+function sourceAt(pathname: string): (offset: number) => string {
+	const known = sources.get(pathname);
 	if (known) return known;
 	const file = fileURLToPath(new URL(`../build${pathname}`, import.meta.url));
 	const source = readFileSync(file, 'utf8');
 	// A script the bundler wrote with no source of its own, such as its module preload helper, has no map
 	// and holds none of the mock's code; in a build with maps, every other script names its map.
 	if (!source.includes('//# sourceMappingURL=') && buildHasMaps()) {
-		const none = () => false;
-		inMock.set(pathname, none);
+		const none = () => '';
+		sources.set(pathname, none);
 		return none;
 	}
 	let map: TraceMap;
@@ -212,33 +223,42 @@ function mockAt(pathname: string): (offset: number) => boolean {
 	}
 	const lineStarts = [0];
 	for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lineStarts.push(i + 1);
-	const test = (offset: number) => {
+	const at = (offset: number) => {
 		let line = 0;
 		for (let step = 1 << 20; step > 0; step >>= 1) if (line + step < lineStarts.length && lineStarts[line + step] <= offset) line += step;
-		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source?.includes(MOCK_SOURCE) ?? false;
+		return originalPositionFor(map, { line: line + 1, column: offset - lineStarts[line] }).source ?? '';
 	};
-	inMock.set(pathname, test);
-	return test;
+	sources.set(pathname, at);
+	return at;
 }
 
 /** The function call counts since the last take, which resets them. */
 const takeCalls = async (cdp: CDPSession) => (await cdp.send('Profiler.takePreciseCoverage')).result;
 
 /**
- * The UI's function calls in a take. Only the app's own scripts count: Playwright's injected scripts poll
- * locators on a timer, so their calls depend on how fast the machine runs. Of those, the mock client's
- * are left out (`mockAt`), which reads source maps, so it runs after the gesture's other counts are read.
+ * The UI's function calls in a take on the page's thread, and how many of them are the graph layout's. Only
+ * the app's own scripts count: Playwright's injected scripts poll locators on a timer, so their calls depend
+ * on how fast the machine runs. Of those, the mock client's are left out (`sourceAt`), which reads source
+ * maps, so it runs after the gesture's other counts are read. A worker's calls are its own, outside the page.
  */
-function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): number {
+function uiCalls(page: Page, result: Awaited<ReturnType<typeof takeCalls>>): { calls: number; layout: number } {
 	const origin = new URL(page.url()).origin;
 	let calls = 0;
+	let layout = 0;
 	for (const script of result) {
 		if (!script.url.startsWith(origin)) continue;
 		const { pathname } = new URL(script.url);
-		const mock = pathname.endsWith('.js') ? mockAt(pathname) : () => false;
-		for (const fn of script.functions) if (fn.ranges[0].count > 0 && !mock(fn.ranges[0].startOffset)) calls += fn.ranges[0].count;
+		const source = pathname.endsWith('.js') ? sourceAt(pathname) : () => '';
+		for (const fn of script.functions) {
+			const count = fn.ranges[0].count;
+			if (!count) continue;
+			const from = source(fn.ranges[0].startOffset);
+			if (from.includes(MOCK_SOURCE)) continue;
+			calls += count;
+			if (LAYOUT_SOURCES.some((s) => from.includes(s))) layout += count;
+		}
 	}
-	return calls;
+	return { calls, layout };
 }
 
 /** The cost of `act`, which ends with the page settled; `drawn` counts `drawnSelector` afterwards. */
@@ -263,7 +283,7 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 	const took = await takeCalls(cdp);
 	const after = await counters(page, cdp);
 	await counting(page, false);
-	const calls = uiCalls(page, took);
+	const { calls, layout } = uiCalls(page, took);
 	const readNames = Object.entries(after.readsByName)
 		.map(([name, n]) => [name, n - (before.readsByName[name] ?? 0)] as const)
 		.filter(([, n]) => n > 0)
@@ -280,9 +300,11 @@ async function cost(page: Page, cdp: CDPSession, drawnSelector: string, act: () 
 		...traced,
 		mutations: after.mutations - before.mutations,
 		nodes: after.nodes,
+		head: after.head,
 		drawn: await page.locator(drawnSelector).count(),
 		reads: after.reads - before.reads,
-		calls
+		calls,
+		layout
 	};
 }
 
@@ -376,6 +398,20 @@ for (const { name, path } of GRAPHS) {
 	});
 }
 
+// Expand all on a project whose folders all wait on each other, at every depth: it opens what fits in
+// the 600 cards drawn, about 590, and lays them out on the compound path. The layout's own work, and
+// dagre's, is the worker's; the page's thread only draws what it sends back.
+test('Lineage: Expand all on a project whose folders all wait on each other', async ({ page }) => {
+	test.setTimeout(240_000);
+	const cdp = await open(page, '/lineage?mock&tangled&still', `.graph-canvas:not(.unfitted) ${CARD}`);
+	const measured = await cost(page, cdp, CARD, async () => {
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await page.locator('.expand-note').waitFor();
+		await page.locator('.graph-canvas:not(.laying):not(.unfitted) .svelte-flow__node-folderBox:not(.unplaced)').first().waitFor({ timeout: 120_000 });
+	});
+	judge('Lineage Expand all', measured, BUDGETS['Lineage Expand all']);
+});
+
 const ROW = 'table.sb-table tbody tr:not(.spacer)';
 
 test('Checks: second visit with thousands of checks, then scrolling the list', async ({ page }) => {
@@ -408,18 +444,24 @@ test('Plan: switching sections and showing more on a large changed build', async
 	test.setTimeout(180_000);
 	const PLAN_ROW = '.pane .plan-row';
 	const cdp = await open(page, `/plan?mock&large&still&cmd=${encodeURIComponent('sqb build --changed')}`, PLAN_ROW);
+	// A section click writes the section into the address a moment later, as a navigation, with SvelteKit's look
+	// over every link. Each step waits for it, so that work is counted with the click that caused it however long
+	// the step took, rather than in this step on a busy machine and the next on a fast one.
+	const inAddress = (key: string) => page.waitForURL((url) => url.searchParams.get('section') === key);
 	for (const key of ['first_run', 'unchanged', 'changed']) {
 		judge(
 			`Plan section ${key}`,
 			await cost(page, cdp, PLAN_ROW, async () => {
 				await page.locator(`.index .entry[data-section="${key}"]`).click();
 				await page.locator(`.pane[data-section="${key}"] .plan-row`).first().waitFor();
+				await inAddress(key);
 			}),
 			BUDGETS[`Plan section ${key}`]
 		);
 	}
 	await page.locator('.index .entry[data-section="unchanged"]').click();
 	await page.locator(`.pane[data-section="unchanged"] .plan-row`).nth(49).waitFor();
+	await inAddress('unchanged');
 	judge(
 		'Plan show more',
 		await cost(page, cdp, PLAN_ROW, async () => {
@@ -571,52 +613,60 @@ const CALLS_PER_ADDED_NODE: Record<string, number> = {
 	'10K acknowledge nodes out of date': 1
 };
 
+// `nodes` counts the page's nodes outside its head. `head` bounds the head on its own: its nodes are mostly
+// the bundler's preload links, one per file the page loads, so splitting the app into more files shows here.
+// Each head budget is the page's count on main plus 4.
 const BUDGETS: Record<string, Budget> = {
 	// The group as it opens, every job flat: the same gesture as by folder below, with 42 cards in view
 	// instead of 9, so the settle starts 168 fades on 42 cards (the widest recalculation, 1,304 elements).
-	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,818 nodes, 42 cards.
-	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 6100, drawn: 45, reads: 0 },
+	// Measured restyles 118, relayouts 275, forced 0, mutations 108, 5,692 nodes, 42 cards.
+	'large group wheel zoom': { restyles: 120, relayouts: 277, forced: 2, widest: 1306, animations: 170, animated: 44, mutations: 110, nodes: 5966, head: 144, drawn: 45, reads: 0 },
 	// 40 pointer moves across denser cards: one transform write each, plus the cards panned into view.
 	// Measured restyles 110, relayouts 22, forced 1, widest 419, animations 4, animated 1, mutations 105.
-	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 6100, drawn: 45, reads: 0 },
+	'large group drag-pan': { restyles: 112, relayouts: 24, forced: 3, widest: 421, animations: 6, animated: 3, mutations: 107, nodes: 5966, head: 144, drawn: 45, reads: 0 },
 	// 60 wheel steps: the viewport transform is written once per step that moves (35; the rest stop at
 	// the zoom limit), the zoom buttons toggle 3 times, and the settle restyles 7 edge paths, redraws the
 	// grid, sets the canvas classes and starts the cards' 36 fades (the widest recalculation, 223
-	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,359 nodes, 9 cards.
-	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2600, drawn: 12, reads: 0 },
+	// elements, 9 animated). Measured restyles 68, relayouts 64, forced 0, mutations 56, 2,380 nodes, 9 cards.
+	'large group by folder wheel zoom': { restyles: 70, relayouts: 66, forced: 2, widest: 225, animations: 38, animated: 11, mutations: 56, nodes: 2466, head: 144, drawn: 12, reads: 0 },
 	// 40 pointer moves: one transform write each, plus the settle.
 	// Measured restyles 58, relayouts 2, forced 0–1, widest 62, animations 4, animated 1, mutations 51.
-	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2600, drawn: 12, reads: 0 },
+	'large group by folder drag-pan': { restyles: 60, relayouts: 4, forced: 3, widest: 64, animations: 6, animated: 3, mutations: 53, nodes: 2466, head: 144, drawn: 12, reads: 0 },
 	// 45 moving steps, then the settle: canvas classes, the grid redraw and the compact level.
 	// Measured restyles 67, relayouts 92, forced 0, widest 319, animations 52, animated 13, mutations 59,
-	// 3,011 nodes, 13 cards.
-	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3400, drawn: 16, reads: 0 },
+	// 2,900 nodes, 13 cards.
+	'Lineage overview wheel zoom': { restyles: 69, relayouts: 94, forced: 2, widest: 321, animations: 54, animated: 15, mutations: 59, nodes: 3267, head: 143, drawn: 16, reads: 0 },
 	// 40 transform writes, 2 card classes and the settle. Measured restyles 48, relayouts 0, forced 0–1,
 	// widest 50, mutations 44.
-	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3400, drawn: 16, reads: 0 },
+	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
+	// (44.6 million of its 54.5 million calls before the worker). New cards are drawn hidden until placed,
+	// which restyles each card's contents as it shows. Measured restyles 9592, relayouts 41655, forced 2,
+	// widest 17735, mutations 9611, nodes 59091, drawn 594, calls 10,346,521.
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 17920, animations: 339, animated: 86, mutations: 9710, nodes: 59700, head: 143, drawn: 600, reads: 0, calls: 10_450_000, layout: 0 },
+	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 143, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
-	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,327–3,743 nodes (as garbage
+	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage
 	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
 	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
 	// where sorting them cost 880,000.
-	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3800, drawn: 24, reads: 1, calls: 330_500 },
+	'Checks second visit': { forced: 5, widest: 988, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 330_500 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
 	// 8,700 more. Measured restyles 1,055, relayouts 33,393, forced 0, widest 357, mutations 4,672;
-	// 3,488–4,420 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
+	// 3,364–4,310 nodes; calls 932,616, Svelte swapping the rows (each column's classes are worked out once,
 	// and only added or redrawn rows are styled).
-	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4600, drawn: 32, reads: 0, calls: 942_000 },
+	'Checks list scroll': { restyles: 1057, relayouts: 33395, forced: 2, widest: 359, animations: 2, animated: 2, mutations: 4685, nodes: 4476, head: 131, drawn: 32, reads: 0, calls: 942_000 },
 	// Each section switch replaces the 50 rows it shows (100 row insertions and removals) and reads its
 	// first page once; Changed came with the page, so it reads nothing. Measured the same in every run:
 	// restyles 69/73/66, relayouts 1,050/781/1,011, forced 0, widest 268/251/324, mutations 115/116/112.
-	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2500, drawn: 50, reads: 1 },
-	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2500, drawn: 50, reads: 1 },
-	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2850, drawn: 50, reads: 0 },
+	'Plan section first_run': { restyles: 71, relayouts: 1052, forced: 2, widest: 270, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 128, drawn: 50, reads: 1 },
+	'Plan section unchanged': { restyles: 75, relayouts: 783, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 117, nodes: 2382, head: 128, drawn: 50, reads: 1 },
+	'Plan section changed': { restyles: 68, relayouts: 1013, forced: 2, widest: 326, animations: 2, animated: 2, mutations: 113, nodes: 2732, head: 128, drawn: 50, reads: 0 },
 	// Show more reads the next page once and adds its 50 rows. Measured restyles 68, relayouts 366,
 	// forced 0, widest 251, mutations 54.
-	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3400, drawn: 100, reads: 1 },
+	'Plan show more': { restyles: 70, relayouts: 368, forced: 2, widest: 253, animations: 2, animated: 2, mutations: 56, nodes: 3282, head: 128, drawn: 100, reads: 1 },
 	// The 10,000-node project (`?huge`), measured the same way: DOM changes, nodes, rows and reads the
 	// same in every run. The folder tree windows its rows like any long list; drawing every folder or node
 	// instead adds thousands of rows.
@@ -627,26 +677,26 @@ const BUDGETS: Record<string, Budget> = {
 	// Opening the folder view reads the selection vocabulary once and draws 40 rows: their cells' classes,
 	// 40 rows' label and wrap classes, the rest the tab switch. Measured restyles 530, relayouts 2,210,
 	// forced 4–5, widest 1,058, animations 1, mutations 274, calls 575,934.
-	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7300, drawn: 44, reads: 1, calls: 581_700 },
+	'10K open the folder view': { restyles: 532, relayouts: 2212, forced: 7, widest: 1060, animations: 3, animated: 3, mutations: 276, nodes: 7177, head: 135, drawn: 44, reads: 1, calls: 581_700 },
 	// Expand all swaps the window's rows for the expanded tree's (316 row insertions and removals) and
 	// gives the new rows' cells their classes; each folder's nodes were sorted when the tree was built.
 	// Measured restyles 141, relayouts 1,542, forced 0, widest 362, animations 5, mutations 583, calls 52,379.
-	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5700, drawn: 28, reads: 0, calls: 52_900 },
+	'10K expand all': { restyles: 143, relayouts: 1544, forced: 2, widest: 364, animations: 7, animated: 5, mutations: 585, nodes: 5577, head: 135, drawn: 28, reads: 0, calls: 52_900 },
 	// Opening one folder inserts its 20 subfolder rows and gives their cells their classes; the rows already
 	// drawn keep theirs. Measured restyles 36, relayouts 119, forced 1, widest 100, animations 3, mutations 51,
 	// calls 27,928.
-	'10K open one folder': { restyles: 38, relayouts: 121, forced: 3, widest: 102, animations: 5, animated: 5, mutations: 53, nodes: 7500, drawn: 48, reads: 0, calls: 28_200 },
+	'10K open one folder': { restyles: 38, relayouts: 121, forced: 3, widest: 102, animations: 5, animated: 5, mutations: 53, nodes: 7377, head: 135, drawn: 48, reads: 0, calls: 28_200 },
 	// 20 wheel steps of 400 px over the expanded tree: like the Checks list, each step swaps rows in and out
 	// of the window (2,142) and gives only the new rows' cells their classes. Measured restyles 846,
 	// relayouts 6,354, forced 21–24, widest 167, animations 2, mutations 4,284, calls 281,331.
-	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5700, drawn: 28, reads: 0, calls: 284_200 },
+	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5577, head: 135, drawn: 28, reads: 0, calls: 284_200 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
 	// items and the timeline; the nodes' folders, folder counts and selections were worked out once for the
 	// listing, and the Overview's answer is kept as it came rather than made reactive node by node.
 	// Measured restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 104,152.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4600, drawn: 12, reads: 3, calls: 105_200 },
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 105_200 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
 	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.
-	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4700, drawn: 11, reads: 2, calls: 11_850 }
+	'10K acknowledge nodes out of date': { restyles: 20, relayouts: 58, forced: 2, widest: 10, animations: 8, animated: 2, mutations: 8, nodes: 4576, head: 136, drawn: 11, reads: 2, calls: 11_850 }
 };

@@ -48,15 +48,17 @@ const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __
  * held open (`holdFeed`), or its reconnects cost calls there. With the page's
  * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
  * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
- * late still counts against its step.
+ * late still counts against its step. With `blocks`, every block the code runs counts too, so a loop over the
+ * nodes costs a count per node even with no call in its body; only code compiled after the count starts counts its
+ * blocks, so start it before the page loads.
  */
-async function countCalls(page: Page, fake: FakeControl, { shared = false } = {}) {
+async function countCalls(page: Page, fake: FakeControl, { shared = false, blocks = false } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Profiler.enable');
-	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: blocks });
 	const take = async () => {
 		const { result } = await cdp.send('Profiler.takePreciseCoverage');
-		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
+		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + (blocks ? f.ranges : f.ranges.slice(0, 1)).reduce((m, r) => m + r.count, 0), 0), 0);
 	};
 	return async function settle(): Promise<number> {
 		let total = 0;
@@ -304,6 +306,17 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${first}"] .note`)).toHaveText(/ so far · 12,345 rows$/);
 	// A node the server reports no rows for shows only its time.
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
+});
+
+// A job whose worker started but whose nodes haven't has no node work to draw: its bar runs from the worker's start.
+test("a preparing job's timeline row draws one bar from its worker's start", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const row = page.getByTestId('run-tree').locator('.line.job');
+	await expect(row.locator('.note')).toHaveText(/^preparing · .* so far$/, { timeout: 20_000 });
+	await expect(row.locator('.track .span')).toHaveCount(1);
+	await expect(row.locator('.track .gaps')).toHaveCount(0);
 });
 
 // The log is built when nodes or events change, not each second: a running node's line draws its time so far
@@ -611,6 +624,48 @@ test('a live update costs what the jobs it moved hold, not what the whole group 
 	expect((large - small) / ADDED_NODES, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.tree);
 });
 
+test("a job run's clock tick costs the same at 3,500 nodes as at 500, running or ended: no pass over its nodes", async ({ browser, baseURL }) => {
+	// A job run's timeline and its worker's Preparing row are worked out when its nodes change; a tick moves only
+	// "now", for the nodes still running, and a run with no node still running reads no clock. A pass over every
+	// node on each tick, a loop as much as a callback, costs at least a count per node, so 3,000 more nodes may add
+	// less than one count each per tick.
+	const TICKS = 5;
+	const perTick = async (models: number, ended: boolean) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run } = server(['load_orders'], models);
+		const member = run.members[0];
+		Object.keys(member.nodes).forEach((k, j) => (member.nodes[k] = ended || j < models - 10 ? 'success' : 'running'));
+		member.failed = ended;
+		// The worker launched before its first node started, so the run shows its Preparing row.
+		fake.runEvents[member.id] = [{
+			storage_id: 1, event_id: `${member.id}-launched`, invocation_id: `worker/${member.id}/execution`, occurred_at: new Date(Date.now() - 180_000).toISOString(), event_type: 'run_launched',
+			severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null, resource_attempt_id: null,
+			statement_id: null, error_type: null, error_code: null, duration_ms: null, row_count: null, affected_rows: null
+		}];
+		await page.clock.install();
+		await fake.install(page);
+		// Blocks count only in code compiled after the count starts, so it starts before the page loads.
+		const settle = await countCalls(page, fake, { shared: true, blocks: true });
+		await page.goto(`/runs/${member.id}`);
+		await expect(page.getByTestId('run-gantt').locator('.row.prep')).toBeVisible({ timeout: 30_000 });
+		fake.holdFeed = true;
+		await page.clock.pauseAt(Date.now() + 1000);
+		await page.clock.runFor(4000);
+		await settle();
+		await page.clock.runFor(TICKS * 1000);
+		const calls = await settle();
+		await context.close();
+		return calls / TICKS;
+	};
+	for (const ended of [false, true]) {
+		const [small, large] = [await perTick(500, ended), await perTick(3_500, ended)];
+		const said = `calls per tick on a ${ended ? 'job run that ended' : 'running job run'}: ${small} at 500 nodes, ${large} at 3,500`;
+		console.log(said);
+		expect.soft((large - small) / 3_000, said).toBeLessThan(1);
+	}
+});
+
 test("a group run's graph redraws a job's card as the job moves", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	run.members[1].queued = true;
@@ -622,6 +677,34 @@ test("a group run's graph redraws a job's card as the job moves", async ({ page 
 	run.members[1].queued = false;
 	fake.advance(run.members[1]);
 	await expect(card('stage_orders')).toHaveText(/running/i);
+});
+
+test("a live update while a job run's graph lays out keeps the cards still waiting for their places hidden", async ({ page }) => {
+	// Every layout answers eight seconds late, so the update lands while one runs.
+	await page.route('**/layout.worker*.js', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: `const post = self.postMessage.bind(self); self.postMessage = (m) => setTimeout(() => post(m), 8000);\n${await response.text()}` });
+	});
+	const { fake, run } = server(['load_orders', 'stage_orders'], 8);
+	const member = run.members[0];
+	await fake.install(page);
+	await page.goto(`/runs/${member.id}`);
+	await page.getByRole('tab', { name: 'Graph' }).click();
+	const waiting = page.locator('.svelte-flow__node.unplaced');
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_1"]')).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(0, { timeout: 20_000 });
+	// Closing a folder draws its card, hidden until the layout places it.
+	await page.getByTitle(/^Close .*part_1;/).click();
+	await expect(waiting).not.toHaveCount(0);
+	const hidden = await waiting.count();
+	// The run's first node starts, in the folder still open.
+	fake.advance(member);
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_0"]')).toContainText(/running/i);
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(1);
+	await expect(waiting).toHaveCount(hidden);
+	await expect(waiting.first()).toBeHidden();
+	// Then the layout places them.
+	await expect(waiting).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("a live update to a group run's graph costs what the jobs it moved hold, not what the whole group holds", async ({ browser, baseURL }) => {
@@ -774,6 +857,8 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// Once the inner box is laid out and shown.
+	await expect(heads.last()).toBeVisible();
 	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;

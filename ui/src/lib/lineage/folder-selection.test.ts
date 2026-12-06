@@ -124,8 +124,8 @@ describe('one rule at every scope', () => {
 	it('opens every folder in scope up to the drawing cap, and says which it held back', () => {
 		const t = folderTree(project);
 		const every = foldersInScope(t, ['marts']);
-		expect(fitOpenFolders(t, every, new Map(), { scope: ['marts'] })).toMatchObject({ held: [], count: 1 + 2 + 160 });
-		const capped = fitOpenFolders(t, every, new Map(), { scope: ['marts'], cap: 100 });
+		expect(fitOpenFolders(t, every, { scope: ['marts'] })).toMatchObject({ held: [], count: 1 + 2 + 160 });
+		const capped = fitOpenFolders(t, every, { scope: ['marts'], cap: 100 });
 		expect(capped.granted.size).toBe(1);
 		expect(capped.held).toHaveLength(1);
 		expect(capped.count).toBeLessThanOrEqual(100);

@@ -9,6 +9,7 @@ import { nodeLabel } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts } from './members';
 import { groupedCount } from '$lib/format/plural';
+import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -408,9 +409,25 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 			}
 			const roll = nodeRollup(rollups.get(run.id), own);
 			rollups.set(run.id, roll);
-			return jobRow(run, roll.roll, () => rowsOf(run.id, own));
+			const row = jobRow(run, roll.roll, () => rowsOf(run.id, own));
+			unbuiltNodes.set(row, own);
+			return row;
 		})
 		.sort((a, b) => runRank(a.run!.status) - runRank(b.run!.status) || (b.end ?? 0) - (a.end ?? 0) || (a.start ?? Infinity) - (b.start ?? Infinity) || a.label.localeCompare(b.label));
+}
+
+const timesMemo = new WeakMap<TreeRow, RowTimes>();
+/** A job row whose rows were never read: its nodes, so its times don't build them. */
+const unbuiltNodes = new WeakMap<TreeRow, readonly RunNode[]>();
+
+/** A row's nodes' times, worked out once per row: a node's own, a job's or folder's summed from the rows under it. */
+export function timesOf(row: TreeRow): RowTimes {
+	let times = timesMemo.get(row);
+	if (times) return times;
+	const own = unbuiltNodes.get(row);
+	times = row.node ? nodeTimes(row.node) : own ? nodesTimes(own) : sumTimes(row.children.map(timesOf));
+	timesMemo.set(row, times);
+	return times;
 }
 
 /**

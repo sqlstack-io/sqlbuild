@@ -59,7 +59,7 @@ export function edgesTouching(id: string, edges: readonly Edge[], nodes: readonl
 }
 
 /**
- * A pair drawn both ways, as two folders a person kept closed while they wait on each other, as one
+ * A pair drawn both ways, as two closed folders that wait on each other, as one
  * edge with an arrow at each end and both counts in its tooltip. Every link stays drawn; only the
  * second line of the pair goes. `label` names an end.
  */

@@ -11,8 +11,8 @@
 	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
-	import { folderGraph, folderTree, foldersInScope, layoutFolderGraph, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
-	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
+	import { folderGraph, folderTree, foldersInScope, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
+	import { jobGraph, type JobBox } from '$lib/lineage/job-graph';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
@@ -34,7 +34,7 @@
 	const nodeTypes = { asset: AssetNode, job: JobBoxNode, folder: FolderNode, folderBox: JobBoxNode };
 	const edgeTypes = { count: CountEdge };
 	// Each new shape is laid out and fitted once its cards are measured.
-	const flow = new GraphFlow({ layout: (n, e) => (folderMode ? layoutFolderGraph(n, e) : layoutJobGraph(n, e)), fitEachLayout: true });
+	const flow = new GraphFlow({ layout: () => (folderMode ? { kind: 'folder' } : { kind: 'job' }), fitEachLayout: true });
 	/** Boxes showing only their header. */
 	let collapsed = $state<ReadonlySet<string>>(new Set());
 	function toggle(jobKey: string) {
@@ -77,7 +77,7 @@
 		({ asked: open, note: expandNote } = settleOpens(tree, next, graph.fit));
 	}
 	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
-	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */
+	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. */
 	async function reset() {
 		focusKeys = null;
 		open = new Set();
@@ -87,14 +87,12 @@
 		await flow.relayout();
 	}
 	const tree = $derived(folderTree(inScope));
-	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
-	let kept = $state<ReadonlySet<string>>(new Set());
-	const closeFolder = (folder: string) => ((kept = new Set([...kept, folder])), (open = withFolderClosed(open, folder)));
-	const openFolder = (folder: string) => ((kept = new Set([...kept].filter((f) => f !== folder))), setOpen(new Set([...open, folder])));
+	const closeFolder = (folder: string) => (open = withFolderClosed(open, folder));
+	const openFolder = (folder: string) => setOpen(new Set([...open, folder]));
 
 	const graph = $derived.by((): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } => {
 		// Explicit: a scope given to draw is drawn whole or not at all, never cut down to its largest folders.
-		if (canGroup && grouped) return folderGraph(inScope, open, { tree, kept, onclose: closeFolder, explicit: true });
+		if (canGroup && grouped) return folderGraph(inScope, open, { tree, onclose: closeFolder, explicit: true });
 		const next = jobGraph(shownKeys, catalog, boxes, members, collapsed);
 		for (const n of next.nodes) if (n.type === 'job') n.data = { ...n.data, ontoggle: toggle };
 		return next;

@@ -1,12 +1,17 @@
 // What every graph on the canvas does between its data and the screen: draw cards, let Svelte Flow measure
 // them, lay them out, then keep the clicked card where it was on screen or fit the view. A component makes
 // one `GraphFlow` while it starts, binds `GraphCanvas`'s nodes, edges and view to it, passes it as `flow`,
-// and hands it each graph it draws with `show`. The canvas lays the graph out (`follow`), so a layout that
-// fails fails inside the canvas, where the graph's error boundary catches it.
+// and hands it each graph it draws with `show`. The canvas asks for the layout (`follow`), which runs in the
+// layout worker, off the page's thread; a layout that fails throws inside the canvas, where the graph's error
+// boundary catches it.
 
 import type { Edge, Node } from '@xyflow/svelte';
+import type { ClassValue } from 'svelte/elements';
 import { tick, untrack } from 'svelte';
-import { absolutePosition, anchoredViewport, viewKeeping, type Viewport } from '$lib/lineage/fit';
+import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '$lib/lineage/fit';
+import { placed, plainGraph, type LayoutRequest } from '$lib/lineage/layout-request';
+import type { LayoutAnswer, LayoutAsk } from '$lib/lineage/layout.worker';
+import LayoutWorker from '$lib/lineage/layout.worker?worker';
 
 /**
  * Whether the layout waits for Svelte Flow to measure a node: cards that size themselves by their content do;
@@ -16,7 +21,8 @@ import { absolutePosition, anchoredViewport, viewKeeping, type Viewport } from '
 const measuredByFlow = (n: Node) => !(n.width && n.height);
 
 export type GraphFlowOptions = {
-	layout: (nodes: Node[], edges: Edge[]) => Node[];
+	/** The layout the graph takes, as it stands when the graph is laid out. */
+	layout: () => LayoutRequest;
 	/** Fit the view after every layout, not only the first and those `refit` asks for. */
 	fitEachLayout?: boolean;
 	/** Lay out again when a card's measured height changes, such as a card showing more fields. */
@@ -32,6 +38,10 @@ export class GraphFlow {
 	fitted = $state(false);
 	viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
 	setViewport = $state<((v: Viewport) => void) | undefined>();
+	/** The canvas's size on screen, set by the canvas. */
+	pane: (() => { width: number; height: number }) | undefined;
+	/** A layout is under way in the worker; the page keeps answering meanwhile. */
+	laying = $state(false);
 
 	/** What is drawn, by `show`, and what was last laid out: its shape, and with `followHeights` its cards' heights. */
 	#shape = '';
@@ -42,6 +52,14 @@ export class GraphFlow {
 	#again = $state(0);
 	#anchor: { id: string; before: { x: number; y: number }; view: Viewport } | null = null;
 	#options: GraphFlowOptions;
+	/** The worker, made on the first layout; a layout asked for while another runs ends that one with it. */
+	#worker: Worker | null = null;
+	/** The last layout asked for: an answer to any earlier one is dropped. */
+	#asked = 0;
+	/** The last layout's error, thrown once where the canvas follows the graph. */
+	#failed = $state<Error | null>(null);
+	/** The graph's own edges, drawn once its layout answers; until then `edges` also holds the old ones in sight. */
+	#edges: Edge[] = [];
 
 	constructor(options: GraphFlowOptions) {
 		this.#options = options;
@@ -49,10 +67,17 @@ export class GraphFlow {
 
 	/** Lays out what is drawn once its cards are measured; the canvas runs it in an effect of its own. */
 	follow() {
+		const failed = this.#failed;
+		if (failed) {
+			this.#failed = null;
+			this.#laidOut = '';
+			throw failed;
+		}
 		const nodes = this.nodes;
 		void this.#again;
 		if (!nodes.length) return;
-		const cards = nodes.filter(measuredByFlow);
+		// The drawing before, kept in sight meanwhile, is not laid out.
+		const cards = nodes.filter((n) => measuredByFlow(n) && !marked(n, LEAVING));
 		if (!cards.every((n) => n.measured?.width && n.measured?.height)) return;
 		const key = this.#options.followHeights ? `${this.#shape}|${cards.map((n) => Math.round(n.measured!.height!)).join(',')}` : this.#shape;
 		if (key === this.#laidOut) return;
@@ -72,28 +97,49 @@ export class GraphFlow {
 	 * moved; anything else is laid out again once its cards are measured.
 	 */
 	show(graph: { nodes: Node[]; edges: Edge[] }, { shape = shapeOf(graph.nodes), refresh = refreshData }: { shape?: string; refresh?: (drawn: Node, fresh: Node) => Node } = {}) {
-		// Read untracked: an effect that draws must not run again because it drew.
-		const current = untrack(() => this.nodes);
-		if (shape === this.#shape && current.length) {
-			const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
-			const next = current.map((n) => {
-				const f = fresh.get(n.id);
-				return f ? refresh(n, f) : n;
-			});
-			if (next.some((n, i) => n !== current[i])) this.nodes = next;
-		} else {
+		// Untracked: an effect that draws must not run again because it drew, or because a layout it started answered.
+		untrack(() => {
+			const current = this.nodes;
+			if (shape === this.#shape && current.length) {
+				const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
+				const next = current.map((n) => {
+					const f = fresh.get(n.id);
+					if (!f) return n;
+					// A card still waiting for its place stays hidden, whatever its refresh does to its class.
+					const r = refresh(n, f);
+					return r !== n && marked(n, UNPLACED) ? mark(r, UNPLACED) : r;
+				});
+				if (next.some((n, i) => n !== current[i])) this.nodes = next;
+				this.#edges = graph.edges;
+				this.edges = this.laying || this.pending ? edgesInSight(graph.edges, this.edges, this.nodes) : graph.edges;
+			} else this.redraw(graph, shape);
+		});
+	}
+
+	/**
+	 * Draws `graph` and lays all of it out again, even the same cards. Until the layout answers, the cards drawn
+	 * before stay in sight where they were, and new ones are drawn hidden (`inTransition`).
+	 */
+	redraw(graph: { nodes: Node[]; edges: Edge[] }, shape = shapeOf(graph.nodes)) {
+		// With no cards there is no layout to wait for, so nothing drawn before stays in sight.
+		if (!graph.nodes.length) return this.clear();
+		untrack(() => {
+			// A layout still running is for cards no longer drawn.
+			if (this.laying) this.stop();
 			this.#shape = shape;
 			this.#laidOut = this.#laidOutShape = '';
-			this.nodes = graph.nodes;
-		}
-		this.edges = graph.edges;
+			this.nodes = inTransition(graph.nodes, this.nodes);
+			this.#edges = graph.edges;
+			this.edges = edgesInSight(graph.edges, this.edges, this.nodes);
+		});
 	}
 
 	/** Nothing drawn. */
 	clear() {
+		if (untrack(() => this.laying)) this.stop();
 		this.#shape = this.#laidOut = this.#laidOutShape = '';
 		this.nodes = [];
-		this.edges = [];
+		this.edges = this.#edges = [];
 	}
 
 	/** Keeps card `from` where it is on screen once it is redrawn as `to`, as when a click opens or closes a box. */
@@ -102,9 +148,10 @@ export class GraphFlow {
 		this.#anchor = before ? { id: to, before, view: this.viewport } : null;
 	}
 
-	/** Fits the view after the next layout. */
+	/** Fits the view after the next layout, instead of keeping a clicked card where it was. */
 	refit() {
 		this.#refit = true;
+		this.#anchor = null;
 	}
 
 	/** Lays out what is drawn again and fits it, as a Reset does; what is still to be measured is laid out and fitted once it is. */
@@ -112,6 +159,7 @@ export class GraphFlow {
 		await tick();
 		if (!this.nodes.length) return;
 		this.#refit = true;
+		this.#anchor = null;
 		if (this.pending) return;
 		this.#laidOut = '';
 		this.#again++;
@@ -124,15 +172,62 @@ export class GraphFlow {
 		if (next) this.setViewport(next);
 	}
 
+	/** Ends the worker, and any layout it is running, as the canvas goes. */
+	stop() {
+		this.#worker?.terminate();
+		this.#worker = null;
+		this.#asked++;
+		this.laying = false;
+	}
+
 	#layOut() {
-		this.nodes = this.#options.layout(this.nodes, this.edges);
-		const held = this.#anchor;
-		this.#anchor = null;
+		// A layout still running is for cards no longer drawn: its worker ends, and a fresh one starts.
+		if (this.laying) this.stop();
+		const worker = (this.#worker ??= new LayoutWorker());
+		const id = ++this.#asked;
+		this.laying = true;
+		worker.onmessage = ({ data }: MessageEvent<LayoutAnswer>) => {
+			if (data.id !== this.#asked) return;
+			this.laying = false;
+			// Held until a layout answers: one that replaces this one keeps the card or box the user opened in view.
+			const held = this.#anchor;
+			this.#anchor = null;
+			if ('error' in data) {
+				this.#failed = new Error(data.error);
+				return;
+			}
+			try {
+				this.nodes = placed(this.nodes, data.nodes).map(shown);
+				// The graph's own edges as the page has them now, such as lit or dimmed, and none of the drawing before.
+				const own = new Set(this.#edges.map((e) => e.id));
+				this.edges = this.edges.filter((e) => own.has(e.id)).map(shown);
+			} catch (error) {
+				this.#failed = error instanceof Error ? error : new Error(String(error));
+				return;
+			}
+			this.#settle(held);
+		};
+		worker.onerror = (event) => {
+			if (id !== this.#asked) return;
+			this.laying = false;
+			this.#anchor = null;
+			this.#failed = new Error(`The layout worker failed: ${event.message}`);
+		};
+		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(this.nodes.filter((n) => !marked(n, LEAVING)), this.#edges) };
+		worker.postMessage(ask);
+	}
+
+	/** After a layout: the clicked card stays where it was and the box it opened comes into view, or the view is placed or fitted. */
+	#settle(held: { id: string; before: { x: number; y: number }; view: Viewport } | null) {
 		tick().then(() =>
 			requestAnimationFrame(() => {
 				const after = held && absolutePosition(this.nodes, held.id);
-				if (held && after && this.setViewport && this.fitted) this.setViewport(anchoredViewport(held.view, held.before, after));
-				else if (this.fitted && this.#options.place?.()) this.#refit = false;
+				if (held && after && this.setViewport && this.fitted) {
+					// The clicked card or box stays where it was, then comes whole into view: an opened folder can grow past the pane.
+					const kept = anchoredViewport(held.view, held.before, after);
+					const pane = this.pane?.();
+					this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
+				} else if (this.fitted && this.#options.place?.()) this.#refit = false;
 				else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
 					this.#refit = false;
 					this.fit?.({ duration: 0 });
@@ -140,6 +235,54 @@ export class GraphFlow {
 			})
 		);
 	}
+}
+
+/** Drawn hidden until the layout answers: a card or edge new to the graph. */
+const UNPLACED = 'unplaced';
+/** Kept in sight where it was, and not taken by the pointer, until the layout answers: a card the graph no longer has. */
+const LEAVING = 'leaving';
+type Mark = typeof UNPLACED | typeof LEAVING;
+/** A marked card or edge has its own class, then the mark. */
+const marked = (n: { class?: ClassValue }, mark: Mark) => Array.isArray(n.class) && n.class[1] === mark;
+const mark = <T extends { class?: ClassValue }>(n: T, mark: Mark): T => (marked(n, mark) ? n : { ...n, class: [n.class, mark] });
+/** A laid-out card or edge, shown with its own class. */
+const shown = <T extends { class?: ClassValue }>(n: T): T => (marked(n, UNPLACED) ? { ...n, class: (n.class as ClassValue[])[0] } : n);
+
+/**
+ * A new graph's cards while its layout runs, with the drawing before it kept in sight. A card drawn and placed
+ * before, in the same box and inside cards that are kept too, keeps its place. A new card is drawn hidden, where
+ * Svelte Flow still measures it. A card the graph no longer has stays where it was (`leaving`), in a box that
+ * stays in sight too, until the layout answers.
+ */
+function inTransition(next: readonly Node[], current: readonly Node[]): Node[] {
+	const was = new Map(current.map((n) => [n.id, n]));
+	const inSight = new Set<string>();
+	const kept = (n: Node) => !n.parentId || inSight.has(n.parentId);
+	const nodes = next.map((n) => {
+		const before = was.get(n.id);
+		if (!before || marked(before, UNPLACED) || (before.parentId ?? '') !== (n.parentId ?? '') || !kept(n)) return mark(n, UNPLACED);
+		inSight.add(n.id);
+		return { ...n, position: before.position };
+	});
+	const drawn = new Set(next.map((n) => n.id));
+	const leaving = current.filter((n) => {
+		if (drawn.has(n.id) || marked(n, UNPLACED) || !kept(n)) return false;
+		inSight.add(n.id);
+		return true;
+	});
+	return [...nodes, ...leaving.map((n) => mark(n, LEAVING))];
+}
+
+/** The edges while a layout runs: a new one hidden while either end is, and an old one to a leaving card kept while both its ends are in sight. */
+function edgesInSight(edges: readonly Edge[], before: readonly Edge[], nodes: readonly Node[]): Edge[] {
+	const unplaced = new Set(nodes.filter((n) => marked(n, UNPLACED)).map((n) => n.id));
+	const leaving = new Set(nodes.filter((n) => marked(n, LEAVING)).map((n) => n.id));
+	if (!unplaced.size && !leaving.size) return edges as Edge[];
+	const ids = new Set(edges.map((e) => e.id));
+	const present = new Set(nodes.map((n) => n.id));
+	const inSight = (id: string) => present.has(id) && !unplaced.has(id);
+	const old = before.filter((e) => !ids.has(e.id) && !marked(e, UNPLACED) && (leaving.has(e.source) || leaving.has(e.target)) && inSight(e.source) && inSight(e.target));
+	return [...edges.map((e) => (unplaced.has(e.source) || unplaced.has(e.target) ? mark(e, UNPLACED) : e)), ...old];
 }
 
 /** Which cards are drawn in which boxes: the same shape keeps its layout. */

@@ -12,7 +12,7 @@
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
-	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
+	import { innerId, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
 	import JobBoxNode from './job-box-node.svelte';
@@ -68,7 +68,7 @@
 	}
 	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
 	// the view fits only when the graph first shows and on the Fit button.
-	const flow = new GraphFlow({ layout: layoutMemberGraph });
+	const flow = new GraphFlow({ layout: () => ({ kind: 'member' }) });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
 	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {
@@ -79,19 +79,11 @@
 		folderNote = settled.note;
 		if (settled.asked !== next) openFolders = new Map([...openFolders, [jobKey, settled.asked]]);
 	}
-	/** For each member, the folders inside it a person closed. */
-	let keptFolders = $state<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
-	const keep = (jobKey: string, folder: string, on: boolean) => {
-		const had = [...(keptFolders.get(jobKey) ?? [])].filter((f) => f !== folder);
-		keptFolders = new Map([...keptFolders, [jobKey, new Set(on ? [...had, folder] : had)]]);
-	};
 	function closeFolder(jobKey: string, folder: string) {
-		keep(jobKey, folder, true);
 		anchorOn(innerId(jobKey, folderBoxId(folder)), innerId(jobKey, folderCardId(folder)));
 		setFolders(jobKey, withFolderClosed(openFolders.get(jobKey) ?? new Set(), folder));
 	}
 	function openFolder(jobKey: string, folder: string) {
-		keep(jobKey, folder, false);
 		anchorOn(innerId(jobKey, folderCardId(folder)), innerId(jobKey, folderBoxId(folder)));
 		setFolders(jobKey, new Set([...(openFolders.get(jobKey) ?? []), folder]));
 	}
@@ -140,19 +132,15 @@
 		foldersReady = true;
 		openMemberFolders = untrack(initialFolders);
 	});
-	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
-	let keptClosed = $state<ReadonlySet<string>>(new Set());
 	function openMemberFolder(folder: string) {
 		anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
-		keptClosed = new Set([...keptClosed].filter((f) => f !== folder));
 		openMemberFolders = new Set([...openMemberFolders, folder]);
 	}
 	function closeMemberFolder(folder: string) {
 		anchorOn(memberFolderBoxId(folder), memberFolderCardId(folder));
-		keptClosed = new Set([...keptClosed, folder]);
 		openMemberFolders = new Set([...openMemberFolders].filter((f) => f !== folder && !f.startsWith(`${folder}/`)));
 	}
-	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, kept: keptClosed, onclose: closeMemberFolder } : undefined);
+	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, onclose: closeMemberFolder } : undefined);
 
 	let expandNote = $state('');
 	/** What the last folder opened inside a member held back; cleared when a member opens or closes. */
@@ -166,7 +154,7 @@
 		let opened = 0;
 		for (const m of openable) {
 			const trial = new Set([...next, m.jobKey]);
-			if (memberGraph(shownMembers, info, { catalog, links, expanded: trial, openFolders, keptFolders, folders: folderOption && { ...folderOption, open: openMemberFolders } }).nodes.length > MAX_DRAWN) break;
+			if (memberGraph(shownMembers, info, { catalog, links, expanded: trial, openFolders, folders: folderOption && { ...folderOption, open: openMemberFolders } }).nodes.length > MAX_DRAWN) break;
 			next = trial;
 			opened++;
 		}
@@ -176,9 +164,7 @@
 	function collapseEverything() {
 		expanded = new Set();
 		openFolders = new Map();
-		keptFolders = new Map();
 		openMemberFolders = new Set();
-		keptClosed = new Set();
 		expandNote = '';
 		folderNote = '';
 	}
@@ -190,7 +176,7 @@
 		await flow.relayout();
 	}
 
-	const graph = $derived(memberGraph(shownMembers, info, { catalog, links, expanded, openFolders, keptFolders, ontoggle: toggle, oncloseFolder: closeFolder, folders: folderOption }));
+	const graph = $derived(memberGraph(shownMembers, info, { catalog, links, expanded, openFolders, ontoggle: toggle, oncloseFolder: closeFolder, folders: folderOption }));
 	const tooMany = $derived(tooManyToDraw(graph));
 	let panel = $state<HTMLDivElement>();
 	// The sidebar opening narrows the graph; the zoom stays, and the view pans only when the selection would end up out of view.
