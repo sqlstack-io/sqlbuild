@@ -47,7 +47,7 @@
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
-	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, heldNote, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
@@ -129,11 +129,7 @@
 		const { fit } = graph;
 		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
 		tooManyCount = fit?.count ?? graph.nodes.length;
-		expandNote = heldNote(tree, fit);
-		if (fit?.held.length) {
-			const held = new Set(fit.held);
-			expanded = new Set([...expanded].filter((f) => !held.has(f)));
-		}
+		({ asked: expanded, note: expandNote } = settleOpens(tree, expanded, fit));
 		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
 		flow.clear();
 		if (tooMany) {

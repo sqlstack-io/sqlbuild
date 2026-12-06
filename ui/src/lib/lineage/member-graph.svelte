@@ -11,7 +11,7 @@
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
-	import { MAX_DRAWN, folderBoxId, folderCardId, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
@@ -69,8 +69,14 @@
 	// the view fits only when the graph first shows and on the Fit button.
 	const flow = new GraphFlow({ layout: layoutMemberGraph });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
+	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {
 		openFolders = new Map([...openFolders, [jobKey, next]]);
+		const drawn = graph.fits.get(jobKey);
+		if (!drawn) return;
+		const settled = settleOpens(drawn.tree, next, drawn.fit);
+		expandNote = settled.note;
+		if (settled.asked !== next) openFolders = new Map([...openFolders, [jobKey, settled.asked]]);
 	}
 	/** For each member, the folders inside it a person closed. */
 	let keptFolders = $state<ReadonlyMap<string, ReadonlySet<string>>>(new Map());

@@ -11,7 +11,7 @@
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import type { MemberInfo, MemberSelection } from '$lib/lineage/member-graph';
-	import { folderTree, layoutFolderGraph, withFolderClosed } from '$lib/lineage/folder-graph';
+	import { folderTree, layoutFolderGraph, settleOpens, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { lineageGraph } from '$lib/lineage/folder-selection';
 	import { LABEL_MIN_ZOOM, NAME_ZOOM } from '$lib/lineage/fit';
 	import type { CatalogNode, RunNode } from '$lib/api';
@@ -65,10 +65,11 @@
 	const allFolders = (data: CatalogNode[]) => new Set(folderTree(data).folders.keys());
 	function draw(data: CatalogNode[]) {
 		const opened = open ?? allFolders(data);
+		const tree = folderTree(data);
 		const graph = lineageGraph(data, {
 			grouped: true,
 			open: opened,
-			tree: folderTree(data),
+			tree,
 			kept,
 			onclose: (f) => {
 				kept = new Set([...kept, f]);
@@ -76,9 +77,9 @@
 			},
 			onadd: () => {}
 		});
-		// Folders that didn't fit stay closed and are no longer asked for, so a click on one asks for it alone.
-		const held = new Set(graph.fit?.held);
-		if (held.size) open = new Set([...opened].filter((f) => !held.has(f)));
+		// Folders that didn't fit stay closed and are no longer asked for; the page has no toolbar for the note.
+		const settled = settleOpens(tree, opened, graph.fit);
+		if (settled.asked !== opened) open = settled.asked;
 		const selected = new Set(view.selected);
 		const excluded = new Set(view.excluded);
 		// A folder box holding open folder boxes is marked, so zoomed out only the innermost ones show counts.

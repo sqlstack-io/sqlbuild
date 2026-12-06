@@ -9,7 +9,7 @@ import { loopsOf } from './job-graph';
 import { needsBuilding, type NeedsBuilding } from './view-summary';
 import { edgeStyle, edgesTouching, edgeWidth, twoWayEdges, visibleEdges, type NodeLink } from './visible-edges';
 import { plural } from '$lib/format/plural';
-import type { FolderBoxData } from './folder-graph';
+import type { FolderBoxData, FolderFit } from './folder-graph';
 import type { GroupCard } from './catalog-graph';
 import { CARD_WIDTH, MEMBER_HEIGHT } from './geometry';
 
@@ -271,7 +271,7 @@ export const memberFolderBoxId = (folder: string) => `jobfolderbox:${folder}`;
  * ending at the nodes inside an expanded member, and node to node between two expanded members.
  * Positions are left for `layoutFolderGraph`.
  */
-export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMap<string, MemberInfo>, opts: MemberGraphOptions = {}): { nodes: Node[]; edges: Edge[] } {
+export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMap<string, MemberInfo>, opts: MemberGraphOptions = {}): { nodes: Node[]; edges: Edge[]; fits: Map<string, { tree: FolderTree; fit: FolderFit }> } {
 	const { catalog = [], links = new Map(), expanded = new Set(), openFolders = new Map(), keptFolders = new Map(), ontoggle, oncloseFolder, folders } = opts;
 	const byKey = new Map(catalog.map((n) => [n.key, n]));
 	const waits = directWaits(members).direct;
@@ -281,6 +281,8 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const standIns = new Map<string, (key: string) => string>();
 	/** Each drawn member, card or box, and each closed folder of members, by id, with the name an edge's tooltip gives it. */
 	const standsFor = new Map<string, string>();
+	/** Each expanded member drawn by folder: its folders and what its draw opened and held back. */
+	const fits = new Map<string, { tree: FolderTree; fit: FolderFit }>();
 
 	const drawMember = (m: JobGroupMember, box: string | null) => {
 		const jobKey = m.jobKey;
@@ -312,6 +314,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 		for (const n of sub.nodes) drawn.push({ ...n, id: inside(n.id), parentId: n.parentId ? inside(n.parentId) : id, extent: 'parent', data: { ...n.data, member: jobKey } });
 		for (const e of sub.edges) internal.push({ ...e, id: inside(e.id), source: inside(e.source), target: inside(e.target), style: e.style ?? edgeStyle(1) });
 		standIns.set(jobKey, (key) => inside(sub.standIn(key)));
+		if (sub.fit) fits.set(jobKey, { tree, fit: sub.fit });
 	};
 
 	// By folder: each closed folder a card, each open one a box around its subfolders and members.
@@ -413,7 +416,7 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	const label = (id: string) => standsFor.get(id) ?? id;
-	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal] };
+	return { nodes: drawn, edges: [...twoWayEdges(visible.filter((e) => reduced.has(e)), label), ...internal], fits };
 }
 
 /** Space between the cards of the block of members that wait for nothing and that nothing waits for. */
