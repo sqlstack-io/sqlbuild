@@ -1645,8 +1645,12 @@ reason = "jinja takes its template positional-only so that any name, `template` 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
 path = "src/sqlbuild/executor/scheduling/main/_failed_result.py"
-symbols = ["failed_result"]
-reason = "failed_result takes its result class positional-only so that every result field, a loader's `target` included, can be passed as a keyword."
+reason = "failed_result, the module's only function and typed by overload, takes its result class or result positional-only so that every result field, a loader's `target` included, can be passed as a keyword."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR401"
+path = "src/sqlbuild/executor/scheduling/main/_failed_result.py"
+reason = "The entry's one function, failed_result, has two @overload stubs so a type checker returns the result type a call builds, whether it passes a result class or a result to copy."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlbuild._native import FailureRecord
-from sqlbuild.executor.scheduling.models import CarriedFailure
+from sqlbuild.executor.scheduling.types import CarriedFailure
 
 
 def carried_failure(result: Any) -> CarriedFailure:
