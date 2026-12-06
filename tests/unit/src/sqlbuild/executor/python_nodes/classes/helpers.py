@@ -47,8 +47,8 @@ from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecyclePro
 from sqlbuild.python_nodes.models import DiscoveredItemRef
 
 WAIT_SECONDS: float = 30
-# Python keeps SIGINT ignored when it starts with it ignored, as under a background shell, and
-# sqb then leaves Ctrl+C alone; the press needs the handler a terminal-started process has.
+# Python keeps SIGINT ignored when its parent ignores it, as a test runner may, and sqb then
+# leaves Ctrl+C alone; the press needs the handler a terminal-started process has.
 _CAUGHT_PRESS_SCRIPT: str = (
     "import json, signal, sys\n"
     "signal.signal(signal.SIGINT, signal.default_int_handler)\n"
