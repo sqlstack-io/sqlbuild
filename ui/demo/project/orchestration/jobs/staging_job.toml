@@ -1,0 +1,5 @@
+name = "staging_job"
+description = "Load the shop's sources and rebuild the staging layer"
+select = "tag:staging kind:seed"
+owner = "Data platform"
+schedule = { cron = "0 5 * * *", timezone = "Europe/London" }
