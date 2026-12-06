@@ -1297,6 +1297,16 @@ class LostWorkerTestCase:
     description: str
     # The DuckShop edge case that holds the expected node statuses, codes and message.
     fixture: str
+    # The Python node module that holds until its process is killed, and where it is written.
+    node_module: str
+    node_source: str
+    # Other project files, such as the managed source a loader fills.
+    files: dict[str, str]
+    # The orders model's query.
+    model_sql: str
+    # What the scheduled job selects, and the node the kill leaves failed.
+    job_select: str
+    failed_node: str
     expected_status: str
 
 
