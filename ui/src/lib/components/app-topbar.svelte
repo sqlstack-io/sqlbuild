@@ -66,7 +66,7 @@
 <svelte:head><title>{pageTitle(title, subject)}</title></svelte:head>
 
 <!-- Below 48rem the bar keeps the title, the connection's dot, the page's actions and the theme; the drawer's
-     location switcher says where, and the Status page the warehouse sync. -->
+     location switcher says where and its version, and the location's page the warehouse sync. -->
 <div class="app-topbar flex h-[52px] shrink-0 items-center border-b border-border {narrow ? 'gap-2 px-3' : 'gap-3 px-5'}">
 	{#if narrow}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
