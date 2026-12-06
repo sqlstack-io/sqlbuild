@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.306.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.305.0...v0.306.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* skip Python nodes a failure holds back, naming the root, from the build's one verdict ([#1956](https://github.com/sqlstack-io/sqlbuild/issues/1956))
+
+### Bug Fixes
+
+* skip Python nodes a failure holds back, naming the root, from the build's one verdict ([#1956](https://github.com/sqlstack-io/sqlbuild/issues/1956)) ([f3c86f8](https://github.com/sqlstack-io/sqlbuild/commit/f3c86f8b9e6b8841df28138f02fed71f3d0e812f))
+
+
+### Performance Improvements
+
+* **ui:** paint a large run's page in steps, so no task of its first paint reaches 50 ms ([#1943](https://github.com/sqlstack-io/sqlbuild/issues/1943)) ([59d2371](https://github.com/sqlstack-io/sqlbuild/commit/59d2371d68f8348e9d82ec1fcac75c7bc7299238))
+
 ## [0.305.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.304.0...v0.305.0) (2026-12-05)
 
 
