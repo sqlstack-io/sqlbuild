@@ -5,7 +5,8 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::Method;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{any, get};
+use axum::routing::{MethodRouter, any, get};
+use futures_util::future::OptionFuture;
 use serde_json::Value;
 
 use crate::api::tests::test_types::{NewerEdit, NewerServer as Newer, TestApi};
@@ -14,15 +15,15 @@ use crate::tls::main::client_builder::client_builder;
 
 /// Serve a newer server over `real` that makes `edit` to a worker's execution.
 pub(crate) async fn newer_server(real: &str, edit: NewerEdit) -> TestApi {
-    serve_over(real, edit, false).await
+    serve_over(real, edit, any(passthrough)).await
 }
 
 /// Serve a server over `real` that predates node warnings: its execution says nothing of them, and it refuses a report that carries them as unprocessable, as its strict reader did.
 pub(crate) async fn older_server(real: &str) -> TestApi {
-    serve_over(real, None, true).await
+    serve_over(real, None, any(older_passthrough)).await
 }
 
-async fn serve_over(real: &str, edit: NewerEdit, refuses_warnings: bool) -> TestApi {
+async fn serve_over(real: &str, edit: NewerEdit, passthrough: MethodRouter<Newer>) -> TestApi {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("newer server socket");
@@ -32,11 +33,10 @@ async fn serve_over(real: &str, edit: NewerEdit, refuses_warnings: bool) -> Test
     );
     let application = Router::new()
         .route("/api/runs/{run_id}/execution", get(execution))
-        .route("/api/runs/{run_id}/{endpoint}", any(passthrough))
+        .route("/api/runs/{run_id}/{endpoint}", passthrough)
         .with_state(Newer {
             real: real.trim_end_matches('/').to_owned(),
             edit,
-            refuses_warnings,
         });
     let (shutdown, signal) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(async move {
@@ -91,12 +91,24 @@ async fn passthrough(
     headers: HeaderMap,
     body: Bytes,
 ) -> (StatusCode, Bytes) {
-    if newer.refuses_warnings && body.windows(10).any(|part| part == b"\"warnings\"") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, Bytes::new());
-    }
     let method = reqwest::Method::from_bytes(method.as_str().as_bytes()).expect("method");
     let (status, response) = forward(&newer, method, (&run_id, &endpoint), (headers, body)).await;
     (status, response.bytes().await.expect("real API response"))
+}
+
+/// A report naming warnings refused as unprocessable, as an older server's strict reader did; any other request passed through.
+async fn older_passthrough(
+    state: State<Newer>,
+    path: Path<(String, String)>,
+    method: Method,
+    headers: HeaderMap,
+    body: Bytes,
+) -> (StatusCode, Bytes) {
+    let names_warnings = body.windows(10).any(|part| part == b"\"warnings\"");
+    let forwarded = (!names_warnings).then(|| passthrough(state, path, method, headers, body));
+    OptionFuture::from(forwarded)
+        .await
+        .unwrap_or((StatusCode::UNPROCESSABLE_ENTITY, Bytes::new()))
 }
 
 /// Send the worker's request to the real API with its credential and content type.

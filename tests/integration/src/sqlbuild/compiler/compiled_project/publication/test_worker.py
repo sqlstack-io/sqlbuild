@@ -1345,7 +1345,9 @@ def test_given_a_node_that_warns_when_a_worker_builds_then_its_finish_carries_th
                 key,
                 status,
                 count,
-                [warning.split(" in SQL;")[0] for warning in json.loads(warnings or "[]")],
+                list(
+                    map(lambda warning: warning.split(" in SQL;")[0], json.loads(warnings or "[]"))
+                ),
             )
             for key, status, count, warnings in nodes
         ] == test_case.expected_warnings, worker.log.read_text()

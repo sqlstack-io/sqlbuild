@@ -218,26 +218,26 @@ fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then
         NodeWarningsServerTestCase {
             description: "SQLite: a server that accepts warnings records them",
             backend: Backend::Sqlite,
-            older: false,
-            expected: (true, "warn", 1),
+            server: |real, _older| real,
+            expected_record: (true, "warn", 1),
         },
         NodeWarningsServerTestCase {
             description: "SQLite: a server that predates warnings records the outcome without them",
             backend: Backend::Sqlite,
-            older: true,
-            expected: (false, "warn", 0),
+            server: |_real, older| older,
+            expected_record: (false, "warn", 0),
         },
         NodeWarningsServerTestCase {
             description: "PostgreSQL: a server that accepts warnings records them",
             backend: Backend::Postgres,
-            older: false,
-            expected: (true, "warn", 1),
+            server: |real, _older| real,
+            expected_record: (true, "warn", 1),
         },
         NodeWarningsServerTestCase {
             description: "PostgreSQL: a server that predates warnings records the outcome without them",
             backend: Backend::Postgres,
-            older: true,
-            expected: (false, "warn", 0),
+            server: |_real, older| older,
+            expected_record: (false, "warn", 0),
         },
     ];
     for test_case in test_cases {
@@ -298,12 +298,9 @@ fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then
             .expect("worker token");
             let api = start_api(store).await;
             let older = older_server(&api.url).await;
-            let url = if test_case.older {
-                &older.url
-            } else {
-                &api.url
-            };
-            let worker = connect_worker(url, &token.bearer, identity).expect("worker client");
+            let server = (test_case.server)(&api, &older);
+            let worker =
+                connect_worker(&server.url, &token.bearer, identity).expect("worker client");
             let execution = worker.execution().await.expect("execution");
             let warned = RunChange::NodeFinished {
                 node_key: "orders".into(),
@@ -337,7 +334,7 @@ fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then
                     nodes[0].status.as_str(),
                     nodes[0].warning_count
                 ),
-                test_case.expected,
+                test_case.expected_record,
                 "{}",
                 test_case.description
             );

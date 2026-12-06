@@ -76,14 +76,12 @@ impl WorkerClient {
         )
         .await?;
         let mut execution: RunExecution = read_execution(body)?;
-        execution.accepts_node_warnings = headers
-            .get(ACCEPTS_HEADER)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| {
-                value
-                    .split(',')
-                    .any(|capability| capability.trim() == NODE_WARNINGS_CAPABILITY)
-            });
+        execution.accepts_node_warnings = headers.get(ACCEPTS_HEADER).is_some_and(|value| {
+            value
+                .as_bytes()
+                .split(|byte| *byte == b',')
+                .any(|capability| capability.trim_ascii() == NODE_WARNINGS_CAPABILITY.as_bytes())
+        });
         if execution.claim.request.run_id != self.run_id
             || execution.claim.claim_id != self.claim_id
         {

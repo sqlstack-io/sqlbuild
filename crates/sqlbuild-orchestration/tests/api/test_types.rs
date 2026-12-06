@@ -90,18 +90,16 @@ pub(crate) struct NewerServerTestCase {
 pub(crate) struct NewerServer {
     pub(crate) real: String,
     pub(crate) edit: NewerEdit,
-    /// Whether it refuses a report naming warnings, as a server that predates them does.
-    pub(crate) refuses_warnings: bool,
 }
 
 /// A server a worker reports a warned node to, and what the run then holds.
 pub(crate) struct NodeWarningsServerTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether the server predates node warnings.
-    pub(crate) older: bool,
+    /// Of the real API and a server over it that predates node warnings, the one the worker reports to.
+    pub(crate) server: for<'a> fn(&'a TestApi, &'a TestApi) -> &'a TestApi,
     /// Whether the worker read that the server accepts warnings, and the node's status and warning count.
-    pub(crate) expected: (bool, &'static str, i64),
+    pub(crate) expected_record: (bool, &'static str, i64),
 }
 
 pub(crate) struct TestApi {
