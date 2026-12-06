@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANCHOR_MARGIN, CARD_TITLE_PX, COMPACT_ZOOM, FULL_ZOOM, LABEL_MIN_ZOOM, MIN_TITLE_PX, NAME_SCREEN_PX, NAME_ZOOM, PILL_ZOOM, READABLE_ZOOM, cardStage, compactLevel, absolutePosition, anchoredViewport, firstCard, fitViewport, largestBox } from './fit';
+import { ANCHOR_MARGIN, CARD_TITLE_PX, COMPACT_ZOOM, FULL_ZOOM, LABEL_MIN_ZOOM, MIN_TITLE_PX, NAME_SCREEN_PX, NAME_ZOOM, PILL_ZOOM, READABLE_ZOOM, cardStage, compactLevel, absolutePosition, anchoredViewport, firstCard, fitViewport, largestBox, viewShowing } from './fit';
 
 describe('fitting a graph to the view', () => {
 	it('centres a graph that fits, never closer than full size', () => {
@@ -140,5 +140,38 @@ describe('semantic zoom', () => {
 		expect(26 * NAME_ZOOM).toBeCloseTo(NAME_SCREEN_PX);
 		// Graphs still open with full cards where they did.
 		expect(COMPACT_ZOOM).toBeGreaterThanOrEqual(FULL_ZOOM);
+	});
+});
+
+describe('viewShowing', () => {
+	const pane = { width: 1000, height: 600 };
+	// A box at (400, 100) inside an outer box at (100, 50): on the canvas at (500, 150).
+	const nodes = (width: number, height: number) => [
+		{ id: 'outer', position: { x: 100, y: 50 }, width: 2000, height: 1000 },
+		{ id: 'box', parentId: 'outer', position: { x: 400, y: 100 }, width, height }
+	];
+	const onScreen = (v: { x: number; y: number; zoom: number }, w: number, h: number) => ({ left: 500 * v.zoom + v.x, top: 150 * v.zoom + v.y, right: (500 + w) * v.zoom + v.x, bottom: (150 + h) * v.zoom + v.y });
+
+	it('leaves a view that already shows the box whole', () => {
+		expect(viewShowing(nodes(300, 200), 'box', { x: 0, y: 0, zoom: 1 }, pane)).toBeNull();
+	});
+
+	it('pans at the same zoom just enough to bring a box that fits into view', () => {
+		// At zoom 1 the box runs from 500 to 1100 across a 1000 px pane: it moves left by 124 px, to a 24 px margin.
+		const v = viewShowing(nodes(600, 200), 'box', { x: 0, y: 0, zoom: 1 }, pane)!;
+		expect(v).toEqual({ x: -(1100 - (1000 - ANCHOR_MARGIN)), y: 0, zoom: 1 });
+		const r = onScreen(v, 600, 200);
+		expect(r.right).toBe(1000 - ANCHOR_MARGIN);
+		expect(r.top).toBe(150);
+	});
+
+	it('zooms out to fit and centres a box too large for the pane at its zoom', () => {
+		const v = viewShowing(nodes(1904, 200), 'box', { x: 0, y: 0, zoom: 1 }, pane)!;
+		// The room is 1000 - 2 × 24 = 952 px wide, so the 1904 px box fits at a zoom of 0.5.
+		expect(v.zoom).toBe(0.5);
+		const r = onScreen(v, 1904, 200);
+		expect(r.left).toBe(ANCHOR_MARGIN);
+		expect(r.right).toBe(1000 - ANCHOR_MARGIN);
+		expect((r.top + r.bottom) / 2).toBe(300);
 	});
 });

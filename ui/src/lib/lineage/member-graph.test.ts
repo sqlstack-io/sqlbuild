@@ -345,14 +345,14 @@ describe('folders that would wait in a loop drawn closed', () => {
 		return x;
 	};
 
-	it('open one level, so every wait is drawn left to right, and leave the others closed', () => {
-		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set() } });
-		const ids = new Set(nodes.map((n) => n.id));
-		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/billing'), memberFolderCardId('jobs/archive')].map((id) => ids.has(id))).toEqual([true, true, true]);
-		const box = nodes.find((n) => n.id === memberFolderBoxId('jobs/orders'))!;
-		// Named as drawn: the billing folder's label, not its id.
-		expect((box.data as { openedFor?: string[] }).openedFor).toEqual([tree.folders.get('jobs/billing')!.label]);
-		expect(tree.folders.get('jobs/billing')!.label).toBe('billing');
+	it('stay closed: nothing opens for a loop', () => {
+		const ids = new Set(memberGraph(members, new Map(), { folders: { tree, open: new Set() } }).nodes.map((n) => n.id));
+		expect([memberFolderCardId('jobs/orders'), memberFolderCardId('jobs/billing'), memberFolderCardId('jobs/archive')].map((id) => ids.has(id))).toEqual([true, true, true]);
+		expect([...ids].some((id) => id.startsWith(memberFolderBoxId('')))).toBe(false);
+	});
+
+	it('opened by a person, draw every wait left to right, with no box over another card', () => {
+		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set(['jobs/orders', 'jobs/billing']) } });
 		const laid = layoutMemberGraph(nodes, edges);
 		const x = absolute(laid);
 		for (const e of edges) expect(x(e.source), `${e.source} before ${e.target}`).toBeLessThan(x(e.target));
@@ -361,18 +361,18 @@ describe('folders that would wait in a loop drawn closed', () => {
 		for (const a of top) for (const b of top) if (a !== b) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} and ${b.id} overlap`).toBe(true);
 	});
 
-	it('open further when a subfolder still loops once its folder is open', () => {
-		// orders' loop with billing runs through its daily folder only; its weekly folder stays closed.
+	it('open only the level a person opened, though a subfolder still loops', () => {
+		// orders' loop with billing runs through its daily folder; opening orders leaves daily closed too.
 		const deep = [...members.filter((m) => !m.jobKey.startsWith('orders')), member('daily_load', 0), member('daily_report', 2, ['billing_post']), member('weekly_a', 0), member('weekly_b', 0)];
 		const at = (k: string) => (k.startsWith('daily') ? 'jobs/orders/daily' : k.startsWith('weekly') ? 'jobs/orders/weekly' : folderOf(k));
 		const billing = deep.map((m) => (m.jobKey.startsWith('billing') ? member(m.jobKey, 1, ['daily_load']) : m));
 		const t = memberFolderTree(billing.map((m) => m.jobKey), at);
-		const ids = new Set(memberGraph(billing, new Map(), { folders: { tree: t, open: new Set() } }).nodes.map((n) => n.id));
-		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/orders/daily'), memberFolderCardId('jobs/orders/weekly')].map((id) => ids.has(id))).toEqual([true, true, true]);
+		const ids = new Set(memberGraph(billing, new Map(), { folders: { tree: t, open: new Set(['jobs/orders']) } }).nodes.map((n) => n.id));
+		expect([memberFolderBoxId('jobs/orders'), memberFolderCardId('jobs/orders/daily'), memberFolderCardId('jobs/orders/weekly')].map((id) => ids.has(id))).toEqual([true, true, true]);
 	});
 
-	it('keeps a folder a person closed closed, and draws its waits both ways as one two-way edge', () => {
-		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
+	it("draws a closed folder's waits both ways as one two-way edge", () => {
+		const { nodes, edges } = memberGraph(members, new Map(), { folders: { tree, open: new Set(['jobs/billing']) } });
 		expect(nodes.some((n) => n.id === memberFolderCardId('jobs/orders'))).toBe(true);
 		const card = memberFolderCardId('jobs/orders');
 		const post = memberNodeId('billing_post');
@@ -385,12 +385,12 @@ describe('folders that would wait in a loop drawn closed', () => {
 
 	it('keeps every wait in a loop that runs through an opened member, not only loops between cards', () => {
 		// orders_load feeds billing_post's first two nodes, and billing_post's last node feeds orders_report.
-		// With orders kept closed, its card feeds post_a and post_b, and post_c feeds it back: post_b's link
+		// With orders closed, its card feeds post_a and post_b, and post_c feeds it back: post_b's link
 		// looks implied by post_a → post_b, but it sits in the loop card → post_b → post_c → card.
 		const lineage = [node('model:load'), node('model:post_a', ['model:load']), node('model:post_b', ['model:post_a', 'model:load']), node('model:post_c', ['model:post_b']), node('model:report', ['model:post_c'])];
 		const own: Record<string, string[]> = { orders_load: ['model:load'], billing_post: ['model:post_a', 'model:post_b', 'model:post_c'], billing_close: [], orders_report: ['model:report'], archive_a: [], archive_b: [] };
 		const facts = new Map<string, MemberInfo>(Object.entries(own).map(([k, nodes]) => [k, { nodeCount: nodes.length, lastRun: null, nodes }]));
-		const { edges } = memberGraph(members, facts, { catalog: lineage, links: memberLinks(members, facts, lineage), expanded: new Set(['billing_post']), folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
+		const { edges } = memberGraph(members, facts, { catalog: lineage, links: memberLinks(members, facts, lineage), expanded: new Set(['billing_post']), folders: { tree, open: new Set(['jobs/billing']) } });
 		const card = memberFolderCardId('jobs/orders');
 		const inner = (key: string) => innerId('billing_post', key);
 		expect(pairs(edges)).toEqual(expect.arrayContaining([`${card} > ${inner('model:post_a')}`, `${card} > ${inner('model:post_b')}`, `${inner('model:post_c')} > ${card}`]));

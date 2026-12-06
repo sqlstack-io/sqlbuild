@@ -96,13 +96,13 @@ describe('folder graph', () => {
 		const b = Array.from({ length: 560 }, (_, i) => node(`model:b_${i}`, `sql/models/b/b_${i}.sql`));
 		const tree = folderTree([...subs, ...b]);
 		// Expand all asks outermost first: b fits, a with its 50 subfolders doesn't, and nothing inside a is opened.
-		const all = fitOpenFolders(tree, ['b', 'a', ...Array.from({ length: 50 }, (_, s) => `a/s${s}`)], new Map());
+		const all = fitOpenFolders(tree, ['b', 'a', ...Array.from({ length: 50 }, (_, s) => `a/s${s}`)]);
 		expect(all.granted).toEqual(new Set(['b']));
 		expect(all.held).toHaveLength(51);
 		// Asked for before a, its subfolder is held with it all the same.
-		expect(fitOpenFolders(tree, ['a/s0', 'b', 'a'], new Map()).held).toEqual(['a', 'a/s0']);
+		expect(fitOpenFolders(tree, ['a/s0', 'b', 'a']).held).toEqual(['a', 'a/s0']);
 		// With b closed again, a opens: none of its subfolders is still asked for.
-		expect(fitOpenFolders(tree, ['a'], new Map())).toMatchObject({ granted: new Set(['a']), held: [] });
+		expect(fitOpenFolders(tree, ['a'])).toMatchObject({ granted: new Set(['a']), held: [] });
 	});
 
 	it('draws the largest top-level folders and a card for the rest when they alone are over the cap', () => {
@@ -207,33 +207,25 @@ describe('folders that would wait in a loop drawn closed', () => {
 		expect(between[0].data).toMatchObject({ count: 3, back: between[0].source === 'group:orders' ? 1 : 2 });
 	});
 
-	it('opens tangled folders inside an open one one level, says why, and draws every wait left to right', () => {
+	it('never opens a folder for a loop: tangled folders inside an open one stay closed cards, their waits one two-way edge', () => {
 		const g = folderGraph(nested, ['shop']);
-		expect(g.nodes.filter((n) => n.type === 'folderBox').map((n) => [n.id, (n.data as { openedFor?: string[] }).openedFor])).toEqual([
-			['folder:shop', undefined],
-			['folder:shop/orders', ['billing']],
-			['folder:shop/billing', ['orders']]
-		]);
-		// One level only: the subfolders stay closed cards.
-		expect(g.nodes.filter((n) => n.type === 'folder').map((n) => n.id).sort()).toEqual(['group:shop/billing/marts', 'group:shop/billing/staging', 'group:shop/orders/marts', 'group:shop/orders/staging']);
+		expect(g.open).toEqual(new Set(['shop']));
+		expect(g.nodes.filter((n) => n.type === 'folder').map((n) => n.id).sort()).toEqual(['group:shop/billing', 'group:shop/orders']);
+		const between = g.edges.filter((e) => [e.source, e.target].sort().join() === 'group:shop/billing,group:shop/orders');
+		expect(between).toHaveLength(1);
+		expect(between[0].data).toMatchObject({ count: 3, back: between[0].source === 'group:shop/orders' ? 1 : 2 });
+	});
+
+	it('opens only the level asked for, however deep the tangle runs', () => {
+		const deep = [m('p', 'top/a/x'), m('n1', 'top/b/s', ['p']), m('q', 'top/a/x', ['n1']), m('r', 'top/a/y'), m('n2', 'top/b/t')];
+		expect(folderGraph(deep, ['top']).open).toEqual(new Set(['top']));
+		expect(folderGraph(deep, ['top', 'top/a']).open).toEqual(new Set(['top', 'top/a']));
+	});
+
+	it('draws every wait left to right when a person opens folders that loop with each other', () => {
+		const g = folderGraph(nested, ['shop', 'shop/orders', 'shop/billing']);
+		expect(g.open).toEqual(new Set(['shop', 'shop/orders', 'shop/billing']));
 		const x = absolute(layoutFolderGraph(g.nodes, g.edges));
 		for (const e of g.edges) expect(x(e.source)).toBeLessThan(x(e.target));
-	});
-
-	it('opens a deeper tangle further, until nothing waits in a loop', () => {
-		const deep = [m('p', 'top/a/x'), m('n1', 'top/b/s', ['p']), m('q', 'top/a/x', ['n1']), m('r', 'top/a/y'), m('n2', 'top/b/t')];
-		const g = folderGraph(deep, ['top']);
-		// a/x and b/s wait on each other once a and b open; a/y and b/t stay closed.
-		expect(g.open).toEqual(new Set(['top', 'top/a', 'top/b', 'top/a/x', 'top/b/s']));
-		expect(g.nodes.some((n) => n.id === 'model:p' && n.parentId === 'folder:top/a/x')).toBe(true);
-	});
-
-	it('keeps a folder a person closed, drawing its two-way waits as one edge that loses no link', () => {
-		const g = folderGraph(nested, ['shop'], { kept: new Set(['shop/orders']) });
-		expect(g.nodes.some((n) => n.id === 'group:shop/orders')).toBe(true);
-		const between = g.edges.filter((e) => [e.source, e.target].includes('group:shop/orders') && [e.source, e.target].includes('model:b_stg'));
-		expect(between).toHaveLength(1);
-		// One link each way: o_stg → b_stg and b_stg → o_mart.
-		expect(between[0].data).toMatchObject({ count: 2, back: 1 });
 	});
 });

@@ -67,30 +67,37 @@ test.describe('a deep project whose folders all wait on each other', () => {
 		await server?.down();
 	});
 
-	test('every way of opening folders draws within the cap, and Reset keeps folders a person closed', async ({ page }) => {
+	test('every way of opening folders draws within the cap, and a loop never opens a folder', async ({ page }) => {
 		test.setTimeout(300_000);
 		await page.goto(`${server.uiUrl}/lineage`);
 		// The first draw: tangled top-level folders stay closed, waits both ways drawn as one edge each.
-		await drawnWithinCap(page);
+		const first = await drawnWithinCap(page);
 		for (const top of TOPS) await expect(page.locator(`.svelte-flow__node[data-id="group:${top}"]`)).toHaveCount(1);
 		await page.screenshot({ path: test.info().outputPath('first-draw.png') });
 
-		// Opening a folder opens what loops inside it while it fits, and leaves the rest closed.
+		// Opening north opens north's own level only: its subfolders loop with each other and with the other
+		// folders at every depth, and each stays a closed card.
 		await page.locator('.svelte-flow__node[data-id="group:north"]').click();
 		await expect(page.locator('.svelte-flow__node[data-id="folder:north"]')).toHaveCount(1);
-		const opened = await drawnWithinCap(page);
-		expect(opened).toBeGreaterThan(TOPS.length + SUBS.length);
+		// North's card becomes its box, around one card per subfolder.
+		expect(await drawnWithinCap(page)).toBe(first + SUBS.length);
+		for (const sub of SUBS) await expect(page.locator(`.svelte-flow__node[data-id="group:north/${sub}"]`)).toHaveCount(1);
+		await expect(page.locator('.svelte-flow__node[data-id^="folder:north/"]')).toHaveCount(0);
+		// The opened box comes whole into view, though it is wider than the card that was clicked.
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const pane = document.querySelector('.svelte-flow')!.getBoundingClientRect();
+					const box = document.querySelector('.svelte-flow__node[data-id="folder:north"]')!.getBoundingClientRect();
+					return box.left >= pane.left && box.top >= pane.top && box.right <= pane.right && box.bottom <= pane.bottom;
+				})
+			)
+			.toBe(true);
 		await page.screenshot({ path: test.info().outputPath('north-open.png') });
 
-		// Closing a folder the graph opened keeps it closed after Reset, when its folder opens again.
-		await page.getByTitle('Close north/a; drag to move it').click();
-		await expect(page.locator('.svelte-flow__node[data-id="group:north/a"]')).toHaveCount(1);
+		// Reset closes it again.
 		await page.getByTitle('Reset layout').click();
 		await expect(page.locator('.svelte-flow__node[data-id="group:north"]')).toHaveCount(1);
-		await drawnWithinCap(page);
-		await page.locator('.svelte-flow__node[data-id="group:north"]').click();
-		await expect(page.locator('.svelte-flow__node[data-id="folder:north/b"]')).toHaveCount(1);
-		await expect(page.locator('.svelte-flow__node[data-id="group:north/a"]')).toHaveCount(1);
 		await drawnWithinCap(page);
 
 		// Expand all opens what fits and says what it left closed.
