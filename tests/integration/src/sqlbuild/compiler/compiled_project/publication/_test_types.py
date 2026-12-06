@@ -271,6 +271,8 @@ class BlockedMemberTestCase:
     expected_warehouse: list[tuple[int, int]]
     # The sensors that requested a run, sorted.
     expected_sensors: list[str] = field(default_factory=list)
+    # Their run keys in the same order; "{marts}" stands for the marts member's run ID.
+    expected_run_keys: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

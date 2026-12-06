@@ -4291,6 +4291,11 @@ export interface components {
         };
         /** @description A plan request's state with its summary: changed models in full, large sections as counts to page. */
         PlanSummaryRead: {
+            /**
+             * Format: double
+             * @description Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+             */
+            answered_seconds?: number | null;
             /** Format: date-time */
             expires_at: string;
             outcome?: null | components["schemas"]["LocationWorkOutcome"];
@@ -4387,6 +4392,9 @@ export interface components {
         } | (components["schemas"]["RunFailureEvent"] & {
             /** @enum {string} */
             kind: "run_failed";
+        }) | (components["schemas"]["RunFailureEvent"] & {
+            /** @enum {string} */
+            kind: "run_blocked";
         }) | {
             /** @enum {string} */
             kind: "trigger_skipped";
@@ -4465,7 +4473,7 @@ export interface components {
             target: string;
         };
         /** @enum {string} */
-        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
+        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "run_blocked" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
@@ -5231,7 +5239,7 @@ export interface components {
             outcome: components["schemas"]["RunOutcome"];
             /** Format: int64 */
             root_failure_count?: number;
-            /** @description A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs. */
+            /** @description A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs. */
             root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
@@ -5246,6 +5254,11 @@ export interface components {
             succeeded_node_count: number;
             target: string;
             trigger: components["schemas"]["RunTrigger"];
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built; zero outside a group run.
+             */
+            upstream_skipped_node_count?: number;
             /** @description The run's UI page; null when the server has no origin. */
             url?: string | null;
         };
@@ -5866,6 +5879,8 @@ export interface components {
         SensorEvent: {
             error?: string | null;
             failed_checks: string[];
+            /** Format: int64 */
+            failed_node_count?: number;
             failed_nodes: string[];
             id: string;
             job: string;
@@ -5873,10 +5888,19 @@ export interface components {
             kind: "run";
             /** Format: date-time */
             occurred_at: string;
+            /** @description A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise. */
+            root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
+            /** Format: int64 */
+            skipped_node_count?: number;
             status: components["schemas"]["RunOutcome"];
             target: string;
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built.
+             */
+            upstream_skipped_node_count?: number;
             url?: string | null;
         } | {
             event: components["schemas"]["NodeEventKind"];

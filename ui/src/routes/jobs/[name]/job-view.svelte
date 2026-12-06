@@ -33,7 +33,7 @@
 	import { CONCURRENCY_DOCS, formatCost, narrowingText, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { memberLinks, publishedLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -69,11 +69,8 @@
 	const discovered = createResource((client, scope) => client.readDiscovered(scope), ['snapshot']);
 	const jobSets = $derived(def ? setsInJob(discovered.data ?? [], def.resolvedNodes) : []);
 	const boxes = $derived(discoveredBoxes(jobSets, def?.resolvedNodes ?? []));
-	// Why each member waits for another, node by node, from the catalog's lineage.
-	// Why members wait, node by node: as the server publishes it, or worked out from lineage for a
-	// snapshot that predates published reasons.
-	const published = $derived(def?.groupMembers ? publishedLinks(def.groupMembers) : null);
-	const links = $derived(published ?? (def?.groupMembers && memberJobs.data && catalog.data ? memberLinks(def.groupMembers, memberJobs.data, catalog.data) : new Map()));
+	// Why members wait, node by node; worked out from lineage once it has loaded, for a snapshot that predates published reasons.
+	const links = $derived(def?.groupMembers ? waitLinks(def.groupMembers, memberJobs.data ?? new Map(), catalog.data ?? []) : new Map());
 	const runs = $derived(jobRuns.data ?? []);
 	// The selection bar narrows the graph to what it selects inside the job, as on Lineage: clicks on the
 	// graph pick nodes for the details panel and never narrow.

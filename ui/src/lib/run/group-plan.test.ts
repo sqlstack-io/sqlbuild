@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { GroupPlanMember, PlanDocument } from '$lib/api';
-import { memberFailureReason, planStages } from './group-plan';
+import type { GroupPlanMember, JobGroupMember, PlanDocument } from '$lib/api';
+import { memberFailureReason, memberRelations, planStages } from './group-plan';
 
 const planned = (job: string, stage: number): GroupPlanMember => ({ job, stage, plan: {} as PlanDocument, error: null });
 const failed = (job: string, stage: number): GroupPlanMember => ({ job, stage, plan: null, error: 'S027: two warehouses' });
@@ -22,4 +22,21 @@ describe('a group plan', () => {
 	])('says Run waits on the members that failed, naming them: $expected', ({ members, expected }) => {
 		expect(memberFailureReason(members)).toBe(expected);
 	});
+
+	it("lights the members a member waits for and those waiting for it, through others, and not those sharing an upstream with it", () => {
+		const member = (jobKey: string, stage: number, ups: string[]): JobGroupMember => ({
+			jobKey,
+			stage,
+			upstream: ups.map((u) => ({ jobKey: u, source: 'lineage' })),
+			reasons: ups.map((u) => ({ upstreamJob: u, fromNode: `model:${u}_out`, toNode: `model:${jobKey}_in` }))
+		});
+		// load → orders → marts → exports, and refunds waits on load beside orders; audit stands alone.
+		const group = [member('load', 0, []), member('audit', 0, []), member('orders', 1, ['load']), member('refunds', 1, ['load']), member('marts', 2, ['orders', 'load']), member('exports', 3, ['marts'])];
+		expect(Object.fromEntries(memberRelations('orders', group))).toEqual({
+			load: { side: 'up', why: 'orders_in reads load_out' },
+			marts: { side: 'down', why: 'marts_in reads orders_out' },
+			exports: { side: 'down', why: null }
+		});
+	});
 });
+

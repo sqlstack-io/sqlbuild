@@ -109,6 +109,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_log,
     wait_for_run,
     wait_for_sensor_past,
+    wait_for_sensor_requests,
     wait_until_gate_read,
     without_loads,
     worker_printed,
@@ -374,13 +375,22 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             expected_marts_attempts=[("blocked", False)],
             expected_alerts=["annual_orders_job_group", "staging_job"],
             expected_warehouse=[(11, 0)],
-            expected_sensors=["on_marts_blocked_sensor"],
+            expected_sensors=[
+                "on_marts_blocked_sensor",
+                "on_marts_root_sensor",
+                "on_run_blocked_sensor",
+            ],
+            expected_run_keys=[
+                "run:{marts}:after_blocked_job",
+                "run:staging_job:model:broken_orders:marts_job:1",
+                "platform:marts_job:staging_job:model:broken_orders:1",
+            ],
         )
         for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire(
+def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire_naming_its_root_cause(
     test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with blocked_member_group(
@@ -402,10 +412,11 @@ def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_th
         )
         assert followed["status"] == "success", group.worker.log.read_text()
         wait_for_sensor_past(group, "on_marts_failed_sensor", group.marts["run_id"])
+        wait_for_sensor_requests(group, len(test_case.expected_sensors))
         requests: list[tuple[str, str]] = sensor_requests(group.database)
         assert [name for name, _ in requests] == test_case.expected_sensors
         assert [run_key for _, run_key in requests] == [
-            f"run:{group.marts['run_id']}:after_blocked_job"
+            key.format(marts=group.marts["run_id"]) for key in test_case.expected_run_keys
         ]
     with duckdb.connect(
         str(group.worker.project / "warehouse.duckdb"), read_only=True
