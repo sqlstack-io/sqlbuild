@@ -48,15 +48,17 @@ const longTasks = (page: Page) => page.evaluate(() => (window as unknown as { __
  * held open (`holdFeed`), or its reconnects cost calls there. With the page's
  * clock paused its code is idle, so `settle` waits until the page has done all a step set off, reads answered
  * and drawn, however long that takes here; it returns the calls since the last settle, so work that finishes
- * late still counts against its step.
+ * late still counts against its step. With `blocks`, every block the code runs counts too, so a loop over the
+ * nodes costs a count per node even with no call in its body; only code compiled after the count starts counts its
+ * blocks, so start it before the page loads.
  */
-async function countCalls(page: Page, fake: FakeControl, { shared = false } = {}) {
+async function countCalls(page: Page, fake: FakeControl, { shared = false, blocks = false } = {}) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Profiler.enable');
-	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: blocks });
 	const take = async () => {
 		const { result } = await cdp.send('Profiler.takePreciseCoverage');
-		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + f.ranges[0].count, 0), 0);
+		return result.filter((s) => s.url.includes(shared ? '/_app/immutable/' : '/_app/immutable/nodes/')).reduce((sum, s) => sum + s.functions.reduce((n, f) => n + (blocks ? f.ranges : f.ranges.slice(0, 1)).reduce((m, r) => m + r.count, 0), 0), 0);
 	};
 	return async function settle(): Promise<number> {
 		let total = 0;
@@ -613,8 +615,9 @@ test('a live update costs what the jobs it moved hold, not what the whole group 
 
 test("a job run's clock tick costs the same at 3,500 nodes as at 500, running or ended: no pass over its nodes", async ({ browser, baseURL }) => {
 	// A job run's timeline and its worker's Preparing row are worked out when its nodes change; a tick moves only
-	// "now", for the nodes still running, and a run that ended reads no clock. A pass over every node on each tick
-	// costs at least a call per node, so 3,000 more nodes may add less than one call each per tick.
+	// "now", for the nodes still running, and a run with no node still running reads no clock. A pass over every
+	// node on each tick, a loop as much as a callback, costs at least a count per node, so 3,000 more nodes may add
+	// less than one count each per tick.
 	const TICKS = 5;
 	const perTick = async (models: number, ended: boolean) => {
 		const context = await browser.newContext({ baseURL });
@@ -631,10 +634,11 @@ test("a job run's clock tick costs the same at 3,500 nodes as at 500, running or
 		}];
 		await page.clock.install();
 		await fake.install(page);
+		// Blocks count only in code compiled after the count starts, so it starts before the page loads.
+		const settle = await countCalls(page, fake, { shared: true, blocks: true });
 		await page.goto(`/runs/${member.id}`);
 		await expect(page.getByTestId('run-gantt').locator('.row.prep')).toBeVisible({ timeout: 30_000 });
 		fake.holdFeed = true;
-		const settle = await countCalls(page, fake, { shared: true });
 		await page.clock.pauseAt(Date.now() + 1000);
 		await page.clock.runFor(4000);
 		await settle();

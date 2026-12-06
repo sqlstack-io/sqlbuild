@@ -68,7 +68,7 @@
 		}
 		return { ended, running };
 	});
-	// A running node ends now, so a tick reads the clock once for all of them, and a finished run not at all.
+	// A running node ends now, so a tick reads the clock once for all of them, and a run with none running not at all.
 	const total = $derived(Math.max(1, preparing ? (preparing.end - origin) / 1000 : 0, ends.ended, ends.running ? (now - origin) / 1000 : 0));
 
 	// Pixels-per-second with zoom and horizontal scroll; zoom 1 fits the run to the width.
