@@ -306,6 +306,17 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
+// A job whose worker started but whose nodes haven't has no node work to draw: its bar runs from the worker's start.
+test("a preparing job's timeline row draws one bar from its worker's start", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const row = page.getByTestId('run-tree').locator('.line.job');
+	await expect(row.locator('.note')).toHaveText(/^preparing · .* so far$/, { timeout: 20_000 });
+	await expect(row.locator('.track .span')).toHaveCount(1);
+	await expect(row.locator('.track .gaps')).toHaveCount(0);
+});
+
 // The log is built when nodes or events change, not each second: a running node's line draws its time so far
 // itself, and keeps it current as the clock moves.
 test("a running node's log line keeps its time so far current", async ({ page }) => {

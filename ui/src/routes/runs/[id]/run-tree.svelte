@@ -267,8 +267,9 @@
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
 		const need = words.label.length * CHAR_PX;
 		const before = after < need && (ahead >= need || ahead > after);
+		// A job with no node work yet, such as one still preparing, keeps a plain bar from its worker's start.
 		let segments: [number, number][] | null = null;
-		if (timing) {
+		if (timing && timing.start !== null) {
 			segments = [];
 			for (const [a, b] of timing.segments) segments.push([(a - origin) / 1000, (b - origin) / 1000]);
 		}
