@@ -160,7 +160,7 @@ its phases has that phase's `R` code; other failures have one of these:
 
 | Code | Meaning |
 |---|---|
-| `N001` | The node's own work raised an error, such as a loader, Python node or load table error. An error that carries its own code keeps it. |
+| `N001` | The node's own work failed, such as a loader, Python node or load table error, or its warehouse couldn't be switched. An error that carries its own code keeps it. |
 | `N002` | The node's resource type is unknown, or it is the placeholder of a discovered set that has never found items. |
 | `N003` | The build has no entry for the model. |
 | `N004` | The model's custom materialization isn't registered. |

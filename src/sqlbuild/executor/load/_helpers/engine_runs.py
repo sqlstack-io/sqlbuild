@@ -165,7 +165,7 @@ def engine_result(
     return failed_result(
         LoadExecutionResult,
         reason=f"Loader {phase} failed: " + "\n".join(errors),
-        code=BUILD_WORKER_FAILED_CODE,
+        code=BUILD_WORKER_FAILED_CODE if read_error is None else node_error_code(read_error),
         phase=phase,
         **fields,
     )

@@ -1,5 +1,4 @@
-"""A node that fails without an exception records the code of its failure path, in `--json` and
-in Recall."""
+"""A failed node records the code of its failure path, in `--json` and in Recall."""
 
 from __future__ import annotations
 
@@ -11,11 +10,21 @@ import duckdb
 import pytest
 
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.constants import BUILD_CLONE_KIND_MISMATCH_CODE
 from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import CliRun, run_sqb
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.integration.src.sqlbuild.executor.build._test_types import FailureCodeTestCase
 
+_NO_ROWS_LOADER: str = """\
+from sqlbuild.loaders import loader
+
+
+@loader(write_strategy="replace")
+def raw_shipments(ctx):
+    '''Shipments from the carrier.'''
+    return None
+"""
 _PROJECT: str = (
     'name = "fulfilment"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
     '[connection]\ndatabase = "warehouse.duckdb"\n\n'
@@ -47,10 +56,27 @@ _PROJECT: str = (
             expected_node="fact_orders",
             expected_code=BUILD_CLONE_KIND_MISMATCH_CODE,
         ),
+        FailureCodeTestCase(
+            description="a loader's own read error keeps its code instead of N001",
+            files={
+                "sqlbuild_project.toml": _PROJECT,
+                "sql/sources/raw.yml": (
+                    "sources:\n  - name: raw_shipments\n"
+                    "    description: Shipments from the carrier.\n    managed: true\n"
+                ),
+                "python/nodes/loaders/raw/loader.py": _NO_ROWS_LOADER,
+                "python/nodes/loaders/raw/__init__.py": "from .loader import raw_shipments\n",
+            },
+            setup_sql=(),
+            command=("build",),
+            zero_copy_clone=False,
+            expected_node="raw_shipments",
+            expected_code=ExecutorInputError.code,
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_failure_without_an_exception_when_running_then_json_and_recall_carry_its_code(
+def test_given_a_coded_failure_when_running_then_json_and_recall_carry_its_code(
     test_case: FailureCodeTestCase,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

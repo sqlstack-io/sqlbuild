@@ -1,6 +1,6 @@
 //! The `assets` entries of execution-result documents.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList};
 use sqlbuild_core::node_failures::models::FailureRecord;
 use sqlbuild_host::models::{
@@ -11,6 +11,7 @@ use sqlbuild_host::types::ResultEnum;
 
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use sqlbuild_python_base::node_failures::models::PythonFailureRecord;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
@@ -513,9 +514,10 @@ pub(crate) fn clone_asset<'py>(
 
 /// The error code of a failed result's failure record; `None` for any other result.
 fn failure_code<'py>(result: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let failure: Bound<'py, PyAny> = native_field(result, "failure")?;
-    if failure.is_none() {
-        return Ok(failure);
-    }
-    native_field(&failure, "code")
+    let failure: Option<PyRef<'_, PythonFailureRecord>> =
+        native_field(result, "failure")?.extract()?;
+    any(
+        result.py(),
+        failure.as_ref().and_then(|record| record.code.as_deref()),
+    )
 }
