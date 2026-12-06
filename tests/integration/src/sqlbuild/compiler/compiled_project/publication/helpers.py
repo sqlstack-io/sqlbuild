@@ -2067,8 +2067,12 @@ def cron_scheduled() -> frozenset[str]:
     """Each worker test or helper writing a cron schedule as "<file>::<function or constant>", and
     each DuckShop orchestration fixture holding one as its path below the fixtures."""
     owners: set[str] = set()
-    for path in Path(__file__).parent.glob("*.py"):
-        owners.update(f"{path.name}::{owner}" for owner in cron_owners(path.read_text()))
+    directory: Path = Path(__file__).parent
+    for path in directory.rglob("*.py"):
+        owners.update(
+            f"{path.relative_to(directory).as_posix()}::{owner}"
+            for owner in cron_owners(path.read_text())
+        )
     fixtures: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
     scheduled: Iterator[Path] = filter(
         lambda path: CRON_SCHEDULE.search(path.read_text()) is not None,
@@ -2081,7 +2085,6 @@ def cron_scheduled() -> frozenset[str]:
 def cron_owners(source: str) -> set[str]:
     """The top-level function or constant around each cron schedule in `source`; a function's
     span starts at its decorators, which hold its parametrized cases."""
-    lines: list[str] = source.splitlines()
     statements: list[ast.stmt] = ast.parse(source).body
     starts: list[int] = [
         min(
@@ -2089,14 +2092,30 @@ def cron_owners(source: str) -> set[str]:
         )
         for statement in statements
     ]
-    labels: list[str] = [
-        re.findall(r"\w+", lines[statement.lineno - 1].removeprefix("def "))[0]
-        for statement in statements
-    ]
     return {
-        labels[bisect_right(starts, source.count("\n", 0, match.start()) + 1) - 1]
+        _statement_label(
+            statements[bisect_right(starts, source.count("\n", 0, match.start()) + 1) - 1]
+        )
         for match in CRON_SCHEDULE.finditer(source)
     }
+
+
+def _statement_label(statement: ast.stmt) -> str:
+    """A top-level statement's name: its function or class name, else its first assigned name,
+    else its line number."""
+    named: object = getattr(statement, "name", None)
+    if isinstance(named, str):
+        return named
+    targets: list[ast.expr] = (
+        statement.targets
+        if isinstance(statement, ast.Assign)
+        else [statement.target]
+        if isinstance(statement, ast.AnnAssign)
+        else []
+    )
+    return next(
+        (target.id for target in targets if isinstance(target, ast.Name)), str(statement.lineno)
+    )
 
 
 def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:

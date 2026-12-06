@@ -16,7 +16,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     [
         CronScheduleTestCase(
             "the schedule tests: a group's dependencies on its own tick, scheduler crash "
-            "catch-up, and development's paused triggers",
+            "catch-up, and development's paused triggers (the compose test's deploy/project "
+            "schedule is the shipped example, outside these tests)",
             expected_scheduled=frozenset(
                 {
                     "helpers.py::scheduler_crash_history",
