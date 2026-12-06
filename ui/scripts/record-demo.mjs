@@ -134,8 +134,11 @@ const distinctSamples = (text) => {
 	const read = JSON.parse(text);
 	return JSON.stringify({ ...read, records: [...new Set(read.records.map((record) => comparable(JSON.stringify(record))))].sort() });
 };
-/** A later poll of a run that found nothing new, which the page made only if it looked again in time. */
-const emptyPoll = (r) => /[?&]events_after=/.test(r.url) && /^\{"events":\[\],"statements":\[\]/.test(r.text);
+/** A later read that found nothing new, which the page made only if it looked again in time. */
+const emptyPoll = (r) =>
+	(/[?&]events_after=/.test(r.url) && /^\{"events":\[\],"statements":\[\]/.test(r.text)) ||
+	// A page refreshes its statistics from the newest sample it has if an event arrives while it is open.
+	(/\/statistics\?.*after_event_id=(?!00000000-0000-0000-0000-000000000000)/.test(r.url) && r.text === '{"records":[],"next_after":null}');
 /** Ids as normalise() writes them, numbered in the order the answers name them. */
 const RENUMBERED_IDS = /\d{8}-0000-4000-8000-000000000000|20260401T120000Z_\d{12}|(?<![0-9a-f])0+[1-9]\d*(?![0-9a-f])(?<=[0-9a-f]{32})/g;
 const comparable = (text) =>

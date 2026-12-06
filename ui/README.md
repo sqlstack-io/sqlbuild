@@ -60,7 +60,7 @@ node scripts/record-demo-duckshop.mjs
 ```
 
 It builds a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (`demo/project/`),
-runs the nightly group twice on `sqb dev` (the second run with a failing audit), opens every page
+runs the nightly group twice on `sqb dev`, opens every page
 and records what they read. Ids and dates are renumbered, so only run timings change between two
 recordings. To review a re-record, compare it with the last one and put the output in the pull
 request:
