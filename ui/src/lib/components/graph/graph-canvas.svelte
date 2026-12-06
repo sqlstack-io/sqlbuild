@@ -71,6 +71,9 @@
 	// and run through the gaps between cards rather than across them. Where the cards are is worked out
 	// when the nodes change (a layout, a measure, a drop), never as the view pans or zooms.
 	$effect(() => graph?.follow());
+	$effect(() => {
+		if (graph && element) graph.pane = () => element!.getBoundingClientRect();
+	});
 	const allEdgeTypes = $derived({ bezier: CountEdge, count: CountEdge, ...edgeTypes });
 	const cards = $derived(obstacles(nodes));
 	shareObstacles(() => cards);
