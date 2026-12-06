@@ -105,6 +105,7 @@
 	});
 	function toggleFocus() {
 		focusOn = focusOn ? null : (selection?.member ?? null);
+		folderNote = '';
 	}
 	// Members by the folder they are declared in, with Folders on: a large group opens with its folders
 	// closed, a small one with them open. Off by default: folders group jobs by what they are about, not by
@@ -158,6 +159,7 @@
 	let folderNote = $state('');
 	/** Opens every folder, then every member whose nodes are known, in order, stopping before the graph draws too many cards. */
 	function expandEverything() {
+		folderNote = '';
 		openMemberFolders = new Set(tree.folders.keys());
 		let next = new Set(expanded);
 		const openable = shownMembers.filter((m) => (info.get(m.jobKey)?.nodes?.length ?? 0) > 0 && !next.has(m.jobKey));
