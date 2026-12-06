@@ -106,13 +106,14 @@ class ReadSidePythonExecutionTracker:
                 resource_name=node.name,
                 run_id=self._runtime.run_id,
             ) as lifecycle:
-                reason, mode = self._verdicts.not_run(node.name)
+                reason, mode, root = self._verdicts.not_run(node.name)
                 result: PythonNodeExecutionResult = PythonNodeExecutionResult(
                     node_name=node.name,
                     kind=node.kind,
                     status=PythonNodeStatus.SKIPPED,
                     skip_mode=SkipMode(mode),
                     skip_reason=reason,
+                    skipped_because_of=root,
                 )
                 self._results_by_name[node.name] = result
                 self._completed_python_names.add(node.name)

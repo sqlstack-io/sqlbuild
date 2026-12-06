@@ -281,16 +281,17 @@ def _verdict_skip(
 ) -> LifecycleNodeResult | None:
     """The skipped result of `node` when the build's verdicts keep it from running."""
 
-    skip: tuple[str, str] | None = verdicts.skip_node(node.name)
+    skip: tuple[str, str, str] | None = verdicts.skip_node(node.name)
     if skip is None:
         return None
-    reason, mode = skip
+    reason, mode, root = skip
     return LifecycleNodeResult(
         name=node.name,
         kind=node.kind,
         status=LifecycleNodeStatus.SKIPPED,
         skip_reason=reason,
         skip_mode=SkipMode(mode),
+        skipped_because_of=root,
     )
 
 
@@ -591,6 +592,7 @@ def _record_scheduler_skips(
                         status=PythonNodeStatus.SKIPPED,
                         skip_reason=result.skip_reason,
                         skip_mode=skip_mode,
+                        skipped_because_of=result.skipped_because_of,
                     ),
                 )
                 lifecycle.skipped(skip_code="scheduler", skip_mode=skip_mode.value)

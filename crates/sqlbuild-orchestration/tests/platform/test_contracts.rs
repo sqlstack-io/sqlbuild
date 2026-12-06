@@ -1,7 +1,7 @@
 //! Platform contracts compiled within the platform owner.
 
 #[path = "helpers.rs"]
-mod helpers;
+pub(crate) mod helpers;
 #[path = "test_compile_failure.rs"]
 mod test_compile_failure;
 #[path = "test_failing_locations.rs"]
@@ -29,7 +29,7 @@ mod test_sync_health;
 #[path = "test_sync_state.rs"]
 mod test_sync_state;
 #[path = "test_types.rs"]
-mod test_types;
+pub(crate) mod test_types;
 #[path = "test_unreadable_events.rs"]
 mod test_unreadable_events;
 #[path = "test_watchdog.rs"]

@@ -7,6 +7,8 @@ use uuid::Uuid;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::models::PlatformEvent;
+use crate::platform::tests::helpers::deliver_all;
 use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
 };
@@ -243,6 +245,14 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 "{}: marts passes over version 3, which can't serve it, and runs version 2; the group records the skip",
                 test_case.description
             );
+            assert!(
+                record(group)
+                    .skipped_versions
+                    .iter()
+                    .all(|skip| skip.job_key == "marts_job"),
+                "{}: each skip names the job that passed over it",
+                test_case.description
+            );
             let context = AuditContext {
                 actor: "test-operator".into(),
                 granting_role: "control-store-owner".into(),
@@ -276,6 +286,31 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 versions.as_slice(),
                 test_case.expected_log,
                 "{}: the group run's log warns about the skip and notes the newer version",
+                test_case.description
+            );
+            let alerts: Vec<PlatformEvent> = deliver_all(store)
+                .await
+                .into_iter()
+                .map(|envelope| envelope.payload.platform)
+                .filter(|event| matches!(event, PlatformEvent::VersionSkipped { .. }))
+                .collect();
+            let [(skipped_generation, reason_code, message)] = test_case.expected_skipped else {
+                panic!("{}: one skip per case", test_case.description);
+            };
+            assert_eq!(
+                alerts,
+                vec![PlatformEvent::VersionSkipped {
+                    location_id: location,
+                    target: "development".into(),
+                    group_run_id: group,
+                    run_id: marts.request.run_id,
+                    job_key: "marts_job".into(),
+                    skipped_generation: *skipped_generation,
+                    started_generation: test_case.expected_generation,
+                    reason_code: (*reason_code).into(),
+                    message: (*message).into(),
+                }],
+                "{}: a platform webhook receives the skip once, so a fix that didn't land alerts though nothing failed",
                 test_case.description
             );
             close_test_store(fixture).await;
