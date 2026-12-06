@@ -165,9 +165,21 @@
 		gap: 4px 10px;
 	}
 	h2 {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		font-family: var(--font-display);
 		font-size: 18px;
 		font-weight: 600;
+	}
+	/* At phone width the title takes the whole line and the actions go under it. */
+	@media (max-width: 767px) {
+		.title-row {
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		.title {
+			flex-basis: 100%;
+		}
 	}
 	h2 a:hover {
 		color: var(--primary);

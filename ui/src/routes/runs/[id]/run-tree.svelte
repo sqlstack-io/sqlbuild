@@ -191,7 +191,14 @@
 	let axisBox = $state<DOMRectReadOnly>();
 	const trackWidth = $derived(axisBox?.width ?? 800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
-	const ticks = $derived(axisTicks(ui.v0 + span, step).filter((t) => t >= ui.v0));
+	/** A label is centred on its tick, so one within half a label of either end would be cut in half there;
+	 * only 0 is drawn from its tick rightwards. */
+	const ticks = $derived(
+		axisTicks(ui.v0 + span, step).filter((t) => {
+			const x = ((t - ui.v0) / span) * trackWidth;
+			return t === 0 ? t >= ui.v0 : x >= 20 && x <= trackWidth - 20;
+		})
+	);
 	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
 	const shownMarks = $derived(marks.filter((m) => sec(m.at)! >= ui.v0 && sec(m.at)! <= ui.v0 + span));
 	function zoom(factor: number, at = ui.v0 + span / 2) {

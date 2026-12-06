@@ -24,21 +24,27 @@
 </div>
 
 <style>
+	/* One line that scrolls sideways when the tabs don't fit, as on a phone. The line under the row is a shadow
+	   so a tab's underline is drawn over it inside the scroller. */
 	.page-tabs {
 		display: flex;
 		flex: 0 0 auto;
 		align-items: center;
 		gap: 4px;
 		padding: 0 16px;
-		border-bottom: 1px solid var(--border);
+		overflow-x: auto;
+		scrollbar-width: thin;
+		box-shadow: inset 0 -1px var(--border);
 	}
+	/* Its line lands on the header's own border. */
 	.page-tabs.flush {
+		margin-bottom: -1px;
 		padding: 0;
-		border-bottom: 0;
 	}
 	button {
 		display: inline-flex;
-		margin-bottom: -1px;
+		flex: none;
+		white-space: nowrap;
 		align-items: center;
 		gap: 6px;
 		padding: 10px 8px;
