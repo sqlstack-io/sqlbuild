@@ -7,11 +7,18 @@ run-name: >-
 # release pull request. A main run that does not finish, such as one that errors, loses its runner
 # or times out, opens or updates one issue labelled release-performance-unfinished. A main run that
 # passes closes those issues once it includes every commit they reported. Pull requests that change
-# the comparison itself run it too.
+# the comparison itself run it too. A push that only changes documentation, the paths Verify treats
+# as docs-only, leaves nothing to compare and skips the run.
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "website/**"
+      - ".github/workflows/website.yml"
+      - ".github/demos/**"
+      - "src/sqlbuild/.agents/skills/sqlbuild/references/docs/*.md"
+      - "*.md"
   workflow_dispatch:
     inputs:
       baseline:
