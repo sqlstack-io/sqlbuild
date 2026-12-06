@@ -57,7 +57,19 @@
 
 	const startOf = (n: RunNode) => (n.startedAt ? (Date.parse(n.startedAt) - origin) / 1000 : null);
 	const endOf = (n: RunNode) => (n.startedAt ? ((n.endedAt ? Date.parse(n.endedAt) : now) - origin) / 1000 : null);
-	const total = $derived(Math.max(1, preparing ? (preparing.end - origin) / 1000 : 0, ...nodes.map((n) => endOf(n) ?? 0)));
+	/** The last end among the nodes that ended, and whether any still runs: worked out when the nodes change, not on each tick. */
+	const ends = $derived.by(() => {
+		let ended = 0;
+		let running = false;
+		for (const n of nodes) {
+			if (!n.startedAt) continue;
+			if (n.endedAt) ended = Math.max(ended, (Date.parse(n.endedAt) - origin) / 1000);
+			else running = true;
+		}
+		return { ended, running };
+	});
+	// A running node ends now, so a tick reads the clock once for all of them, and a finished run not at all.
+	const total = $derived(Math.max(1, preparing ? (preparing.end - origin) / 1000 : 0, ends.ended, ends.running ? (now - origin) / 1000 : 0));
 
 	// Pixels-per-second with zoom and horizontal scroll; zoom 1 fits the run to the width.
 	let zoom = $state(1);

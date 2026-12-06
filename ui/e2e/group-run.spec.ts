@@ -611,6 +611,46 @@ test('a live update costs what the jobs it moved hold, not what the whole group 
 	expect((large - small) / ADDED_NODES, `calls for 5 updates: ${small} at 20 jobs, ${large} at 40`).toBeLessThan(UPDATE_CALLS_PER_ADDED_NODE.tree);
 });
 
+test("a job run's clock tick costs the same at 3,500 nodes as at 500, running or ended: no pass over its nodes", async ({ browser, baseURL }) => {
+	// A job run's timeline and its worker's Preparing row are worked out when its nodes change; a tick moves only
+	// "now", for the nodes still running, and a run that ended reads no clock. A pass over every node on each tick
+	// costs at least a call per node, so 3,000 more nodes may add less than one call each per tick.
+	const TICKS = 5;
+	const perTick = async (models: number, ended: boolean) => {
+		const context = await browser.newContext({ baseURL });
+		const page = await context.newPage();
+		const { fake, run } = server(['load_orders'], models);
+		const member = run.members[0];
+		Object.keys(member.nodes).forEach((k, j) => (member.nodes[k] = ended || j < models - 10 ? 'success' : 'running'));
+		member.failed = ended;
+		// The worker launched before its first node started, so the run shows its Preparing row.
+		fake.runEvents[member.id] = [{
+			storage_id: 1, event_id: `${member.id}-launched`, invocation_id: `worker/${member.id}/execution`, occurred_at: new Date(Date.now() - 180_000).toISOString(), event_type: 'run_launched',
+			severity: 'info', producer: 'sqlbuild', resource_kind: null, resource_name: null, resource_id: null, resource_attempt_id: null,
+			statement_id: null, error_type: null, error_code: null, duration_ms: null, row_count: null, affected_rows: null
+		}];
+		await page.clock.install();
+		await fake.install(page);
+		await page.goto(`/runs/${member.id}`);
+		await expect(page.getByTestId('run-gantt').locator('.row.prep')).toBeVisible({ timeout: 30_000 });
+		fake.holdFeed = true;
+		const settle = await countCalls(page, fake, { shared: true });
+		await page.clock.pauseAt(Date.now() + 1000);
+		await page.clock.runFor(4000);
+		await settle();
+		await page.clock.runFor(TICKS * 1000);
+		const calls = await settle();
+		await context.close();
+		return calls / TICKS;
+	};
+	for (const ended of [false, true]) {
+		const [small, large] = [await perTick(500, ended), await perTick(3_500, ended)];
+		const said = `calls per tick on a ${ended ? 'job run that ended' : 'running job run'}: ${small} at 500 nodes, ${large} at 3,500`;
+		console.log(said);
+		expect.soft((large - small) / 3_000, said).toBeLessThan(1);
+	}
+});
+
 test("a group run's graph redraws a job's card as the job moves", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders']);
 	run.members[1].queued = true;
