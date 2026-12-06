@@ -23,6 +23,7 @@ import termios
 import threading
 import time
 import tomllib
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import (
@@ -38,6 +39,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
 from itertools import groupby, pairwise
+from operator import attrgetter
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -2066,38 +2068,35 @@ def cron_scheduled() -> frozenset[str]:
     each DuckShop orchestration fixture holding one as its path below the fixtures."""
     owners: set[str] = set()
     for path in Path(__file__).parent.glob("*.py"):
-        tree: ast.Module = ast.parse(path.read_text())
-        # A test's span starts at its decorators, which hold its parametrized cases.
-        named: list[tuple[int, int, str]] = [
-            (
-                min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)]),
-                node.end_lineno or node.lineno,
-                node.name,
-            )
-            for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef)
-        ] + [
-            (node.lineno, node.end_lineno or node.lineno, target.id)
-            for node in tree.body
-            if isinstance(node, ast.Assign | ast.AnnAssign)
-            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
-            if isinstance(target, ast.Name)
-        ]
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if CRON_SCHEDULE.search(node.value):
-                    owner: tuple[int, int, str] = min(
-                        (span for span in named if span[0] <= node.lineno <= span[1]),
-                        key=lambda span: span[1] - span[0],
-                    )
-                    owners.add(f"{path.name}::{owner[2]}")
+        owners.update(f"{path.name}::{owner}" for owner in cron_owners(path.read_text()))
     fixtures: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
-    owners.update(
-        path.relative_to(fixtures).as_posix()
-        for path in fixtures.rglob("*")
-        if path.suffix in {".toml", ".json"} and CRON_SCHEDULE.search(path.read_text())
+    scheduled: Iterator[Path] = filter(
+        lambda path: CRON_SCHEDULE.search(path.read_text()) is not None,
+        [*fixtures.rglob("*.toml"), *fixtures.rglob("*.json")],
     )
+    owners.update(path.relative_to(fixtures).as_posix() for path in scheduled)
     return frozenset(owners)
+
+
+def cron_owners(source: str) -> set[str]:
+    """The top-level function or constant around each cron schedule in `source`; a function's
+    span starts at its decorators, which hold its parametrized cases."""
+    lines: list[str] = source.splitlines()
+    statements: list[ast.stmt] = ast.parse(source).body
+    starts: list[int] = [
+        min(
+            [statement.lineno, *map(attrgetter("lineno"), getattr(statement, "decorator_list", []))]
+        )
+        for statement in statements
+    ]
+    labels: list[str] = [
+        re.findall(r"\w+", lines[statement.lineno - 1].removeprefix("def "))[0]
+        for statement in statements
+    ]
+    return {
+        labels[bisect_right(starts, source.count("\n", 0, match.start()) + 1) - 1]
+        for match in CRON_SCHEDULE.finditer(source)
+    }
 
 
 def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:
