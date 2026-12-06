@@ -57,6 +57,12 @@ test("a sensor gets one run_failed for the group run, naming each root failure a
 	await expect(row('feeds_job')).not.toContainText('blocked by');
 	await page.screenshot({ path: test.info().outputPath('blocked-rows.png') });
 
+	// A held job's panel: the failure that held it, the node of its own that skipped, and what that left of the job.
+	await row('refund_summary_job').getByRole('button', { name: 'refund_summary_job', exact: true }).click();
+	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
+	await expect(chain).toHaveText([/^feeds_job\s*·\s*refund_feed failed\s*$/, /^refund_summary\s*skipped$/, '1 node in this job skipped · 0 ran']);
+	await page.screenshot({ path: test.info().outputPath('blocked-panel.png') });
+
 	// The tree as its own column, too narrow for the sentence, says "blocked" where "N failed" goes, and why on hover.
 	await page.evaluate(() => localStorage.setItem('sqlbuild.run.treeColumn', '1'));
 	await page.reload();

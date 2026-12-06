@@ -1192,4 +1192,11 @@ test('a group run names the jobs a failure held back, says on each row what held
 	await expect(row('job_00')).toHaveCount(0);
 	await expect(row('job_01')).toBeVisible();
 	await page.screenshot({ path: test.info().outputPath('held-back-more.png') });
+
+	// A held job's panel goes from the failure upstream, through the job's own nodes it skipped, to what that left.
+	await row('job_01').getByRole('button', { name: 'job_01', exact: true }).click();
+	await page.clock.runFor(1000);
+	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
+	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, /^job_01_0,\s*job_01_1\s*\+148\s*skipped$/, '150 nodes in this job skipped · 0 ran']);
+	await page.screenshot({ path: test.info().outputPath('held-back-panel.png') });
 });

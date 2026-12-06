@@ -68,16 +68,23 @@ export function causeLine(c: RootCause): string {
 	return [failed, why].filter(Boolean).join(': ') || 'failed';
 }
 
+/** The root failure that held a blocked job back, the first the server names, with how many more nodes failed in its job and how many more jobs held this one back; null for a job no root failure names. */
+export function heldBy(jobKey: string, failures: readonly GroupRootFailure[]): { root: GroupRootFailure; moreNodes: number; moreJobs: number } | null {
+	const by = failures.filter((f) => f.blockedJobs.includes(jobKey));
+	if (!by.length) return null;
+	const [root] = by;
+	return { root, moreNodes: Math.max(0, by.filter((f) => f.jobKey === root.jobKey && f.nodeKey).length - 1), moreJobs: new Set(by.map((f) => f.jobKey)).size - 1 };
+}
+
+/** What failed at a root: its node, with a count of the others that failed in its job. */
+export const rootFailed = (h: { root: GroupRootFailure; moreNodes: number }) => (h.root.nodeKey ? `${nodeLabel(h.root.nodeKey)} failed${h.moreNodes ? ` (+${h.moreNodes})` : ''}` : 'failed');
+
 /**
  * Why a blocked job didn't run, for its row: the job that held it back and what failed there, from the server's root
  * failures; a second cause is a count. Null for a job no root failure names, which says only that it was blocked.
  */
 export function blockedBy(jobKey: string, failures: readonly GroupRootFailure[]): string | null {
-	const by = failures.filter((f) => f.blockedJobs.includes(jobKey));
-	if (!by.length) return null;
-	const [first] = by;
-	const jobs = new Set(by.map((f) => f.jobKey));
-	const nodes = by.filter((f) => f.jobKey === first.jobKey && f.nodeKey).length;
-	const what = first.nodeKey ? `${nodeLabel(first.nodeKey)} failed${nodes > 1 ? ` (+${nodes - 1})` : ''}` : 'failed';
-	return `blocked by ${first.jobKey} · ${what}${jobs.size > 1 ? `, and ${jobs.size - 1} more ${jobs.size === 2 ? 'job' : 'jobs'}` : ''}`;
+	const h = heldBy(jobKey, failures);
+	if (!h) return null;
+	return `blocked by ${h.root.jobKey} · ${rootFailed(h)}${h.moreJobs ? `, and ${h.moreJobs} more ${h.moreJobs === 1 ? 'job' : 'jobs'}` : ''}`;
 }
