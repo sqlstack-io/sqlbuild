@@ -34,19 +34,23 @@ const IDS = /(?<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const OBSERVATION_IDS = /"(?:source_event_id|check_result_id)":"([0-9a-f]{64})"/g;
 /** How each kind of id is written once renumbered. */
 const RENUMBERED = {
-	uuid: (n) => `00000000-0000-4000-8000-${n.padStart(12, '0')}`,
+	// The counter leads, since the UI labels a run by its id's first 8 characters.
+	uuid: (n) => `${n.padStart(8, '0')}-0000-4000-8000-000000000000`,
 	build: (n) => `20260401T120000Z_${n.padStart(12, '0')}`,
 	hex: (n) => n.padStart(32, '0'),
 	observation: (n) => n.padStart(64, '0')
 };
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
-/** Where every recording ends, the day after DuckShop's data; the replay moves it to the visitor's now. */
+/** Where every recording is made, the day after DuckShop's data; the replay moves it to the visitor's now. */
 const ENDS_AT = Date.parse('2026-04-01T12:00:00Z');
-/** Times this close before the newest one belong to the session; older ones, such as DuckShop's order dates, are data. */
+/** Times this close before the recording was made belong to the session; older ones, such as DuckShop's order dates, are data. */
 const SESSION = 2 * 24 * 3600 * 1000;
 
-/** The recording as the replay reads it, with nothing that depends on when or where it was made. */
-function normalise(responses) {
+/**
+ * The recording as the replay reads it, with nothing that depends on when or where it was made.
+ * `madeAt` is the moment the pages were read, in ms, which becomes ENDS_AT.
+ */
+function normalise(responses, madeAt) {
 	// A time in a query is a window the page asked from its clock; the replay matches without it.
 	const byKey = new Map();
 	for (const response of responses) {
@@ -66,10 +70,9 @@ function normalise(responses) {
 		entry.text = JSON.stringify(edges);
 	}
 
-	// The last run's end is the recording's moment; schedules and expiries after it move with it.
-	const ended = entries.flatMap((r) => [...r.text.matchAll(/"ended_at":"([^"]+)"/g)].map((m) => Date.parse(m[1])));
-	const newest = Math.max(...ended);
-	const moved = (text) => text.replace(ISO, (iso) => (Date.parse(iso) > newest - SESSION ? new Date(Date.parse(iso) - newest + ENDS_AT).toISOString() : iso));
+	// Session times move with the moment the pages were read, so nothing that happened reads as
+	// still to come; schedules and expiries after it move with it.
+	const moved = (text) => text.replace(ISO, (iso) => (Date.parse(iso) > madeAt - SESSION ? new Date(Date.parse(iso) - madeAt + ENDS_AT).toISOString() : iso));
 
 	// Ids renumbered in the order they first appear, reading the entries in an order that does not
 	// depend on the ids or timings themselves: lists before the items they name. Inside each answer
@@ -82,6 +85,8 @@ function normalise(responses) {
 	const observations = new Set(entries.flatMap((r) => [...r.text.matchAll(OBSERVATION_IDS)].map((m) => m[1])));
 	const renumber = (text) =>
 		text.replace(IDS, (id, ...rest) => {
+			// The UI's own nil uuid, such as the first page of a table's size history, is not an id.
+			if (/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(id)) return id;
 			if (!ids.has(id)) {
 				const kind = Object.entries(rest.at(-1)).find(([, value]) => value !== undefined)[0];
 				if (kind === 'observation' && !observations.has(id)) return id;
@@ -132,7 +137,7 @@ const distinctSamples = (text) => {
 /** A later poll of a run that found nothing new, which the page made only if it looked again in time. */
 const emptyPoll = (r) => /[?&]events_after=/.test(r.url) && /^\{"events":\[\],"statements":\[\]/.test(r.text);
 /** Ids as normalise() writes them, numbered in the order the answers name them. */
-const RENUMBERED_IDS = /00000000-0000-4000-8000-\d{12}|20260401T120000Z_\d{12}|(?<![0-9a-f])0+[1-9]\d*(?![0-9a-f])(?<=[0-9a-f]{32})/g;
+const RENUMBERED_IDS = /\d{8}-0000-4000-8000-000000000000|20260401T120000Z_\d{12}|(?<![0-9a-f])0+[1-9]\d*(?![0-9a-f])(?<=[0-9a-f]{32})/g;
 const comparable = (text) =>
 	text
 		.replace(ISO, '<time>')
@@ -144,7 +149,8 @@ const comparable = (text) =>
 
 if (process.argv[2] === '--compare') {
 	const [before, after] = process.argv.slice(3).map((path) => {
-		const { responses } = normalise(JSON.parse(gunzipSync(readFileSync(path))).responses);
+		const recording = JSON.parse(gunzipSync(readFileSync(path)));
+		const { responses } = normalise(recording.responses, Date.parse(recording.recordedAt));
 		// The audit log is one list read in pages; where a page starts is a counter.
 		const audit = responses.filter((r) => r.url.startsWith(`${AUDIT}?`));
 		const log = audit.sort((a, b) => Number(new URL(b.url, 'http://demo').searchParams.get('before')) - Number(new URL(a.url, 'http://demo').searchParams.get('before')));
@@ -251,7 +257,7 @@ if (auditLimit) {
 	}
 }
 
-const { recordedAt, responses } = normalise([...kept.values()]);
+const { recordedAt, responses } = normalise([...kept.values()], Date.now());
 // Run output and statements make the recording several megabytes of text, so it is stored packed.
 writeFileSync(outPath, gzipSync(`${JSON.stringify({ recordedAt, responses })}\n`, { level: 9 }));
 console.log(`Recorded ${responses.length} responses to ${outPath}.`);
