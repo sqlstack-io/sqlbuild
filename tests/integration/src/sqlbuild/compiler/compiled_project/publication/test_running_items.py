@@ -114,8 +114,6 @@ def test_given_running_steps_when_reading_the_server_then_only_those_with_a_slot
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
                 f"{test_case.job_settings}"
             )
         },

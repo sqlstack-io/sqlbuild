@@ -123,8 +123,6 @@ def test_given_concurrent_steps_using_sql_when_a_worker_runs_them_then_writes_an
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
         },
     )
@@ -202,8 +200,6 @@ def test_given_steps_in_flight_when_cancelled_then_finished_steps_stay_and_are_n
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
         },
     )

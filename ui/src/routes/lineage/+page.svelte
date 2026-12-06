@@ -117,7 +117,7 @@
 	// An exclude alone narrows without stubs: what it leaves out is left out on purpose, and a stub would select only its folder.
 	const graphOf = (all: CatalogNode[]) => {
 		// A selection or "out of date only" is drawn whole or not at all; the whole project draws its largest folders.
-		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, kept: keptClosed, explicit: selection.active || staleOnly, onclose: closeFolder, onadd: addFolder, onmore: pickFolders };
+		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, explicit: selection.active || staleOnly, onclose: closeFolder, onadd: addFolder, onmore: pickFolders };
 		if (!selection.select.trim()) return lineageGraph(selectionNodes(all), options);
 		const graph = lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
 		// A folder the selection already names leads off only to nodes it excludes: no stub, as adding it again adds nothing.
@@ -214,16 +214,12 @@
 	function anchorOn(from: string, to: string) {
 		flow.anchorOn(from, to);
 	}
-	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
-	let keptClosed = $state<ReadonlySet<string>>(new Set());
 	function openFolder(folder: string) {
 		anchorOn(folderCardId(folder), folderBoxId(folder));
-		keptClosed = new Set([...keptClosed].filter((f) => f !== folder));
 		setOpen(new Set([...expanded, folder]));
 	}
 	function closeFolder(folder: string) {
 		anchorOn(folderBoxId(folder), folderCardId(folder));
-		keptClosed = new Set([...keptClosed, folder]);
 		setOpen(withFolderClosed(expanded, folder));
 	}
 
@@ -614,7 +610,6 @@
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;
-		// Folders a person closed stay closed: Reset lays out again, it doesn't undo their choices.
 		if (grouped && expanded.size) regroup({ expanded: new Set() });
 		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: false }));
 		flow.edges = flow.edges.map((edge) => ({ ...edge, hidden: false }));

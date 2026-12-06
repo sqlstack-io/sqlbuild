@@ -145,7 +145,6 @@ GROUP_FILES: dict[str, str] = {
         'name = "nightly_job_group"\n'
         'description = "Orders, then totals."\n'
         'jobs = ["orders_job", "totals_job"]\n'
-        'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
     ),
 }
 STATEMENTS: str = (
@@ -169,6 +168,7 @@ AUDIT_RESULTS: str = (
             [(17,)],
             files=GROUP_FILES,
             default_job_files={},
+            queued=("nightly_job_group",),
             expected_members=("orders_job", "totals_job"),
         )
     ],

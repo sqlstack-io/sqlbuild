@@ -1,13 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { RealServer } from './server';
 
 // A run's timeline draws only the rows on screen, so a large run draws as many as a small one: a job of
 // 500 views and a group whose one job builds 3,500, all generated into the served project and built by
-// the real worker. Scrolling each timeline from top to bottom draws a bounded number of rows and runs no
-// main-thread task over 50 ms. The timeline beside a group run's tree column reaches every node it is
-// given, where it used to stop at the first 300.
+// the real worker. Scrolling each timeline from top to bottom draws a bounded number of rows, and each
+// window scrolled costs about the same work however many rows the list holds: calls, layout passes and style
+// passes are counted, not timed, and the long tasks seen are only reported. The timeline beside a group run's
+// tree column reaches every node it is given, where it used to stop at the first 300.
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -16,6 +17,13 @@ const LARGE = 3_500;
 /** Every timeline row is 32 px; 8 more are drawn either side of the window, and the Preparing row stays. */
 const ROW = 32;
 const OVERSCAN = 8;
+/**
+ * How much the calls per window scrolled may grow from the shorter list to the longer one. A pass over every
+ * row on each scroll adds at least a call per row: about 35% more per window at 3,500 rows.
+ */
+const GROWTH = 1.25;
+/** Layout and style passes per window scrolled: the browser's one for the scroll, and one for the rows it draws. */
+const PASSES = 3;
 
 let server: RealServer;
 const ended = (status: string | undefined) => status !== undefined && !['queued', 'launched', 'running'].includes(status);
@@ -75,19 +83,52 @@ async function settled(page: Page) {
  * at the bottom of the window once scrolled to the end.
  */
 async function sweep(page: Page) {
-	return page.evaluate(async (row) => {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Performance.enable');
+	await cdp.send('Profiler.enable');
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	const origin = new URL(page.url()).origin;
+	/** The app's own function calls since the last take: Playwright's scripts poll on a timer, so they don't count. */
+	const calls = async () => {
+		let n = 0;
+		for (const script of (await cdp.send('Profiler.takePreciseCoverage')).result)
+			if (script.url.startsWith(origin)) for (const fn of script.functions) n += fn.ranges[0].count;
+		return n;
+	};
+	const metric = async (name: string) => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === name)!.value;
+	// What is counted is the scrolling, however long the sweep takes: the page's time stands still, so a tick that
+	// lands in the sweep redraws nothing, and the page's reads wait until the counts are taken. Only `Date.now` is
+	// held, not Playwright's clock, which would also replace the frames the sweep and the page wait on. The wait after
+	// it lets the tick that takes up the held time redraw before the counts start, even when that tick comes late.
+	await page.evaluate(() => {
+		const [at, real] = [Date.now(), Date.now];
+		Date.now = () => at;
+		(window as unknown as { __thaw: () => void }).__thaw = () => void (Date.now = real);
+	});
+	const held: Route[] = [];
+	let holding = true;
+	const hold = (route: Route) => (holding ? void held.push(route) : route.continue());
+	await page.route('**/api/**', hold);
+	await page.waitForTimeout(2_100);
+	await page.evaluate(async () => {
+		document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!.scrollTop = 0;
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	});
+	await calls();
+	const [layouts, restyles] = [await metric('LayoutCount'), await metric('RecalcStyleCount')];
+	const swept = await page.evaluate(async (row) => {
 		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
 		const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-		scroller.scrollTop = 0;
-		await frames();
 		const tasks = (window as unknown as { __longTasks: { ms: number; start: number }[] }).__longTasks;
 		tasks.length = 0;
 		performance.mark('sweep');
 		let most = 0;
+		let windows = 0;
 		for (;;) {
 			most = Math.max(most, scroller.querySelectorAll('.row').length);
 			if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break;
 			scroller.scrollTop += scroller.clientHeight;
+			windows++;
 			await frames();
 		}
 		const t0 = performance.getEntriesByName('sweep').at(-1)?.startTime ?? 0;
@@ -99,8 +140,28 @@ async function sweep(page: Page) {
 		const rows = scroller.querySelectorAll('.row');
 		const bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
 		const windowBottom = scroller.getBoundingClientRect().bottom;
-		return { most, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
+		return { most, windows, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
 	}, ROW);
+	const work = { calls: await calls(), layouts: (await metric('LayoutCount')) - layouts, restyles: (await metric('RecalcStyleCount')) - restyles };
+	await cdp.detach();
+	holding = false;
+	await Promise.all(held.map((route) => route.continue()));
+	await page.unroute('**/api/**', hold);
+	await page.evaluate(() => (window as unknown as { __thaw: () => void }).__thaw());
+	const per = (n: number) => Math.round(n / swept.windows);
+	return { ...swept, perWindow: { calls: per(work.calls), layouts: per(work.layouts), restyles: per(work.restyles) } };
+}
+
+/** Scrolling the longer list costs each window about what the shorter one does, in calls and in layout and style passes. */
+function scrollsInStep(short: Awaited<ReturnType<typeof sweep>>, long: Awaited<ReturnType<typeof sweep>>, shortLabel: string, longLabel: string) {
+	const said = `per window scrolled: ${JSON.stringify(short.perWindow)} at ${shortLabel} rows, ${JSON.stringify(long.perWindow)} at ${longLabel}`;
+	// The page's own scripts were counted at all: a count of 0 on both sides would compare as in step.
+	expect(short.perWindow.calls, `calls ${said}`).toBeGreaterThan(0);
+	expect(long.perWindow.calls, `calls ${said}`).toBeLessThanOrEqual(GROWTH * short.perWindow.calls);
+	for (const { perWindow } of [short, long]) {
+		expect(perWindow.layouts, `layout passes ${said}`).toBeLessThanOrEqual(PASSES);
+		expect(perWindow.restyles, `style passes ${said}`).toBeLessThanOrEqual(PASSES);
+	}
 }
 
 /** The most rows a window of `height` px draws: those it shows, the overscan either side, and the Preparing row. */
@@ -115,7 +176,7 @@ async function runToEnd(target: string): Promise<string> {
 
 let groupRunId = '';
 
-test('a single job timeline draws rows bounded by its height for 500 and 3,500 nodes, with no long tasks while scrolling', async ({ page }) => {
+test('a single job timeline draws rows bounded by its height for 500 and 3,500 nodes, and scrolls each window for the same work', async ({ page }) => {
 	test.setTimeout(900_000);
 	const small = await runToEnd('bulk_small_job');
 	groupRunId = await runToEnd('bulk_job_group');
@@ -134,7 +195,7 @@ test('a single job timeline draws rows bounded by its height for 500 and 3,500 n
 		expect(swept[label].most).toBeLessThanOrEqual(bound(swept[label].height));
 	}
 	await page.screenshot({ path: test.info().outputPath('single-job-3500.png') });
-	expect(swept['3,500'].longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
+	scrollsInStep(swept['500'], swept['3,500'], '500', '3,500');
 });
 
 test("a group run's job and folder rows draw at most 24 stretches for 3,500 nodes", async ({ page }) => {
@@ -154,9 +215,14 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 	await page.addInitScript(() => localStorage.setItem('sqlbuild.run.treeColumn', '1'));
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	await expect(page.getByTestId('tree-column')).toBeVisible({ timeout: 60_000 });
-	// Narrowing the tree to every bulk view puts all 3,500 beside it.
-	await page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' }).fill('bulk_');
+	// Narrowing the tree to the first 1,000 bulk views, then to every one, puts 1,000 and then all 3,500 beside it.
+	const find = page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' });
+	await find.fill('bulk_0');
 	await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 30_000 });
+	await settled(page);
+	const thousand = await sweep(page);
+	test.info().annotations.push({ type: 'tree column, 1,000 nodes', description: JSON.stringify(thousand) });
+	await find.fill('bulk_');
 	await settled(page);
 	const swept = await sweep(page);
 	test.info().annotations.push({ type: 'tree column, 3,500 nodes', description: JSON.stringify(swept) });
@@ -164,7 +230,7 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 	expect(swept.scrollHeight).toBeGreaterThanOrEqual(LARGE * ROW);
 	expect(swept.lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
 	expect(swept.most).toBeLessThanOrEqual(bound(swept.height));
-	expect(swept.longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
+	scrollsInStep(thousand, swept, '1,000', '3,500');
 
 	// Narrowing the tree while scrolled to the end draws the narrower list's rows in the frame it changes,
 	// not after the browser has clamped the scroll back a window per frame over a blank pane.

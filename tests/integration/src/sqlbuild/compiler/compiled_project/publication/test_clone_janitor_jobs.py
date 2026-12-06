@@ -1,4 +1,4 @@
-"""A scheduled clone or janitor job runs on a real server and worker, and each object it touches is a run node with what was done to it."""
+"""A clone or janitor job runs on a real server and worker, and each object it touches is a run node with what was done to it."""
 
 from __future__ import annotations
 
@@ -30,9 +30,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
     provision_person,
 )
 
-_SCHEDULE: str = (
-    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
-)
 _TARGETS: str = (
     'name = "orders"\nadapter = "duckdb"\n'
     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
@@ -60,8 +57,7 @@ _CLONE: WorkerExecutionTestCase = WorkerExecutionTestCase(
         "orchestration/jobs/annual_orders_job.toml": (
             'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
             'select = "orders order_totals"\n'
-            + _SCHEDULE
-            + '\n[clone]\nfrom = "production"\nconcurrency = 2\n'
+            '\n[clone]\nfrom = "production"\nconcurrency = 2\n'
         ),
     },
     warehouse_setup=lambda path: (
@@ -88,7 +84,7 @@ _CLONE_WITH_SOURCE: WorkerExecutionTestCase = WorkerExecutionTestCase(
     default_job_files={
         "orchestration/jobs/annual_orders_job.toml": (
             'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
-            'select = "+orders"\n' + _SCHEDULE + '\n[clone]\nfrom = "production"\n'
+            'select = "+orders"\n\n[clone]\nfrom = "production"\n'
         ),
     },
     warehouse_setup=lambda path: (
@@ -117,8 +113,7 @@ _JANITOR: WorkerExecutionTestCase = WorkerExecutionTestCase(
     default_job_files={
         "orchestration/jobs/annual_orders_job.toml": (
             'name = "annual_orders_job"\ndescription = "Clean up."\n'
-            + _SCHEDULE
-            + "\n[janitor]\nretention_days = 0\n"
+            "\n[janitor]\nretention_days = 0\n"
         ),
     },
     warehouse_setup=lambda path: (
@@ -181,7 +176,7 @@ _STALE_ORDERS: WorkerExecutionTestCase = WorkerExecutionTestCase(
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_scheduled_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_with_its_action(
+def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_with_its_action(
     test_case: CloneJanitorJobTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

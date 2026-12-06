@@ -123,20 +123,20 @@ class WorkerExecutionTestCase:
     expected_node_count: int = 1
     # Node counts by status when the nodes don't all share the run's status.
     expected_node_counts: dict[str, int] | None = None
-    expected_origin: Literal["schedule", "sensor"] = "schedule"
+    expected_origin: Literal["manual", "schedule", "sensor"] = "manual"
     files: dict[str, str] = field(default_factory=dict)
-    # The scheduled job written before `files`; cases that declare their own jobs set it to {}.
+    # The job written before `files`, which the worker queues once its scheduler starts; cases
+    # that declare their own jobs set it to {}.
     default_job_files: dict[str, str] = field(
         default_factory=lambda: {
             "orchestration/jobs/annual_orders_job.toml": (
-                'name = "annual_orders_job"\n'
-                'description = "Build orders."\n'
-                'select = "orders"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
+                'name = "annual_orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
             ),
         }
     )
+    # Jobs and groups of `files` queued once the scheduler starts, as a person's runs, in order.
+    # Only schedule tests schedule their jobs, so no test depends on the time of day.
+    queued: tuple[str, ...] = ()
     files_after_publication: dict[str, str] = field(default_factory=dict)
     store_setup: str = ""
     store_edit: Callable[[sqlite3.Connection], None] = lambda _: None
@@ -267,6 +267,8 @@ class PersonJourneyTestCase(WorkerExecutionTestCase):
 @dataclass(frozen=True)
 class GroupExecutionTestCase(WorkerExecutionTestCase):
     description: str
+    # The group is scheduled: this is the worker tests' schedule test.
+    expected_origin: Literal["manual", "schedule", "sensor"] = "schedule"
     expected_child_statuses: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # model:totals in marts_job as (status, skipped because of); None when marts_job leaves it out.
     expected_totals: tuple[str, str | None] | None = ("skipped", "model:broken_orders")
@@ -1433,3 +1435,11 @@ class AdhocJanitorBoundTestCase:
     expected_error: str | None
     # How many archived copies of the stale table the target holds afterwards.
     expected_archived: int
+
+
+@dataclass(frozen=True)
+class CronScheduleTestCase:
+    description: str
+    # Each test owning a cron schedule as "<file>::<function or constant>", and each fixture with
+    # one as its path below the DuckShop orchestration edge cases.
+    expected_scheduled: frozenset[str]
