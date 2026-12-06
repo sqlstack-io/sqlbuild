@@ -368,10 +368,12 @@ jobs:
           fi >> "${GITHUB_OUTPUT}"
 
       # Pull requests run the fast Linux core: static checks, unit and integration tests, native
-      # workspace checks and the UI checks. The rest of the matrix (wheels, Compose, Windows, macOS,
-      # DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only once a pull request is
-      # labelled `full-verify` and is not a draft, and always on merge groups and manual runs. A
-      # run that leaves out suites its change needs reports under another name, so the required
+      # workspace checks and the UI checks, and, when their change selects them, the UI's flows on a
+      # real server with the Linux wheel they install. The rest of the matrix (the other wheels,
+      # Compose, Windows, macOS, DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only
+      # once a pull request is labelled `full-verify` and is not a draft, and always on merge
+      # groups and manual runs.
+      # A run that leaves out suites its change needs reports under another name, so the required
       # Verify stays missing and blocks the merge until the full matrix has passed. When the
       # repository variable SQLBUILD_MERGE_QUEUE is true, the merge queue runs the full matrix on
       # every group before it merges, so a passing fast core reports as Verify and each pull
@@ -1383,7 +1385,8 @@ jobs:
   wheels:
     name: Wheels
     needs: [changes]
-    if: needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    # A full run, or a pull request whose UI flows on a real server need the wheel.
+    if: needs.changes.outputs.wheels == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ui_real == 'true')
     uses: ./.github/workflows/build-distributions.yml
     with:
       sdist: false
@@ -1394,8 +1397,9 @@ jobs:
       cargo-profile: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'release' || 'dist' }}
-      # Pull requests and merge groups build the wheel Compose installs; nightly and manual runs
-      # build every platform, and Release Distributions builds every platform for each release.
+      # Pull requests and merge groups build the Linux wheel that Compose and the UI's real-server
+      # flows install; nightly and manual runs build every platform, and Release Distributions
+      # builds every platform for each release.
       platforms: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'linux-x86_64' || '' }}
@@ -1428,13 +1432,14 @@ jobs:
   ui_real:
     # The browser flows in ui/e2e/real/ against a real `sqb server` and location, using the wheel
     # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
-    # It runs when the UI or the server code those flows go through changes, not on every full run.
+    # It runs when the UI or the server code those flows go through changes, not on every full run,
+    # and on pull requests too, so a change that breaks a flow fails before it reaches the queue.
     # The timeline frame guards run on a runner of their own, beside the flows, so no other server
     # builds on the machine while they measure frames. The flows run in two shards, each well inside
     # the job's time limit. Verify reads this job's result, which fails if any part fails or times out.
     name: UI on a real server (${{ matrix.part }})
     needs: [changes, lockfile, wheels]
-    if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -1831,7 +1836,9 @@ jobs:
             echo "The docs skill pages check did not pass: ${DOCS_SKILL_RESULT}" >&2
             exit 1
           fi
-          if [[ "${WHEELS_RESULT}" == "success" && "${COMPOSE_RESULT}" != "success" ]]; then
+          # A pull request builds the wheel for its real-server UI flows alone; a full run
+          # packages it too.
+          if [[ "${PARTIAL}" != "true" && "${WHEELS_RESULT}" == "success" && "${COMPOSE_RESULT}" != "success" ]]; then
             echo "Required packaged Compose verification did not pass: ${COMPOSE_RESULT}" >&2
             exit 1
           fi
@@ -1865,12 +1872,14 @@ jobs:
             echo "Required UI checks did not pass: ${UI_RESULT}" >&2
             exit 1
           fi
+          # The UI's flows on a real server run whenever the change selects them, fast core or full;
+          # a skip, such as after the wheel failed to build, is never a pass.
+          if [[ "${UI_REAL_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
+            echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
+            exit 1
+          fi
           # A full run must have run every suite its change selected; a skip here is never a pass.
           if [[ "${PARTIAL}" != "true" ]]; then
-            if [[ "${UI_REAL_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_REAL_RESULT}" != "success" ]]; then
-              echo "The UI's real-server flows did not run to success: ${UI_REAL_RESULT}" >&2
-              exit 1
-            fi
             if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
               echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
               exit 1
