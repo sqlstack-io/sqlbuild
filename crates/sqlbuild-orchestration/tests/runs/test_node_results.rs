@@ -169,6 +169,7 @@ fn given_a_run_reporting_what_each_node_did_when_its_nodes_are_listed_then_rows_
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     }
                 };
             for change in [
@@ -461,6 +462,7 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                     error_message: None,
                     phase: None,
                     action: Some(*action),
+                    warnings: Vec::new(),
                 },
             ));
             let mut refusal: Option<String> = None;

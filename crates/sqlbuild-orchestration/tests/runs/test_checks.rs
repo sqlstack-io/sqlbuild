@@ -267,6 +267,7 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
                     error_message: None,
                     phase: None,
                     action: None,
+                    warnings: Vec::new(),
                 },
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,

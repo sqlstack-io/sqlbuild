@@ -1430,7 +1430,8 @@ jobs:
     # built from this commit; the mock-backed UI job cannot catch a contract the server breaks.
     # It runs when the UI or the server code those flows go through changes, not on every full run.
     # The timeline frame guards run on a runner of their own, beside the flows, so no other server
-    # builds on the machine while they measure frames.
+    # builds on the machine while they measure frames. The flows run in two shards, each well inside
+    # the job's time limit. Verify reads this job's result, which fails if any part fails or times out.
     name: UI on a real server (${{ matrix.part }})
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_real == 'true' && needs.changes.outputs.wheels == 'true' && needs.changes.outputs.full == 'true'
@@ -1440,10 +1441,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: flows
+          - part: flows 1 of 2
             project: real
+            shard: --shard=1/2
+          - part: flows 2 of 2
+            project: real
+            shard: --shard=2/2
           - part: timeline frame guards
             project: real-timing
+            shard: ""
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1479,7 +1485,7 @@ jobs:
         working-directory: ui
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
-        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} --reporter=line
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} ${{ matrix.shard }} --reporter=line
 
 
   ui_faults:

@@ -12,7 +12,7 @@ use crate::credentials::models::{AuditContext, PermissionScope};
 use crate::runs::constants::{RUNS_PER_STATEMENT, SUPERSEDED_CHILD};
 use crate::runs::main::listings::runs_invocations::runs_invocations;
 use crate::runs::models::{
-    RunAuditFailure, RunChangeRequest, RunNodeErrorKey, RunNodeErrorRead, RunNodeFailure,
+    RunAuditFailure, RunChange, RunNodeErrorKey, RunNodeErrorRead, RunNodeFailure,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -271,16 +271,11 @@ async fn failure_rows(
     Ok((transaction, found))
 }
 
-/// One failure row: its run, snapshot, code and the message and phase its finish event recorded.
+/// One failure row: its run, snapshot, code and the message, phase and warnings its finish event recorded.
 fn found_failure(row: &Row) -> Result<FoundFailure, ControlError> {
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
-    let (message, phase) = match &row["payload"] {
-        Value::Null => (None, None),
-        payload => serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
-            .map_err(invalid)?
-            .change
-            .node_failure(),
-    };
+    let ((message, phase), warnings) =
+        RunChange::stored(&row["payload"])?.map_or_else(Default::default, RunChange::node_report);
     Ok((
         serde_json::from_value(row["run_id"].clone()).map_err(invalid)?,
         serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?,
@@ -290,6 +285,7 @@ fn found_failure(row: &Row) -> Result<FoundFailure, ControlError> {
             message,
             path: None,
             phase,
+            warnings,
             url: None,
             logs_url: None,
         },

@@ -48,3 +48,6 @@ pub(crate) const BARE_USERINFO_PATTERN: &str =
     r#"(?i)\b([a-z][a-z0-9+.-]*://[^\s:/@'"]+:)([^\s/?#@'"]+)([/?#]?)"#;
 /// The most characters of error text kept after redaction.
 pub(crate) const ERROR_TEXT_CHARS: usize = 2000;
+
+/// The warnings a node reports before one more line counts the rest.
+pub(crate) const MAX_NODE_WARNINGS: usize = 20;
