@@ -369,10 +369,11 @@ jobs:
 
       # Pull requests run the fast Linux core: static checks, unit and integration tests, native
       # workspace checks and the UI checks, and, when their change selects them, the UI's flows on a
-      # real server with the Linux wheel they install. The rest of the matrix (wheels, Compose, Windows, macOS,
-      # DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only once a pull request is
-      # labelled `full-verify` and is not a draft, and always on merge groups and manual runs. A
-      # run that leaves out suites its change needs reports under another name, so the required
+      # real server with the Linux wheel they install. The rest of the matrix (the other wheels,
+      # Compose, Windows, macOS, DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only
+      # once a pull request is labelled `full-verify` and is not a draft, and always on merge
+      # groups and manual runs.
+      # A run that leaves out suites its change needs reports under another name, so the required
       # Verify stays missing and blocks the merge until the full matrix has passed. When the
       # repository variable SQLBUILD_MERGE_QUEUE is true, the merge queue runs the full matrix on
       # every group before it merges, so a passing fast core reports as Verify and each pull
@@ -1396,8 +1397,9 @@ jobs:
       cargo-profile: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'release' || 'dist' }}
-      # Pull requests and merge groups build the wheel Compose installs; nightly and manual runs
-      # build every platform, and Release Distributions builds every platform for each release.
+      # Pull requests and merge groups build the Linux wheel that Compose and the UI's real-server
+      # flows install; nightly and manual runs build every platform, and Release Distributions
+      # builds every platform for each release.
       platforms: >-
         ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         && 'linux-x86_64' || '' }}
@@ -1834,7 +1836,8 @@ jobs:
             echo "The docs skill pages check did not pass: ${DOCS_SKILL_RESULT}" >&2
             exit 1
           fi
-          # A pull request builds the wheel for its real-server UI flows alone; a full run packages it too.
+          # A pull request builds the wheel for its real-server UI flows alone; a full run
+          # packages it too.
           if [[ "${PARTIAL}" != "true" && "${WHEELS_RESULT}" == "success" && "${COMPOSE_RESULT}" != "success" ]]; then
             echo "Required packaged Compose verification did not pass: ${COMPOSE_RESULT}" >&2
             exit 1
