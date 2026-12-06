@@ -29,8 +29,7 @@ def run_load(
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads, `on_rows` hearing the rows committed so far after each commit;
-    nothing loads when its plan leaves out a source's table."""
+    """Each table `entry` loads, `on_rows` hearing the committed total after each commit."""
     report: dict[str, Any] = json.loads(
         run_sqlload_project(
             project=project.text,
@@ -41,11 +40,11 @@ def run_load(
                 base_connection=base_connection,
                 database=database,
             ),
-            tables=(
+            plan=(
                 selected_tables(entry=entry, source_map=source_map),
                 required_tables(entry=entry, source_map=source_map),
+                entry.is_reload,
             ),
-            reload=entry.is_reload,
             on_rows=on_rows,
         )
     )

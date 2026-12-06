@@ -29,7 +29,7 @@ def load_errors(*, project: str, adapter: BaseAdapter, base_connection: Any) -> 
                     "description": "a DuckDB file",
                 }
             },
-            tables=([], []),
+            plan=([], [], False),
         )
     )
     return [table["error"] for table in report["tables"]]
@@ -63,7 +63,7 @@ def committed_totals(
                 "description": "a DuckDB file",
             }
         },
-        tables=([], []),
+        plan=([], [], False),
         on_rows=on_rows,
     )
     return totals, threads

@@ -15,20 +15,19 @@ use crate::runs::main::run_project::run_project;
 use crate::runs::models::ProjectRun;
 use crate::sessions::main::session_connection::session_connection;
 
-/// Load `project` (SQLLoad TOML) through `sessions`, calling `on_rows` with the rows committed so far after each commit; `{tables, planned, missing}` JSON, nothing loaded when `require` misses.
+/// Load `project` (SQLLoad TOML) through `sessions`, calling `on_rows` with the rows committed so far after each commit; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
-#[pyo3(signature = (*, project, sessions, tables, reload = false, on_rows = None))]
+#[pyo3(signature = (*, project, sessions, plan, on_rows = None))]
 pub(crate) fn run_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
-    tables: (Vec<String>, Vec<String>),
-    reload: bool,
+    plan: (Vec<String>, Vec<String>, bool),
     on_rows: Option<Py<PyAny>>,
 ) -> PyResult<String> {
     let committed: Option<CommittedRows> = on_rows.map(committed_rows);
     let run: ProjectRun = detached_load(
         (project, sessions),
-        (tables, reload),
+        plan,
         |project, (connections, options, require)| {
             run_project(
                 (&project, Vec::new(), None),
@@ -78,13 +77,12 @@ pub(crate) type LoadRequest = (
     Vec<String>,
 );
 
-/// `work` on `project` and its load request (`sessions`, `tables`, `reload`), with the GIL released.
+/// `work` on `project` and its load request (`sessions` and the `(select, require, reload)` plan), with the GIL released.
 pub(crate) fn detached_load<T: Send>(
     (project, sessions): (&str, &Bound<'_, PyDict>),
-    (tables, reload): ((Vec<String>, Vec<String>), bool),
+    (select, require, reload): (Vec<String>, Vec<String>, bool),
     work: impl FnOnce(String, LoadRequest) -> Result<T, String> + Send,
 ) -> PyResult<T> {
-    let (select, require): (Vec<String>, Vec<String>) = tables;
     let options = PlanOptions {
         select,
         reload,

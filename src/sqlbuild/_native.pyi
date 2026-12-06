@@ -4124,8 +4124,7 @@ def run_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    tables: tuple[list[str], list[str]],
-    reload: bool = False,
+    plan: tuple[list[str], list[str], bool],
     on_rows: Callable[[int], None] | None = None,
 ) -> str: ...
 def loader_projects(
@@ -4145,8 +4144,7 @@ def plan_sqlload_project(
     *,
     project: str,
     sessions: dict[str, dict[str, object]],
-    tables: tuple[list[str], list[str]],
-    reload: bool = False,
+    plan: tuple[list[str], list[str], bool],
 ) -> str: ...
 def resolve_adapter(*, adapter_name: str, project_dir: Path | None = None) -> BaseAdapter: ...
 
