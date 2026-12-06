@@ -222,11 +222,20 @@ test.describe('a small project', () => {
 		await expect(page.locator('.svelte-flow__node[data-id^="model:"]').first()).toBeVisible();
 		await expect(page.locator('.expand-note')).toHaveCount(0);
 
-		// Backspace on a selected card leaves the rest of the graph drawn and laid out, never the error panel.
+		// Backspace and Delete on a selected card leave it and its edges in place: no page offers removing a card.
 		const card = page.locator('.svelte-flow__node[data-id^="model:"]').first();
+		const id = await card.getAttribute('data-id');
+		const edges = page.locator('.svelte-flow__edge');
+		const [cardCount, edgeCount] = [await cards(page).count(), await edges.count()];
+		expect(edgeCount).toBeGreaterThan(0);
 		await card.click();
-		await page.keyboard.press('Backspace');
-		await page.waitForTimeout(1_000);
-		await drawnWithinCap(page);
+		await expect(card).toHaveClass(/selected/);
+		for (const key of ['Backspace', 'Delete']) {
+			await page.keyboard.press(key);
+			await drawnWithinCap(page);
+			await expect(page.locator(`.svelte-flow__node[data-id="${id}"]`)).toHaveCount(1);
+			await expect(cards(page)).toHaveCount(cardCount);
+			await expect(edges).toHaveCount(edgeCount);
+		}
 	});
 });

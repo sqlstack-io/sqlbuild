@@ -207,10 +207,7 @@ export class GraphFlow {
 			this.#anchor = null;
 			this.#failed = new Error(`The layout worker failed: ${event.message}`);
 		};
-		// The cards as the canvas has them, which may have removed one since it was drawn, and only the edges between them.
-		const cards = this.nodes.filter((n) => !marked(n, LEAVING));
-		const ids = new Set(cards.map((n) => n.id));
-		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(cards, this.#edges.filter((e) => ids.has(e.source) && ids.has(e.target))) };
+		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(this.nodes.filter((n) => !marked(n, LEAVING)), this.#edges) };
 		worker.postMessage(ask);
 	}
 
