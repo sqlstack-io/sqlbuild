@@ -5,6 +5,7 @@ import { largeProject } from "./mock/large-project";
 import { deepGroup } from "./mock/deep-group";
 import { costProject } from "./mock/cost-project";
 import { hugeProject } from "./mock/huge-project";
+import { tangledProject } from "./mock/tangled-project";
 import { awkward } from "./mock/awkward";
 import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
@@ -102,9 +103,11 @@ export function createClient(
   const costed = search.has("costs") ? costProject(mock) : mock;
   const sized = search.has("huge")
     ? hugeProject(costed, Number(search.get("huge")) || undefined)
-    : search.has("large") || summary
-      ? largeProject(costed, { summary })
-      : costed;
+    : search.has("tangled")
+      ? tangledProject(costed)
+      : search.has("large") || summary
+        ? largeProject(costed, { summary })
+        : costed;
   const secrets = search.has("secrets")
     ? missingSecrets(sized, { sink: search.get("secrets") === "sink" })
     : sized;

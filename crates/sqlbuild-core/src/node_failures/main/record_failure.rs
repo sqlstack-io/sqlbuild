@@ -1,9 +1,9 @@
-//! The one place a node's failure is recorded, refusing a failure that says nothing.
+//! The one place a node's failure is recorded, refusing a failure that says nothing or has no code.
 
 use crate::node_failures::errors::FailureRecordError;
 use crate::node_failures::models::{FailureParts, FailureRecord, RaisedException};
 
-/// The record of `parts`: the site's reason, the exception's text, or both joined; refused when neither says anything.
+/// The record of `parts`: its reason, exception text, or both; refused without either or a code.
 pub fn record_failure(parts: FailureParts) -> Result<FailureRecord, FailureRecordError> {
     let stated: Option<&str> = parts
         .reason
@@ -19,14 +19,22 @@ pub fn record_failure(parts: FailureParts) -> Result<FailureRecord, FailureRecor
             return Err(FailureRecordError {
                 node: parts.node,
                 code_path: parts.code_path,
+                missing: "reason",
             });
         }
+    };
+    let Some(code) = parts.code.filter(|code| !code.trim().is_empty()) else {
+        return Err(FailureRecordError {
+            node: parts.node,
+            code_path: parts.code_path,
+            missing: "code",
+        });
     };
     Ok(FailureRecord {
         node: parts.node,
         reason,
         phase: parts.phase,
-        code: parts.code,
+        code: Some(code),
         error_type: parts.error.map(|error| error.type_name),
         detail: parts.detail.filter(|detail| !detail.trim().is_empty()),
         code_path: parts.code_path,

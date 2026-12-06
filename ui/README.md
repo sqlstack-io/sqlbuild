@@ -53,8 +53,25 @@ SQB_UI_BASE=/demo VITE_SQB_DEMO=1 npm run build
 node scripts/demo-pages.mjs build demo/recording.json.gz ../website/dist/demo
 ```
 
-To record it again, run DuckShop under `sqb dev`, click through the pages with the
-browser saving a HAR, then ask the server for every read the pages made:
+To record it again, with `sqb` and `uv` on PATH:
+
+```sh
+node scripts/record-demo-duckshop.mjs
+```
+
+It builds a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (`demo/project/`),
+runs the nightly group twice on `sqb dev`, opens every page
+and records what they read. Ids and dates are renumbered, so only run timings change between two
+recordings. To review a re-record, compare it with the last one and put the output in the pull
+request:
+
+```sh
+git show HEAD:ui/demo/recording.json.gz > /tmp/old.json.gz
+node scripts/record-demo.mjs --compare /tmp/old.json.gz demo/recording.json.gz
+```
+
+To record from a click-through of your own, run DuckShop under `sqb dev`, click through the pages
+with the browser saving a HAR, then ask the server for every read the pages made:
 
 ```sh
 node scripts/record-demo.mjs demo/recording.json.gz --server http://127.0.0.1:<port> \

@@ -1,0 +1,4 @@
+name = "intermediate_job"
+description = "Rebuild the intermediate models"
+select = "tag:intermediate sql/models/snapshots"
+owner = "Data platform"

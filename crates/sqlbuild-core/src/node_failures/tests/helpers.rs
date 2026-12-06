@@ -2,7 +2,7 @@
 
 use crate::node_failures::models::{FailureParts, RaisedException};
 
-/// Parts recording the loader `raw_events` as failed in its read phase.
+/// Parts recording the loader `raw_events` as failed in its read phase with code N001.
 pub(super) fn parts(reason: Option<&str>, error: Option<RaisedException>) -> FailureParts {
     FailureParts {
         node: "raw_events".to_owned(),
@@ -10,6 +10,7 @@ pub(super) fn parts(reason: Option<&str>, error: Option<RaisedException>) -> Fai
         reason: reason.map(str::to_owned),
         error,
         phase: Some("read".to_owned()),
+        code: Some("N001".to_owned()),
         ..FailureParts::default()
     }
 }

@@ -28,7 +28,6 @@
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
-	import { layoutGraph } from '$lib/lineage/layout';
 	import { tracePath } from '$lib/lineage/trace';
 	import { edgeStyle, edgesTouching } from '$lib/lineage/visible-edges';
 	import CountEdge from '$lib/lineage/count-edge.svelte';
@@ -47,7 +46,7 @@
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
-	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
@@ -82,7 +81,7 @@
 	const selectionNames = $derived((catalog.data ?? []).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
 	// The graph lays itself out once its cards are measured, and again when a card's height changes, as when
 	// Node fields shows more: never on a drag, which dagre would snap back. A search centres on what it found.
-	const flow = new GraphFlow({ layout: (n, e) => (grouped ? layoutFolderGraph(n, e) : layoutGraph(n, e)), followHeights: true, place: () => {
+	const flow = new GraphFlow({ layout: () => (grouped ? { kind: 'folder' } : { kind: 'graph' }), followHeights: true, place: () => {
 		const centre = pendingCentre;
 		pendingCentre = null;
 		return !!centre && centreOn(centre);
@@ -130,16 +129,15 @@
 		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
 		tooManyCount = fit?.count ?? graph.nodes.length;
 		({ asked: expanded, note: expandNote } = settleOpens(tree, expanded, fit));
-		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
-		flow.clear();
 		if (tooMany) {
+			flow.clear();
 			pendingCentre = null;
 			// The side list can still open and close folders.
 			browserOpen = true;
 			return;
 		}
-		flow.nodes = graph.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n));
-		flow.edges = graph.edges;
+		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
+		flow.redraw({ nodes: graph.nodes.map((n) => (selected.has(n.id) ? { ...n, selected: true } : n)), edges: graph.edges });
 	}
 	/** A selection whose answer has not come yet: the first draw waits for it rather than drawing every node and then redrawing. */
 	const selectionPending = $derived(selection.active && selection.supported && (selection.evaluating || (!selection.evaluation && !selection.failed)));

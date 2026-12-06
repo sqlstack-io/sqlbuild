@@ -13,6 +13,7 @@ import pytest
 
 from sqlbuild._native import PythonNodeGraph
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.build.constants import BUILD_UNKNOWN_RESOURCE_FAILED_CODE
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult, PythonNodeRuntime
 from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     ItemPoolCancelTestCase,
@@ -21,6 +22,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     ItemPoolIgnoredCancelTestCase,
     ItemPoolMidSubmitTestCase,
     ItemPoolOrderTestCase,
+    ItemPoolPlaceholderTestCase,
     ItemPoolRecordedInterruptTestCase,
     ItemPoolRepeatedCancelTestCase,
     ItemPoolResultWriteTestCase,
@@ -562,3 +564,38 @@ def test_given_an_interrupt_inside_a_submit_when_cancelling_then_the_step_is_tra
         assert (tuple(probe.cancelled), probe.reported) == (test_case.expected_cancelled, [])
         assert waited < 9
         assert adapter.connections - adapter.closed == test_case.expected_left_open
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ItemPoolPlaceholderTestCase(
+            description="a set whose discovery failed fails its placeholder as N002, unrun",
+            discovery_error="planner unreachable",
+            expected_result=(
+                "failed",
+                "never discovered: planner unreachable",
+                BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_set_that_never_discovered_when_running_then_its_placeholder_fails_alone(
+    test_case: ItemPoolPlaceholderTestCase,
+) -> None:
+    for run_path in _PATHS:
+        probe: ItemProbe = ItemProbe(actions={})
+        graph: PythonNodeGraph = item_graph(
+            (("fulfil[*]", "plan", None, ()),), never_discovered=test_case.discovery_error
+        )
+
+        results: tuple[PythonNodeExecutionResult, ...] = run_path(
+            graph=graph, adapter=ItemPoolTestAdapter(), probe=probe
+        )
+
+        assert [
+            (result.status.value, result.error_message, getattr(result.failure, "code", None))
+            for result in results
+        ] == [test_case.expected_result]
+        assert probe.seen_before == {}

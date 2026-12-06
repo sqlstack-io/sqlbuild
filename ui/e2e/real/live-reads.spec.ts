@@ -23,7 +23,7 @@ test.beforeAll(async () => {
 		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
 	});
 	names.set(group, 'group');
-	for (const member of await server.members(group)) names.set(member.run_id, member.job_key);
+	for (const member of await server.members(group)) names.set(member.run_id, member.job_key ?? member.run_id);
 });
 
 test.afterAll(async () => {
@@ -169,4 +169,23 @@ test('a group run page reads only its running job run while it is held, then onl
 	expect(Math.max(...Object.values(moved)), JSON.stringify(moved)).toBeLessThanOrEqual(2);
 	expect(moved['runs/<group>/family'] ?? 0, JSON.stringify(moved)).toBeGreaterThanOrEqual(1);
 	expect(reads.wholeFamilies(), 'family reads that asked for every run again').toBe(wholeFamilies);
+});
+
+// A model opened by its bare name, as checks and migrations link it, settles on its node key in the address
+// without the page starting again: it reads what a visit by its key reads, and no more.
+test('a model opened by its bare name reads what a visit by its key reads', async ({ context }) => {
+	const visit = async (path: string) => {
+		const page = await context.newPage();
+		await holdFeed(page);
+		const reads = apiReads(page);
+		await page.goto(`${server.uiUrl}${path}`);
+		await expect(page).toHaveURL(/\/catalog\/model:stg_orders/, { timeout: 60_000 });
+		await expect(page.getByRole('tab', { name: 'SQL' })).toBeVisible({ timeout: 60_000 });
+		await quiet(page, reads);
+		await page.close();
+		return reads.since(0);
+	};
+	const byKey = await visit('/catalog/model:stg_orders');
+	const byName = await visit('/catalog/stg_orders');
+	expect(byName, JSON.stringify({ byKey, byName })).toEqual(byKey);
 });

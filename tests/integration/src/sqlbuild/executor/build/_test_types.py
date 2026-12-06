@@ -209,6 +209,8 @@ class NodeErrorTestCase:
     expected_reason: str
     # The nodes skipped because `node` failed; every other node succeeds.
     expected_skipped: tuple[str, ...]
+    # The failed node's error code, the same in `--json` and on its failed event in Recall.
+    expected_code: str
 
 
 @dataclass(frozen=True)
@@ -237,3 +239,16 @@ class UnrecordedLoadTestCase:
     expected_skipped: tuple[str, ...]
     # Lines the build's report shows, stripped.
     expected_lines: frozenset[str]
+
+
+@dataclass(frozen=True)
+class FailureCodeTestCase:
+    description: str
+    files: dict[str, str]
+    # SQL run on the project's database before the command.
+    setup_sql: tuple[str, ...]
+    command: tuple[str, ...]
+    # Whether the warehouse clones without copying, as Snowflake does.
+    zero_copy_clone: bool
+    expected_node: str
+    expected_code: str
