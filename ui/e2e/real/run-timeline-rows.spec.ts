@@ -75,19 +75,38 @@ async function settled(page: Page) {
  * at the bottom of the window once scrolled to the end.
  */
 async function sweep(page: Page) {
-	return page.evaluate(async (row) => {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Performance.enable');
+	await cdp.send('Profiler.enable');
+	await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+	const origin = new URL(page.url()).origin;
+	/** The app's own function calls since the last take: Playwright's scripts poll on a timer, so they don't count. */
+	const calls = async () => {
+		let n = 0;
+		for (const script of (await cdp.send('Profiler.takePreciseCoverage')).result)
+			if (script.url.startsWith(origin)) for (const fn of script.functions) n += fn.ranges[0].count;
+		return n;
+	};
+	const metric = async (name: string) => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === name)!.value;
+	await page.evaluate(async () => {
+		document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!.scrollTop = 0;
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	});
+	await calls();
+	const [layouts, restyles] = [await metric('LayoutCount'), await metric('RecalcStyleCount')];
+	const swept = await page.evaluate(async (row) => {
 		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
 		const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-		scroller.scrollTop = 0;
-		await frames();
 		const tasks = (window as unknown as { __longTasks: { ms: number; start: number }[] }).__longTasks;
 		tasks.length = 0;
 		performance.mark('sweep');
 		let most = 0;
+		let windows = 0;
 		for (;;) {
 			most = Math.max(most, scroller.querySelectorAll('.row').length);
 			if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break;
 			scroller.scrollTop += scroller.clientHeight;
+			windows++;
 			await frames();
 		}
 		const t0 = performance.getEntriesByName('sweep').at(-1)?.startTime ?? 0;
@@ -99,8 +118,12 @@ async function sweep(page: Page) {
 		const rows = scroller.querySelectorAll('.row');
 		const bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
 		const windowBottom = scroller.getBoundingClientRect().bottom;
-		return { most, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
+		return { most, windows, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
 	}, ROW);
+	const work = { calls: await calls(), layouts: (await metric('LayoutCount')) - layouts, restyles: (await metric('RecalcStyleCount')) - restyles };
+	await cdp.detach();
+	const per = (n: number) => Math.round(n / swept.windows);
+	return { ...swept, perWindow: { calls: per(work.calls), layouts: per(work.layouts), restyles: per(work.restyles) } };
 }
 
 /** The most rows a window of `height` px draws: those it shows, the overscan either side, and the Preparing row. */
