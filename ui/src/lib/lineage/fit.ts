@@ -174,6 +174,31 @@ export function viewKeeping(nodes: readonly Sized[], id: string, view: Viewport,
 }
 
 /**
+ * The view that shows card or box `id` whole in a pane `width` × `height`, as after a click opens a folder:
+ * null when it already shows whole. Otherwise the same zoom, panned just enough to bring it in with `margin`
+ * to spare, when it fits at that zoom; when it doesn't, zoomed out until it does, and centred.
+ */
+export function viewShowing(nodes: readonly Sized[], id: string, view: Viewport, { width, height }: { width: number; height: number }, margin = ANCHOR_MARGIN): Viewport | null {
+	const node = nodes.find((n) => n.id === id);
+	const at = node && absolutePosition(nodes, id);
+	if (!node || !at) return null;
+	const boxW = node.measured?.width ?? node.width ?? CARD_WIDTH;
+	const boxH = node.measured?.height ?? node.height ?? CARD_HEIGHT;
+	const { x, y, zoom } = view;
+	const left = at.x * zoom + x;
+	const top = at.y * zoom + y;
+	if (left >= 0 && top >= 0 && left + boxW * zoom <= width && top + boxH * zoom <= height) return null;
+	const roomW = width - 2 * margin;
+	const roomH = height - 2 * margin;
+	if (boxW * zoom <= roomW && boxH * zoom <= roomH) {
+		const into = (start: number, size: number, room: number) => Math.min(Math.max(start, margin), margin + room - size) - start;
+		return { zoom, x: x + into(left, boxW * zoom, roomW), y: y + into(top, boxH * zoom, roomH) };
+	}
+	const fitted = Math.min(roomW / boxW, roomH / boxH);
+	return { zoom: fitted, x: (width - boxW * fitted) / 2 - at.x * fitted, y: (height - boxH * fitted) / 2 - at.y * fitted };
+}
+
+/**
  * The view after a re-layout that keeps a box where it was on screen: the same zoom, panned by the
  * box's layout shift, so its top-left stays under the pointer that opened or closed it.
  */

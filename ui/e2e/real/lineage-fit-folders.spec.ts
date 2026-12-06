@@ -83,6 +83,16 @@ test.describe('a deep project whose folders all wait on each other', () => {
 		expect(await drawnWithinCap(page)).toBe(first + SUBS.length);
 		for (const sub of SUBS) await expect(page.locator(`.svelte-flow__node[data-id="group:north/${sub}"]`)).toHaveCount(1);
 		await expect(page.locator('.svelte-flow__node[data-id^="folder:north/"]')).toHaveCount(0);
+		// The opened box comes whole into view, though it is wider than the card that was clicked.
+		await expect
+			.poll(() =>
+				page.evaluate(() => {
+					const pane = document.querySelector('.svelte-flow')!.getBoundingClientRect();
+					const box = document.querySelector('.svelte-flow__node[data-id="folder:north"]')!.getBoundingClientRect();
+					return box.left >= pane.left && box.top >= pane.top && box.right <= pane.right && box.bottom <= pane.bottom;
+				})
+			)
+			.toBe(true);
 		await page.screenshot({ path: test.info().outputPath('north-open.png') });
 
 		// Reset closes it again.
