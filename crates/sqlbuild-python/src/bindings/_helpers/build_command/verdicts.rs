@@ -467,11 +467,9 @@ fn python_parts(
 fn skip_of(verdict: Verdict) -> Option<(String, &'static str, String)> {
     match verdict {
         Verdict::Run => None,
-        Verdict::Skip { root, cause } => Some((
-            skip_reason(name_of(&root), cause),
-            HARD_SKIP_MODE,
-            root,
-        )),
+        Verdict::Skip { root, cause } => {
+            Some((skip_reason(name_of(&root), cause), HARD_SKIP_MODE, root))
+        }
         Verdict::Keep { root } => Some((
             skip_reason(name_of(&root), SkipCause::NotRun),
             SOFT_SKIP_MODE,
