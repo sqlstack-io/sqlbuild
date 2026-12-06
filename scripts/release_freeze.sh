@@ -3,8 +3,10 @@
 # is the one that merges. A release attempt runs from its trusted checks starting on the release
 # pull request's head until that pull request merges, its checks fail, or RELEASE_FREEZE_MINUTES
 # (default 180) pass. During one, a merge group holding a commit that would change the release
-# pull request (one Release Please lists in the changelog, or a breaking change) leaves the queue,
-# and returns to it once the attempt ends: Release Please returns it when the release merges or
+# pull request (one Release Please lists in the changelog, or a breaking change) leaves the queue
+# unless every pull request in it was queued before the release pull request opened; those were in
+# line ahead of the release, which refreshes behind them. A held group returns to the queue once
+# the attempt ends: Release Please returns it when the release merges or
 # its checks fail, and the scheduled Release Freeze workflow after a timeout. Commits Release
 # Please leaves out of the changelog keep merging. A draft release pull request starts no attempt,
 # so main keeps merging while a release is held back on purpose.
@@ -14,14 +16,16 @@
 #                                         when none is, and 2 when GitHub cannot tell
 #   release_freeze.sh hold BASE HEAD      for a merge group: fail, label its pull requests and
 #                                         cancel its other runs, when it would change the release
-#                                         under an attempt
+#                                         under an attempt and holds a pull request queued after
+#                                         the release pull request opened
 #   release_freeze.sh requeue             once no attempt is under way, put held pull requests
 #                                         back in the merge queue
 #   release_freeze.sh dequeue HEAD        for Release Please on main at HEAD: take the release pull
 #                                         request out of the merge queue when HEAD changes it
 #
-# A gate that cannot tell must not stop merges or releases: hold lets a merge group through and
-# requeue keeps what it holds for its next run, each with a warning.
+# A gate that cannot tell whether an attempt is under way must not stop merges or releases: hold
+# lets a merge group through and requeue keeps what it holds for its next run, each with a
+# warning. Under an attempt, a group whose queue times can't be read is held, with a warning.
 #
 # An attempt whose checks are still pending is live only while a Release Please run created before
 # they started (other than the caller's own, GITHUB_RUN_ID) is queued or running: a cancelled run
@@ -55,15 +59,18 @@ workflow_api() {
   fi
 }
 
-# Prints "<pull request> <minutes since its checks started>" while an attempt is under way.
+# Prints "<pull request> <minutes since its checks started> <when it opened>" while an attempt is
+# under way. Release Please opens a pull request for each release, so when it opened stays put
+# however often it refreshes.
 attempt() {
-  local release number head statuses state started working elapsed
+  local release number head opened statuses state started working elapsed
   # A draft release pull request is on hold and won't merge, so it starts no attempt.
   release="$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --label "${RELEASE_LABEL}" \
-    --json number,headRefOid,isDraft \
-    --jq 'map(select(.isDraft | not)) | .[0] // empty | "\(.number) \(.headRefOid)"')" || return 2
+    --json number,headRefOid,isDraft,createdAt \
+    --jq 'map(select(.isDraft | not)) | .[0] // empty | "\(.number) \(.headRefOid) \(.createdAt)"')" \
+    || return 2
   [[ -n "${release}" ]] || return 1
-  read -r number head <<< "${release}"
+  read -r number head opened <<< "${release}"
   # Newest first: the latest Verify is the attempt's state, the latest pending Verify its start.
   statuses="$(workflow_api "repos/${GITHUB_REPOSITORY}/commits/${head}/statuses?per_page=100")" \
     || return 2
@@ -72,7 +79,7 @@ attempt() {
     working="$(workflow_api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-please.yml/runs?per_page=20" \
       --jq '[.workflow_runs[] | select(.status != "completed")] | length')" || return 2
     (( working > 0 )) || return 1
-    echo "${number} 0"
+    echo "${number} 0 ${opened}"
     return 0
   fi
   started="$(jq -r '[.[] | select(.context == "Verify" and .state == "pending")][0].created_at // ""' \
@@ -89,11 +96,36 @@ attempt() {
   fi
   elapsed=$(( ($(date -u +%s) - $(date -u -d "${started}" +%s)) / 60 ))
   (( elapsed < FREEZE_MINUTES )) || return 1
-  echo "${number} ${elapsed}"
+  echo "${number} ${elapsed} ${opened}"
+}
+
+# The pull requests a merge group's commits in BASE..HEAD name, as "(#N)" subjects.
+group_pull_requests() {
+  git log --format=%s "$1..$2" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)' | sort -u
+}
+
+# Prints the group's pull requests queued after OPENED; fails when one's queue time can't be read,
+# or the group names no pull request to read it from.
+queued_after() {
+  local base="$1" head="$2" opened="$3" pr enqueued counted=0
+  while read -r pr; do
+    [[ -n "${pr}" ]] || continue
+    # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+    enqueued="$(gh api graphql -F number="${pr}" -f owner="${GITHUB_REPOSITORY%/*}" \
+      -f name="${GITHUB_REPOSITORY#*/}" -f query='query($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) {
+          pullRequest(number: $number) { mergeQueueEntry { enqueuedAt } } } }' \
+      --jq '.data.repository.pullRequest.mergeQueueEntry.enqueuedAt // empty')" || return 1
+    [[ -n "${enqueued}" ]] || return 1
+    counted=$(( counted + 1 ))
+    # Both are UTC timestamps in GitHub's one format, so they order as strings.
+    [[ "${enqueued}" > "${opened}" ]] && echo "${pr}"
+  done < <(group_pull_requests "${base}" "${head}")
+  (( counted > 0 ))
 }
 
 hold() {
-  local base="$1" head="$2" current changes number status=0
+  local base="$1" head="$2" current changes number opened late status=0
   current="$(attempt)" || status=$?
   if (( status == 2 )); then
     echo "::warning::Could not tell whether a release attempt is under way; not holding"
@@ -105,7 +137,14 @@ hold() {
     return 0
   fi
   [[ -n "${changes}" ]] || return 0
-  read -r number _ <<< "${current}"
+  read -r number _ opened <<< "${current}"
+  if ! late="$(queued_after "${base}" "${head}" "${opened}")"; then
+    echo "::warning::Could not read when this group's pull requests were queued; holding it"
+  elif [[ -z "${late}" ]]; then
+    echo "Let the group through: its pull requests were queued before release pull request" \
+      "#${number} opened, which refreshes behind them" >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+    return 0
+  fi
   {
     echo "### Held for release pull request #${number}"
     echo
@@ -117,7 +156,7 @@ hold() {
     echo "Its pull requests go back in the queue by themselves once the release merges or its"
     echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
   } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
-  git log --format=%s "${base}..${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)' | sort -u \
+  group_pull_requests "${base}" "${head}" \
     | while read -r pr; do
       gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
         -f "labels[]=${LABEL}" > /dev/null \

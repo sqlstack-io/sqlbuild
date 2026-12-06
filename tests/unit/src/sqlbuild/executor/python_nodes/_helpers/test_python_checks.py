@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CostContext,
     DiscoveredCheckFunction,
     ExecutionEventWriter,
@@ -55,6 +56,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import (
     provider_check,
     python_check_function_for_case,
     python_operation_events,
+    recorded_verdicts,
 )
 
 
@@ -91,6 +93,9 @@ def test_given_malformed_check_return_when_executing_then_operation_fails_once(
         results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
             check_functions=(check_function,),
             python_graph=build_python_check_graph(check_function=check_function),
+            verdicts=BuildVerdicts.for_python(
+                build_python_check_graph(check_function=check_function)
+            ),
             upstream_python_results=(),
             upstream_load_results=(),
             run_state=PythonNodeRunState(),
@@ -172,6 +177,9 @@ def test_given_returned_check_failure_when_executing_then_child_and_resource_mat
         _ = execute_python_check_nodes(
             check_functions=(check_function,),
             python_graph=build_python_check_graph(check_function=check_function),
+            verdicts=BuildVerdicts.for_python(
+                build_python_check_graph(check_function=check_function)
+            ),
             upstream_python_results=(),
             upstream_load_results=(),
             run_state=PythonNodeRunState(),
@@ -237,6 +245,9 @@ def test_given_passing_check_when_persistence_fails_then_resource_only_fails(
         _ = execute_python_check_nodes(
             check_functions=(check_function,),
             python_graph=build_python_check_graph(check_function=check_function),
+            verdicts=BuildVerdicts.for_python(
+                build_python_check_graph(check_function=check_function)
+            ),
             upstream_python_results=(),
             upstream_load_results=(),
             run_state=PythonNodeRunState(),
@@ -293,14 +304,14 @@ def test_given_passing_check_when_persistence_fails_then_resource_only_fails(
             expected_severity=PythonCheckSeverity.ERROR,
             expected_message=None,
             upstream_skip_mode=None,
-            expected_error_fragment="Upstream Python node failed: upstream_task",
+            expected_error_fragment="upstream upstream_task failed",
             upstream_status=PythonNodeStatus.FAILED,
         ),
         PythonCheckExecutorTestCase(
             description="warns when upstream skipped",
             expected_passed=False,
             expected_severity=PythonCheckSeverity.WARN,
-            expected_message="Upstream Python node skipped: upstream_task",
+            expected_message="upstream upstream_task was not run",
             upstream_status=PythonNodeStatus.SKIPPED,
             upstream_skip_mode=SkipMode.HARD,
             upstream_skip_reason="not needed",
@@ -324,6 +335,8 @@ def test_given_python_check_when_executing_then_returns_expected_result(
         skip_reason=test_case.upstream_skip_reason,
     )
     run_state.record_result(result=upstream_result)
+    verdicts: BuildVerdicts = BuildVerdicts.for_python(graph)
+    verdicts.record_result(upstream_result)
     result_store: PythonNodeContextTestResultStore = PythonNodeContextTestResultStore(
         {
             (PythonNodeKind.ASSET.value, "upstream_task"): (
@@ -345,6 +358,7 @@ def test_given_python_check_when_executing_then_returns_expected_result(
     results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
         check_functions=(check_function,),
         python_graph=graph,
+        verdicts=verdicts,
         upstream_python_results=(upstream_result,),
         upstream_load_results=(),
         run_state=run_state,
@@ -430,6 +444,7 @@ def test_given_blocked_python_check_when_persisted_then_terminal_precedes_integr
         results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
             check_functions=(check_function,),
             python_graph=graph,
+            verdicts=recorded_verdicts(graph, upstream_result),
             upstream_python_results=(upstream_result,),
             upstream_load_results=(),
             run_state=PythonNodeRunState(),
@@ -499,6 +514,7 @@ def test_given_provider_parameter_when_executing_python_check_then_provider_is_i
     results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
         check_functions=(check_function,),
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         upstream_python_results=(),
         upstream_load_results=(),
         run_state=PythonNodeRunState(),
@@ -552,6 +568,7 @@ def test_given_provider_container_when_executing_python_check_then_context_expos
     results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
         check_functions=(check_function,),
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         upstream_python_results=(),
         upstream_load_results=(),
         run_state=PythonNodeRunState(),
@@ -606,6 +623,7 @@ def test_given_missing_provider_container_when_executing_python_check_then_failu
     results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
         check_functions=(check_function,),
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         upstream_python_results=(),
         upstream_load_results=(),
         run_state=PythonNodeRunState(),
@@ -667,6 +685,9 @@ def test_given_post_build_check_when_executing_then_cost_context_uses_check_iden
         results: tuple[PythonCheckExecutionResult, ...] = execute_python_check_nodes(
             check_functions=(check_function,),
             python_graph=build_python_check_graph(check_function=check_function),
+            verdicts=BuildVerdicts.for_python(
+                build_python_check_graph(check_function=check_function)
+            ),
             upstream_python_results=(),
             upstream_load_results=(),
             run_state=PythonNodeRunState(),

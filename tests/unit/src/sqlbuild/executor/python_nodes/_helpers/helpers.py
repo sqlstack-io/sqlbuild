@@ -14,6 +14,7 @@ from typing import Any, ClassVar, cast
 import pytest
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CostContext,
     DiscoveredAssetFunction,
     DiscoveredCheckFunction,
@@ -59,6 +60,22 @@ from tests.unit.src.sqlbuild.compiler.python_nodes._helpers.helpers import (
 )
 
 
+def no_verdicts() -> BuildVerdicts:
+    """Verdicts over no graph, so every node runs: tests of one node outside any build."""
+
+    return BuildVerdicts.for_python(PythonNodeGraph((), (), {}, {}, {}, {}, {}, {}))
+
+
+def recorded_verdicts(graph: PythonNodeGraph, *results: PythonNodeExecutionResult) -> BuildVerdicts:
+    """Verdicts over `graph` that already know how `results` ended."""
+
+    verdicts: BuildVerdicts = BuildVerdicts.for_python(graph)
+    result: PythonNodeExecutionResult
+    for result in results:
+        verdicts.record_result(result)
+    return verdicts
+
+
 def execute_ordered_test_nodes(
     *,
     nodes: tuple[ExecutablePythonNode, ...],
@@ -80,11 +97,13 @@ def execute_ordered_test_nodes(
         ),
     )
     results: dict[object, PythonNodeExecutionResult] = {}
+    verdicts: BuildVerdicts = no_verdicts()
     node: ExecutablePythonNode
     for node in nodes:
         result: PythonNodeExecutionResult = execute_ready_python_node(
             node=node,
             upstream_results=tuple(results[dependency] for dependency in node.depends_on),
+            verdicts=verdicts,
             runtime=runtime,
             statement_recorder=statement_recorder,
             run_state=run_state,

@@ -35,6 +35,8 @@ use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
+use sqlbuild_python_output::build_progress::main::rows_written_callback::rows_written_callback;
+use sqlbuild_python_output::build_progress::models::BuildProgressCallbacks;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
 use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 use sqlbuild_python_project::graph::main::python_nodes::native_run_lifecycle::native_run_lifecycle;
@@ -42,20 +44,15 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
-const SUCCESS_STATUS: &str = "success";
-/// The status of a Python node that raised.
-const FAILED_STATUS: &str = "failed";
-/// The skip mode that lets downstream nodes run.
-const SOFT_SKIP_MODE: &str = "soft";
-const SKIPPED_STATUS: &str = "skipped";
-const HARD_SKIP: &str = "hard";
-const SOFT_SKIP: &str = "soft";
+use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates};
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
     pub(crate) cursors: [Bound<'py, PyAny>; 4],
     pub(crate) on_node_start: Bound<'py, PyAny>,
     pub(crate) on_node_complete: Bound<'py, PyAny>,
+    /// The build's progress, which takes a running load's rows so far whichever stage runs it.
+    pub(crate) progress: Bound<'py, BuildProgressCallbacks>,
     pub(crate) providers: Bound<'py, PyAny>,
 }
 
@@ -100,6 +97,7 @@ fn names_set<'py>(py: Python<'py>, names: &[String]) -> PyResult<Bound<'py, PyAn
 #[pyclass(module = "sqlbuild._native", frozen)]
 pub(crate) struct PythonNodeReporter {
     on_node_complete: Py<PyAny>,
+    verdicts: Py<BuildVerdicts>,
     stream: Py<PyAny>,
     use_color: bool,
     worker: Option<Arc<WorkerBuild>>,
@@ -144,6 +142,7 @@ impl PythonNodeReporter {
     }
 
     fn __call__(&self, py: Python<'_>, result: Bound<'_, PyAny>) -> PyResult<()> {
+        self.verdicts.get().record_python(&result)?;
         self.on_node_complete.bind(py).call1((&result,))?;
         write_python_node_results(self.stream.bind(py), &tuple(py, &[result])?, self.use_color)
     }
@@ -161,12 +160,8 @@ pub(crate) struct DirectPythonLifecycle {
     ingress_python_results: Py<PyAny>,
     ingress_load_results: Py<PyAny>,
     ingress_loader_names: Py<PyAny>,
-    /// Each round-trip loader's selected upstream assets, `(kind, name)`, and whether each is on its frontier.
-    round_trip_gates: RoundTripGates,
-    /// Each round-trip loader's source load key and the SQL keys it waits for.
-    round_trip_waits: Vec<(ObjectKey, Vec<ObjectKey>)>,
-    /// Whether the build runs read-side assets; `--no-python` turns this off.
-    include_python: bool,
+    /// Whether each node runs, given what its upstream nodes did, Python and SQL alike.
+    verdicts: Py<BuildVerdicts>,
 }
 
 #[pymethods]
@@ -264,41 +259,6 @@ impl DirectPythonLifecycle {
         frozenset(py, &keys)
     }
 
-    /// Why each blocked load and its readers are skipped: SQL source loads Python ingress ran without success, and loads whose asset or loader dependency failed or hard-skipped there.
-    pub(crate) fn blocked_causes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let causes: Bound<'py, PyDict> = PyDict::new(py);
-        for (key, status) in self.ingress_entries(py)? {
-            if status != SUCCESS_STATUS {
-                let name: String = native_field(&key, "name")?.extract()?;
-                causes.set_item(key, upstream_cause(&name, &status))?;
-            }
-        }
-        let mut blocking: HashMap<String, String> = HashMap::new();
-        for (results, name) in [
-            (self.ingress_python_results.bind(py), "node_name"),
-            (self.ingress_load_results.bind(py), "loader_name"),
-        ] {
-            for result in results.try_iter()? {
-                let result: Bound<'py, PyAny> = result?;
-                if blocks_dependents(&result)? {
-                    let status: String = native_field(&result, "status")?.str()?.extract()?;
-                    blocking.insert(native_field(&result, name)?.extract()?, status);
-                }
-            }
-        }
-        if blocking.is_empty() {
-            return Ok(causes);
-        }
-        for entry in native_field(self.plan.bind(py), "load_entries")?.try_iter()? {
-            let entry: Bound<'py, PyAny> = entry?;
-            let deps: Vec<String> = native_field(&entry, "python_deps")?.extract()?;
-            if let Some(cause) = first_blocking_cause(&deps, &blocking) {
-                causes.set_item(native_field(&entry, "key")?, cause)?;
-            }
-        }
-        Ok(causes)
-    }
-
     pub(crate) fn ingress_load_results<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
         self.ingress_load_results.bind(py).clone()
     }
@@ -308,73 +268,14 @@ impl DirectPythonLifecycle {
         self.read_side_tracker.is_some()
     }
 
-    /// The gate a build consults before each source load, for round-trip loaders' upstreams.
-    pub(crate) fn source_load_gate<'py>(
-        slf: &Bound<'py, Self>,
-    ) -> PyResult<Bound<'py, SourceLoadGate>> {
-        Bound::new(
-            slf.py(),
-            SourceLoadGate {
-                lifecycle: slf.clone().unbind(),
-            },
-        )
+    /// The plan the build runs, each round-trip loader's source load waiting for the SQL its upstream reads.
+    pub(crate) fn plan<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
+        self.plan.bind(py).clone()
     }
 
-    /// `plan` with each round-trip loader's source load waiting for the SQL its upstream reads.
-    pub(crate) fn ordered_plan<'py>(
-        &self,
-        plan: &Bound<'py, PyAny>,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        if self.round_trip_waits.is_empty() {
-            return Ok(plan.clone());
-        }
-        let py: Python<'py> = plan.py();
-        let upstream: Bound<'py, PyDict> = native_field(plan, "upstream_deps")?
-            .cast_into::<PyDict>()?
-            .copy()?;
-        let downstream: Bound<'py, PyDict> = native_field(plan, "downstream_deps")?
-            .cast_into::<PyDict>()?
-            .copy()?;
-        let mut planned: HashMap<ObjectKey, Bound<'py, PyAny>> = HashMap::new();
-        for key in native_field(plan, "execution_order")?.try_iter()? {
-            let key: Bound<'py, PyAny> = key?;
-            planned.insert(
-                (
-                    native_field(&key, "resource_type")?.extract()?,
-                    native_field(&key, "name")?.extract()?,
-                ),
-                key,
-            );
-        }
-        for (source, waits) in &self.round_trip_waits {
-            let Some(source) = planned.get(source) else {
-                continue;
-            };
-            let waits: Vec<&Bound<'py, PyAny>> =
-                waits.iter().filter_map(|wait| planned.get(wait)).collect();
-            let mut deps: Vec<Bound<'py, PyAny>> = match upstream.get_item(source)? {
-                Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
-                None => Vec::new(),
-            };
-            for wait in waits {
-                if !deps.iter().any(|dep| dep.eq(wait).unwrap_or(false)) {
-                    deps.push(wait.clone());
-                }
-                let mut dependents: Vec<Bound<'py, PyAny>> = match downstream.get_item(wait)? {
-                    Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
-                    None => Vec::new(),
-                };
-                if !dependents.iter().any(|dep| dep.eq(source).unwrap_or(false)) {
-                    dependents.push(source.clone());
-                }
-                downstream.set_item(wait, tuple(py, &dependents)?)?;
-            }
-            upstream.set_item(source, tuple(py, &deps)?)?;
-        }
-        let changes: Bound<'py, PyDict> = PyDict::new(py);
-        changes.set_item("upstream_deps", upstream)?;
-        changes.set_item("downstream_deps", downstream)?;
-        replaced_keywords(plan, &changes)
+    /// Whether each node runs, given what its upstream nodes did.
+    pub(crate) fn verdicts<'py>(&self, py: Python<'py>) -> Bound<'py, BuildVerdicts> {
+        self.verdicts.bind(py).clone()
     }
 
     /// Close the read-side connection and report Python nodes that never ran.
@@ -580,6 +481,18 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         Vec::new()
     };
     let lifecycle: LifecyclePlan<'py> = lifecycle_plan(&discovered, pipeline)?;
+    let (mut loader_gates, waits) = round_trip_ordering(&lifecycle, &plan_output)?;
+    if !include_python {
+        drop_read_side_frontiers(
+            &mut loader_gates,
+            &native_field(&lifecycle.plan, "ingress_python_node_names")?,
+        )?;
+    }
+    let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
+    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
+        py,
+        BuildVerdicts::build(&plan_output, Some((&lifecycle.graph, &loader_gates)))?,
+    )?;
     let ingress_names: Bound<'py, PyAny> =
         native_field(&lifecycle.plan, "ingress_python_node_names")?;
     let required: Bound<'py, PyAny> = call_with(
@@ -652,6 +565,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         py,
         PythonNodeReporter {
             on_node_complete: inputs.on_node_complete.clone().unbind(),
+            verdicts: verdicts.clone().unbind(),
             stream: context.stream.clone().unbind(),
             use_color: context.use_color,
             worker: context.worker.clone(),
@@ -682,6 +596,10 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                     ("on_node_complete", inputs.on_node_complete.clone()),
                     ("on_asset_start", on_asset_start.clone()),
                     ("on_node_cancelled", on_node_cancelled.clone()),
+                    (
+                        "on_rows_written",
+                        rows_written_callback(inputs.progress.as_any())?,
+                    ),
                 ],
             )?;
             call_with(
@@ -699,6 +617,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                         "runtime",
                         node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
                     ),
+                    ("verdicts", verdicts.clone().into_any()),
                     ("callbacks", callbacks),
                 ],
             )
@@ -708,6 +627,9 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         closed?;
         ingress_python = native_field(&executed, "python_results")?;
         ingress_loads = native_field(&executed, "load_results")?;
+        for result in ingress_python.try_iter()?.chain(ingress_loads.try_iter()?) {
+            verdicts.get().record_python(&result?)?;
+        }
         write_python_node_results(&context.stream, &ingress_python, context.use_color)?;
     }
     let ingress_set: HashSet<String> = ingress_names
@@ -740,6 +662,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                     "runtime",
                     node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
                 ),
+                ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),
                 ("on_asset_start", on_asset_start.clone()),
                 ("on_node_cancelled", on_node_cancelled.clone()),
@@ -751,7 +674,6 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         tracker.call_method0("dispatch_ready_python_nodes")?;
         read_side_tracker = Some(tracker.unbind());
     }
-    let (round_trip_gates, round_trip_waits) = round_trip_ordering(&lifecycle, &plan_output)?;
     let prepared = Bound::new(
         py,
         DirectPythonLifecycle {
@@ -764,32 +686,85 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             ingress_python_results: ingress_python.unbind(),
             ingress_load_results: ingress_loads.unbind(),
             ingress_loader_names: native_field(&lifecycle.plan, "ingress_loader_names")?.unbind(),
-            round_trip_gates,
-            round_trip_waits,
-            include_python,
+            verdicts: verdicts.unbind(),
         },
     )?;
     Ok(prepared)
 }
 
-type RoundTripGates = HashMap<String, Vec<(ObjectKey, bool)>>;
+/// `plan` with each round-trip loader's source load waiting for the SQL its upstream reads.
+fn ordered_plan<'py>(
+    plan: &Bound<'py, PyAny>,
+    waits: &RoundTripWaits,
+) -> PyResult<Bound<'py, PyAny>> {
+    if waits.is_empty() {
+        return Ok(plan.clone());
+    }
+    let py: Python<'py> = plan.py();
+    let upstream: Bound<'py, PyDict> = native_field(plan, "upstream_deps")?
+        .cast_into::<PyDict>()?
+        .copy()?;
+    let downstream: Bound<'py, PyDict> = native_field(plan, "downstream_deps")?
+        .cast_into::<PyDict>()?
+        .copy()?;
+    let mut planned: HashMap<ObjectKey, Bound<'py, PyAny>> = HashMap::new();
+    for key in native_field(plan, "execution_order")?.try_iter()? {
+        let key: Bound<'py, PyAny> = key?;
+        planned.insert(
+            (
+                native_field(&key, "resource_type")?.extract()?,
+                native_field(&key, "name")?.extract()?,
+            ),
+            key,
+        );
+    }
+    for (source, waits) in waits {
+        let Some(source) = planned.get(source) else {
+            continue;
+        };
+        let waits: Vec<&Bound<'py, PyAny>> =
+            waits.iter().filter_map(|wait| planned.get(wait)).collect();
+        let mut deps: Vec<Bound<'py, PyAny>> = match upstream.get_item(source)? {
+            Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
+            None => Vec::new(),
+        };
+        for wait in waits {
+            if !deps.iter().any(|dep| dep.eq(wait).unwrap_or(false)) {
+                deps.push(wait.clone());
+            }
+            let mut dependents: Vec<Bound<'py, PyAny>> = match downstream.get_item(wait)? {
+                Some(existing) => existing.try_iter()?.collect::<PyResult<_>>()?,
+                None => Vec::new(),
+            };
+            if !dependents.iter().any(|dep| dep.eq(source).unwrap_or(false)) {
+                dependents.push(source.clone());
+            }
+            downstream.set_item(wait, tuple(py, &dependents)?)?;
+        }
+        upstream.set_item(source, tuple(py, &deps)?)?;
+    }
+    let changes: Bound<'py, PyDict> = PyDict::new(py);
+    changes.set_item("upstream_deps", upstream)?;
+    changes.set_item("downstream_deps", downstream)?;
+    replaced_keywords(plan, &changes)
+}
+
 type RoundTripWaits = Vec<(ObjectKey, Vec<ObjectKey>)>;
 
 /// Each round-trip loader's gating upstreams, and its source load key with the SQL it waits for.
 fn round_trip_ordering(
     lifecycle: &LifecyclePlan<'_>,
     plan_output: &Bound<'_, PyAny>,
-) -> PyResult<(RoundTripGates, RoundTripWaits)> {
-    let nodes: Bound<'_, PyAny> = native_field(&lifecycle.graph, "nodes_by_name")?;
-    let mut gates: RoundTripGates = HashMap::new();
+) -> PyResult<(LoaderGates, RoundTripWaits)> {
+    let mut gates: LoaderGates = HashMap::new();
     let mut waits: RoundTripWaits = Vec::new();
     for loader in &lifecycle.round_trips {
-        let mut kinds: Vec<(ObjectKey, bool)> = Vec::new();
-        for name in &loader.gates {
-            let kind: String = native_field(&nodes.get_item(name)?, "kind")?.extract()?;
-            kinds.push(((kind, name.clone()), loader.frontier.contains(name)));
-        }
-        gates.insert(loader.name.clone(), kinds);
+        let loader_gates: Vec<(String, bool)> = loader
+            .gates
+            .iter()
+            .map(|name| (name.clone(), loader.frontier.contains(name)))
+            .collect();
+        gates.insert(loader.name.clone(), loader_gates);
         for entry in native_field(plan_output, "source_load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
             if native_field(&entry, "loader")?.extract::<String>()? == loader.name {
@@ -807,110 +782,18 @@ fn round_trip_ordering(
     Ok((gates, waits))
 }
 
-/// The build's source-load gate: why a round-trip loader's load is skipped, and how.
-#[pyclass(module = "sqlbuild._native", frozen)]
-pub(crate) struct SourceLoadGate {
-    lifecycle: Py<DirectPythonLifecycle>,
-}
-
-#[pymethods]
-impl SourceLoadGate {
-    /// Why a round-trip load is skipped: `hard` for any failed or hard-skipped gate, else `soft` unless a frontier gate succeeded.
-    fn __call__(
-        &self,
-        py: Python<'_>,
-        source: Bound<'_, PyAny>,
-    ) -> PyResult<Option<(String, &'static str)>> {
-        let loader: Option<String> = native_field(&source, "loader")?.extract()?;
-        let lifecycle: &DirectPythonLifecycle = self.lifecycle.get();
-        let Some(gates) = loader.and_then(|loader| lifecycle.round_trip_gates.get(&loader)) else {
-            return Ok(None);
-        };
-        let mut statuses: HashMap<String, (String, Option<String>)> = HashMap::new();
-        for result in lifecycle.python_results(py)?.try_iter()? {
-            let result: Bound<'_, PyAny> = result?;
-            let skip_mode: Bound<'_, PyAny> = native_field(&result, "skip_mode")?;
-            statuses.insert(
-                native_field(&result, "node_name")?.extract()?,
-                (
-                    native_field(&result, "status")?.str()?.extract()?,
-                    (!skip_mode.is_none())
-                        .then(|| skip_mode.str()?.extract())
-                        .transpose()?,
-                ),
-            );
+/// Without Python a read-side gate never runs, so no other gate's success may run its loader's load.
+fn drop_read_side_frontiers(gates: &mut LoaderGates, ingress: &Bound<'_, PyAny>) -> PyResult<()> {
+    for loader_gates in gates.values_mut() {
+        let mut read_side: bool = false;
+        for (gate, _) in loader_gates.iter() {
+            read_side |= !ingress.contains(gate)?;
         }
-        let mut succeeded: bool = false;
-        let mut soft_reason: Option<String> = None;
-        let mut not_run_reason: Option<String> = None;
-        for ((kind, name), frontier) in gates {
-            let status = statuses
-                .get(name)
-                .map(|(status, mode)| (status.as_str(), mode.as_deref()));
-            let outcome: &str = match status {
-                Some((SUCCESS_STATUS, _)) => {
-                    succeeded |= *frontier;
-                    continue;
-                }
-                Some((SKIPPED_STATUS, Some(SOFT_SKIP))) => "was skipped",
-                Some((SKIPPED_STATUS, _)) => {
-                    return Ok(Some((
-                        format!("Upstream {kind} '{name}' was skipped"),
-                        HARD_SKIP,
-                    )));
-                }
-                Some(_) => {
-                    return Ok(Some((
-                        format!("Upstream {kind} '{name}' failed"),
-                        HARD_SKIP,
-                    )));
-                }
-                None if !lifecycle.include_python => {
-                    not_run_reason.get_or_insert_with(|| {
-                        format!(
-                            "Upstream {kind} '{name}' did not run; --no-python skips read-side assets"
-                        )
-                    });
-                    continue;
-                }
-                None => "did not run; the SQL it reads was not rebuilt",
-            };
-            soft_reason.get_or_insert_with(|| format!("Upstream {kind} '{name}' {outcome}"));
-        }
-        if let Some(reason) = not_run_reason {
-            return Ok(Some((reason, SOFT_SKIP)));
-        }
-        if succeeded {
-            return Ok(None);
-        }
-        Ok(soft_reason.map(|reason| (reason, SOFT_SKIP)))
-    }
-}
-
-/// The cause from the first of `deps` that blocks its dependents, if any does.
-fn first_blocking_cause(deps: &[String], blocking: &HashMap<String, String>) -> Option<String> {
-    for dep in deps {
-        if let Some(status) = blocking.get(dep) {
-            return Some(upstream_cause(dep, status));
+        if read_side {
+            for (_, frontier) in loader_gates.iter_mut() {
+                *frontier = false;
+            }
         }
     }
-    None
-}
-
-/// Why a reader of `name` is skipped, from `name`'s status.
-fn upstream_cause(name: &str, status: &str) -> String {
-    if status == SKIPPED_STATUS {
-        format!("upstream {name} was skipped")
-    } else {
-        format!("upstream {name} failed")
-    }
-}
-
-/// Whether an ingress result failed or hard-skipped, so what depends on its node can't run.
-fn blocks_dependents(result: &Bound<'_, PyAny>) -> PyResult<bool> {
-    let status: String = native_field(result, "status")?.str()?.extract()?;
-    let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
-    let soft_skip: bool =
-        !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
-    Ok(status == FAILED_STATUS || (status == SKIPPED_STATUS && !soft_skip))
+    Ok(())
 }

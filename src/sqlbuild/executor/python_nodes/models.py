@@ -18,7 +18,6 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
@@ -118,15 +117,6 @@ class PythonNodeExecutionResult:
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
-@dataclass(frozen=True)
-class PythonNodeFanInDecision:
-    """Scheduler decision for a node after all upstream outcomes are known."""
-
-    action: PythonNodeFanInAction
-    reason: str | None = None
-    skip_mode: SkipMode | None = None
-
-
 from sqlbuild.executor.python_nodes.classes.run_state import PythonNodeRunState  # noqa: E402
 
 
@@ -197,6 +187,7 @@ class IngressCallbacks:
     on_asset_start: Callable[[str], None] | None = None
     on_node_complete: Callable[[object], None] | None = None
     on_node_cancelled: Callable[[str], None] | None = None
+    on_rows_written: Callable[[str, int], None] | None = None
     identity_recorder: PythonIdentityRecorder | None = None
 
 
