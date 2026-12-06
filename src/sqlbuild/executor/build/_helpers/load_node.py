@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from itertools import chain
 from typing import Any
 
@@ -11,7 +12,6 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.models import LoadExecutionResult
-from sqlbuild.executor.loads.exceptions import LoadRunError
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
@@ -32,48 +32,48 @@ def execute_build_load_node(
     runtime: BuildRuntimeParams,
     callbacks: BuildCallbacks,
 ) -> LoadExecutionResult:
-    """Run `entry`'s load, record its node result, and report it as one load result."""
+    """Run `entry`'s load as one load result; the node boundary fails it when it raises."""
 
     if callbacks.on_progress is not None:
         callbacks.on_progress(f"load: {entry.name}")
     if callbacks.on_node_start is not None:
         callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.LOAD)
     start: float = time.monotonic()
-    tables: tuple[LoadedTable, ...] = ()
-    raised: LoadRunError | RuntimeError | KeyError | None = None
-    rows_affected: int | None = None
-    try:
-        tables = run_load(
-            entry=entry,
-            project=LoadProject(*runtime.load_projects[entry.name]),
-            source_map=plan.source_map,
-            adapter=adapter,
-            connection_config=connection_config,
-            base_connection=connection,
-            database=runtime.default_database,
-        )
-        rows_affected = sum(table.rows or 0 for table in tables)
-    except (LoadRunError, RuntimeError, KeyError) as error:
-        raised = error
+    tables: tuple[LoadedTable, ...] = run_load(
+        entry=entry,
+        project=LoadProject(*runtime.load_projects[entry.name]),
+        source_map=plan.source_map,
+        adapter=adapter,
+        connection_config=connection_config,
+        base_connection=connection,
+        database=runtime.default_database,
+    )
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
         "source_name": entry.name,
         "loader_name": "",
         "target": entry.name,
         "resource_kind": ExecutionResourceKind.LOAD,
-        "rows_affected": rows_affected,
+        "rows_affected": sum(table.rows or 0 for table in tables),
         "duration_ms": int((time.monotonic() - start) * 1000),
         "result_payload": [_table_report(table=table) for table in tables],
         "result_metadata": {"tables": [table.table for table in tables]},
         "warning_messages": tuple(chain.from_iterable(table.warnings for table in tables)),
     }
-    result: LoadExecutionResult = (
-        failed_result(
-            LoadExecutionResult, reason="\n".join(failures) or None, error=raised, **fields
-        )
-        if raised is not None or failures
-        else LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
-    )
+    if failures:
+        return failed_result(LoadExecutionResult, reason="\n".join(failures), **fields)
+    return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
+def record_build_load_result(
+    *,
+    result: LoadExecutionResult,
+    adapter: BaseAdapter,
+    connection: Any,
+    runtime: BuildRuntimeParams,
+) -> LoadExecutionResult:
+    """Record the load's node result row, whether the load finished or failed, and return it."""
+
     result_store: DirectNodeResultStore = build_direct_node_result_store(
         adapter=adapter,
         connection=connection,
@@ -82,26 +82,25 @@ def execute_build_load_node(
         target_config=runtime.target_config,
     )
     with CostContext.resource_scope(
-        resource_type="load", resource_name=entry.name, phase="finalize"
+        resource_type="load", resource_name=result.source_name, phase="finalize"
     ):
         persist_load_result(result_store=result_store, result=result, run_id=runtime.run_id)
     return result
 
 
-def failed_load_result(
-    *, key: CompiledObjectKey, reason: str | None = None, error: BaseException | None = None
+def own_failure_or_recorded(
+    *, result: LoadExecutionResult, recorded: LoadExecutionResult
 ) -> LoadExecutionResult:
-    """The failed result of the load `key`, so a load's failure handling applies."""
+    """`recorded`, unless recording failed `result` that had already failed: then its own error."""
 
-    return failed_result(
-        LoadExecutionResult,
-        reason=reason,
-        error=error,
-        source_name=key.name,
-        loader_name="",
-        target=key.name,
-        resource_kind=ExecutionResourceKind.LOAD,
-        rows_affected=None,
+    if recorded is result or result.status != ExecutionStatus.FAILED:
+        return recorded
+    return replace(
+        result,
+        warning_messages=(
+            *result.warning_messages,
+            f"Its node result row was not recorded: {recorded.error_message}",
+        ),
     )
 
 

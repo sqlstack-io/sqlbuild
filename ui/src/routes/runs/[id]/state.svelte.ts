@@ -341,11 +341,12 @@ export function createRunDetailState(runId: string) {
 	/** Failed nodes asked for since the last read went out: rows drawn in one frame are read together. */
 	let pendingErrors: RunNode[] = [];
 	let errorsFlush: Promise<void> | null = null;
-	/** Reads the errors of these failed nodes not read yet, after the next paint, up to 100 a request; each node's outcome is its own. */
+	/** Reads the errors and warnings of these nodes not read yet, after the next paint, up to 100 a request; each node's outcome is its own. */
 	function loadNodeErrors(shown: readonly RunNode[]): Promise<void> {
 		for (const n of shown) {
 			const k = `${n.runId}/${n.nodeKey}`;
-			if (n.status !== 'failed' || n.errorDetail || errorsAsked.has(k)) continue;
+			const failed = n.status === 'failed' && !n.errorDetail;
+			if ((!failed && !n.warningCount) || errorsAsked.has(k)) continue;
 			errorsAsked.add(k);
 			pendingErrors.push(n);
 		}

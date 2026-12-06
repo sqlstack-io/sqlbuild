@@ -190,7 +190,7 @@ pub(crate) async fn run_nodes_in(
 ) -> Result<(ControlTransaction, Vec<RunNodeRecord>), ControlError> {
     let (transaction, nodes) = query_records(transaction,
         "SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
-         materialization, action, error_code, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
+         materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) = with_missing_secrets(
         transaction,
@@ -262,7 +262,7 @@ pub(crate) async fn node_changes_in(
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
-             no_change_reason, materialization, action, error_code, skipped_because_of FROM sqb_run_nodes \
+             no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes \
              WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, node_key",
              Parameter::placeholders(1..=count)),
             parameters).await?;

@@ -69,6 +69,7 @@ def _bare_scheduler(
     scheduler: Any = object.__new__(BuildScheduler)
     scheduler._ready = deque()
     scheduler._in_flight = set()
+    scheduler._completed_keys = set()
     scheduler._verdicts = verdicts_for({})
     scheduler._max_concurrency = max_concurrency
     scheduler._stop = False
@@ -291,6 +292,48 @@ def run_build_whose_node_raises(
     except BaseException as escaped:  # noqa: BLE001 - the test reports what escaped
         return type(escaped), recorded
     raise AssertionError("the build swallowed the node's error")
+
+
+def run_build_whose_recording_fails_mid_flight() -> tuple[
+    BaseException, list[tuple[str, ExecutionStatus]], set[CompiledObjectKey]
+]:
+    """Run `orders` and `customers` together, with recording `orders`' result raising while
+    `customers` still runs: what escapes, each result recorded, and the nodes left in flight."""
+
+    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
+    recorded: list[tuple[str, ExecutionStatus]] = []
+    orders_handled: threading.Event = threading.Event()
+    scheduler._ready.extend((model_key("orders"), model_key("customers")))
+
+    def worker(key: CompiledObjectKey) -> None:
+        _ = {"customers": orders_handled.wait}.get(key.name, orders_handled.is_set)()
+        scheduler._completion_queue.put(
+            NodeCompletion(
+                key=key,
+                result=ModelExecutionResult(model_name=key.name, status=ExecutionStatus.SUCCESS),
+            )
+        )
+
+    def fail_recording() -> None:
+        orders_handled.set()
+        raise RuntimeError("heartbeat lost")
+
+    def handle_completion(*, key: CompiledObjectKey, result: Any) -> None:
+        def record() -> None:
+            recorded.append((key.name, result.status))
+
+        {"orders": fail_recording}.get(key.name, record)()
+
+    scheduler._worker = worker
+    scheduler._handle_completion = handle_completion
+    scheduler._pre_dispatch = lambda _key: True
+    scheduler._is_concurrent_microbatch = lambda _key: False
+    scheduler._report_scheduler_state = lambda: None
+    try:
+        scheduler._run_concurrent()
+    except BaseException as escaped:  # noqa: BLE001 - the test reports what escaped
+        return escaped, recorded, set(scheduler._in_flight)
+    raise AssertionError("the build went on after its own bookkeeping failed")
 
 
 def reserve_subworkers(test_case: SubworkerReservationTestCase) -> tuple[int, tuple[bool, ...]]:

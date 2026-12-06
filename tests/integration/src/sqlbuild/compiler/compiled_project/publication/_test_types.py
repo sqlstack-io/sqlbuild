@@ -173,6 +173,13 @@ class FailedNodeReasonTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class NodeWarningsTestCase(WorkerExecutionTestCase):
+    description: str
+    # Each run node as (key, status, warning count, its warnings, each cut at " in SQL;").
+    expected_warnings: list[tuple[str, str, int, list[str]]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class CheckResultsTestCase(WorkerExecutionTestCase):
     description: str
     # Each attached check the run reported, as (key, status).
@@ -266,6 +273,10 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
     expected_marts_started: bool = True
     # How staging_job's status reason starts: a failed run names the node that failed.
     expected_staging_reason: str = "model:broken_orders failed"
+    # Python run at the start of every worker and build process, such as an injected failure.
+    sitecustomize: str = ""
+    # staging_job's nodes as (key, status, failed phase, error message), when the case checks them.
+    expected_staging_nodes: list[tuple[str, str, str | None, str | None]] | None = None
     # model:broken_orders in staging_job; None when it follows the group's outcome.
     expected_broken_orders: str | None = None
 

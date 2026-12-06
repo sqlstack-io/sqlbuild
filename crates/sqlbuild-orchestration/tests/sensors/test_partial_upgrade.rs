@@ -87,13 +87,19 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             migrate_with(store, &MIGRATIONS[..before_0012])
                 .await
                 .expect("a store from before 0012");
-            // This build finishes the fixture's run, records each node's action and the event that
-            // changed it, and clears its write-claim waits, which 0016, 0019 and 0013 add: lend the old store that column and table
-            // here and drop them before the upgrade creates them.
+            // This build finishes the fixture's run, records each node's action, warning count and the
+            // event that changed it, and clears its write-claim waits, which 0016, 0021, 0019 and 0013
+            // add: lend the old store those columns and that table here and drop them before the
+            // upgrade creates them.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
             for lent in MIGRATIONS.iter().filter(|migration| {
-                ["write_claim_waits", "run_node_actions", "run_node_changes"]
-                    .contains(&migration.name)
+                [
+                    "write_claim_waits",
+                    "run_node_actions",
+                    "run_node_changes",
+                    "run_node_warnings",
+                ]
+                .contains(&migration.name)
             }) {
                 for statement in statements(&migration_sql(store, lent)) {
                     (transaction, _) = query(transaction, statement, Vec::new())
@@ -144,6 +150,7 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             for statement in [
                 "DROP TABLE sqb_write_claim_waits",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN action",
+                "ALTER TABLE sqb_run_nodes DROP COLUMN warning_count",
                 "DROP INDEX sqb_run_nodes_changed",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN changed_storage_id",
                 "ALTER TABLE sqb_runs DROP COLUMN node_set_storage_id",

@@ -118,5 +118,15 @@ class UnreportedNodeTestCase:
     error: BaseException
     # Each node result the build recorded, as (node name, status, error message, rows affected).
     expected_recorded: list[tuple[str, ExecutionStatus, str | None, int | None]]
+    # What escapes the build; the injected error's own type when None.
+    expected_escaped: type[BaseException] | None = None
     recording_error: Exception | None = None
     resource_type: CompiledResourceType = CompiledResourceType.MODEL
+
+
+@dataclass(frozen=True)
+class MidFlightRecordingFailureTestCase:
+    description: str
+    expected_message: str
+    # Each result the build recorded, as (node name, status).
+    expected_recorded: list[tuple[str, ExecutionStatus]]

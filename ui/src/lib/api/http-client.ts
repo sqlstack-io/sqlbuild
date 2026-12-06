@@ -677,7 +677,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				answers.set(refusalKey(r.run_id, r.node_key), {
 					runId: r.run_id,
 					nodeKey: r.node_key,
-					error: r.error ? { nodeKey: r.node_key, errorCode: r.error.error_code ?? null, message: r.error.message ?? null, file: r.error.path ?? null } : null,
+					error: r.error ? { nodeKey: r.node_key, errorCode: r.error.error_code ?? null, message: r.error.message ?? null, file: r.error.path ?? null, warnings: r.error.warnings ?? [] } : null,
 					refusal: r.refusal ?? null
 				});
 			}

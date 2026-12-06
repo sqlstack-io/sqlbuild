@@ -193,6 +193,7 @@ async fn finish_reporting(
                 error_message: None,
                 phase: None,
                 action: None,
+                warnings: Vec::new(),
             }),
     );
     changes.extend(reported);
@@ -456,6 +457,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         error_message: None,
         phase: None,
         action: None,
+        warnings: Vec::new(),
     }
 }
 

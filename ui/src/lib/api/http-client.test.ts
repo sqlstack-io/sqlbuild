@@ -1031,7 +1031,7 @@ describe('node error text', () => {
 				const body = (await request.json()) as { nodes: { node_key: string }[] };
 				asked.push({ path, body });
 				const answers: Record<string, unknown> = {
-					'model:orders': { run_id: RUN, node_key: 'model:orders', error: { node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' }, refusal: null, decision_id: null },
+					'model:orders': { run_id: RUN, node_key: 'model:orders', error: { node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql', warnings: ['[P008] the export named model:orders as orders'] }, refusal: null, decision_id: null },
 					'model:customers': { run_id: RUN, node_key: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers', decision_id: '0191f0ff-0000-7000-8000-000000000009' }
 				};
 				return Response.json(body.nodes.map((n) => answers[n.node_key]));
@@ -1046,7 +1046,7 @@ describe('node error text', () => {
 		await client.bootstrap();
 		const nodes = [{ runId: RUN, nodeKey: 'model:orders' }, { runId: RUN, nodeKey: 'model:customers' }];
 		expect(await client.getRunNodeErrors(ORDERS, nodes)).toEqual([
-			{ runId: RUN, nodeKey: 'model:orders', error: { nodeKey: 'model:orders', errorCode: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', file: 'models/orders.sql' }, refusal: null },
+			{ runId: RUN, nodeKey: 'model:orders', error: { nodeKey: 'model:orders', errorCode: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', file: 'models/orders.sql', warnings: ['[P008] the export named model:orders as orders'] }, refusal: null },
 			{ runId: RUN, nodeKey: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers' }
 		]);
 		expect(asked).toEqual([

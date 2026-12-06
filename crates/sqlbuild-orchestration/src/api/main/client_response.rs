@@ -3,13 +3,10 @@
 use serde::de::DeserializeOwned;
 
 use crate::api::errors::ClientError;
+use crate::api::main::client_response_headers::client_response_headers;
 
 pub(crate) async fn client_response<T: DeserializeOwned>(
     request: reqwest::RequestBuilder,
 ) -> Result<T, ClientError> {
-    let response = request.send().await.map_err(reqwest::Error::without_url)?;
-    if !response.status().is_success() {
-        return Err(ClientError::Rejected(response.status()));
-    }
-    Ok(response.json().await.map_err(reqwest::Error::without_url)?)
+    Ok(client_response_headers(request).await?.1)
 }
