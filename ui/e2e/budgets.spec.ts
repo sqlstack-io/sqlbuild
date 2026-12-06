@@ -408,18 +408,24 @@ test('Plan: switching sections and showing more on a large changed build', async
 	test.setTimeout(180_000);
 	const PLAN_ROW = '.pane .plan-row';
 	const cdp = await open(page, `/plan?mock&large&still&cmd=${encodeURIComponent('sqb build --changed')}`, PLAN_ROW);
+	// A section click writes the section into the address a moment later, as a navigation that runs the layout's
+	// load and SvelteKit's look over every link. Each step waits for it, so that work is counted with the click
+	// that caused it however long the step took, rather than in this step on a busy machine and the next on a fast one.
+	const inAddress = (key: string) => page.waitForURL((url) => url.searchParams.get('section') === key);
 	for (const key of ['first_run', 'unchanged', 'changed']) {
 		judge(
 			`Plan section ${key}`,
 			await cost(page, cdp, PLAN_ROW, async () => {
 				await page.locator(`.index .entry[data-section="${key}"]`).click();
 				await page.locator(`.pane[data-section="${key}"] .plan-row`).first().waitFor();
+				await inAddress(key);
 			}),
 			BUDGETS[`Plan section ${key}`]
 		);
 	}
 	await page.locator('.index .entry[data-section="unchanged"]').click();
 	await page.locator(`.pane[data-section="unchanged"] .plan-row`).nth(49).waitFor();
+	await inAddress('unchanged');
 	judge(
 		'Plan show more',
 		await cost(page, cdp, PLAN_ROW, async () => {
