@@ -98,18 +98,18 @@ async function sweep(page: Page) {
 	const metric = async (name: string) => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === name)!.value;
 	// What is counted is the scrolling, however long the sweep takes: the page's time stands still, so a tick that
 	// lands in the sweep redraws nothing, and the page's reads wait until the counts are taken. Only `Date.now` is
-	// held, not Playwright's clock, which would also replace the frames the sweep and the page wait on. The second
-	// after it lets the tick that takes up the held time redraw before the counts start.
+	// held, not Playwright's clock, which would also replace the frames the sweep and the page wait on. The wait after
+	// it lets the tick that takes up the held time redraw before the counts start, even when that tick comes late.
 	await page.evaluate(() => {
 		const [at, real] = [Date.now(), Date.now];
 		Date.now = () => at;
 		(window as unknown as { __thaw: () => void }).__thaw = () => void (Date.now = real);
 	});
-	await page.waitForTimeout(1_100);
 	const held: Route[] = [];
 	let holding = true;
 	const hold = (route: Route) => (holding ? void held.push(route) : route.continue());
 	await page.route('**/api/**', hold);
+	await page.waitForTimeout(2_100);
 	await page.evaluate(async () => {
 		document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!.scrollTop = 0;
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
