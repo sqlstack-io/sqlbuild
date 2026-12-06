@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import base64
 import fcntl
 import gzip
@@ -21,6 +22,8 @@ import sys
 import termios
 import threading
 import time
+import tomllib
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import (
@@ -36,6 +39,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from io import StringIO
 from itertools import groupby, pairwise
+from operator import attrgetter
 from pathlib import Path
 from typing import Any, Literal, LiteralString, cast
 from urllib.error import HTTPError
@@ -1081,8 +1085,6 @@ def held_items_execution(description: str, directory: Path, items: int) -> Worke
                 'name = "annual_orders_job"\n'
                 'description = "Fulfil the orders."\n'
                 'select = "orders fulfil"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
         },
     )
@@ -1257,7 +1259,7 @@ def scheduled_worker(
     database_url: str | None = None,
     embedded_server: bool = False,
 ) -> Iterator[ScheduledWorker]:
-    """Declare, publish and schedule isolated DuckDB work without provisioning claims; with
+    """Declare, publish and queue isolated DuckDB work without provisioning claims; with
     `embedded_server`, a `sqb server` runs the scheduler and serves its health, as deployments
     do. A project with sensors, or `serve_location`, also gets a serving location."""
     project: Path = directory / "project"
@@ -1404,6 +1406,11 @@ def scheduled_worker(
                     directory / "scheduler.stdout",
                 )
             )
+            for job in (
+                *(tomllib.loads(text)["name"] for text in test_case.default_job_files.values()),
+                *test_case.queued,
+            ):
+                _ = queue_job_run(api.location_id, job)
             yield ScheduledWorker(api, project, control_store, process, log, deployment.docker)
 
 
@@ -2052,8 +2059,69 @@ def changed_job_files(project_toml: str) -> dict[str, str]:
     }
 
 
+# A cron schedule in a job or group TOML.
+CRON_SCHEDULE: re.Pattern[str] = re.compile(r"\bcron\s*=")
+
+
+def cron_scheduled() -> frozenset[str]:
+    """Each worker test or helper writing a cron schedule as "<file>::<function or constant>", and
+    each DuckShop orchestration fixture holding one as its path below the fixtures."""
+    owners: set[str] = set()
+    directory: Path = Path(__file__).parent
+    for path in directory.rglob("*.py"):
+        owners.update(
+            f"{path.relative_to(directory).as_posix()}::{owner}"
+            for owner in cron_owners(path.read_text())
+        )
+    fixtures: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    scheduled: Iterator[Path] = filter(
+        lambda path: CRON_SCHEDULE.search(path.read_text()) is not None,
+        [*fixtures.rglob("*.toml"), *fixtures.rglob("*.json")],
+    )
+    owners.update(path.relative_to(fixtures).as_posix() for path in scheduled)
+    return frozenset(owners)
+
+
+def cron_owners(source: str) -> set[str]:
+    """The top-level function or constant around each cron schedule in `source`; a function's
+    span starts at its decorators, which hold its parametrized cases."""
+    statements: list[ast.stmt] = ast.parse(source).body
+    starts: list[int] = [
+        min(
+            [statement.lineno, *map(attrgetter("lineno"), getattr(statement, "decorator_list", []))]
+        )
+        for statement in statements
+    ]
+    return {
+        _statement_label(
+            statements[bisect_right(starts, source.count("\n", 0, match.start()) + 1) - 1]
+        )
+        for match in CRON_SCHEDULE.finditer(source)
+    }
+
+
+def _statement_label(statement: ast.stmt) -> str:
+    """A top-level statement's name: its function or class name, else its first assigned name,
+    else its line number."""
+    targets: list[ast.expr] = [
+        *getattr(statement, "targets", []),
+        *filter(None, [getattr(statement, "target", None)]),
+    ]
+    names: list[object] = [
+        getattr(statement, "name", None),
+        *(getattr(target, "id", None) for target in targets),
+    ]
+    return str(next(filter(None, names), statement.lineno))
+
+
 def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:
     """Queue `job` through privileged administration and wait for its terminal run."""
+    run_id: str = queue_job_run(worker.api.location_id, job)
+    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+
+
+def queue_job_run(location_id: str, job: str) -> str:
+    """Queue `job` or job group through privileged administration, as a person's run: its run ID."""
     run_id: str = str(uuid4())
     requested: subprocess.CompletedProcess[str] = subprocess.run(
         [
@@ -2062,7 +2130,7 @@ def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:
             "--database-env",
             "SQLBUILD_SCHEDULER_TEST_STORE",
             "request-run",
-            worker.api.location_id,
+            location_id,
             job,
             "--target",
             "development",
@@ -2077,7 +2145,7 @@ def request_job_run(worker: ScheduledWorker, job: str) -> dict[str, Any]:
         check=False,
     )
     assert requested.returncode == 0, requested.stderr
-    return wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+    return run_id
 
 
 SHARED_AUDITS: Path = Path("benchmarks/duckshop/edge_cases/orchestration/shared_inline_audits.json")
@@ -3066,7 +3134,7 @@ def runtime_sink_totals(
 
 
 def live_log_execution(description: str, steps: str) -> WorkerExecutionTestCase:
-    """A scheduled `steps_job` running the asset `steps` defines, for live-log tests."""
+    """A queued `steps_job` running the asset `steps` defines, for live-log tests."""
 
     return WorkerExecutionTestCase(
         description=description,
@@ -3077,11 +3145,7 @@ def live_log_execution(description: str, steps: str) -> WorkerExecutionTestCase:
         files=node_module_files("python/nodes/steps.py", steps),
         default_job_files={
             "orchestration/jobs/steps_job.toml": (
-                'name = "steps_job"\n'
-                'description = "Run the steps."\n'
-                'select = "stream_steps"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
+                'name = "steps_job"\ndescription = "Run the steps."\nselect = "stream_steps"\n'
             )
         },
     )
@@ -3159,8 +3223,6 @@ def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
             'name = "annual_orders_job_group"\n'
             'description = "Stage, build marts, then the gated orders."\n'
             'jobs = ["marts_job", "staging_job", "gate_job"]\n'
-            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-            'starts_at = "2000-01-01T00:00:00Z" }\n'
         ),
     }
 
@@ -3193,8 +3255,6 @@ def round_trip_loader_files(
             'name = "annual_orders_job_group"\n'
             'description = "Stage, build marts, then the gated orders."\n'
             f"jobs = {json.dumps(members)}\n"
-            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-            'starts_at = "2000-01-01T00:00:00Z" }\n'
         ),
     } | {
         f"orchestration/jobs/{job}.toml": (
@@ -3344,6 +3404,7 @@ def blocked_member_group(
         expected_status="",
         expected_rows=[],
         default_job_files={},
+        queued=("annual_orders_job_group",),
         files=blocked_group_files(feed, gate) | files,
         files_after_publication=files_after_publication or {},
     )
@@ -3533,8 +3594,6 @@ def member_cancel_files(
                 'description = "Stage, build marts and the report, and refunds."\n'
                 f"jobs = {json.dumps(list(jobs))}\n"
                 f'dependencies = {{ on_failure = "{test_case.mode}" }}\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
         }
     )
@@ -3557,6 +3616,7 @@ def member_cancel_group(
         expected_status="",
         expected_rows=[],
         default_job_files={},
+        queued=("annual_orders_job_group",),
         files=member_cancel_files(gate, test_case),
     )
     with (

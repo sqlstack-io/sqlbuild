@@ -87,6 +87,7 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
             '[targets.development]\nschema = "main"\n'
         },
         default_job_files={},
+        queued=("nightly_job_group",),
         warehouse_setup=lambda path: duckdb.connect(
             str(path.with_name(test_case.database_file))
         ).close(),

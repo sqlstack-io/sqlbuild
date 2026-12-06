@@ -144,8 +144,6 @@ def test_given_a_chain_of_three_when_the_second_is_interrupted_then_the_first_st
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
                 f"{test_case.job_settings}"
             )
         },

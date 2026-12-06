@@ -116,11 +116,7 @@ def test_given_python_only_steps_when_the_worker_gets_one_ctrl_c_then_each_is_re
         },
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
-                'name = "annual_orders_job"\n'
-                'description = "Run the steps."\n'
-                'select = "fulfil"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
+                'name = "annual_orders_job"\ndescription = "Run the steps."\nselect = "fulfil"\n'
             )
         },
     )

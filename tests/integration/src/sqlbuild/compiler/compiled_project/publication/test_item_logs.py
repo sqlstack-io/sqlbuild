@@ -138,8 +138,6 @@ def test_given_items_logging_at_every_level_when_a_worker_runs_them_then_each_ke
                 'name = "annual_orders_job"\n'
                 'description = "Run the steps."\n'
                 f'select = "{test_case.job_select}"\n'
-                'schedule = { cron = "0 0 * * *", timezone = "UTC", '
-                'starts_at = "2000-01-01T00:00:00Z" }\n'
                 f"{test_case.job_settings}"
             )
         },
