@@ -273,6 +273,8 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
     expected_marts_started: bool = True
     # How staging_job's status reason starts: a failed run names the node that failed.
     expected_staging_reason: str = "model:broken_orders failed"
+    # model:broken_orders in staging_job; None when it follows the group's outcome.
+    expected_broken_orders: str | None = None
 
 
 @dataclass(frozen=True)
@@ -304,6 +306,26 @@ class BlockedProducerLoadTestCase:
     expected_waits: list[str]
     # The checked attempt's nodes, as (key, status, the node it was skipped because of).
     expected_nodes: list[tuple[str, str, str | None]]
+
+
+@dataclass(frozen=True)
+class SiblingAssetLoadTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # The asset staging_job runs: one that fails, or one that only skips itself.
+    asset_source: str
+    expected_group: str
+    expected_marts: str
+    # The loader's source in marts_job, as (status, the node it was skipped because of).
+    expected_load: tuple[str, str | None]
+    expected_loader_called: bool
+    # Files added to the project, such as an asset that relays the export for the loader to read.
+    files: dict[str, str] = field(default_factory=dict)
+    # The asset the loader reads, and what staging_job selects.
+    loader_reads: str = "export_orders"
+    staging_select: str = "stg_orders export_orders"
+    # asset:relay_export in staging_job, as (status, the node it was skipped because of).
+    expected_relay: list[tuple[str, str | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -843,6 +865,8 @@ class AdhocVerbTestCase:
     # A warehouse query after the final run, and its rows.
     warehouse_query: str = "SELECT 1"
     expected_warehouse_rows: list[tuple[Any, ...]] = field(default_factory=lambda: [(1,)])
+    # Each load node's rows, as its run node and its finish event report them.
+    expected_load_rows: list[tuple[str, int | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

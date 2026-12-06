@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TooManyCard from '$lib/components/lineage/too-many-card.svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
@@ -46,7 +47,7 @@
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
-	import { MAX_DRAWN, expandAll, folderBoxId, folderCardId, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderTree } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, heldNote, opensByFolder, tooManyToDraw, folderTree, layoutFolderGraph, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
@@ -101,7 +102,8 @@
 	let staleOnly = $state(false);
 	// "Pick folders" highlights the side list until a folder is picked.
 	let pickHighlight = $state(false);
-	// Laying out thousands of cards in the browser would hang the page, so past the cap nothing is drawn.
+	// Laying out thousands of cards in the browser would hang the page. By folder, the graph opens only what
+	// fits; past the cap it draws nothing only for a selection whose top level alone is over it, or node by node.
 	let tooMany = $state(false);
 	let tooManyCount = $state(0);
 	/** The nodes the selection holds, or every node while nothing narrows or the answer is pending. */
@@ -114,17 +116,24 @@
 	// A narrowed graph draws a stub per folder and direction for lineage leading off it; a stub's click adds its folder to the selection.
 	// An exclude alone narrows without stubs: what it leaves out is left out on purpose, and a stub would select only its folder.
 	const graphOf = (all: CatalogNode[]) => {
-		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, kept: keptClosed, onclose: closeFolder, onadd: addFolder };
+		// A selection or "out of date only" is drawn whole or not at all; the whole project draws its largest folders.
+		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, kept: keptClosed, explicit: selection.active || staleOnly, onclose: closeFolder, onadd: addFolder, onmore: pickFolders };
 		if (!selection.select.trim()) return lineageGraph(selectionNodes(all), options);
 		const graph = lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
 		// A folder the selection already names leads off only to nodes it excludes: no stub, as adding it again adds nothing.
 		const held = new Set(graph.nodes.filter((n) => n.type === 'stub' && holdsTerms(selection.select, termsOf(String(n.data.folder)))).map((n) => n.id));
 		return held.size ? { nodes: graph.nodes.filter((n) => !held.has(n.id)), edges: graph.edges.filter((e) => !held.has(e.source) && !held.has(e.target)) } : graph;
 	};
-	/** Shows the graph, or the cap's message instead of a graph too large to lay out. */
-	function draw(graph: { nodes: Node[]; edges: Edge[] }, selected: ReadonlySet<string>) {
-		tooMany = tooManyToDraw(graph);
-		tooManyCount = graph.nodes.length;
+	/** Shows the graph, or the cap's message instead of a graph too large to lay out. Opens that didn't fit are dropped, with a note. */
+	function draw(graph: { nodes: Node[]; edges: Edge[]; fit?: FolderFit }, selected: ReadonlySet<string>) {
+		const { fit } = graph;
+		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
+		tooManyCount = fit?.count ?? graph.nodes.length;
+		expandNote = heldNote(tree, fit);
+		if (fit?.held.length) {
+			const held = new Set(fit.held);
+			expanded = new Set([...expanded].filter((f) => !held.has(f)));
+		}
 		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
 		flow.clear();
 		if (tooMany) {
@@ -226,16 +235,15 @@
 	function scopeOpensByFolder(): boolean {
 		return opensByFolder(shownNodes(selectionNodes(catalogNodes), { staleOnly }).length);
 	}
-	// "Expand all" opens every folder in the scope up to the drawing cap; this says where it stopped.
+	// What an open that didn't fit left closed, from the last draw.
 	let expandNote = $state('');
+	/** Open all: asks for every folder in the scope, outermost first; the graph opens what fits. It redraws all of it, so the view fits it again. */
 	function expandEverything() {
-		const result = expandAll(scopeTree(), expanded, scopeFolders);
-		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders; opening more would draw over ${groupedCount(MAX_DRAWN)} cards`;
-		regroup({ expanded: result.open });
+		regroup({ expanded: new Set([...expanded, ...foldersInScope(scopeTree(), scopeFolders)]), fit: true });
 	}
 	function collapseEverything() {
 		expandNote = '';
-		regroup({ expanded: new Set() });
+		regroup({ expanded: new Set(), fit: true });
 	}
 	/** The folder tree of what the scope draws, as the graph builds it. */
 	function scopeTree(): FolderTree {
@@ -610,9 +618,8 @@
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;
-		const hadKept = keptClosed.size > 0;
-		keptClosed = new Set();
-		if (grouped && (expanded.size || hadKept)) regroup({ expanded: new Set() });
+		// Folders a person closed stay closed: Reset lays out again, it doesn't undo their choices.
+		if (grouped && expanded.size) regroup({ expanded: new Set() });
 		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: false }));
 		flow.edges = flow.edges.map((edge) => ({ ...edge, hidden: false }));
 		inspectorW = inspectorDefault();
@@ -705,17 +712,13 @@
 			onnodepointerleave={leaveNode}
 		/></GraphBoundary>
 		{#if tooMany}
-			<div class="graph-too-many">
-				<div class="too-many-card" role="status">
-					<strong>Too many nodes to draw at once</strong>
-					<p>{groupedCount(tooManyCount)} cards · limit {groupedCount(MAX_DRAWN)}</p>
-					<div class="too-many-actions">
-						{#if !grouped}<Button variant="outline" size="bar" onclick={() => regroup({ grouped: true, expanded: new Set(), fit: true })}><FolderIcon size={13} />Show folders</Button>{/if}
-						{#if !staleOnly && outOfDateCount > 0 && outOfDateCount <= MAX_DRAWN}<Button variant="outline" size="bar" onclick={showOutOfDate}>Show the {groupedCount(outOfDateCount)} out of date</Button>{/if}
-						<Button variant="outline" size="bar" onclick={pickFolders}>Pick folders</Button>
-					</div>
-				</div>
-			</div>
+			<TooManyCard count={tooManyCount}>
+				{#snippet actions()}
+					{#if !grouped}<Button variant="outline" size="bar" onclick={() => regroup({ grouped: true, expanded: new Set(), fit: true })}><FolderIcon size={13} />Show folders</Button>{/if}
+					{#if !staleOnly && outOfDateCount > 0 && outOfDateCount <= MAX_DRAWN}<Button variant="outline" size="bar" onclick={showOutOfDate}>Show the {groupedCount(outOfDateCount)} out of date</Button>{/if}
+					<Button variant="outline" size="bar" onclick={pickFolders}>Pick folders</Button>
+				{/snippet}
+			</TooManyCard>
 		{:else if selection.active && selection.keys?.size === 0}
 			<div class="graph-too-many">
 				<div class="too-many-card" role="status">
@@ -886,15 +889,5 @@
 		color: var(--foreground);
 		font-size: 14px;
 		font-weight: 600;
-	}
-	.too-many-card p {
-		margin: 6px 0 14px;
-		font-size: 12.5px;
-	}
-	.too-many-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 8px;
 	}
 </style>

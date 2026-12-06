@@ -180,7 +180,7 @@ fn asset<'py>(result: &Bound<'py, PyAny>, plan: &Bound<'py, PyAny>) -> Checked<O
                 ("target", any(py, &native.target)?),
                 ("staging_relation", any(py, &native.staging_relation)?),
                 ("loader", any(py, &native.loader_name)?),
-                ("rows_loaded", any(py, native.rows_loaded)?),
+                ("rows_loaded", any(py, native.rows_affected)?),
             ]
         }
         ResultKind::PythonNode => vec![

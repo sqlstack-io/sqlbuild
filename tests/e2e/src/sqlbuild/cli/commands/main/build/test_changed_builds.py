@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -458,6 +459,7 @@ STG_CUSTOMERS_REDEFINED: str = (
             expected_ran=frozenset({"stg_customers", "customer_orders"}),
             expected_calls=("order_book", "source_book"),
             expected_assets=(("order_book", "success", None), ("source_book", "success", None)),
+            expected_checks=(),
             expected_control_calls=("order_book", "source_book"),
         ),
         ChangedReadSideE2ETestCase(
@@ -479,7 +481,13 @@ STG_CUSTOMERS_REDEFINED: str = (
                 ("revenue_book", "skipped", "soft"),
                 ("source_book", "skipped", "soft"),
             ),
-            expected_control_calls=("order_book", "revenue_book", "source_book"),
+            expected_checks=(("revenue_book_present", "skipped"),),
+            expected_control_calls=(
+                "order_book",
+                "revenue_book",
+                "revenue_book_present",
+                "source_book",
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -512,12 +520,27 @@ def test_given_a_read_side_asset_over_models_changed_leaves_alone_when_building_
     assets: tuple[tuple[str, str, str | None], ...] = tuple(
         (name, *outcomes[name]) for name, _, _ in test_case.expected_assets
     )
+    check_statuses: dict[str, str] = {
+        check["name"]: check["status"] for check in document["checks"]
+    }
+    checks: tuple[tuple[str, str], ...] = tuple(
+        (name, check_statuses[name]) for name, _ in test_case.expected_checks
+    )
 
     assert ran == test_case.expected_ran
     assert tuple(changed_calls) == test_case.expected_calls, output
     assert (document["status"], assets) == ("success", test_case.expected_assets), (
         "a passing build holds back a selected asset only where --changed keeps its output"
     )
+    skipped_checks: set[str] = set(
+        re.findall(r"^\s*check\s+(\S+)\s+SKIP\s+upstream ", output, re.MULTILINE)
+    )
+    assert (checks, sorted(skipped_checks), document["summary"]["nodes"]["skip_count"]) == (
+        test_case.expected_checks,
+        sorted(name for name, _ in test_case.expected_checks),
+        sum(status == "skipped" for _, status, _ in test_case.expected_assets)
+        + len(test_case.expected_checks),
+    ), "a check on a kept asset is skipped with it, not counted as a warning or a failure"
     assert (
         tuple(sorted(calls_file.read_text(encoding="utf-8").split()))
         == test_case.expected_control_calls

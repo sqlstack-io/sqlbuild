@@ -123,7 +123,7 @@ export type Run = {
  * A published version a group run's jobs could not start on: why, as the server's code (`member_removed`,
  * `writes_more`…), and the reason in one sentence, such as `removes marts_job from the group`.
  */
-export type SkippedVersion = { generation: number; reason: string; message: string };
+export type SkippedVersion = { generation: number; job: string; reason: string; message: string };
 /** A node a job run read that `builtByRunId` built on `builtOn` earlier in the group run, and that changed in `changedIn`. */
 export type StaleRead = { nodeKey: string; builtOn: number; changedIn: number; builtByRunId: string };
 

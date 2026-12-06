@@ -4,7 +4,7 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import AppSidebar from '$lib/components/app-sidebar.svelte';
+	import AppNav from '$lib/components/shell/app-nav.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { pageAvailable, pageLabel } from '$lib/nav';
 	import OutagePanel from '$lib/components/shell/outage-panel.svelte';
@@ -37,7 +37,7 @@
 	{@render children()}
 {:else if blocked || (statusPage && !app.scope)}
 	<div class="flex h-screen overflow-hidden">
-		<AppSidebar {blocked} />
+		<AppNav {blocked} />
 		<div class="flex min-w-0 flex-1 flex-col">
 			{#if statusPage}
 				{@render children()}
@@ -75,7 +75,7 @@
 		</div>
 	{/if}
 	<div class="flex overflow-hidden {DEMO ? 'mt-8 h-[calc(100vh-2rem)]' : 'h-screen'}">
-		<AppSidebar />
+		<AppNav />
 		<div class="flex min-w-0 flex-1 flex-col">
 			{#if pageAvailable(app.client, appPath(page.url.pathname))}
 				{@render children()}

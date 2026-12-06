@@ -248,6 +248,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `control_session_cut_off` | Control DB terminated an overdue/idle session | `idle`, `cut_at`, `error` |
 | `recall_prune_soon` | Oldest run waiting for a target's Recall store is halfway to deletion | `location_id`, `target`, `missing`, `oldest_missing_at`, `prunes_at` |
 | `recall_run_lost` | A run's log was deleted before the target's Recall store held it | `location_id`, `target`, `run_id`, `job_key`, `ended_at` |
+| `version_skipped` | A group member started on an older snapshot than one published since | `location_id`, `target`, `group_run_id`, `run_id`, `job_key`, `skipped_generation`, `started_generation`, `reason_code`, `message` |
 
 #### Fields of `run_failed`
 
@@ -273,6 +274,7 @@ member held it back. `run_blocked` reaches only
 | `succeeded_node_count`, `skipped_node_count`, `skipped_nodes` | Counts and first 20 skipped node keys |
 | `upstream_skipped_node_count` | Skipped nodes whose cause another member job built (`0` outside a group run) |
 | `root_failures`, `root_failure_count` | Group runs: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`). Blocked members: the ones that held them back. Empty for other runs |
+| `skipped_versions` | Group runs: versions members passed over (`generation`, `job_key`, `reason_code`, `message`). Empty for other runs |
 
 Messages are redacted and truncated to 2,000 characters.
 

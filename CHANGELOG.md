@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.308.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.307.0...v0.308.0) (2026-12-06)
+
+
+### Features
+
+* **ui:** name the version a group run's jobs kept in its skipped-version note ([#1882](https://github.com/sqlstack-io/sqlbuild/issues/1882)) ([3acfcb7](https://github.com/sqlstack-io/sqlbuild/commit/3acfcb78bb9267c6aa62ecbbcbb7a99c66d84ed5))
+
+
+### Bug Fixes
+
+* name the node a held-back Python node waited on, and block a member only on a real failure ([#1967](https://github.com/sqlstack-io/sqlbuild/issues/1967)) ([47a15f6](https://github.com/sqlstack-io/sqlbuild/commit/47a15f6be4b5b1bdfb7619b838407874fa6ea046))
+* report a load node's rows on its finish and run node ([#1969](https://github.com/sqlstack-io/sqlbuild/issues/1969)) ([366ae66](https://github.com/sqlstack-io/sqlbuild/commit/366ae661fdbd6bdc9c474146ccc324be8df8b80d))
+
+## [0.307.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.306.1...v0.307.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* a check on a soft-skipped asset no longer counts as a warning; tooling that counted those warnings sees them as skipped.
+
+### Features
+
+* read failed nodes' errors in batches on the run log ([#1963](https://github.com/sqlstack-io/sqlbuild/issues/1963)) ([4fea3a7](https://github.com/sqlstack-io/sqlbuild/commit/4fea3a7a109c07ea585e38ac88bb0cf3d044d3a2))
+
+
+### Bug Fixes
+
+* a failed node is always recorded with the reason it failed ([#1962](https://github.com/sqlstack-io/sqlbuild/issues/1962)) ([39f889d](https://github.com/sqlstack-io/sqlbuild/commit/39f889dd1e24cf1d6a05cb73c429024fd2545c3e))
+* a run whose nodes skipped themselves succeeds, and a refused finish says why ([#1952](https://github.com/sqlstack-io/sqlbuild/issues/1952)) ([ff8da66](https://github.com/sqlstack-io/sqlbuild/commit/ff8da66d754da5988c360ec1b04f0d9a06be2544))
+* skip a check with the asset whose last output stands ([#1960](https://github.com/sqlstack-io/sqlbuild/issues/1960)) ([9807e3d](https://github.com/sqlstack-io/sqlbuild/commit/9807e3dd2683c604faec625366667a3366bedf4c))
+* **ui:** Lineage opens only the folders that fit ([#1965](https://github.com/sqlstack-io/sqlbuild/issues/1965)) ([c69c606](https://github.com/sqlstack-io/sqlbuild/commit/c69c606c44f187eaab95dfdaae572832c3aaaa2b))
+
 ## [0.306.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.306.0...v0.306.1) (2026-12-06)
 
 

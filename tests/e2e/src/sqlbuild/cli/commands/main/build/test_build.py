@@ -911,6 +911,13 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                     "    '''Test task skip_after_fact.'''\n    return "
                     "ctx.skip(reason='no profile needed', mode=SkipMode.HARD)\n"
                 ),
+                "python/nodes/tasks/profile/checks.py": (
+                    "from python.nodes.tasks.profile.asset import skip_after_fact\n"
+                    "from sqlbuild.checks import check\n\n"
+                    "@check(depends_on=skip_after_fact)\n"
+                    "def profile_present(ctx):\n"
+                    "    '''The profile is present.'''\n    return ctx.pass_()\n"
+                ),
             },
             expected_exit_code=0,
             expected_output_fragments=(
@@ -918,6 +925,8 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                 "python    asset     skip_after_fact",
                 "SKIP",
                 "no profile needed",
+                "upstream skip_after_fact was not run",
+                "WARN=1  FAIL=0",
             ),
             expected_present_tables=("fact_orders",),
         ),
@@ -953,6 +962,13 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                     "    '''Test task soft_skip_after_fact.'''\n    return "
                     "ctx.skip(reason='optional profile skipped', mode=SkipMode.SOFT)\n"
                 ),
+                "python/nodes/tasks/profile/checks.py": (
+                    "from python.nodes.tasks.profile.asset import soft_skip_after_fact\n"
+                    "from sqlbuild.checks import check\n\n"
+                    "@check(depends_on=soft_skip_after_fact)\n"
+                    "def soft_profile_present(ctx):\n"
+                    "    '''The profile is present.'''\n    return ctx.pass_()\n"
+                ),
             },
             expected_exit_code=0,
             expected_output_fragments=(
@@ -960,6 +976,8 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                 "python    asset     soft_skip_after_fact",
                 "SKIP",
                 "optional profile skipped",
+                "upstream soft_skip_after_fact was not run",
+                "WARN=0  FAIL=0",
             ),
             expected_present_tables=("fact_orders",),
         ),

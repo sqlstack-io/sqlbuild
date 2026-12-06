@@ -193,6 +193,7 @@ def _execute_source_load(
             loader_name=loader_function.name,
             target=destination_relation,
             resource_kind=resource_kind,
+            rows_affected=None,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
         )

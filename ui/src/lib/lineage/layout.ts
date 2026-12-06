@@ -1,4 +1,4 @@
-import dagre from '@dagrejs/dagre';
+import dagre, { type LayoutConfig } from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/svelte';
 // Before Svelte Flow measures a card, it is the default card's size.
 import { BOX_HEADER, BOX_PAD, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
@@ -141,7 +141,7 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 	}
 	const root = setRankedEdges(g, ids, pairs, longestPaths(ids, pairs));
 	g.setGraph({ ...settings, ranker: (inner: DagreGraph) => rankLongestPaths(inner, root) });
-	dagre.layout(g);
+	dagre.layout(g, { customOrder: orderKeepingEveryNode });
 
 	const abs = new Map<string, Rect>();
 	const rectOf = (n: Node): Rect => {
@@ -177,6 +177,26 @@ export function layoutCompound(nodes: Node[], edges: Edge[], { size, nodesep, mi
 }
 
 type DagreGraph = InstanceType<typeof dagre.graphlib.Graph>;
+
+/**
+ * dagre's ordering, unless it loses nodes. Its crossing sweeps order each box among its siblings column by
+ * column; when many boxes interleave across columns, as folders opened in a long chain that runs through
+ * them in turn do, the order it keeps between sibling boxes can contradict itself, and it then leaves
+ * nodes out of their column. They share a place with another node and get no position, and the layout
+ * fails. Then every column is ordered as dagre first lays it, before the sweeps: each node in its place,
+ * with more crossings.
+ */
+const orderKeepingEveryNode: NonNullable<LayoutConfig['customOrder']> = (g, order) => {
+	order(g, {});
+	const taken = new Set<string>();
+	for (const v of g.nodes()) {
+		if (g.children(v).length) continue;
+		const { rank, order: at } = g.node(v) as { rank: number; order: number };
+		const place = `${rank}:${at}`;
+		if (taken.has(place)) return order(g, { disableOptimalOrderHeuristic: true });
+		taken.add(place);
+	}
+};
 type RankLabel = { rank?: number; dummy?: string };
 
 /**

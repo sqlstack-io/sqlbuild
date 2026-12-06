@@ -291,6 +291,7 @@ pub(crate) fn build_json<'py>(
     let check_fail: usize = count_truthy(&checks_run, "failed")?;
     let check_warn: usize = count_truthy(&checks_run, "warned")?;
     let check_pass: usize = count_truthy(&checks_run, "passed")?;
+    let check_skip: usize = count_truthy(&checks_run, "skip_mode")?;
     let status: String =
         if result.status == BuildStatus::Failed || python_fail > 0 || check_fail > 0 {
             FAILED.to_owned()
@@ -334,6 +335,7 @@ pub(crate) fn build_json<'py>(
     counts.nodes.pass += count_i64(check_pass)?;
     counts.nodes.warn += count_i64(check_warn)?;
     counts.nodes.fail += count_i64(check_fail)?;
+    counts.nodes.skip += count_i64(check_skip)?;
     let summary: Bound<'py, PyDict> = dict(
         py,
         vec![

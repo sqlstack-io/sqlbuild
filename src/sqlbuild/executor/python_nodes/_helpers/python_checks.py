@@ -17,7 +17,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus
+from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
@@ -237,6 +237,8 @@ def _execute_one_python_check(
         _persist_check_result(result_store=result_store, result=result, run_id=runtime.run_id)
         if result.failed:
             lifecycle.failed()
+        elif result.skip_mode is not None:
+            lifecycle.skipped(skip_code="fan_in", skip_mode=result.skip_mode.value)
         elif blocked is None:
             identity: PythonNodeIdentity | None = python_graph.nodes_by_name[
                 check_function.name
@@ -265,6 +267,8 @@ def _persist_check_result(
     status: NodeResultStatus = (
         NodeResultStatus.SUCCESS
         if result.passed
+        else NodeResultStatus.SKIPPED
+        if result.skip_mode is not None
         else NodeResultStatus.WARN
         if result.warned
         else NodeResultStatus.FAILED
@@ -311,18 +315,26 @@ def _require_upstream_results(
 def _blocked_check_result(
     *, check: DiscoveredCheckFunction, verdicts: BuildVerdicts
 ) -> PythonCheckExecutionResult | None:
-    """The result of a check its upstream keeps from running: an error when a failure blocks it."""
+    """The result of a check its upstream keeps from running: an error, a soft skip or a warning."""
 
-    skip: tuple[str, bool] | None = verdicts.skip_check(check.name)
+    skip: tuple[str, str, bool] | None = verdicts.skip_check(check.name)
     if skip is None:
         return None
-    reason, failed = skip
+    reason, mode, failed = skip
     if failed:
         return PythonCheckExecutionResult(
             node_name=check.name,
             passed=False,
             severity=PythonCheckSeverity.ERROR,
             error_message=reason,
+        )
+    if mode == SkipMode.SOFT:
+        return PythonCheckExecutionResult(
+            node_name=check.name,
+            passed=False,
+            severity=check.severity,
+            message=reason,
+            skip_mode=SkipMode.SOFT,
         )
     return PythonCheckExecutionResult(
         node_name=check.name, passed=False, severity=PythonCheckSeverity.WARN, message=reason

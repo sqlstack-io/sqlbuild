@@ -786,6 +786,7 @@ pub enum PlatformEventKind {
     ControlSessionCutOff,
     RecallRunLost,
     RecallPruneSoon,
+    VersionSkipped,
 }
 
 impl PlatformEventKind {
@@ -808,6 +809,7 @@ impl PlatformEventKind {
             Self::ControlSessionCutOff => "control_session_cut_off",
             Self::RecallRunLost => "recall_run_lost",
             Self::RecallPruneSoon => "recall_prune_soon",
+            Self::VersionSkipped => "version_skipped",
         }
     }
 }
@@ -916,6 +918,22 @@ pub enum PlatformEvent {
         oldest_missing_at: DateTime<Utc>,
         prunes_at: DateTime<Utc>,
     },
+    /// A member of a group run started on an older version than one published since, because that version can't serve it, so a fix it carries is not in this run. Recorded once per job and skipped version in a group run, as the member starts.
+    VersionSkipped {
+        location_id: Uuid,
+        target: String,
+        group_run_id: Uuid,
+        /// The member's run that first passed over the version.
+        run_id: Uuid,
+        job_key: String,
+        /// The version passed over, and the version the member started on.
+        skipped_generation: i64,
+        started_generation: i64,
+        /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`.
+        reason_code: String,
+        /// The reason as one plain sentence, such as `makes marts_job also write udf:order_bonus`.
+        message: String,
+    },
 }
 
 /// What a `run_failed` event says: the run, what started it, when, what failed and why, with UI links.
@@ -953,6 +971,9 @@ pub struct RunFailureEvent {
     pub root_failures: Vec<GroupRootFailure>,
     #[serde(default)]
     pub root_failure_count: i64,
+    /// A group run's versions its members passed over as they started, each with why; empty for other runs.
+    #[serde(default)]
+    pub skipped_versions: Vec<crate::runs::models::SkippedVersion>,
 }
 
 impl PlatformEvent {
@@ -975,6 +996,7 @@ impl PlatformEvent {
             Self::ControlSessionCutOff { .. } => PlatformEventKind::ControlSessionCutOff,
             Self::RecallRunLost { .. } => PlatformEventKind::RecallRunLost,
             Self::RecallPruneSoon { .. } => PlatformEventKind::RecallPruneSoon,
+            Self::VersionSkipped { .. } => PlatformEventKind::VersionSkipped,
         }
     }
 
@@ -997,6 +1019,7 @@ impl PlatformEvent {
             Self::ControlSessionCutOff { .. } => "platform_control_session_cut_off",
             Self::RecallRunLost { .. } => "platform_recall_run_lost",
             Self::RecallPruneSoon { .. } => "platform_recall_prune_soon",
+            Self::VersionSkipped { .. } => "platform_version_skipped",
         }
     }
 }

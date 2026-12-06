@@ -4487,9 +4487,34 @@ export interface components {
             /** Format: date-time */
             prunes_at: string;
             target: string;
+        } | {
+            /** Format: uuid */
+            group_run_id: string;
+            job_key: string;
+            /** @enum {string} */
+            kind: "version_skipped";
+            /** Format: uuid */
+            location_id: string;
+            /** @description The reason as one plain sentence, such as `makes marts_job also write udf:order_bonus`. */
+            message: string;
+            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */
+            reason_code: string;
+            /**
+             * Format: uuid
+             * @description The member's run that first passed over the version.
+             */
+            run_id: string;
+            /**
+             * Format: int64
+             * @description The version passed over, and the version the member started on.
+             */
+            skipped_generation: number;
+            /** Format: int64 */
+            started_generation: number;
+            target: string;
         };
         /** @enum {string} */
-        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "run_blocked" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
+        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "run_blocked" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon" | "version_skipped";
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
@@ -5266,6 +5291,8 @@ export interface components {
             skipped_node_count: number;
             /** @description The first skipped nodes by key. */
             skipped_nodes: string[];
+            /** @description A group run's versions its members passed over as they started, each with why; empty for other runs. */
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
             /** Format: date-time */
             started_at?: string | null;
             /** Format: int64 */
@@ -6262,6 +6289,8 @@ export interface components {
         SkippedVersion: {
             /** Format: int64 */
             generation: number;
+            /** @description The member job that passed over the version. */
+            job_key?: string;
             /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
             message: string;
             /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */

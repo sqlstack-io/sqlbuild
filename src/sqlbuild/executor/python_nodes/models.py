@@ -83,18 +83,26 @@ class PythonCheckExecutionResult:
     metadata: dict[str, object] = field(default_factory=dict)
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
+    skip_mode: SkipMode | None = None
+    """How the check was skipped, when its upstream kept it from running; `message` says why."""
 
     @property
     def warned(self) -> bool:
         """Return whether this result is a non-failing warning."""
 
-        return not self.passed and self.severity == PythonCheckSeverity.WARN
+        return (
+            not self.passed and self.skip_mode is None and self.severity == PythonCheckSeverity.WARN
+        )
 
     @property
     def failed(self) -> bool:
         """Return whether this result is a failing error."""
 
-        return not self.passed and self.severity == PythonCheckSeverity.ERROR
+        return (
+            not self.passed
+            and self.skip_mode is None
+            and self.severity == PythonCheckSeverity.ERROR
+        )
 
 
 @dataclass(frozen=True)
@@ -109,6 +117,7 @@ class PythonNodeExecutionResult:
     materialized: bool | None = None
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
+    skipped_because_of: str | None = None
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     error_detail: str | None = None
