@@ -13,6 +13,8 @@
 	import { health } from '$lib/state/health.svelte';
 	import { to } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
+	import MenuIcon from '@lucide/svelte/icons/menu';
+	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 
 	/**
 	 * `events` picks the platform problems the banner shows on this page; by default, all of them.
@@ -20,6 +22,7 @@
 	 */
 	type Props = { title: string; subject?: string | null; children?: Snippet; events?: (event: PlatformEvent) => boolean };
 	let { title, subject, children, events }: Props = $props();
+	const narrow = $derived(navDrawer.narrow);
 
 	const connectionTone: Record<ConnectionState, string> = {
 		live: 'var(--sb-success)',
@@ -62,14 +65,21 @@
 
 <svelte:head><title>{pageTitle(title, subject)}</title></svelte:head>
 
-<div class="app-topbar flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-5">
-	<h1 class="text-[15px] font-semibold">{title}</h1>
-	<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>
-	{#if app.client.supports('getWarehouseSync')}
-		<span class="text-[var(--sb-text-faint)]">·</span>
-		<WarehouseSyncStatus />
+<!-- Below 48rem the bar keeps the title, the connection's dot, the page's actions and the theme; the drawer's
+     location switcher says where and its version, and the location's page the warehouse sync. -->
+<div class="app-topbar flex h-[52px] shrink-0 items-center border-b border-border {narrow ? 'gap-2 px-3' : 'gap-3 px-5'}">
+	{#if narrow}
+		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
+		<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
+	{:else}
+		<h1 class="text-[15px] font-semibold">{title}</h1>
+		<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>
+		{#if app.client.supports('getWarehouseSync')}
+			<span class="text-[var(--sb-text-faint)]">·</span>
+			<WarehouseSyncStatus />
+		{/if}
 	{/if}
-	<div class="ml-auto flex items-center gap-2.5">
+	<div class="ml-auto flex items-center {narrow ? 'gap-2' : 'gap-2.5'}">
 		<span
 			class="text-muted-foreground flex items-center gap-[7px] text-[12px]"
 			data-testid="server-indicator"
@@ -80,8 +90,12 @@
 					: 'Nothing deployed to this location yet'}`}
 		>
 			<!-- A fixed slot, so going from Connecting to Live doesn't shift the bar. -->
-			<a class="connection" href={to('/status')}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span>{indicatorLabel}</a>
-			{#if snapshot !== undefined}
+			{#if narrow}
+				<a class="connection narrow" href={to('/status')} aria-label={indicatorLabel}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span></a>
+			{:else}
+				<a class="connection" href={to('/status')}><span class="h-[7px] w-[7px] rounded-full" style:background={indicatorTone}></span>{indicatorLabel}</a>
+			{/if}
+			{#if snapshot !== undefined && !narrow}
 				<span class="text-[var(--sb-text-faint)]">·</span>
 				<span class="whitespace-nowrap">{snapshot ? `v${snapshot.generation} · ${formatAgo(snapshot.publishedAt, app.now)}` : 'Not deployed'}</span>
 			{/if}
@@ -111,6 +125,9 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 7px;
+	}
+	.connection.narrow {
+		min-width: 0;
 	}
 	.app-topbar {
 		background: color-mix(in srgb, var(--background) 94%, transparent);

@@ -1109,7 +1109,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const activity = record({ ...by, id: `${id}-act`, job: 'activity_microbatch', queuedAgo: 5.7, startedAgo: 5.5, durationMin: 12, running: true, generation: later });
 		record({ ...by, id: `${id}-rep`, job: 'reporting_exports', queuedAgo: 5.7, generation: later });
 		if (policy === 'newest') {
-			group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, reason: 'member_removed', message: 'removes reporting_exports from the group' }];
+			group.run.skippedVersions = [{ generation: SNAPSHOT_GENERATION + 1, job: 'reporting_exports', reason: 'member_removed', message: 'removes reporting_exports from the group' }];
 			activity.run.staleReads = [{ nodeKey: jobNodes('load_sources')[0], builtOn: v, changedIn: SNAPSHOT_GENERATION, builtByRunId: loaded.run.id }];
 		}
 	}

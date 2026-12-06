@@ -116,6 +116,7 @@ class ClaimReleaseBuildTestCase:
 class UnreportedNodeTestCase:
     description: str
     error: BaseException
-    # Each node result the build recorded, as (model name, status, error message).
-    expected_recorded: list[tuple[str, ExecutionStatus, str | None]]
+    # Each node result the build recorded, as (node name, status, error message, rows affected).
+    expected_recorded: list[tuple[str, ExecutionStatus, str | None, int | None]]
     recording_error: Exception | None = None
+    resource_type: CompiledResourceType = CompiledResourceType.MODEL

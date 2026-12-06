@@ -1,5 +1,5 @@
 {
-  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers. Version 3 either drops the marts job from the group or makes it rebuild in full, which the run wasn't started to do. Either way the marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read.",
+  "description": "A nightly group stages customers, then builds orders from them. While it runs, version 2 changes customers. Version 3 either drops the marts job from the group or makes it rebuild in full, which the run wasn't started to do. Either way the marts job skips version 3, runs version 2 and marks customers, built on version 1, as a stale read. The skip reaches platform alerts once, as a version_skipped event.",
   "jobs": {
     "staging_job": {
       "description": "Stage customers",

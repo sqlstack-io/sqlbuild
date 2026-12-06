@@ -381,7 +381,6 @@ impl<'py> ReadResult<'py> for LoadExecutionResult<Bound<'py, PyAny>> {
             target: ReadResult::read(&field(value, "target")?)?,
             resource_kind: ReadResult::read(&field(value, "resource_kind")?)?,
             staging_relation: ReadResult::read(&field(value, "staging_relation")?)?,
-            rows_loaded: ReadResult::read(&field(value, "rows_loaded")?)?,
             rows_affected: ReadResult::read(&field(value, "rows_affected")?)?,
             duration_ms: ReadResult::read(&field(value, "duration_ms")?)?,
             lifecycle_events: ReadResult::read(&field(value, "lifecycle_events")?)?,

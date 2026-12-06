@@ -203,6 +203,15 @@
 	.sb-row.second {
 		padding-top: 0;
 	}
+	/* At phone width the field takes most of a row and the controls wrap whole under it. */
+	@media (max-width: 767px) {
+		.sb-row {
+			flex-wrap: wrap;
+		}
+		.sb-row > :global(.sel-field) {
+			flex: 1 1 240px;
+		}
+	}
 	.sb-lead {
 		flex: none;
 		width: 48px;

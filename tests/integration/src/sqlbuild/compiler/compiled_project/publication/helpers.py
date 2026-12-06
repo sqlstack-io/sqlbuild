@@ -4071,3 +4071,38 @@ def stop_before_invocations_rows(warehouse: Path) -> None:
             "CREATE TRIGGER stop_before_invocations BEFORE INSERT ON recall_invocations "
             "BEGIN SELECT RAISE(ABORT, 'stopped before the invocations row'); END"
         )
+
+
+@contextmanager
+def restarted_scheduler(group: BlockedGroup) -> Iterator[None]:
+    """Stop the group's scheduler, lapse its lease, and start a new one on the same store with the
+    same arguments; yields once the new one holds the lease."""
+    worker: ScheduledWorker = group.worker
+    worker.process.terminate()
+    _ = worker.process.wait(timeout=15)
+    ((epoch,),) = control_query(
+        group.database,
+        "UPDATE sqb_scheduler_lease SET expires_at='2000-01-01T00:00:00.000000Z' RETURNING epoch",
+    )
+    arguments: object = worker.process.args
+    assert isinstance(arguments, list), arguments
+    with location_process(
+        [str(argument) for argument in arguments],
+        worker.log,
+        worker.log.with_name("scheduler.stdout"),
+    ):
+        deadline: float = time.monotonic() + 60
+        while control_query(group.database, "SELECT epoch FROM sqb_scheduler_lease")[0][0] <= epoch:
+            assert time.monotonic() < deadline, worker.log.read_text()
+            time.sleep(0.5)
+        yield
+
+
+def version_skip_alerts(group: BlockedGroup) -> list[dict[str, Any]]:
+    """The group run's `version_skipped` platform events, oldest first, as alerts receive them."""
+    rows: list[tuple[Any, ...]] = control_query(
+        group.database,
+        "SELECT CAST(payload AS TEXT) FROM recall_events "
+        "WHERE event_type='platform_version_skipped' ORDER BY storage_id",
+    )
+    return [json.loads(row[0])["platform"] for row in rows]

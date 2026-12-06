@@ -31,6 +31,7 @@ class LifecycleNodeResult:
     error_message: str | None = None
     skip_reason: str | None = None
     skip_mode: SkipMode | None = None
+    skipped_because_of: str | None = None
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 

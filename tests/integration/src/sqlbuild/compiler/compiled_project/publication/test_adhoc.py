@@ -256,7 +256,7 @@ EXPORT_ORDERS: str = (
     "    )\n"
     "    landing = project / 'landing' / 'orders'\n"
     "    landing.mkdir(parents=True, exist_ok=True)\n"
-    "    (landing / '1.csv').write_text('id\\n7\\n')\n"
+    "    (landing / '1.csv').write_text('id\\n7\\n8\\n')\n"
 )
 
 
@@ -362,7 +362,8 @@ EXPORT_ORDERS: str = (
                 **node_module_files("python/nodes/orders_export.py", EXPORT_ORDERS),
             },
             warehouse_query="SELECT id FROM main.shop__orders",
-            expected_warehouse_rows=[(7,)],
+            expected_warehouse_rows=[(7,), (8,)],
+            expected_load_rows=[("load:shop", 2)],
         ),
         AdhocVerbTestCase(
             description="a refused test run leaves its unchecked node not run",
@@ -446,6 +447,26 @@ def test_given_an_ad_hoc_verb_when_the_checkout_changes_after_verification_then_
                 f"WHERE run_id = '{run_id}' ORDER BY node_key",
             )
             == test_case.expected_run_nodes
+        )
+        load_rows: str = "node_key LIKE 'load:%' ORDER BY node_key"
+        assert (
+            sqlite_rows(
+                worker.control_store,
+                "SELECT node_key, rows_affected FROM sqb_run_nodes "
+                f"WHERE run_id = '{run_id}' AND kind = 'node' AND {load_rows}",
+            )
+            == test_case.expected_load_rows
+        )
+        assert (
+            sqlite_rows(
+                worker.control_store,
+                "SELECT node_key, rows_affected FROM (SELECT "
+                "json_extract(payload, '$.change.change.node_key') AS node_key, "
+                "json_extract(payload, '$.change.change.rows_affected') AS rows_affected "
+                "FROM recall_events WHERE event_type = 'run_node_finished' "
+                f"AND json_extract(payload, '$.change.run_id') = '{run_id}') WHERE {load_rows}",
+            )
+            == test_case.expected_load_rows
         )
         for name, text in test_case.rewrites.items():
             assert (worker.project / name).read_text() == text, "the checkout changed under the run"

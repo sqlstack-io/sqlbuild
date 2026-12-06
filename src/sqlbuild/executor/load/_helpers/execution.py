@@ -92,6 +92,7 @@ def skipped_load_result(
         status=ExecutionStatus.SKIPPED,
         target=source.table or source.name,
         resource_kind=load_resource_kind(source),
+        rows_affected=0,
         skip_mode=mode,
         skip_reason=reason,
     )
