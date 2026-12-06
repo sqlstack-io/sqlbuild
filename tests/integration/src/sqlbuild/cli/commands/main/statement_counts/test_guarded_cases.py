@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from sqlbuild.executor.build.exceptions import BuildSchedulerError
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts._test_types import (
     FingerprintLossTestCase,
     FingerprintWriteTestCase,
@@ -237,8 +236,10 @@ def test_given_end_of_build_fingerprint_write_fails_when_building_then_the_build
     "test_case",
     [
         StoppedBuildTestCase(
-            description="a build stopped by its time limit still records its unchanged models",
-            error="Build exceeded the configured execution duration",
+            description=(
+                "an error that stops the build after its models still records the unchanged ones"
+            ),
+            error="the scheduler stopped after its models",
             expected_rows=dict.fromkeys(_ALL_MODELS, 2),
         ),
     ],
@@ -254,18 +255,15 @@ def test_given_build_stops_after_unchanged_models_when_building_then_they_are_re
     first_code, first_output, _, _ = run_counted(
         project_dir=project_dir, args=("build",), capsys=capsys
     )
-    run: Callable[[BuildScheduler], object] = BuildScheduler.run
 
-    def stopping_run(scheduler: BuildScheduler) -> object:
-        _ = run(scheduler)
-        raise ExecutionDurationLimitError(target_name=None, max_duration="1s", remediation=None)
+    def stop(_scheduler: BuildScheduler) -> None:
+        raise BuildSchedulerError(test_case.error)
 
-    monkeypatch.setattr(BuildScheduler, "run", stopping_run)
-    code, output, _, _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
+    monkeypatch.setattr(BuildScheduler, "_skip_remaining", stop)
+    with pytest.raises(BuildSchedulerError, match=test_case.error):
+        _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
 
     assert first_code == 0, first_output
-    assert code != 0
-    assert test_case.error in output
     assert fingerprint_rows(project_dir) == test_case.expected_rows
 
 

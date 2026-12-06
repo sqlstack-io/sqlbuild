@@ -64,7 +64,7 @@ class HeldFingerprintFailureTestCase:
 
 @dataclass(frozen=True)
 class StoppedBuildTestCase:
-    """A build stopped by its time limit after its unchanged models were rebuilt."""
+    """A build stopped by an error after its unchanged models were rebuilt."""
 
     description: str
     error: str
