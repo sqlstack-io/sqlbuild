@@ -1,0 +1,4 @@
+name = "marts_job"
+description = "Rebuild the marts the dashboards read"
+select = "tag:marts"
+owner = "Analytics"
