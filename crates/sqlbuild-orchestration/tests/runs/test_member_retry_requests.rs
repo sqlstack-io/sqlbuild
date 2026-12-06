@@ -280,6 +280,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
                     error_message: None,
                     phase: None,
                     action: None,
+                    warnings: Vec::new(),
                 },
                 node_finished("products", NodeOutcome::Success),
                 RunChange::Finished {
@@ -963,6 +964,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
                     error_message: None,
                     phase: None,
                     action: None,
+                    warnings: Vec::new(),
                 },
                 node_finished("orders", NodeOutcome::Failed),
                 RunChange::Finished {

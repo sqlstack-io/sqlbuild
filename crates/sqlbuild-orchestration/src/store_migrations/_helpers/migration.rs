@@ -131,6 +131,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0020_person_preferences.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "run_node_warnings",
+        sqlite: include_str!("../sql/0021_run_node_warnings.sqlite.sql"),
+        postgres: include_str!("../sql/0021_run_node_warnings.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

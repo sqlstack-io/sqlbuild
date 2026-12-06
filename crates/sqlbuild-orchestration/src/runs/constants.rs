@@ -12,6 +12,11 @@ pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
+/// The execution response header naming the report fields a server takes beyond the first worker contract. Older workers read the execution body strictly but ignore headers, so a capability goes here.
+pub(crate) const ACCEPTS_HEADER: &str = "x-sqlbuild-accepts";
+/// The `ACCEPTS_HEADER` value of a server that takes a node's warnings on `node_finished`.
+pub(crate) const NODE_WARNINGS_CAPABILITY: &str = "node-warnings";
+
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
 

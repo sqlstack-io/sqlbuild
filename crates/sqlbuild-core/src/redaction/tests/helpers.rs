@@ -38,3 +38,8 @@ pub(crate) fn nul_positions(text: &str) -> impl Iterator<Item = String> + '_ {
         .chain([text.len()])
         .map(|index| format!("{}\0{}", &text[..index], &text[index..]))
 }
+
+/// `count` distinct warnings, numbered from 1.
+pub(crate) fn numbered(count: usize) -> Vec<String> {
+    (1..=count).map(|n| format!("capped window {n}")).collect()
+}

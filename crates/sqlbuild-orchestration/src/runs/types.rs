@@ -101,3 +101,6 @@ pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
     (uuid::Uuid, String),
     std::sync::Arc<crate::runs::models::CachedPublication>,
 >;
+
+/// The `(message, phase)` failure and the warnings a node's finishing fact reports.
+pub(crate) type NodeReport = ((Option<String>, Option<String>), Vec<String>);

@@ -37,6 +37,7 @@ use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyStringMethods;
 use sqlbuild_core::models::ResourceKind;
+use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_host::models::LifeCycleEvent;
 use sqlbuild_host::models::SqlTestOutcome;
@@ -174,6 +175,8 @@ pub(crate) struct Completion {
     pub(crate) skipped_itself: bool,
     /// The node whose outcome held this one back, as the build's verdict named it, such as `model:orders`.
     pub(crate) skipped_because_of: Option<String>,
+    /// What the node warned of while it ran, such as a capped cursor window.
+    pub(crate) warnings: Vec<String>,
 }
 
 impl Completion {
@@ -188,6 +191,7 @@ impl Completion {
             phase: None,
             skipped_itself: false,
             skipped_because_of: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -610,6 +614,7 @@ impl WorkerBuild {
                 error_message: completion.error_message.as_deref().map(redact_error_text),
                 phase: completion.phase.filter(|_| outcome == NodeOutcome::Failed),
                 action: None,
+                warnings: bounded_warnings(&completion.warnings),
             },
         )?;
         let cause = match outcome {
@@ -720,6 +725,7 @@ impl WorkerBuild {
                 error_message: error_message.map(redact_error_text),
                 phase: None,
                 action: Some(action),
+                warnings: Vec::new(),
             },
         )
     }
@@ -1042,6 +1048,10 @@ impl WorkerBuild {
                 }
                 _ => None,
             };
+            let warnings: Vec<String> = match result.getattr_opt("warning_messages")? {
+                Some(value) if !value.is_none() => value.extract()?,
+                _ => Vec::new(),
+            };
             let (error, phase, message) = if status == FAILED_STATUS {
                 recorded_failure(result, key)?
             } else {
@@ -1084,6 +1094,7 @@ impl WorkerBuild {
                         && skipped_because_of.is_none(),
                     skipped_because_of: skipped_because_of
                         .filter(|_| outcome == NodeOutcome::Skipped),
+                    warnings,
                     ..Completion::of(outcome)
                 },
             )?;
@@ -1475,7 +1486,7 @@ impl NativeOrchestrationWorker {
                     event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
                     run_id: claim.request.run_id,
                     claim_id: Some(claim.claim_id),
-                    change,
+                    change: owner.session.execution.reportable(change),
                 },
             )
         };

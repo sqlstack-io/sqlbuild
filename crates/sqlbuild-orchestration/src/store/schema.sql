@@ -194,6 +194,7 @@ CREATE TABLE sqb_run_nodes (
     materialization TEXT,
     action TEXT,
     changed_storage_id BIGINT,
+    warning_count BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (run_id, node_key)
 );
 CREATE INDEX sqb_run_nodes_node ON sqb_run_nodes(node_key, run_id);

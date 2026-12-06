@@ -14,7 +14,7 @@ describe('a failed node’s error', () => {
 
 	it('reads its text from the node, else from the error read for it', () => {
 		const node = (extra: Partial<RunNode>) => ({ errorDetail: null, errorMessage: null, ...extra }) as RunNode;
-		const loaded = { nodeKey: 'model:orders', errorCode: null, message: 'Division by zero', file: null };
+		const loaded = { nodeKey: 'model:orders', errorCode: null, message: 'Division by zero', file: null, warnings: [] };
 		expect([errorTextOf(node({ errorDetail: 'full text' }), loaded), errorTextOf(node({}), loaded), errorTextOf(node({ errorMessage: 'first line' }), null), errorTextOf(node({}), null)]).toEqual([
 			'full text',
 			'Division by zero',

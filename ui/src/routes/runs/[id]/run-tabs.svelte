@@ -47,17 +47,24 @@
 	 * failed, its first line in the row and the rest when opened; a read that failed says so.
 	 */
 	const logNodes = $derived(view.nodes.map(withError));
-	/** A failed node with its error read, kept while the node and the read are the same, so its run's log part is kept too. */
+	/** A node with its error and warnings read, kept while the node and the read are the same, so its run's log part is kept too. */
 	const withErrorOf = new WeakMap<RunNode, { read: unknown; failure: string | null; node: RunNode }>();
 	function withError(n: RunNode): RunNode {
-		if (n.status !== 'failed' || n.errorMessage || n.errorDetail) return n;
+		const failed = n.status === 'failed' && !n.errorMessage && !n.errorDetail;
+		if (!failed && !n.warningCount) return n;
 		const read = view.nodeError(n);
 		const failure = view.nodeErrorFailure(n);
 		const held = withErrorOf.get(n);
 		if (held && held.read === read && held.failure === failure) return held.node;
-		const node = errorRead(n, read, failure);
+		const node = warningsRead(failed ? errorRead(n, read, failure) : n, read, failure);
 		withErrorOf.set(n, { read, failure, node });
 		return node;
+	}
+	/** A warned node with its warning lines once read; a read that failed is its one line. */
+	function warningsRead(n: RunNode, read: RunNodeError | null, failure: string | null): RunNode {
+		if (!n.warningCount) return n;
+		if (read) return { ...n, warnings: read.warnings };
+		return failure ? { ...n, warnings: [`couldn't read its warnings: ${failure}`] } : n;
 	}
 	function errorRead(n: RunNode, read: RunNodeError | null, failure: string | null): RunNode {
 		if (read?.message) {
