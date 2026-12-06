@@ -746,6 +746,15 @@
 	.line:focus-within {
 		border-color: var(--primary);
 	}
+	/* At phone width the command line takes a row of its own under the verbs. */
+	@media (max-width: 767px) {
+		.cmd {
+			flex-wrap: wrap;
+		}
+		.line {
+			flex: 1 1 100%;
+		}
+	}
 	.line input {
 		min-width: 0;
 		flex: 1;
