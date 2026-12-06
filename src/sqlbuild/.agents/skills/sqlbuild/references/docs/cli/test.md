@@ -41,7 +41,7 @@ sqb test [SELECTOR ...] [flags]
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
 | `--verbose`, `--json` | Print full local-refusal details and passing expectations; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 Parameterized cases report as `<parent> [<case>]` in text and as separate checks in `--json`
 (preserving decimal scale as strings and reporting `duration_ms`). Timed-out tests report
@@ -49,7 +49,7 @@ Parameterized cases report as `<parent> [<case>]` in text and as separate checks
 
 ## Output
 
-```
+```text
 Tests ready  5 selected, 4 local, 1 on the warehouse
   note: 1 test runs on the warehouse: fn:HASH 1 (--explain for where)
 

@@ -586,12 +586,30 @@ pub enum LocationWork {
         /// The settings the command gives, `warehouse` included though a plan never takes it; they replace the pinned jobs' own.
         #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
         given: std::collections::BTreeSet<String>,
+        /// A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        members: Vec<PlanMember>,
     },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
         /// The name of whoever asked, which the location prints with the request's reason.
         requested_by: String,
     },
+}
+
+/// One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanMember {
+    pub job: String,
+    /// 0 for a member that waits for no other member, else one more than the latest stage it waits for.
+    pub stage: u32,
+    pub selection: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub jobs: std::collections::BTreeMap<String, crate::runs::models::PinnedJob>,
+    /// The nodes the members it waits for, directly or through others, build before it, which its plan counts as built.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub upstream: std::collections::BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -759,6 +777,8 @@ pub enum PlatformEventKind {
     LocationFailing,
     LaunchFailed,
     RunFailed,
+    /// A group member ended blocked; only `platform_event` sensors that list it receive it, never webhooks.
+    RunBlocked,
     TriggerSkipped,
     SensorRechecked,
     CalendarTimesDropped,
@@ -781,6 +801,7 @@ impl PlatformEventKind {
             Self::LocationFailing => "location_failing",
             Self::LaunchFailed => "launch_failed",
             Self::RunFailed => "run_failed",
+            Self::RunBlocked => "run_blocked",
             Self::TriggerSkipped => "trigger_skipped",
             Self::SensorRechecked => "sensor_rechecked",
             Self::CalendarTimesDropped => "calendar_times_dropped",
@@ -841,6 +862,8 @@ pub enum PlatformEvent {
     },
     /// A job, group or ad-hoc run ended failed; only the webhook and platform sensors receive it, never person reads.
     RunFailed(Box<RunFailureEvent>),
+    /// A group member ended blocked: nothing of its own failed, and nodes were skipped because another member's failed; `root_failures` names those. Only `platform_event` sensors that list it receive it, never webhooks.
+    RunBlocked(Box<RunFailureEvent>),
     /// A trigger was skipped because its stored job or pinned snapshot can't be read, or a sensor because its check failed; `reason` says which.
     TriggerSkipped {
         trigger_id: Uuid,
@@ -940,7 +963,10 @@ pub struct RunFailureEvent {
     /// The first skipped nodes by key.
     pub skipped_nodes: Vec<String>,
     pub skipped_node_count: i64,
-    /// A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs.
+    /// Skipped nodes whose cause another member job built; zero outside a group run.
+    #[serde(default)]
+    pub upstream_skipped_node_count: i64,
+    /// A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs.
     #[serde(default)]
     pub root_failures: Vec<GroupRootFailure>,
     #[serde(default)]
@@ -962,6 +988,7 @@ impl PlatformEvent {
             Self::LocationFailing { .. } => PlatformEventKind::LocationFailing,
             Self::LaunchFailed { .. } => PlatformEventKind::LaunchFailed,
             Self::RunFailed(_) => PlatformEventKind::RunFailed,
+            Self::RunBlocked(_) => PlatformEventKind::RunBlocked,
             Self::TriggerSkipped { .. } => PlatformEventKind::TriggerSkipped,
             Self::SensorRechecked { .. } => PlatformEventKind::SensorRechecked,
             Self::CalendarTimesDropped { .. } => PlatformEventKind::CalendarTimesDropped,
@@ -984,6 +1011,7 @@ impl PlatformEvent {
             Self::LocationFailing { .. } => "platform_location_failing",
             Self::LaunchFailed { .. } => "platform_launch_failed",
             Self::RunFailed(_) => "platform_run_failed",
+            Self::RunBlocked(_) => "platform_run_blocked",
             Self::TriggerSkipped { .. } => "platform_trigger_skipped",
             Self::SensorRechecked { .. } => "platform_sensor_rechecked",
             Self::CalendarTimesDropped { .. } => "platform_calendar_times_dropped",
@@ -1781,6 +1809,8 @@ pub struct PlanRowsQuery {
     pub offset: Option<usize>,
     pub limit: Option<usize>,
     pub name: Option<String>,
+    /// The member of a group plan to page; required for a group plan, refused for any other.
+    pub member: Option<String>,
 }
 
 /// A page of a plan section with the `--changed` runs, warnings and cursor window starts of its models.
@@ -1816,6 +1846,8 @@ pub struct PlanModelDiff {
 #[serde(deny_unknown_fields)]
 pub struct PlanDiffQuery {
     pub model: String,
+    /// The member of a group plan the model was planned in; required for a group plan, refused for any other.
+    pub member: Option<String>,
 }
 
 /// A planned model's diff text, stored beside its plan document.
@@ -1840,6 +1872,9 @@ pub struct PlanSummaryRead {
     /// While the plan waits: the step its location last reported and how long ago it was asked for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<WorkProgress>,
+    /// Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_seconds: Option<f64>,
 }
 
 /// How long one plan took: its steps in pipeline order with `Other` last, and what it read.

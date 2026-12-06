@@ -26,11 +26,3 @@ class SkipMode(StrEnum):
 
     SOFT = "soft"
     HARD = "hard"
-
-
-class PythonNodeFanInAction(StrEnum):
-    """How a Python node should proceed after evaluating upstream outcomes."""
-
-    RUN = "run"
-    SKIP = "skip"
-    BLOCK = "block"

@@ -233,7 +233,7 @@ retries every 5s and marks webhook forwarding degraded). Set
 
 | `kind` | Sent when | Key fields |
 | --- | --- | --- |
-| `heartbeat` | Periodic replica liveness | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
+| `heartbeat` | Every 30s from each server process (`sqb server`, `sqb scheduler`, `sqb dev`) | `replica_id` (also the scheduler lease holder's ID), `store_bytes`, `scheduler`, `version` |
 | `scheduler_no_leader` | No replica holds the scheduler lease | — |
 | `tick_overdue` | Schedule tick is late | `trigger_id`, `scheduled_for` |
 | `calendar_horizon_low` | Running calendar has ≤1 day of dates left | `trigger_id`, `refresh_at`, `horizon_end` |
@@ -256,6 +256,12 @@ A failed group run emits one `run_failed` with `run_kind: "group"` (using `root_
 causes and blocked jobs) plus one per failed member job. `run_failed` is delivered to the webhook
 and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 
+A member that ends `blocked` (none of its own nodes failed, but some were skipped because another
+member's failed) emits `run_blocked` instead, with the same fields: `outcome` is `blocked` and
+`root_failures` lists the root failures that held it back, and is empty when only a cancelled
+member held it back. `run_blocked` reaches only
+`platform_event` sensors that list `PlatformEventKind.RUN_BLOCKED`; the webhook never receives it.
+
 | Field | Meaning |
 | --- | --- |
 | `run_id`, `run_kind`, `job_key`, `location_id`, `target`, `outcome` | Run identity (`job`, `group`, or `adhoc`; `job_key` is `null` for ad-hoc) and target |
@@ -266,8 +272,9 @@ and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 | `failed_nodes`, `failed_node_count` | First 20 failed nodes (`node_key`, `error_code`, `message`, `path`, `phase`, `url`, `logs_url`) and total count |
 | `failed_audits`, `failed_audit_count` | First 20 blocking audit failures (`name`, `node_key`, `sqlstate`, `message`, `failing_rows`) and total count |
 | `succeeded_node_count`, `skipped_node_count`, `skipped_nodes` | Counts and first 20 skipped node keys |
-| `root_failures`, `root_failure_count` | Group runs only: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`) |
-| `skipped_versions` | Group runs only: snapshots members passed over (`generation`, `job_key`, `reason_code`, `message`) |
+| `upstream_skipped_node_count` | Skipped nodes whose cause another member job built (`0` outside a group run) |
+| `root_failures`, `root_failure_count` | Group runs: first 20 root failures (`job_key`, `node_key`, `blocked_jobs`, `blocked_nodes`, `blocked_node_count`). Blocked members: the ones that held them back. Empty for other runs |
+| `skipped_versions` | Group runs: versions members passed over (`generation`, `job_key`, `reason_code`, `message`). Empty for other runs |
 
 Messages are redacted and truncated to 2,000 characters.
 
@@ -340,5 +347,6 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt; running a server
-newer than a worker may fail runs that use newer request fields until the location is upgraded.
+Running a worker or location newer than the server fails with an upgrade prompt. A worker older than
+the server refuses job and group runs, and other runs that use newer request fields, until its
+location is upgraded, so upgrade every code location straight after the server.

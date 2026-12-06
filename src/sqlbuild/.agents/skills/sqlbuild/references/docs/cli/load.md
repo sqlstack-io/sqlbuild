@@ -42,7 +42,7 @@ sqb --project-dir <path> load [flags]
 | `--json` | Output results as JSON |
 | `--json-output` | Write JSON results to a file path |
 | `--vars` | Override project variables with a JSON object (`--vars '{"key": "value"}'`) |
-| `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `build` [warehouse group](../concepts/adapters/snowflake.md#command-group-warehouses) and the connection warehouse |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Examples
 
@@ -91,7 +91,7 @@ the sources whose loaders depend on it.
 
 The output is the build's: the plan, then each loading node as it runs, then the summary.
 
-```
+```text
 Plan ready  2 sources to load, 1 load to load
 
 Loaders to load (1)

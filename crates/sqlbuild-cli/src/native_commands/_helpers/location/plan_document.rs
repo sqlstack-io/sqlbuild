@@ -21,15 +21,20 @@ pub(in crate::native_commands) fn plan_document(output: &[u8], planned: bool) ->
         _ => return without_diffs(plan_failure(PLAN_NOT_PRODUCED)),
     };
     let (document, detached) = detach_model_diffs(document);
+    match serde_json::from_value::<BTreeMap<String, PlanModelDiff>>(json!(detached)) {
+        Ok(diffs) => bounded_plan((document, diffs)),
+        Err(_) => bounded_plan(without_diffs(document)),
+    }
+}
+
+/// The plan within what the server stores: a failure report for a document too large to show, and no diffs when they are too large.
+pub(in crate::native_commands) fn bounded_plan((document, diffs): LocationPlan) -> LocationPlan {
     if !serde_json::to_vec(&document).is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES) {
         return without_diffs(plan_failure("the plan is too large to show"));
     }
-    match serde_json::from_value::<BTreeMap<String, PlanModelDiff>>(json!(detached)) {
-        Ok(diffs)
-            if serde_json::to_vec(&diffs).is_ok_and(|bytes| bytes.len() <= PLAN_DIFF_BYTES) =>
-        {
-            (document, diffs)
-        }
-        _ => without_diffs(document),
+    if serde_json::to_vec(&diffs).is_ok_and(|bytes| bytes.len() <= PLAN_DIFF_BYTES) {
+        (document, diffs)
+    } else {
+        without_diffs(document)
     }
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Node } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
-	import { browser } from '$app/environment';
+	import { app } from '$lib/state/app.svelte';
 	import type { CatalogNode, JobGroupMember } from '$lib/api';
+	import FolderIcon from '@lucide/svelte/icons/folder';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import FolderNode from '$lib/components/lineage/folder-node.svelte';
@@ -19,6 +20,7 @@
 	import MemberBoxNode from './member-box-node.svelte';
 	import CountEdge from './count-edge.svelte';
 	import { edgeStyle } from '$lib/lineage/visible-edges';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A job group's member jobs, one card each. Clicking a card selects it and opens the member in
 	// place, a box around its nodes, as a folder opens on Lineage; edges follow what is visible at
@@ -29,6 +31,7 @@
 		catalog = [],
 		links = new Map(),
 		selection = $bindable(null),
+		onpick,
 		details,
 		initialExpanded = [],
 		fitWhole = false,
@@ -39,14 +42,16 @@
 		catalog?: readonly CatalogNode[];
 		links?: ReadonlyMap<string, NodeLink[]>;
 		selection?: MemberSelection | null;
+		/** Takes a click that picks a node or member into the selection bar, such as Cmd-click; true when it did. */
+		onpick?: (pick: MemberSelection, event: MouseEvent | TouchEvent) => boolean;
 		/** The page's details panel, toggled from the toolbar as on Lineage. */
 		details?: { open: boolean; toggle: () => void };
 		/** Members open in place when the graph first shows, such as a run's failed member. */
 		initialExpanded?: readonly string[];
 		/** Open on the whole graph, even when its cards turn compact (a run's graph). */
 		fitWhole?: boolean;
-		/** Folders, Expand all, Collapse all, Focus and Reset above the graph; a run's page resets from its tree instead. */
-		toolbar?: boolean;
+		/** Folders, Expand all, Collapse all, Focus and Reset above the graph; `folders`, only Folders over the graph, as on a run's page, which resets from its tree. */
+		toolbar?: boolean | 'folders';
 	} = $props();
 
 	const nodeTypes = { member: MemberNode, memberBox: MemberBoxNode, asset: AssetNode, folder: FolderNode, jobFolder: FolderNode, folderBox: JobBoxNode };
@@ -99,14 +104,25 @@
 	// what waits for what, and a graph of jobs, which never loops, reads left to right without them.
 	const tree = $derived(memberFolderTree(shownMembers.map((m) => m.jobKey), (k) => declarationFolder(info.get(k)?.sourceFile)));
 	const hasFolders = $derived(tree.folders.size > 0);
-	/** Whether a job graph draws folders, remembered per browser; Reset leaves it as chosen. */
-	const FOLDERS = 'sqlbuild.jobGraph.folders';
-	let foldersOn = $state(browser && localStorage.getItem(FOLDERS) === '1');
+	/** Whether job graphs draw folders, kept per person by the server; Reset leaves it as chosen. */
+	const foldersOn = $derived(app.jobGraphFolders);
+	let foldersError = $state('');
+	/** A click while the last one saves would save the same value again, losing a toggle; it waits for the save instead. */
+	let savingFolders = false;
 	/** Drawing by folder or not changes the whole graph, so the view fits it again, as Lineage's Folders does. */
-	function toggleFolders() {
-		foldersOn = !foldersOn;
-		localStorage.setItem(FOLDERS, foldersOn ? '1' : '0');
-		flow.refit();
+	async function toggleFolders() {
+		if (savingFolders) return;
+		savingFolders = true;
+		foldersError = '';
+		try {
+			await app.setJobGraphFolders(!foldersOn);
+		} catch (error) {
+			foldersError = `Couldn't save Folders: ${error instanceof Error ? error.message : String(error)}`;
+			return;
+		} finally {
+			savingFolders = false;
+		}
+		await flow.relayout();
 	}
 	let openMemberFolders = $state<ReadonlySet<string>>(new Set());
 	let foldersReady = false;
@@ -143,7 +159,7 @@
 			next = trial;
 			opened++;
 		}
-		expandNote = opened < openable.length ? `Opened ${opened} of ${openable.length} jobs: the graph draws at most ${MAX_DRAWN.toLocaleString('en')} cards` : '';
+		expandNote = opened < openable.length ? `Opened ${opened} of ${openable.length} jobs: the graph draws at most ${groupedCount(MAX_DRAWN)} cards` : '';
 		expanded = next;
 	}
 	function collapseEverything() {
@@ -217,6 +233,8 @@
 
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
 		if ((event.target as Element | null)?.closest('a, button')) return;
+		const pick = node.type === 'asset' ? { member: String(node.data.member), node: String(node.data.name) } : node.type === 'member' || node.type === 'memberBox' ? { member: String(node.data.jobKey) } : null;
+		if (pick && onpick?.(pick, event)) return;
 		if (node.type === 'member') {
 			if (node.data.expandable) toggle(String(node.data.jobKey));
 			else selection = { member: String(node.data.jobKey) };
@@ -228,14 +246,19 @@
 </script>
 
 <div class="member-graph">
-	{#if toolbar}<GraphToolbar
+	{#if toolbar === true}<GraphToolbar
 		folders={hasFolders ? { on: foldersOn, toggle: toggleFolders } : undefined}
 		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: expandNote }}
 		focus={{ on: !!focusOn, can: !!selection, toggle: toggleFocus, title: 'Show only the selected job and the jobs it waits for or that wait for it' }}
 		onreset={reset}
 		{details}
-	/>{/if}
-	<GraphCanvas
+	/>{:else if toolbar === 'folders' && hasFolders}
+		<div class="folders-only">
+			<Button variant="outline" size="bar" aria-pressed={foldersOn} onclick={toggleFolders} title={foldersOn ? 'Draw every job' : 'One card per folder'}><FolderIcon />Folders</Button>
+		</div>
+	{/if}
+	{#if foldersError}<p class="folders-error" role="alert">{foldersError}</p>{/if}
+	<GraphCanvas graph={flow}
 		bind:nodes={flow.nodes}
 		bind:edges={flow.edges}
 		bind:fit={flow.fit}
@@ -275,6 +298,27 @@
 		border: 1px solid var(--border);
 		border-radius: 2px;
 		background: var(--sb-inset);
+	}
+	.folders-only {
+		position: absolute;
+		z-index: 5;
+		top: 8px;
+		left: 8px;
+		border-radius: 2px;
+		background: var(--card);
+	}
+	.folders-error {
+		position: absolute;
+		z-index: 5;
+		top: 8px;
+		left: 50%;
+		transform: translateX(-50%);
+		padding: 4px 10px;
+		border: 1px solid var(--destructive);
+		border-radius: 2px;
+		background: var(--card);
+		color: var(--destructive);
+		font-size: 12px;
 	}
 	.member-graph :global(.svelte-flow__node-folder),
 	.member-graph :global(.svelte-flow__node-jobFolder),

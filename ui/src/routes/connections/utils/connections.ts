@@ -4,6 +4,7 @@ import type { ConnectionTest, WarehouseConnection } from '$lib/api';
 import { formatCount, lastFullSync } from '$lib/platform/connections';
 import { testOrigin } from '$lib/platform/labels';
 import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+import { groupedCount } from '$lib/format/plural';
 
 export type Table = WarehouseConnection['tables'][number];
 
@@ -17,7 +18,7 @@ export const targetName = (c: Pick<WarehouseConnection, 'location' | 'target'>) 
 export const checkWords = (t: ConnectionTest, now: number) => `${t.outcome === 'ok' ? 'connected' : 'couldn’t connect'} ${formatAgo(t.at, now)}`;
 
 /** e.g. "on deploy · 820 ms". */
-export const checkOrigin = (t: ConnectionTest) => [testOrigin(t), t.durationMs > 0 ? `${t.durationMs.toLocaleString('en')} ms` : null].filter(Boolean).join(' · ');
+export const checkOrigin = (t: ConnectionTest) => [testOrigin(t), t.durationMs > 0 ? `${groupedCount(t.durationMs)} ms` : null].filter(Boolean).join(' · ');
 
 /** The tooltip: exact time and the location's own message. */
 export const checkTitle = (t: ConnectionTest) => `${formatStamp(t.at)}\n${t.message}`;

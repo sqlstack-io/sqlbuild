@@ -33,12 +33,12 @@ function withState(node: CatalogNode, state: NodeState): CatalogNode {
  * When the data a node reads last changed: its own last build, or for a view, which reads its
  * upstream when queried, the newest data behind it. Null when nothing behind it is built.
  */
-function dataTimes(listed: Map<string, CatalogNode>): (key: string) => number | null {
+function dataTimes(listed: (key: string) => CatalogNode | undefined): (key: string) => number | null {
 	const memo = new Map<string, number | null>();
 	const at = (key: string): number | null => {
 		if (memo.has(key)) return memo.get(key) ?? null;
 		memo.set(key, null);
-		const node = listed.get(key);
+		const node = listed(key);
 		let time = node?.lastBuild ? Date.parse(node.lastBuild.builtAt) : null;
 		if (node?.kind === 'view') {
 			const upstream = node.upstream.flatMap((k) => at(k) ?? []);
@@ -76,25 +76,65 @@ const behindKey = (reasons: StaleReason[]) => JSON.stringify(reasons.filter((r) 
  * did not change is returned as it was, so views keyed on it do not redraw.
  */
 export function withBehind(nodes: CatalogNode[]): CatalogNode[] {
-	const dataAt = dataTimes(new Map(nodes.map((node) => [node.key, node])));
-	return nodes.map((node) => {
-		const behind = behindOf(node, dataAt);
-		const own = node.stale ?? [];
-		if (behindKey(own) === JSON.stringify(behind)) return node;
-		return { ...node, stale: [...own.filter((r) => r.reason !== 'behind'), ...behind] };
-	});
+	const byKey = new Map(nodes.map((node) => [node.key, node]));
+	const dataAt = dataTimes((key) => byKey.get(key));
+	return nodes.map((node) => withBehindOf(node, dataAt));
 }
 
-/** The listing with `states` applied; nodes without a state keep theirs, and states of unlisted nodes are ignored. */
+function withBehindOf(node: CatalogNode, dataAt: (key: string) => number | null): CatalogNode {
+	const behind = behindOf(node, dataAt);
+	const own = node.stale ?? [];
+	if (behindKey(own) === JSON.stringify(behind)) return node;
+	return { ...node, stale: [...own.filter((r) => r.reason !== 'behind'), ...behind] };
+}
+
+/** A listing's nodes by key and position, and the nodes reading each: what a listing says, which states never change. */
+type ListingIndex = { at: Map<string, number>; readers: Map<string, string[]> };
+/** Each listing's index, carried to the listing a states change makes from it, so it is built once per listing read. */
+const indexes = new WeakMap<readonly CatalogNode[], ListingIndex>();
+function listingIndex(nodes: readonly CatalogNode[]): ListingIndex {
+	let index = indexes.get(nodes);
+	if (index) return index;
+	const at = new Map(nodes.map((node, i) => [node.key, i]));
+	const readers = new Map<string, string[]>();
+	for (const node of nodes) for (const up of node.upstream) (readers.get(up) ?? readers.set(up, []).get(up)!).push(node.key);
+	indexes.set(nodes, (index = { at, readers }));
+	return index;
+}
+
+/**
+ * The listing with `states` applied; nodes without a state keep theirs, and states of unlisted nodes are ignored.
+ * Work follows the change: the nodes given a state, and whether a node is behind is worked out again only for them
+ * and the nodes reading them, through views, which read their upstream when queried.
+ */
 export function applyNodeStates(nodes: CatalogNode[], states: Record<string, NodeState>): CatalogNode[] {
-	let changed = false;
-	const applied = nodes.map((node) => {
-		const state = states[node.key];
-		if (!state) return node;
-		changed = true;
-		return withState(node, state);
+	const index = listingIndex(nodes);
+	const changed = Object.keys(states).filter((key) => index.at.has(key));
+	if (!changed.length) return nodes;
+	const applied = nodes.slice();
+	for (const key of changed) {
+		const i = index.at.get(key)!;
+		applied[i] = withState(applied[i], states[key]);
+	}
+	const affected = new Set(changed);
+	const through = [...changed];
+	for (let key = through.pop(); key !== undefined; key = through.pop()) {
+		for (const reader of index.readers.get(key) ?? []) {
+			if (affected.has(reader)) continue;
+			affected.add(reader);
+			if (applied[index.at.get(reader)!].kind === 'view') through.push(reader);
+		}
+	}
+	const dataAt = dataTimes((key) => {
+		const i = index.at.get(key);
+		return i === undefined ? undefined : applied[i];
 	});
-	return changed ? withBehind(applied) : nodes;
+	for (const key of affected) {
+		const i = index.at.get(key)!;
+		applied[i] = withBehindOf(applied[i], dataAt);
+	}
+	indexes.set(applied, index);
+	return applied;
 }
 
 /**

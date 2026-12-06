@@ -14,6 +14,7 @@
 	import { to } from '$lib/paths';
 	import { nodeLabel, nodeStatusTone } from '$lib/operate/labels';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
+	import { groupedCount } from '$lib/format/plural';
 
 	let { group, members }: { group: string; members: string[] } = $props();
 	const RUNS = 14;
@@ -159,7 +160,7 @@
 									</tr>
 								{/each}
 								{#if nrows.length > NODES_SHOWN && !showAllNodes.has(row.key)}
-									<tr class="nodes"><td class="sub note" colspan={cols.length + 4}><Button variant="link" size="inline" onclick={() => (showAllNodes = new Set([...showAllNodes, row.key]))}>Show all {nrows.length.toLocaleString('en')} nodes, failing and slowing first</Button></td></tr>
+									<tr class="nodes"><td class="sub note" colspan={cols.length + 4}><Button variant="link" size="inline" onclick={() => (showAllNodes = new Set([...showAllNodes, row.key]))}>Show all {groupedCount(nrows.length)} nodes, failing and slowing first</Button></td></tr>
 								{/if}
 							{/if}
 						{/if}

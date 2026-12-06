@@ -1,13 +1,22 @@
 from dataclasses import dataclass, field
+from typing import TypedDict
 
 from sqlbuild._native import (
     CliCommand,
     LocalConfig,
     LocalTargetConfig,
     ProjectConfig,
-    TargetWarehousesConfig,
     WarehouseGroup,
 )
+
+
+class ProjectTargetWarehouses(TypedDict, total=False):
+    """The warehouse names a project target defines and the names its command groups use."""
+
+    warehouses: dict[str, str]
+    build_warehouse: str
+    query_warehouse: str
+    sync_warehouse: str
 
 
 @dataclass(frozen=True)
@@ -55,7 +64,9 @@ class CommandWarehouseResolutionTestCase:
     command: str | None
     expected_warehouse: str | None
     expected_source: str
-    project_warehouses: TargetWarehousesConfig = field(default_factory=TargetWarehousesConfig)
+    project_target: ProjectTargetWarehouses = field(
+        default_factory=lambda: ProjectTargetWarehouses()
+    )
     local_targets: dict[str, LocalTargetConfig] = field(default_factory=dict)
     connection: dict[str, object] = field(
         default_factory=lambda: {"account": "example-account", "warehouse": "ANALYTICS_WH"}

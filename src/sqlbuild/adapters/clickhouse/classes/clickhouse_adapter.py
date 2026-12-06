@@ -303,6 +303,11 @@ class ClickHouseAdapter(
     def requires_derived_table_aliases(self) -> bool:
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type, made Nullable."""
+
+        return nullable_type(column_type)
+
     def sql_analysis_dialect(self) -> str | None:
         return self.sql_analysis_dialect_name
 
@@ -693,6 +698,12 @@ class ClickHouseAdapter(
         """The OrNull form: plain min and max read no rows as the type default, such as 1970."""
 
         return f"{function.lower()}OrNull({operand})"
+
+    def render_cursor_text(self, *, expression: str, cursor_type: str) -> str:
+        """Read a cursor bound as String, ClickHouse's text type; VARCHAR is only its alias."""
+
+        del cursor_type
+        return f"CAST({expression} AS String)"
 
     def render_cursor_bound_literal(self, *, value: str, cursor_type: str | None) -> str:
         if cursor_type == CursorKind.INTEGER:
@@ -1515,7 +1526,7 @@ class ClickHouseAdapter(
                 statement_recorder=statement_recorder,
             )
         column_definitions: str = ", ".join(
-            f"{self.render_identifier(column.name)} {nullable_type(column.type)}"
+            f"{self.render_identifier(column.name)} {self.render_seed_column_type(column.type)}"
             for column in columns
         )
         create_sql: str = (

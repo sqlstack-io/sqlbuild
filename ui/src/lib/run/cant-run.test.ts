@@ -77,6 +77,8 @@ describe('what a plan can run when secrets are missing', () => {
 		expect(sinkBlocks([chatSink])).toBe(true);
 		expect(sinkBlocks([payments])).toBe(false);
 		expect(sinkLines([chatSink])).toEqual(['sink run_log needs CHAT_URL; every run uses sinks']);
+		// Each member of a group plan reports the sink; it is said once.
+		expect(sinkLines([chatSink, chatSink])).toEqual(['sink run_log needs CHAT_URL; every run uses sinks']);
 		expect(willRunCount(90, [payments, chatSink])).toBe(0);
 		expect(cantRunReason([payments, chatSink])).toBe('Run is disabled: sink run_log needs CHAT_URL; every run uses sinks. Fix it and plan again.');
 	});

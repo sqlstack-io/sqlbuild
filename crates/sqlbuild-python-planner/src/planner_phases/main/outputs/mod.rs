@@ -10,3 +10,4 @@ pub mod detect_stale_warning_changes_of_function;
 pub mod plan_dynamic_refresh;
 pub mod planner_identity_work_info_function;
 pub mod unselected_upstream_models;
+pub mod with_group_upstream;

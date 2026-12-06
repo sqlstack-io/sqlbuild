@@ -179,7 +179,7 @@ fn published_python_node(resource: &PlannerResource) -> Option<PublishedPythonNo
     })
 }
 
-/// Published jobs as already-resolved graph selections.
+/// Published jobs as already-resolved graph selections, with the selectors each was written with.
 fn published_jobs(jobs: &PublishedJobs, include_python: bool) -> BTreeMap<String, JobSelection> {
     let mut selections: BTreeMap<String, JobSelection> = BTreeMap::new();
     for (name, keys) in &jobs.selections {
@@ -188,7 +188,16 @@ fn published_jobs(jobs: &PublishedJobs, include_python: bool) -> BTreeMap<String
             .filter(|key| include_python || python_kind(key).is_none())
             .filter_map(|key| object_key(key))
             .collect();
-        selections.insert(name.clone(), JobSelection::Resolved { keys });
+        let written: Option<(Vec<String>, Vec<String>)> = jobs.written.get(name).cloned();
+        let file: Option<String> = jobs.files.get(name).cloned();
+        selections.insert(
+            name.clone(),
+            JobSelection::Resolved {
+                keys,
+                written,
+                file,
+            },
+        );
     }
     selections
 }

@@ -22,7 +22,8 @@ use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::listings::list_person_member_nodes::list_person_member_nodes;
+use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
+use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
@@ -265,23 +266,131 @@ pub(crate) async fn production_target(
     .await
     .expect("missing secrets");
     commit(transaction).await.expect("commit");
-    let (members, statements) = counted(list_person_member_nodes(
+    let (members, statements) = counted(list_person_node_changes(
         store,
         person,
-        (location, target, group_run),
+        ((location, target, group_run), None),
         DefaultRole::None,
     ))
     .await;
     let members = members.expect("group run nodes").expect("group run");
     assert_eq!(
         (
-            members.len(),
-            members.iter().map(|run| run.nodes.len()).sum::<usize>()
+            members.full,
+            members.runs.len(),
+            members
+                .runs
+                .iter()
+                .map(|run| run.nodes.len())
+                .sum::<usize>()
         ),
-        (JOBS + 1, NODES * 2),
+        (true, JOBS + 1, NODES * 2),
         "the group run's own rows and its job runs' rows, each run once"
     );
     counts.insert("group run nodes", statements);
+    // One node in each job run changed since the version just read: only those rows come back, in as many statements.
+    let version = members.version;
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_run_nodes SET changed_storage_id=$2 \
+         WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
+         AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
+        vec![Parameter::Id(group_run), Parameter::Integer(version + 1)],
+    )
+    .await
+    .expect("node changes");
+    commit(transaction).await.expect("commit");
+    let (changes, statements) = counted(list_person_node_changes(
+        store,
+        person,
+        ((location, target, group_run), Some(version)),
+        DefaultRole::None,
+    ))
+    .await;
+    let changes = changes.expect("group run node changes").expect("group run");
+    assert_eq!(
+        (
+            changes.full,
+            changes.runs.len(),
+            changes
+                .runs
+                .iter()
+                .map(|run| run.nodes.len())
+                .sum::<usize>()
+        ),
+        (false, JOBS, JOBS),
+        "one changed row in each job run"
+    );
+    counts.insert("group run node changes", statements);
+    // The group run's page reads its family whole once; while its job runs wait in the queue, a read at that version
+    // carries the group run alone, and once every run has ended, none.
+    let (live, _) = counted(list_person_run_family(
+        store,
+        person,
+        ((location, target, group_run), None),
+        DefaultRole::None,
+    ))
+    .await;
+    let live = live.expect("live group run family").expect("group run");
+    let (waiting, _) = counted(list_person_run_family(
+        store,
+        person,
+        ((location, target, group_run), Some(live.version)),
+        DefaultRole::None,
+    ))
+    .await;
+    let waiting = waiting.expect("waiting family").expect("group run");
+    assert_eq!(
+        (
+            waiting.full,
+            waiting
+                .runs
+                .iter()
+                .map(|run| run.run_id)
+                .collect::<Vec<_>>(),
+            waiting.run_ids.len()
+        ),
+        (false, vec![group_run], JOBS + 1),
+        "a page reads queued job runs again only when they move"
+    );
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET status='success', ended_at=queued_at WHERE run_id=$1 OR parent_run_id=$1",
+        vec![Parameter::Id(group_run)],
+    )
+    .await
+    .expect("settle the group");
+    commit(transaction).await.expect("commit");
+    let (family, statements) = counted(list_person_run_family(
+        store,
+        person,
+        ((location, target, group_run), None),
+        DefaultRole::None,
+    ))
+    .await;
+    let family = family.expect("group run family").expect("group run");
+    assert_eq!(
+        (family.full, family.runs.len()),
+        (true, JOBS + 1),
+        "the group run and its job runs"
+    );
+    counts.insert("run family", statements);
+    let (settled, statements) = counted(list_person_run_family(
+        store,
+        person,
+        ((location, target, group_run), Some(family.version)),
+        DefaultRole::None,
+    ))
+    .await;
+    let settled = settled.expect("settled family").expect("group run");
+    assert_eq!(
+        (settled.full, settled.runs.len(), settled.run_ids.len()),
+        (false, 0, JOBS + 1),
+        "a settled page reads no run again"
+    );
+    counts.insert("settled run family", statements);
     // Every node after the first job's slice reads `wide_0000`, so this selects all but that slice.
     let (check, statements) = counted(check_adhoc_run(
         store,

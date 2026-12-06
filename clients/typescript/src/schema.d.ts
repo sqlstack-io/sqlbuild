@@ -1017,6 +1017,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunFamily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow": {
         parameters: {
             query?: never;
@@ -1049,14 +1065,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes": {
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listPersonRunMemberNodes"];
+        get: operations["listPersonRunNodeChanges"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1490,6 +1506,22 @@ export interface paths {
         };
         get: operations["readPersonPlatformProblems"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/preferences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setPreference"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2607,6 +2639,10 @@ export interface components {
             database?: string | null;
             /** @description The server host, or for a file database its path. */
             host?: string | null;
+            /** @description The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
+            names?: {
+                [key: string]: string;
+            };
             role?: string | null;
             user?: string | null;
             warehouse?: string | null;
@@ -2623,6 +2659,8 @@ export interface components {
             login_mode: components["schemas"]["LoginMode"];
             /** @description Where signing out goes when a trusted proxy owns the sign-in; absent means no sign-out link. */
             logout_url?: string | null;
+            /** @description The signed-in person's own UI preferences. */
+            preferences: components["schemas"]["PersonPreferences"];
         };
         /**
          * @description Which kind of control database failure an error is; the sentence people read follows from it.
@@ -2888,8 +2926,10 @@ export interface components {
             group: string;
             /** @description The job whose nodes run on it; null for the whole group. */
             job?: string | null;
+            /** @description The target's name for it, such as `large`; null when the connection sets it or a publication predates names. */
+            name?: string | null;
             origin: components["schemas"]["WarehouseOrigin"];
-            /** @description The setting, such as `sqlbuild_project.toml [targets.prod.warehouses] build`. */
+            /** @description The setting, such as `sqlbuild_project.toml [targets.prod] build_warehouse = "transform"`. */
             setting?: string | null;
             /** @description Null when nothing sets one and the user's default warehouse applies. */
             warehouse?: string | null;
@@ -3411,6 +3451,8 @@ export interface components {
             };
             /** @enum {string} */
             kind: "plan";
+            /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
+            members?: components["schemas"]["PlanMember"][];
             selection: string[];
             settings: Record<string, never>;
         } | {
@@ -3656,7 +3698,7 @@ export interface components {
          * @description What a clone or janitor run did to one relation, view or function, beside its outcome; build runs have none.
          * @enum {string}
          */
-        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
+        NodeAction: "cloned" | "copied" | "recreated_view" | "recreated_function" | "missing_in_origin" | "missing_dependency" | "stale_input" | "failed" | "archived" | "deleted" | "dropped" | "recorded" | "pruned";
         /**
          * @description Where a node stands: built and current, or why not.
          * @enum {string}
@@ -4051,6 +4093,11 @@ export interface components {
             /** @description Stored events of this scan that this server can't read, such as a kind or shape from another release; each is listed, never dropped. */
             unreadable?: components["schemas"]["UnreadablePlatformEvent"][];
         };
+        /** @description A person's UI preferences; one they never set holds its default. */
+        PersonPreferences: {
+            /** @description Whether job graphs draw their jobs by folder; off by default. */
+            job_graph_folders: boolean;
+        };
         /** @description A role assigned to one person, everywhere or on one location and target. */
         PersonRole: {
             /** Format: uuid */
@@ -4200,6 +4247,21 @@ export interface components {
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
         };
+        /** @description One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin. */
+        PlanMember: {
+            job: string;
+            jobs?: {
+                [key: string]: components["schemas"]["PinnedJob"];
+            };
+            selection: string[];
+            /**
+             * Format: int32
+             * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
+             */
+            stage: number;
+            /** @description The nodes the members it waits for, directly or through others, build before it, which its plan counts as built. */
+            upstream?: string[];
+        };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {
             config_diff?: string[] | null;
@@ -4229,6 +4291,11 @@ export interface components {
         };
         /** @description A plan request's state with its summary: changed models in full, large sections as counts to page. */
         PlanSummaryRead: {
+            /**
+             * Format: double
+             * @description Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+             */
+            answered_seconds?: number | null;
             /** Format: date-time */
             expires_at: string;
             outcome?: null | components["schemas"]["LocationWorkOutcome"];
@@ -4325,6 +4392,9 @@ export interface components {
         } | (components["schemas"]["RunFailureEvent"] & {
             /** @enum {string} */
             kind: "run_failed";
+        }) | (components["schemas"]["RunFailureEvent"] & {
+            /** @enum {string} */
+            kind: "run_blocked";
         }) | {
             /** @enum {string} */
             kind: "trigger_skipped";
@@ -4428,7 +4498,7 @@ export interface components {
             target: string;
         };
         /** @enum {string} */
-        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon" | "version_skipped";
+        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "run_blocked" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon" | "version_skipped";
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
@@ -4521,6 +4591,10 @@ export interface components {
              */
             server_limit: number;
             shared_with: string[];
+        };
+        /** @description A new value for one preference. */
+        PreferenceUpdate: {
+            value: boolean;
         };
         /** @description What the mirror knows as of `synced_at`; `None` when a required table never synced cleanly. */
         PreviewCopy: {
@@ -5148,6 +5222,10 @@ export interface components {
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
+            /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
+            job_exclude?: string | null;
+            /** @description A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots. */
+            job_select?: string | null;
             node_hashes: {
                 [key: string]: string;
             };
@@ -5186,7 +5264,7 @@ export interface components {
             outcome: components["schemas"]["RunOutcome"];
             /** Format: int64 */
             root_failure_count?: number;
-            /** @description A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs. */
+            /** @description A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs. */
             root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
@@ -5203,6 +5281,11 @@ export interface components {
             succeeded_node_count: number;
             target: string;
             trigger: components["schemas"]["RunTrigger"];
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built; zero outside a group run.
+             */
+            upstream_skipped_node_count?: number;
             /** @description The run's UI page; null when the server has no origin. */
             url?: string | null;
         };
@@ -5211,6 +5294,20 @@ export interface components {
          * @enum {string}
          */
         RunFailurePhase: "launch" | "worker_start" | "load" | "planning" | "build";
+        /** @description A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version. */
+        RunFamily: {
+            /** @description Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`. */
+            full: boolean;
+            /** @description Every run of the family, newest first; a run the page holds that is not here is gone. */
+            run_ids: string[];
+            /** @description Newest first: every run in a full answer, otherwise each run whose version moved past `since`, and each group run or claimed run that has not ended, which change without moving it. A run waiting in the queue, or ended, changes only by its own events. */
+            runs: components["schemas"]["RunRecord"][];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
+             */
+            version: number;
+        };
         /** @description What a run's page follows of one run, in one read: its events and statements since the cursors given, and its output when asked. */
         RunFollowRecord: {
             /** @description Event metadata oldest first, without payloads. */
@@ -5244,6 +5341,18 @@ export interface components {
         RunNarrowing: {
             exclude: string[];
             select: string[];
+        };
+        /** @description A run's and its member runs' nodes changed since a version, by run, oldest run first. */
+        RunNodeChanges: {
+            /** @description Whether this is every node of every run, which replaces all the page holds: the answer to a read without `since`, or with one that is older than the run, newer than `version` or otherwise not this run's. */
+            full: boolean;
+            /** @description Every run in a full answer; otherwise only the runs with changes. */
+            runs: components["schemas"]["RunNodesRecord"][];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+             */
+            version: number;
         };
         /** @description A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL. */
         RunNodeFailure: {
@@ -5292,11 +5401,13 @@ export interface components {
              */
             table_rows?: number | null;
         };
-        /** @description One run's nodes, as a group run's read lists them for the group run and each of its member runs. */
+        /** @description One run's nodes as a run page reads them: all of them, or those changed since the version the page holds. */
         RunNodesRecord: {
             nodes: components["schemas"]["RunNodeRecord"][];
             /** Format: uuid */
             run_id: string;
+            /** @description Whether `nodes` are all of the run's nodes and replace those the page holds: always in a full answer, and in a delta for a run whose nodes were set again since the page's version, which can remove some. */
+            whole: boolean;
         };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
@@ -5720,6 +5831,8 @@ export interface components {
         SelectionVocabulary: {
             /** @description `audit:` names: the audits each name selects, one per target it is attached to. */
             audits?: components["schemas"]["VocabularyEntry"][];
+            /** @description `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth. */
+            job_paths: components["schemas"]["VocabularyEntry"][];
             /** @description `job:` names: the nodes each job or job group selects. */
             jobs: components["schemas"]["VocabularyEntry"][];
             /** @description `kind:` values: the nodes of each kind. */
@@ -5793,6 +5906,8 @@ export interface components {
         SensorEvent: {
             error?: string | null;
             failed_checks: string[];
+            /** Format: int64 */
+            failed_node_count?: number;
             failed_nodes: string[];
             id: string;
             job: string;
@@ -5800,10 +5915,19 @@ export interface components {
             kind: "run";
             /** Format: date-time */
             occurred_at: string;
+            /** @description A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise. */
+            root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
+            /** Format: int64 */
+            skipped_node_count?: number;
             status: components["schemas"]["RunOutcome"];
             target: string;
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built.
+             */
+            upstream_skipped_node_count?: number;
             url?: string | null;
         } | {
             event: components["schemas"]["NodeEventKind"];
@@ -8976,6 +9100,8 @@ export interface operations {
             query: {
                 /** @description The planned model whose diff to read */
                 model: string;
+                /** @description The member the model was planned in; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {
@@ -9030,6 +9156,8 @@ export interface operations {
                 limit?: number;
                 /** @description Only rows whose name contains this, ignoring case */
                 name?: string;
+                /** @description The member whose plan to page; required for a group's plan, refused for any other */
+                member?: string;
             };
             header?: never;
             path: {
@@ -9256,8 +9384,6 @@ export interface operations {
                 before_run_id?: string;
                 /** @description List queued runs in claim order, each with its position and what it waits on */
                 queued?: boolean;
-                /** @description List only this run and the runs its page shows beside it: its group run, its member runs, the run it reruns and its reruns */
-                run?: string;
                 /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
                 node?: string;
             };
@@ -9279,7 +9405,7 @@ export interface operations {
                     "application/json": components["schemas"]["RunRecord"][];
                 };
             };
-            /** @description Only one of the before_* pair was given, a cursor or node with queued, or run with any other option */
+            /** @description Only one of the before_* pair was given, or a cursor or node with queued */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9497,6 +9623,55 @@ export interface operations {
             };
         };
     };
+    readPersonRunFamily: {
+        parameters: {
+            query?: {
+                /** @description The `version` of the last answer; without it, every run. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, its group run, its member runs, the run it reruns and its reruns: the ids of all of them, newest first, and the runs changed since `since`; every run, marked full, without `since` or when it is newer than the family's version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunFamily"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found in this location and target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     followPersonRun: {
         parameters: {
             query?: {
@@ -9606,9 +9781,12 @@ export interface operations {
             };
         };
     };
-    listPersonRunMemberNodes: {
+    listPersonRunNodeChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The `version` of the last answer; without it, every node. */
+                since?: number;
+            };
             header?: never;
             path: {
                 location_id: string;
@@ -9619,13 +9797,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The run's nodes and each of its member runs' nodes, by run, oldest run first; a group run's page reads them in one request */
+            /** @description The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunNodesRecord"][];
+                    "application/json": components["schemas"]["RunNodeChanges"];
                 };
             };
             /** @description Session rejected */
@@ -10975,6 +11153,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformProblems"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setPreference: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description Not a known preference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
                 };
             };
             /** @description Session rejected */

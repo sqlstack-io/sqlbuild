@@ -30,6 +30,7 @@
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import { countsText, QUEUED_FOLD, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { groupedCount } from '$lib/format/plural';
 
 	let {
 		tree,
@@ -165,7 +166,10 @@
 	});
 	let scroller = $state<HTMLDivElement>();
 	let scrollTop = $state(0);
-	let viewHeight = $state(400);
+	// Sizes come from a resize observer once the rows are laid out, never read while the page builds:
+	// reading one there lays the whole page out before its first paint.
+	let rowsBox = $state<DOMRectReadOnly>();
+	const viewHeight = $derived(rowsBox?.height ?? 400);
 	const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN));
 	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
@@ -184,7 +188,8 @@
 	const ends = $derived(Math.max(60, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
 	const fullSpan = $derived(ends + Math.max(60, ends * 0.2));
 	const span = $derived(ui.vspan || fullSpan);
-	let trackWidth = $state(800);
+	let axisBox = $state<DOMRectReadOnly>();
+	const trackWidth = $derived(axisBox?.width ?? 800);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	const ticks = $derived(axisTicks(ui.v0 + span, step).filter((t) => t >= ui.v0));
 	/** Only the versions published inside the window: one zoomed past would be drawn over the names. */
@@ -259,7 +264,7 @@
 	<div class="head">
 		<span class="name">Job · folder · node</span>
 		{#if mode === 'timeline'}
-			<div class="axis" bind:clientWidth={trackWidth}>
+			<div class="axis" bind:contentRect={axisBox}>
 				{#each ticks as t (t)}<span class="tick" class:first={t === 0} style:--t={t}>{formatTick(t, step)}</span>{/each}
 				{#each shownMarks as m (m.label)}<span class="mark-label" style:--t={sec(m.at)} title={m.title} data-testid="publish-marker">{m.label}</span>{/each}
 			</div>
@@ -269,7 +274,7 @@
 	<div
 		class="rows"
 		bind:this={scroller}
-		bind:clientHeight={viewHeight}
+		bind:contentRect={rowsBox}
 		{onscroll}
 		{onwheel}
 		onpointerenter={() => ((pointing = true), hold())}
@@ -302,7 +307,7 @@
 								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								<span class="sb-mark" data-state="waiting"></span>
 								<span class="label">{line.jobs} jobs queued</span>
-								<span class="counts"><span class="total">{line.nodes.toLocaleString('en')}</span></span>
+								<span class="counts"><span class="total">{groupedCount(line.nodes)}</span></span>
 							</div>
 							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
 						</div>
@@ -334,7 +339,7 @@
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 								{/if}
-								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{r.counts.total.toLocaleString('en')}</span></span>{/if}
+								{#if r.kind !== 'node'}<span class="counts">{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">

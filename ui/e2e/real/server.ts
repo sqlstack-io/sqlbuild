@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
 // of it, signed in as one admin through the preview's proxy. `SQB` names the sqb executable (default: the
@@ -19,6 +20,8 @@ const SQB = process.env.SQB || 'sqb';
 const LOCATION = 'shop';
 const TARGET = 'dev';
 const USER = 'tester';
+/** A second person the trusted proxy signs in, for what one person keeps apart from another. */
+const COLLEAGUE = 'colleague';
 const POSTGRES = process.env.SQB_TEST_CONTROL_POSTGRES_URL;
 
 export type RunRecord = {
@@ -36,6 +39,7 @@ export type RunRecord = {
 /** The scheduler's lease while a server holds it: which server process, and which term. */
 export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
+export type RunNodeChanges = components['schemas']['RunNodeChanges'];
 
 export const freePort = () =>
 	new Promise<number>((resolve, reject) => {
@@ -98,6 +102,8 @@ const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 export type RealServerOptions = {
 	projectToml?: string;
 	launcherToml?: string;
+	/** How many workers the launcher runs at once. */
+	maxWorkers?: number;
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
@@ -124,6 +130,7 @@ export class RealServer {
 	private control = '';
 	private readonly env: Record<string, string>;
 	private readonly launcherToml: string;
+	private readonly maxWorkers: number;
 	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
@@ -134,10 +141,11 @@ export class RealServer {
 	private uiPort = 0;
 	private uiChild: ChildProcess | null = null;
 	private personId = '';
+	private colleagueId = '';
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
@@ -147,6 +155,7 @@ export class RealServer {
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
 		this.launcherToml = launcherToml;
+		this.maxWorkers = maxWorkers;
 		const server = new URL(postgres);
 		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
@@ -200,6 +209,15 @@ export class RealServer {
 		clearTimeout(force);
 	}
 
+	/** Kills one child outright, as a crash or an out-of-memory kill would, and forgets it. */
+	private async kill(child: ChildProcess): Promise<void> {
+		this.children = this.children.filter((c) => c !== child);
+		if (!alive(child)) return;
+		const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+		child.kill('SIGKILL');
+		await exited;
+	}
+
 	private startServer(): void {
 		const { config, env } = this.serverArgs!;
 		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
@@ -208,8 +226,8 @@ export class RealServer {
 	/** A server's config: it serves the UI's origin and launches runs that report back to its own URL. */
 	private serverToml(port: number, url: string): string {
 		return (
-			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
-			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n${COLLEAGUE} = "${this.colleagueId}"\n\n` +
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
 		);
 	}
 
@@ -247,6 +265,28 @@ export class RealServer {
 		await this.startStandby();
 	}
 
+	/** Starts a standalone `sqb scheduler` on the same control database once the server holds the scheduler's lease; it stands by. */
+	async addScheduler(): Promise<void> {
+		await this.until("the server to take the scheduler's lease", async () => this.lease() !== null);
+		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+	}
+
+	/** Kills `sqb server` outright, as a crash would; `restartServer` brings it back under a new server ID. */
+	async killServer(): Promise<void> {
+		const server = this.serverChild!;
+		this.children = this.children.filter((c) => c !== server);
+		const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
+		server.kill('SIGKILL');
+		await exited;
+		this.serverChild = null;
+	}
+
+	/** Starts `sqb server` again and waits until it answers. */
+	async restartServer(): Promise<void> {
+		this.startServer();
+		await this.until('the server to answer again', async () => (await fetch(`${this.serverUrl}/api/health`).catch(() => null)) !== null);
+	}
+
 	private async startStandby(): Promise<void> {
 		const standby = this.standby!;
 		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
@@ -277,11 +317,7 @@ export class RealServer {
 		const before = this.lease();
 		if (!before) throw new Error('no server holds the scheduler lease to kill');
 
-		const leader = this.serverChild!;
-		this.children = this.children.filter((c) => c !== leader);
-		const exited = new Promise<void>((resolve) => leader.once('exit', () => resolve()));
-		leader.kill('SIGKILL');
-		await exited;
+		await this.kill(this.serverChild!);
 		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
 		const after = this.lease()!;
 
@@ -316,6 +352,12 @@ export class RealServer {
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
+		this.serverChild = null;
+	}
+
+	/** Kills `sqb server` alone, with no chance to shut down; `startServerAgain` brings it back. */
+	async killServer(): Promise<void> {
+		await this.kill(this.serverChild!);
 		this.serverChild = null;
 	}
 
@@ -367,6 +409,7 @@ export class RealServer {
 		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
 		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
 		this.personId = this.admin('create-user', USER).principal_id;
+		this.colleagueId = this.admin('create-principal', COLLEAGUE).principal_id;
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
 		const token = this.admin('issue-location-token', this.locationId, '--expires-at', expiry).bearer;
@@ -400,6 +443,9 @@ export class RealServer {
 					})
 			)
 		);
+		// Workers run in process groups of their own, so a test that fails mid-build leaves them running after
+		// their server; each runs from this server's project, under its root.
+		spawnSync('pkill', ['-KILL', '-f', this.root]);
 		await this.databaseGate.shut();
 		rmSync(this.root, { recursive: true, force: true });
 		// Roles belong to the whole PostgreSQL server, so the role goes even if its database couldn't.
@@ -422,6 +468,17 @@ export class RealServer {
 		throw new Error(`Timed out waiting for ${what}\n${this.tail()}`);
 	}
 
+	/** Sends `method` to the server's `path`, such as `/api/control/bootstrap`, signed in as `person` through the trusted proxy, and answers its status and parsed body. */
+	async send(person: 'tester' | 'colleague', method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+		const response = await fetch(`${this.apiBase}${path}`, {
+			method,
+			headers: { 'x-sqb-user': person, origin: this.uiUrl, host: new URL(this.uiUrl).host, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+			...(body === undefined ? {} : { body: JSON.stringify(body) })
+		});
+		const text = await response.text();
+		return { status: response.status, body: text ? JSON.parse(text) : null };
+	}
+
 	private async api<T>(path: string): Promise<T> {
 		const response = await fetch(`${this.apiBase}/api/control/locations/${this.locationId}/targets/${TARGET}${path}`, {
 			headers: { 'x-sqb-user': USER, origin: this.uiUrl, host: new URL(this.uiUrl).host }
@@ -438,6 +495,8 @@ export class RealServer {
 
 	runs = () => this.api<RunRecord[]>('/runs?limit=100');
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
+	/** The nodes of a run and its member runs changed since version `since`, or all of them, as a run page reads them. */
+	nodeChanges = (runId: string, since?: number | null) => this.api<RunNodeChanges>(`/runs/${runId}/node-changes${since == null ? '' : `?since=${since}`}`);
 	events = (runId: string) => this.api<{ event_type: string; message?: string | null }[]>(`/runs/${runId}/events?limit=1000`);
 	/** A page of a run's statements with events after the cursor `after`. */
 	statements = (runId: string, after = 0, limit = 5000) => this.api<{ statement_id: string; outcome: string | null; cursor: number }[]>(`/runs/${runId}/statements?after=${after}&limit=${limit}`);

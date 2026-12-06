@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -13,23 +14,48 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     run_sqb,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings._test_types import (
+    AdhocGroupRefusalTestCase,
+    FrozenJobSelectorsTestCase,
+    GroupPreviewTestCase,
     JobPreviewRunTestCase,
     LoaderWarehouseTestCase,
+    LocationWarehouseTestCase,
+    PublishedJobRunTestCase,
     TypedWarehouseTestCase,
+    WarehouseFailureTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    BAND_PROJECT_FILES,
+    GROUP_PROJECT_FILES,
+    JOB_PROJECT_FILES,
     LOADER_PROJECT_FILES,
+    REPORTS_PROJECT_FILES,
+    STAGED_CUSTOMERS_FILES,
+    UNBUILT_GROUP_FILES,
     WAREHOUSE_HOOK,
     WAREHOUSE_REFUSAL,
     JobSettingsLocation,
+    adhoc_attempt,
     adhoc_run,
+    band_job,
     cli_plan,
+    dry_run,
+    edited_worker_location,
     error_code,
     job_keys,
+    job_run,
     job_settings_location,
     loader_warehouses,
     planned_actions,
+    planned_members,
     preview,
+    warehouse_switches,
+)
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+
+# The plan line naming the band function's own reason, not a model's.
+FUNCTION_REFRESHED: re.Pattern[str] = re.compile(
+    r"udf__order_band +sql udf\s*\n[^\n]*reason  full refresh"
 )
 
 
@@ -55,13 +81,21 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
             expected_amounts=[(1,)],
         ),
         JobPreviewRunTestCase(
-            description="a job's warehouse, which DuckDB cannot select, fails the preview as the run",
+            description="a job's warehouse, which DuckDB cannot select, shows as not applied in the preview and the run builds",
             command=("build", "--select", "job:warehouse_job"),
-            expected_actions={},
-            expected_job_keys={},
-            expected_error_code="C260",
-            expected_run_status="failed",
-            expected_amounts=[(1,)],
+            expected_actions={"orders": ("incremental_append", "query_changed")},
+            expected_job_keys={
+                "job_warehouses": {
+                    "warehouse_job": {
+                        "name": "REPORTS_XS",
+                        "warehouse": None,
+                        "not_applied": "duckdb has no warehouse",
+                    }
+                }
+            },
+            expected_error_code=None,
+            expected_run_status="success",
+            expected_amounts=[(1,), (5,)],
         ),
         JobPreviewRunTestCase(
             description="a job's changed reads consumption in the preview, as --changed does",
@@ -114,7 +148,7 @@ def test_given_a_build_naming_a_job_when_a_person_previews_and_runs_it_then_both
     assert (
         duckdb_rows(
             location.project / "warehouse.duckdb",
-            "SELECT DISTINCT amount FROM orders",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
         )
         == test_case.expected_amounts
     )
@@ -193,3 +227,354 @@ def test_given_a_job_holding_a_loader_when_a_person_runs_it_then_the_loader_runs
         test_case.expected_warehouses,
         test_case.expected_warehouses,
     ), (built.stderr, run)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PublishedJobRunTestCase(
+            description="a DuckDB job's warehouse is not applied and its published run builds",
+            job_key="warehouse_job",
+            expected_amounts=[(1,), (5,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_duckdb_job_naming_a_warehouse_when_its_published_job_runs_then_it_builds_with_the_name_not_applied(
+    test_case: PublishedJobRunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        run: dict[str, Any] = job_run(location, test_case.job_key)
+    assert (
+        run["status"],
+        duckdb_rows(
+            location.project / "warehouse.duckdb",
+            "SELECT DISTINCT amount FROM orders ORDER BY amount",
+        ),
+    ) == ("success", test_case.expected_amounts), run
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseFailureTestCase(
+            description="on an adapter with warehouses, a job naming one its target lacks fails",
+            job_key="warehouse_job",
+            expected_error=(
+                "error[C261]: orchestration/jobs/warehouse_job.toml:5:13: job warehouse_job "
+                "names warehouse 'REPORTS_XS', which target development does not define"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_adapter_with_warehouses_when_a_job_names_one_its_target_lacks_then_the_build_fails_c261(
+    test_case: WarehouseFailureTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    monkeypatch.setenv("PYTHONPATH", str(hook))
+    monkeypatch.setenv("WAREHOUSE_LOG", str(tmp_path / "warehouses.log"))
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=JOB_PROJECT_FILES)
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        project, "build", "--target", "development", "--select", f"job:{test_case.job_key}"
+    )
+    assert (built.returncode, test_case.expected_error in built.stderr) == (1, True), built.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocationWarehouseTestCase(
+            description="a typed --warehouse keeps a model off its own warehouse in the ad-hoc run",
+            command=("build", "--select", "customers", "--warehouse", "loads"),
+            expected_switches=set(),
+        ),
+        LocationWarehouseTestCase(
+            description="without --warehouse the model switches to its own warehouse and back",
+            command=("build", "--select", "customers"),
+            expected_switches={"STAGE_WH", "HOME_WH"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_naming_a_warehouse_when_a_person_runs_it_then_a_typed_warehouse_wins(
+    test_case: LocationWarehouseTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    log: Path = tmp_path / "warehouses.log"
+    environment: dict[str, str] = {"PYTHONPATH": str(hook), "WAREHOUSE_LOG": str(log)}
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    location: JobSettingsLocation
+    with job_settings_location(
+        tmp_path, monkeypatch, STAGED_CUSTOMERS_FILES, environment
+    ) as location:
+        _ = log.write_text("")
+        run: dict[str, Any] = adhoc_run(location, list(test_case.command))
+        switches: set[str] = set(warehouse_switches(log.read_text()))
+    assert (run["status"], switches) == ("success", test_case.expected_switches), (
+        test_case.description,
+        run,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseFailureTestCase(
+            description="a published job naming a warehouse whose variable is unset fails, naming both",
+            job_key="warehouse_job",
+            expected_error=(
+                "error[P001]: targets.development.warehouses.reports references missing ENV "
+                "variable 'SQB_EXAMPLE_REPORTS_WH'"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_published_job_naming_a_warehouse_whose_variable_is_unset_when_it_runs_then_it_fails_naming_both(
+    test_case: WarehouseFailureTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hook: Path = tmp_path / "warehouse-hook"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(WAREHOUSE_HOOK)
+    log: Path = tmp_path / "warehouses.log"
+    environment: dict[str, str] = {"PYTHONPATH": str(hook), "WAREHOUSE_LOG": str(log)}
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("SQB_EXAMPLE_REPORTS_WH", raising=False)
+    location: JobSettingsLocation
+    with job_settings_location(
+        tmp_path, monkeypatch, REPORTS_PROJECT_FILES, environment
+    ) as location:
+        _ = log.write_text("")
+        run: dict[str, Any] = job_run(location, test_case.job_key)
+        switches: list[str] = warehouse_switches(log.read_text())
+        output: str = location.scheduler_log.read_text()
+    assert (
+        run["status"],
+        test_case.expected_error in output,
+        switches,
+        duckdb_rows(location.project / "warehouse.duckdb", "SELECT DISTINCT amount FROM orders"),
+    ) == ("failed", True, [], [(1,)]), (run, output)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FrozenJobSelectorsTestCase(
+            description="control: a job naming the function without full_refresh builds it as usual",
+            settings="",
+            worker_select="udf__order_band",
+            expected_refreshed=False,
+        ),
+        FrozenJobSelectorsTestCase(
+            description="a job naming the function gives it full_refresh",
+            settings="full_refresh = true\n",
+            worker_select="udf__order_band",
+            expected_refreshed=True,
+        ),
+        FrozenJobSelectorsTestCase(
+            description="a run keeps the function settings of its snapshot's select, not the worker's",
+            settings="full_refresh = true\n",
+            worker_select="+stg_orders",
+            expected_refreshed=True,
+        ),
+        FrozenJobSelectorsTestCase(
+            description="a snapshot select that only reaches the function keeps it unrefreshed",
+            settings="full_refresh = true\n",
+            worker_select="udf__order_band",
+            expected_refreshed=False,
+            published_select="+stg_orders",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_snapshot_decides_function_settings(
+    test_case: FrozenJobSelectorsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = {
+        **BAND_PROJECT_FILES,
+        "orchestration/jobs/band_job.toml": band_job(
+            test_case.published_select, test_case.settings
+        ),
+    }
+    worker_files: dict[str, str] = {
+        "orchestration/jobs/band_job.toml": band_job(test_case.worker_select, test_case.settings)
+    }
+    location: JobSettingsLocation
+    with edited_worker_location(tmp_path, monkeypatch, files, worker_files) as location:
+        run: dict[str, Any] = job_run(location, "band_job")
+        refreshed: bool = FUNCTION_REFRESHED.search(location.scheduler_log.read_text()) is not None
+    assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        GroupPreviewTestCase(
+            description="members naming one function on different warehouses preview one by one",
+            command=("build", "--select", "job:nightly_job_group"),
+            unbuilt={},
+            expected_cli_error="S027",
+            expected_members=[
+                ("seeds_job", 0, ["raw_orders"], None),
+                ("orders_job", 1, ["orders"], "ORDERS_WH"),
+                ("refunds_job", 1, ["refunds"], "REFUNDS_WH"),
+                ("reports_job", 2, ["order_summary"], None),
+            ],
+            expected_member_errors=[None, None, None, None],
+            project_jobs=4,
+            expected_gate_builds=1,
+        ),
+        GroupPreviewTestCase(
+            description="a narrowed group previews only the members the narrowing keeps",
+            command=("build", "--select", "job:nightly_job_group,raw_orders"),
+            unbuilt={},
+            expected_cli_error=None,
+            expected_members=[("seeds_job", 0, ["raw_orders"], None)],
+            expected_member_errors=[None],
+            project_jobs=4,
+            expected_gate_builds=1,
+        ),
+        GroupPreviewTestCase(
+            description="a later stage counts what the member it waits for builds first",
+            command=("build", "--select", "job:late_job_group"),
+            unbuilt=UNBUILT_GROUP_FILES,
+            expected_cli_error=None,
+            expected_members=[
+                ("late_orders_job", 0, ["late_orders"], None),
+                ("late_summary_job", 1, ["late_summary"], None),
+            ],
+            expected_member_errors=[None, None],
+            project_jobs=5,
+            expected_gate_builds=1,
+        ),
+        GroupPreviewTestCase(
+            description="a later stage whose builder is narrowed away still misses it",
+            command=("build", "--select", "job:late_job_group,late_summary"),
+            unbuilt=UNBUILT_GROUP_FILES,
+            expected_cli_error="S301",
+            expected_members=[("late_summary_job", 1, [], None)],
+            expected_member_errors=["S301"],
+            project_jobs=5,
+            expected_gate_builds=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_whose_members_set_different_warehouses_when_previewed_then_each_member_plans_alone(
+    test_case: GroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command: list[str] = list(test_case.command)
+    location: JobSettingsLocation
+    with job_settings_location(
+        tmp_path, monkeypatch, GROUP_PROJECT_FILES, unbuilt=test_case.unbuilt
+    ) as location:
+        checked: dict[str, Any] = dry_run(location, command)
+        previewed: dict[str, Any] = preview(location, command)
+        planned: dict[str, Any] = cli_plan(location.project, command)
+        log: str = location.log.read_text()
+    assert (checked["error"], checked["launchable"]) == (None, False), checked
+    assert error_code(planned) == test_case.expected_cli_error, planned
+    members: list[tuple[str, int, list[str], str | None]] = planned_members(previewed)
+    assert members == test_case.expected_members, (previewed, log)
+    errors: list[str | None] = [error_code(member["document"]) for member in previewed["members"]]
+    assert errors == test_case.expected_member_errors, previewed
+    work: list[dict[str, int]] = [
+        member["document"].get("timings", {}).get("work", {}) for member in previewed["members"]
+    ]
+    resolutions: int = sum(counts.get("job_selection_resolutions", 0) for counts in work)
+    gate_builds: int = sum(counts.get("execution_gate_edge_builds", 0) for counts in work)
+    # Shared across members: each job resolves once, plus one per member; a member that fails
+    # before planning resolves none.
+    assert resolutions <= test_case.project_jobs + len(work), work
+    assert (resolutions > 0) == (test_case.expected_gate_builds > 0), work
+    assert gate_builds == test_case.expected_gate_builds, work
+
+
+TWO_GROUP_FILES: dict[str, str] = {
+    **GROUP_PROJECT_FILES,
+    "orchestration/job_groups/nightly_refunds_job_group.toml": (
+        'name = "nightly_refunds_job_group"\ndescription = "Refunds alone."\n'
+        'jobs = ["refunds_job"]\n'
+    ),
+}
+"""The group project with a second group, so a `job:` pattern can match two groups."""
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AdhocGroupRefusalTestCase(
+            description="one group, however spelled, plans per member and refuses the launch",
+            commands=(
+                ("build", "--select", "job:nightly_job_group"),
+                ("build", "--select", "job:nightly_job_group", "--warehouse", "BUILD_XS"),
+                ("build", "--select", "job:nightly_job_group,orders"),
+                ("build", "--select", "job:nightly_job_group", "--select", "job:nightly_job_group"),
+                ("build", "-sjob:nightly_job_group"),
+                ("build", "--select", "orders,job:nightly_job_group"),
+                ("build", "nightly_job_group"),
+                ("build", "--select", "job:nightly_job*"),
+            ),
+            expected_error_code="",
+            expected_launchable=False,
+            expected_permission_code="S028:",
+            expected_launch_status=400,
+        ),
+        AdhocGroupRefusalTestCase(
+            description="two groups, or a group beside another selector, are refused outright",
+            commands=(
+                ("build", "--select", "job:nightly_*"),
+                ("build", "--select", "job:nightly_job_group", "order_summary"),
+            ),
+            expected_error_code="S028:",
+            expected_launchable=False,
+            expected_permission_code="",
+            expected_launch_status=400,
+        ),
+        AdhocGroupRefusalTestCase(
+            description="a build naming one member job still launches ad hoc",
+            commands=(("build", "--select", "job:orders_job"),),
+            expected_error_code="",
+            expected_launchable=True,
+            expected_permission_code="",
+            expected_launch_status=200,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_resolving_to_a_job_group_when_launched_ad_hoc_then_it_is_refused_s028_and_the_group_run_still_runs(
+    test_case: AdhocGroupRefusalTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, TWO_GROUP_FILES) as location:
+        attempts: list[tuple[list[str], dict[str, Any], tuple[int, dict[str, Any]]]] = [
+            (
+                list(command),
+                dry_run(location, list(command)),
+                adhoc_attempt(location, list(command)),
+            )
+            for command in test_case.commands
+        ]
+        group: dict[str, Any] = job_run(location, "nightly_job_group")
+    for command, checked, (status, launched) in attempts:
+        error: str = checked["error"] or ""
+        reason: str = next((first["reason"] for first in checked["permissions"][:1]), None) or ""
+        assert (error[:5], checked["launchable"], reason[:5]) == (
+            test_case.expected_error_code,
+            test_case.expected_launchable,
+            test_case.expected_permission_code,
+        ), f"{command}: {checked}"
+        assert (status, launched.get("error") or "") == (
+            test_case.expected_launch_status,
+            error or reason,
+        ), f"{command}: {launched}"
+    assert group["status"] == "success", group

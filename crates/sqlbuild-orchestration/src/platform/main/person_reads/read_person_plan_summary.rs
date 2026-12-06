@@ -1,10 +1,10 @@
 //! A plan request's state with its summary, which the plan page polls instead of the whole document.
 
 use serde_json::Value;
-use sqlbuild_core::plan_display::main::plan_summary::plan_summary;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
+use crate::platform::_helpers::plans::plan_members::planned_summary;
 use crate::platform::constants::PLAN_TIMINGS_KEY;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::models::{LocationWorkOutcome, PlanSummaryRead, PlanTimings};
@@ -28,10 +28,13 @@ pub async fn read_person_plan_summary(
         None => None,
     };
     let progress = record.progress;
+    let answered_seconds: Option<f64> = record
+        .completed_at
+        .map(|completed| (completed - record.requested_at).num_milliseconds() as f64 / 1000.0);
     let outcome: Option<LocationWorkOutcome> =
         record.result_json.map(|result| match result.outcome {
             LocationWorkOutcome::Plan { document, diffs } => LocationWorkOutcome::Plan {
-                document: plan_summary(&document),
+                document: planned_summary(&document),
                 diffs,
             },
             outcome => outcome,
@@ -41,6 +44,7 @@ pub async fn read_person_plan_summary(
         outcome,
         timings,
         progress,
+        answered_seconds,
     }))
 }
 

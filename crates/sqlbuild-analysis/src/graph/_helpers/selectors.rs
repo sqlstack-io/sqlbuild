@@ -7,14 +7,14 @@ use crate::assembly::project::types::ObjectKey;
 use crate::graph::_helpers::run_selectors::{audit, run_results};
 use crate::graph::constants::{
     AUDIT_KIND, EMPTY_SELECTOR_CODE, EMPTY_VALUE_CODE, EXPANSION_MARKER, FOLDER_SEPARATOR,
-    FUNCTION_KIND_ALIAS, INTERSECTION_SEPARATOR, JOB_KIND, KIND_SEPARATOR, LOAD_RESOURCE,
-    MISPLACED_MARKER_CODE, MISSING_NAME_CODE, MODEL_RESOURCE, MODEL_ROOT, MODEL_ROOT_PREFIX,
-    NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_ROOT_CODE, PATH_ROOT_ERROR, PATH_SELECTOR_CODE,
-    PATH_SEPARATOR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, RUN_SELECTOR_KINDS, SEED_RESOURCE,
-    SELECTABLE_NODE_KINDS, SOURCE_RESOURCE, SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
-    TABLE_FUNCTION_RESOURCE, TAG_KIND, TEST_KIND, UDF_RESOURCE, UNIT_TEST_CODE,
-    UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_KIND_CODE, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE,
-    UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE, UNMAPPED_KINDS,
+    FUNCTION_KIND_ALIAS, INTERSECTION_SEPARATOR, JOB_KIND, JOBPATH_KIND, JOBS_ROOT, KIND_SEPARATOR,
+    LOAD_RESOURCE, MISPLACED_MARKER_CODE, MISSING_NAME_CODE, MODEL_RESOURCE, MODEL_ROOT,
+    MODEL_ROOT_PREFIX, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_ROOT_CODE, PATH_ROOT_ERROR,
+    PATH_SELECTOR_CODE, PATH_SEPARATOR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE,
+    RUN_SELECTOR_KINDS, SEED_RESOURCE, SELECTABLE_NODE_KINDS, SOURCE_RESOURCE, SQL_FILE_SUFFIX,
+    SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, TAG_KIND, TEST_KIND,
+    UDF_RESOURCE, UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_KIND_CODE,
+    UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE, UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE, UNMAPPED_KINDS,
 };
 use crate::graph::errors::SelectorError;
 use crate::graph::models::{
@@ -92,7 +92,7 @@ pub(crate) fn build_resources(
     expanded
 }
 
-fn is_function(key: &ObjectKey) -> bool {
+pub(crate) fn is_function(key: &ObjectKey) -> bool {
     key.0 == UDF_RESOURCE || key.0 == TABLE_FUNCTION_RESOURCE
 }
 
@@ -199,6 +199,7 @@ pub(crate) fn needs_jobs(graph: &ProjectGraph, selectors: &[String], also_known:
         .any(|part| match parse(part) {
             Ok(ParsedSelector::Kind { kind, value, .. }) => {
                 kind == JOB_KIND
+                    || kind == JOBPATH_KIND
                     || (kind == NAME_KIND
                         && !is_pattern(&value)
                         && graph.key_named(&value).is_none()
@@ -284,6 +285,7 @@ fn is_selector_kind(prefix: &str) -> bool {
         PATH_KIND,
         TEST_KIND,
         JOB_KIND,
+        JOBPATH_KIND,
         NODE_KIND_KIND,
         AUDIT_KIND,
     ]
@@ -307,6 +309,7 @@ pub(crate) fn matched(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved
         }
         PATH_KIND => folder(graph, value),
         JOB_KIND => job(graph, value),
+        JOBPATH_KIND => job_folder(graph, value),
         AUDIT_KIND => audit(graph, value),
         kind if RUN_SELECTOR_KINDS.contains(&kind) => run_results(graph, (kind, value)),
         NODE_KIND_KIND => of_kind(graph, value),
@@ -448,6 +451,79 @@ fn job(graph: &ProjectGraph, value: &str) -> Resolved {
         keys.extend(jobs[name].clone()?);
     }
     Ok(keys)
+}
+
+/// The nodes the jobs declared in folder `value` below [`JOBS_ROOT`], or in its subfolders, select.
+fn job_folder(graph: &ProjectGraph, value: &str) -> Resolved {
+    let selector: String = format!("{JOBPATH_KIND}{KIND_SEPARATOR}{value}");
+    let Some(jobs) = &graph.jobs else {
+        return Err(error(
+            UNMAPPED_KIND_CODE,
+            format!("selector '{selector}' selects jobs; jobs cannot be selected here"),
+        ));
+    };
+    if graph.job_files.values().any(Option::is_none) {
+        return Err(error(
+            UNMAPPED_KIND_CODE,
+            format!(
+                "selector '{selector}' selects jobs by the folder they are declared in, \
+                 and the files jobs are declared in aren't known here"
+            ),
+        ));
+    }
+    let folder: String = folder_name(value);
+    let folders: Vec<(&String, String)> = graph
+        .job_files
+        .iter()
+        .filter_map(|(name, file)| Some((name, job_folder_of(file.as_deref()?)?)))
+        .collect();
+    let mut keys: Keys = Keys::new();
+    let mut matched: bool = false;
+    for (name, declared) in &folders {
+        if folder_holds(&folder, declared) {
+            matched = true;
+            if let Some(selected) = jobs.get(*name) {
+                keys.extend(selected.clone()?);
+            }
+        }
+    }
+    if !matched {
+        let mut known: BTreeSet<&str> = BTreeSet::new();
+        for (_, declared) in &folders {
+            let mut parent: &str = declared;
+            while !parent.is_empty() {
+                known.insert(parent);
+                parent = parent.rsplit_once('/').map_or("", |(parent, _)| parent);
+            }
+        }
+        return Err(SelectorError {
+            code: UNKNOWN_PATH_CODE,
+            message: format!("no jobs declared under '{JOBS_ROOT}/{folder}'"),
+            help: suggestion(&folder, known.into_iter().collect()),
+        });
+    }
+    Ok(keys)
+}
+
+/// The folder `jobpath:<value>` names, with `/` separators and no slash at either end; empty names every folder.
+pub(crate) fn folder_name(value: &str) -> String {
+    value.replace('\\', "/").trim_matches('/').to_owned()
+}
+
+/// Whether `folder`, as [`folder_name`] gives it, is `declared` or one of its parents.
+pub(crate) fn folder_holds(folder: &str, declared: &str) -> bool {
+    folder.is_empty() || declared == folder || declared.starts_with(&format!("{folder}/"))
+}
+
+/// The folder below [`JOBS_ROOT`] a job declared in `file` sits in, empty at its top; `None` for a file outside it, such as a job group's.
+pub(crate) fn job_folder_of(file: &str) -> Option<String> {
+    let file: String = file.replace('\\', "/");
+    let below: &str = file.strip_prefix(JOBS_ROOT)?.strip_prefix('/')?;
+    Some(
+        below
+            .rsplit_once('/')
+            .map_or(String::new(), |(folder, _)| folder.to_owned()),
+    )
 }
 
 /// The `names` that `value` names or, as a glob, matches; none is an unknown-`noun` error suggesting the closest name.

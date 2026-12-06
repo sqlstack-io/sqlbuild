@@ -1,12 +1,11 @@
 <script lang="ts" module>
 	const GROUP_SPLIT_KEY = 'sqlbuild.run.groupSplit';
-	/** Rows the timeline beside the tree column draws at most: it is not virtualised. */
-	const COLUMN_ROWS = 300;
 </script>
 
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { untrack } from 'svelte';
+	import { afterPaint } from '$lib/browser/paint';
 	import { browser } from '$app/environment';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -49,6 +48,20 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	// A large run's page is drawn over several tasks, one after each paint, since building it all in one task holds
+	// the first paint back: 0, the header and the failures; 1, the view, its tree among it; 2, the header's Rerun
+	// menu; 3, the tabs below the view, the log among them.
+	let painted = $state(0);
+	// Whether the run has loaded, not its detail: a live run's detail reloads every second, which would restart the step.
+	const loaded = $derived(!!detail);
+	$effect(() => {
+		if (!loaded || painted === 3) return;
+		let gone = false;
+		void afterPaint().then(() => !gone && painted++);
+		return () => (gone = true);
+	});
+	const viewShown = $derived(painted > 0);
+	const tabsShown = $derived(painted === 3);
 	const cantRun = $derived(detail ? runDetailCantRun(detail) : []);
 	const nodes = $derived(view.nodes);
 	// Back to the page restores the view and the split as they were.
@@ -86,7 +99,10 @@
 	// ---- a group run: one tree of its member jobs, their folders and nodes ----
 	const isGroup = $derived(!!detail?.children.length);
 	const catalog = useCatalogNodes();
-	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	// The tree reads what the listing says of a node (its path, folder and kind), not its state: keyed on the listing,
+	// a node state change leaves every job's rows alone instead of building the whole tree again.
+	const listing = $derived(catalog.listing);
+	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
 	const tree = $derived(isGroup && detail ? runTree(detail.children, view.currentNodes, catalogByKey) : []);
 	/** Each attempt's job. */
 	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
@@ -202,12 +218,15 @@
 	// The timeline starts as tall as its rows, so a short run leaves the room to the log below.
 	let sized = 'topFrac' in mem;
 	$effect(() => {
-		if (sized || !splitEl || !nodes.length || !hasBottom || !splitEl.clientHeight) return;
-		sized = true;
+		if (sized || !splitEl || !nodes.length || !hasBottom) return;
+		// A group's split is the one kept, so it reads no size while the page builds.
 		if (untrack(() => isGroup)) {
+			sized = true;
 			topFrac = savedSplit();
 			return;
 		}
+		if (!splitEl.clientHeight) return;
+		sized = true;
 		const rows = nodes.length;
 		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
 	});
@@ -228,7 +247,7 @@
 <!-- The drawer sits beside the page and pushes it aside, so the toolbar and Plan these stay in view. -->
 <div class="flex min-h-0 min-w-0 flex-1">
 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-	<RunHeader {view} {runId} />
+	<RunHeader {view} {runId} rerun={painted > 1} />
 
 	{#if detail}
 		<!-- A group run's failure line names its root causes; each job's error shows at the top of its detail. -->
@@ -244,7 +263,7 @@
 		{#if view.edgesRes.error}<p class="lineage-error" role="alert">Couldn't load this run's lineage: {view.edgesRes.error}</p>{/if}
 
 		<div class="flex min-h-0 flex-1">
-		{#if columnMode}
+		{#if columnMode && viewShown}
 			<div class="tree-column" data-testid="tree-column"><RunTree tree={shownTree} baseVersion={view.baseVersion} publishedAt={view.publishedAt} marks={view.marks} {attention} {origin} now={app.now} live={view.active} mode="filter" ontick={(row, all) => view.tick(row.selector, all)} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => ((view.jobFilter = null), lineage?.reset())} /></div>
 		{/if}
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" class:select-none={dragging}>
@@ -271,11 +290,12 @@
 				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 					<div class="flex min-h-0 flex-1">
 						<div class="relative flex min-h-0 flex-1 flex-col">
-							{#if !nodes.length}
+							{#if !viewShown}
+								<!-- Drawn after the first paint. -->
+							{:else if !nodes.length}
 								<div class="empty">{detail.children.length ? 'No nodes yet.' : 'Not started.'}</div>
 							{:else if columnMode && topView === 'timeline'}
-								{#if columnNodes.length > COLUMN_ROWS}<div class="capped">The first {COLUMN_ROWS} of {columnNodes.length.toLocaleString('en-GB')} nodes; narrow the tree to see the rest.</div>{/if}
-								<RunGantt nodes={columnNodes.slice(0, COLUMN_ROWS)} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
+								<RunGantt nodes={columnNodes} {origin} focus={jobWindow} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={(n) => memberOf(n.runId)} skipText={causeOf} onselect={(key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
 							{:else if columnMode}
 								<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 							{:else if isGroup && topView === 'timeline'}
@@ -317,7 +337,7 @@
 				><span></span></div>
 
 				<div class="flex min-h-0 flex-col" style:flex={1 - topFrac}>
-					<RunTabs {view} />
+					{#if tabsShown}<RunTabs {view} />{/if}
 				</div>
 				{/if}
 			</div>
@@ -422,11 +442,6 @@
 		flex: none;
 		flex-direction: column;
 		border-right: 1px solid var(--border-subtle);
-	}
-	.capped {
-		padding: 4px 14px;
-		color: var(--sb-text-faint);
-		font-size: 12px;
 	}
 	.graph-with-tree {
 		display: flex;

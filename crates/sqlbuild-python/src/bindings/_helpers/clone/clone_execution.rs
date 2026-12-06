@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString};
 use sqlbuild_core::clone_text::main::clone_relation_flow_text::clone_relation_flow_text;
 use sqlbuild_core::clone_text::models::FingerprintProgress;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -23,6 +23,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::command_runtime::main::resolve_clone_concurrency::resolve_clone_concurrency;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::native_host::main::append_replaced_consumption::append_replaced_consumption;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
@@ -45,6 +46,8 @@ const ORIGIN_ENTRY_GROUPS: [&str; 3] = [
 const SUCCESS_STATUS: &str = "success";
 /// Clone actions that replace the destination relation with the origin's data.
 const REPLACING_ACTIONS: [&str; 2] = ["cloned", "copied"];
+/// The action of a view the clone left alone because it reads an origin input older than the destination's.
+const STALE_INPUT_ACTION: &str = "skipped_stale_input";
 /// The materialization of a model the clone recreates as a view rather than replacing.
 const VIEW_MATERIALIZATION: &str = "view";
 
@@ -184,6 +187,7 @@ fn execution_input<'py>(
     invocation: &Invocation<'py>,
     (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (hard_copy, on_item): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (limit, connection_config): (i64, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = pipeline.py();
     let project: Bound<'py, PyAny> = native_field(pipeline, "destination_project")?;
@@ -259,6 +263,12 @@ fn execution_input<'py>(
             PyBool::new(py, allow_decrease).to_owned().into_any(),
         ),
         ("on_item", on_item),
+        ("concurrency", PyInt::new(py, limit).into_any()),
+        ("connection_config", connection_config),
+        (
+            "skip_stale_inputs",
+            PyBool::new(py, true).to_owned().into_any(),
+        ),
     ]);
     call_with(&host_entry(py, ExecutorHost::CloneExecutionInput)?, &fields)
 }
@@ -321,19 +331,23 @@ fn copy_fingerprints<'py>(
     Ok(())
 }
 
-/// Mark each table and seed the clone replaced as having no completed consumption record, so `--changed` rebuilds it once.
+/// Mark each table and seed the clone replaced, and each view it skipped over an older input, as having no completed consumption record, so `--changed` rebuilds it once.
 pub(crate) fn forget_replaced_consumption(
     (adapter, connection): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     pipeline: &Bound<'_, PyAny>,
     result: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
     let mut replaced_names: HashSet<String> = HashSet::new();
+    let mut stale_views: HashSet<String> = HashSet::new();
     for item in native_field(result, "item_results")?.try_iter()? {
         let item: Bound<'_, PyAny> = item?;
         let status: String = native_field(&native_field(&item, "status")?, "value")?.extract()?;
         let action: String = native_field(&native_field(&item, "action")?, "value")?.extract()?;
         if status == SUCCESS_STATUS && REPLACING_ACTIONS.contains(&action.as_str()) {
             replaced_names.insert(native_field(&item, "name")?.extract()?);
+        }
+        if action == STALE_INPUT_ACTION {
+            stale_views.insert(native_field(&item, "name")?.extract()?);
         }
     }
     let mut replaced: Vec<(NodeKey, RelationKey)> = Vec::new();
@@ -349,10 +363,12 @@ pub(crate) fn forget_replaced_consumption(
                 && native_field(&native_field(&entry, "materialization_type")?, "value")?
                     .extract::<String>()?
                     == VIEW_MATERIALIZATION;
-            if view
-                || !replaced_names.contains(&name)
-                || native_field(&destination, "schema")?.is_none()
-            {
+            let forgotten: bool = if view {
+                stale_views.contains(&name)
+            } else {
+                replaced_names.contains(&name)
+            };
+            if !forgotten || native_field(&destination, "schema")?.is_none() {
                 continue;
             }
             replaced.push((
@@ -376,7 +392,7 @@ pub(crate) fn forget_replaced_consumption(
 pub(crate) fn execute_clone_plan<'py>(
     request: &Bound<'py, PyAny>,
     invocation: &Invocation<'py>,
-    (pipeline, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (pipeline, config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, f64)> {
     let py: Python<'py> = pipeline.py();
     let started: Instant = Instant::now();
@@ -398,6 +414,12 @@ pub(crate) fn execute_clone_plan<'py>(
         },
     )?;
     let executed: PyResult<Bound<'py, PyAny>> = (|| {
+        let limit: i64 = resolve_clone_concurrency(
+            &native_field(request, "concurrency")?,
+            &invocation.discovered,
+            PyString::new(py, &invocation.destination).as_any(),
+        )?
+        .limit;
         let input: Bound<'py, PyAny> = execution_input(
             invocation,
             (pipeline, connection),
@@ -405,6 +427,7 @@ pub(crate) fn execute_clone_plan<'py>(
                 native_field(request, "hard_copy")?,
                 printer.into_bound(py).into_any(),
             ),
+            (limit, config.clone()),
         )?;
         call_with(
             &host_entry(py, ExecutorHost::ExecuteClone)?,

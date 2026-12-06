@@ -383,7 +383,7 @@ function unreadableRecord(item: Wire['UnreadablePlatformEvent'], names: Map<stri
 	};
 }
 
-/** Null for `run_failed` and `version_skipped`, which only webhooks and sensors receive; person reads never return them; undefined for a kind this page doesn't know. */
+/** Null for `run_failed`, `run_blocked` and `version_skipped`, which go to webhooks and platform sensors and which person reads never return; undefined for a kind this page doesn't know. */
 function storedRecord(wire: Wire['PersonPlatformEvent'], names: Map<string, string>): PlatformEventRecord | null | undefined {
 	const key = wire.location_id && wire.target ? keyOf(wire.location_id, wire.target) : null;
 	const place = key && wire.target ? placeOf(names.get(key) ?? 'A location', wire.target) : null;
@@ -457,6 +457,7 @@ function storedRecord(wire: Wire['PersonPlatformEvent'], names: Map<string, stri
 				payload: { oldest_missing_at: event.oldest_missing_at, prunes_at: event.prunes_at }
 			};
 		case 'run_failed':
+		case 'run_blocked':
 		case 'version_skipped':
 			return null;
 		default:

@@ -1,5 +1,173 @@
 # Changelog
 
+## [0.305.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.304.0...v0.305.0) (2026-12-05)
+
+
+### Features
+
+* blocked group members name their root cause, with an opt-in run_blocked platform event ([#1935](https://github.com/sqlstack-io/sqlbuild/issues/1935)) ([cb69091](https://github.com/sqlstack-io/sqlbuild/commit/cb69091e3aada6a4c4dc69d6785aef31e3c5e856))
+
+
+### Bug Fixes
+
+* build the lineage graph without a mutable project borrow ([#1954](https://github.com/sqlstack-io/sqlbuild/issues/1954)) ([3d494e0](https://github.com/sqlstack-io/sqlbuild/commit/3d494e0d3b10cf62b7fb40308ad06b8e7dbc8be1))
+* hold back every node downstream of a failed one, whatever the selection ([#1950](https://github.com/sqlstack-io/sqlbuild/issues/1950)) ([6906fbe](https://github.com/sqlstack-io/sqlbuild/commit/6906fbefd33de200edb2efdc1901bf959cc81c0c))
+* read cursor bounds and row-diff keys as text in each warehouse's own string type ([#1939](https://github.com/sqlstack-io/sqlbuild/issues/1939)) ([c87f350](https://github.com/sqlstack-io/sqlbuild/commit/c87f3504b2cb7da67d604957f21700405eda5e15))
+
+## [0.304.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.1...v0.304.0) (2026-12-05)
+
+
+### Features
+
+* **ui:** list a job group's plan by stage, with waits on hover and the members in its graph ([#1945](https://github.com/sqlstack-io/sqlbuild/issues/1945)) ([5238ac5](https://github.com/sqlstack-io/sqlbuild/commit/5238ac582201529857d428d937fbcf35dc91d61b))
+
+## [0.303.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.303.0...v0.303.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* plan a job group's members in one runtime call that shares their common work ([#1946](https://github.com/sqlstack-io/sqlbuild/issues/1946)) ([ade4846](https://github.com/sqlstack-io/sqlbuild/commit/ade4846095683a0b16628de7dc2a063622a2b16c))
+
+## [0.303.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.302.0...v0.303.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* a job group whose members select the same node no longer compiles; select each node in one member only.
+* read a run page's family of runs as the changes since the version it holds ([#1932](https://github.com/sqlstack-io/sqlbuild/issues/1932))
+
+### Features
+
+* job folders kept per person on the server, and a jobpath: selector ([#1937](https://github.com/sqlstack-io/sqlbuild/issues/1937)) ([6a9499e](https://github.com/sqlstack-io/sqlbuild/commit/6a9499e2117276f8951ed5b5e8c050f9cd51f541))
+* read a run page's family of runs as the changes since the version it holds ([#1932](https://github.com/sqlstack-io/sqlbuild/issues/1932)) ([ad1a21e](https://github.com/sqlstack-io/sqlbuild/commit/ad1a21ed8cb8e3157de13cd4fd2b1e6b26b6cfdc))
+* refuse a job group whose members build the same node ([#1929](https://github.com/sqlstack-io/sqlbuild/issues/1929)) ([914f01e](https://github.com/sqlstack-io/sqlbuild/commit/914f01e1edbf6dbcc31671772324bba0d653f96d))
+
+
+### Bug Fixes
+
+* match a load's tables to its sources by the warehouse's identifier rules ([#1909](https://github.com/sqlstack-io/sqlbuild/issues/1909)) ([26bc9fe](https://github.com/sqlstack-io/sqlbuild/commit/26bc9fe8034ffb3f74c6b59e20b88d715a407934))
+
+## [0.302.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.1...v0.302.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* an ad-hoc run of job:<group> is refused with S028; run the group instead.
+
+### Bug Fixes
+
+* refuse an ad-hoc build that resolves to a job group with S028 ([#1930](https://github.com/sqlstack-io/sqlbuild/issues/1930)) ([60f945e](https://github.com/sqlstack-io/sqlbuild/commit/60f945e82027dc4888ebd763ef27a563fdc622a1))
+
+## [0.301.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.301.0...v0.301.1) (2026-12-05)
+
+
+### Performance Improvements
+
+* rebuild only what a live answer changed on the run page ([#1928](https://github.com/sqlstack-io/sqlbuild/issues/1928)) ([290185b](https://github.com/sqlstack-io/sqlbuild/commit/290185bbda8d11da9c0c001720fc58cc8bc90c68))
+
+## [0.301.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.300.0...v0.301.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* read a run page's nodes as the changes since the version it holds ([#1925](https://github.com/sqlstack-io/sqlbuild/issues/1925))
+* plan a job group member by member, as its run builds them ([#1922](https://github.com/sqlstack-io/sqlbuild/issues/1922))
+
+### Features
+
+* plan a job group member by member, as its run builds them ([#1922](https://github.com/sqlstack-io/sqlbuild/issues/1922)) ([c7f2acc](https://github.com/sqlstack-io/sqlbuild/commit/c7f2acc28710ee98038c6abed842191a55f7b3c3))
+* read a run page's nodes as the changes since the version it holds ([#1925](https://github.com/sqlstack-io/sqlbuild/issues/1925)) ([8147488](https://github.com/sqlstack-io/sqlbuild/commit/8147488863a7eb0f5a999a9b1140f116bc2a637d))
+
+## [0.300.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.1...v0.300.0) (2026-12-04)
+
+
+### Features
+
+* tests and scenarios read unmocked seeds from their CSV files ([#1917](https://github.com/sqlstack-io/sqlbuild/issues/1917)) ([3b984e2](https://github.com/sqlstack-io/sqlbuild/commit/3b984e2528932d9b59ad6d3ac47470e0d29528de))
+
+## [0.299.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.299.0...v0.299.1) (2026-12-04)
+
+
+### Performance Improvements
+
+* **ui:** format every count with one shared formatter ([#1919](https://github.com/sqlstack-io/sqlbuild/issues/1919)) ([aac9212](https://github.com/sqlstack-io/sqlbuild/commit/aac92127bc5592311ab8b499b6c9fce5c4052b28))
+
+## [0.299.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.298.0...v0.299.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* give functions only the settings of jobs that name them, and list every S027 conflict ([#1911](https://github.com/sqlstack-io/sqlbuild/issues/1911))
+
+### Features
+
+* clone relations concurrently and skip views over older origin tables ([#1896](https://github.com/sqlstack-io/sqlbuild/issues/1896)) ([46429a6](https://github.com/sqlstack-io/sqlbuild/commit/46429a67ee34bd2ecf03025b7ab9d7f6983df341))
+
+
+### Bug Fixes
+
+* give functions only the settings of jobs that name them, and list every S027 conflict ([#1911](https://github.com/sqlstack-io/sqlbuild/issues/1911)) ([c83ec2e](https://github.com/sqlstack-io/sqlbuild/commit/c83ec2ed047c049ec25499e90d6339bf5f2b0c86))
+
+## [0.298.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.4...v0.298.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the selection bar is the one selection on Lineage, jobs and graphs ([#1907](https://github.com/sqlstack-io/sqlbuild/issues/1907))
+
+### Features
+
+* **benchmarks:** time SQLMesh and Bruin on the dense compile benchmark ([#1906](https://github.com/sqlstack-io/sqlbuild/issues/1906)) ([defc883](https://github.com/sqlstack-io/sqlbuild/commit/defc883fca81d048739c3836b3762b5fdbae6c4b))
+* **ui:** a standalone scheduler checks in as a server, so the Servers list shows its lease ([#1889](https://github.com/sqlstack-io/sqlbuild/issues/1889)) ([477488a](https://github.com/sqlstack-io/sqlbuild/commit/477488aaa8e251c4165faaf75d4d253bc0ea59be))
+* **ui:** the selection bar is the one selection on Lineage, jobs and graphs ([#1907](https://github.com/sqlstack-io/sqlbuild/issues/1907)) ([0d19cd8](https://github.com/sqlstack-io/sqlbuild/commit/0d19cd8837ae3520bdac3b5e07e439e9c07a881e))
+
+## [0.297.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.3...v0.297.4) (2026-12-04)
+
+
+### Performance Improvements
+
+* **ui:** draw only the run timeline rows in view, so every node of a large run is reachable ([#1901](https://github.com/sqlstack-io/sqlbuild/issues/1901)) ([5dc704e](https://github.com/sqlstack-io/sqlbuild/commit/5dc704ebc64ca124585666a1cf1b39048294359e))
+
+## [0.297.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.2...v0.297.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** one folder engine, and a compound fallback that keeps every wait and lays out in a tenth of the time ([#1903](https://github.com/sqlstack-io/sqlbuild/issues/1903)) ([745483f](https://github.com/sqlstack-io/sqlbuild/commit/745483fc2c030c6acd457d2e9cb754503999ec43))
+
+## [0.297.2](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.1...v0.297.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **ui:** put every source in the first column of node-by-node lineage graphs ([#1900](https://github.com/sqlstack-io/sqlbuild/issues/1900)) ([423438b](https://github.com/sqlstack-io/sqlbuild/commit/423438b84958d2edeaa5446c5ac046277fb0e4d7))
+
+## [0.297.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.297.0...v0.297.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **benchmarks:** keep the dbt comparison harness running on current releases ([#1893](https://github.com/sqlstack-io/sqlbuild/issues/1893)) ([8b8ec96](https://github.com/sqlstack-io/sqlbuild/commit/8b8ec9658454da3ea042f89d3b9994d715fa28b1))
+
+## [0.297.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.1...v0.297.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* name warehouses per target and resolve warehouse settings by name ([#1877](https://github.com/sqlstack-io/sqlbuild/issues/1877))
+* run loads on SQLLoad 0.91.0, which keeps the names a table already has ([#1881](https://github.com/sqlstack-io/sqlbuild/issues/1881))
+
+### Features
+
+* name warehouses per target and resolve warehouse settings by name ([#1877](https://github.com/sqlstack-io/sqlbuild/issues/1877)) ([2f6f90c](https://github.com/sqlstack-io/sqlbuild/commit/2f6f90c7cbaf6c946c08ba0d98dc3f76328b1676))
+* record runs pruned before reaching Recall, and warn halfway to the prune date ([#1873](https://github.com/sqlstack-io/sqlbuild/issues/1873)) ([24f8d01](https://github.com/sqlstack-io/sqlbuild/commit/24f8d017c2611c65aa2c418459b7004be05e602f))
+* run loads on SQLLoad 0.91.0, which keeps the names a table already has ([#1881](https://github.com/sqlstack-io/sqlbuild/issues/1881)) ([657ec2d](https://github.com/sqlstack-io/sqlbuild/commit/657ec2d0ff2958235b2e1b72a8ec995f408111e9))
+
+
+### Bug Fixes
+
+* **ui:** a person's pause or turn-on of a trigger shows at once, without waiting for the change feed ([#1891](https://github.com/sqlstack-io/sqlbuild/issues/1891)) ([c191915](https://github.com/sqlstack-io/sqlbuild/commit/c1919151fa04df418f5ce992b2efced0eddc6ef9))
+
 ## [0.296.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.0...v0.296.1) (2026-12-04)
 
 

@@ -10,6 +10,7 @@
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
 	import SelectorIcon from './selector-icon.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	// One row of the selection bar: SQLBuild's selection syntax typed as text, each finished token
 	// drawn as chips in place (comma parts grouped with "and"). Space, Tab or Enter finishes a token,
@@ -27,7 +28,8 @@
 		runs = [],
 		problem = null,
 		onrecent,
-		onleave
+		onleave,
+		onenter
 	}: {
 		value?: string;
 		tone?: 'select' | 'except';
@@ -42,6 +44,8 @@
 		problem?: { token: number; parts: number[]; fix: string | null } | null;
 		onrecent?: (r: RecentSelection) => void;
 		onleave?: () => void;
+		/** Enter in an empty field, such as adding the bar's picks; true when it was taken. */
+		onenter?: () => boolean;
 	} = $props();
 
 	let field = $state<FieldState>(fieldOf(value));
@@ -130,6 +134,8 @@
 			}
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
+			// A recent selection moved to with the arrows is chosen over the picks.
+			if (!text.trim() && !field.parts.length && !(active > 0 && groups[0]?.name === 'Recent') && onenter?.()) return;
 			const item = items[active];
 			if (isOperatorOnly(text)) return;
 			if (item && text.trim() && text !== item.insert) pick(item);
@@ -232,7 +238,7 @@
 								{#if item.type && item.complete}<span class="t-sel">{item.insert.startsWith('+') ? '+' : ''}{item.type}:</span>{:else if item.insert.startsWith('+') && item.complete}<span class="t-op">+</span>{/if}{a}{#if m}<mark>{m}</mark>{/if}{b}
 							</span>
 							{#if item.hint}<span class="hint">{item.hint}</span>{/if}
-							{#if item.count != null}<span class="tail">{item.count.toLocaleString('en')}</span>{/if}
+							{#if item.count != null}<span class="tail">{groupedCount(item.count)}</span>{/if}
 							{#if i === active && field.text}<span class="tail"><kbd>Tab</kbd></span>{/if}
 						</div>
 					{/each}

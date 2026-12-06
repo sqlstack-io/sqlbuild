@@ -115,12 +115,12 @@ A macro must not produce references on its own. Any `__ref()`, `__source()`, or 
 macro's expanded output fails to compile with `P006`, whether the macro's Python code wrote it or
 it arrived as a quoted string argument such as `@py.wrap('__ref("stg_orders")')`:
 
-```
-error[P006]: model:order_summary depends on model:stg_orders through macro orders_base()
+```ansi
+[31merror[P006]: model:order_summary depends on model:stg_orders through macro orders_base()[0m
   model: order_summary
-  --> sql/models/marts/_sqlbuild/_macros/python/orders.py
-  = help: write the reference in the model, or pass it in: @py.orders_base(__ref("stg_orders"))
-  = help: the current value is [references] enforce_explicit = true (from sqlbuild_project.toml or its default); while migrating a project, to allow macro-generated references, set this in sqlbuild_project.toml:
+  [2m-->[0m sql/models/marts/_sqlbuild/_macros/python/orders.py
+  [2m= help:[0m write the reference in the model, or pass it in: @py.orders_base(__ref("stg_orders"))
+  [2m= help:[0m the current value is [references] enforce_explicit = true (from sqlbuild_project.toml or its default); while migrating a project, to allow macro-generated references, set this in sqlbuild_project.toml:
             [references]
             enforce_explicit = false
 ```

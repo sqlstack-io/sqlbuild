@@ -5,6 +5,8 @@ import type { components, paths } from '$control/schema.d.ts';
 import { ApiError, isUnsupported, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
+import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
+import { applyRunFamily, familyWires, heldFamily, type HeldFamily } from './run-family';
 import { checkDetailOf, toCheck, toCheckEvidence, toCheckSql } from './http-checks';
 import { LIVE_OUTPUT_ROWS, SEARCH_PARTS, followedOutput, outputLive, pageQuery, toNodeOutputIndex, toNodeOutputPage, toRunOutputLines, type NodeOutputAt } from './http-output';
 import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverage, toNodeRuns, toColumnLineage, toNodeStates, toNodeStatusDelta } from './http-catalog';
@@ -21,7 +23,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, keepUnchanged, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, groupRunNodes, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -39,6 +41,7 @@ type Wire = components['schemas'];
 const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'supports',
 	'bootstrap',
+	'setJobGraphFolders',
 	'overview',
 	'changes',
 	'listRunRows',
@@ -187,7 +190,8 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]
 			})
-		)
+		),
+		preferences: { jobGraphFolders: wire.preferences.job_graph_folders }
 	};
 }
 
@@ -393,10 +397,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return records;
 	}
 	/** One page of a plan section, its rows found by `name` when given, under the plan's authorization. */
-	async function planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string): Promise<PlanPage> {
+	async function planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string, member?: string): Promise<PlanPage> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/rows', {
-			params: { path: { location_id: locationId, target, request_id: requestId }, query: { section, offset, limit, ...(name ? { name } : {}) } }
+			params: { path: { location_id: locationId, target, request_id: requestId }, query: { section, offset, limit, ...(name ? { name } : {}), ...(member ? { member } : {}) } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
@@ -404,10 +408,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data as unknown as PlanPage;
 	}
 	/** One planned model's diff text; null without one, or without view.sql on the target. */
-	async function planDiff(scope: Scope, requestId: string, model: string): Promise<PlanDiff | null> {
+	async function planDiff(scope: Scope, requestId: string, model: string, member?: string): Promise<PlanDiff | null> {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/diff', {
-			params: { path: { location_id: locationId, target, request_id: requestId }, query: { model } }
+			params: { path: { location_id: locationId, target, request_id: requestId }, query: { model, ...(member ? { member } : {}) } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (response.status === 404) return null;
@@ -426,6 +430,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			sqlLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.sql')).map((l) => l.id));
 			evidenceLocations = new Set(bootstrap.locations.filter((l) => l.capabilities?.includes('view.evidence')).map((l) => l.id));
 			return bootstrap;
+		},
+		async setJobGraphFolders(on: boolean): Promise<void> {
+			const { error, response } = await http.PUT('/api/control/preferences/{key}', {
+				body: { value: on },
+				params: { path: { key: 'job_graph_folders' }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
 			const enough = (w: Wire['RunRecord'][][]) => w.length > parseRunCursor(query.cursor).older;
@@ -455,21 +467,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!found) return null;
 			const { run, wire, listed, wires } = found;
 			const owners = [wire, ...wires.filter((w) => w.parent_run_id === run.id)];
-			const runOf = (owner: Wire['RunRecord']) => listed.find((r) => r.id === owner.run_id)!;
-			// A group run's first read: its job runs' nodes in one request, not one request per job run.
-			const unread = owners.filter((owner) => !nodeReads.has(`${scope.locationId} ${owner.run_id}`));
-			if (unread.length > 1) {
-				const all = memberNodes(scope, run.id);
-				for (const owner of unread) {
-					const read = all.then((records) => {
-						const nodes = records.find((r) => r.run_id === owner.run_id)?.nodes;
-						if (!nodes) throw new ApiError(`The group run's nodes left out its job run ${owner.run_id}`, 500);
-						return nodes.map((n) => toRunNode(n, runOf(owner)));
-					});
-					holdNodes(scope, owner, read);
-				}
-			}
-			const [own, ...children] = await Promise.all(owners.map((owner) => nodesAt(scope, owner, runOf(owner))));
+			const held = await nodeChanges(scope, run.id, owners);
+			// A node unchanged since the last answer keeps its object, so the page redoes its work only for the nodes that moved.
+			const nodesOf = (owner: Wire['RunRecord']) => {
+				const of = listed.find((r) => r.id === owner.run_id)!;
+				return [...(held.runs.get(owner.run_id)?.values() ?? [])].map((n) => runNodeOf.get(n) ?? runNodeOf.set(n, toRunNode(n, of)).get(n)!);
+			};
+			const [own, ...children] = owners.map(nodesOf);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
 			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
@@ -825,6 +829,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				const outcome = data.outcome;
 				if (outcome) {
 					const result = planResultOf(outcome);
+					if (result.members) return { ...result, requestId, ...(data.answered_seconds != null ? { answeredSeconds: data.answered_seconds } : {}) };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;
@@ -974,6 +979,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const wanted = (wire: Wire['PersonPlatformEvent']) =>
 				(query.locationId === undefined || (wire.location_id && wire.target ? locationKey(wire.location_id, wire.target) : null) === query.locationId) &&
 				wire.event.kind !== 'run_failed' &&
+				wire.event.kind !== 'run_blocked' &&
 				wire.event.kind !== 'version_skipped' &&
 				(!query.kinds?.length || query.kinds.includes(wire.event.kind));
 			/** Each scan skips the events the person may not see, so one can come back short; keep scanning until enough match. */
@@ -1680,16 +1686,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data;
 	}
 
-	/** The run with its job runs, reruns, parent and the run it reran: what its page shows, whatever its age. */
+	/**
+	 * Each run page's family of runs, and its latest read. A read asks only for the runs changed since the version the
+	 * last one left, so it waits for that one; a failed read leaves what is held as it was.
+	 */
+	const familyStores = new Map<string, { held: HeldFamily; read: Promise<HeldFamily | null> }>();
+
+	/** The run with its job runs, reruns, parent and the run it reran: what its page shows, whatever its age; null for a run not in this location. */
 	const runAround = (scope: Scope, runId: string) =>
-		shared(`run ${scope.locationId} ${runId}`, async () => {
-			const { locationId, target } = parseLocationKey(scope.locationId);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs', {
-				params: { path: { location_id: locationId, target }, query: { run: runId } }
-			});
-			if (response.status === 401) onUnauthorized();
-			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return data;
+		shared(`run ${scope.locationId} ${runId}`, () => {
+			const key = `${scope.locationId} ${runId}`;
+			const store = familyStores.get(key) ?? { held: heldFamily(), read: Promise.resolve(null) };
+			const fetchFamily = async (since: number | undefined) => {
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family', {
+					params: { path: runPath(scope, runId), query: { since } }
+				});
+				if (response.status === 401) onUnauthorized();
+				if (response.status === 404) return null;
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				return data;
+			};
+			const read = store.read
+				.catch(() => null)
+				.then(async () => {
+					const answer = await fetchFamily(store.held.version ?? undefined);
+					if (!answer) return null;
+					// A run joins a family only by being queued, which moves it past every version held, so it always comes with the answer.
+					if (!applyRunFamily(store.held, answer)) throw new ApiError('The server named a run of this family without sending it; reload the page', 500);
+					return store.held;
+				});
+			familyStores.delete(key);
+			familyStores.set(key, { ...store, read });
+			if (familyStores.size > NODE_READS_KEPT) familyStores.delete(familyStores.keys().next().value!);
+			return read.then((held) => (held ? familyWires(held) : []));
 		});
 
 	async function findRun(scope: Scope, runId: string) {
@@ -1700,31 +1729,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 
 	/**
-	 * Each run's node rows with the event cursor they were read at. A run's rows change only with an event of its own,
-	 * which moves the cursor, so a group run's page reads again only the job runs that moved.
+	 * Each run page's nodes of its run and member runs, and its latest read. A read asks only for the nodes changed since
+	 * the version the last one left, so it waits for that one; a failed read leaves what is held as it was.
 	 */
-	const nodeReads = new Map<string, { cursor: number; read: Promise<RunNode[]> }>();
+	const nodeStores = new Map<string, { held: HeldNodes; read: Promise<HeldNodes> }>();
+	/** Each node row as the page shows it, made once per row an answer brought. */
+	const runNodeOf = new WeakMap<Wire['RunNodeRecord'], RunNode>();
 	const rootFailureReads = new Map<string, { cursor: string; read: Promise<GroupRootFailure[]> }>();
 	const NODE_READS_KEPT = 200;
 	/**
-	 * A run's nodes, read again only once its events have moved on. A new read keeps the object of each node whose
-	 * state hasn't changed, so the page redoes its work for the nodes that moved, not for every node on each change.
+	 * The nodes of run `runId` and its member runs, with the changes since the page's last read applied. A node changes
+	 * only with an event of its run, so while every run listed in `owners` is held and has no event past the version
+	 * held, there is nothing to read.
 	 */
-	function nodesAt(scope: Scope, wire: Wire['RunRecord'], run: Run): Promise<RunNode[]> {
-		const key = `${scope.locationId} ${wire.run_id}`;
-		const held = nodeReads.get(key);
-		if (held && held.cursor === wire.last_event_storage_id) return held.read;
-		const before = held?.read.catch((): RunNode[] => []) ?? Promise.resolve([]);
-		return holdNodes(scope, wire, runNodes(scope, wire.run_id).then(async (records) => keepUnchanged(await before, records.map((n) => toRunNode(n, run)))));
-	}
-
-	/** Keeps `read` as the run's nodes at its current cursor, until a newer read replaces it or it fails. */
-	function holdNodes(scope: Scope, wire: Wire['RunRecord'], read: Promise<RunNode[]>): Promise<RunNode[]> {
-		const key = `${scope.locationId} ${wire.run_id}`;
-		nodeReads.delete(key);
-		nodeReads.set(key, { cursor: wire.last_event_storage_id, read });
-		if (nodeReads.size > NODE_READS_KEPT) nodeReads.delete(nodeReads.keys().next().value!);
-		read.catch(() => nodeReads.get(key)?.read === read && nodeReads.delete(key));
+	function nodeChanges(scope: Scope, runId: string, owners: Wire['RunRecord'][]): Promise<HeldNodes> {
+		const key = `${scope.locationId} ${runId}`;
+		const held = nodeStores.get(key);
+		const version = held?.held.version;
+		if (held && version != null && owners.every((o) => held.held.runs.has(o.run_id) && o.last_event_storage_id <= version)) return held.read.catch(() => held.held);
+		const store = held ?? { held: heldNodes(), read: Promise.resolve(heldNodes()) };
+		const read = store.read
+			.catch(() => store.held)
+			.then(async () => {
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes', {
+					params: { path: runPath(scope, runId), query: { since: store.held.version ?? undefined } }
+				});
+				if (response.status === 401) onUnauthorized();
+				if (!data) throw new ApiError(errorText(error, response), response.status);
+				applyNodeChanges(store.held, data);
+				return store.held;
+			});
+		nodeStores.delete(key);
+		nodeStores.set(key, { ...store, read });
+		if (nodeStores.size > NODE_READS_KEPT) nodeStores.delete(nodeStores.keys().next().value!);
 		return read;
 	}
 
@@ -1802,13 +1839,6 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		if (rootFailureReads.size > NODE_READS_KEPT) rootFailureReads.delete(rootFailureReads.keys().next().value!);
 		read.catch(() => rootFailureReads.get(key)?.read === read && rootFailureReads.delete(key));
 		return read;
-	}
-
-	async function memberNodes(scope: Scope, runId: string) {
-		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/member-nodes', { params: { path: runPath(scope, runId) } });
-		if (response.status === 401) onUnauthorized();
-		if (!data) throw new ApiError(errorText(error, response), response.status);
-		return data;
 	}
 
 	async function runNodes(scope: Scope, runId: string) {

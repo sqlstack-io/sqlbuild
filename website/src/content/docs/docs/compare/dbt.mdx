@@ -1,0 +1,175 @@
+---
+title: "SQLBuild vs dbt"
+description: "dbt unit-tests one model. SQLBuild tests the whole pipeline."
+sidebar:
+  label: "vs dbt"
+---
+
+import ThemedScreenshot from '../../../../components/ThemedScreenshot.astro';
+
+## Testing
+
+A dbt unit test checks one model, with every model it reads mocked. A SQLBuild test mocks the
+sources and runs every model in between, on DuckDB on your laptop or on the warehouse.
+
+| | SQLBuild | dbt v2 |
+|---|---|---|
+| Tests across several models | Mock the sources, run every model in between | One model, every parent mocked |
+| End-to-end scenarios | Source fixtures through the real model graph | No |
+| Whole pipeline on your laptop | Warehouse SQL converted to DuckDB | One model at a time, experimental |
+| Macro, UDF and table function tests | Yes | Only through a model that calls them |
+| Typed, parameterised cases | Yes | No |
+| Assertions inside tests | `__assert__` CTEs | No; data tests run on built tables |
+
+Mock the sources and say what the last model should return. Every model in between runs for real.
+
+```sql
+TEST();
+
+WITH
+__source__raw__orders AS (
+  SELECT 1 AS id, 100 AS customer_id, 3 AS quantity,
+    '2026-04-01 10:00' AS ordered_at
+),
+__source__raw__payments AS (
+  SELECT 10 AS id, 1 AS order_id, 2850 AS amount_cents,
+    'card' AS payment_method, '2026-04-01 10:05' AS paid_at,
+    'success' AS status
+),
+-- stg_orders and stg_payments run for real
+__expected__daily_revenue AS (
+  SELECT '2026-04-01' AS revenue_date, 1 AS order_count,
+    3 AS waffles_sold, 2850 AS total_revenue_cents,
+    28.5 AS total_revenue_dollars, 2850 AS avg_order_value_cents
+)
+SELECT 1
+```
+
+```ansi
+[2m$[0m sqb test --select test_daily_revenue_chain
+[34mTests ready[0m  [2m1 selected, 1 local[0m
+
+  1/1  [2mtest[0m  test_daily_revenue_chain  [32mPASS[0m  local  [2m0.01s[0m  3 real models
+
+[32m✓[0m Completed successfully  [2mPASS=[0m[32m1[0m  [2mFAIL=[0m[31m0[0m  [2mTOTAL=[0m[34m1[0m  [2m(0.64s)[0m
+```
+
+See [Tests](/docs/concepts/testing) and [Scenarios](/docs/concepts/scenarios).
+
+## Compile speed
+
+On a 10,000-model project, with both tools checking every column and type:
+
+| Scenario | SQLBuild | dbt v2 |
+|---|---:|---:|
+| From scratch | **26.0 s** | 102.1 s |
+| Nothing changed | **0.34 s** | 66.2 s |
+| 100 models edited (1%) | **2.7 s** | 108.3 s |
+
+See [how we measured](/docs/benchmarks).
+
+## Your team's rules in the compiler
+
+dbt v2's checks are queries over project metadata. SQLBuild rules are Python functions that read
+each model's SQL, so a review comment becomes a compile error that points at the line. Here a mart reads
+a raw source directly:
+
+```python
+# rules/layers.py
+@rule(
+    code="XSQBRARCH001",
+    message="Marts must read sources through staging",
+    remediation="Reference a staging model with __ref() instead.",
+)
+def marts_use_staging(*, model: Model, ctx: RuleContext) -> list[Finding]:
+    layer = ctx.project.tree.relative_parts(path=model.path, under="models")[0]
+    sql = ctx.sql.for_model(model).authored.source
+    if layer != "marts" or "__source(" not in sql:
+        return []
+    line = sql[: sql.index("__source(")].count("\n") + 1
+    return [ctx.finding(subject=model, line=line)]
+```
+
+```ansi
+[2m$[0m sqb compile
+[31merror[XSQBRARCH001]: Marts must read sources through staging[0m
+  [2m-->[0m models/marts/daily_revenue.sql:24:1
+[2m     |[0m
+[2m  24 |[0m INNER JOIN __source("raw__payments") p ON o.order_id = p.order_id
+[2m     |[0m [31m^[0m
+  [2m= help:[0m Reference a staging model with __ref() instead.
+```
+
+See [Rules](/docs/concepts/rules).
+
+## Macros in Python, not Jinja
+
+dbt macros are Jinja templates. SQLBuild macros are plain Python functions you can test, and typed
+SQL macros the compiler checks against each caller's column types.
+
+```python
+# sql/macros/python/currency.py
+def cents_to_dollars(expression: str) -> str:
+    return f"ROUND(CAST({expression} AS DOUBLE) / 100, 2)"
+```
+
+```sql
+SELECT order_id, @py.cents_to_dollars("amount_cents") AS amount_dollars
+FROM __ref("stg_orders")
+```
+
+See [Macros](/docs/concepts/macros).
+
+## Move a model without losing its history
+
+Renaming a model in dbt builds a new table from scratch. With `sqb mv`, the plan moves the existing
+table to the new name instead, and the old name keeps working as a view.
+
+```ansi
+[2m$[0m sqb mv hourly_order_activity sql/models/reporting/order_activity_by_hour.sql
+[2m…[0m
+[32mCompiled: ok, 5 files changed[0m
+
+[2m$[0m sqb plan
+Migrations [2m(1)[0m
+[2m└──[0m order_activity_by_hour  [34mmigrate[0m  [2mdev.hourly_order_activity ->[0m dev.order_activity_by_hour
+    [2m├── compatibility[0m  [32mcompatible[0m
+    [2m├── transfer[0m  physical copy, promote by transactional rename
+    [2m└── old name[0m  dev.hourly_order_activity
+        [2m├── view[0m  until 2027-01-03
+        [2m└── old table[0m  archived
+```
+
+See [Refactoring](/docs/concepts/refactoring).
+
+## One tool, from load to schedule
+
+dbt covers the transform. SQLBuild also loads your sources, runs your Python steps and schedules
+your jobs, with a web UI and SSO included.
+
+| | SQLBuild | dbt |
+|---|---|---|
+| Loading sources | A SQLLoad source in your sources file, or a Python `@loader`, loaded inside the build | A separate tool |
+| Python steps | Exports, API calls and checks as `@asset` and `@check` nodes in your build | A separate orchestrator |
+| Scheduler and web UI | Included, self-hosted | dbt platform |
+| SSO and roles | Free, with roles down to the model | dbt Enterprise plans |
+
+<ThemedScreenshot
+  dark="/assets/ui/run-graph-dark.webp"
+  light="/assets/ui/run-graph-light.webp"
+  alt="SQLBuild Web UI run graph showing loaded sources, a seed, staging views and marts tables, all succeeded"
+  caption="One job run in the SQLBuild UI: loading, seeds and models in a single graph."
+/>
+
+See [Sources](/docs/concepts/sources) and [Python nodes](/docs/concepts/python-nodes/overview).
+
+## Moving from dbt
+
+You don't have to move everything at once. SQLBuild reads your dbt manifest and builds its own
+models downstream of dbt's:
+
+```bash
+sqb dbt plan --select path:models/marts
+```
+
+See [Using SQLBuild with dbt](/docs/concepts/dbt-compatibility/overview).

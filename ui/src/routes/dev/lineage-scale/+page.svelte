@@ -9,6 +9,7 @@
 	import { drawFar, hitTest } from './graph-draw';
 	import { layoutDag } from './graph-layout';
 	import { scaleGraph } from './scale-graph';
+	import { groupedCount } from '$lib/format/plural';
 
 	// Scale testing, in `vite dev` only: /dev/lineage-scale?models=2000 draws a synthetic warehouse-shaped graph.
 	// Positions are precomputed (`layoutDag`) instead of running dagre in the browser, only on-screen cards are
@@ -115,7 +116,7 @@
 		{onpaneclick}
 	/>
 	<canvas class="far" bind:this={canvas} style:width="{size.w}px" style:height="{size.h}px" style:display={far ? 'block' : 'none'}></canvas>
-	<div class="hint">{models.toLocaleString('en')} models · {far ? 'zoomed out: status overview' : 'cards'} · zoom {Math.round(viewport.zoom * 100)}%</div>
+	<div class="hint">{groupedCount(models)} models · {far ? 'zoomed out: status overview' : 'cards'} · zoom {Math.round(viewport.zoom * 100)}%</div>
 </div>
 
 <style>

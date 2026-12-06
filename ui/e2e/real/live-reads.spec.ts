@@ -33,6 +33,7 @@ test.afterAll(async () => {
 /** Every API read the page makes from now on, the change feed apart, by endpoint, with run IDs as `<job>`. */
 function apiReads(page: Page) {
 	const reads: string[] = [];
+	let wholeFamilies = 0;
 	page.on('request', (request) => {
 		const url = new URL(request.url());
 		if (!url.pathname.startsWith('/api/') || url.pathname.endsWith('/changes')) return;
@@ -40,8 +41,11 @@ function apiReads(page: Page) {
 		if (path === 'runs') path += `?${[...url.searchParams.keys()][0] ?? ''}`;
 		for (const [id, name] of names) path = path.replaceAll(id, `<${name}>`);
 		reads.push(path);
+		if (path.endsWith('/family') && !url.searchParams.has('since')) wholeFamilies += 1;
 	});
 	return {
+		/** Family reads that asked for every run, not the changes since the version held. */
+		wholeFamilies: () => wholeFamilies,
 		count: () => reads.length,
 		since: (from: number) => reads.slice(from).reduce<Record<string, number>>((by, read) => ({ ...by, [read]: (by[read] ?? 0) + 1 }), {})
 	};
@@ -76,6 +80,37 @@ test('a cold open of a group run page reads each run once, and its cost once for
 	expect(Math.max(...Object.values(first)), JSON.stringify(first)).toBe(1);
 });
 
+test('a cold open whose group read answers as its job runs become known still reads the group once', async ({ page }) => {
+	// A job run failed, so the run detail's last read is its root failures, and the page learns its job runs from that
+	// answer. The group's first follow answers straight after it, while the page waits to paint before reading on.
+	const reads = apiReads(page);
+	await holdFeed(page);
+	let followed!: () => void;
+	const followReady = new Promise<void>((resolve) => (followed = resolve));
+	let rootsAnswered!: () => void;
+	const rootsDone = new Promise<void>((resolve) => (rootsAnswered = resolve));
+	await page.route(new RegExp(`/runs/${group}/root-failures(\\?|$)`), async (route) => {
+		const response = await route.fetch();
+		await followReady;
+		await route.fulfill({ response });
+		rootsAnswered();
+	});
+	await page.route(new RegExp(`/runs/${group}/follow(\\?|$)`), async (route) => {
+		const response = await route.fetch();
+		followed();
+		await rootsDone;
+		await route.fulfill({ response });
+	});
+	// A runner as slow as CI's, so the paint after the job runs arrive comes after the group's answer.
+	await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+	await page.goto(`${server.uiUrl}/runs/${group}`);
+	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	expect(first['runs/<group>/root-failures'], 'a job run failed').toBe(1);
+	expect(Object.fromEntries(['group', 'load_job', 'stage_job', 'hold_job'].map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual({ group: 1, load_job: 1, stage_job: 1, hold_job: 1 });
+});
+
 test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);
@@ -95,6 +130,9 @@ test('a group run page reads only its running job run while it is held, then onl
 	await page.goto(`${server.uiUrl}/runs/${group}`);
 	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
 	await quiet(page, reads);
+	// The page reads its family of runs whole once; every later read asks only for what changed since.
+	const wholeFamilies = reads.wholeFamilies();
+	expect(wholeFamilies).toBe(1);
 
 	// Held: the finished jobs and the runs listings are not read again. This page has been seen to read the held run
 	// and the group once more in this window; the group page above reads neither over the same held run, so this is
@@ -104,7 +142,7 @@ test('a group run page reads only its running job run while it is held, then onl
 	let from = reads.count();
 	await page.waitForTimeout(12_000);
 	const idle = reads.since(from);
-	expect(runReads(idle).filter((k) => !['runs?run', 'runs/<hold_job>/follow', 'runs/<group>/cost'].includes(k)), JSON.stringify(idle)).toEqual([]);
+	expect(runReads(idle).filter((k) => !['runs/<group>/family', 'runs/<hold_job>/follow', 'runs/<group>/cost'].includes(k)), JSON.stringify(idle)).toEqual([]);
 	expect(idle['runs/<group>/cost'] ?? 0, JSON.stringify(idle)).toBeLessThanOrEqual(1);
 	expect(Math.max(0, ...Object.values(idle)), JSON.stringify(idle)).toBeLessThanOrEqual(2);
 
@@ -129,4 +167,6 @@ test('a group run page reads only its running job run while it is held, then onl
 	expect(moved['runs?limit'] ?? 0, JSON.stringify(moved)).toBeLessThanOrEqual(1);
 	// A burst of signals is one reload of each read, not one per signal.
 	expect(Math.max(...Object.values(moved)), JSON.stringify(moved)).toBeLessThanOrEqual(2);
+	expect(moved['runs/<group>/family'] ?? 0, JSON.stringify(moved)).toBeGreaterThanOrEqual(1);
+	expect(reads.wholeFamilies(), 'family reads that asked for every run again').toBe(wholeFamilies);
 });

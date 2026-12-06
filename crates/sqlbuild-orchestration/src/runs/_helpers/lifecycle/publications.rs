@@ -151,6 +151,16 @@ async fn read_publication(
     let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
     let definitions = frozen.take(snapshot_id);
     let definitions = definitions?;
+    let mut written: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    for (name, job) in &definitions.jobs {
+        if job.select.is_some() {
+            let select: Vec<String> = written_tokens(job.select.as_deref());
+            written.insert(
+                name.clone(),
+                (select, written_tokens(job.exclude.as_deref())),
+            );
+        }
+    }
     let jobs = PublishedJobs {
         selections: definitions
             .jobs
@@ -167,6 +177,18 @@ async fn read_publication(
             .groups
             .iter()
             .map(|(name, group)| (name.clone(), group.jobs.keys().cloned().collect()))
+            .collect(),
+        written,
+        files: definitions
+            .jobs
+            .iter()
+            .chain(
+                definitions
+                    .groups
+                    .iter()
+                    .map(|(name, group)| (name, &group.job)),
+            )
+            .filter_map(|(name, job)| Some((name.clone(), job.declared_at.as_ref()?.path.clone())))
             .collect(),
         settings: definitions
             .jobs
@@ -267,5 +289,13 @@ fn texts(value: Option<&Value>) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A job's `select` or `exclude` text as written, split into its tokens.
+fn written_tokens(text: Option<&str>) -> Vec<String> {
+    text.unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
         .collect()
 }

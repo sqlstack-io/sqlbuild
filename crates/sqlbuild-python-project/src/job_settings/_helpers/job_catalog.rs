@@ -3,23 +3,25 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::thread::LocalKey;
 
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyResult, Python};
-use serde_json::Value;
+use sqlbuild_analysis::graph::constants::JOBPATH_KIND;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::{JobSelection, ParsedSelector};
 use sqlbuild_analysis::job_settings::main::declared_runs::declared_runs;
+use sqlbuild_analysis::job_settings::main::in_job_folder::in_job_folder;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;
 use sqlbuild_cli::native_commands::main::effective_target::effective_target;
+use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
 use sqlbuild_discovery::orchestration_files::models::{OrchestrationInventory, RunFile};
 
 use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;
 use crate::compiled_project::constants::SENSOR_RUN_ARGUMENT;
 use crate::job_settings::constants::JANITOR_JOB_SELECTION;
+use crate::job_settings::models::FrozenJob;
 use crate::job_settings::types::PinnedJobs;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 
@@ -41,21 +43,9 @@ thread_local! {
     static GIVEN_SETTINGS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 }
 
-/// Run `run` with `slot` holding `value`, restoring what it held before.
-fn swapped<S: 'static, T>(
-    slot: &'static LocalKey<RefCell<S>>,
-    value: S,
-    run: impl FnOnce() -> T,
-) -> T {
-    let previous: S = slot.with(|current| current.replace(value));
-    let result: T = run();
-    slot.with(|current| *current.borrow_mut() = previous);
-    result
-}
-
 /// Run one command whose command line gives `given` settings, restoring the enclosing ones after.
 pub(crate) fn with_given_settings<T>(given: BTreeSet<String>, run: impl FnOnce() -> T) -> T {
-    swapped(&GIVEN_SETTINGS, given, run)
+    with_thread_value(&GIVEN_SETTINGS, given, run)
 }
 
 /// The settings the running command's command line gives.
@@ -79,30 +69,35 @@ pub(crate) fn with_job_scope<T>(
     )
 }
 
-/// Run one command with only `job` declared, as its frozen run pins it: its nodes and settings.
+/// Run one command with only `job` declared, as its frozen run pins it: its nodes and settings, and the selectors its snapshot recorded as written, which decide the functions that take them.
 pub(crate) fn with_frozen_job<T>(
     (project_dir, selected_target): (PathBuf, Option<String>),
-    (job, select, settings): (&str, Vec<String>, BTreeMap<String, Value>),
+    FrozenJob {
+        job,
+        selectors,
+        settings,
+        written,
+    }: FrozenJob,
     run: impl FnOnce() -> T,
 ) -> T {
     let selection = JobSelection::Job {
-        select,
+        select: selectors,
         exclude: Vec::new(),
+        written,
+        file: None,
     };
     let declared = DeclaredRun::Job {
         settings,
         retry: None,
+        file: None,
     };
-    let catalog: Catalog = (
-        BTreeMap::from([(job.to_owned(), selection)]),
-        BTreeSet::new(),
-    );
+    let catalog: Catalog = (BTreeMap::from([(job.clone(), selection)]), BTreeSet::new());
     within_job_scope(
         JobScope {
             project_dir,
             selected_target,
             pinned: None,
-            catalog: Some((catalog, BTreeMap::from([(job.to_owned(), declared)]))),
+            catalog: Some((catalog, BTreeMap::from([(job, declared)]))),
         },
         run,
     )
@@ -132,11 +127,23 @@ fn pinned_catalog(
 ) -> (Catalog, BTreeMap<String, DeclaredRun>) {
     let mut declared: BTreeMap<String, DeclaredRun> = BTreeMap::new();
     for (name, (select, settings)) in pinned {
+        let declared_file: Option<String> = match catalog.get(name) {
+            Some(JobSelection::Job { file, .. } | JobSelection::Resolved { file, .. }) => {
+                file.clone()
+            }
+            _ => None,
+        };
         let selection = match select.is_empty() {
-            true => JobSelection::Resolved { keys: Vec::new() },
+            true => JobSelection::Resolved {
+                keys: Vec::new(),
+                written: None,
+                file: declared_file.clone(),
+            },
             false => JobSelection::Job {
                 select: select.clone(),
                 exclude: Vec::new(),
+                written: None,
+                file: declared_file.clone(),
             },
         };
         catalog.insert(name.clone(), selection);
@@ -145,6 +152,7 @@ fn pinned_catalog(
             DeclaredRun::Job {
                 settings: settings.clone(),
                 retry: None,
+                file: declared_file,
             },
         );
     }
@@ -152,10 +160,10 @@ fn pinned_catalog(
 }
 
 fn within_job_scope<T>(scope: JobScope, run: impl FnOnce() -> T) -> T {
-    swapped(&JOB_SCOPE, Some(scope), run)
+    with_thread_value(&JOB_SCOPE, Some(scope), run)
 }
 
-/// The jobs `selectors` name, as `job:<name>` or as a bare job name.
+/// The jobs `selectors` name, as `job:<name>`, `jobpath:<folder>` or as a bare job name.
 pub(crate) fn selected_jobs(
     selectors: &[String],
     catalog: &BTreeMap<String, JobSelection>,
@@ -177,7 +185,21 @@ pub(crate) fn ordered_jobs(
         let Ok(ParsedSelector::Kind { kind, value, .. }) = parse_selector(part) else {
             continue;
         };
-        if JOB_SELECTOR_KINDS.contains(&kind.as_str())
+        if kind == JOBPATH_KIND {
+            let in_folder = catalog.iter().filter(|(_, selection)| {
+                matches!(
+                    selection,
+                    JobSelection::Job { file: Some(file), .. }
+                        | JobSelection::Resolved { file: Some(file), .. }
+                        if in_job_folder(file, &value)
+                )
+            });
+            for (name, _) in in_folder {
+                if !jobs.contains(name) {
+                    jobs.push(name.clone());
+                }
+            }
+        } else if JOB_SELECTOR_KINDS.contains(&kind.as_str())
             && catalog.contains_key(&value)
             && !jobs.contains(&value)
         {
@@ -199,6 +221,19 @@ pub(crate) fn job_scope_project_dir() -> Option<PathBuf> {
             .as_ref()
             .map(|scope| scope.project_dir.clone())
     })
+}
+
+/// The target the running command's job scope builds for: the selected one, else the project's default; none outside a command.
+pub(crate) fn job_scope_target() -> PyResult<Option<String>> {
+    let Some((project_dir, selected_target)) = JOB_SCOPE.with(|scope| {
+        scope
+            .borrow()
+            .as_ref()
+            .map(|scope| (scope.project_dir.clone(), scope.selected_target.clone()))
+    }) else {
+        return Ok(None);
+    };
+    effective_target(&project_dir, selected_target).map_err(PyValueError::new_err)
 }
 
 /// Each job's `[settings]` and `[retry]` and each group's jobs declared for the command's target; none outside a command.
@@ -263,7 +298,7 @@ pub(crate) fn catalog_where(
             catalog.insert(run.name.value.clone(), selection);
         }
     };
-    for (_, job) in &inventory.jobs {
+    for (path, job) in &inventory.jobs {
         let selection: JobSelection = match &job.select {
             Some(select) => JobSelection::Job {
                 select: tokens(&select.value),
@@ -272,6 +307,8 @@ pub(crate) fn catalog_where(
                     .as_ref()
                     .map(|exclude| tokens(&exclude.value))
                     .unwrap_or_default(),
+                written: None,
+                file: Some(path.clone()),
             },
             None => JobSelection::Unselectable {
                 reason: JANITOR_JOB_SELECTION.to_owned(),

@@ -118,11 +118,17 @@ project and does not change it:
   `tests/scenarios/edge_cases/`;
 - raw `edge__*` sources in `sql/sources/edge_cases.yml`, loaded by `python/nodes/loaders/edge_cases.py` from
   fixed rows that `data_scale` does not change, so core data and core expectations stay the same;
+- seeds in `sql/seeds/edge_cases/`, tagged `edge_case`, whose CSV files spell values that are easy
+  to read wrongly, such as `yes`/`no` booleans, empty numbers and quoted commas;
 - Python functions in `sql/functions/python/edge_*.py`, tagged `edge_case`, and their tests in
   `tests/unit/functions/python/test_edge_*.sql`;
 - a SQL table function, `sql/functions/sql/edge_basket_lines_for.sql`, and a JavaScript function,
   `edge_running_peaks`, that a pre-hook of `int_edge_basket_running_peaks` creates
-  (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare.
+  (`sql/models/intermediate/edge_cases/_sqlbuild/_hooks/sql/`) and SQLBuild does not declare;
+- jobs, job groups and sensors in `orchestration/*/edge_cases/`, among them
+  `edge_named_warehouse_job`, which names a warehouse only the `edge` target defines and is limited
+  to that target, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
+  so `jobpath:edge_cases` reaches a subfolder.
 
 It has 179 models (14 staging, 145 intermediate, 20 marts), 5 Python functions, a SQL table
 function, a hook-created JavaScript function, 207 unit tests and 5 scenarios, in nine groups:

@@ -7,7 +7,7 @@
 	import { buildHref } from '$lib/selection/command';
 	import { app } from '$lib/state/app.svelte';
 	import { rerunChoices } from './utils';
-	import { groupRetryRows } from './utils/group-retry-rows';
+	import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 	import type { RunDetailState } from './state.svelte';
 	import { cloneRerunRows, presetText, rerunRows } from './utils/rerun-rows';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -38,7 +38,7 @@
 	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
-	const retryRows = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel ? groupRetryRows(detail?.children ?? [], view.nodes) : []);
+	const retrying = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
 	const canRetry = $derived(app.can('run.rerun'));
 	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
 	// object, a janitor whole, which needs no menu.
@@ -48,12 +48,12 @@
 	const cloneRows = $derived(work?.command === 'clone' ? cloneRerunRows(work.cloneFrom, detail?.rerunFromFailureNodes.length ?? 0, view.currentNodes.length) : []);
 </script>
 
-{#if retryRows.length}
+{#if retrying}
 	<span title={canRetry ? undefined : "You don't have permission to rerun this (run.rerun)"}>
 		<DropdownMenu.Root onOpenChange={(open) => open && view.clearActionError()}>
 			<DropdownMenu.Trigger class={buttonVariants({ variant: 'default', size: 'sm' })} disabled={!canRetry || view.busy !== null} aria-busy={view.busy === 'retry'} data-testid="rerun-menu"><RotateCcwIcon />{label} <ChevronDownIcon /></DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-80 p-1.5" align="end">
-				{#each retryRows as r (r.scope)}
+				{#each groupRetryRows(detail?.children ?? [], view.nodes) as r (r.scope)}
 					<DropdownMenu.Item class="items-start gap-3 px-2.5 py-2" onSelect={() => view.retryMembers(r.jobs, r.scope)}>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="text-[13px] font-medium">{r.label}</span>

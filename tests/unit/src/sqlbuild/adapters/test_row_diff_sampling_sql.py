@@ -2,11 +2,13 @@ import pytest
 
 from sqlbuild.adapter.contract.models import RowDiffSampling
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.motherduck.classes.motherduck_adapter import MotherDuckAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapters._test_types import RowDiffSampleSqlTestCase
 
@@ -41,9 +43,26 @@ _GENERIC_HASH_FRAGMENTS: tuple[str, ...] = (
             expected_fragments=_GENERIC_HASH_FRAGMENTS,
         ),
         RowDiffSampleSqlTestCase(
-            description="databricks renders canonical deterministic sample",
+            description="databricks reads keys as STRING, as it refuses VARCHAR without a length",
             adapter=DatabricksAdapter(),
-            expected_fragments=_GENERIC_HASH_FRAGMENTS,
+            expected_fragments=(
+                "MD5(CONCAT_WS('|', '7'",
+                "LENGTH(CAST(__key_union.order_id AS STRING))",
+                "__key_union.order_id, __key_union.line_id LIMIT 25",
+            ),
+        ),
+        RowDiffSampleSqlTestCase(
+            description="sqlite reads keys as TEXT",
+            adapter=SqliteAdapter(),
+            expected_fragments=(
+                "LENGTH(CAST(__key_union.order_id AS TEXT))",
+                "__key_union.order_id, __key_union.line_id LIMIT 25",
+            ),
+        ),
+        RowDiffSampleSqlTestCase(
+            description="clickhouse hashes the keys as they are, with no cast",
+            adapter=ClickHouseAdapter(),
+            expected_fragments=("sipHash64(7, __key_union.order_id, __key_union.line_id)",),
         ),
         RowDiffSampleSqlTestCase(
             description="bigquery renders canonical deterministic sample",

@@ -1,7 +1,7 @@
 //! Python-free commands, the invocation facts they run with and what they print.
 
 use sqlbuild_orchestration::platform::models::PublishedGeneration;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -360,6 +360,8 @@ pub(crate) struct LocationLoad {
 pub(crate) struct LocationPlanRequest {
     pub(crate) request: serde_json::Value,
     pub(crate) reply: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
+    /// Where each `plan_progress` line the runtime writes before its reply goes, for a group plan.
+    pub(crate) progress: Option<tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
 }
 
 /// Work for the task that owns the warm runtime interpreter.
@@ -778,6 +780,15 @@ pub(crate) enum LostStdout {
     Raised(String),
 }
 
+/// One plan's command line, its selected names, every setting its command gives, and whether it shows what changed.
+#[derive(Debug)]
+pub(crate) struct MemberInput {
+    pub(crate) argv: Vec<String>,
+    pub(crate) select: Vec<String>,
+    pub(crate) given: BTreeSet<String>,
+    pub(crate) consumption: bool,
+}
+
 /// What makes two plan requests identical once the generation and synced copy are the same.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PlanKey {
@@ -792,6 +803,8 @@ pub(crate) struct PlanKey {
         std::collections::BTreeMap<String, sqlbuild_orchestration::runs::models::PinnedJob>,
     /// The settings the request's command gives, which replace the pinned jobs' own.
     pub(crate) given: std::collections::BTreeSet<String>,
+    /// The nodes earlier group members build, which the plan counts as built.
+    pub(crate) upstream: std::collections::BTreeSet<String>,
 }
 
 /// One finished plan, kept as the JSON text of its document and of the diffs beside it.

@@ -345,10 +345,7 @@ for (const width of WIDTHS) {
 			await expect.poll(async () => (await drawn()).folders).toBeGreaterThan(1);
 			found = await drawn();
 			expect(found.edges, 'lines between folders').toBeLessThanOrEqual(2 * found.cards);
-			// The choice is remembered: the page opens by folder again, until Folders is turned off.
-			await page.reload();
-			await settle(page);
-			await expect.poll(async () => (await drawn()).folders).toBeGreaterThan(1);
+			// Keeping the choice across a reload is the server's: e2e/real/job-folders.spec.ts checks it.
 			await page.getByRole('button', { name: 'Folders' }).click();
 			await expect.poll(async () => (await drawn()).members).toBeGreaterThanOrEqual(40);
 			// The shared toolbar: Expand all opens members in place, Reset closes them and keeps Folders as chosen.

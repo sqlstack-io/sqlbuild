@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 import json
 import logging
 import os
@@ -62,8 +61,8 @@ from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
 )
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.layout_items import layout_items
-from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
+from sqlbuild.adapter.contract.main.read_seed_csv_rows import read_seed_csv_rows
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
@@ -3163,6 +3162,11 @@ class SnowflakeAdapter(
 
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type."""
+
+        return column_type
+
     def render_set_difference_operator(self) -> str:
         """Render Snowflake set-difference operator explicitly."""
 
@@ -3631,34 +3635,9 @@ class SnowflakeAdapter(
         insert_sql: str = (
             f"INSERT INTO {destination} ({', '.join(column_names)}) VALUES ({placeholders})"
         )
-        rows: list[tuple[object, ...]] = []
-        with file_path.open(
-            "r", encoding=csv_settings.encoding or "utf-8", newline=""
-        ) as seed_file:
-            reader: csv.DictReader[str] = csv.DictReader(
-                seed_file,
-                delimiter=csv_settings.delimiter or ",",
-                quotechar=csv_settings.quotechar or '"',
-                escapechar=csv_settings.escapechar,
-                doublequote=True if csv_settings.doublequote is None else csv_settings.doublequote,
-                skipinitialspace=False
-                if csv_settings.skipinitialspace is None
-                else csv_settings.skipinitialspace,
-            )
-            row: dict[str, str] | None
-            for row in reader:
-                if row is None:
-                    continue
-                rows.append(
-                    tuple(
-                        normalize_seed_csv_value(
-                            value=row.get(column_name),
-                            column_name=column_name,
-                            csv_settings=csv_settings,
-                        )
-                        for column_name in column_names
-                    )
-                )
+        rows: list[tuple[str | None, ...]] = read_seed_csv_rows(
+            file_path=file_path, column_names=column_names, csv_settings=csv_settings
+        )
         if not rows:
             return
         statement_recorder.record(insert_sql)

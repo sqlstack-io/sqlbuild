@@ -97,6 +97,7 @@ retention_days = 14
 | --- | --- |
 | `clone.from` | Source target to copy from (must be configured and differ from the job's target) |
 | `clone.hard_copy` | `true` to copy data even where zero-copy cloning is available |
+| `clone.concurrency` | Most relations a run copies at once; overrides the target's and project's `concurrency` |
 | `janitor.retention_days` | Overrides project `retention_days` |
 | `janitor.direct_state_history_versions` | Overrides how many state-history versions are kept |
 | `janitor.keep_in_use` | `true` to keep relations read within `in_use_window` |
@@ -134,17 +135,19 @@ job's nodes:
 | `full_refresh` | Rebuilds the job's incremental models from scratch and recreates its functions |
 | `run_tests` | SQL unit tests of the job's models |
 | `ignore_audit_failures` | Audits of the job's nodes (and singular audits whose referenced nodes all ignore failures) |
-| `warehouse` | Snowflake warehouse for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
+| `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
 | `[retry]` | Retry policy for the job's nodes |
 
 Every other setting (`vars`, `changed`, `fail_fast`, etc.) is **build-wide**: all named jobs must
-agree on it unless a CLI flag overrides it. Two named jobs giving the same node conflicting values,
-or disagreeing on a build-wide setting, fail with `S027`.
+agree on it unless a CLI flag overrides it. Named jobs disagreeing on a build-wide setting fail with
+`S027`, as do two named jobs giving one node different values; `S027` then lists every such node.
 
 A job's settings apply only to the job's own selection (`+job:nightly_orders_job` builds upstream
-nodes without the job's settings). `sqb plan --json` exposes `full_refresh_jobs`, `job_warehouses`,
-and `job_concurrency`.
+nodes without the job's settings). A function takes a job's settings only when the job's `select`
+names it directly, by name, `kind:function` or tag; a function the job reaches through `+`
+or `~`, or only needs to build its models, is built without them. `sqb plan --json` exposes
+`full_refresh_jobs`, `job_warehouses`, and `job_concurrency`.
 
 ## Overlap and retries
 

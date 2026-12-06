@@ -405,3 +405,7 @@ pub const PHYSICAL_STORAGE_MATERIALIZATIONS: [&str; 2] = ["table", "incremental"
 pub const ENGINE_FAMILY_SUFFIX: &str = "MergeTree";
 /// Engine name prefixes of replicated engines, which need a cluster.
 pub const UNSUPPORTED_ENGINE_PREFIXES: [&str; 1] = ["Replicated"];
+/// The model setting naming the warehouse its build runs on, from the build target's warehouse names.
+pub const MODEL_WAREHOUSE_KEY: &str = "warehouse";
+/// The code of a warehouse name a target does not define.
+pub const WAREHOUSE_NAME_ERROR_CODE: &str = "C261";

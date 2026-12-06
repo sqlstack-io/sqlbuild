@@ -1802,12 +1802,13 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         alias: str,
         seed: int,
     ) -> str:
-        """Render a stable hash over one canonical composite key representation."""
+        """Render a stable hash over one canonical composite key, keys as the warehouse's text."""
 
+        text_type: str = self.render_framework_type(FrameworkType.STRING)
         key_parts: list[str] = []
         key: str
         for key in keys:
-            value_sql: str = f"CAST({alias}.{key} AS VARCHAR)"
+            value_sql: str = f"CAST({alias}.{key} AS {text_type})"
             key_parts.append(f"CONCAT(LENGTH({value_sql}), ':', {value_sql})")
         payload_parts: str = ", ".join((f"'{seed}'", *key_parts))
         return self._render_row_diff_digest(f"CONCAT_WS('|', {payload_parts})")
@@ -2228,6 +2229,11 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         """Return whether derived table factors need explicit aliases."""
 
         return False
+
+    def render_seed_column_type(self, column_type: str) -> str:
+        """The type a seed column declared as `column_type` is created with when the seed loads."""
+
+        return column_type
 
     def render_set_difference_operator(self) -> str:
         """Render the generic SQL set-difference operator."""

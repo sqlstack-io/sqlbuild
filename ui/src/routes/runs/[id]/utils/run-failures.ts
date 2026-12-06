@@ -3,6 +3,7 @@
 
 import type { RunEvent, RunNode, RunStatement } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
+import { groupedCount } from '$lib/format/plural';
 
 export type RunFailure = {
 	id: string;
@@ -59,10 +60,10 @@ export function relationsRead(sql: string): string[] {
 	return out;
 }
 
-/** Failed audits, then failed nodes, in the order they ended; error text where it has been read. */
-export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent[], statements: readonly RunStatement[], target: string, texts: FailureTexts): RunFailure[] {
+/** Failed audits, then failed nodes, in the order they ended; error text where it has been read. `checks` are the run's `audit_completed` events. */
+export function runFailures(nodes: readonly RunNode[], checks: readonly RunEvent[], statements: readonly RunStatement[], target: string, texts: FailureTexts): RunFailure[] {
 	const causeOf = (code: string | null) => (code && CAUSES[code] ? CAUSES[code].replace('{target}', target) : null);
-	const checks = events
+	const failedChecks = checks
 		.filter((e) => e.type === 'audit_completed' && e.level === 'error' && e.check?.outcome === 'failed')
 		.map((e): RunFailure & { at: string } => {
 			const message = texts.audit(e.id);
@@ -76,18 +77,24 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				where: e.nodeKey ?? 'after the build',
 				code,
 				message,
-				cause: causeOf(code) ?? (e.check!.rows ? `${e.check!.rows.toLocaleString('en-GB')} ${e.check!.rowsAre ?? 'failing rows'}` : null),
+				cause: causeOf(code) ?? (e.check!.rows ? `${groupedCount(e.check!.rows)} ${e.check!.rowsAre ?? 'failing rows'}` : null),
 				statementId: e.statementId,
 				nodeKey: e.nodeKey,
 				checkId: e.check!.bindingKey,
 				logQuery: `kind:audit outcome:failed`
 			};
 		});
+	// Each failed node's failed statement, found in one pass over the statements rather than one per node.
+	const failedStatement = new Map<string, RunStatement>();
+	for (const s of statements) if (s.status === 'failed') {
+		const key = `${s.runId}\u0000${s.nodeKey}`;
+		if (!failedStatement.has(key)) failedStatement.set(key, s);
+	}
 	const failedNodes = nodes
 		.filter((n) => n.status === 'failed')
 		.map((n): RunFailure & { at: string } => {
 			const message = n.errorDetail ?? texts.node(n) ?? n.errorMessage;
-			const st = statements.find((s) => s.nodeKey === n.nodeKey && s.runId === n.runId && s.status === 'failed');
+			const st = failedStatement.get(`${n.runId}\u0000${n.nodeKey}`);
 			const code = sqlState(message) ?? n.errorCode;
 			return {
 				id: `${n.runId}/${n.nodeKey}`,
@@ -106,7 +113,7 @@ export function runFailures(nodes: readonly RunNode[], events: readonly RunEvent
 				logQuery: `node:${nodeLabel(n.nodeKey)}`
 			};
 		});
-	return [...checks, ...failedNodes].sort((a, b) => a.at.localeCompare(b.at)).map(({ at: _at, ...f }) => f);
+	return [...failedChecks, ...failedNodes].sort((a, b) => a.at.localeCompare(b.at)).map(({ at: _at, ...f }) => f);
 }
 
 /** A failure's one line: `Failed: audit orders_match_payments after the build · input not built in prod`. */

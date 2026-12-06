@@ -35,3 +35,6 @@ pub(crate) const CONSUMERS: [(&str, &str, RunsIn); 7] = [
 
 /// Node kinds a clone copies; a clone job selecting any other kind is refused at compile.
 pub(crate) const CLONE_NODE_KINDS: [&str; 5] = ["model", "seed", "source", "udf", "table_fn"];
+
+/// The config key holding a model's tags, in `[defaults]`, a `[path_defaults]` entry and a model header.
+pub(crate) const TAGS_KEY: &str = "tags";

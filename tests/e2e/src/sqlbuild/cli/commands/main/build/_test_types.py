@@ -2107,3 +2107,66 @@ class SnapshotNextVersionTestCase:
     description: str
     model: str
     expected_versions: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class AssetJoinE2ETestCase:
+    """Test case for an asset reading two assets whose outcomes vary."""
+
+    description: str
+    env: tuple[tuple[str, str], ...]
+    build_fails: bool
+    expected_calls: tuple[str, ...]
+    expected_output: str
+    expected_row: tuple[object, ...]
+
+
+@dataclass(frozen=True)
+class ReadSideFailureE2ETestCase:
+    """Test case for a read-side asset failing under the assets and check that read it."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_output: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class FailedUpstreamSkipE2ETestCase:
+    """A build where the variables in `env` fail or skip one node, selected by `selector`."""
+
+    description: str
+    round_trip: bool
+    env: tuple[tuple[str, str], ...]
+    selector: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_reason: str
+    build_fails: bool
+
+
+@dataclass(frozen=True)
+class FailedUpstreamControlE2ETestCase:
+    """A build of the failed-upstream case where nothing fails."""
+
+    description: str
+    expected_calls: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NodeKindRegistryTestCase:
+    """Every node kind, each either downstream of a failure in a build or never so."""
+
+    description: str
+    expected_downstream: dict[str, str]
+    expected_never_downstream: dict[str, str]
+
+
+@dataclass(frozen=True)
+class EveryKindSkipE2ETestCase:
+    """A node of every kind downstream of a failure, none of which may run."""
+
+    description: str
+    expected_calls: tuple[str, ...]
+    expected_skipped: tuple[tuple[str, str], ...]
+    expected_load_line: str

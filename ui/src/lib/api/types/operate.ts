@@ -230,6 +230,7 @@ export type NodeAction =
 	| 'recreated_function'
 	| 'missing_in_origin'
 	| 'missing_dependency'
+	| 'stale_input'
 	| 'failed'
 	| 'archived'
 	| 'deleted'
@@ -871,6 +872,8 @@ export type SelectionVocabulary = {
 	/** Folders a `path:` selector accepts, such as `sql/models/staging`, counting the nodes below each at any depth. */
 	paths: VocabularyEntry[];
 	jobs: VocabularyEntry[];
+	/** Folders below `orchestration/jobs` a `jobpath:` selector accepts, counting the nodes their jobs select at any depth. */
+	jobPaths: VocabularyEntry[];
 	sources: VocabularyEntry[];
 	seeds: VocabularyEntry[];
 	kinds: VocabularyEntry[];
@@ -1156,8 +1159,17 @@ export type PlanSyncedCopy = {
 	unknown_until_run: string[];
 };
 
-/** The location's plan of a build command, or why it could not plan it. */
-export type PlanResult = { plan: PlanDocument; error: null; requestId?: string } | { plan: null; error: string };
+/**
+ * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
+ * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
+ */
+export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
+
+/** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
+export type PlanResult =
+	| { plan: PlanDocument; members?: undefined; error: null; requestId?: string }
+	| { plan: null; members: GroupPlanMember[]; error: null; requestId: string; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
+	| { plan: null; members?: undefined; error: string };
 /** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
 export type PlanProgress = { step: string | null; elapsedSeconds: number };
 

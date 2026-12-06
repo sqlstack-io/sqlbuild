@@ -1596,6 +1596,11 @@ class DatabricksAdapter(
 
         return False
 
+    def render_seed_column_type(self, column_type: str) -> str:
+        """Seed columns load as their declared type."""
+
+        return column_type
+
     def render_set_difference_operator(self) -> str:
         return "EXCEPT"
 
@@ -1839,6 +1844,12 @@ class DatabricksAdapter(
         if cursor_type == CursorKind.TIMESTAMP:
             return f"TIMESTAMP {self._quote_sql_string(value)}"
         return self._quote_sql_string(value)
+
+    def render_cursor_text(self, *, expression: str, cursor_type: str) -> str:
+        """Read a cursor bound as STRING: Databricks refuses VARCHAR without a length."""
+
+        del cursor_type
+        return f"CAST({expression} AS STRING)"
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""

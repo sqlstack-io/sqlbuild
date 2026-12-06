@@ -14,3 +14,7 @@ const { dark, light, alt, caption } = Astro.props;
 	<img class="sqb-shot-light" src={light} alt={alt} loading="lazy" decoding="async" />
 	{caption && <figcaption class="sqb-shot-caption">{caption}</figcaption>}
 </figure>
+
+<script>
+	import './image-zoom.ts';
+</script>

@@ -2,6 +2,7 @@ import type { ApiClient } from "./client";
 import { createHttpClient } from "./http-client";
 import { MockApiClient, type MockOptions } from "./mock/mock-client";
 import { largeProject } from "./mock/large-project";
+import { deepGroup } from "./mock/deep-group";
 import { costProject } from "./mock/cost-project";
 import { hugeProject } from "./mock/huge-project";
 import { awkward } from "./mock/awkward";
@@ -67,7 +68,7 @@ async function loadRecording(): Promise<Recording> {
  * names, for the layout test, `?calm` reports nothing needing attention, `?large` swaps in a catalog the size of a real project, `?huge` one
  * of about 10,000 nodes in nested folders (`?huge=5000` the same folders with half the nodes), for the Overview's and the folder view's performance budgets,
  * `?secrets` runs the location without the orders API's key (`?secrets=sink` also without a sink's secret), `?still` keeps runs from advancing on their own, `?signin=password` signs people in with
- * passwords instead of SSO, and `?serviceaccounts=none` starts with no service accounts.
+ * passwords instead of SSO, `?serviceaccounts=none` starts with no service accounts, and `?folders` draws job graphs by folder.
  */
 export function createClient(
   search: URLSearchParams,
@@ -93,6 +94,7 @@ export function createClient(
     signIn: search.get("signin") === "password" ? "password" : undefined,
     serviceAccounts:
       search.get("serviceaccounts") === "none" ? "none" : undefined,
+    jobGraphFolders: search.has("folders"),
   });
   // `?summary`: the large project with a plan shaped like a large real one's summary (CHI-1563).
   const summary = search.has("summary");
@@ -108,9 +110,11 @@ export function createClient(
     : sized;
   const stretched = search.has("awkward") ? awkward(secrets) : secrets;
   const quiet = search.has("calm") ? calm(stretched) : stretched;
+  // `?deepgroup`: a job group of twelve stages with long job names, planned member by member (deep-group.ts).
+  const deep = search.has("deepgroup") ? deepGroup(quiet) : quiet;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
-  return countedReads(scenario ? syncScenario(quiet, scenario) : quiet);
+  return countedReads(scenario ? syncScenario(deep, scenario) : deep);
 }
 
 /** The mock is in use: `?mock`, or `VITE_SQB_MOCK=1`. */

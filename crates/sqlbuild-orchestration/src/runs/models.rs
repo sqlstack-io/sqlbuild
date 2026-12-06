@@ -515,6 +515,10 @@ pub struct PublishedJobs {
     pub selections: BTreeMap<String, BTreeSet<String>>,
     pub groups: BTreeMap<String, Vec<String>>,
     pub settings: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    /// Each job's selector and exclude tokens as written, where its snapshot recorded them.
+    pub written: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    /// Each job's and group's declaration file relative to the project, where its snapshot recorded it.
+    pub files: BTreeMap<String, String>,
 }
 
 /// The `sqb build` selectors one run of a job was narrowed with.
@@ -592,6 +596,8 @@ pub enum NodeAction {
     MissingInOrigin,
     /// A relation it reads is missing in the destination, so it was not created; the node is skipped.
     MissingDependency,
+    /// It reads an origin input older than the destination's, so it was not recreated and the next build recreates it; the node warns.
+    StaleInput,
     Failed,
     /// Janitor: renamed into the archive schema.
     Archived,
@@ -615,6 +621,7 @@ impl NodeAction {
             Self::RecreatedFunction => "recreated_function",
             Self::MissingInOrigin => "missing_in_origin",
             Self::MissingDependency => "missing_dependency",
+            Self::StaleInput => "stale_input",
             Self::Failed => "failed",
             Self::Archived => "archived",
             Self::Deleted => "deleted",
@@ -664,11 +671,37 @@ pub struct RunNodeRecord {
     pub skipped_because_of: Option<String>,
 }
 
-/// One run's nodes, as a group run's read lists them for the group run and each of its member runs.
+/// One run's nodes as a run page reads them: all of them, or those changed since the version the page holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunNodesRecord {
     pub run_id: Uuid,
+    /// Whether `nodes` are all of the run's nodes and replace those the page holds: always in a full answer, and in a delta for a run whose nodes were set again since the page's version, which can remove some.
+    pub whole: bool,
     pub nodes: Vec<RunNodeRecord>,
+}
+
+/// A run's and its member runs' nodes changed since a version, by run, oldest run first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeChanges {
+    /// The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+    pub version: i64,
+    /// Whether this is every node of every run, which replaces all the page holds: the answer to a read without `since`, or with one that is older than the run, newer than `version` or otherwise not this run's.
+    pub full: bool,
+    /// Every run in a full answer; otherwise only the runs with changes.
+    pub runs: Vec<RunNodesRecord>,
+}
+
+/// A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunFamily {
+    /// The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
+    pub version: i64,
+    /// Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`.
+    pub full: bool,
+    /// Every run of the family, newest first; a run the page holds that is not here is gone.
+    pub run_ids: Vec<Uuid>,
+    /// Newest first: every run in a full answer, otherwise each run whose version moved past `since`, and each group run or claimed run that has not ended, which change without moving it. A run waiting in the queue, or ended, changes only by its own events.
+    pub runs: Vec<RunRecord>,
 }
 
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
@@ -832,6 +865,18 @@ pub struct GroupRootFailure {
     pub blocked_node_count: i64,
 }
 
+/// What held a run back, with its node counts: a group run's root failures, or a blocked member's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunRootCauses {
+    /// The first 20 root failures.
+    pub root_failures: Vec<GroupRootFailure>,
+    pub root_failure_count: i64,
+    pub failed_node_count: i64,
+    pub skipped_node_count: i64,
+    /// Skipped nodes whose cause another member job built; zero outside a group run.
+    pub upstream_skipped_node_count: i64,
+}
+
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {
@@ -929,6 +974,12 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_select: Option<String>,
+    /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_exclude: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1420,6 +1471,14 @@ pub(crate) enum RerunFit {
     Beyond(String),
 }
 
+/// A frozen plan request and its verb; for a group, its members one by one, the request holding all their nodes, writers and jobs.
+#[derive(Debug)]
+pub(crate) struct FrozenPlan {
+    pub verb: String,
+    pub request: RunRequest,
+    pub members: Vec<crate::platform::models::PlanMember>,
+}
+
 /// A frozen ad-hoc request with its verb, how it fits a rerun of the runs it names, and which of those are still under way.
 #[derive(Debug)]
 pub(crate) struct FrozenAdhoc {
@@ -1670,6 +1729,8 @@ pub struct SelectionVocabulary {
     pub paths: Vec<VocabularyEntry>,
     /// `job:` names: the nodes each job or job group selects.
     pub jobs: Vec<VocabularyEntry>,
+    /// `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth.
+    pub job_paths: Vec<VocabularyEntry>,
     /// `source:` names, one node each.
     pub sources: Vec<VocabularyEntry>,
     /// `seed:` names, one node each.

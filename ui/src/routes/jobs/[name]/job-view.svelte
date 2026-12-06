@@ -3,8 +3,9 @@
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
+	import { pickNode } from '$lib/selection/graph-pick';
 	import { folderOf } from '$lib/lineage/catalog-graph';
-	import { plural } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
@@ -32,7 +33,7 @@
 	import { CONCURRENCY_DOCS, formatCost, narrowingText, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { memberLinks, publishedLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -68,11 +69,8 @@
 	const discovered = createResource((client, scope) => client.readDiscovered(scope), ['snapshot']);
 	const jobSets = $derived(def ? setsInJob(discovered.data ?? [], def.resolvedNodes) : []);
 	const boxes = $derived(discoveredBoxes(jobSets, def?.resolvedNodes ?? []));
-	// Why each member waits for another, node by node, from the catalog's lineage.
-	// Why members wait, node by node: as the server publishes it, or worked out from lineage for a
-	// snapshot that predates published reasons.
-	const published = $derived(def?.groupMembers ? publishedLinks(def.groupMembers) : null);
-	const links = $derived(published ?? (def?.groupMembers && memberJobs.data && catalog.data ? memberLinks(def.groupMembers, memberJobs.data, catalog.data) : new Map()));
+	// Why members wait, node by node; worked out from lineage once it has loaded, for a snapshot that predates published reasons.
+	const links = $derived(def?.groupMembers ? waitLinks(def.groupMembers, memberJobs.data ?? new Map(), catalog.data ?? []) : new Map());
 	const runs = $derived(jobRuns.data ?? []);
 	// The selection bar narrows the graph to what it selects inside the job, as on Lineage: clicks on the
 	// graph pick nodes for the details panel and never narrow.
@@ -94,23 +92,18 @@
 	const showCost = $derived(runs.some((r) => r.cost !== null));
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
-	function run(keys: string[]) {
-		void goto(to(planHref(keys, 'build', { job: name })));
+	function run() {
+		void goto(to(planHref([], 'build', { job: name })));
 	}
 	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
 	let tab = $state<'overview' | 'runs' | 'code' | 'history'>(page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview');
-	// Nodes picked in the graph, by catalog key. A job runs with or without them; a group's pick runs as an ad-hoc command.
+	// Nodes clicked in the graph, by catalog key, for the details panel; what runs is the selection bar's.
 	let picked = $state<string[]>([]);
-	let graph = $state<{ clear: () => void }>();
 	// On a group's graph: the member job, or one of its nodes, selected.
 	let memberSelection = $state<MemberSelection | null>(null);
 	$effect(() => {
 		if (def?.kind === 'group') picked = memberSelection?.node ? [memberSelection.node] : [];
 	});
-	function clearSelection() {
-		graph?.clear();
-		memberSelection = null;
-	}
 	// A group's sidebar works as Lineage's: closed until something is selected, then as the person last left it.
 	const details = createDetailsPanel('job-group', () => !!memberSelection);
 	const railOpen = $derived(def?.kind !== 'group' || details.open);
@@ -119,7 +112,6 @@
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
-	const canRunPicked = $derived(app.client.supports('launchAdhocRun'));
 	const latest = $derived(runs[0] ?? null);
 	// While the job's latest run is active, its nodes show that run's progress: running, succeeded, failed.
 	const liveRunId = $derived(latest && isActiveRun(latest.status) ? latest.id : null);
@@ -156,6 +148,7 @@
 		actionError = null;
 		try {
 			await app.client.setTriggerStates(scope, [t.id], t.state === 'running' ? 'paused' : 'running');
+			triggers.refresh();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : String(e);
 		}
@@ -175,15 +168,8 @@
 </script>
 
 <AppTopbar title="Jobs" subject="{name} · Job">
-	{#if picked.length && def?.kind === 'job'}
-		<Button variant="ghost" onclick={clearSelection}>Clear selection</Button>
-		<GatedButton size="bar" requires="job.run" variant="outline" onclick={() => goto(to(planHref([], 'build', { job: name, exclude: picked })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run all but {picked.length}</GatedButton>
-		<GatedButton size="bar" requires="job.run" variant="default" onclick={() => run(picked)}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {picked.length} selected</GatedButton>
-	{:else if picked.length && canRunPicked}
-		<Button variant="ghost" onclick={clearSelection}>Clear selection</Button>
-		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(pickedNodes.map((n) => n.key))))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {picked.length} selected</GatedButton>
-	{:else if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {selection.countWithin.toLocaleString('en')} selected</GatedButton>
+	{#if selection.active && selection.countWithin && !selection.problem}
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"
@@ -191,7 +177,7 @@
 			variant="default"
 			disabled={!def || targetBlocked}
 			reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined}
-			onclick={() => run([])}
+			onclick={run}
 		><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	{/if}
 </AppTopbar>
@@ -245,10 +231,10 @@
 						<div class="graph-wait">{#if memberJobs.error}<p class="msg err">Couldn't load the member jobs: {memberJobs.error}</p>{:else}<Loading />{/if}</div>
 					{:else if def.kind === 'group'}
 						<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
-						<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
+						<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 					{:else if catalog.data}
 						{#key boxes.length}
-							<GraphBoundary><ScopeGraph bind:this={graph} keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} /></GraphBoundary>
+							<GraphBoundary><ScopeGraph keys={shownKeys} catalog={liveCatalog ?? catalog.data} {boxes} onselect={(keys) => (picked = keys)} onpick={(key, event) => pickNode(selection, { node: key }, event)} /></GraphBoundary>
 						{/key}
 					{:else}
 						{#if catalog.error}<p class="faint graph-wait">{catalog.error}</p>{:else}<div class="graph-wait"><Loading /></div>{/if}

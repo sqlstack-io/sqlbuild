@@ -57,6 +57,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use uuid::Uuid;
 
 /// One `CompiledObjectKey` per native pair, so shared keys convert once.
 #[derive(Debug)]
@@ -150,6 +151,8 @@ impl<'py> pyo3::FromPyObject<'_, 'py> for ResourceRow {
 #[derive(Debug)]
 pub struct NativeProjectGraph {
     pub(crate) graph: ProjectGraph,
+    /// Unique among this process's graphs, so work computed from one graph is never taken for another's.
+    pub(crate) id: Uuid,
 }
 
 /// Static compiled project graph held natively; dict views are built only when read.
@@ -176,7 +179,15 @@ impl NativeProjectGraph {
 
     /// Wrap a graph another native stage built, such as project assembly.
     pub fn new(graph: ProjectGraph) -> Self {
-        Self { graph }
+        Self {
+            graph,
+            id: Uuid::now_v7(),
+        }
+    }
+
+    /// This graph's process-unique identity.
+    pub fn id(&self) -> Uuid {
+        self.id
     }
 }
 

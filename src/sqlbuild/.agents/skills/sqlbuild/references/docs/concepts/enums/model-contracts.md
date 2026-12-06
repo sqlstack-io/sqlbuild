@@ -66,7 +66,7 @@ UNION ALL
 SELECT order_id, 'COURIER' FROM __ref("stg_partner_orders")
 ```
 
-```
+```text
 error[K013]: value 'COURIER' in column 'fulfillment_method' of model 'orders' is not a member of enum fulfillment_method
 ```
 

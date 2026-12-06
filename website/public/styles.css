@@ -354,6 +354,166 @@ pre {
 	color: var(--foreground);
 }
 
+/* Speed strip under the hero: one comparison per scenario, bars scaled within each. */
+section.speed {
+	padding: 40px 0 48px;
+}
+
+.speed-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px 24px;
+	margin-bottom: 20px;
+}
+
+.speed-head h2 {
+	font-size: 18px;
+	letter-spacing: -0.01em;
+}
+
+.speed-head a {
+	color: var(--primary);
+	font-size: 14px;
+	text-decoration: none;
+}
+
+.speed-head a:hover {
+	text-decoration: underline;
+}
+
+.speed-rows {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 32px;
+}
+
+.speed-row h3 {
+	margin: 0 0 12px;
+	color: var(--muted-foreground);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.speed-row dl {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+}
+
+.speed-row dl > div {
+	display: grid;
+	grid-template-columns: 64px minmax(0, 1fr);
+	align-items: center;
+	gap: 10px;
+}
+
+.speed-row dt {
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.speed-row dd {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	min-width: 0;
+}
+
+.speed-row .track {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+
+.speed-row .bar {
+	display: block;
+	height: 10px;
+	border-radius: var(--radius);
+	background: var(--faint);
+	opacity: 0.55;
+}
+
+.speed-row .lead .bar {
+	background: var(--primary);
+	opacity: 1;
+}
+
+.speed-row .lead dt,
+.speed-row .lead .time {
+	color: var(--foreground);
+	font-weight: 600;
+}
+
+/* A footnote marker; on a time it hangs past the column so the numbers stay aligned. */
+.speed-row .mark {
+	margin-left: 2px;
+	font-size: 9px;
+	line-height: 0;
+}
+
+.speed-row .dnf .mark {
+	align-self: flex-start;
+	margin-left: -6px;
+	line-height: 1;
+}
+
+.speed-row .time .mark {
+	position: absolute;
+	left: 100%;
+	top: 0.35em;
+}
+
+/* A tool that didn't finish: a label and a dashed line where its bar would be. */
+.speed-row .dnf .track {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.speed-row .dnf .track::after {
+	content: '';
+	flex: 1;
+	border-top: 1px dashed var(--faint);
+}
+
+.speed-foot {
+	margin: 28px 0 0;
+	color: var(--muted-foreground);
+	font-size: 12px;
+}
+
+.speed-row .time {
+	position: relative;
+	flex: none;
+	width: 64px;
+	text-align: right;
+	color: var(--muted-foreground);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+	.speed-rows {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 640px) {
+	.speed-rows {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 24px;
+	}
+}
+
 /* Sections */
 section {
 	padding: 72px 0;

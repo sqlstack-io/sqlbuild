@@ -40,6 +40,10 @@ pub struct ProjectGraph {
     pub(crate) name_index: HashMap<String, usize>,
     /// Each job and job group's resolved selection, or why it fails; `None` until a command attaches jobs.
     pub jobs: Option<BTreeMap<String, Result<BTreeSet<ObjectKey>, SelectorError>>>,
+    /// Each attached job's declaration file relative to the project, such as `orchestration/jobs/billing/post.toml`, or `None` where its catalog does not know it; `jobpath:` selects by it.
+    pub job_files: BTreeMap<String, Option<String>>,
+    /// The functions each job's selectors name without walking the graph, which alone take its settings; a job absent here gives them to every function it selects.
+    pub job_functions: Option<BTreeMap<String, BTreeSet<ObjectKey>>>,
     /// The audit names `audit:` selects; `None` where a command cannot select audits.
     pub audits: Option<BTreeSet<String>>,
     /// What each run named by `run:`, `failed:` or `skipped:` selected, by the ID as typed; `None` until a command attaches them.
@@ -60,16 +64,23 @@ pub struct RunResults {
 /// What one job or job group selects: its own selector tokens, its member jobs, or resolved keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobSelection {
+    /// A job's selector tokens, and where they are not as written, such as a frozen run's node names, its `(select, exclude)` as written, which decide the functions that take its settings.
     Job {
         select: Vec<String>,
         exclude: Vec<String>,
+        written: Option<(Vec<String>, Vec<String>)>,
+        /// The file the job is declared in, relative to the project; `None` where the catalog does not know it, such as a frozen run's pinned jobs.
+        file: Option<String>,
     },
     Group {
         members: Vec<String>,
     },
-    /// A selection already resolved, such as a published job's.
+    /// A selection already resolved, such as a published job's, with its `(select, exclude)` as written where known; without them, every function it selects takes its settings.
     Resolved {
         keys: Vec<ObjectKey>,
+        written: Option<(Vec<String>, Vec<String>)>,
+        /// As for [`JobSelection::Job`].
+        file: Option<String>,
     },
     /// A job that selects no nodes, such as a janitor job; naming it is an error that says why.
     Unselectable {

@@ -701,3 +701,41 @@ fn given_dynamic_model_headers_when_validating_then_refresh_fields_are_checked()
         );
     }
 }
+
+#[test]
+fn given_a_model_warehouse_when_validating_then_every_target_with_names_must_define_it() {
+    let test_cases = [
+        ValidateTestCase {
+            description: "a name the only target with warehouse names defines",
+            config: vec![("warehouse", Value::Str("large"))],
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "a name that target does not define",
+            config: vec![("warehouse", Value::Str("larg"))],
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily' names warehouse 'larg', which target prod does not define",
+        },
+        ValidateTestCase {
+            description: "a blank name",
+            config: vec![("warehouse", Value::Str(" "))],
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': warehouse must name a warehouse from a target's [targets.<target>.warehouses]",
+        },
+    ];
+
+    for test_case in test_cases {
+        let outcome =
+            validation_outcome(test_case.config, test_case.references, test_case.query_sql);
+
+        assert_eq!(
+            outcome, test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}

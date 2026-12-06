@@ -45,6 +45,29 @@ test('a selection of whole folders and a node outside them draws all of it by fo
 	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
 	for (const folder of FOLDERS) await expect(cards.filter({ hasText: folder })).toHaveCount(1);
 	// The folders wait on each other in a chain: an edge from each folder to the next, the outside node's too.
-	await expect(page.locator('.svelte-flow__edge')).toHaveCount(FOLDERS.length - 1);
+	await expect(page.locator('.svelte-flow__edge[data-id^="group:"][data-id*="-group:"]')).toHaveCount(FOLDERS.length - 1);
+	// A stub at each end stands for what the selection leaves out: staging, which north reads, and the rest of inland.
+	for (const stub of ['stub:upstream:staging', 'stub:downstream:inland']) await expect(page.locator(`.svelte-flow__node[data-id="${stub}"]`)).toHaveCount(1);
+	await expect(page.locator('.svelte-flow__edge')).toHaveCount(FOLDERS.length + 1);
 	await page.screenshot({ path: test.info().outputPath('folders-and-a-node.png') });
+	// Opening a folder draws its models; Reset closes it again, back to one card per folder.
+	const opened = page.locator(`.svelte-flow__node[data-id="model:${model(FOLDERS[0], 1)}"]`);
+	await cards.filter({ hasText: FOLDERS[0] }).click();
+	await expect(cards).toHaveCount(FOLDERS.length - 1);
+	await expect(opened).toHaveCount(1);
+	await page.screenshot({ path: test.info().outputPath('folder-open.png') });
+	await page.getByTitle('Reset layout').click();
+	await expect(cards).toHaveCount(FOLDERS.length);
+	await expect(opened).toHaveCount(0);
+	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
+	await page.screenshot({ path: test.info().outputPath('after-reset.png') });
+	// Expand all again when everything is open draws the same cards, laid out again rather than piled at one spot.
+	const expandAll = page.getByRole('button', { name: 'Expand all' });
+	await expandAll.click();
+	await expect(cards).toHaveCount(0);
+	await expandAll.click();
+	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0);
+	await expect
+		.poll(() => page.locator('.svelte-flow__node[data-id^="model:"]').evaluateAll((els) => new Set(els.map((e) => (e as HTMLElement).style.transform)).size))
+		.toBeGreaterThan(PER_FOLDER);
 });

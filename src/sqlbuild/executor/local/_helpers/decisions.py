@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 from collections.abc import Mapping, Sequence
@@ -14,7 +15,11 @@ from typing import Any
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
 
-from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_segments
+from sqlbuild._native import (
+    CompiledResourceType,
+    SqlTestPlanEntry,
+    render_sql_test_comparison_segments,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.local._helpers.conversion import (
     check_all,
@@ -26,6 +31,7 @@ from sqlbuild.executor.local._helpers.conversion import (
 from sqlbuild.executor.local._helpers.local_inputs import local_inputs
 from sqlbuild.executor.local._helpers.positions import placed_refusal
 from sqlbuild.executor.local._helpers.schema import project_schema, python_functions
+from sqlbuild.executor.local._helpers.seeds import local_seed_cast
 from sqlbuild.executor.local._helpers.session import session_time_zone
 from sqlbuild.executor.local.constants import (
     CONVERSION_CACHE_DIR,
@@ -42,6 +48,8 @@ from sqlbuild.executor.local.models import (
     ConvertedSql,
     DecisionContext,
     LocalRefusal,
+    LocalSeed,
+    LocalSeedCast,
     LocalSqlCheck,
     RunOnDecision,
     Segment,
@@ -240,13 +248,69 @@ def _converted_decision(*, entry: SqlTestPlanEntry, context: DecisionContext) ->
             relied_on=conversion.relied_on,
         )
     sources: TestSources = _test_sources(entry=entry, context=context)
+    seed_refusals: dict[str, tuple[LocalRefusal, ...]] = _seed_file_refusals(
+        entry=entry, context=context
+    )
+    refused_origins: frozenset[str] = frozenset(f"seed '{name}'" for name in seed_refusals)
+    refused_mocks: tuple[Segment, ...] = tuple(
+        segment for segment in sources.segments if segment.origin in refused_origins
+    )
     return RunOnDecision(
         name=entry.name,
         run_on=RUN_ON_WAREHOUSE,
-        refusals=tuple(
-            placed_refusal(refusal=refusal, sources=sources) for refusal in conversion.refusals
+        refusals=(
+            *itertools.chain.from_iterable(seed_refusals.values()),
+            *(
+                placed_refusal(refusal=refusal, sources=sources)
+                for refusal in conversion.refusals
+                if not _starts_within(refusal=refusal, segments=refused_mocks)
+            ),
         ),
     )
+
+
+def _starts_within(*, refusal: Mapping[str, Any], segments: Sequence[Segment]) -> bool:
+    """Whether the refused text starts in one of `segments`, mocks a seed refusal already names."""
+
+    span: Mapping[str, int] | None = refusal.get("span")
+    return span is not None and any(
+        segment.start <= int(span["start"]) < segment.end for segment in segments
+    )
+
+
+def _seed_file_refusals(
+    *, entry: SqlTestPlanEntry, context: DecisionContext
+) -> dict[str, tuple[LocalRefusal, ...]]:
+    """Why each seed the test reads from its file, unmocked, can't load into DuckDB, by seed."""
+
+    chain: frozenset[str] = frozenset(step.model_name for step in entry.chain)
+    read: set[str] = set()
+    for model in getattr(context.project, "models", ()):
+        if model.name in chain:
+            read.update(
+                dep.name for dep in model.deps if dep.resource_type == CompiledResourceType.SEED
+            )
+    read -= set(entry.mock_seed_names)
+    refusals: dict[str, tuple[LocalRefusal, ...]] = {}
+    for seed in getattr(context.project, "seeds", ()):
+        if seed.name not in read:
+            continue
+        cast: LocalSeedCast | tuple[LocalRefusal, ...] = local_seed_cast(
+            seed=LocalSeed(
+                name=seed.name,
+                file_path=seed.seed_file.file_path,
+                path=seed.seed_file.relative_path.as_posix(),
+                columns=tuple((column.name, column.type) for column in seed.schema_entry.columns),
+                csv_settings=seed.schema_entry.csv_settings,
+            ),
+            text_table=f"{seed.name}__text",
+            dialect=context.dialect,
+            time_zone=context.time_zone,
+            help=f"give the test rows for it in a `__seed__{seed.name}` CTE",
+        )
+        if not isinstance(cast, LocalSeedCast):
+            refusals[seed.name] = cast
+    return refusals
 
 
 def _test_sources(*, entry: SqlTestPlanEntry, context: DecisionContext) -> TestSources:

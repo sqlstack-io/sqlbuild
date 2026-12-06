@@ -13,14 +13,14 @@ archives once their retention window passes, prompting for confirmation before c
 sqb janitor
 ```
 
-```
+```ansi
 Archiving 3 relations...
-  1/3  archived  analytics.old_orders -> analytics._sqb_archive__20261022t101500z__old_orders        OK  0.21s
-  ...
+  1/3  [2marchived[0m  analytics.old_orders -> analytics._sqb_archive__20261022t101500z__old_orders        [32mOK[0m  [2m0.21s[0m
+[2m  ...[0m
 Deleting 1 expired archive...
-  1/1  deleted   analytics._sqb_archive__20261001t080000z__old_inventory  OK  0.12s
+  1/1  [2mdeleted[0m   analytics._sqb_archive__20261001t080000z__old_inventory  [32mOK[0m  [2m0.12s[0m
 
-✓ Janitor completed  archived 3, deleted 1, pruned 0  (0.81s)
+[32m✓[0m Janitor completed  [2marchived 3, deleted 1, pruned 0  (0.81s)[0m
 ```
 
 Janitor is disabled until `enabled = true` is set under [`[janitor]`](#configuration). To run it
@@ -46,7 +46,7 @@ sqb janitor [flags]
 | `--drop-old-name-view <name>` | Drop a [compatibility view](/docs/concepts/models/migrations#old-names) early (repeatable; `C503` if none recorded) |
 | `--verbose`, `-v` | Show all preview entries and every skipped object with its reason |
 | `--json` | Emit plan and result JSON on stdout (preview/prompt/progress go to stderr) |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 ## Lifecycle
 

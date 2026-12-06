@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
+use crate::runs::_helpers::lifecycle::reads::{list_runs_in, run_family_in};
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     execution::run_execution::run_execution, listings::list_runs::list_runs,
@@ -200,14 +200,14 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
             // with its group and its retry, and not its fellow members.
             let around = |run_id| async move {
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-                let (transaction, listed) =
-                    list_runs_in(transaction, scope, RunsListing::Around(run_id))
-                        .await
-                        .expect("around");
+                let (transaction, family) = run_family_in(transaction, scope, (run_id, None))
+                    .await
+                    .expect("family");
                 commit(transaction).await.expect("commit");
-                listed
+                family
+                    .expect("run in its family")
+                    .run_ids
                     .into_iter()
-                    .map(|record| record.run_id)
                     .collect::<std::collections::BTreeSet<_>>()
             };
             assert_eq!(

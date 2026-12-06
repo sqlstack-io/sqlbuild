@@ -12,9 +12,12 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Using SQLBuild with dbt](concepts/dbt-compatibility/overview.md) (`concepts/dbt-compatibility/overview`) - Run dbt and SQLBuild side by side with coordinated selection and SQLBuild models downstream.
 - [Selection](concepts/dbt-compatibility/selection.md) (`concepts/dbt-compatibility/selection`) - How select and exclude flags route work across the dbt and SQLBuild graphs.
 - [Adding SQLBuild models](concepts/dbt-compatibility/adding-sqlbuild-models.md) (`concepts/dbt-compatibility/adding-sqlbuild-models`) - Grow into SQLBuild's own models, tests, audits, and scenarios downstream of your dbt project.
+- [SQLBuild vs dbt](compare/dbt.md) (`compare/dbt`) - dbt unit-tests one model. SQLBuild tests the whole pipeline.
+- [SQLBuild vs SQLMesh](compare/sqlmesh.md) (`compare/sqlmesh`) - SQLMesh needs a state database. SQLBuild keeps its state in your warehouse.
+- [SQLBuild vs Bruin](compare/bruin.md) (`compare/bruin`) - Bruin runs your SQL. SQLBuild reads it as one graph and checks it before anything runs.
 - [Feature Comparison](feature-comparison.md) (`feature-comparison`) - Feature comparison between SQLBuild, dbt, and SQLMesh.
 - [Roadmap](roadmap.md) (`roadmap`) - What's coming next in SQLBuild.
-- [Benchmarks](benchmarks.md) (`benchmarks`) - SQLBuild and dbt v2 compiling the same 10,000-model project: cold, unchanged, one-model and 1% edits.
+- [Benchmarks](benchmarks.md) (`benchmarks`) - SQLBuild against dbt v2, SQLMesh and Bruin on the same generated project: cold, unchanged and edited.
 
 ## Build models
 

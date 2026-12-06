@@ -94,6 +94,11 @@ By default, SQLLoad normalizes table and column names to `snake_case` (`OrderID`
 Pass `naming="source"` on `@loader` to preserve exact source casing (intermediate loaders default
 to `"source"`).
 
+A table that already exists keeps its own names: rows land in its columns as stored, such as
+`ORDER_TOTALS."X_RETURN_RATE:MEAN"`, and only new columns take `naming`. See
+[Loading into an existing table](../sources.md#loads) for how each warehouse matches
+names and how to declare such columns.
+
 ## Schema changes
 
 Set `on_schema_change` on the managed source YAML (or on `@loader` for an

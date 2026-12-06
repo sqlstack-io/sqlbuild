@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -17,10 +17,69 @@ const catalog = new Map([...staging.map((n) => entry(n.nodeKey.slice(6), 'sql/mo
 const members = [run('small', 'small_job', 'queued'), run('big', 'big_job', 'failed')];
 const tree = runTree(members, [...staging, ...marts, ...small], catalog);
 
+/** A row's roll-up; with `below`, worked out from the rows under it instead of read off the row. */
+function rollup(row: TreeRow, below = false): Pick<TreeRow, 'counts' | 'start' | 'end' | 'worst'> {
+	if (!below) return { counts: row.counts, start: row.start, end: row.end, worst: row.worst };
+	const rows = row.children.map((c) => rollup(c, c.kind !== 'node'));
+	const counts = Object.fromEntries(Object.keys(row.counts).map((k) => [k, rows.reduce((n, c) => n + c.counts[k as keyof typeof c.counts], 0)])) as TreeRow['counts'];
+	const starts = rows.flatMap((c) => (c.start === null ? [] : [c.start]));
+	const open = rows.some((c) => c.end === null && c.counts.running + c.counts.waiting > 0);
+	const ends = rows.flatMap((c) => (c.end === null ? [] : [c.end]));
+	const order = ['running', 'failed', 'not_run', 'skipped', 'waiting', 'built'] as const;
+	return { counts, start: starts.length ? Math.min(...starts) : null, end: open || !ends.length ? null : Math.max(...ends), worst: order.find((s) => counts[s] > 0) ?? 'waiting' };
+}
+
 const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
 const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
 
 describe('runTree', () => {
+	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
+		let seed = 3;
+		const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+		const dirs = ['sql/models/core/staging', 'sql/models/core/marts', 'sql/models/core/marts/finance', 'sql/models/other'];
+		const big = Array.from({ length: 120 }, (_, i) => node(i < 100 ? 'big' : 'small', `n${i}`, 'pending'));
+		const listing = new Map(big.map((n, i) => entry(n.nodeKey.slice(6), `${dirs[Math.floor(rnd() * dirs.length)]}/n${i}.sql`)));
+		const jobs = [{ ...run('big', 'big_job', 'running'), startedAt: at(0) } as Run, run('small', 'small_job', 'queued')];
+		let nodes = big;
+		let before = runTree(jobs, nodes, listing);
+		// The same run with every job left closed: its rows never read, its jobs roll up from their nodes as they move.
+		const closed = new Map(listing);
+		runTree(jobs, nodes, closed);
+		for (let step = 1; step <= 200; step++) {
+			const i = Math.floor(rnd() * nodes.length);
+			const status = (['running', 'success', 'failed', 'skipped', 'pending'] as const)[Math.floor(rnd() * 5)];
+			nodes = nodes.map((n, j) => (j === i ? node(n.runId, n.nodeKey.slice(6), status, step, status === 'running' || status === 'pending' ? null : step + 1) : n));
+			const after = runTree(jobs, nodes, listing);
+			expect(after, `step ${step}`).toEqual(runTree(jobs, nodes, new Map(listing)));
+			// The job that did not move keeps its row's children, the same arrays.
+			const other = nodes[i].runId === 'big' ? 'small_job' : 'big_job';
+			expect(after.find((r) => r.label === other)!.children).toBe(before.find((r) => r.label === other)!.children);
+			expect(runTree(jobs, nodes, closed).map((j) => rollup(j)), `step ${step}`).toEqual(runTree(jobs, nodes, new Map(listing)).map((j) => rollup(j)));
+			// A job that ended reads its nodes' roll-up: the same counts, span and state as its rows below it give.
+			for (const job of runTree(jobs.map((j) => ({ ...j, status: 'failed' }) as Run), nodes, listing)) expect(rollup(job), `step ${step}`).toEqual(rollup({ ...job, children: [...job.children] }, true));
+			before = after;
+		}
+	});
+
+	it('builds no folder or node row of a job until something reads its rows', () => {
+		let read = 0;
+		const counting = new (class extends Map<string, CatalogNode> {
+			override get(key: string) {
+				read += 1;
+				return super.get(key);
+			}
+		})(catalog);
+		const jobs = runTree(members, [...staging, ...marts, ...small], counting);
+		expect(jobs.map((j) => [j.label, j.counts.total, j.worst])).toEqual([
+			['big_job', 60, 'running'],
+			['small_job', 3, 'waiting']
+		]);
+		expect(visibleRows(jobs, view()).length).toBe(2);
+		expect(read, 'catalog reads for a closed tree').toBe(0);
+		expect(jobs[0].children.length).toBe(2);
+		expect(read).toBeGreaterThan(0);
+	});
+
 	it('puts the failed job first and groups a big job by folder, naming the shared chain once', () => {
 		expect(tree.map((r) => r.label)).toEqual(['big_job', 'small_job']);
 		// core/staging and core/marts share `core`, which is the job's own chain: no row of its own.

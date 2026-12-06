@@ -1,5 +1,7 @@
 //! A location's plan previews, run in its runtime from its last publication over its synced state.
 
+use std::collections::BTreeSet;
+use std::io::{self, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -7,6 +9,7 @@ use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyList, PyString};
 use serde_json::{Value, json};
+use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::warehouse_metadata::main::location_reads::preview_state_parts::preview_state_parts;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy;
 use sqlbuild_state::warehouse_state::main::warehouse_state::warehouse_state;
@@ -21,6 +24,8 @@ use crate::bindings::_helpers::plan_command::plan::location_plan;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
+use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
+use sqlbuild_python_project::group_plan::main::within_group_plan::within_group_plan;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 
@@ -62,7 +67,7 @@ fn requested_state(
     Ok(state)
 }
 
-/// One plan request's reply: `sqb plan`'s exit code and JSON output, or why it failed.
+/// One plan request's reply: `sqb plan`'s exit code and JSON output, or why it failed; a group member's plan counts the request's `upstream` nodes as built.
 pub(super) fn runtime_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -73,6 +78,11 @@ pub(super) fn runtime_plan<'py>(
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
     let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request)?;
     let pinned = pinned_plan(py, request)?;
+    let upstream: BTreeSet<String> = match request.get("upstream") {
+        Some(upstream) => serde_json::from_value(upstream.clone())
+            .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        None => BTreeSet::new(),
+    };
     argv.extend(pinned.flags.clone());
     let planned = || -> PyResult<(i32, Option<String>)> {
         let argv: Vec<Bound<'_, PyString>> =
@@ -93,7 +103,7 @@ pub(super) fn runtime_plan<'py>(
         };
         with_routed_request(&args, |request| location_plan(request, (project, &state)))
     };
-    let planned = within_pinned_build(&pinned, planned);
+    let planned = within_pinned_build(&pinned, || with_group_upstream(upstream, planned));
     Ok(match planned {
         Ok((exit_code, Some(output))) => json!({"exit_code": exit_code, "output": output}),
         Ok((_, None)) => {
@@ -111,6 +121,43 @@ pub(super) fn runtime_plan<'py>(
             json!({"failed": failure})
         }
         Err(error) => return Err(error),
+    })
+}
+
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.
+pub(super) fn runtime_group_plan<'py>(
+    py: Python<'py>,
+    held: Option<&HeldProject<'py>>,
+    request: &Value,
+) -> PyResult<Value> {
+    let members: &[Value] = request["members"].as_array().map_or(&[], Vec::as_slice);
+    let shared = ["copy", "version", "consumption", "project_dir", "target"];
+    within_group_plan(|| {
+        let mut replies: Vec<Value> = Vec::with_capacity(members.len());
+        for (index, member) in members.iter().enumerate() {
+            let progress = json!({PLAN_PROGRESS_KEY: {
+                "member": index + 1,
+                "of": members.len(),
+                "job": member["job"],
+            }});
+            py.detach(|| -> io::Result<()> {
+                let mut stdout = io::stdout().lock();
+                writeln!(stdout, "{progress}")?;
+                stdout.flush()
+            })?;
+            let mut planned: Value = member.clone();
+            for key in shared {
+                planned[key] = request[key].clone();
+            }
+            replies.push(match runtime_plan(py, held, &planned) {
+                Ok(reply) => reply,
+                Err(error) => {
+                    write_stderr(py, &format!("Location plan failed: {error}\n"))?;
+                    json!({})
+                }
+            });
+        }
+        Ok(json!({"members": replies}))
     })
 }
 

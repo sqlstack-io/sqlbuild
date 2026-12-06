@@ -159,7 +159,8 @@ Each `[targets.<name>]` table defines a build environment:
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
 | `missing_migration_origin` | `allow` (default), `require_confirmation`, or `deny` ([Migrations](models/migrations.md#missing-migration-origins)) |
-| `warehouses` | Snowflake command-group warehouses: `build`, `query`, `sync` ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
+| `warehouses` | Snowflake warehouse names, such as `large = "LARGE_WH"` ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
+| `build_warehouse`, `query_warehouse`, `sync_warehouse` | Name from `warehouses` that each command group runs on ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |
 | `concurrency` | Worker limit overriding `[settings] concurrency` ([Target concurrency](#target-concurrency)) |
 | `test_run_on`, `scenario_run_on` | `auto`, `local`, or `warehouse` (overrides `[settings]`) |
 | `ignore_audit_failures` | Overrides `[settings] ignore_audit_failures` ([Audits](audits.md#ignoring-audit-failures)) |
@@ -209,6 +210,9 @@ Worker limit precedence for `build`, `test`, `audit`, `seed`, `load`, and `scena
 3. `[targets.<name>] concurrency`
 4. `[settings] concurrency` in `sqlbuild_local.toml`
 5. `[settings] concurrency` in `sqlbuild_project.toml` (default `1`)
+
+`sqb clone` follows the same order, with a clone job's `clone.concurrency` in place of named
+jobs, but defaults to `8` when no layer sets a value ([clone](../cli/clone.md)).
 
 Values must be integers >= 1 (`D001` otherwise). See [Concurrency](concurrency.md) for
 orchestrated run limits.

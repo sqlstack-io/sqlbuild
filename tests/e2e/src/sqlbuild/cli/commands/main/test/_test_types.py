@@ -808,3 +808,20 @@ class ExpectedReferenceShapeE2ETestCase:
     command: tuple[str, ...]
     expected_return_code: int
     expected_output_fragment: str
+
+
+@dataclass(frozen=True)
+class SeedFileMockE2ETestCase:
+    """A unit test that reads the `currencies` seed, the seed's file, and what `sqb test` says.
+
+    `adapter` is `snowflake`, run with `--run-on local`, or `duckdb`, run on its own warehouse.
+    """
+
+    description: str
+    adapter: str
+    currencies_csv: str
+    test_sql: str
+    expected_exit_code: int
+    expected_text: str
+    note_type: str = "VARCHAR"
+    absent_texts: tuple[str, ...] = ()

@@ -10,7 +10,7 @@
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
 	import { bottomTabs, errorHeadline, pythonPlace } from './utils';
-	import { countsOf, logParts, perPart, type LogPart } from './utils/events';
+	import { countsOf, logParts, perPart, type LogBudget, type LogEntry, type LogPart } from './utils/events';
 	import type { RunNode, RunNodeError } from '$lib/api';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
@@ -84,9 +84,24 @@
 			if (--left === 0) break;
 		}
 	});
-	// The log in one part per run: a live update rebuilds and recounts only the runs it moved.
+	// The log in one part per run: a live update rebuilds and recounts only the runs it moved. A first read of many
+	// runs is built a slice of nodes per task, so no one task holds the page, and shown once every slice is in: the
+	// log shown until then stays, rather than lines filling in among those already drawn.
 	const held = new Map<string, LogPart>();
-	const parts = $derived(logParts(view.events, view.output, { nodes: logNodes, skipCause }, held));
+	const SLICE_NODES = 1000;
+	let slices = $state(0);
+	const built = $derived.by(() => {
+		void slices;
+		const budget: LogBudget = { nodes: SLICE_NODES, left: false };
+		return { parts: logParts(view.runLogs, { nodes: logNodes, skipCause, edges }, held, budget), left: budget.left };
+	});
+	let complete: LogEntry[][] = [];
+	const parts = $derived.by(() => (built.left ? complete : (complete = built.parts)));
+	$effect(() => {
+		if (!built.left) return;
+		const next = setTimeout(() => slices++);
+		return () => clearTimeout(next);
+	});
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());

@@ -26,7 +26,7 @@ sqb scenario test [flags]
 | `--explain` | Show where each scenario runs and why (plus `--since` reasons) |
 | `--concurrency N` | Run up to `N` scenarios concurrently (default: project `concurrency`) |
 | `--scenario-timeout <duration>` | Per-scenario warehouse timeout (e.g. `10m`, or `disabled`; not applied to local runs) |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 | `--verbose`, `--json` | Show passing expectations and full refusal details; emit structured JSON |
 
 ### Affected scenarios (`--since`)

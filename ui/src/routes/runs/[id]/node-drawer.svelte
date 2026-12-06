@@ -21,6 +21,7 @@
 	import { checksOf } from './utils/checks';
 	import { formatQueryCost } from './utils';
 	import { errorHeadline, errorTextOf, fullStamp, rowsText, skipCauses, tracebackOf, warehouseQueryUrl } from './utils';
+	import { groupedCount } from '$lib/format/plural';
 
 	// A node in this run, in a drawer from the right, modelled on the Lineage sidebar but
 	// scoped to the run: what it did here, its SQL as it ran, its last builds, what it printed, and where
@@ -153,14 +154,14 @@
 			{#if output.length}
 				<InspectorSection title="Output">
 					{#snippet meta()}
-						<span>{(output.reduce((sum, l) => sum + (l.omitted ?? 1), 0)).toLocaleString('en-GB')} lines</span>
+						<span>{groupedCount(output.reduce((sum, l) => sum + (l.omitted ?? 1), 0))} lines</span>
 						{#if output.some((l) => l.omitted)}<a class="viewer-link" href={to(`/runs/${n.runId}/output/${key}`)}>Open in viewer →</a>{/if}
 					{/snippet}
 					<div class="output">
 						{#each output.slice(-60) as l, i (i)}
 							{#if l.omitted}
 								<!-- The live view is capped: the rest is in the paged viewer. -->
-								<a class="omitted" href={to(`/runs/${n.runId}/output/${key}`)}>+{l.omitted.toLocaleString('en-GB')} lines · open in viewer →</a>
+								<a class="omitted" href={to(`/runs/${n.runId}/output/${key}`)}>+{groupedCount(l.omitted)} lines · open in viewer →</a>
 							{:else}
 								<div class:err={l.stream === 'stderr'}><span class="stream">{l.stream}</span><pre>{l.text}</pre></div>
 							{/if}

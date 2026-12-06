@@ -26,8 +26,7 @@ use crate::compiler::_helpers::sql_tests::helper_scope::{
     ResolvedHelper, ScopeGraph, ScopeRequest, helper_scope_ctes, merged_scoped_ctes,
 };
 use crate::compiler::_helpers::sql_tests::markers::{
-    ProtectedRanges, marker_names, marker_names_in, replace_callable_markers,
-    replace_dbt_ref_markers, replace_named_markers,
+    marker_names, replace_callable_markers, replace_dbt_ref_markers, replace_named_markers,
 };
 use crate::compiler::_helpers::sql_tests::partition_inputs::collapse_partition_inputs;
 use crate::compiler::_helpers::sql_tests::reader_references::{
@@ -41,7 +40,13 @@ use crate::compiler::_helpers::sql_tests::relation_markers::named_marker_calls;
 use crate::compiler::_helpers::sql_tests::rendering::{
     RenderRequest, render_comparison_sql, rendered_chain_steps, sql_test_parser,
 };
+use crate::compiler::_helpers::sql_tests::seed_file_mocks::{
+    SeedFileMocks, SeedFileRequest, TestSeedFileMocks,
+};
 use crate::compiler::_helpers::sql_tests::simple_template::simple_analysis_template;
+use crate::compiler::_helpers::sql_tests::unresolved_references::{
+    UnresolvedReferenceRequest, unresolved_reference_warnings,
+};
 use crate::compiler::models::{
     SqlTestAssertionStep, SqlTestChainBatch, SqlTestChainStep, SqlTestCte, SqlTestPlan,
     SqlTestPlanBatch, SqlTestPlanBatchOutcome, SqlTestPlanFunction, SqlTestPlanPayload,
@@ -70,9 +75,9 @@ pub(crate) const MOCK_CTE_PREFIXES: [&str; 5] = [
 ];
 pub(crate) const EXPECTED_PREFIX: &str = "__expected__";
 pub(crate) const ASSERT_PREFIX: &str = "__assert__";
-const REF_FUNCTION: &str = "__ref";
-const SOURCE_FUNCTION: &str = "__source";
-const SEED_FUNCTION: &str = "__seed";
+pub(crate) const REF_FUNCTION: &str = "__ref";
+pub(crate) const SOURCE_FUNCTION: &str = "__source";
+pub(crate) const SEED_FUNCTION: &str = "__seed";
 pub(crate) const DBT_REF_FUNCTION: &str = "__dbt_ref";
 const UDF_FUNCTION: &str = "__udf";
 const TABLE_FUNCTION: &str = "__table_fn";
@@ -105,6 +110,8 @@ struct ProjectContext {
     max_real_models: Option<usize>,
     /// Each model query's reserved CTE name, since every test reading the model checks it.
     reserved_ctes: Arc<Mutex<HashMap<String, Option<String>>>>,
+    /// Each seed's file mock, for a test that reads the seed without mocking it.
+    seed_files: Arc<SeedFileMocks>,
 }
 
 #[derive(Clone, Debug)]
@@ -545,6 +552,11 @@ pub(crate) fn plan_batch(request: SqlTestPlanBatch) -> Result<SqlTestPlanBatchOu
     let rejects_nested_with =
         SliceDialect::new(request.sql_analysis_dialect.as_deref()).rejects_nested_with();
     let context = ProjectContext {
+        seed_files: Arc::new(SeedFileMocks::new(
+            request.seeds,
+            &request.lexical_syntax,
+            request.sql_analysis_dialect.as_deref(),
+        )),
         models: request
             .models
             .into_iter()
@@ -782,16 +794,6 @@ fn plan_model_test(
         &fixtures.mock_table_functions,
         (context.parser, &context.patterns.lexical),
     );
-    fixtures.scope = ScopeGraph::new(&ScopeRequest {
-        fixtures: &fixtures,
-        patterns: &context.patterns,
-        file_label: &plan.file_label,
-        rename_dialect: (context.sql_analysis_enabled || context.rejects_nested_with)
-            .then_some(context.parser),
-        flat_dialect: context.rejects_nested_with,
-        slice_dialect: SliceDialect::new(Some(&context.dialect)),
-        read_helper_names: &plan.reads.read_helper_names,
-    })?;
     let expected_names = chain_root_names(
         plan.expected_model_names,
         &plan.reads,
@@ -806,44 +808,37 @@ fn plan_model_test(
         patterns: &context.patterns,
     };
     let ordered_names = topo_sort_model_chain(&topo_request);
-    if let Some(limit) = context.max_real_models {
-        let real_models: Vec<String> = ordered_names
-            .iter()
-            .filter(|name| context.models.contains_key(*name))
-            .cloned()
-            .collect();
-        let chain = RealModelChain {
-            test_name: &plan.test_name,
-            file_label: &plan.file_label,
-            roots: &expected_names,
-            real_models: &real_models,
-            limit,
-        };
-        if let Some(message) =
-            real_model_limit_message(&chain, |name| real_model_inputs(&topo_request, name))
-        {
-            return Ok(PlannedResponse {
-                request: RenderRequest {
-                    chain: Vec::new(),
-                    assertions: Vec::new(),
-                    sql_analysis_enabled: context.sql_analysis_enabled,
-                    set_difference_operator: context.set_difference_operator.clone(),
-                    sql_analysis_dialect: Some(context.dialect.clone()),
-                    probe_step_index: None,
-                    actual_relations: HashMap::new(),
-                    output_step_index: None,
-                },
-                model_names: real_models,
-                warnings: vec![SqlTestPlanWarning {
-                    model_name: None,
-                    severity: "error",
-                    message,
-                }],
-            });
-        }
+    if let Some(response) = real_model_limit_response(
+        (&plan.test_name, &plan.file_label),
+        &ordered_names,
+        &topo_request,
+        context,
+    ) {
+        return Ok(response);
     }
     let mut warnings: Vec<SqlTestPlanWarning> = Vec::new();
     let mut reported_missing_mocks: HashSet<(&'static str, String)> = HashSet::new();
+    let seed_files = seed_file_mocks(
+        (&plan.test_name, &plan.model_query_overrides),
+        &ordered_names,
+        &fixtures,
+        context,
+    );
+    fixtures.mock_seeds.extend(seed_files.mocks);
+    for (seed, warning) in seed_files.failures {
+        reported_missing_mocks.insert((SEED_FUNCTION, seed));
+        warnings.push(warning);
+    }
+    fixtures.scope = ScopeGraph::new(&ScopeRequest {
+        fixtures: &fixtures,
+        patterns: &context.patterns,
+        file_label: &plan.file_label,
+        rename_dialect: (context.sql_analysis_enabled || context.rejects_nested_with)
+            .then_some(context.parser),
+        flat_dialect: context.rejects_nested_with,
+        slice_dialect: SliceDialect::new(Some(&context.dialect)),
+        read_helper_names: &plan.reads.read_helper_names,
+    })?;
     let mut reachable_mocks: HashSet<String> = HashSet::new();
     let mut analysis_resolved: HashMap<String, AnalysisResolvedSql> = HashMap::new();
     let mut textual_chain: TextualChain = TextualChain::default();
@@ -1331,6 +1326,72 @@ fn resolve_assertion_textual_sql(
         },
         reached,
     ))
+}
+
+/// The response that fails a test whose chain runs more real models than the project allows.
+fn real_model_limit_response(
+    (test_name, file_label): (&str, &str),
+    ordered_names: &[String],
+    topo_request: &TopoSortRequest<'_>,
+    context: &ProjectContext,
+) -> Option<PlannedResponse> {
+    let limit: usize = context.max_real_models?;
+    let real_models: Vec<String> = ordered_names
+        .iter()
+        .filter(|name| context.models.contains_key(*name))
+        .cloned()
+        .collect();
+    let chain = RealModelChain {
+        test_name,
+        file_label,
+        roots: topo_request.expected_names,
+        real_models: &real_models,
+        limit,
+    };
+    if let Some(message) =
+        real_model_limit_message(&chain, |name| real_model_inputs(topo_request, name))
+    {
+        return Some(PlannedResponse {
+            request: RenderRequest {
+                chain: Vec::new(),
+                assertions: Vec::new(),
+                sql_analysis_enabled: context.sql_analysis_enabled,
+                set_difference_operator: context.set_difference_operator.clone(),
+                sql_analysis_dialect: Some(context.dialect.clone()),
+                probe_step_index: None,
+                actual_relations: HashMap::new(),
+                output_step_index: None,
+            },
+            model_names: real_models,
+            warnings: vec![SqlTestPlanWarning {
+                model_name: None,
+                severity: "error",
+                message,
+            }],
+        });
+    }
+    None
+}
+
+/// File mocks for the seeds the test's chain reads without mocking them.
+fn seed_file_mocks(
+    (test_name, overrides): (&str, &BTreeMap<String, String>),
+    ordered_names: &[String],
+    fixtures: &TestFixtures,
+    context: &ProjectContext,
+) -> TestSeedFileMocks {
+    let mut chain: Vec<(&str, &str)> = Vec::with_capacity(ordered_names.len());
+    for name in ordered_names {
+        if let Some(model) = context.models.get(name) {
+            chain.push((name, overrides.get(name).unwrap_or(&model.query_sql)));
+        }
+    }
+    context.seed_files.for_test(SeedFileRequest {
+        test_name,
+        chain,
+        mocked: &fixtures.mock_seeds,
+        patterns: &context.patterns,
+    })
 }
 
 fn classify_fixtures(
@@ -1838,78 +1899,6 @@ fn replace_relation_markers<'a>(
         &patterns.lexical,
         |name| replacements.get(&(DBT_REF_FUNCTION, name)).cloned(),
     ))
-}
-
-struct UnresolvedReferenceRequest<'a> {
-    sql: &'a str,
-    test_name: &'a str,
-    model_name: &'a str,
-    patterns: &'a SqlTestPatterns,
-    reported: &'a mut HashSet<(&'static str, String)>,
-}
-
-/// Report each unmocked reference once per test, attributed to the first step reaching it.
-fn unresolved_reference_warnings(
-    request: UnresolvedReferenceRequest<'_>,
-) -> Vec<SqlTestPlanWarning> {
-    let UnresolvedReferenceRequest {
-        sql,
-        test_name,
-        model_name,
-        patterns,
-        reported,
-    } = request;
-    if !patterns.test_reference.is_match(sql) {
-        return Vec::new();
-    }
-    let mut warnings: Vec<SqlTestPlanWarning> = Vec::new();
-    let mut warn = |kind: &'static str, name: String, message: String| {
-        if reported.insert((kind, name)) {
-            warnings.push(SqlTestPlanWarning {
-                model_name: Some(model_name.to_string()),
-                severity: "error",
-                message,
-            });
-        }
-    };
-    let mut protected = ProtectedRanges::new(&patterns.lexical, sql);
-    for name in marker_names_in(&patterns.reference, &mut protected) {
-        let message = format!(
-            "test '{test_name}': model '{model_name}' references __ref(\"{name}\") which has no mock and is not in the expected chain"
-        );
-        warn(REF_FUNCTION, name, message);
-    }
-    for (pattern, function_name) in [
-        (&patterns.source, SOURCE_FUNCTION),
-        (&patterns.seed, SEED_FUNCTION),
-    ] {
-        for name in marker_names_in(pattern, &mut protected) {
-            let message = format!(
-                "test '{test_name}': model '{model_name}' references {function_name}(\"{name}\") which has no mock"
-            );
-            warn(function_name, name, message);
-        }
-    }
-    for captures in patterns.dbt_reference.captures_iter(sql) {
-        let Some(full) = captures.get(0) else {
-            continue;
-        };
-        if protected.contains(full.start()) {
-            continue;
-        }
-        let Some(first) = captures.get(1).map(|value| value.as_str()) else {
-            continue;
-        };
-        let name = captures.get(2).map_or_else(
-            || first.to_string(),
-            |second| format!("{first}__{}", second.as_str()),
-        );
-        let message = format!(
-            "test '{test_name}': model '{model_name}' references __dbt_ref__{name} which has no mock"
-        );
-        warn(DBT_REF_FUNCTION, name, message);
-    }
-    warnings
 }
 
 fn unreachable_mock_warnings(

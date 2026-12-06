@@ -25,7 +25,7 @@ archives once their retention window passes, prompting for confirmation before c
 sqb janitor
 ```
 
-```
+```text
 Archiving 3 relations...
   1/3  archived  analytics.old_orders -> analytics._sqb_archive__20261022t101500z__old_orders        OK  0.21s
   ...
@@ -58,7 +58,7 @@ sqb janitor [flags]
 | `--drop-old-name-view <name>` | Drop a [compatibility view](../concepts/models/migrations.md#old-names) early (repeatable; `C503` if none recorded) |
 | `--verbose`, `-v` | Show all preview entries and every skipped object with its reason |
 | `--json` | Emit plan and result JSON on stdout (preview/prompt/progress go to stderr) |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Lifecycle
 

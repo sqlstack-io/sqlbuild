@@ -139,6 +139,9 @@ pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
+/// The code refusing an ad-hoc build of one job group, which runs only as the group.
+pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
+
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";

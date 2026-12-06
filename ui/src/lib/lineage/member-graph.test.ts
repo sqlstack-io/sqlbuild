@@ -17,7 +17,7 @@ import {
 	memberGraph,
 	memberLinks,
 	memberNodeId,
-	publishedLinks,
+	waitLinks,
 	memberReach,
 	needsBuilding,
 	pairKey,
@@ -71,21 +71,23 @@ describe('published wait reasons', () => {
 	);
 
 	it("uses the server's reasons, each wait keyed as the lineage derivation keys it", () => {
-		const links = publishedLinks(published)!;
+		const links = waitLinks(published, info, catalog);
 		expect(links.get(pairKey('customers', 'orders'))).toEqual([{ from: 'model:customer_dim', to: 'model:orders' }]);
 		expect(links.get(pairKey('orders', 'shipments'))).toEqual([{ from: 'model:order_lines', to: 'model:shipments' }]);
 		expect(links.get(pairKey('inventory', 'shipments'))).toEqual([]);
 	});
 
 	it('draws a direct wait the server gives no reasons for dashed', () => {
-		const { edges } = memberGraph(published, info, { catalog, links: publishedLinks(published)! });
+		const { edges } = memberGraph(published, info, { catalog, links: waitLinks(published, info, catalog) });
 		const style = (from: string, to: string) => String(edges.find((e) => e.source === memberNodeId(from) && e.target === memberNodeId(to))!.style);
 		expect(style('inventory', 'shipments')).toContain('stroke-dasharray');
 		expect(style('orders', 'shipments')).not.toContain('stroke-dasharray');
 	});
 
-	it('has none to give for a snapshot that predates them, so the page works them out from lineage', () => {
-		expect(publishedLinks(members)).toBeNull();
+	it('works them out from lineage for a snapshot that predates them', () => {
+		const derived = waitLinks(members, info, catalog);
+		expect(derived).toEqual(links);
+		expect(derived.get(pairKey('customers', 'orders'))?.length).toBeGreaterThan(0);
 	});
 });
 
@@ -224,6 +226,9 @@ describe('a large group whose waits list every member upstream', () => {
 		const litFrom = new Set(edges.filter((e) => lit.has(e.id)).map((e) => ends(e).from));
 		for (const u of reach.up.get(focus)!) expect(litFrom.has(u)).toBe(true);
 		expect(lit.size).toBeLessThan(edges.length);
+		// Opened, the member is drawn as its box under the same id, and lights the same.
+		const opened = nodes.map((n) => (n.id === memberNodeId(focus) ? { ...n, type: 'memberBox' } : n));
+		expect(litEdges(memberNodeId(focus), edges, opened, reach)).toEqual(lit);
 	});
 
 	it('lists a member’s direct waits first, then each implied one with the wait it comes through', () => {
@@ -345,7 +350,9 @@ describe('folders that would wait in a loop drawn closed', () => {
 		const ids = new Set(nodes.map((n) => n.id));
 		expect([memberFolderBoxId('jobs/orders'), memberFolderBoxId('jobs/billing'), memberFolderCardId('jobs/archive')].map((id) => ids.has(id))).toEqual([true, true, true]);
 		const box = nodes.find((n) => n.id === memberFolderBoxId('jobs/orders'))!;
-		expect((box.data as { openedFor?: string[] }).openedFor).toEqual(['jobs/billing']);
+		// Named as drawn: the billing folder's label, not its id.
+		expect((box.data as { openedFor?: string[] }).openedFor).toEqual([tree.folders.get('jobs/billing')!.label]);
+		expect(tree.folders.get('jobs/billing')!.label).toBe('billing');
 		const laid = layoutMemberGraph(nodes, edges);
 		const x = absolute(laid);
 		for (const e of edges) expect(x(e.source), `${e.source} before ${e.target}`).toBeLessThan(x(e.target));
@@ -374,5 +381,18 @@ describe('folders that would wait in a loop drawn closed', () => {
 		expect(between[0].data).toMatchObject({ back: expect.any(Number) });
 		expect(between[0].data?.title).toMatch(/orders.*billing_post.*;.*billing_post.*orders|billing_post.*orders.*;.*orders.*billing_post/);
 		expect(edges.map((e) => `${e.source}>${e.target}`)).toContain(`${card}>${memberNodeId('billing_close')}`);
+	});
+
+	it('keeps every wait in a loop that runs through an opened member, not only loops between cards', () => {
+		// orders_load feeds billing_post's first two nodes, and billing_post's last node feeds orders_report.
+		// With orders kept closed, its card feeds post_a and post_b, and post_c feeds it back: post_b's link
+		// looks implied by post_a → post_b, but it sits in the loop card → post_b → post_c → card.
+		const lineage = [node('model:load'), node('model:post_a', ['model:load']), node('model:post_b', ['model:post_a', 'model:load']), node('model:post_c', ['model:post_b']), node('model:report', ['model:post_c'])];
+		const own: Record<string, string[]> = { orders_load: ['model:load'], billing_post: ['model:post_a', 'model:post_b', 'model:post_c'], billing_close: [], orders_report: ['model:report'], archive_a: [], archive_b: [] };
+		const facts = new Map<string, MemberInfo>(Object.entries(own).map(([k, nodes]) => [k, { nodeCount: nodes.length, lastRun: null, nodes }]));
+		const { edges } = memberGraph(members, facts, { catalog: lineage, links: memberLinks(members, facts, lineage), expanded: new Set(['billing_post']), folders: { tree, open: new Set(), kept: new Set(['jobs/orders']) } });
+		const card = memberFolderCardId('jobs/orders');
+		const inner = (key: string) => innerId('billing_post', key);
+		expect(pairs(edges)).toEqual(expect.arrayContaining([`${card} > ${inner('model:post_a')}`, `${card} > ${inner('model:post_b')}`, `${inner('model:post_c')} > ${card}`]));
 	});
 });

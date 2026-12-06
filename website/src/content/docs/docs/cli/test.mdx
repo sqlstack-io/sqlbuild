@@ -28,7 +28,7 @@ sqb test [SELECTOR ...] [flags]
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
 | `--verbose`, `--json` | Print full local-refusal details and passing expectations; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](/docs/concepts/selectors#selecting-from-a-past-run) selectors against a server |
-| `--warehouse <name>` | Override Snowflake warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 Parameterized cases report as `<parent> [<case>]` in text and as separate checks in `--json`
 (preserving decimal scale as strings and reporting `duration_ms`). Timed-out tests report
@@ -36,16 +36,16 @@ Parameterized cases report as `<parent> [<case>]` in text and as separate checks
 
 ## Output
 
-```
-Tests ready  5 selected, 4 local, 1 on the warehouse
+```ansi
+[34mTests ready[0m  [2m5 selected, 4 local, 1 on the warehouse[0m
   note: 1 test runs on the warehouse: fn:HASH 1 (--explain for where)
 
-Execution  sqb test  (concurrency: 4, DuckDB and snowflake)
+Execution  [2msqb test  (concurrency: 4, DuckDB and snowflake)[0m
 
   fct_orders  (2 tests)
-  1/5  test      totals_match            PASS     local        0.12s
-  2/5  test      refunds_net_out         FAIL     local        0.09s
-         └── expected  fct_orders        FAIL     2 rows differ
+  1/5  [2mtest[0m      totals_match            [32mPASS[0m     local        [2m0.12s[0m
+  2/5  [2mtest[0m      refunds_net_out         [31mFAIL[0m     local        [2m0.09s[0m
+         └── expected  fct_orders        [31mFAIL[0m     2 rows differ
 
 Failures:
 
@@ -53,12 +53,12 @@ Failures:
     error     expected rows of fct_orders differ: 1 missing, 1 extra (2 expected, 2 actual)
     test      tests/unit/fct_orders/refunds_net_out.sql
 
-Failed (1):
-  ✗ fct_orders__refunds_net_out  2 rows differ
+Failed [2m(1)[0m:
+  [31m✗[0m [31mfct_orders__refunds_net_out[0m  [2m2 rows differ[0m
 
   4 local, 1 on the warehouse
   Statements: 5 on the warehouse (CREATE 2, DROP 2, WITH 1); compile 0.4s, execution 0.1s
-✗ Completed with errors  PASS=4  FAIL=1  TOTAL=5  (1.32s)
+[31m✗[0m [31mCompleted with errors[0m  [2mPASS=[0m[32m4[0m  [2mFAIL=[0m[31m1[0m  [2mTOTAL=[0m[34m5[0m  [2m(1.32s)[0m
 ```
 
 Passing tests print one row (`--verbose` also prints expectations). Failed tests show row diffs,

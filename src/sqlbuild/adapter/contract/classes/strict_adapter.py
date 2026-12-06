@@ -1100,6 +1100,11 @@ class StrictAdapter(
         ...
 
     @abstractmethod
+    def render_seed_column_type(self, column_type: str) -> str:
+        """The type a seed column declared as `column_type` is created with when the seed loads."""
+        ...
+
+    @abstractmethod
     def render_set_difference_operator(self) -> str:
         """Render the set-difference operator keyword for this adapter."""
         ...

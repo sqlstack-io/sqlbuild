@@ -168,7 +168,7 @@
 
 	<!-- graph -->
 	<div class="relative flex min-h-0 flex-1">
-		<GraphCanvas
+		<GraphCanvas graph={flow}
 			bind:nodes={flow.nodes}
 			bind:edges={flow.edges}
 			bind:fit={flow.fit}

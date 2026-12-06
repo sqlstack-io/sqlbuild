@@ -479,6 +479,38 @@ site-search dialog {
 	height: auto;
 }
 
+.sqb-frame img:not(a img) {
+	cursor: zoom-in;
+}
+
+.sqb-zoom {
+	max-width: none;
+	max-height: none;
+	width: 100vw;
+	height: 100vh;
+	margin: 0;
+	padding: 2rem;
+	border: none;
+	background: transparent;
+	cursor: zoom-out;
+}
+
+.sqb-zoom[open] {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sqb-zoom::backdrop {
+	background: rgb(0 0 0 / 0.78);
+}
+
+.sqb-zoom img {
+	max-width: 100%;
+	max-height: 100%;
+	border: 1px solid var(--sqb-line);
+}
+
 .sqb-themed-shot .sqb-shot-light,
 :root[data-theme='light'] .sqb-themed-shot .sqb-shot-dark {
 	display: none;

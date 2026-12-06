@@ -1032,7 +1032,14 @@ class CommandWarehouseCliTestCase:
     description: str
     argv: tuple[str, ...]
     expected_warehouse: str
-    warehouses_section: str = '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
 
 
@@ -1043,7 +1050,14 @@ class CommandWarehouseOutputTestCase:
     description: str
     argv: tuple[str, ...]
     expected_fragments: tuple[str, ...]
-    warehouses_section: str = '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
     environment: tuple[tuple[str, str], ...] = ()
 
@@ -1066,7 +1080,14 @@ class CommandWarehouseExitTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_connect_calls: int = 0
-    warehouses_section: str = '[targets.dev.warehouses]\nbuild = "BUILD_WH"\nquery = "ADHOC_WH"\n'
+    warehouses_section: str = (
+        'build_warehouse = "build"\n'
+        'query_warehouse = "query"\n'
+        "\n"
+        "[targets.dev.warehouses]\n"
+        'build = "BUILD_WH"\n'
+        'query = "ADHOC_WH"\n'
+    )
     local_config: str = ""
 
 
@@ -1553,6 +1574,16 @@ class JobWarehouseOutputTestCase:
     argv: tuple[str, ...]
     expected_exit_code: int
     expected_fragment: str
+    extra_files: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ModelWarehouseChangeTestCase:
+    """A built DuckDB view whose header changes, and the reason the next plan gives it."""
+
+    description: str
+    edited_header: str
+    expected_reason: str
 
 
 @dataclass(frozen=True)
@@ -1713,3 +1744,12 @@ class InvalidWorkJobTestCase:
     files: dict[str, str]
     # Each fragment the failed compile's output names.
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GroupOverlapTestCase:
+    description: str
+    # The group file the project compiles with.
+    group: str
+    # The lines of the D017 error, each node with its members and their selector terms.
+    expected_lines: tuple[str, ...]

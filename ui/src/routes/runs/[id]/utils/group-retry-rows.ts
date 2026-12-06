@@ -4,6 +4,7 @@
 
 import type { MemberRetryScope, Run, RunNode } from '$lib/api';
 import { latestAttempts } from './members';
+import { groupedCount } from '$lib/format/plural';
 
 export type GroupRetryRow = {
 	scope: MemberRetryScope;
@@ -15,7 +16,7 @@ export type GroupRetryRow = {
 	jobs: string[];
 };
 
-const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'node' : 'nodes'}`;
+const count = (n: number) => `${groupedCount(n)} ${n === 1 ? 'node' : 'nodes'}`;
 
 /**
  * An automatic retry still waiting out its delay: queued by the server's retry, not yet launched. A member is
@@ -24,15 +25,23 @@ const count = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'node' : 
  */
 const waitingRetry = (run: Run) => run.status === 'queued' && !run.launchedAt && run.requestedBy.kind === 'system';
 
-/** The failed nodes and what they held back, then the failed jobs whole; none while no job can be retried. */
-export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): GroupRetryRow[] {
+/**
+ * Each job a person can retry, by the attempt whose nodes say what is unfinished: its latest, or the one a waiting
+ * retry retries. The menu has rows exactly when this has a job, so it shows from this alone and builds its rows,
+ * which read every node, only when opened.
+ */
+export function retriableJobs(children: readonly Run[]): Run[] {
 	const byId = new Map(children.map((c) => [c.id, c]));
-	// Each retriable job, by the attempt whose nodes say what is unfinished: its latest, or the one a waiting retry retries.
-	const failedJobs = latestAttempts(children).flatMap((c) => {
+	return latestAttempts(children).flatMap((c) => {
 		if (c.status === 'failed' || c.status === 'cancelled') return [c];
 		const retried = waitingRetry(c) && c.rerunOfRunId ? byId.get(c.rerunOfRunId) : undefined;
 		return retried ? [retried] : [];
 	});
+}
+
+/** The failed nodes and what they held back, then the failed jobs whole; none while no job can be retried. */
+export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode[]): GroupRetryRow[] {
+	const failedJobs = retriableJobs(children);
 	if (!failedJobs.length) return [];
 	const ids = new Set(failedJobs.map((j) => j.id));
 	const ofJobs = nodes.filter((n) => ids.has(n.runId));

@@ -161,7 +161,7 @@ pub(crate) struct StatementCountTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// Each read's most store statements.
-    pub(crate) expected_budgets: [(&'static str, usize); 10],
+    pub(crate) expected_budgets: [(&'static str, usize); 13],
 }
 
 pub(crate) struct WarehouseMetadataTestCase {
@@ -579,6 +579,15 @@ pub(crate) struct SqliteReclaimTestCase {
     pub(crate) expected_mode: i64,
 }
 
+pub(crate) struct GroupPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member's job, stage and frozen nodes, in the group's order.
+    pub(crate) expected_members: &'static [(&'static str, u32, &'static [&'static str])],
+    /// The failed member's error as the summary shows it, its warehouse secret redacted.
+    pub(crate) expected_member_error: &'static str,
+}
+
 pub(crate) struct PlanDiffTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -884,4 +893,15 @@ pub(crate) struct StalledRepublishTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_step: &'static str,
     pub(crate) expected_error: &'static str,
+}
+
+pub(crate) struct GroupFreezeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member's job and the nodes its plan counts as built by the members it waits for.
+    pub(crate) expected_upstream: &'static [(&'static str, &'static [&'static str])],
+    /// The dry run's error when one member's command is refused.
+    pub(crate) expected_member_refusal: &'static str,
+    /// Why the dry run says launching the group ad hoc is refused, in its launching permission.
+    pub(crate) expected_launch_refusal: &'static str,
 }

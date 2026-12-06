@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -32,6 +33,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     write_server_config,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_attempt,
     person_login,
     person_read,
     person_request,
@@ -84,6 +86,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         'name = "orders"\nadapter = "duckdb"\n'
         '[connections.local]\ndatabase = "warehouse.duckdb"\n'
         '[targets.development]\nschema = "main"\n'
+        '[targets.development.warehouses]\nloads = "LOADS_WH"\nstage = "STAGE_WH"\n'
         "[settings]\nconcurrency = 1\n"
     ),
     "sql/sources/loaded.yml": (
@@ -155,17 +158,64 @@ LOADER_PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/loads_job.toml": (
         'name = "loads_job"\ndescription = "Inventory loads on their own warehouse."\n'
         'select = "source:raw_inventory"\n'
-        '[settings]\nwarehouse = "LOADS_WH"\n'
+        '[settings]\nwarehouse = "loads"\n'
     ),
     "orchestration/jobs/stage_job.toml": (
         'name = "stage_job"\ndescription = "Staged inventory on its own warehouse."\n'
         'select = "loader:stage_inventory"\n'
-        '[settings]\nwarehouse = "STAGE_WH"\n'
+        '[settings]\nwarehouse = "stage"\n'
     ),
     "orchestration/jobs/customers_job.toml": (
         'name = "customers_job"\ndescription = "Customers."\nselect = "customers"\n'
     ),
 }
+# The loader project with a model that names its own warehouse, which a typed --warehouse replaces.
+STAGED_CUSTOMERS_FILES: dict[str, str] = {
+    **LOADER_PROJECT_FILES,
+    "sql/models/customers.sql": (
+        "MODEL (description 'Loaded customers.', materialized table, warehouse 'stage');\n"
+        'SELECT customer_id FROM __source("raw_customers")\n'
+    ),
+}
+# The job project whose warehouse job rebuilds orders at amount 7 on a warehouse whose
+# variable the location leaves unset.
+REPORTS_PROJECT_FILES: dict[str, str] = {
+    **JOB_PROJECT_FILES,
+    "sqlbuild_project.toml": JOB_PROJECT_FILES["sqlbuild_project.toml"]
+    + '[targets.development.warehouses]\nreports = "${ENV:SQB_EXAMPLE_REPORTS_WH}"\n',
+    "orchestration/jobs/warehouse_job.toml": (
+        'name = "warehouse_job"\ndescription = "Orders on the reports warehouse."\n'
+        'select = "orders"\n'
+        '[settings]\nwarehouse = "reports"\nfull_refresh = true\nvars = { amount = "7" }\n'
+    ),
+}
+# A function, a model calling it, and room for a job naming only the function.
+BAND_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": JOB_PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/functions/sql/udf__order_band.sql": (
+        "FUNCTION (description 'Size band of an order amount.', "
+        "arguments (amount INT), returns VARCHAR);\n"
+        "CASE WHEN amount >= 20 THEN 'large' ELSE 'small' END\n"
+    ),
+    "sql/models/raw_orders.sql": (
+        "MODEL (description 'Raw orders.', materialized table);\n"
+        "SELECT 1 AS order_id, 10 AS amount\n"
+    ),
+    "sql/models/stg_orders.sql": (
+        "MODEL (description 'Staged orders.', materialized table);\n"
+        'SELECT order_id, __udf("udf__order_band")(amount) AS band FROM __ref("raw_orders")\n'
+    ),
+}
+
+
+def band_job(select: str, settings: str) -> str:
+    """The band job selecting `select`, with `settings` as its [settings] lines."""
+    return (
+        f'name = "band_job"\ndescription = "Build the band function."\nselect = "{select}"\n'
+        f"[settings]\n{settings}"
+    )
+
+
 # DuckDB with a session warehouse that logs each switch, showing the warehouse each node ran on.
 WAREHOUSE_HOOK: str = (
     "import os\nfrom pathlib import Path\n"
@@ -182,6 +232,76 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.session_warehouse = current_session_warehouse\n"
 )
 
+GROUP_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\n'
+    ),
+    "sql/seeds/raw_orders.csv": "id\n1\n2\n",
+    "sql/seeds/raw_orders.yml": (
+        "seeds:\n  - name: raw_orders\n    description: Raw orders.\n    columns:\n"
+        "      - name: id\n        type: INTEGER\n"
+    ),
+    "sql/functions/sql/udf__id_band.sql": (
+        'FUNCTION (\n  description "Band of an id",\n  arguments (p_id INTEGER),\n'
+        "  returns INTEGER,\n);\n\np_id * 10\n"
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders")\n'
+    ),
+    "sql/models/refunds.sql": (
+        "MODEL (description 'Refunds.', materialized table);\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/order_summary.sql": (
+        "MODEL (description 'Orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("orders")\n'
+    ),
+    "orchestration/jobs/reports_job.toml": (
+        'name = "reports_job"\ndescription = "Count the orders."\nselect = "order_summary"\n'
+    ),
+    "orchestration/jobs/seeds_job.toml": (
+        'name = "seeds_job"\ndescription = "Load the raw orders."\nselect = "raw_orders"\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders and the band function."\n'
+        'select = "kind:function orders"\n[settings]\nwarehouse = "ORDERS_WH"\n'
+    ),
+    "orchestration/jobs/refunds_job.toml": (
+        'name = "refunds_job"\ndescription = "Refunds and the band function."\n'
+        'select = "kind:function refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
+    ),
+    "orchestration/job_groups/nightly_job_group.toml": (
+        'name = "nightly_job_group"\n'
+        'description = "The seed, orders and refunds, then the order summary."\n'
+        'jobs = ["reports_job", "seeds_job", "orders_job", "refunds_job"]\n'
+    ),
+}
+
+UNBUILT_GROUP_FILES: dict[str, str] = {
+    "sql/models/late_orders.sql": (
+        "MODEL (description 'Orders that arrived late.', materialized table);\n"
+        'SELECT id FROM __seed("raw_orders") WHERE id > 1\n'
+    ),
+    "sql/models/late_summary.sql": (
+        "MODEL (description 'Late orders counted.', materialized table);\n"
+        'SELECT COUNT(*) AS orders FROM __ref("late_orders")\n'
+    ),
+    "orchestration/jobs/late_orders_job.toml": (
+        'name = "late_orders_job"\ndescription = "Late orders."\nselect = "late_orders"\n'
+    ),
+    "orchestration/jobs/late_summary_job.toml": (
+        'name = "late_summary_job"\ndescription = "Count late orders."\nselect = "late_summary"\n'
+    ),
+    "orchestration/job_groups/late_job_group.toml": (
+        'name = "late_job_group"\ndescription = "Late orders, then their count."\n'
+        'jobs = ["late_summary_job", "late_orders_job"]\n'
+    ),
+}
+"""Models and a two-stage group added after the target was built, so neither exists there yet."""
+
 
 class JobSettingsLocation(NamedTuple):
     api: SnapshotApi
@@ -193,18 +313,58 @@ class JobSettingsLocation(NamedTuple):
     session: tuple[str, str]
 
 
+def _built_project(tmp_path: Path, files: dict[str, str]) -> Path:
+    """The project of `files`, built once on target development."""
+    project: Path = tmp_path / "project"
+    write_files(project_dir=project, files=files)
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    return project
+
+
 @contextmanager
 def job_settings_location(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     files: dict[str, str] = JOB_PROJECT_FILES,
     environment: dict[str, str] | None = None,
+    unbuilt: dict[str, str] | None = None,
 ) -> Iterator[JobSettingsLocation]:
-    """Build the project, serve it with a scheduler's local workers, and sign an admin in."""
-    project: Path = tmp_path / "project"
-    write_files(project_dir=project, files=files)
-    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
-    assert built.returncode == 0, built.stderr
+    """Build the project, add the `unbuilt` files, serve it with a scheduler's local workers,
+    and sign an admin in."""
+    project: Path = _built_project(tmp_path, files)
+    write_files(project_dir=project, files=unbuilt or {})
+    with _served_location(tmp_path, monkeypatch, (project, project), environment) as location:
+        yield location
+
+
+@contextmanager
+def edited_worker_location(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    worker_files: dict[str, str],
+) -> Iterator[JobSettingsLocation]:
+    """[`job_settings_location`] whose workers run a copy of the built project with
+    `worker_files` rewritten, as a checkout edited after the location published."""
+    project: Path = _built_project(tmp_path, files)
+    worker_project: Path = tmp_path / "worker-project"
+    _ = shutil.copytree(project, worker_project)
+    write_files(project_dir=worker_project, files=worker_files)
+    with _served_location(tmp_path, monkeypatch, (project, worker_project), None) as location:
+        yield location
+
+
+@contextmanager
+def _served_location(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    projects: tuple[Path, Path],
+    environment: dict[str, str] | None,
+) -> Iterator[JobSettingsLocation]:
+    """Serve `projects`' first from a location and run its jobs from the second through a
+    scheduler's local workers, with an admin signed in."""
+    project, worker_project = projects
     executable: str = str(Path(sys.executable).with_name("sqb"))
     log: Path = tmp_path / "location.log"
     started: datetime = datetime.now(UTC)
@@ -251,7 +411,7 @@ def job_settings_location(
                             "target": "development",
                             "server_url": api.url,
                             "max_workers": 1,
-                            "project_dir": str(project),
+                            "project_dir": str(worker_project),
                             "executable": executable,
                         }
                     ]
@@ -304,6 +464,22 @@ def preview(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]
     return outcome["document"]
 
 
+def dry_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:
+    """A person's dry run of `command`, as the Plan page checks it before asking for a plan."""
+    api: SnapshotApi = location.api
+    return person_request(
+        api,
+        "/api/control/runs/adhoc/check",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "command": command,
+            "priority": 0,
+        },
+        session=location.session,
+    )
+
+
 def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, Any]:
     """A person's ad-hoc run of `command`, once the scheduler's worker finished it."""
     api: SnapshotApi = location.api
@@ -317,6 +493,44 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
             "run_id": run_id,
             "command": command,
             "reason": "Build what the job builds",
+            "priority": 0,
+        },
+        session=location.session,
+    )
+    return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
+
+
+def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[int, dict[str, Any]]:
+    """A person's ad-hoc launch of `command`: its status code, and the launch or its refusal."""
+    api: SnapshotApi = location.api
+    return person_attempt(
+        api,
+        "/api/control/runs/adhoc",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "run_id": str(uuid4()),
+            "command": command,
+            "reason": "Build the group by hand",
+            "priority": 0,
+        },
+        session=location.session,
+    )
+
+
+def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
+    """A person's run of the published job `job_key`, once the scheduler's worker finished it."""
+    api: SnapshotApi = location.api
+    run_id: str = str(uuid4())
+    _ = person_request(
+        api,
+        "/api/control/runs",
+        body={
+            "location_id": api.location_id,
+            "target": "development",
+            "job_key": job_key,
+            "run_id": run_id,
+            "reason": "Run the job now",
             "priority": 0,
         },
         session=location.session,
@@ -339,6 +553,20 @@ def planned_actions(document: dict[str, Any]) -> dict[str, tuple[str, str]]:
     }
 
 
+def planned_members(document: dict[str, Any]) -> list[tuple[str, int, list[str], str | None]]:
+    """Each member of a group plan: its job, stage, planned models and seeds, and its warehouse."""
+    members: list[tuple[str, int, list[str], str | None]] = []
+    for member in document["members"]:
+        plan: dict[str, Any] = member["document"]
+        names: list[str] = [model["name"] for model in plan.get("models", [])]
+        names.extend(seed["name"] for seed in plan.get("seeds", []))
+        warehouses: list[str] = [used["name"] for used in plan.get("job_warehouses", {}).values()]
+        members.append(
+            (member["job"], member["stage"], sorted(names), next(iter(warehouses), None))
+        )
+    return members
+
+
 def job_keys(document: dict[str, Any]) -> dict[str, Any]:
     """The plan's keys about named jobs: full refresh, concurrency and warehouses."""
     keys: tuple[str, ...] = ("full_refresh_jobs", "job_concurrency", "job_warehouses", "changed")
@@ -348,6 +576,12 @@ def job_keys(document: dict[str, Any]) -> dict[str, Any]:
 def error_code(document: dict[str, Any]) -> str | None:
     """The plan's error code, or None when it planned."""
     return document.get("error", {}).get("code")
+
+
+def warehouse_switches(log: str) -> list[str]:
+    """Each warehouse the warehouse log records a switch to, in order."""
+    used: Iterable[str] = filter(lambda line: line.startswith("USE "), log.splitlines())
+    return [line.removeprefix("USE ") for line in used]
 
 
 def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:

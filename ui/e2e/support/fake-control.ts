@@ -54,6 +54,8 @@ export type FakeMemberRun = {
 	generation?: number;
 	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
 	nodesStartedAgoMs?: number;
+	/** The instant its node times count back from, for a test on a fixed clock; each read's own when unset. */
+	nodesAt?: number;
 	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
 	retry?: { of: string; attempt: number; automatic?: boolean };
 	/** Cancelled: a person's retry replaced this waiting automatic one. */
@@ -171,19 +173,24 @@ export class FakeControl {
 	advance(member: FakeMemberRun) {
 		const next = Object.entries(member.nodes).find(([, status]) => status !== 'success');
 		if (next) member.nodes[next[0]] = next[1] === 'pending' ? 'running' : 'success';
-		member.cursor += 1;
+		this.moved(member);
 		this.notify(`run:${member.id}`);
+	}
+
+	/** A job run changed, as each change on the server is an event: storage IDs are shared by every run, so its cursor moves past every version a page holds. */
+	moved(member: FakeMemberRun) {
+		member.cursor = 1 + Math.max(...(this.groupRun?.members ?? [member]).map((m) => m.cursor));
 	}
 
 	/**
 	 * Reads since `from` (an index into `requested`), counted by endpoint, run IDs named by their job. A run's follow
-	 * read is counted without its query, as its cursors move with every read.
+	 * node-changes and family reads are counted without their query, as their cursors move with every read.
 	 */
 	readsSince(from: number): Record<string, number> {
 		const names = new Map([this.groupRun, ...(this.groupRun?.members ?? [])].flatMap((r) => (r ? [[r.id, r.jobKey] as const] : [])));
 		const counts: Record<string, number> = {};
 		for (const read of this.requested.slice(from)) {
-			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow)\?.*$/, '$1'));
+			const key = [...names].reduce((text, [id, job]) => text.replaceAll(id, `<${job}>`), read.replace(/(\/follow|\/node-changes|\/family)\?.*$/, '$1'));
 			counts[key] = (counts[key] ?? 0) + 1;
 		}
 		return counts;
@@ -223,7 +230,8 @@ export class FakeControl {
 					name: 'tester',
 					actions: ACTIONS,
 					locations: (Object.keys(LOCATIONS) as TargetName[]).map((name) => ({ location_id: LOCATIONS[name], name, target: 'dev', actions: ACTIONS }))
-				}
+				},
+				preferences: { job_graph_folders: false }
 			});
 		}
 		if (path === '/api/control/platform/problems') {
@@ -321,9 +329,6 @@ export class FakeControl {
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
 		if (rest === 'runs') {
 			if (query.get('queued')) return [];
-			const around = query.get('run');
-			// As the server: the run with its job runs, or a job run with its group run.
-			if (around) return all.filter((r) => r.id === around || around === live.id || r.id === live.id && all.some((m) => m.id === around)).map(record).reverse();
 			return all.map(record).reverse();
 		}
 		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);
@@ -332,6 +337,17 @@ export class FakeControl {
 		if (!run) return null;
 		const [, , part] = scoped;
 		// As the server: the run's nodes and each of its job runs', by run.
+		// As the server: the run with its job runs, or a job run with its group run, newest first; with `since`, each run
+		// moved past it, and the group run and each job run under way while they have not ended. No fake job run is
+		// claimed while still queued.
+		if (part === 'family') {
+			const family = all.filter((r) => run === live || r === run || r === live).map(record).reverse();
+			const version = Math.max(...family.map((r) => r.last_event_storage_id));
+			const since = query.has('since') ? Number(query.get('since')) : null;
+			const full = since === null || since > version;
+			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'group' && r.status === 'queued');
+			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
+		}
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
 		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.
@@ -343,8 +359,20 @@ export class FakeControl {
 					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs: [], blocked_nodes: [], blocked_node_count: 0 }));
 				})
 				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));
-		if (part === 'member-nodes') return all.filter((r) => r === run || (run === live && r !== live)).map((r) => ({ run_id: r.id, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) }));
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
+		// As the server: every node without `since` or from a version it never gave, else each run moved past `since`, whole.
+		if (part === 'node-changes') {
+			const runs = all.filter((r) => r === run || (run === live && r !== live));
+			const version = Math.max(...runs.map((r) => record(r).last_event_storage_id));
+			const since = query.has('since') ? Number(query.get('since')) : null;
+			const full = since === null || since > version;
+			const moved = full ? runs : runs.filter((r) => record(r).last_event_storage_id > since);
+			return { version, full, runs: moved.map((r) => ({ run_id: r.id, whole: true, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) })) };
+		}
+		if (part === 'nodes') {
+			if (!('nodes' in run)) return [];
+			const at = run.nodesAt ?? Date.now();
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date(at).toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
@@ -445,7 +473,7 @@ export class FakeControl {
 		const nodes = Object.entries(source.nodes).filter(([, s]) => body.scope === 'whole_job' || s !== 'success').map(([k]) => [k, 'pending' as const]);
 		if (waiting) latest.replaced = true;
 		const attempt = waiting ? latest.retry!.attempt : (latest.retry?.attempt ?? 1) + 1;
-		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1, nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt } });
+		live.members.push({ id: String(body.run_id), jobKey: latest.jobKey, cursor: 1 + Math.max(...live.members.map((m) => m.cursor)), nodes: Object.fromEntries(nodes), queued: true, retry: { of: latest.id, attempt } });
 		return json(route, { applied: true });
 	}
 

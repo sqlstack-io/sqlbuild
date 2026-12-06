@@ -1,0 +1,23 @@
+load:
+  name: shop
+  kind: files
+  connection: landing
+  path: orders/
+  format: csv
+  write_strategy: merge
+  unique_key: [id]
+  order: path
+  table_name: shop__orders
+  depends_on: [asset:broken_asset]
+sources:
+  - name: shop__orders
+    description: Orders the files load lands.
+    columns:
+      - name: id
+        type: BIGINT
+  - name: after_loader
+    description: Rows the loader writes.
+    managed: true
+    columns:
+      - name: id
+        type: BIGINT

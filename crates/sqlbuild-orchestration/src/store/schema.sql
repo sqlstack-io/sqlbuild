@@ -169,7 +169,8 @@ CREATE TABLE sqb_runs (
     worker_instance {uuid},
     container_id TEXT,
     claimed_at {time},
-    last_heartbeat_at {time}
+    last_heartbeat_at {time},
+    node_set_storage_id BIGINT
 );
 CREATE INDEX sqb_runs_location_time ON sqb_runs(location_id, target, queued_at);
 CREATE INDEX sqb_runs_location_ended ON sqb_runs(location_id, target, ended_at);
@@ -192,6 +193,7 @@ CREATE TABLE sqb_run_nodes (
     no_change_reason TEXT,
     materialization TEXT,
     action TEXT,
+    changed_storage_id BIGINT,
     PRIMARY KEY (run_id, node_key)
 );
 CREATE INDEX sqb_run_nodes_node ON sqb_run_nodes(node_key, run_id);
@@ -199,6 +201,8 @@ CREATE INDEX sqb_run_nodes_finished ON sqb_run_nodes(finished_storage_id)
 WHERE finished_storage_id IS NOT NULL;
 CREATE INDEX sqb_run_nodes_decisive ON sqb_run_nodes(node_key, finished_storage_id)
 WHERE finished_storage_id IS NOT NULL AND status IN ('success', 'failed');
+CREATE INDEX sqb_run_nodes_changed ON sqb_run_nodes(run_id, changed_storage_id)
+WHERE changed_storage_id IS NOT NULL;
 CREATE TABLE sqb_run_output (
     run_id {uuid} PRIMARY KEY REFERENCES sqb_runs(run_id),
     next_chunk BIGINT NOT NULL,
@@ -502,6 +506,12 @@ CREATE TABLE sqb_person_groups (
     principal_id {uuid} NOT NULL REFERENCES sqb_principals(principal_id),
     group_name TEXT NOT NULL,
     PRIMARY KEY (principal_id, group_name)
+);
+CREATE TABLE sqb_person_preferences (
+    principal_id {uuid} NOT NULL REFERENCES sqb_principals(principal_id),
+    preference_key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (principal_id, preference_key)
 );
 CREATE TABLE sqb_group_roles (
     group_name TEXT NOT NULL,

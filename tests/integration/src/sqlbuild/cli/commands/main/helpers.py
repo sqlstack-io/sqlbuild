@@ -782,6 +782,11 @@ class OfflineSnowflakeRawConnection:
         )()
         return self
 
+    def executemany(
+        self, sql: str, *args: object, **kwargs: object
+    ) -> OfflineSnowflakeRawConnection:
+        return self.execute(sql, *args, **kwargs)
+
     def fetchall(self) -> list[tuple[object, ...]]:
         return []
 
@@ -1786,7 +1791,25 @@ def _job_warehouse_model(source: str) -> str:
     return f"MODEL (description 'Step.', materialized table);\nSELECT 1 AS id{source}\n"
 
 
-def _job_file(name: str, select: str, warehouse: str) -> str:
+_JOB_WAREHOUSE_NAMES: str = """\
+build_warehouse = "build"
+
+[targets.dev.warehouses]
+build = "BUILD_WH"
+orders = "ORDERS_WH"
+refunds = "REFUNDS_WH"
+alt = "ALT_WH"
+tasks = "TASKS_WH"
+dynamic = "DYNAMIC_WH"
+cli = "CLI_WH"
+large = "LARGE_WH"
+bad = "${ENV:SQB_EXAMPLE_BAD_JOB_WH}"
+"""
+
+
+def job_file(name: str, select: str, warehouse: str) -> str:
+    """A job running `select` with `warehouse` in its [settings]."""
+
     return (
         f'name = "{name}"\ndescription = "Runs {select}."\nselect = "{select}"\n\n'
         f'[settings]\nwarehouse = "{warehouse}"\n'
@@ -1795,13 +1818,13 @@ def _job_file(name: str, select: str, warehouse: str) -> str:
 
 def write_job_warehouse_project(*, project_dir: Path) -> None:
     """A Snowflake chain stg -> orders -> orders_daily -> refunds -> summary and a task, with jobs
-    on their own warehouses: orders_wh_job, orders_copy_job (orders_daily on the same warehouse),
-    refunds_wh_job, refunds_alt_job (also refunds), tasks_wh_job and bad_wh_job, whose warehouse
-    is not an identifier."""
+    naming their own warehouses from target dev: orders_wh_job, orders_copy_job (orders_daily on
+    the same warehouse), refunds_wh_job, refunds_alt_job (also refunds), tasks_wh_job and
+    bad_wh_job, whose name expands SQB_EXAMPLE_BAD_JOB_WH (set it to a non-identifier)."""
 
     write_snowflake_warehouse_project(
         project_dir=project_dir,
-        warehouses_section='[targets.dev.warehouses]\nbuild = "BUILD_WH"\n',
+        warehouses_section=_JOB_WAREHOUSE_NAMES,
         local_config="",
     )
     write_project_files(
@@ -1816,22 +1839,22 @@ def write_job_warehouse_project(*, project_dir: Path) -> None:
                 "from sqlbuild.assets import asset\n\n\n@asset\ndef refresh_marker(ctx):\n"
                 '    """Refresh."""\n    ctx.execute_sql("SELECT \'task marker\'")\n'
             ),
-            "orchestration/jobs/orders_wh_job.toml": _job_file(
-                "orders_wh_job", "orders orders_daily", "ORDERS_WH"
+            "orchestration/jobs/orders_wh_job.toml": job_file(
+                "orders_wh_job", "orders orders_daily", "orders"
             ),
-            "orchestration/jobs/refunds_wh_job.toml": _job_file(
-                "refunds_wh_job", "refunds", "REFUNDS_WH"
+            "orchestration/jobs/refunds_wh_job.toml": job_file(
+                "refunds_wh_job", "refunds", "refunds"
             ),
-            "orchestration/jobs/orders_copy_job.toml": _job_file(
-                "orders_copy_job", "orders_daily", "ORDERS_WH"
+            "orchestration/jobs/orders_copy_job.toml": job_file(
+                "orders_copy_job", "orders_daily", "orders"
             ),
-            "orchestration/jobs/refunds_alt_job.toml": _job_file(
-                "refunds_alt_job", "refunds", "ALT_WH"
+            "orchestration/jobs/refunds_alt_job.toml": job_file(
+                "refunds_alt_job", "refunds", "alt"
             ),
-            "orchestration/jobs/tasks_wh_job.toml": _job_file(
-                "tasks_wh_job", "refresh_marker", "TASKS_WH"
+            "orchestration/jobs/tasks_wh_job.toml": job_file(
+                "tasks_wh_job", "refresh_marker", "tasks"
             ),
-            "orchestration/jobs/bad_wh_job.toml": _job_file("bad_wh_job", "stg", "bad wh"),
+            "orchestration/jobs/bad_wh_job.toml": job_file("bad_wh_job", "stg", "bad"),
         },
     )
 
@@ -1994,7 +2017,7 @@ _DYNAMIC_FILES: dict[str, str] = {
     ),
     "orchestration/jobs/dynamic_wh_job.toml": (
         'name = "dynamic_wh_job"\ndescription = "Runs daily_orders."\nselect = "daily_orders"\n\n'
-        '[settings]\nwarehouse = "DYNAMIC_WH"\n'
+        '[settings]\nwarehouse = "dynamic"\n'
     ),
 }
 

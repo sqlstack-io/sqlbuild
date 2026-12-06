@@ -3256,24 +3256,71 @@ def published_member_waits(database: str, run_id: str, group: str) -> dict[str, 
     return json.loads(gzip.decompress(bytes(body)))[group]["jobs"]
 
 
+_RUN_BLOCKED_SENSOR: str = """\
+from sqlbuild.orchestration import PlatformEventKind, RunRequest, platform_event, sensor
+
+
+@sensor(
+    description="Follow each blocked member.",
+    when=platform_event(kinds=[PlatformEventKind.RUN_BLOCKED]),
+    minimum_interval_seconds=1,
+)
+def on_run_blocked_sensor(ctx):
+    blocked = ctx.event.details
+    root = blocked["root_failures"][0]
+    key = [blocked["job_key"], root["job_key"], root["node_key"]]
+    key.append(str(blocked["upstream_skipped_node_count"]))
+    return RunRequest(job="after_root_job", run_key="platform:" + ":".join(key))
+"""
+
+_MARTS_ROOT_SENSOR: str = """\
+from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor
+
+
+@sensor(
+    description="Follow what held marts back.",
+    when=run_event(job="marts_job", kinds=[RunEventKind.BLOCKED]),
+    minimum_interval_seconds=1,
+)
+def on_marts_root_sensor(ctx):
+    root = ctx.event.root_failures[0]
+    key = [root.job_key, root.node_key, ",".join(root.blocked_jobs)]
+    key.append(str(ctx.event.upstream_skipped_node_count))
+    return RunRequest(job="after_root_job", run_key="run:" + ":".join(key))
+"""
+
+
 def blocked_sensor_files() -> dict[str, str]:
-    """Sensors on marts_job's `failed` and `blocked` runs, each requesting its own job."""
-    return {
-        f"orchestration/jobs/after_{kind}_job.toml": (
-            f'name = "after_{kind}_job"\ndescription = "Follow a {kind} marts run."\n'
-            'select = "stg_orders"\n'
-        )
-        for kind in ("failed", "blocked")
-    } | {
-        f"orchestration/sensors/on_marts_{kind}_sensor.py": (
-            "from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor\n"
-            f"@sensor(description='Follow a {kind} marts run.', "
-            f"when=run_event(job='marts_job', kinds=[RunEventKind.{kind.upper()}]), "
-            "minimum_interval_seconds=1)\n"
-            f"def on_marts_{kind}_sensor(ctx):\n    return RunRequest(job='after_{kind}_job')\n"
-        )
-        for kind in ("failed", "blocked")
-    }
+    """Sensors on marts_job's `failed` and `blocked` runs, each requesting its own job, and two that
+    name the root failure holding a member back in their run key: one on the `run_blocked` platform
+    event, one on marts_job's blocked `RunEvent`."""
+    return (
+        {
+            "orchestration/jobs/after_root_job.toml": (
+                'name = "after_root_job"\ndescription = "Follow a root cause."\n'
+                'select = "stg_orders"\n'
+            ),
+            "orchestration/sensors/on_run_blocked_sensor.py": _RUN_BLOCKED_SENSOR,
+            "orchestration/sensors/on_marts_root_sensor.py": _MARTS_ROOT_SENSOR,
+        }
+        | {
+            f"orchestration/jobs/after_{kind}_job.toml": (
+                f'name = "after_{kind}_job"\ndescription = "Follow a {kind} marts run."\n'
+                'select = "stg_orders"\n'
+            )
+            for kind in ("failed", "blocked")
+        }
+        | {
+            f"orchestration/sensors/on_marts_{kind}_sensor.py": (
+                "from sqlbuild.orchestration import RunEventKind, RunRequest, run_event, sensor\n"
+                f"@sensor(description='Follow a {kind} marts run.', "
+                f"when=run_event(job='marts_job', kinds=[RunEventKind.{kind.upper()}]), "
+                "minimum_interval_seconds=1)\n"
+                f"def on_marts_{kind}_sensor(ctx):\n    return RunRequest(job='after_{kind}_job')\n"
+            )
+            for kind in ("failed", "blocked")
+        }
+    )
 
 
 @contextmanager
@@ -3708,6 +3755,14 @@ def wait_for_sensor_past(group: BlockedGroup, sensor: str, run_id: str) -> None:
             sensor,
         )
     ):
+        assert time.monotonic() < deadline, group.worker.log.read_text()
+        time.sleep(0.05)
+
+
+def wait_for_sensor_requests(group: BlockedGroup, count: int) -> None:
+    """Wait until sensors have requested `count` runs."""
+    deadline: float = time.monotonic() + 15
+    while len(sensor_requests(group.database)) < count:
         assert time.monotonic() < deadline, group.worker.log.read_text()
         time.sleep(0.05)
 

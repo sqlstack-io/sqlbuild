@@ -19,6 +19,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { latestAttempts } from './utils';
+	import { picks } from '$lib/selection/graph-pick';
 
 	// The run's Graph: the Lineage page's own graph, by folder, with each card coloured
 	// by what happened to it in this run. A group run draws the group's lineage instead, its member jobs as
@@ -103,15 +104,17 @@
 			return setOpen(new Set([...(open ?? allFolders(runCatalog)), folder]));
 		}
 		if (node.type !== 'asset') return;
-		void event;
-		view.clickNode(node.id);
+		// Cmd or Ctrl and click ticks the node into the bar, as its tick box does; a plain click opens it.
+		if (picks(event)) view.selectNode(node.id);
+		else view.clickNode(node.id);
 	}
 
 	// ---- a group run: the group's lineage, coloured by this run ----
 	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
 	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
-	const memberNodes = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, j.nodes ?? null])) : null), ['jobs', 'snapshot']);
+	/** Each job's nodes and the file it is declared in, as the location's current version has them: the jobs read can't be scoped to the version a job ran on. */
+	const memberJobs = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, { nodes: j.nodes ?? null, sourceFile: j.sourceFile }])) : null), ['jobs', 'snapshot']);
 	/** Each job's nodes as they stand, across its attempts, kept to the narrowing: one pass over the run's nodes, not one per job. */
 	const nodesByJob = $derived.by(() => {
 		const jobOf = new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey]));
@@ -133,8 +136,9 @@
 				// Its last run is its latest attempt.
 				const own = nodesByJob.get(c.jobKey) ?? [];
 				// Narrowed, a job holds only its nodes the narrowing keeps.
-				const keys = narrowed ? own.map((n) => n.nodeKey) : (memberNodes.data?.get(c.jobKey) ?? null);
-				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys }]];
+				const job = memberJobs.data?.get(c.jobKey);
+				const keys = narrowed ? own.map((n) => n.nodeKey) : (job?.nodes ?? null);
+				return [[c.jobKey, { nodeCount: own.length || null, lastRun: { id: c.id, status: c.status, startedAt: c.startedAt, endedAt: c.endedAt }, nodes: keys, sourceFile: job?.sourceFile }]];
 			})
 		)
 	);
@@ -164,16 +168,16 @@
 {:else if isGroup}
 	<div class="sb-flow relative flex min-h-0 flex-1 flex-col">
 		<!-- Drawn once its members' nodes and the catalog are in, so its first fit is the whole graph. -->
-		{#if groupJob.data?.groupMembers && memberNodes.data && catalog.data}
+		{#if groupJob.data?.groupMembers && memberJobs.data && catalog.data}
 			<!-- Every member starts closed; one opens in place, showing its nodes by folder, when clicked. -->
 			{#key drawn}
-				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar={false} fitWhole />
+				<MemberGraph bind:this={memberGraph} {members} {info} catalog={runCatalog} bind:selection={memberSelection} initialExpanded={members.length === 1 && narrowed ? [members[0].jobKey] : []} toolbar="folders" fitWhole />
 			{/key}
-		{:else if groupJob.error || memberNodes.error || catalog.error}
+		{:else if groupJob.error || memberJobs.error || catalog.error}
 			<!-- A read that failed says so, with a way to read it again, instead of waiting forever. -->
 			<div class="wait" role="alert">
-				Couldn't load the group's lineage: {groupJob.error ?? memberNodes.error ?? catalog.error}
-				<Button variant="link" size="inline" onclick={() => [groupJob, memberNodes, catalog].forEach((r) => r.error && r.refresh())}>Try again</Button>
+				Couldn't load the group's lineage: {groupJob.error ?? memberJobs.error ?? catalog.error}
+				<Button variant="link" size="inline" onclick={() => [groupJob, memberJobs, catalog].forEach((r) => r.error && r.refresh())}>Try again</Button>
 			</div>
 		{:else}
 			<div class="wait">Loading the group's lineage…</div>
@@ -184,7 +188,7 @@
 		<!-- Opens at a zoom where the cards' names read (the shared readable fit); Reset view returns there.
 		     Pan and zoom only: cards and folders stay where the layout put them. Zoomed out past the
 		     point where cards are dots, an open folder shows its count instead of blank cards. -->
-		<GraphCanvas bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
+		<GraphCanvas graph={flow} bind:nodes={flow.nodes} bind:edges={flow.edges} bind:fit={flow.fit} bind:fitted={flow.fitted} fitOnInit minFitZoom={NAME_ZOOM} fitLabel="Reset view" controls="fit" {nodeTypes} elementsSelectable nodesDraggable={false} {onnodeclick} fitViewOptions={{ padding: 0.06, maxZoom: 1, minZoom: LABEL_MIN_ZOOM }} minZoom={0.05} />
 	</div>
 {/if}
 

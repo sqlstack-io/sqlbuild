@@ -309,6 +309,7 @@ pub(crate) fn prepare_build_execution<'py>(
         cursors: cursors.clone(),
         on_node_start: keyword_relay(native_field(&callbacks, "on_node_start")?, &NODE_START)?,
         on_node_complete: native_field(&callbacks, "on_node_complete")?,
+        progress: callbacks.clone().cast_into::<BuildProgressCallbacks>()?,
         providers: providers.clone(),
     };
     publish_execution_start(&plan, concurrency)?;
@@ -530,10 +531,6 @@ pub(crate) fn execute_build_plan<'py>(
                 native_field(pipeline, "custom_materializations")?,
             ),
             ("loader_functions", lifecycle.loader_functions(py)?),
-            (
-                "source_load_gate",
-                DirectPythonLifecycle::source_load_gate(&preparation.lifecycle)?.into_any(),
-            ),
         ],
     )?;
     let initial_state: Bound<'py, PyAny> = call_with(
@@ -544,16 +541,13 @@ pub(crate) fn execute_build_plan<'py>(
                 with_skipped_keys(&plan, lifecycle.precompleted_keys(py)?, &prepared)?,
             ),
             ("initial_load_results", lifecycle.ingress_load_results(py)),
-            (
-                "initial_blocked_causes",
-                lifecycle.blocked_causes(py)?.into_any(),
-            ),
+            ("verdicts", lifecycle.verdicts(py).into_any()),
         ],
     )?;
     let result: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::RunBuildPipeline)?,
         &[
-            ("plan", lifecycle.ordered_plan(&plan)?),
+            ("plan", lifecycle.plan(py)),
             ("connection_config", connection_config.clone()),
             ("adapter", adapter.clone()),
             ("settings", native_field(&project, "settings")?),
@@ -852,6 +846,10 @@ pub(crate) fn run_post_build_python_checks<'py>(
                     check_runtime(context, pipeline, (&connection, &graph, &checks), providers)?,
                 ),
                 ("run_state", run_state),
+                (
+                    "verdicts",
+                    preparation.lifecycle.get().verdicts(py).into_any(),
+                ),
                 ("callbacks", callbacks),
             ],
         )

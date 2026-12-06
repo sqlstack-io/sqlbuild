@@ -329,6 +329,34 @@ pub(crate) fn csv_record_count(
     complete: bool,
     limit: usize,
 ) -> Result<Option<usize>, HeaderError> {
+    let mut count: usize = 0;
+    let finished: bool = each_record(bytes, settings, complete, |_record| {
+        count += 1;
+        count < limit
+    })?;
+    Ok((finished || count >= limit).then_some(count.min(limit)))
+}
+
+/// A whole file's non-blank records, header first, as the seed loaders' `csv.DictReader` reads.
+pub(crate) fn csv_records(
+    bytes: &[u8],
+    settings: &CsvSettings,
+) -> Result<Vec<Vec<String>>, HeaderError> {
+    let mut records: Vec<Vec<String>> = Vec::new();
+    let _ = each_record(bytes, settings, true, |record| {
+        records.push(record);
+        true
+    })?;
+    Ok(records)
+}
+
+/// Feed each non-blank record to `on_record` until it says stop; false if a prefix ends mid-record.
+fn each_record(
+    bytes: &[u8],
+    settings: &CsvSettings,
+    complete: bool,
+    mut on_record: impl FnMut(Vec<String>) -> bool,
+) -> Result<bool, HeaderError> {
     let mut dialect: Dialect = Dialect::new(settings, usize::MAX);
     if settings.quotechar.is_none() {
         dialect.quotechar = Some(DEFAULT_QUOTECHAR);
@@ -347,33 +375,31 @@ pub(crate) fn csv_record_count(
         field_len: 0,
         fields: Vec::new(),
     };
-    let mut count: usize = 0;
     let mut lines = lines(&text).peekable();
     while let Some(line) = lines.next() {
         let terminated: bool = line.ends_with(['\n', '\r']);
         if lines.peek().is_none() && !complete && !terminated_line(line, terminated, &text) {
-            return Ok(None);
+            return Ok(false);
         }
         for character in line.chars() {
             parser.process(Input::Char(character))?;
         }
         parser.process(Input::Eol)?;
         if parser.state == State::StartRecord {
-            if !std::mem::take(&mut parser.fields).is_empty() {
-                count += 1;
-            }
-            if count >= limit {
-                return Ok(Some(count));
+            let record: Vec<String> = std::mem::take(&mut parser.fields);
+            if !record.is_empty() && !on_record(record) {
+                return Ok(true);
             }
         }
     }
     if !complete {
-        return Ok(None);
+        return Ok(false);
     }
     if parser.field_len != 0 || parser.state == State::InQuotedField || !parser.fields.is_empty() {
-        count += 1;
+        parser.save_field();
+        let _ = on_record(parser.fields);
     }
-    Ok(Some(count.min(limit)))
+    Ok(true)
 }
 
 /// Whether a final line is known to be whole: it ends with `\n`, or `\r` not followed later.

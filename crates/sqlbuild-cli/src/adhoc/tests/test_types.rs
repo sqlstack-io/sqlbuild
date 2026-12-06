@@ -1,5 +1,7 @@
 //! Table rows for the ad-hoc planner.
 
+use sqlbuild_orchestration::runs::types::GroupedBuild;
+
 /// A command, and the exact keys and settings it plans to, or a fragment of its refusal.
 pub(super) struct AdhocPlanTestCase {
     pub(super) description: &'static str,
@@ -19,6 +21,13 @@ pub(super) struct JobPinTestCase {
         ),
         &'static str,
     >,
+}
+
+/// A build naming jobs that reach one function, and each job's pinned selection and settings, or the refusal's first clause.
+pub(super) struct FunctionPinTestCase {
+    pub(super) description: &'static str,
+    pub(super) select: &'static [&'static str],
+    pub(super) expected_plan: Result<serde_json::Value, &'static str>,
 }
 
 /// A selection as typed, and the keys it selects or how `sqb` refuses it.
@@ -73,4 +82,11 @@ pub(super) struct RunSelectorIdsTestCase {
     pub(super) description: &'static str,
     pub(super) texts: &'static [&'static str],
     pub(super) expected_ids: &'static [&'static str],
+}
+
+pub(crate) struct GroupMemberCommandTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) command: &'static [&'static str],
+    /// `None` when the command is no build or resolves to no group.
+    pub(crate) expected_grouping: Option<GroupedBuild>,
 }

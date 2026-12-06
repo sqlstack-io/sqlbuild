@@ -6,6 +6,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import ActionStatus from './action-status.svelte';
+	import { groupedCount } from '$lib/format/plural';
 
 	/** "Warehouse sync ● synced 4m ago [Sync now]"; a run ending syncs it too. */
 	/** `problemsHref` is where a failing or stalled sync is explained in full, on the location's page its Problems list. */
@@ -21,7 +22,7 @@
 	let refused = $state<{ at: number; cause: string } | null>(null);
 	const last = $derived(sync.data ?? null);
 	const status = $derived(syncNowState(last, requested, app.now));
-	const summary = $derived(last?.completed ? `\nLast full sync: ${last.completed.kinds} kinds, ${last.completed.rows.toLocaleString('en-US')} rows in ${(last.completed.elapsedMs / 1000).toFixed(1)} s.` : '');
+	const summary = $derived(last?.completed ? `\nLast full sync: ${last.completed.kinds} kinds, ${groupedCount(last.completed.rows)} rows in ${(last.completed.elapsedMs / 1000).toFixed(1)} s.` : '');
 	const words = $derived.by((): ActionWords => {
 		if (refused && !requesting) return { tone: 'failed', label: `couldn’t request · ${formatAgo(new Date(refused.at).toISOString(), Math.max(app.now, refused.at))}`, title: refused.cause };
 		// copy-allow: the product owner's wording for a sync waiting on a failed connection check

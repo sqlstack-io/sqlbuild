@@ -1289,3 +1289,110 @@ def scenario_result_rows(*, output: str, name: str) -> list[tuple[str, str]]:
     return re.findall(
         rf"^\s*\d+/\d+\s+scenario\s+{re.escape(name)}\s+(\S+)\s+(\S+)", output, flags=re.MULTILINE
     )
+
+
+def build_snowflake_seed_scenario_project_files() -> dict[str, str]:
+    """An offline Snowflake project whose scenarios read seeds from their CSV files.
+
+    `currencies` has a declared type for each column: a scenario that doesn't mock it reads the
+    file's rows with those types. `depots` has a GEOGRAPHY column, which SQLBabel can't load into
+    DuckDB, and `rates` has a rate that isn't a number.
+    """
+
+    order_columns: str = (
+        "o.order_id, o.amount * c.rate AS amount_usd, c.valid_from, c.active, c.note"
+    )
+    orders_fixture: str = (
+        "__source__raw_orders AS (\n"
+        "  SELECT 1 AS order_id, 'GBP' AS currency, 10.00::NUMBER(10,2) AS amount\n"
+        "  UNION ALL SELECT 2, 'EUR', 100.00\n"
+        ")"
+    )
+    return {
+        "sqlbuild_project.toml": build_offline_snowflake_project_toml(),
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Raw orders.\n"
+            "    schema: main\n    table: raw_orders\n    columns:\n"
+            '      - {name: order_id, type: "NUMBER(38,0)"}\n'
+            "      - {name: currency, type: VARCHAR}\n"
+            '      - {name: amount, type: "NUMBER(10,2)"}\n'
+        ),
+        "sql/seeds/currencies.csv": (
+            "code,rate,valid_from,active,note\n"
+            "EUR,1.0850,2026-01-01,true,\n"
+            "GBP,1.2700,2026-02-01,false,NA\n"
+        ),
+        "sql/seeds/currencies.yml": (
+            "seeds:\n  - name: currencies\n    description: Exchange rates.\n    columns:\n"
+            "      - {name: code, type: VARCHAR}\n"
+            '      - {name: rate, type: "NUMBER(10,4)"}\n'
+            "      - {name: valid_from, type: DATE}\n"
+            "      - {name: active, type: BOOLEAN}\n"
+            "      - {name: note, type: VARCHAR}\n"
+        ),
+        "sql/seeds/depots.csv": "depot,location\nGBP,POINT(1 2)\n",
+        "sql/seeds/depots.yml": (
+            "seeds:\n  - name: depots\n    description: Depot locations.\n    columns:\n"
+            "      - {name: depot, type: VARCHAR}\n"
+            "      - {name: location, type: GEOGRAPHY}\n"
+        ),
+        "sql/seeds/rates.csv": "code,rate\nGBP,not a number\n",
+        "sql/seeds/rates.yml": (
+            "seeds:\n  - name: rates\n    description: Rates with a broken value.\n"
+            "    columns:\n"
+            "      - {name: code, type: VARCHAR}\n"
+            '      - {name: rate, type: "NUMBER(10,4)"}\n'
+        ),
+        "sql/models/order_amounts.sql": (
+            'MODEL (description "Orders in USD.");\n'
+            f"SELECT {order_columns}\n"
+            'FROM __source("raw_orders") AS o\n'
+            'JOIN __seed("currencies") AS c ON c.code = o.currency\n'
+        ),
+        "sql/models/order_depots.sql": (
+            'MODEL (description "Orders by depot.");\n'
+            "SELECT o.order_id, d.depot\n"
+            'FROM __source("raw_orders") AS o\n'
+            'JOIN __seed("depots") AS d ON d.depot = o.currency\n'
+        ),
+        "sql/models/order_rates.sql": (
+            'MODEL (description "Orders with a rate.");\n'
+            "SELECT o.order_id, r.rate\n"
+            'FROM __source("raw_orders") AS o\n'
+            'JOIN __seed("rates") AS r ON r.code = o.currency\n'
+        ),
+        # The file's rows, typed: GBP's rate is a NUMBER, its date a DATE, `false` is FALSE and
+        # `NA` stays text; EUR's empty note is NULL, as `sqb seed` loads it on the warehouse.
+        "tests/scenarios/order_amounts__seed_file.sql": (
+            "SCENARIO (description 'The currencies seed loads from its file.');\n"
+            f"WITH\n{orders_fixture},\n"
+            "__expected__order_amounts AS (\n"
+            "  SELECT 1 AS order_id, 12.700000::NUMBER(21,6) AS amount_usd,\n"
+            "    '2026-02-01'::DATE AS valid_from, FALSE AS active, 'NA' AS note\n"
+            "  UNION ALL SELECT 2, 108.500000, '2026-01-01'::DATE, TRUE, NULL\n"
+            ")\nSELECT 1\n"
+        ),
+        "tests/scenarios/order_amounts__seed_fixture.sql": (
+            "SCENARIO (description 'A seed fixture overrides the file.');\n"
+            f"WITH\n{orders_fixture},\n"
+            "__seed__currencies AS (\n"
+            "  SELECT 'GBP' AS code, 2.0::NUMBER(10,4) AS rate, '2026-03-01'::DATE AS valid_from,\n"
+            "    TRUE AS active, NULL::VARCHAR AS note\n"
+            "),\n"
+            "__expected__order_amounts AS (\n"
+            "  SELECT 1 AS order_id, 20.000000::NUMBER(21,6) AS amount_usd,\n"
+            "    '2026-03-01'::DATE AS valid_from, TRUE AS active, NULL::VARCHAR AS note\n"
+            ")\nSELECT 1\n"
+        ),
+        "tests/scenarios/order_depots__geography.sql": (
+            "SCENARIO (description 'The depots seed has a GEOGRAPHY column.');\n"
+            f"WITH\n{orders_fixture},\n"
+            "__expected__order_depots AS (SELECT 1 AS order_id, 'GBP' AS depot)\nSELECT 1\n"
+        ),
+        "tests/scenarios/order_rates__broken_value.sql": (
+            "SCENARIO (description 'The rates seed has a rate that is not a number.');\n"
+            f"WITH\n{orders_fixture},\n"
+            "__expected__order_rates AS (SELECT 1 AS order_id, 1.0::NUMBER(10,4) AS rate)\n"
+            "SELECT 1\n"
+        ),
+    }

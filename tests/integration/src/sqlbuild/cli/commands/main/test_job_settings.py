@@ -53,7 +53,7 @@ _PROJECT_FILES: dict[str, str] = {
         "TEST();\n\nWITH\n__ref__stg_orders AS (SELECT 4 AS order_id),\n"
         "__expected__orders AS (SELECT 4 AS order_id)\nSELECT 1\n"
     ),
-    "orchestration/jobs/orders_job.toml": (
+    "orchestration/jobs/orders/orders_job.toml": (
         'name = "orders_job"\ndescription = "Orders."\nselect = "+orders"\n\n'
         '[settings]\nconcurrency = 1\nrun_tests = false\nvars = { amount = "5" }\n'
     ),
@@ -158,6 +158,12 @@ _STEADY_EVENTS_FILES: dict[str, str] = {
         JobSettingsBuildTestCase(
             description="a job: pattern names the jobs it matches",
             build_args=("--select", "job:orders_*"),
+            expected_amount=5,
+            expected_fragments=("(concurrency: 1)", "TOTAL=2"),
+        ),
+        JobSettingsBuildTestCase(
+            description="a jobpath: folder names the jobs declared in it",
+            build_args=("--select", "jobpath:orders"),
             expected_amount=5,
             expected_fragments=("(concurrency: 1)", "TOTAL=2"),
         ),
@@ -465,14 +471,22 @@ def test_given_a_job_concurrency_when_building_then_its_nodes_never_exceed_it(
             expected_absent=(),
         ),
         JobOutputTestCase(
-            description="a job warehouse on an adapter without one fails, naming the job",
-            command_args=("build", "--select", "job:warehouse_job"),
-            expected_exit_code=1,
+            description="a job warehouse on an adapter without one builds, not applied",
+            command_args=("build", "--verbose", "--select", "job:warehouse_job"),
+            expected_exit_code=0,
             expected_present=(
-                "error[C260]: job warehouse_job sets warehouse ORDERS_WH, but the 'duckdb' "
-                "adapter has no warehouse to select",
+                "warehouse ORDERS_WH of job warehouse_job not applied: duckdb has no warehouse",
             ),
-            expected_absent=(),
+            expected_absent=("C260",),
+        ),
+        JobOutputTestCase(
+            description="a plan says a job warehouse is not applied on such an adapter",
+            command_args=("plan", "--select", "job:warehouse_job"),
+            expected_exit_code=0,
+            expected_present=(
+                "Warehouse ORDERS_WH of job warehouse_job is not applied: duckdb has no warehouse",
+            ),
+            expected_absent=("C260",),
         ),
         JobOutputTestCase(
             description="--no-job-settings leaves a job warehouse out on such an adapter",

@@ -26,7 +26,7 @@ offline without connecting to the warehouse. Exits `1` on any error.
 sqb compile
 ```
 
-```
+```text
 Compile ready  12 models
 
 └── fact_orders                        FAIL 13 columns

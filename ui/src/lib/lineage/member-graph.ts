@@ -4,7 +4,7 @@
 
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
-import { closedAround, folderTree, itemsIn, layoutFolderGraph, openLoops, scopeGraph, type FolderTree } from './folder-graph';
+import { closedAround, folderTree, itemsIn, layoutFolderGraph, openLoops, placeFolders, scopeGraph, type FolderTree } from './folder-graph';
 import { loopsOf } from './job-graph';
 import { needsBuilding, type NeedsBuilding } from './view-summary';
 import { edgeStyle, edgesTouching, edgeWidth, twoWayEdges, visibleEdges, type NodeLink } from './visible-edges';
@@ -152,11 +152,12 @@ export function memberReach(members: readonly JobGroupMember[]): { up: Map<strin
  * it, so the waits the drawing leaves implied still light up; plus what touches its box. For a node
  * inside a member, just the edges that touch it.
  */
-export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly Pick<Node, 'id' | 'parentId'>[], reach: ReturnType<typeof memberReach>): Set<string> {
+export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly Pick<Node, 'id' | 'parentId' | 'type' | 'data'>[], reach: ReturnType<typeof memberReach>): Set<string> {
 	const lit = edgesTouching(focus, edges, nodes);
-	const prefix = memberNodeId('');
-	const member = focus.startsWith(prefix) ? focus.slice(prefix.length) : null;
-	if (member === null) return lit;
+	const card = nodes.find((n) => n.id === focus);
+	// An opened member is its box, under the same id.
+	if (card?.type !== 'member' && card?.type !== 'memberBox') return lit;
+	const member = String(card.data.jobKey);
 	const up = reach.up.get(member) ?? new Set<string>();
 	const down = reach.down.get(member) ?? new Set<string>();
 	for (const e of edges) {
@@ -176,7 +177,7 @@ export function litEdges(focus: string, edges: readonly Edge[], nodes: readonly 
  * member's list empty, which can't be told from a group whose waits are all orderings, so the page
  * works the reasons out from lineage instead (`memberLinks`), which finds none for the latter too.
  */
-export function publishedLinks(members: readonly JobGroupMember[]): Map<string, NodeLink[]> | null {
+function publishedLinks(members: readonly JobGroupMember[]): Map<string, NodeLink[]> | null {
 	if (!members.some((m) => m.reasons.length)) return null;
 	const links = new Map<string, NodeLink[]>();
 	for (const [jobKey, waits] of waitsWithin(members)) for (const upstream of waits) links.set(pairKey(upstream, jobKey), []);
@@ -188,6 +189,11 @@ export function publishedLinks(members: readonly JobGroupMember[]): Map<string, 
 		}
 	}
 	return links;
+}
+
+/** Why each member waits for another, node by node: as the server publishes it, or worked out from lineage for a snapshot that predates that. */
+export function waitLinks(members: readonly JobGroupMember[], info: ReadonlyMap<string, MemberInfo>, catalog: readonly CatalogNode[]): Map<string, NodeLink[]> {
+	return publishedLinks(members) ?? memberLinks(members, info, catalog);
 }
 
 /**
@@ -327,25 +333,28 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 				failed: inside.filter((k) => status(k) === 'failed').length
 			};
 		};
-		const place = (folder: string, box: string | null) => {
-			const f = tree.folders.get(folder)!;
-			const placed = box ? { parentId: box, extent: 'parent' as const } : {};
-			const fact = facts(folder);
-			if (!fact.count) return;
-			if (!open.has(folder)) {
-				const data: GroupCard = { group: folder, label: f.label, ...fact, noun: 'job', empty: 'No runs' };
-				standsFor.set(memberFolderCardId(folder), f.label);
-				drawn.push({ id: memberFolderCardId(folder), type: 'jobFolder', position: { x: 0, y: 0 }, selectable: false, ...placed, data });
-				return;
+		placeFolders(tree, tree.roots, open, {
+			card: (f, box) => {
+				const fact = facts(f.id);
+				if (!fact.count) return;
+				const data: GroupCard = { group: f.id, label: f.label, ...fact, noun: 'job', empty: 'No runs' };
+				standsFor.set(memberFolderCardId(f.id), f.label);
+				drawn.push({ id: memberFolderCardId(f.id), type: 'jobFolder', position: { x: 0, y: 0 }, selectable: false, ...(box ? { parentId: box, extent: 'parent' as const } : {}), data });
+			},
+			box: (f, box) => {
+				const fact = facts(f.id);
+				if (!fact.count) return null;
+				const loopedWith = opened.get(f.id);
+				// What it looped with by the names drawn: a folder's label, or a job's name.
+				const data: FolderBoxData = { folder: f.id, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith.map((x) => tree.folders.get(x)?.label ?? x) } : {}) };
+				const id = memberFolderBoxId(f.id);
+				drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: CARD_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...(box ? { parentId: box, extent: 'parent' as const } : {}), data });
+				return id;
+			},
+			item: (k, box) => {
+				if (byMember.has(k)) drawMember(byMember.get(k)!, box);
 			}
-			const loopedWith = opened.get(folder);
-			const data: FolderBoxData = { folder, label: f.label, nodeCount: fact.count, stale: fact.stale, failed: fact.failed, noun: 'job', ontoggle: onclose, ...(loopedWith ? { openedFor: loopedWith } : {}) };
-			const id = memberFolderBoxId(folder);
-			drawn.push({ id, type: 'folderBox', position: { x: 0, y: 0 }, width: CARD_WIDTH, height: MEMBER_HEIGHT, selectable: false, ...placed, data });
-			for (const sub of f.folders) place(sub, id);
-			for (const k of f.nodes) if (byMember.has(k)) drawMember(byMember.get(k)!, id);
-		};
-		for (const folder of tree.roots) place(folder, null);
+		});
 		const inTree = new Set(tree.chains.keys());
 		for (const m of members) if (!inTree.has(m.jobKey) || !(tree.chains.get(m.jobKey) ?? []).length) drawMember(m, null);
 	} else {
@@ -397,8 +406,10 @@ export function memberGraph(members: readonly JobGroupMember[], info: ReadonlyMa
 	// in for their member or folder; lineage between two open members' nodes always is.
 	const collapsed = (id: string) => standsFor.has(id);
 	// An edge in a loop (a folder a person kept closed) is never implied away: every real wait is drawn.
+	// Loops are found over every drawn edge, those inside opened members too, so only the acyclic graph
+	// of the loops is reduced.
 	const between = new Set(visible);
-	const looped = loopsOf(visible.map((e) => [e.source, e.target] as const));
+	const looped = loopsOf([...visible, ...internal].map((e) => [e.source, e.target] as const));
 	const inLoop = (e: Edge) => looped.get(e.source)?.includes(e.target) ?? false;
 	const reduced = new Set(transitiveReduction([...visible, ...internal], (e) => between.has(e) && !inLoop(e) && (collapsed(e.source) || collapsed(e.target))));
 	const label = (id: string) => standsFor.get(id) ?? id;

@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::platform::_helpers::plans::plan_members::plans_mut;
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkRecord};
 use crate::snapshots::main::write_sets::holds_on_current_nodes::holds_on_current_nodes;
@@ -54,20 +55,23 @@ fn without_code_diffs(record: &mut LocationWorkRecord) {
     else {
         return;
     };
-    for (section, keys) in [
+    let sections = [
         ("python_nodes", &["identity_diff"][..]),
         (
             "models",
             &["query_diff", "config_diff", "diff_stats", "config_change"][..],
         ),
-    ] {
-        let entries = document
-            .get_mut(section)
-            .and_then(serde_json::Value::as_array_mut);
-        for entry in entries.into_iter().flatten() {
-            if let Some(entry) = entry.as_object_mut() {
-                for key in keys {
-                    entry.remove(*key);
+    ];
+    for plan in plans_mut(document) {
+        for (section, keys) in sections {
+            let entries = plan
+                .get_mut(section)
+                .and_then(serde_json::Value::as_array_mut);
+            for entry in entries.into_iter().flatten() {
+                if let Some(entry) = entry.as_object_mut() {
+                    for key in keys {
+                        entry.remove(*key);
+                    }
                 }
             }
         }

@@ -133,6 +133,8 @@ fn catalog(groups: &[(&str, &[&str])]) -> BTreeMap<String, JobSelection> {
                 JobSelection::Job {
                     select: select.split_whitespace().map(str::to_owned).collect(),
                     exclude: Vec::new(),
+                    written: None,
+                    file: None,
                 },
             )
         })

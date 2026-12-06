@@ -26,6 +26,7 @@ import type {
 } from '$lib/api';
 import type { SqlVersion } from '$lib/sql/versions';
 import { formatAgo, formatStamp } from '$lib/format/time';
+import { groupedCount } from '$lib/format/plural';
 
 export const nodeKindLabel: Record<NodeKind, string> = {
 	source: 'Source',
@@ -199,7 +200,7 @@ export function formatCredits(value: number): string {
 }
 
 export function formatNumber(value: number | null | undefined): string {
-	return value == null ? '—' : value.toLocaleString('en-US');
+	return value == null ? '—' : groupedCount(value);
 }
 
 export function formatBytes(bytes: number | null | undefined): string {

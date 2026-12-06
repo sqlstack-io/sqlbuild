@@ -1825,6 +1825,33 @@ class NativeOrchestrationWorker:
         traceback: TracebackType | None,
     ) -> None: ...
 
+class NodeOutcome:
+    """How a completed node ended, as far as the nodes downstream of it are concerned."""
+
+    SUCCEEDED: ClassVar[NodeOutcome]
+    FAILED: ClassVar[NodeOutcome]
+    NOT_RUN: ClassVar[NodeOutcome]
+    KEPT: ClassVar[NodeOutcome]
+
+class BuildVerdicts:
+    """The one decision of whether each node of a build runs, given what its upstream nodes did."""
+
+    @staticmethod
+    def for_plan(plan: PlanOutput) -> BuildVerdicts: ...
+    def record(
+        self, key: CompiledObjectKey, outcome: NodeOutcome
+    ) -> tuple[CompiledObjectKey, ...]: ...
+    def holds(self, key: CompiledObjectKey) -> bool: ...
+    def skip(self, key: CompiledObjectKey) -> tuple[str, str] | None: ...
+    @staticmethod
+    def for_python(graph: PythonNodeGraph) -> BuildVerdicts: ...
+    def record_result(self, result: PythonNodeExecutionResult | LoadExecutionResult) -> None: ...
+    def skip_node(self, name: str) -> tuple[str, str] | None: ...
+    def not_run(self, name: str) -> tuple[str, str]: ...
+    def skip_check(self, name: str) -> tuple[str, bool] | None: ...
+    def held(self) -> frozenset[CompiledObjectKey]: ...
+    def unbuilt(self) -> frozenset[CompiledObjectKey]: ...
+
 class WriteClaims:
     """A worker build's write claims: the nodes other runs still hold, and the ones it gives up."""
 
@@ -6293,6 +6320,9 @@ def origin_reference_names(
 def with_declared_columns_hash(*, metadata_json: str, declared_columns_hash: str) -> str: ...
 def without_declared_columns_hash(metadata_json: str) -> str: ...
 def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | None) -> str: ...
+def baselined_model_definition_hash(
+    *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
+) -> str: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,
@@ -6758,6 +6788,7 @@ class CloneCommandRequest(NativeRecord):
     json_output_path: Path | None
     event_output_path: Path | None
     discovered_inputs: DiscoveredProjectInputs | None
+    concurrency: int | None
     def __init__(
         self,
         project_dir: Path | None,
@@ -6773,6 +6804,7 @@ class CloneCommandRequest(NativeRecord):
         json_output_path: Path | None = None,
         event_output_path: Path | None = None,
         discovered_inputs: DiscoveredProjectInputs | None = None,
+        concurrency: int | None = None,
     ) -> None: ...
 
 class PlanSafetyGates(NativeRecord):
@@ -12039,19 +12071,6 @@ class TargetSettings(NativeRecord):
         schema_preserved: bool = ...,
     ) -> None: ...
 
-class TargetWarehousesConfig(NativeRecord):
-    """Optional per-command-group default warehouses for one target."""
-
-    build: str | None
-    query: str | None
-    sync: str | None
-    def __init__(
-        self,
-        build: str | None = ...,
-        query: str | None = ...,
-        sync: str | None = ...,
-    ) -> None: ...
-
 class TargetConfig(NativeRecord):
     """One named target configuration."""
 
@@ -12074,7 +12093,10 @@ class TargetConfig(NativeRecord):
     missing_migration_origin: MissingMigrationOriginPolicy
     execution_limits: ExecutionLimitsConfig
     diff: TargetDiffConfig
-    warehouses: TargetWarehousesConfig
+    warehouses: dict[str, str]
+    build_warehouse: str | None
+    query_warehouse: str | None
+    sync_warehouse: str | None
     concurrency: int | None
     test_run_on: str | None
     scenario_run_on: str | None
@@ -12105,7 +12127,10 @@ class TargetConfig(NativeRecord):
         missing_migration_origin: MissingMigrationOriginPolicy = ...,
         execution_limits: ExecutionLimitsConfig = ...,
         diff: TargetDiffConfig = ...,
-        warehouses: TargetWarehousesConfig = ...,
+        warehouses: dict[str, str] = ...,
+        build_warehouse: str | None = ...,
+        query_warehouse: str | None = ...,
+        sync_warehouse: str | None = ...,
         concurrency: int | None = ...,
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,
@@ -12139,7 +12164,10 @@ class LocalTargetConfig(NativeRecord):
     missing_migration_origin: MissingMigrationOriginPolicy | None
     execution_limits: ExecutionLimitsConfig
     diff: TargetDiffConfig
-    warehouses: TargetWarehousesConfig
+    warehouses: dict[str, str]
+    build_warehouse: str | None
+    query_warehouse: str | None
+    sync_warehouse: str | None
     concurrency: int | None
     test_run_on: str | None
     scenario_run_on: str | None
@@ -12171,7 +12199,10 @@ class LocalTargetConfig(NativeRecord):
         missing_migration_origin: MissingMigrationOriginPolicy | None = ...,
         execution_limits: ExecutionLimitsConfig = ...,
         diff: TargetDiffConfig = ...,
-        warehouses: TargetWarehousesConfig = ...,
+        warehouses: dict[str, str] = ...,
+        build_warehouse: str | None = ...,
+        query_warehouse: str | None = ...,
+        sync_warehouse: str | None = ...,
         concurrency: int | None = ...,
         test_run_on: str | None = ...,
         scenario_run_on: str | None = ...,
@@ -12564,6 +12595,7 @@ class ProjectConfig(NativeRecord):
     event_sinks: SinksConfig
     env_file: str | None
     extra_paths: tuple[str, ...]
+    setting_keys: frozenset[str]
     def __init__(
         self,
         name: str,
@@ -12594,6 +12626,7 @@ class ProjectConfig(NativeRecord):
         event_sinks: SinksConfig = ...,
         env_file: str | None = ...,
         extra_paths: tuple[str, ...] = ...,
+        setting_keys: frozenset[str] = ...,
     ) -> None: ...
 
 class LocalConfig(NativeRecord):

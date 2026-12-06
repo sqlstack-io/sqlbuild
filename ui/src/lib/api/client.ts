@@ -80,6 +80,8 @@ export interface ApiClient extends PlatformApi {
 	supports(method: keyof ApiClient): boolean;
 
 	bootstrap(): Promise<Bootstrap>;
+	/** Sets whether the signed-in person's job graphs draw their jobs by folder. */
+	setJobGraphFolders(on: boolean): Promise<void>;
 
 	navCounts(scope: Scope): Promise<NavCounts>;
 
@@ -202,10 +204,10 @@ export interface ApiClient extends PlatformApi {
 	 */
 	planBuild(scope: Scope, command: string[], options?: { fresh?: boolean; onProgress?: (progress: PlanProgress) => void }): Promise<PlanResult>;
 	/** One page of a large section of the plan `requestId` names, which its summary only counts. */
-	/** One page of a plan section; `name` finds rows whose name contains it, ignoring case. */
-	planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string): Promise<PlanPage>;
-	/** One planned model's diff text, read on demand; null without one. */
-	planDiff(scope: Scope, requestId: string, model: string): Promise<PlanDiff | null>;
+	/** One page of a plan section; `name` finds rows whose name contains it, ignoring case. A group's plan names the `member` whose plan to page. */
+	planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string, member?: string): Promise<PlanPage>;
+	/** One planned model's diff text, read on demand; null without one. A group's plan names the `member` it was planned in. */
+	planDiff(scope: Scope, requestId: string, model: string, member?: string): Promise<PlanDiff | null>;
 
 	listJobs(scope: Scope): Promise<Job[]>;
 	getJob(scope: Scope, key: string): Promise<JobDetail | null>;

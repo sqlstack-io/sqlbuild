@@ -16,7 +16,7 @@ pub fn declared_runs(
         targets.is_empty() || target.is_some_and(|target| targets.iter().any(|name| name == target))
     };
     let mut declared: BTreeMap<String, DeclaredRun> = BTreeMap::new();
-    for (_, job) in &inventory.jobs {
+    for (path, job) in &inventory.jobs {
         if declared_for(&job.run.targets) {
             declared.insert(
                 job.run.name.value.clone(),
@@ -26,6 +26,7 @@ pub fn declared_runs(
                         attempts: retry.attempts,
                         delay_seconds: retry.delay_seconds,
                     }),
+                    file: Some(path.clone()),
                 },
             );
         }

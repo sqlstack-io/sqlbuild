@@ -1,17 +1,18 @@
 //! Worker reports and automatic-retry reads through the public run lifecycle.
 
+use std::collections::BTreeMap;
+
 use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::runs::_helpers::lifecycle::reads::list_runs_in;
+use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{
     CancelMemberRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim,
-    RunRecord,
+    RunFamily, RunNodeChanges, RunNodeRecord, RunRecord,
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
-use crate::runs::types::RunsListing;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
@@ -384,15 +385,69 @@ pub(crate) async fn run_record(
     run_id: Uuid,
 ) -> RunRecord {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, runs) = list_runs_in(
+    let (transaction, family) = run_family_in(
         transaction,
         (group.location_id, "development"),
-        RunsListing::Around(run_id),
+        (run_id, None),
     )
     .await
-    .expect("runs");
+    .expect("family");
     commit(transaction).await.expect("commit");
-    runs.into_iter()
+    family
+        .expect("run in its family")
+        .runs
+        .into_iter()
         .find(|record| record.run_id == run_id)
         .expect("run listed")
+}
+
+/// A run page's nodes: each run's, by node key.
+pub(crate) type HeldNodes = BTreeMap<Uuid, BTreeMap<String, RunNodeRecord>>;
+
+/// The nodes of `run_id` and its member runs changed since `since`, as a run page reads them.
+pub(crate) async fn node_changes(
+    store: &ControlStore,
+    run_id: Uuid,
+    since: Option<i64>,
+) -> RunNodeChanges {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, changes) = node_changes_in(transaction, (run_id, since))
+        .await
+        .expect("node changes");
+    commit(transaction).await.expect("commit");
+    changes
+}
+
+/// `held` with `answer` applied as a run page applies it: a full answer replaces everything, a whole run its nodes.
+pub(crate) fn apply_node_changes(held: &mut HeldNodes, answer: &RunNodeChanges) {
+    held.retain(|_, _| !answer.full);
+    for run in &answer.runs {
+        let nodes = held.entry(run.run_id).or_default();
+        nodes.retain(|_, _| !run.whole);
+        nodes.extend(
+            run.nodes
+                .iter()
+                .map(|node| (node.node_key.clone(), node.clone())),
+        );
+    }
+}
+
+/// The family of `run_id` changed since `since`, as a run page reads it.
+pub(crate) async fn run_family(
+    store: &ControlStore,
+    scope: (Uuid, &str),
+    (run_id, since): (Uuid, Option<i64>),
+) -> RunFamily {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, family) = run_family_in(transaction, scope, (run_id, since))
+        .await
+        .expect("family");
+    commit(transaction).await.expect("commit");
+    family.expect("run in its family")
+}
+
+/// `held` with `answer` applied as a run page applies it: the runs it carries replace those held, and runs no longer in the family go.
+pub(crate) fn apply_run_family(held: &mut BTreeMap<Uuid, RunRecord>, answer: &RunFamily) {
+    held.retain(|run_id, _| !answer.full && answer.run_ids.contains(run_id));
+    held.extend(answer.runs.iter().map(|run| (run.run_id, run.clone())));
 }

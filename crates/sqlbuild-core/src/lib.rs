@@ -27,6 +27,7 @@ pub mod debug_report;
 pub mod diagnostic_routing;
 pub mod diagnostic_text;
 pub mod event_export;
+pub mod execution_graph;
 pub mod fingerprint_identity;
 pub mod format_command;
 pub mod freshness_text;
@@ -59,6 +60,7 @@ pub mod shell_text;
 pub mod terminal_events;
 pub mod test_command;
 pub mod text;
+pub mod thread_scope;
 
 #[cfg(test)]
 mod tests;

@@ -61,7 +61,7 @@ In query mode, omit `FROM:TO` and model selectors; each query identifies its own
 | `--json` | Print one JSON document to stdout |
 | `--select`, `-s` | Select specific models to diff (required in model mode) |
 | `--exclude` | Exclude specific models from diffing |
-| `--warehouse <name>` | Snowflake warehouse for this invocation; overrides the target's `query` [warehouse group](/docs/concepts/adapters/snowflake#command-group-warehouses) and the connection warehouse |
+| `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 ## Size guard
 
@@ -75,8 +75,8 @@ within its limits, the full comparison runs as usual.
 Otherwise, the diff stops before reading any rows and exits with `2`. The error lists each blocked model
 with its row count and limit on both sides, then gives the commands to run instead:
 
-```text
-error[C270]: full diff stopped before reading data: 1 of 1 selected models exceed the full-comparison row limit or have an unknown size
+```ansi
+[31merror[C270]: full diff stopped before reading data: 1 of 1 selected models exceed the full-comparison row limit or have an unknown size[0m
   orders: prod 12,400,000 rows, limit 10,000,000; dev 12,400,000 rows, limit 10,000,000
 Run one of these instead:
   sqb diff prod:dev --full --select orders

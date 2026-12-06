@@ -64,6 +64,14 @@ pub(crate) struct ClaimFailureTestCase {
     pub(crate) expected_run: u128,
 }
 
+/// A group run page reading its family of runs on one backend.
+pub(crate) struct RunFamilyTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many runs a read at the version held carries while the group's first member is claimed.
+    pub(crate) expected_carried_under_way: usize,
+}
+
 pub(crate) struct RunLifecycleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -274,6 +282,35 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         Ok(selected.difference(&excluded).cloned().collect())
     }
 
+    /// `build job:<group>` or `build job:<group>,<narrowing>` alone: each member as `build job:<member>`, narrowed the same way.
+    fn grouped_build(
+        &self,
+        command: &[String],
+    ) -> Result<Option<crate::runs::types::GroupedBuild>, String> {
+        let named = match command {
+            [verb, token] if verb == "build" => token.strip_prefix("job:"),
+            _ => None,
+        };
+        let (group, narrowing) = match named.map(|named| named.split_once(',')) {
+            Some(Some((group, narrowing))) => (Some(group), format!(",{narrowing}")),
+            Some(None) => (named, String::new()),
+            None => (None, String::new()),
+        };
+        let members = group.and_then(|group| Some((group, self.jobs.groups.get(group)?)));
+        Ok(members.map(|(group, members)| {
+            let commands = members
+                .iter()
+                .map(|member| {
+                    (
+                        member.clone(),
+                        vec!["build".into(), format!("job:{member}{narrowing}")],
+                    )
+                })
+                .collect();
+            crate::runs::types::GroupedBuild::Members(group.to_owned(), commands)
+        }))
+    }
+
     /// One entry per published kind.
     fn vocabulary(&self) -> crate::runs::models::SelectionVocabulary {
         let mut kinds: std::collections::BTreeMap<String, u64> = Default::default();
@@ -418,11 +455,15 @@ impl ExactKeyPublication {
             None if self.resources.iter().any(|resource| resource.key == bare) => {
                 std::iter::once(bare.to_owned()).collect()
             }
-            None => bare
-                .strip_prefix("job:")
-                .and_then(|name| self.jobs.selections.get(name))
-                .cloned()
-                .ok_or(format!("{bare} is not available for ad-hoc runs"))?,
+            None => {
+                let name: Option<&str> = bare.strip_prefix("job:");
+                if let Some(conflict) = name.and_then(|name| self.warehouse_conflict(name)) {
+                    return Err(conflict);
+                }
+                name.and_then(|name| self.jobs.selections.get(name))
+                    .cloned()
+                    .ok_or(format!("{bare} is not available for ad-hoc runs"))?
+            }
         };
         let mut grown = part.ends_with('+');
         while grown {
@@ -437,6 +478,37 @@ impl ExactKeyPublication {
             keys.extend(dependents);
         }
         Ok(keys)
+    }
+}
+
+impl ExactKeyPublication {
+    /// As the CLI's planner refuses one build of a group: two members giving one node different warehouses fail with S027.
+    fn warehouse_conflict(&self, group: &str) -> Option<String> {
+        let members: &Vec<String> = self.jobs.groups.get(group)?;
+        let warehouse = |job: &str| {
+            self.jobs
+                .settings
+                .get(job)
+                .and_then(|settings| settings.get("warehouse"))
+        };
+        for (index, first) in members.iter().enumerate() {
+            for second in &members[index + 1..] {
+                let (Some(left), Some(right)) = (
+                    self.jobs.selections.get(first),
+                    self.jobs.selections.get(second),
+                ) else {
+                    continue;
+                };
+                if let Some(node) = left.intersection(right).next()
+                    && warehouse(first) != warehouse(second)
+                {
+                    return Some(format!(
+                        "S027: {node} is selected through jobs {first} and {second}, which set warehouse differently"
+                    ));
+                }
+            }
+        }
+        None
     }
 }
 
@@ -1087,10 +1159,13 @@ pub(crate) type WarehouseRequest = (
 pub(crate) struct RunWarehousesTestCase {
     pub(crate) description: &'static str,
     pub(crate) requests: &'static [WarehouseRequest],
-    /// Each warehouse listed: its job, its name and what set it.
+    /// Whether the versions' adapter has session warehouses; one without publishes none.
+    pub(crate) session_warehouses: bool,
+    /// Each warehouse listed: its job, the warehouse, the target's name for it and what set it.
     pub(crate) expected_warehouses: &'static [(
         Option<&'static str>,
         &'static str,
+        Option<&'static str>,
         crate::snapshots::models::WarehouseOrigin,
     )],
 }

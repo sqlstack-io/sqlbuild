@@ -19,6 +19,15 @@ fn warehouse_line(check: &WarehouseCheck) -> DebugLine {
             &format!("not used (adapter {adapter_name})"),
             (DebugStatus::Skip, Some(source)),
         ),
+        WarehouseCheck::NotApplied {
+            group,
+            adapter_name,
+            source,
+        } => DebugLine::checked(
+            &format!("{group} warehouse"),
+            &format!("not applied: {adapter_name} has no warehouse"),
+            (DebugStatus::Skip, Some(source)),
+        ),
         WarehouseCheck::Unresolved { group, error } => DebugLine::checked(
             &format!("{group} warehouse"),
             &format!("error: {error}"),

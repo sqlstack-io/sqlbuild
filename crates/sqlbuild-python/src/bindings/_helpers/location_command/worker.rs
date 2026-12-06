@@ -32,7 +32,7 @@ use crate::bindings::_helpers::cli::dispatch::command_facts;
 use crate::bindings::_helpers::cli::dispatch::warehouse_scope;
 use crate::bindings::_helpers::clone::clone_command::run_clone;
 use crate::bindings::_helpers::command_runtime::warehouses::WarehouseInputs;
-use crate::bindings::_helpers::command_runtime::warehouses::configured_warehouses;
+use crate::bindings::_helpers::command_runtime::warehouses::defines_warehouse_name;
 use crate::bindings::_helpers::compile_driver::rules_at_load::RulesAtLoadScope;
 use crate::bindings::_helpers::cost_report::deferred::collect_deferred_cost_after_finish;
 use crate::bindings::_helpers::freshness::freshness_command::run_freshness_command;
@@ -49,7 +49,6 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry as entry;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
-use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::models::InvocationRecall;
 use sqlbuild_python_output::result_output::main::results::discard_reports::discard_reports;
@@ -59,8 +58,9 @@ use sqlbuild_python_project::job_settings::main::frozen_pins::frozen_pins;
 use sqlbuild_python_project::job_settings::main::frozen_run_flags::frozen_run_flags;
 use sqlbuild_python_project::job_settings::main::frozen_selectors::frozen_selectors;
 use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_job;
+use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
-use sqlbuild_python_project::job_settings::models::{FrozenRunFlags, PinnedBuild};
+use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
@@ -104,11 +104,8 @@ fn upstream_nodes(snapshot: &NativeOrchestrationSnapshot) -> BTreeMap<String, Ve
         .collect()
 }
 
-/// A job run's job, the selectors of its frozen nodes and its settings, as its build declares it.
-type FrozenJob = (String, Vec<String>, BTreeMap<String, Value>);
-
-/// The job a job run declares, or the jobs an ad-hoc build pins, for the command to run within.
-type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>);
+/// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
+type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>, BTreeSet<String>);
 
 /// The frozen command's request, warehouse scope and, for a job's build, the frozen job it names or the jobs an ad-hoc build pins.
 fn command_request<'py>(
@@ -118,6 +115,13 @@ fn command_request<'py>(
     (worker, compiled): (&Bound<'py, NativeOrchestrationWorker>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, FrozenScope)> {
     let execution = worker.get().execution(py)?;
+    let written: Option<(Vec<String>, Vec<String>)> = execution.job_select.map(|select| {
+        let tokens = |text: &str| text.split_whitespace().map(str::to_owned).collect();
+        (
+            tokens(&select),
+            tokens(execution.job_exclude.as_deref().unwrap_or_default()),
+        )
+    });
     let frozen = execution.claim.request;
     let FrozenRunFlags {
         settings,
@@ -180,8 +184,18 @@ fn command_request<'py>(
             ],
         )?;
     }
-    let frozen_job: Option<FrozenJob> = job_build.map(|job| (job, selectors, settings));
-    Ok((request, warehouse_scope(&args)?, (frozen_job, pinned)))
+    let given: BTreeSet<String> = settings.keys().cloned().collect();
+    let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
+        job,
+        selectors,
+        settings,
+        written,
+    });
+    Ok((
+        request,
+        warehouse_scope(&args)?,
+        (frozen_job, pinned, given),
+    ))
 }
 
 /// Run the frozen command from the verified inputs, reporting its progress and outcomes to `worker`.
@@ -210,7 +224,7 @@ fn run_command<'py>(
     Ok(code)
 }
 
-/// Why an ad-hoc run's `--warehouse` is refused; published jobs keep their authored warehouse.
+/// Why an ad-hoc run's `--warehouse` is refused: it names no warehouse the target defines. Published jobs keep their authored warehouse.
 fn unconfigured_warehouse(
     discovered: &Bound<'_, PyAny>,
     frozen: &RunRequest,
@@ -226,13 +240,11 @@ fn unconfigured_warehouse(
         .ok_or_else(|| PyValueError::new_err("frozen run warehouse must be text"))?;
     let selected_target: Bound<'_, PyAny> =
         PyString::new(discovered.py(), &frozen.target).into_any();
-    let connection: Bound<'_, PyAny> =
-        build_effective_connection_config(discovered, Some(selected_target.clone()), None, false)?;
     let inputs = WarehouseInputs {
         discovered_inputs: discovered,
         selected_target: &selected_target,
     };
-    if configured_warehouses(inputs, &connection)?.contains(warehouse) {
+    if defines_warehouse_name(inputs, warehouse)? {
         return Ok(None);
     }
     Ok(Some(
@@ -379,15 +391,15 @@ pub(super) fn execute_worker<'py>(
             Some(frozen.target.clone()),
         );
         within(&scope, |_| match frozen_job {
-            (Some((job, selectors, settings)), _) => {
-                with_frozen_job(directory, (&job, selectors, settings), || {
-                    run_cancellable(py, &worker, (&request, &discovered))
-                })
-            }
-            (None, Some(pinned)) => within_pinned_build(&pinned, || {
+            (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
                 run_cancellable(py, &worker, (&request, &discovered))
             }),
-            (None, None) => run_cancellable(py, &worker, (&request, &discovered)),
+            (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                run_cancellable(py, &worker, (&request, &discovered))
+            }),
+            (None, None, given) => with_given_settings(given, || {
+                run_cancellable(py, &worker, (&request, &discovered))
+            }),
         })
     })();
     let code = result.as_ref().copied().unwrap_or(1);

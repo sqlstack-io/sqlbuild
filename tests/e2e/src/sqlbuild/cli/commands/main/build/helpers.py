@@ -2540,3 +2540,107 @@ def recalled_listing_schemas(*, project_dir: Path) -> set[str]:
         r"table_schema IN \(([^)]*)\)", recalled_statement_text(project_dir=project_dir)
     )
     return set(re.findall(r"'([^']*)'", ",".join(filters)))
+
+
+FAILED_UPSTREAM_DATABASE: str = "shop.duckdb"
+_FAILED_UPSTREAM_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/loaders/failed_upstream"
+)
+# Each shape's fixture folders and project settings: the round trip adds an asset reading SQL.
+_FAILED_UPSTREAM_SHAPES: dict[bool, tuple[tuple[str, ...], str]] = {
+    False: (("project",), ""),
+    True: (("project", "round_trip"), "\n[settings]\nallow_warehouse_round_trips = true\n"),
+}
+
+
+class FailedUpstreamBuild(NamedTuple):
+    """A build of DuckShop's failed-upstream case: its result, the nodes that ran, its project."""
+
+    result: subprocess.CompletedProcess[str]
+    calls: tuple[str, ...]
+    project_dir: Path
+
+
+def _fixture_files(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(filter(Path.is_file, root.rglob("*")))
+    }
+
+
+def failed_upstream_project_files(*, round_trip: bool) -> dict[str, str]:
+    """DuckShop's failed-upstream case, in its round-trip shape when `round_trip` is set."""
+
+    trees, settings = _FAILED_UPSTREAM_SHAPES[round_trip]
+    files: dict[str, str] = {}
+    for tree in trees:
+        files.update(_fixture_files(_FAILED_UPSTREAM_FIXTURE / tree))
+    files["sqlbuild_project.toml"] = (
+        'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        f'[connection]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
+        f'[targets.dev]\nschema = "main"\n{settings}'
+    )
+    return files
+
+
+def asset_case_files(case: str) -> dict[str, str]:
+    """DuckShop's failed-upstream asset case `case`, such as `join` or `read_side`, as a project."""
+
+    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / case)
+    files["sqlbuild_project.toml"] = (
+        'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        f'[connection]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
+        '[targets.dev]\nschema = "main"\n'
+    )
+    return files
+
+
+def every_kind_project_files(*, landing: Path) -> dict[str, str]:
+    """DuckShop's node of every kind downstream of a failure, its files load reading `landing`."""
+
+    files: dict[str, str] = _fixture_files(_FAILED_UPSTREAM_FIXTURE / "every_kind")
+    files["sqlbuild_project.toml"] = (
+        'name = "every_kind"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        f'[connections.local]\ndatabase = "{FAILED_UPSTREAM_DATABASE}"\n\n'
+        f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.as_posix()}"\n\n'
+        '[targets.dev]\nconnection = "local"\nschema = "dev"\nloader_schema = "raw"\n'
+    )
+    return files
+
+
+def listed_failed_upstream_selection(source: str) -> tuple[str, ...]:
+    """Every node named, as a job's frozen selection is, with the loader's source named `source`."""
+
+    return ("-s", "fetch_orders", "clean_orders", "stage_orders", source, "orders_from_bucket")
+
+
+def run_failed_upstream_build(
+    *,
+    tmp_path: Path,
+    files: dict[str, str],
+    command: tuple[str, ...],
+    env: tuple[tuple[str, str], ...],
+) -> FailedUpstreamBuild:
+    """Build `files` with `command`, each Python node noting its name in a calls file as it runs."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="failed_upstream", repo_files=files
+    )
+    calls_file: Path = tmp_path / "calls.txt"
+    calls_file.touch()
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=command, project_dir=project_dir, env={"CALLS_FILE": str(calls_file), **dict(env)}
+    )
+    calls: tuple[str, ...] = tuple(calls_file.read_text(encoding="utf-8").split())
+    return FailedUpstreamBuild(result=result, calls=calls, project_dir=project_dir)
+
+
+def run_read_side_build(*, tmp_path: Path, command: tuple[str, ...]) -> FailedUpstreamBuild:
+    """Build DuckShop's `read_side` case with `command`, its snapshot set to fail."""
+
+    return run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=asset_case_files("read_side"),
+        command=command,
+        env=(("FAIL_SNAPSHOT", "1"),),
+    )

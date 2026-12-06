@@ -278,7 +278,10 @@ impl ProjectCatalog {
                     let schema = self.schema(&references, overrides)?;
                     let result = self.validate(&sql, &schema)?;
                     let result = diagnostics::map_diagnostics(&sql, self.dialect, result)?;
-                    Ok(result.errors.into_iter().map(diagnostic_row).collect())
+                    diagnostics::with_case_only_notes(
+                        result.errors.into_iter().map(diagnostic_row).collect(),
+                        &schema,
+                    )
                 })
                 .collect::<Result<Vec<_>, String>>()
         })
