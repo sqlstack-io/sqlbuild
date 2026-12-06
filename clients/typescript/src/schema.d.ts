@@ -5035,6 +5035,8 @@ export interface components {
              * @description The rows a fully rebuilt table holds, where the warehouse's metadata count is exact.
              */
             table_rows?: number | null;
+            /** @description What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A worker sends it only to a server whose execution says it accepts it. */
+            warnings?: string[];
         } | {
             /** @enum {string} */
             kind: "check_started";
@@ -5341,6 +5343,8 @@ export interface components {
             phase?: string | null;
             /** @description The node in the run's UI page; null when the server has no origin. */
             url?: string | null;
+            /** @description What the node warned of while it ran, such as a capped cursor window. Only the node error reads, which need view.evidence, return them; absent when there are none or the run's history has been pruned. */
+            warnings?: string[];
         };
         RunNodeRecord: {
             action?: null | components["schemas"]["NodeAction"];
@@ -5373,6 +5377,11 @@ export interface components {
              * @description The rows a fully rebuilt table holds, read from the warehouse's metadata where that count is exact.
              */
             table_rows?: number | null;
+            /**
+             * Format: int64
+             * @description How many warnings the node reported; read their text from the node's error read, which needs view.evidence.
+             */
+            warning_count?: number;
         };
         /** @description One run's nodes as a run page reads them: all of them, or those changed since the version the page holds. */
         RunNodesRecord: {
@@ -12918,6 +12927,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description `node-warnings` when the server takes a node's warnings on `node_finished` */
+                    "x-sqlbuild-accepts"?: string;
                     [name: string]: unknown;
                 };
                 content: {
