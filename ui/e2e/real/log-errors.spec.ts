@@ -147,11 +147,13 @@ test("the log says every failed row's error, read in batches, with a retried nod
 	// the colleague lacks say why their error couldn't be read, each refused on its own.
 	await scrollLog(page, 20_000);
 	await expect(rows.last()).toContainText("couldn't read its error: missing view.evidence permission", { timeout: 60_000 });
-	await expect(rows.filter({ hasText: 'loading error…' })).toHaveCount(0, { timeout: 30_000 });
-	for (const text of await rows.allInnerTexts()) {
+	// The list may still draw a row near its end as the scroll settles, and that row reads its error then: every
+	// row drawn says its own error once its read answers.
+	const wrong = (text: string) => {
 		const n = Number(text.match(/order_feed_(\d{3})/)?.[1]);
-		expect(text).toMatch(n <= READABLE ? /order feed \d{3} is unreachable/ : /couldn't read its error: missing view\.evidence permission/);
-	}
+		return !(n <= READABLE ? /order feed \d{3} is unreachable/ : /couldn't read its error: missing view\.evidence permission/).test(text);
+	};
+	await expect.poll(async () => (await rows.allInnerTexts()).filter(wrong), { timeout: 30_000 }).toEqual([]);
 	await page.screenshot({ path: test.info().outputPath('log-refused.png') });
 	const asked = reads.slice(returned).flat();
 	expect(reads.every((r) => r.length <= 100)).toBe(true);
