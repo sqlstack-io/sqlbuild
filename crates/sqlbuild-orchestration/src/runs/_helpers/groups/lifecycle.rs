@@ -449,15 +449,16 @@ pub(crate) async fn group_node_rows(
     Ok((transaction, nodes))
 }
 
-/// Each active group's node counts as `finish_group` will store them: each of its nodes once, with the status
-/// `group_node_rows` gives it, read in one statement per active group however many members and nodes it has.
+/// Each started group's node counts as `finish_group` will store them: each of its nodes once, with the status
+/// `group_node_rows` gives it, read in one statement per started group however many members and nodes it has. A
+/// queued group keeps its stored counts: every node pending.
 pub(crate) async fn live_group_counts(
     mut transaction: ControlTransaction,
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
     for run in runs
         .iter_mut()
-        .filter(|run| run.kind == RunKind::Group && !run.status.is_terminal())
+        .filter(|run| run.kind == RunKind::Group && run.status != RunStatus::Queued && !run.status.is_terminal())
     {
         let nodes;
         (transaction, nodes) = group_node_rows(transaction, run.run_id).await?;

@@ -73,7 +73,12 @@ test('a group run counts a node two of its jobs ran once, while it runs and once
 		return status('codes_a_job') === 'success' && status('codes_b_job') === 'success' && status('codes_hold_job') === 'running';
 	});
 
-	// Mid-run: the runs list and the group's page both count 4 nodes, 3 of them done.
+	// Both code jobs ran the function, so each of their runs holds a row for it.
+	const members = await server.members(groupRunId);
+	const codeRuns = members.filter((m) => m.job_key === 'codes_a_job' || m.job_key === 'codes_b_job').map((m) => `'${m.run_id}'`);
+	expect(server.query(`SELECT count(*) FROM sqb_run_nodes WHERE kind = 'node' AND node_key LIKE '%udf__order_code' AND run_id IN (${codeRuns.join(',')})`).trim()).toBe('2');
+
+	// Mid-run: the runs list counts 3 of 4 nodes done, and the group's page 4 nodes.
 	await page.goto(`${server.uiUrl}/runs`);
 	const row = page.getByRole('row', { name: /codes_job_group/ }).first();
 	await expect(row).toContainText('3/4 nodes', { timeout: 30_000 });
@@ -85,7 +90,10 @@ test('a group run counts a node two of its jobs ran once, while it runs and once
 	// Once it ends, the same 4.
 	server.release();
 	await server.until('the group run to succeed', async () => (await server.status(groupRunId)) === 'success');
+	// Loaded again after it ended, so the page reads the finished run, which can no longer be cancelled.
+	await page.reload();
 	await expect(summary).toContainText('4 nodes', { timeout: 30_000 });
+	await expect(page.getByRole('button', { name: 'Cancel run' })).toHaveCount(0);
 	await page.goto(`${server.uiUrl}/runs`);
 	await expect(page.getByRole('row', { name: /codes_job_group/ }).first()).toContainText('All 4 nodes succeeded', { timeout: 30_000 });
 });
