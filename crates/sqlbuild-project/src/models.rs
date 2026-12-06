@@ -1,6 +1,7 @@
 //! The plain records the compiled project keeps for its resources.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 use sqlbuild_sqltext::compiler::models::CharSpan;
 
@@ -226,8 +227,8 @@ pub struct CompiledProject<H: ProjectHost> {
     pub facts: CompiledProjectFacts,
     /// What the model loop finished for each model beyond its facts, in loop order.
     pub inputs: Vec<ModelInputRecord<H>>,
-    /// Lineage graphs its project views built.
-    pub graph_builds: usize,
+    /// Lineage graphs its project views built, counted atomically so a view builds one while others read.
+    pub graph_builds: AtomicUsize,
     /// Each attached seed, in attachment order.
     pub seeds: Vec<SeedRecord<H>>,
     /// Each attached source, in attachment order.

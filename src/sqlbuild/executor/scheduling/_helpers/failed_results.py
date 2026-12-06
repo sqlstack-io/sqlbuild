@@ -98,7 +98,7 @@ def build_failed_result(*, target: Any, inputs: FailureInputs, fields: Mapping[s
     shape: _FailedShape | None = _SHAPES.get(result_type)
     if shape is None:
         raise FailedResultError(f"failed_result does not build {result_type.__name__}")
-    passed: set[str] = _RECORD_FIELDS & fields.keys()
+    passed: frozenset[str] = _RECORD_FIELDS & fields.keys()
     if passed:
         raise FailedResultError(
             f"failed_result sets {', '.join(sorted(passed))} from the failure record"

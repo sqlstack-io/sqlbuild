@@ -31,7 +31,7 @@ fn change_payload(request: &RunChangeRequest) -> Value {
     payload
 }
 
-/// `origin` is the address people reach the UI at, which a run failure links under. A member ended `blocked` is neither retried nor alerted on: the member whose failure held it back is.
+/// `origin` is the address people reach the UI at, which a run failure links under. A member ended `blocked` is not retried and raises no `run_failed`: the member whose failure held it back does. It raises `run_blocked`, naming that member, for sensors that ask for it.
 pub(crate) async fn publish_change(
     transaction: ControlTransaction,
     (request, state): (&RunChangeRequest, &ChangingRun),
@@ -91,7 +91,20 @@ pub(crate) async fn publish_change(
             .await?;
             let held_back_by_another_member = rows.first().and_then(|row| row["status"].as_str())
                 == Some(RunOutcome::Blocked.as_str());
-            if !held_back_by_another_member {
+            if held_back_by_another_member {
+                let next_attempts;
+                (transaction, next_attempts) = query(
+                    transaction,
+                    "SELECT run_id FROM sqb_runs WHERE rerun_of_run_id=$1",
+                    vec![Parameter::Id(request.run_id)],
+                )
+                .await?;
+                if next_attempts.is_empty() {
+                    transaction =
+                        publish_run_failure(transaction, (request, RunOutcome::Blocked), origin)
+                            .await?;
+                }
+            } else {
                 let retried;
                 (transaction, retried) = queue_retry(transaction, request.run_id).await?;
                 if retried != QueuedRetry::Member {

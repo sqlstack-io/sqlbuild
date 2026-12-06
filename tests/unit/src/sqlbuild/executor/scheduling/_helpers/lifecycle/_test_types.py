@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 
-from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.scheduling.types import LifecycleNodeStatus
 
 
@@ -16,12 +15,3 @@ class LifecycleSchedulerTestCase:
 class LifecycleSchedulerErrorTestCase:
     description: str
     expected_error_fragment: str
-
-
-@dataclass(frozen=True)
-class LifecycleSchedulerFanInTestCase:
-    description: str
-    expected_calls: list[str]
-    expected_statuses: tuple[LifecycleNodeStatus, ...]
-    expected_downstream_skip_reason: str | None
-    expected_downstream_skip_mode: SkipMode | None

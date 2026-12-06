@@ -5,11 +5,41 @@ from __future__ import annotations
 import sys
 from enum import Enum
 from types import FrameType
-from typing import Any
+from typing import Any, overload
 
 from sqlbuild._native import FailureRecord
 from sqlbuild.executor.scheduling._helpers.failed_results import build_failed_result
 from sqlbuild.executor.scheduling.models import FailureInputs
+
+
+@overload
+def failed_result[ResultT](
+    target: type[ResultT],
+    /,
+    *,
+    reason: str | None = None,
+    error: BaseException | None = None,
+    phase: Enum | str | None = None,
+    code: str | None = None,
+    detail: str | None = None,
+    failure: FailureRecord | None = None,
+    **fields: Any,
+) -> ResultT: ...
+
+
+@overload
+def failed_result[ResultT](
+    target: ResultT,
+    /,
+    *,
+    reason: str | None = None,
+    error: BaseException | None = None,
+    phase: Enum | str | None = None,
+    code: str | None = None,
+    detail: str | None = None,
+    failure: FailureRecord | None = None,
+    **fields: Any,
+) -> ResultT: ...
 
 
 def failed_result[ResultT](

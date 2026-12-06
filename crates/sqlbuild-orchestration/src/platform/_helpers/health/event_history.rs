@@ -30,7 +30,7 @@ pub(crate) async fn event_history(
     });
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(transaction, &format!(
         "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events WHERE producer='platform' \
-         AND invocation_id LIKE 'platform/%' AND event_type NOT IN ('platform_heartbeat','platform_run_failed') \
+         AND invocation_id LIKE 'platform/%' AND event_type NOT IN ('platform_heartbeat','platform_run_failed','platform_run_blocked') \
          {older}ORDER BY storage_id DESC LIMIT $1"),
         parameters).await?;
     let next: Option<i64> = (rows.len() == limit as usize)
@@ -166,7 +166,7 @@ fn person_event(
             Some(scopes.get(trigger_id).cloned()?)
         }
         PlatformEvent::LaunchFailed { run_id, .. } => Some(scopes.get(run_id).cloned()?),
-        PlatformEvent::RunFailed { .. } => return None,
+        PlatformEvent::RunFailed { .. } | PlatformEvent::RunBlocked { .. } => return None,
         PlatformEvent::Heartbeat { .. }
         | PlatformEvent::SchedulerNoLeader
         | PlatformEvent::ControlSessionCutOff { .. } => None,
