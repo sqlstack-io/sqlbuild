@@ -713,6 +713,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/node-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readPersonRunNodeErrors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-states": {
         parameters: {
             query?: never;
@@ -4291,6 +4307,11 @@ export interface components {
         };
         /** @description A plan request's state with its summary: changed models in full, large sections as counts to page. */
         PlanSummaryRead: {
+            /**
+             * Format: double
+             * @description Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
+             */
+            answered_seconds?: number | null;
             /** Format: date-time */
             expires_at: string;
             outcome?: null | components["schemas"]["LocationWorkOutcome"];
@@ -4387,6 +4408,9 @@ export interface components {
         } | (components["schemas"]["RunFailureEvent"] & {
             /** @enum {string} */
             kind: "run_failed";
+        }) | (components["schemas"]["RunFailureEvent"] & {
+            /** @enum {string} */
+            kind: "run_blocked";
         }) | {
             /** @enum {string} */
             kind: "trigger_skipped";
@@ -4465,7 +4489,7 @@ export interface components {
             target: string;
         };
         /** @enum {string} */
-        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
+        PlatformEventKind: "heartbeat" | "scheduler_no_leader" | "tick_overdue" | "calendar_horizon_low" | "location_broken" | "location_failing" | "launch_failed" | "run_failed" | "run_blocked" | "trigger_skipped" | "sensor_rechecked" | "calendar_times_dropped" | "unreadable_event_skipped" | "control_session_cut_off" | "recall_run_lost" | "recall_prune_soon";
         /** @description Problems derived from live state when read; nothing here is stored. */
         PlatformProblems: {
             broken_locations: components["schemas"]["BrokenLocation"][];
@@ -5231,7 +5255,7 @@ export interface components {
             outcome: components["schemas"]["RunOutcome"];
             /** Format: int64 */
             root_failure_count?: number;
-            /** @description A group run's first 20 root failures, by job and node, each with what it held back; empty for other runs. */
+            /** @description A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs. */
             root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
@@ -5246,6 +5270,11 @@ export interface components {
             succeeded_node_count: number;
             target: string;
             trigger: components["schemas"]["RunTrigger"];
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built; zero outside a group run.
+             */
+            upstream_skipped_node_count?: number;
             /** @description The run's UI page; null when the server has no origin. */
             url?: string | null;
         };
@@ -5313,6 +5342,30 @@ export interface components {
              * @description The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
              */
             version: number;
+        };
+        /** @description A node in one run of a location target, such as a group member's run. */
+        RunNodeErrorKey: {
+            node_key: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description One node's error read: its failure, its refusal, or neither when the node is not in that run. */
+        RunNodeErrorRead: {
+            /**
+             * Format: uuid
+             * @description The audited decision behind a refusal; null when allowed.
+             */
+            decision_id?: string | null;
+            error?: null | components["schemas"]["RunNodeFailure"];
+            node_key: string;
+            /** @description Why the person may not read this node's error; null when they may. */
+            refusal?: string | null;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description Up to 100 nodes whose errors to read, from any runs of the location target. */
+        RunNodeErrorsRequest: {
+            nodes: components["schemas"]["RunNodeErrorKey"][];
         };
         /** @description A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL. */
         RunNodeFailure: {
@@ -5866,6 +5919,8 @@ export interface components {
         SensorEvent: {
             error?: string | null;
             failed_checks: string[];
+            /** Format: int64 */
+            failed_node_count?: number;
             failed_nodes: string[];
             id: string;
             job: string;
@@ -5873,10 +5928,19 @@ export interface components {
             kind: "run";
             /** Format: date-time */
             occurred_at: string;
+            /** @description A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise. */
+            root_failures?: components["schemas"]["GroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
+            /** Format: int64 */
+            skipped_node_count?: number;
             status: components["schemas"]["RunOutcome"];
             target: string;
+            /**
+             * Format: int64
+             * @description Skipped nodes whose cause another member job built.
+             */
+            upstream_skipped_node_count?: number;
             url?: string | null;
         } | {
             event: components["schemas"]["NodeEventKind"];
@@ -8690,6 +8754,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    readPersonRunNodeErrors: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunNodeErrorsRequest"];
+            };
+        };
+        responses: {
+            /** @description Each asked node's error, refusal, or neither when it is not in that run, in the order asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeErrorRead"][];
+                };
+            };
+            /** @description Asked for none or more than 100 nodes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

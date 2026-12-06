@@ -68,7 +68,7 @@ pub(crate) async fn check_discovered(
     let name: String = request.check_discovered.clone();
     let exchanged: Option<Option<Result<DiscoveredSetChecked, ControlError>>> = tokio::select! {
         biased;
-        reply = exchange_reply(&mut active, &request, "discovered set check") => Some(Some(reply)),
+        reply = exchange_reply(&mut active, &request, ("discovered set check", None)) => Some(Some(reply)),
         () = shut_down(requests) => None,
         () = waited_out(requests) => Some(None),
     };

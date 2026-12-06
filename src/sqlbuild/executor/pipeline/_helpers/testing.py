@@ -47,6 +47,7 @@ from sqlbuild.executor.pipeline.main.raise_warehouse_connection_failure import (
 )
 from sqlbuild.executor.pipeline.models import TemporaryTestFunctions, TestPipelineCallbacks
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import RecoveringConnectionPool
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.constants import SQL_TEST_EXECUTION_ERROR_CODE
 from sqlbuild.executor.testing.main._execute import execute_sql_test
@@ -583,9 +584,12 @@ def _build_missing_function_result(
         "or build the required function(s) before running `sqb test`."
     )
     model_name: str = test_entry.chain[0].model_name if test_entry.chain else test_entry.name
-    return SqlTestExecutionResult(
-        test_name=test_entry.name,
+    return failed_result(
+        SqlTestExecutionResult,
         outcome=SqlTestOutcome.ERROR,
+        reason=error_message,
+        code=SQL_TEST_EXECUTION_ERROR_CODE,
+        test_name=test_entry.name,
         source_path=test_entry.source_path,
         block_index=test_entry.block_index,
         parent_name=test_entry.parent_name,
@@ -602,6 +606,4 @@ def _build_missing_function_result(
                 error_message=error_message,
             ),
         ),
-        error_code=SQL_TEST_EXECUTION_ERROR_CODE,
-        error_message=error_message,
     )

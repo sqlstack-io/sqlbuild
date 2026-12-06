@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlbuild._native import TargetSettings
+from sqlbuild._native import FailureRecord, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -18,7 +18,6 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
@@ -84,18 +83,26 @@ class PythonCheckExecutionResult:
     metadata: dict[str, object] = field(default_factory=dict)
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
+    skip_mode: SkipMode | None = None
+    """How the check was skipped, when its upstream kept it from running; `message` says why."""
 
     @property
     def warned(self) -> bool:
         """Return whether this result is a non-failing warning."""
 
-        return not self.passed and self.severity == PythonCheckSeverity.WARN
+        return (
+            not self.passed and self.skip_mode is None and self.severity == PythonCheckSeverity.WARN
+        )
 
     @property
     def failed(self) -> bool:
         """Return whether this result is a failing error."""
 
-        return not self.passed and self.severity == PythonCheckSeverity.ERROR
+        return (
+            not self.passed
+            and self.skip_mode is None
+            and self.severity == PythonCheckSeverity.ERROR
+        )
 
 
 @dataclass(frozen=True)
@@ -115,15 +122,7 @@ class PythonNodeExecutionResult:
     error_detail: str | None = None
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     dropped_log_lines: int = 0
-
-
-@dataclass(frozen=True)
-class PythonNodeFanInDecision:
-    """Scheduler decision for a node after all upstream outcomes are known."""
-
-    action: PythonNodeFanInAction
-    reason: str | None = None
-    skip_mode: SkipMode | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 from sqlbuild.executor.python_nodes.classes.run_state import PythonNodeRunState  # noqa: E402
@@ -196,6 +195,7 @@ class IngressCallbacks:
     on_asset_start: Callable[[str], None] | None = None
     on_node_complete: Callable[[object], None] | None = None
     on_node_cancelled: Callable[[str], None] | None = None
+    on_rows_written: Callable[[str, int], None] | None = None
     identity_recorder: PythonIdentityRecorder | None = None
 
 

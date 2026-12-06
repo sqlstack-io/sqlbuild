@@ -6,10 +6,8 @@ import traceback
 
 from sqlbuild._native import redact_diagnostic_text
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
-    SkipMode,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.python_nodes.constants import (
@@ -22,10 +20,10 @@ from sqlbuild.executor.python_nodes.constants import (
 from sqlbuild.executor.python_nodes.models import (
     PythonCheckResult,
     PythonNodeExecutionResult,
-    PythonNodeFanInDecision,
     PythonNodeResult,
     PythonNodeSkipResult,
 )
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
@@ -88,12 +86,12 @@ def build_python_node_failure_result(
 ) -> PythonNodeExecutionResult:
     """Normalize an exception into a failed Python-node execution result."""
 
-    return PythonNodeExecutionResult(
+    return failed_result(
+        PythonNodeExecutionResult,
+        error=error,
+        detail=traceback_tail(error=error),
         node_name=node_name,
         kind=kind,
-        status=PythonNodeStatus.FAILED,
-        error_message=str(error),
-        error_detail=traceback_tail(error=error),
     )
 
 
@@ -120,38 +118,3 @@ def traceback_tail(*, error: BaseException) -> str:
         return "".join(kept) + raised
     elided = TRACEBACK_ELIDED.format(count=len(frames) - len(kept))
     return TRACEBACK_HEADER + elided + "".join(kept) + raised
-
-
-def evaluate_python_node_fan_in(
-    *, upstream_results: tuple[PythonNodeExecutionResult, ...]
-) -> PythonNodeFanInDecision:
-    """Return whether a node can run, should skip, or is blocked by upstream outcomes."""
-
-    if not upstream_results:
-        return PythonNodeFanInDecision(action=PythonNodeFanInAction.RUN)
-    failed_names: tuple[str, ...] = tuple(
-        result.node_name for result in upstream_results if result.status == PythonNodeStatus.FAILED
-    )
-    if failed_names:
-        return PythonNodeFanInDecision(
-            action=PythonNodeFanInAction.BLOCK,
-            reason=f"Upstream Python node failed: {', '.join(failed_names)}",
-        )
-    hard_skipped_names: tuple[str, ...] = tuple(
-        result.node_name
-        for result in upstream_results
-        if result.status == PythonNodeStatus.SKIPPED and result.skip_mode == SkipMode.HARD
-    )
-    if hard_skipped_names:
-        return PythonNodeFanInDecision(
-            action=PythonNodeFanInAction.SKIP,
-            reason=f"Upstream Python node hard-skipped: {', '.join(hard_skipped_names)}",
-            skip_mode=SkipMode.HARD,
-        )
-    if any(result.status == PythonNodeStatus.SUCCESS for result in upstream_results):
-        return PythonNodeFanInDecision(action=PythonNodeFanInAction.RUN)
-    return PythonNodeFanInDecision(
-        action=PythonNodeFanInAction.SKIP,
-        reason="All upstream Python nodes were skipped",
-        skip_mode=SkipMode.SOFT,
-    )

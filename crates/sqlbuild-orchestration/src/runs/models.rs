@@ -849,6 +849,32 @@ pub struct RunNodeFailure {
     pub logs_url: Option<String>,
 }
 
+/// A node in one run of a location target, such as a group member's run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorKey {
+    pub run_id: Uuid,
+    pub node_key: String,
+}
+
+/// Up to 100 nodes whose errors to read, from any runs of the location target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorsRequest {
+    pub nodes: Vec<RunNodeErrorKey>,
+}
+
+/// One node's error read: its failure, its refusal, or neither when the node is not in that run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorRead {
+    pub run_id: Uuid,
+    pub node_key: String,
+    /// Null when refused or when the node is not in that run.
+    pub error: Option<RunNodeFailure>,
+    /// Why the person may not read this node's error; null when they may.
+    pub refusal: Option<String>,
+    /// The audited decision behind a refusal; null when allowed.
+    pub decision_id: Option<Uuid>,
+}
+
 /// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct GroupRootFailure {
@@ -860,6 +886,18 @@ pub struct GroupRootFailure {
     /// The first 20 nodes skipped because of it, or left unrun in its job, by key.
     pub blocked_nodes: Vec<String>,
     pub blocked_node_count: i64,
+}
+
+/// What held a run back, with its node counts: a group run's root failures, or a blocked member's.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunRootCauses {
+    /// The first 20 root failures.
+    pub root_failures: Vec<GroupRootFailure>,
+    pub root_failure_count: i64,
+    pub failed_node_count: i64,
+    pub skipped_node_count: i64,
+    /// Skipped nodes whose cause another member job built; zero outside a group run.
+    pub upstream_skipped_node_count: i64,
 }
 
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.

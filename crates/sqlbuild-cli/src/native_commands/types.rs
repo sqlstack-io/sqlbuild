@@ -30,6 +30,9 @@ pub(crate) type LoadOutcome = Result<LoadedGeneration, (Option<LocationRuleFailu
 /// A plan document and the model diffs it left out, by model, which the server stores apart.
 pub(crate) type LocationPlan = (serde_json::Value, LocationPlanDiffs);
 
+/// A group plan's members whose plans are reused, with those plans, and its other members as runtime requests, each by place in the group.
+pub(crate) type MemberRequests = (Vec<(usize, LocationPlan)>, Vec<(usize, serde_json::Value)>);
+
 /// The model diffs a plan document left out, by model.
 pub(crate) type LocationPlanDiffs =
     std::collections::BTreeMap<String, sqlbuild_orchestration::platform::models::PlanModelDiff>;

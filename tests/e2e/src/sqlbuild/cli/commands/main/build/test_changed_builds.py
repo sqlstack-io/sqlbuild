@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,13 +18,16 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedInFlightE2ETestCase,
     ChangedInFlightOutcome,
     ChangedReachE2ETestCase,
+    ChangedReadSideE2ETestCase,
     ChangedTwoUpE2ETestCase,
     ChangedWarehouse,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CHANGED_ANY,
     CHANGED_BUILDS_FAILED_BUILD_FIXTURE,
+    CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE,
     CHANGED_BUILDS_REACH_FIXTURE,
+    CHANGED_BUILDS_READ_SIDE_FIXTURE,
     CHANGED_BUILDS_TWO_UP_FIXTURE,
     CHANGED_BUILDS_UDF_FIXTURE,
     CHANGED_BUILDS_UNQUALIFIED_FIXTURE,
@@ -433,3 +439,109 @@ def test_given_two_jobs_each_holding_a_redefined_upstream_when_building_changed_
         "sales_daily_job holds the stg_orders change that reached customer_orders, so customer_sales "
         "runs even though crm_daily_job holds the stg_customers change too"
     )
+
+
+STG_CUSTOMERS_REDEFINED: str = (
+    'MODEL (description "Staged customers.", materialized table);\n'
+    'SELECT customer_id FROM __source("raw_customers") WHERE customer_id > 0\n'
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ChangedReadSideE2ETestCase(
+            description="an asset reading an unchanged model and a changed one",
+            warehouse=DUCKDB_CHANGED,
+            overlays=(CHANGED_BUILDS_READ_SIDE_FIXTURE,),
+            redefined_model="stg_customers",
+            redefinition=STG_CUSTOMERS_REDEFINED,
+            expected_ran=frozenset({"stg_customers", "customer_orders"}),
+            expected_calls=("order_book", "source_book"),
+            expected_assets=(("order_book", "success", None), ("source_book", "success", None)),
+            expected_checks=(),
+            expected_control_calls=("order_book", "source_book"),
+        ),
+        ChangedReadSideE2ETestCase(
+            description="an asset reading only a model held back for its job",
+            warehouse=DUCKDB_CHANGED,
+            overlays=(
+                CHANGED_BUILDS_REACH_FIXTURE,
+                CHANGED_BUILDS_READ_SIDE_FIXTURE,
+                CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE,
+            ),
+            redefined_model="stg_orders",
+            redefinition=STG_ORDERS_REDEFINED,
+            expected_ran=frozenset(
+                {"stg_orders", "int_orders", "orders_export", "customer_orders"}
+            ),
+            expected_calls=("order_book",),
+            expected_assets=(
+                ("order_book", "success", None),
+                ("revenue_book", "skipped", "soft"),
+                ("source_book", "skipped", "soft"),
+            ),
+            expected_checks=(("revenue_book_present", "skipped"),),
+            expected_control_calls=(
+                "order_book",
+                "revenue_book",
+                "revenue_book_present",
+                "source_book",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_read_side_asset_over_models_changed_leaves_alone_when_building_with_changed_then_it_runs_once_or_keeps_its_output(
+    test_case: ChangedReadSideE2ETestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls_file: Path = tmp_path / "calls.txt"
+    monkeypatch.setenv("CALLS_FILE", str(calls_file))
+    project_dir: Path = prepare_changed_project(tmp_path=tmp_path, warehouse=test_case.warehouse)
+    overlay: Path
+    for overlay in test_case.overlays:
+        add_changed_overlay(project_dir, overlay)
+    run_changed_build(project_dir, (CHANGED_ANY,))
+    calls_file.write_text("", encoding="utf-8")
+    (project_dir / f"sql/models/{test_case.redefined_model}.sql").write_text(
+        test_case.redefinition, encoding="utf-8"
+    )
+    json_output: Path = tmp_path / "changed.json"
+    ran, output = changed_build_output(
+        project_dir, ("--changed", "--json-output", str(json_output))
+    )
+    changed_calls: list[str] = sorted(calls_file.read_text(encoding="utf-8").split())
+    calls_file.write_text("", encoding="utf-8")
+    run_changed_build(project_dir, ())
+    document: dict[str, Any] = json.loads(json_output.read_text(encoding="utf-8"))
+    outcomes: dict[str, tuple[str, str | None]] = {
+        asset["name"]: (asset["status"], asset.get("skip_mode")) for asset in document["assets"]
+    }
+    assets: tuple[tuple[str, str, str | None], ...] = tuple(
+        (name, *outcomes[name]) for name, _, _ in test_case.expected_assets
+    )
+    check_statuses: dict[str, str] = {
+        check["name"]: check["status"] for check in document["checks"]
+    }
+    checks: tuple[tuple[str, str], ...] = tuple(
+        (name, check_statuses[name]) for name, _ in test_case.expected_checks
+    )
+
+    assert ran == test_case.expected_ran
+    assert tuple(changed_calls) == test_case.expected_calls, output
+    assert (document["status"], assets) == ("success", test_case.expected_assets), (
+        "a passing build holds back a selected asset only where --changed keeps its output"
+    )
+    skipped_checks: set[str] = set(
+        re.findall(r"^\s*check\s+(\S+)\s+SKIP\s+upstream ", output, re.MULTILINE)
+    )
+    assert (checks, sorted(skipped_checks), document["summary"]["nodes"]["skip_count"]) == (
+        test_case.expected_checks,
+        sorted(name for name, _ in test_case.expected_checks),
+        sum(status == "skipped" for _, status, _ in test_case.expected_assets)
+        + len(test_case.expected_checks),
+    ), "a check on a kept asset is skipped with it, not counted as a warning or a failure"
+    assert (
+        tuple(sorted(calls_file.read_text(encoding="utf-8").split()))
+        == test_case.expected_control_calls
+    ), "without --changed, every asset runs"

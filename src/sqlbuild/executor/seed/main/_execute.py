@@ -14,6 +14,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
 from sqlbuild.executor.seed.constants import SEED_LOAD_FAILED_CODE
@@ -62,16 +63,14 @@ def execute_seed(
             fingerprint_writes=fingerprint_writes,
         )
     except Exception as exc:
-        return SeedExecutionResult(
+        return failed_result(
+            SeedExecutionResult,
+            error=exc,
+            code=exc.code if isinstance(exc, FingerprintWriteError) else SEED_LOAD_FAILED_CODE,
             seed_name=seed_entry.name,
-            status=ExecutionStatus.FAILED,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
-            error_code=(
-                exc.code if isinstance(exc, FingerprintWriteError) else SEED_LOAD_FAILED_CODE
-            ),
             error_help=exc.help if isinstance(exc, FingerprintWriteError) else None,
-            error_message=str(exc),
         )
     return SeedExecutionResult(
         seed_name=seed_entry.name,

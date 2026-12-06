@@ -9,6 +9,7 @@ from functools import partial
 from typing import Any
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CostContext,
     DiscoveredAssetFunction,
     DiscoveredLoaderFunction,
@@ -49,6 +50,8 @@ from sqlbuild.executor.python_nodes.models import (
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
 from sqlbuild.executor.scheduling.classes.lifecycle_concurrency import LifecycleConcurrency
 from sqlbuild.executor.scheduling.classes.lifecycle_progress import LifecycleProgress
+from sqlbuild.executor.scheduling.main._carried_failure import carried_failure
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._run_lifecycle import run_lifecycle_scheduler
 from sqlbuild.executor.scheduling.models import (
     LifecycleExecutionNode,
@@ -74,6 +77,7 @@ def execute_ingress_python_loader_nodes(
     source_map: Mapping[str, SourceEntry],
     sql_stage_sources: tuple[str, ...],
     runtime: PythonNodeRuntime,
+    verdicts: BuildVerdicts,
     callbacks: IngressCallbacks | None = None,
 ) -> PythonIngressLoaderExecutorResult:
     """Run ingress nodes in lifecycle order, first refusing a window any run loader can't apply."""
@@ -121,7 +125,7 @@ def execute_ingress_python_loader_nodes(
         ),
         python_graph=python_graph,
     )
-    results: IngressResultAccumulator = IngressResultAccumulator()
+    results: IngressResultAccumulator = IngressResultAccumulator(verdicts)
     resolved_result_store: Any | None = (
         runtime.result_store
         if runtime.result_store is not None
@@ -157,6 +161,7 @@ def execute_ingress_python_loader_nodes(
     scheduler_result: LifecycleSchedulerResult = run_lifecycle_scheduler(
         nodes=lifecycle_nodes,
         handler=lambda node: execute(node=node, on_runtime=node_runtime),
+        skip=lambda node: _verdict_skip(node=node, verdicts=verdicts),
         concurrency=_item_concurrency(
             nodes=lifecycle_nodes,
             python_graph=python_graph,
@@ -245,6 +250,7 @@ def _item_concurrency(
         DiscoveredItemPool(
             runtime=runtime,
             run_state=run_state,
+            verdicts=results.verdicts,
             callbacks=DiscoveredItemCallbacks(
                 ready=lambda: tuple(
                     _to_executable_python_node(python_graph.nodes_by_name[node.name])
@@ -267,6 +273,24 @@ def _item_concurrency(
 
     return LifecycleConcurrency(
         eligible=lambda node: node.name in parallel or node.name in loader_names, run=run_ready
+    )
+
+
+def _verdict_skip(
+    *, node: LifecycleExecutionNode, verdicts: BuildVerdicts
+) -> LifecycleNodeResult | None:
+    """The skipped result of `node` when the build's verdicts keep it from running."""
+
+    skip: tuple[str, str] | None = verdicts.skip_node(node.name)
+    if skip is None:
+        return None
+    reason, mode = skip
+    return LifecycleNodeResult(
+        name=node.name,
+        kind=node.kind,
+        status=LifecycleNodeStatus.SKIPPED,
+        skip_reason=reason,
+        skip_mode=SkipMode(mode),
     )
 
 
@@ -330,6 +354,7 @@ def _execute_ingress_python_node(
     result: PythonNodeExecutionResult = run_ready_python_node(
         node=executable_node,
         upstream_results=upstream_results,
+        verdicts=results.verdicts,
         runtime=replace(runtime, on_start=callbacks.on_asset_start),
         statement_recorder=StatementRecorder(),
         run_state=run_state,
@@ -425,13 +450,13 @@ def _execute_ingress_loader(
         ):
             runtime, warehouse_failure = node_runtime(runtime=runtime, name=node.name)
             result: LoadExecutionResult = (
-                LoadExecutionResult(
+                failed_result(
+                    LoadExecutionResult,
+                    reason=warehouse_failure,
                     source_name=source_entry.name,
                     loader_name=loader.name,
-                    status=ExecutionStatus.FAILED,
                     target=source_entry.table or source_entry.name,
                     resource_kind=resource_kind,
-                    error_message=warehouse_failure,
                 )
                 if warehouse_failure is not None
                 else execute_source_load(
@@ -457,6 +482,7 @@ def _execute_ingress_loader(
                         result_store=runtime.result_store,
                         project_relations=runtime.project_relations,
                         loader_projects=runtime.loader_projects,
+                        on_rows_written=callbacks.on_rows_written,
                     ),
                     statement_recorder=StatementRecorder(),
                     loader_ref_entries=_loader_ref_entries(
@@ -589,44 +615,44 @@ def _to_executable_python_node(node: DiscoveredPythonNode) -> ExecutablePythonNo
 
 
 def _python_result_to_lifecycle_result(result: PythonNodeExecutionResult) -> LifecycleNodeResult:
-    status: LifecycleNodeStatus = _python_status_to_lifecycle_status(result.status)
-    return LifecycleNodeResult(
+    return _lifecycle_result(
         name=result.node_name,
         kind=result.kind.value,
-        status=status,
-        error_message=result.error_message,
-        skip_reason=result.skip_reason,
-        skip_mode=result.skip_mode,
+        result=result,
+        succeeded=result.status == PythonNodeStatus.SUCCESS,
     )
 
 
 def _load_result_to_lifecycle_result(
     *, node_name: str, result: LoadExecutionResult
 ) -> LifecycleNodeResult:
-    return LifecycleNodeResult(
+    return _lifecycle_result(
         name=node_name,
         kind=PythonNodeKind.LOADER.value,
-        status=_execution_status_to_lifecycle_status(result.status),
+        result=result,
+        succeeded=result.status == ExecutionStatus.SUCCESS,
+    )
+
+
+def _lifecycle_result(
+    *,
+    name: str,
+    kind: str,
+    result: PythonNodeExecutionResult | LoadExecutionResult,
+    succeeded: bool,
+) -> LifecycleNodeResult:
+    """`result` as a lifecycle result, carrying a failure's record over unchanged."""
+
+    if result.status not in {PythonNodeStatus.SKIPPED, ExecutionStatus.SKIPPED} and not succeeded:
+        return failed_result(LifecycleNodeResult, name=name, kind=kind, **carried_failure(result))
+    return LifecycleNodeResult(
+        name=name,
+        kind=kind,
+        status=LifecycleNodeStatus.SUCCESS if succeeded else LifecycleNodeStatus.SKIPPED,
         error_message=result.error_message,
         skip_reason=result.skip_reason,
         skip_mode=result.skip_mode,
     )
-
-
-def _python_status_to_lifecycle_status(status: PythonNodeStatus) -> LifecycleNodeStatus:
-    if status == PythonNodeStatus.SUCCESS:
-        return LifecycleNodeStatus.SUCCESS
-    if status == PythonNodeStatus.SKIPPED:
-        return LifecycleNodeStatus.SKIPPED
-    return LifecycleNodeStatus.FAILED
-
-
-def _execution_status_to_lifecycle_status(status: ExecutionStatus) -> LifecycleNodeStatus:
-    if status == ExecutionStatus.SUCCESS:
-        return LifecycleNodeStatus.SUCCESS
-    if status == ExecutionStatus.SKIPPED:
-        return LifecycleNodeStatus.SKIPPED
-    return LifecycleNodeStatus.FAILED
 
 
 def _loader_ref_entries(

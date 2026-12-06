@@ -298,6 +298,14 @@ export type RunNodeError = {
 	file: string | null;
 };
 
+/** One node's error read in a batch: its error, why it was refused, or neither when the node is not in that run. */
+export type RunNodeErrorRead = {
+	runId: string;
+	nodeKey: string;
+	error: RunNodeError | null;
+	refusal: string | null;
+};
+
 export type RunEdge = { from: string; to: string };
 
 export const RECALL_EVENT_TYPES = [
@@ -1168,7 +1176,7 @@ export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocu
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
 	| { plan: PlanDocument; members?: undefined; error: null; requestId?: string }
-	| { plan: null; members: GroupPlanMember[]; error: null; requestId: string }
+	| { plan: null; members: GroupPlanMember[]; error: null; requestId: string; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
 	| { plan: null; members?: undefined; error: string };
 /** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
 export type PlanProgress = { step: string | null; elapsedSeconds: number };

@@ -12,7 +12,6 @@ from sqlbuild._native import (
     compute_function_definition_hash,
     error_code,
     error_help,
-    error_message,
     function_node_type,
     write_fingerprint,
 )
@@ -29,6 +28,7 @@ from sqlbuild.executor.functions.constants import (
     FUNCTION_TARGET_INVALID_CODE,
 )
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -46,12 +46,12 @@ def execute_function(
 
     function_kind: str = function_node_type(return_columns=function_entry.return_columns)
     if function_entry.destination.qualified_name is None:
-        return FunctionExecutionResult(
+        return failed_result(
+            FunctionExecutionResult,
+            reason="function target could not be qualified",
+            code=FUNCTION_TARGET_INVALID_CODE,
             function_name=function_entry.name,
-            status=ExecutionStatus.FAILED,
             function_kind=function_kind,
-            error_code=FUNCTION_TARGET_INVALID_CODE,
-            error_message="function target could not be qualified",
         )
     warnings: list[str] = []
     try:
@@ -112,13 +112,13 @@ def execute_function(
             lifecycle_events=statement_recorder.snapshot(),
         )
     except Exception as error:
-        return FunctionExecutionResult(
+        return failed_result(
+            FunctionExecutionResult,
+            error=error,
+            code=error_code(error=error, fallback_code=FUNCTION_EXECUTION_FAILED_CODE),
             function_name=function_entry.name,
-            status=ExecutionStatus.FAILED,
             function_kind=function_kind,
-            error_code=error_code(error=error, fallback_code=FUNCTION_EXECUTION_FAILED_CODE),
             error_help=error_help(error),
-            error_message=error_message(error),
             warning_messages=tuple(warnings),
             lifecycle_events=statement_recorder.snapshot(),
         )

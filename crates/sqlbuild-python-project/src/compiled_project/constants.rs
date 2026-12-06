@@ -7,6 +7,9 @@ pub const SKIP_ACTION: &str = "skip";
 /// A node's skip mode when it blocks everything downstream of it.
 pub const HARD_SKIP_MODE: &str = "hard";
 
+/// A node result's status when it failed; its failure record says why.
+pub const FAILED_STATUS: &str = "failed";
+
 pub const NO_CHANGE_REASON: &str = "no_change";
 
 /// Why an up-to-date node succeeded without building, as a run's node list shows it.

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Node } from '@xyflow/svelte';
+	import type { Edge, Node } from '@xyflow/svelte';
 	import { untrack } from 'svelte';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import type { CatalogNode, JobGroupMember } from '$lib/api';
@@ -11,7 +11,7 @@
 	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
-	import { MAX_DRAWN, expandAll, folderGraph, folderTree, layoutFolderGraph, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
+	import { folderGraph, folderTree, foldersInScope, heldNote, layoutFolderGraph, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
 	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
@@ -71,16 +71,21 @@
 		focusKeys = around;
 	}
 	let expandNote = $state('');
-	function expandEverything() {
-		const result = expandAll(tree, open);
-		open = result.open;
-		expandNote = result.complete ? '' : `Opened ${result.opened} of ${result.total} folders: the graph draws at most ${groupedCount(MAX_DRAWN)} cards`;
+	/** Asks for `next` open; what doesn't fit stays closed and is dropped from the asks, with a note. */
+	function setOpen(next: ReadonlySet<string>) {
+		open = next;
+		const fit = graph.fit;
+		expandNote = heldNote(tree, fit);
+		if (fit?.held.length) {
+			const held = new Set(fit.held);
+			open = new Set([...next].filter((f) => !held.has(f)));
+		}
 	}
-	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. */
+	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
+	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */
 	async function reset() {
 		focusKeys = null;
 		open = new Set();
-		kept = new Set();
 		collapsed = new Set();
 		grouped = keys.length > GROUPED_ABOVE;
 		expandNote = '';
@@ -90,15 +95,16 @@
 	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
 	let kept = $state<ReadonlySet<string>>(new Set());
 	const closeFolder = (folder: string) => ((kept = new Set([...kept, folder])), (open = withFolderClosed(open, folder)));
-	const openFolder = (folder: string) => ((kept = new Set([...kept].filter((f) => f !== folder))), (open = new Set([...open, folder])));
+	const openFolder = (folder: string) => ((kept = new Set([...kept].filter((f) => f !== folder))), setOpen(new Set([...open, folder])));
 
-	const graph = $derived.by(() => {
-		if (canGroup && grouped) return folderGraph(inScope, open, { tree, kept, onclose: closeFolder });
+	const graph = $derived.by((): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } => {
+		// Explicit: a scope given to draw is drawn whole or not at all, never cut down to its largest folders.
+		if (canGroup && grouped) return folderGraph(inScope, open, { tree, kept, onclose: closeFolder, explicit: true });
 		const next = jobGraph(shownKeys, catalog, boxes, members, collapsed);
 		for (const n of next.nodes) if (n.type === 'job') n.data = { ...n.data, ontoggle: toggle };
 		return next;
 	});
-	const tooMany = $derived(tooManyToDraw(graph));
+	const tooMany = $derived(graph.fit ? !graph.fit.fits : tooManyToDraw(graph));
 	const folderMode = $derived(canGroup && grouped);
 
 	$effect(() => {
@@ -139,10 +145,9 @@
 		onselectionchange={({ nodes: picked }) => onselect(picked.filter((n) => n.type === 'asset').map((n) => n.id))}
 	/>
 	{#if tooMany}
-		<TooManyCard count={graph.nodes.length}>
+		<TooManyCard count={graph.fit?.count ?? graph.nodes.length}>
 			{#snippet actions()}
 				{#if canGroup && !grouped}<Button variant="outline" size="bar" onclick={() => (grouped = true)}><FolderIcon size={13} />Show folders</Button>{/if}
-				{#if folderMode && open.size}<Button variant="outline" size="bar" onclick={() => (open = new Set())}>Close every folder</Button>{/if}
 			{/snippet}
 		</TooManyCard>
 	{/if}

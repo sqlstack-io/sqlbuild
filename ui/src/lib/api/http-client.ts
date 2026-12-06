@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeError, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -64,7 +64,7 @@ const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
 	'listNodeCosts',
 	'getStatementSql',
 	'listRunOutput',
-	'getRunNodeError',
+	'getRunNodeErrors',
 	'getRunCheckEvidence',
 	'acknowledgeRun',
 	'acknowledgeCondition',
@@ -357,8 +357,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	const outputRefused = new Set<string>();
 	// And for the rows a run's checks found.
 	const evidenceRefused = new Set<string>();
-	// A node's error text needs view.evidence on that node alone.
-	const errorRefused = new Set<string>();
+	// A node's error text needs view.evidence on that node alone: each refusal is audited, so a refused node is asked once
+	// per page load, and its refusal answered here after that.
+	const errorRefused = new Map<string, string>();
 	// Targets whose health the person may not read; each refusal is audited, so Connections asks once per page load.
 	const healthRefused = new Set<string>();
 	// The node listing per location with the server's ETag; the server answers a repeat with 304 until the snapshot changes.
@@ -657,16 +658,30 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const path = `/api/control/locations/${encodeURIComponent(location_id)}/targets/${encodeURIComponent(target)}/runs/${encodeURIComponent(run_id)}/output/download`;
 			return `${baseUrl}${path}?node=${encodeURIComponent(nodeKey)}`;
 		},
-		async getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError> {
-			const refusal = `${scope.locationId}|${runId}|${nodeKey}`;
-			if (!evidenceLocations.has(scope.locationId) || errorRefused.has(refusal)) throw new ApiError("You may not view this node's error text", 403);
-			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error', {
-				params: { path: { ...runPath(scope, runId), node_key: nodeKey } }
+		async getRunNodeErrors(scope: Scope, nodes: readonly { runId: string; nodeKey: string }[]): Promise<RunNodeErrorRead[]> {
+			if (!evidenceLocations.has(scope.locationId)) throw new ApiError("You may not view node error text here", 403);
+			const refusalKey = (runId: string, nodeKey: string) => `${scope.locationId}|${runId}|${nodeKey}`;
+			const asking = nodes.filter((n) => !errorRefused.has(refusalKey(n.runId, n.nodeKey))).map((n) => ({ run_id: n.runId, node_key: n.nodeKey }));
+			const answers = new Map<string, RunNodeErrorRead>();
+			const answer = () => nodes.map((n) => answers.get(refusalKey(n.runId, n.nodeKey)) ?? { runId: n.runId, nodeKey: n.nodeKey, error: null, refusal: errorRefused.get(refusalKey(n.runId, n.nodeKey)) ?? null });
+			if (!asking.length) return answer();
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.POST('/api/control/locations/{location_id}/targets/{target}/node-errors', {
+				params: { path: { location_id: locationId, target }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } },
+				body: { nodes: asking }
 			});
 			if (response.status === 401) onUnauthorized();
-			if (response.status === 403) errorRefused.add(refusal);
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return { nodeKey: data.node_key, errorCode: data.error_code ?? null, message: data.message ?? null, file: data.path ?? null };
+			for (const r of data) {
+				if (r.refusal) errorRefused.set(refusalKey(r.run_id, r.node_key), r.refusal);
+				answers.set(refusalKey(r.run_id, r.node_key), {
+					runId: r.run_id,
+					nodeKey: r.node_key,
+					error: r.error ? { nodeKey: r.node_key, errorCode: r.error.error_code ?? null, message: r.error.message ?? null, file: r.error.path ?? null } : null,
+					refusal: r.refusal ?? null
+				});
+			}
+			return answer();
 		},
 		async getRunCheckEvidence(scope: Scope, runId: string, resultId: string): Promise<CheckEvidence> {
 			const refusal = `${scope.locationId}|${runId}`;
@@ -829,7 +844,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				const outcome = data.outcome;
 				if (outcome) {
 					const result = planResultOf(outcome);
-					if (result.members) return { ...result, requestId };
+					if (result.members) return { ...result, requestId, ...(data.answered_seconds != null ? { answeredSeconds: data.answered_seconds } : {}) };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;
@@ -979,6 +994,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const wanted = (wire: Wire['PersonPlatformEvent']) =>
 				(query.locationId === undefined || (wire.location_id && wire.target ? locationKey(wire.location_id, wire.target) : null) === query.locationId) &&
 				wire.event.kind !== 'run_failed' &&
+				wire.event.kind !== 'run_blocked' &&
 				(!query.kinds?.length || query.kinds.includes(wire.event.kind));
 			/** Each scan skips the events the person may not see, so one can come back short; keep scanning until enough match. */
 			const unreadable: Wire['UnreadablePlatformEvent'][] = [];

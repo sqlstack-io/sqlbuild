@@ -15,7 +15,8 @@
 	import { retriedMembers } from './utils';
 	import type { RunDetailState } from './state.svelte';
 
-	let { view, runId }: { view: RunDetailState; runId: string } = $props();
+	/** `rerun`: whether the Rerun menu is drawn yet; the page draws it once its first paint is out. */
+	let { view, runId, rerun }: { view: RunDetailState; runId: string; rerun: boolean } = $props();
 
 
 	const run = $derived(view.run);
@@ -92,7 +93,7 @@
 					</span>
 				</div>
 				<div class="actions">
-					{#if !view.active || run.kind === 'group'}<RerunMenu {view} />{/if}
+					{#if rerun && (!view.active || run.kind === 'group')}<RerunMenu {view} />{/if}
 					{#if view.active}
 						<span title={!app.can('run.cancel') ? "You don't have permission to cancel (run.cancel)" : cancelRequested ? 'Cancel already requested; see the progress below' : 'Stops the run: running queries are cancelled, then the run is stopped'}>
 							<Button

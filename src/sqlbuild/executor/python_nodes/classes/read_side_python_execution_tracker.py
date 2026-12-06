@@ -6,19 +6,21 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from sqlbuild._native import CostContext, DiscoveredPythonNode, PythonNodeGraph, output_node_scope
+from sqlbuild._native import (
+    BuildVerdicts,
+    CostContext,
+    DiscoveredPythonNode,
+    PythonNodeGraph,
+    output_node_scope,
+)
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus
+from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import _to_executable_python_node
-from sqlbuild.executor.python_nodes._helpers.read_side_execution import (
-    _sql_result_failed,
-    _sql_result_name,
-)
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
@@ -34,15 +36,15 @@ from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
 
 
 class ReadSidePythonExecutionTracker:
-    """Dispatch selected read-only Python nodes as SQL dependencies scheduled in this run finish."""
+    """Dispatch selected read-only Python nodes once the verdicts end the SQL nodes they wait on."""
 
     def __init__(
         self,
         *,
         python_graph: PythonNodeGraph,
         selected_python_names: frozenset[str],
-        scheduled_sql_names: frozenset[str],
         runtime: PythonNodeRuntime,
+        verdicts: BuildVerdicts,
         identity_recorder: PythonIdentityRecorder | None = None,
         on_node_complete: Callable[[object], None] | None = None,
         on_asset_start: Callable[[str], None] | None = None,
@@ -50,8 +52,8 @@ class ReadSidePythonExecutionTracker:
     ) -> None:
         self._python_graph: PythonNodeGraph = python_graph
         self._selected_python_names: frozenset[str] = selected_python_names
-        self._scheduled_sql_names: frozenset[str] = scheduled_sql_names
         self._runtime: PythonNodeRuntime = runtime
+        self._verdicts: BuildVerdicts = verdicts
         self._identity_recorder: PythonIdentityRecorder | None = identity_recorder
         self._on_node_complete: Callable[[object], None] | None = on_node_complete
         self._on_asset_start: Callable[[str], None] | None = on_asset_start
@@ -81,8 +83,6 @@ class ReadSidePythonExecutionTracker:
                 else None
             )
         )
-        self._completed_sql_names: set[str] = set()
-        self._failed_sql_names: set[str] = set()
         self._completed_python_names: set[str] = set()
         self._results_by_name: dict[str, PythonNodeExecutionResult] = {}
         self._run_state: PythonNodeRunState = PythonNodeRunState()
@@ -106,29 +106,21 @@ class ReadSidePythonExecutionTracker:
                 resource_name=node.name,
                 run_id=self._runtime.run_id,
             ) as lifecycle:
+                reason, mode = self._verdicts.not_run(node.name)
                 result: PythonNodeExecutionResult = PythonNodeExecutionResult(
                     node_name=node.name,
                     kind=node.kind,
                     status=PythonNodeStatus.SKIPPED,
-                    skip_reason=self._unrun_reason(node),
+                    skip_mode=SkipMode(mode),
+                    skip_reason=reason,
                 )
                 self._results_by_name[node.name] = result
                 self._completed_python_names.add(node.name)
                 finalized_results.append(result)
-                lifecycle.skipped(skip_code="dependency")
+                lifecycle.skipped(
+                    skip_code="dependency" if mode == SkipMode.HARD else "fan_in", skip_mode=mode
+                )
         return tuple(finalized_results)
-
-    def record_sql_result(self, result: object) -> None:
-        """Record one SQL/load result and dispatch newly-ready Python nodes."""
-
-        sql_name: str | None = _sql_result_name(result)
-        if sql_name is None:
-            return
-        if _sql_result_failed(result):
-            self._failed_sql_names.add(sql_name)
-        else:
-            self._completed_sql_names.add(sql_name)
-        self.dispatch_ready_python_nodes()
 
     def dispatch_ready_python_nodes(self) -> None:
         """Run every ready node, items with `max_parallel` side by side, reporting each at once."""
@@ -152,7 +144,7 @@ class ReadSidePythonExecutionTracker:
         node: DiscoveredPythonNode = self._python_graph.nodes_by_name[node_name]
         return (
             node.kind == PythonNodeKind.ASSET
-            and self._sql_dependencies_satisfied(node)
+            and not self._verdicts.waits(node_name)
             and self._python_dependencies_satisfied(node)
         )
 
@@ -160,6 +152,7 @@ class ReadSidePythonExecutionTracker:
         DiscoveredItemPool(
             runtime=self._runtime,
             run_state=self._run_state,
+            verdicts=self._verdicts,
             callbacks=DiscoveredItemCallbacks(
                 ready=self._ready_items,
                 upstream_results=self._upstream_results,
@@ -190,18 +183,6 @@ class ReadSidePythonExecutionTracker:
             if upstream_name in self._results_by_name
         )
 
-    def _sql_dependencies_satisfied(self, node: DiscoveredPythonNode) -> bool:
-        sql_dep_name: str
-        for sql_dep_name in (dependency.name for dependency in node.sql_deps):
-            if sql_dep_name in self._failed_sql_names:
-                return False
-            if (
-                sql_dep_name in self._scheduled_sql_names
-                and sql_dep_name not in self._completed_sql_names
-            ):
-                return False
-        return True
-
     def _python_dependencies_satisfied(self, node: DiscoveredPythonNode) -> bool:
         upstream_name: str
         for upstream_name in self._python_graph.upstream_deps.get(node.name, ()):
@@ -217,6 +198,7 @@ class ReadSidePythonExecutionTracker:
         result: PythonNodeExecutionResult = run_ready_python_node(
             node=_to_executable_python_node(node),
             upstream_results=self._upstream_results(node.name),
+            verdicts=self._verdicts,
             runtime=runtime,
             statement_recorder=StatementRecorder(),
             run_state=self._run_state,
@@ -253,19 +235,3 @@ class ReadSidePythonExecutionTracker:
                     database=self._runtime.default_database,
                     schema=self._runtime.default_schema,
                 )
-
-    def _unrun_reason(self, node: DiscoveredPythonNode) -> str:
-        sql_dep_name: str
-        for sql_dep_name in (dependency.name for dependency in node.sql_deps):
-            if sql_dep_name in self._failed_sql_names:
-                return f"Upstream SQL resource did not succeed: {sql_dep_name}"
-            if (
-                sql_dep_name in self._scheduled_sql_names
-                and sql_dep_name not in self._completed_sql_names
-            ):
-                return f"Upstream SQL resource did not complete: {sql_dep_name}"
-        upstream_name: str
-        for upstream_name in self._python_graph.upstream_deps.get(node.name, ()):
-            if upstream_name in self._selected_python_names:
-                return f"Upstream Python node did not complete: {upstream_name}"
-        return "Read-side Python node did not become ready"

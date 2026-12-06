@@ -15,7 +15,7 @@ from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_
 from sqlbuild.executor.clone.main._clone_relation_operation import clone_relation_by_names
 from sqlbuild.executor.clone.main._recreate_view_operation import recreate_view_by_names
 from sqlbuild.executor.clone.models import CloneItemResult
-from sqlbuild.executor.clone.types import CloneAction, CloneStatus
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
 
 
 def clone_relation(
@@ -41,11 +41,10 @@ def clone_relation(
         and normalize_relation_type(origin.relation_type) == RelationType.VIEW
     ):
         origin_relation: str = qualified_name(adapter=adapter, entry=origin_entry)
-        return CloneItemResult(
+        return failed_result(
+            CloneItemResult,
             name=destination_entry.name,
-            action=CloneAction.FAILED,
-            status=CloneStatus.FAILED,
-            message=(
+            reason=(
                 f"{origin_relation} is a view in the origin target, but the project builds "
                 f"{destination_entry.name} as a table; build it in the origin target first"
             ),

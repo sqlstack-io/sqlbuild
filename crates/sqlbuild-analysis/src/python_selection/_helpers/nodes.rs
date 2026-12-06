@@ -1,6 +1,6 @@
 //! Python's `resolve_python_node_selectors`: selector resolution over Python node names.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
@@ -18,12 +18,27 @@ use crate::python_selection::constants::{
     UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
 };
 use crate::python_selection::models::{
-    NodeIndex, PythonSelectionGraph, PythonSelectionNode, SelectionContext, SqlSelectionGraph,
+    NodeIndex, PythonSelectionGraph, PythonSelectionNode, RunSelection, SelectionContext,
+    SqlSelectionGraph,
 };
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
 
 pub(crate) type Names = BTreeSet<String>;
 type Resolved = Result<Names, SelectorError>;
+
+/// A job's selection as graph keys: its SQL keys, then its Python nodes as `(kind, name)` keys by the kinds in `kinds`.
+pub(crate) fn job_keys(
+    RunSelection {
+        sql_keys,
+        python_node_names,
+    }: RunSelection,
+    kinds: &BTreeMap<&str, &str>,
+) -> BTreeSet<ObjectKey> {
+    let python_keys = python_node_names
+        .into_iter()
+        .filter_map(|name| Some((kinds.get(name.as_str())?.to_string(), name)));
+    sql_keys.into_iter().chain(python_keys).collect()
+}
 
 pub(crate) fn error(code: &'static str, message: String) -> SelectorError {
     SelectorError {

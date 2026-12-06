@@ -2,6 +2,7 @@ import type { ApiClient } from "./client";
 import { createHttpClient } from "./http-client";
 import { MockApiClient, type MockOptions } from "./mock/mock-client";
 import { largeProject } from "./mock/large-project";
+import { deepGroup } from "./mock/deep-group";
 import { costProject } from "./mock/cost-project";
 import { hugeProject } from "./mock/huge-project";
 import { awkward } from "./mock/awkward";
@@ -109,9 +110,11 @@ export function createClient(
     : sized;
   const stretched = search.has("awkward") ? awkward(secrets) : secrets;
   const quiet = search.has("calm") ? calm(stretched) : stretched;
+  // `?deepgroup`: a job group of twelve stages with long job names, planned member by member (deep-group.ts).
+  const deep = search.has("deepgroup") ? deepGroup(quiet) : quiet;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
-  return countedReads(scenario ? syncScenario(quiet, scenario) : quiet);
+  return countedReads(scenario ? syncScenario(deep, scenario) : deep);
 }
 
 /** The mock is in use: `?mock`, or `VITE_SQB_MOCK=1`. */

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from sqlbuild._native import (
+    FailureRecord,
     MaterializationType,
     ScenarioArtifactKind,
     ScenarioExecutionPlan,
@@ -185,6 +186,7 @@ class ScenarioRunResult:
     error_message: str | None = None
     duration_ms: float | None = None
     local_refusal: dict[str, str] | None = None
+    failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

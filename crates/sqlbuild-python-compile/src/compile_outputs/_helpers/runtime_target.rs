@@ -101,6 +101,9 @@ pub(crate) fn check_status(result: &Bound<'_, PyAny>) -> PyResult<&'static str> 
     if native_field(result, "passed")?.is_truthy()? {
         return Ok("pass");
     }
+    if !native_field(result, "skip_mode")?.is_none() {
+        return Ok("skipped");
+    }
     if native_field(result, "warned")?.is_truthy()? {
         return Ok("warn");
     }

@@ -9,13 +9,13 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
-from sqlbuild._native import CostContext, output_node_scope
+from sqlbuild._native import BuildVerdicts, CostContext, output_node_scope
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import LifeCycleEvent
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
+    SkipMode,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
@@ -30,18 +30,18 @@ from sqlbuild.executor.python_nodes._helpers.node_warehouse import node_runtime
 from sqlbuild.executor.python_nodes._helpers.relation_guard import build_python_node_relation_guard
 from sqlbuild.executor.python_nodes._helpers.results import (
     build_python_node_failure_result,
-    evaluate_python_node_fan_in,
     normalize_python_node_return,
 )
 from sqlbuild.executor.python_nodes.constants import NODE_LOG_LINES_KEPT
 from sqlbuild.executor.python_nodes.models import (
     AssetContext,
     PythonNodeExecutionResult,
-    PythonNodeFanInDecision,
     PythonNodeRunState,
     PythonNodeRuntime,
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, OwnedResultCallback
+from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._failure_record import failure_record
 from sqlbuild.provider.main.runtime import (
     ProviderContainer,
     _empty_provider_container,
@@ -67,6 +67,7 @@ def execute_ready_python_node(
     *,
     node: ExecutablePythonNode,
     upstream_results: tuple[PythonNodeExecutionResult, ...],
+    verdicts: BuildVerdicts,
     runtime: PythonNodeRuntime,
     statement_recorder: StatementRecorder,
     logger: logging.Logger | None = None,
@@ -80,11 +81,33 @@ def execute_ready_python_node(
     return _execute_ready_node(
         node=node,
         upstream_results=upstream_results,
+        verdicts=verdicts,
         runtime=runtime,
         statement_recorder=statement_recorder,
         logger=logger,
         run_state=run_state if run_state is not None else PythonNodeRunState(),
-        result_store=runtime.result_store
+        sleep=sleep,
+        monotonic=monotonic,
+        on_result=on_result,
+    )
+
+
+def _execute_ready_node(
+    *,
+    node: ExecutablePythonNode,
+    upstream_results: tuple[PythonNodeExecutionResult, ...],
+    verdicts: BuildVerdicts,
+    runtime: PythonNodeRuntime,
+    statement_recorder: StatementRecorder,
+    logger: logging.Logger | None,
+    run_state: PythonNodeRunState,
+    sleep: Callable[[float], None],
+    monotonic: Callable[[], float],
+    on_result: OwnedResultCallback | None,
+) -> PythonNodeExecutionResult:
+    node_kind: PythonNodeKind = PythonNodeKind.ASSET
+    result_store: Any | None = (
+        runtime.result_store
         if runtime.result_store is not None
         else (
             build_direct_node_result_store(
@@ -96,27 +119,8 @@ def execute_ready_python_node(
             )
             if runtime.persist_node_results
             else None
-        ),
-        sleep=sleep,
-        monotonic=monotonic,
-        on_result=on_result,
+        )
     )
-
-
-def _execute_ready_node(
-    *,
-    node: ExecutablePythonNode,
-    upstream_results: tuple[PythonNodeExecutionResult, ...],
-    runtime: PythonNodeRuntime,
-    statement_recorder: StatementRecorder,
-    logger: logging.Logger | None,
-    run_state: PythonNodeRunState,
-    result_store: Any | None,
-    sleep: Callable[[float], None],
-    monotonic: Callable[[], float],
-    on_result: OwnedResultCallback | None,
-) -> PythonNodeExecutionResult:
-    node_kind: PythonNodeKind = PythonNodeKind.ASSET
     with (
         output_node_scope(f"{node_kind.value}:{node.name}"),
         CostContext.resource_scope(
@@ -137,8 +141,8 @@ def _execute_ready_node(
         ) as lifecycle:
             outcome, skip_code = _execute_ready_node_in_cost_scope(
                 node=node,
-                node_kind=node_kind,
                 upstream_results=upstream_results,
+                verdicts=verdicts,
                 runtime=runtime,
                 statement_recorder=recorder,
                 logger=logger,
@@ -174,8 +178,8 @@ def _logged_events(recorder: StatementRecorder) -> tuple[LifeCycleEvent, ...]:
 def _execute_ready_node_in_cost_scope(
     *,
     node: ExecutablePythonNode,
-    node_kind: PythonNodeKind,
     upstream_results: tuple[PythonNodeExecutionResult, ...],
+    verdicts: BuildVerdicts,
     runtime: PythonNodeRuntime,
     statement_recorder: StatementRecorder,
     logger: logging.Logger | None,
@@ -184,47 +188,38 @@ def _execute_ready_node_in_cost_scope(
     sleep: Callable[[float], None],
     monotonic: Callable[[], float],
 ) -> tuple[PythonNodeExecutionResult, str | None]:
+    node_kind: PythonNodeKind = PythonNodeKind.ASSET
     run_id: str = runtime.run_id
     providers: ProviderContainer | None = runtime.providers
-    decision: PythonNodeFanInDecision = evaluate_python_node_fan_in(
-        upstream_results=upstream_results
-    )
-    if decision.action == PythonNodeFanInAction.SKIP:
+    skip: tuple[str, str] | None = verdicts.skip_node(node.name)
+    if skip is not None:
+        reason, mode = skip
         result: PythonNodeExecutionResult = PythonNodeExecutionResult(
             node_name=node.name,
             kind=node_kind,
             status=PythonNodeStatus.SKIPPED,
-            skip_mode=decision.skip_mode,
-            skip_reason=decision.reason,
+            skip_mode=SkipMode(mode),
+            skip_reason=reason,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
-        return result, "fan_in"
-    if decision.action == PythonNodeFanInAction.BLOCK:
-        result: PythonNodeExecutionResult = PythonNodeExecutionResult(
-            node_name=node.name,
-            kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=decision.reason,
-        )
-        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
-        return result, None
+        return result, "dependency" if result.skip_mode == SkipMode.HARD else "fan_in"
     runtime, warehouse_failure = node_runtime(runtime=runtime, name=node.name)
     if warehouse_failure is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=warehouse_failure,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=warehouse_failure,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
     never_discovered: str | None = placeholder_failure(node)
     if never_discovered is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=never_discovered,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=never_discovered,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
@@ -243,11 +238,11 @@ def _execute_ready_node_in_cost_scope(
         node=node, node_kind=node_kind, context=context, upstream_results=upstream_results
     )
     if missing is not None:
-        result = PythonNodeExecutionResult(
+        result = failed_result(
+            PythonNodeExecutionResult,
+            reason=missing,
             node_name=node.name,
             kind=node_kind,
-            status=PythonNodeStatus.FAILED,
-            error_message=missing,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, None
@@ -311,7 +306,11 @@ def _persist_python_node_result(
                     status=NodeResultStatus.FAILED.value,
                     payload=None,
                     metadata={},
-                    error_message=str(error),
+                    error_message=failure_record(
+                        node=f"{result.kind.value}:{result.node_name}",
+                        reason="could not record the node's result",
+                        error=error,
+                    ).reason,
                     materialized=result.materialized,
                 )
             )

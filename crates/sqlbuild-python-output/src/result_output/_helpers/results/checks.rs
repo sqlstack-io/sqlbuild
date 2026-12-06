@@ -361,10 +361,12 @@ pub(crate) fn audit_checks<'py>(
     Ok(checks)
 }
 
-/// `pass`, `warn` or `fail` of a Python check result.
+/// `pass`, `warn`, `fail` or `skipped` of a Python check result.
 pub(crate) fn python_check_status(result: &Bound<'_, PyAny>) -> PyResult<&'static str> {
     Ok(if native_field(result, "passed")?.is_truthy()? {
         "pass"
+    } else if !native_field(result, "skip_mode")?.is_none() {
+        "skipped"
     } else if native_field(result, "warned")?.is_truthy()? {
         "warn"
     } else {

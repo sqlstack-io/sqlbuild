@@ -63,6 +63,36 @@ def fulfil(ctx: AssetContext) -> None:
     time.sleep(120)
 '''
 
+_LOADER_HELD_UNTIL_KILLED: str = '''\
+import os
+import time
+from pathlib import Path
+
+from sqlbuild.loaders import loader
+
+DIRECTORY = Path({directory!r})
+
+
+@loader(write_strategy="replace")
+def stage_held(ctx):
+    """Say which process stages this, then hold until that process is killed."""
+    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
+    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
+    time.sleep(120)
+    return []
+
+
+@loader(write_strategy="replace", depends_on=[stage_held])
+def raw_held(ctx):
+    """Load what stage_held staged."""
+    return []
+'''
+
+_HELD_SOURCE: str = (
+    "sources:\n  - name: raw_held\n    description: Orders loaded after stage_held.\n"
+    "    managed: true\n    columns:\n      - name: order_id\n        type: BIGINT\n"
+)
+
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux inherited-lock and pidfd recovery")
 @pytest.mark.parametrize(
@@ -342,10 +372,27 @@ def test_given_a_worker_lost_with_its_scheduler_when_restarted_then_the_run_fail
     "test_case",
     [
         LostWorkerTestCase(
-            "a worker killed while it builds a node",
-            "benchmarks/duckshop/edge_cases/orchestration/worker_lost_mid_node.json",
-            "failed",
-        )
+            description="a worker killed while it builds a node",
+            fixture="benchmarks/duckshop/edge_cases/orchestration/worker_lost_mid_node.json",
+            node_module="python/nodes/fulfil.py",
+            node_source=_HELD_UNTIL_KILLED,
+            files={},
+            model_sql="SELECT 1 AS amount",
+            job_select="orders fulfil",
+            failed_node="asset:fulfil",
+            expected_status="failed",
+        ),
+        LostWorkerTestCase(
+            description="a worker killed while a loader no source declares runs",
+            fixture="benchmarks/duckshop/edge_cases/orchestration/worker_lost_mid_loader.json",
+            node_module="python/nodes/loads.py",
+            node_source=_LOADER_HELD_UNTIL_KILLED,
+            files={"sql/sources/raw.yml": _HELD_SOURCE},
+            model_sql='SELECT CAST(order_id AS BIGINT) AS amount FROM __source("raw_held")',
+            job_select="+orders",
+            failed_node="source:stage_held",
+            expected_status="failed",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -355,18 +402,19 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
     edge_case: dict[str, Any] = json.loads(Path(test_case.fixture).read_text())
     execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
         description=test_case.description,
-        model_sql="SELECT 1 AS amount",
+        model_sql=test_case.model_sql,
         warehouse_query="",
         expected_status=test_case.expected_status,
         expected_rows=[],
         files=node_module_files(
-            "python/nodes/fulfil.py", _HELD_UNTIL_KILLED.format(directory=str(tmp_path))
-        ),
+            test_case.node_module, test_case.node_source.format(directory=str(tmp_path))
+        )
+        | test_case.files,
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
                 'description = "Build orders, then fulfil them."\n'
-                'select = "orders fulfil"\n'
+                f'select = "{test_case.job_select}"\n'
                 'schedule = { cron = "0 0 * * *", timezone = "UTC", '
                 'starts_at = "2000-01-01T00:00:00Z" }\n'
             )
@@ -406,7 +454,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
         with urlopen(
             Request(
                 f"{worker.api.url}/api/control/locations/{worker.api.location_id}/targets/"
-                f"development/runs/{run['run_id']}/nodes/{quote('asset:fulfil', safe='')}/error",
+                f"development/runs/{run['run_id']}/nodes/{quote(test_case.failed_node, safe='')}/error",
                 headers=person_headers(session),
             ),
             timeout=5,
@@ -416,7 +464,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
     assert running["status"] == "running"
     assert run["status"] == test_case.expected_status, worker.log.read_text()
     assert nodes == edge_case["expected_statuses"]
-    assert failure["error_code"] == edge_case["expected_statuses"]["asset:fulfil"][1]
+    assert failure["error_code"] == edge_case["expected_statuses"][test_case.failed_node][1]
     worker_id: UUID = uuid5(UUID(run["run_id"]), "run_claimed")
     message: re.Match[str] | None = re.match(
         edge_case["expected_message"].format(worker_id=worker_id), failure["message"]

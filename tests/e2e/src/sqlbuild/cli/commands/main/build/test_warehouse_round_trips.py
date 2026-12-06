@@ -83,7 +83,7 @@ def test_given_a_warehouse_round_trip_when_building_then_the_loader_runs_between
                 "source    partner_scores       SKIP",
                 "table     scored_orders        SKIP",
             ),
-            expected_output_fragments=("hard skip: Upstream asset 'score_orders' failed",),
+            expected_output_fragments=("hard skip: upstream score_orders failed",),
             expected_scored_rows=None,
             expected_scored_table_exists=False,
         ),
@@ -138,21 +138,19 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 "SELECT 1 AS order_id UNION ALL SELECT 2 AS order_id\n"
             ),
             expected_output_fragments=(
-                "soft skip: Upstream asset 'score_orders' did not run; the SQL it reads was not "
-                "rebuilt",
+                "soft skip: upstream orders was not run",
                 "Completed successfully",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
         ),
         ChangedRoundTripE2ETestCase(
-            description="--no-python leaves the task unrun and names the flag as the skip reason",
+            description="--no-python leaves the task unrun and the loader softly skipped",
             orders_sql=(
                 'MODEL (description "Orders to score", materialized table);\n\n'
                 "SELECT 1 AS order_id UNION ALL SELECT 2 UNION ALL SELECT 3\n"
             ),
             expected_output_fragments=(
-                "soft skip: Upstream asset 'score_orders' did not run; --no-python skips "
-                "read-side assets",
+                "soft skip: upstream score_orders was not run",
                 "Completed successfully",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
@@ -166,7 +164,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
             ),
             extra_files=scoring_task_files('    return ctx.skip(reason="partner offline")\n'),
             expected_output_fragments=(
-                "soft skip: Upstream asset 'score_orders' was skipped",
+                "soft skip: upstream score_orders was not run",
                 "table     scored_orders        OK",
                 "Completed successfully",
             ),
@@ -182,7 +180,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 '    return ctx.skip(reason="partner offline", mode="hard")\n'
             ),
             expected_output_fragments=(
-                "hard skip: Upstream asset 'score_orders' was skipped",
+                "hard skip: upstream score_orders was not run",
                 "table     scored_orders        SKIP",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
@@ -210,7 +208,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
             },
             expected_output_fragments=(
                 "partner_scores       SKIP",
-                "soft skip: Upstream asset '",
+                "soft skip: upstream ",
                 "table     scored_orders        OK",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
@@ -225,7 +223,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 **ranking_task_files('    return ctx.result(payload={"ranked": True})\n'),
             },
             expected_output_fragments=(
-                "hard skip: Upstream asset 'score_orders' was skipped",
+                "hard skip: upstream score_orders was not run",
                 "table     scored_orders        SKIP",
             ),
             expected_scored_rows=((1, 10), (2, 20)),
@@ -241,7 +239,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 },
             ),
             expected_output_fragments=(
-                "soft skip: Upstream asset 'package_scores'",
+                "soft skip: upstream package_scores was not run",
                 "table     scored_orders        OK",
                 "Completed successfully",
             ),
@@ -260,8 +258,7 @@ def test_given_a_round_trip_that_cannot_complete_when_building_then_its_readers_
                 },
             ),
             expected_output_fragments=(
-                "soft skip: Upstream asset 'score_orders' did not run; --no-python skips "
-                "read-side assets",
+                "soft skip: upstream score_orders was not run",
                 "Completed successfully",
             ),
             expected_scored_rows=((1, 10), (2, 20)),

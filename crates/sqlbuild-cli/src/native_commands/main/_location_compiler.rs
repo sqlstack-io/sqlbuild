@@ -108,7 +108,7 @@ async fn publish(
     };
     let result = tokio::select! {
         _ = request.reply.closed() => return Ok((Some(active), false)),
-        result = exchange_reply::<LocationLoad>(&mut active, &publication, "publication record") => result,
+        result = exchange_reply::<LocationLoad>(&mut active, &publication, ("publication record", None)) => result,
     };
     if let Ok(load) = &result {
         let session = (bearer, session_id);
@@ -126,7 +126,7 @@ async fn publish(
     Ok((Some(active), true))
 }
 
-/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it.
+/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it. A group plan is one call, so an ended lease waits for all its remaining members, which usually costs less than compiling the project again.
 async fn plan(
     (options, script): (&LocationServe, &Path),
     (compiler, sources): (Option<LocationCompiler>, &[PathStamp]),
@@ -137,7 +137,11 @@ async fn plan(
         None => open_location_runtime(options, script, sources.to_vec())?,
     };
     let result = {
-        let exchange = exchange_reply::<serde_json::Value>(&mut active, &request.request, "plan");
+        let exchange = exchange_reply::<serde_json::Value>(
+            &mut active,
+            &request.request,
+            ("plan", request.progress.as_ref()),
+        );
         tokio::pin!(exchange);
         tokio::select! {
             () = request.reply.closed() => {

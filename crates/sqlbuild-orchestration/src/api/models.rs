@@ -73,6 +73,7 @@ use crate::api::_helpers::resources::{
     person_reads::run_output_matches,
     person_reads::run_output_download,
     person_reads::run_node_error,
+    person_reads::run_node_errors,
     person_reads::jobs,
     person_reads::job,
     person_reads::providers,

@@ -6,7 +6,6 @@ import pytest
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
@@ -14,7 +13,6 @@ from sqlbuild.compiler.python_nodes.types import (
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.python_nodes._helpers.results import (
     build_python_node_failure_result,
-    evaluate_python_node_fan_in,
     normalize_python_check_return,
     normalize_python_node_return,
     traceback_tail,
@@ -23,7 +21,6 @@ from sqlbuild.executor.python_nodes.models import (
     CheckContext,
     PythonCheckResult,
     PythonNodeExecutionResult,
-    PythonNodeFanInDecision,
     PythonNodeResult,
     PythonNodeSkipResult,
 )
@@ -33,7 +30,6 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     PythonCheckReturnNormalizationErrorTestCase,
     PythonCheckReturnNormalizationTestCase,
     PythonNodeFailureResultTestCase,
-    PythonNodeFanInPolicyTestCase,
     PythonNodeReturnNormalizationTestCase,
     TracebackRedactionTestCase,
     TracebackTailTestCase,
@@ -278,68 +274,6 @@ def test_given_python_node_exception_when_building_failure_result_then_records_m
 
     assert result.status == test_case.expected_status
     assert result.error_message == test_case.expected_error_message
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        PythonNodeFanInPolicyTestCase(
-            description="runs when there are no upstream nodes",
-            upstream_statuses=(),
-            upstream_skip_modes=(),
-            expected_action=PythonNodeFanInAction.RUN,
-            expected_reason=None,
-        ),
-        PythonNodeFanInPolicyTestCase(
-            description="blocks when any upstream failed",
-            upstream_statuses=(PythonNodeStatus.SUCCESS, PythonNodeStatus.FAILED),
-            upstream_skip_modes=(None, None),
-            expected_action=PythonNodeFanInAction.BLOCK,
-            expected_reason="Upstream Python node failed: upstream_1",
-        ),
-        PythonNodeFanInPolicyTestCase(
-            description="skips when any upstream hard-skipped",
-            upstream_statuses=(PythonNodeStatus.SUCCESS, PythonNodeStatus.SKIPPED),
-            upstream_skip_modes=(None, SkipMode.HARD),
-            expected_action=PythonNodeFanInAction.SKIP,
-            expected_reason="Upstream Python node hard-skipped: upstream_1",
-        ),
-        PythonNodeFanInPolicyTestCase(
-            description="runs with successful sibling when another upstream soft-skipped",
-            upstream_statuses=(PythonNodeStatus.SUCCESS, PythonNodeStatus.SKIPPED),
-            upstream_skip_modes=(None, SkipMode.SOFT),
-            expected_action=PythonNodeFanInAction.RUN,
-            expected_reason=None,
-        ),
-        PythonNodeFanInPolicyTestCase(
-            description="skips when all upstream nodes soft-skipped",
-            upstream_statuses=(PythonNodeStatus.SKIPPED, PythonNodeStatus.SKIPPED),
-            upstream_skip_modes=(SkipMode.SOFT, SkipMode.SOFT),
-            expected_action=PythonNodeFanInAction.SKIP,
-            expected_reason="All upstream Python nodes were skipped",
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_upstream_python_node_results_when_evaluating_fan_in_then_returns_decision(
-    test_case: PythonNodeFanInPolicyTestCase,
-) -> None:
-    upstream_results: tuple[PythonNodeExecutionResult, ...] = tuple(
-        PythonNodeExecutionResult(
-            node_name=f"upstream_{index}",
-            kind=PythonNodeKind.ASSET,
-            status=status,
-            skip_mode=test_case.upstream_skip_modes[index],
-        )
-        for index, status in enumerate(test_case.upstream_statuses)
-    )
-
-    decision: PythonNodeFanInDecision = evaluate_python_node_fan_in(
-        upstream_results=upstream_results,
-    )
-
-    assert decision.action == test_case.expected_action
-    assert decision.reason == test_case.expected_reason
 
 
 @pytest.mark.parametrize(

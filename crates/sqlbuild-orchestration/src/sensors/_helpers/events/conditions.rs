@@ -42,7 +42,7 @@ pub(crate) async fn next_event(
         transaction,
         match scanned.events.pop() {
             Some(event) => NextEvent::Found {
-                event,
+                event: Box::new(event),
                 cursor_after: after,
             },
             None => NextEvent::Nothing {

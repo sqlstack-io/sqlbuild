@@ -57,6 +57,8 @@ pub(crate) fn check_result_text(result: &Bound<'_, PyAny>) -> PyResult<CheckResu
         .extract()?;
     let status: CheckStatus = if native_field(result, "passed")?.is_truthy()? {
         CheckStatus::Pass
+    } else if !native_field(result, "skip_mode")?.is_none() {
+        CheckStatus::Skip
     } else if severity == WARN_SEVERITY {
         CheckStatus::Warn
     } else {

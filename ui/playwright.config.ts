@@ -16,7 +16,10 @@ export default defineConfig({
 		{ name: 'perf', testMatch: /perf\.spec\.ts/, dependencies: ['layout'] },
 		// A real `sqb server` and location (`SQB`, default the one on PATH) behind the built UI; CI runs it
 		// with the wheel it builds from the same commit.
-		{ name: 'real', testMatch: /\/real\/.*\.spec\.ts/, testIgnore: /\.faults\.spec\.ts/ },
+		{ name: 'real', testMatch: /\/real\/.*\.spec\.ts/, testIgnore: [/\.faults\.spec\.ts/, /\/run-timeline-rows\.spec\.ts/] },
+		// The real server's timeline frame guards, apart from `real`: CI runs them on a runner of their own, so no
+		// other server builds on the machine while they measure.
+		{ name: 'real-timing', testMatch: /\/real\/run-timeline-rows\.spec\.ts/ },
 		// Real outages on the same harness: minutes of waiting each, so CI runs them beside `real`, nightly and when
 		// the code they cover changes.
 		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/ }

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -47,21 +46,15 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import (
     context_provider_task,
     cursor_window,
     execute_ordered_test_nodes,
-    export_after_failure,
-    export_after_mixed_skip,
-    export_after_skip,
     export_orders,
-    fail_orders,
     fetch_orders,
-    hard_skip_empty_orders,
     log_past_the_cap,
     log_two_order_steps,
     logging_runtime,
     missing_context_provider_task,
+    no_verdicts,
     provider_asset,
     provider_task,
-    skip_empty_orders,
-    successful_sibling,
 )
 
 
@@ -107,6 +100,7 @@ def test_given_an_asset_logging_when_it_runs_then_on_log_sees_each_line_and_the_
     result: PythonNodeExecutionResult = execute_ready_python_node(
         node=node,
         upstream_results=(),
+        verdicts=no_verdicts(),
         statement_recorder=StatementRecorder(),
         run_state=PythonNodeRunState(),
         runtime=logging_runtime(
@@ -163,6 +157,7 @@ def test_given_successful_callable_when_result_persistence_fails_then_resource_o
         _ = execute_ready_python_node(
             node=node,
             upstream_results=(),
+            verdicts=no_verdicts(),
             statement_recorder=StatementRecorder(),
             runtime=PythonNodeRuntime(
                 adapter=PythonNodeContextTestAdapter(),
@@ -216,6 +211,7 @@ def test_given_successful_callable_when_owned_finalizer_fails_then_resource_only
         _ = execute_ready_python_node(
             node=node,
             upstream_results=(),
+            verdicts=no_verdicts(),
             statement_recorder=StatementRecorder(),
             runtime=PythonNodeRuntime(
                 adapter=PythonNodeContextTestAdapter(),
@@ -565,6 +561,7 @@ def test_given_ready_python_node_when_executing_then_uses_existing_run_state(
     task_result: PythonNodeExecutionResult = execute_ready_python_node(
         node=task_node,
         upstream_results=(),
+        verdicts=no_verdicts(),
         statement_recorder=StatementRecorder(),
         run_state=run_state,
         runtime=PythonNodeRuntime(
@@ -583,6 +580,7 @@ def test_given_ready_python_node_when_executing_then_uses_existing_run_state(
     asset_result: PythonNodeExecutionResult = execute_ready_python_node(
         node=asset_node,
         upstream_results=(task_result,),
+        verdicts=no_verdicts(),
         statement_recorder=StatementRecorder(),
         run_state=run_state,
         runtime=PythonNodeRuntime(
@@ -663,226 +661,6 @@ def test_given_cursor_overrides_when_executing_python_nodes_then_context_receive
     assert tuple(node_result.materialized for node_result in result) == (
         test_case.expected_materialized
     )
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        PythonNodeExecutorTestCase(
-            description="skips downstream after hard skip",
-            expected_names=("skip_empty_orders", "export_after_skip"),
-            expected_statuses=(PythonNodeStatus.SKIPPED, PythonNodeStatus.SKIPPED),
-            expected_payloads=(None, None),
-            expected_materialized=(None, None),
-            expected_error_fragments=(None, None),
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_hard_skipped_upstream_when_executing_python_nodes_then_skips_downstream(
-    test_case: PythonNodeExecutorTestCase,
-) -> None:
-    nodes: tuple[DiscoveredAssetFunction | DiscoveredAssetFunction, ...] = (
-        DiscoveredAssetFunction(
-            file_path=Path("/project/tasks/orders.py"),
-            relative_path=Path("python/nodes/tasks/orders.py"),
-            name="skip_empty_orders",
-            function=hard_skip_empty_orders,
-        ),
-        DiscoveredAssetFunction(
-            file_path=Path("/project/assets/orders.py"),
-            relative_path=Path("python/nodes/assets/orders.py"),
-            name="export_after_skip",
-            function=export_after_skip,
-            depends_on=(hard_skip_empty_orders,),
-        ),
-    )
-
-    result: tuple[PythonNodeExecutionResult, ...] = execute_ordered_test_nodes(
-        nodes=nodes,
-        statement_recorder=StatementRecorder(),
-        runtime=PythonNodeRuntime(
-            adapter=PythonNodeContextTestAdapter(),
-            connection_config={},
-            connection=object(),
-            run_id="test_run",
-            target="dev",
-            vars={},
-            is_reload=False,
-        ),
-    )
-
-    assert tuple(node_result.node_name for node_result in result) == test_case.expected_names
-    assert tuple(node_result.status for node_result in result) == test_case.expected_statuses
-    assert tuple(node_result.payload for node_result in result) == test_case.expected_payloads
-    assert tuple(node_result.materialized for node_result in result) == (
-        test_case.expected_materialized
-    )
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    (
-        PythonNodeExecutorTestCase(
-            description="runs downstream when soft-skipped branch has successful sibling",
-            expected_names=(
-                "skip_empty_orders",
-                "successful_sibling",
-                "export_after_skip",
-                "export_after_mixed_skip",
-            ),
-            expected_statuses=(
-                PythonNodeStatus.SKIPPED,
-                PythonNodeStatus.SUCCESS,
-                PythonNodeStatus.SKIPPED,
-                PythonNodeStatus.SUCCESS,
-            ),
-            expected_payloads=(
-                None,
-                {"status": "ready"},
-                None,
-                {"uri": "s3://exports/orders.json"},
-            ),
-            expected_materialized=(None, None, None, True),
-            expected_error_fragments=(None, None, None, None),
-            skip_function=skip_empty_orders,
-        ),
-        PythonNodeExecutorTestCase(
-            description="skips downstream when hard-skipped branch has successful sibling",
-            expected_names=(
-                "skip_empty_orders",
-                "successful_sibling",
-                "export_after_skip",
-                "export_after_mixed_skip",
-            ),
-            expected_statuses=(
-                PythonNodeStatus.SKIPPED,
-                PythonNodeStatus.SUCCESS,
-                PythonNodeStatus.SKIPPED,
-                PythonNodeStatus.SKIPPED,
-            ),
-            expected_payloads=(None, {"status": "ready"}, None, None),
-            expected_materialized=(None, None, None, None),
-            expected_error_fragments=(None, None, None, None),
-            skip_function=hard_skip_empty_orders,
-        ),
-    ),
-    ids=lambda case: case.description,
-)
-def test_given_mixed_python_skips_when_executing_nodes_then_fan_in_matches_mode(
-    test_case: PythonNodeExecutorTestCase,
-) -> None:
-    skip_function: Callable[..., object] | None = test_case.skip_function
-    assert skip_function is not None
-    nodes: tuple[DiscoveredAssetFunction | DiscoveredAssetFunction, ...] = (
-        DiscoveredAssetFunction(
-            file_path=Path("/project/tasks/orders.py"),
-            relative_path=Path("python/nodes/tasks/orders.py"),
-            name="skip_empty_orders",
-            function=skip_function,
-        ),
-        DiscoveredAssetFunction(
-            file_path=Path("/project/tasks/sibling.py"),
-            relative_path=Path("python/nodes/tasks/sibling.py"),
-            name="successful_sibling",
-            function=successful_sibling,
-        ),
-        DiscoveredAssetFunction(
-            file_path=Path("/project/assets/intermediate.py"),
-            relative_path=Path("python/nodes/assets/intermediate.py"),
-            name="export_after_skip",
-            function=export_after_skip,
-            depends_on=(skip_function,),
-        ),
-        DiscoveredAssetFunction(
-            file_path=Path("/project/assets/final.py"),
-            relative_path=Path("python/nodes/assets/final.py"),
-            name="export_after_mixed_skip",
-            function=export_after_mixed_skip,
-            depends_on=(export_after_skip, successful_sibling),
-        ),
-    )
-
-    result: tuple[PythonNodeExecutionResult, ...] = execute_ordered_test_nodes(
-        nodes=nodes,
-        statement_recorder=StatementRecorder(),
-        runtime=PythonNodeRuntime(
-            adapter=PythonNodeContextTestAdapter(),
-            connection_config={},
-            connection=object(),
-            run_id="test_run",
-            target="dev",
-            vars={},
-            is_reload=False,
-        ),
-    )
-
-    assert tuple(node_result.node_name for node_result in result) == test_case.expected_names
-    assert tuple(node_result.status for node_result in result) == test_case.expected_statuses
-    assert tuple(node_result.payload for node_result in result) == test_case.expected_payloads
-    assert tuple(node_result.materialized for node_result in result) == (
-        test_case.expected_materialized
-    )
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        PythonNodeExecutorTestCase(
-            description="blocks downstream after upstream failure",
-            expected_names=("fail_orders", "export_after_failure"),
-            expected_statuses=(PythonNodeStatus.FAILED, PythonNodeStatus.FAILED),
-            expected_payloads=(None, None),
-            expected_materialized=(None, None),
-            expected_error_fragments=("API unavailable", "Upstream Python node failed"),
-        )
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_failed_upstream_when_executing_python_nodes_then_blocks_downstream(
-    test_case: PythonNodeExecutorTestCase,
-) -> None:
-    nodes: tuple[DiscoveredAssetFunction | DiscoveredAssetFunction, ...] = (
-        DiscoveredAssetFunction(
-            file_path=Path("/project/tasks/orders.py"),
-            relative_path=Path("python/nodes/tasks/orders.py"),
-            name="fail_orders",
-            function=fail_orders,
-        ),
-        DiscoveredAssetFunction(
-            file_path=Path("/project/assets/orders.py"),
-            relative_path=Path("python/nodes/assets/orders.py"),
-            name="export_after_failure",
-            function=export_after_failure,
-            depends_on=(fail_orders,),
-        ),
-    )
-
-    result: tuple[PythonNodeExecutionResult, ...] = execute_ordered_test_nodes(
-        nodes=nodes,
-        statement_recorder=StatementRecorder(),
-        runtime=PythonNodeRuntime(
-            adapter=PythonNodeContextTestAdapter(),
-            connection_config={},
-            connection=object(),
-            run_id="test_run",
-            target="dev",
-            vars={},
-            is_reload=False,
-        ),
-    )
-
-    assert tuple(node_result.node_name for node_result in result) == test_case.expected_names
-    assert tuple(node_result.status for node_result in result) == test_case.expected_statuses
-    assert tuple(node_result.payload for node_result in result) == test_case.expected_payloads
-    assert tuple(node_result.materialized for node_result in result) == (
-        test_case.expected_materialized
-    )
-    assert result[0].error_message == test_case.expected_error_fragments[0]
-    assert result[1].error_message is not None
-    expected_error_fragment: str | None = test_case.expected_error_fragments[1]
-    assert expected_error_fragment is not None
-    assert expected_error_fragment in result[1].error_message
 
 
 @pytest.mark.parametrize(

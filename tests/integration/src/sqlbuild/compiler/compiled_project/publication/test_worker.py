@@ -41,6 +41,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     CheckResultsTestCase,
     ClaimedLoadTestCase,
     ClaimedWorker,
+    FailedNodeReasonTestCase,
     ForcedWorkerStopTestCase,
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
@@ -50,6 +51,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     NodeResultsTestCase,
     ProviderSecretsHealthTestCase,
     RetainedBaselineTestCase,
+    SelfSkippingRetryTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -69,6 +71,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     REGION_PROVIDER_FILES,
     STAGING_CANCEL,
     awaits_grant,
+    blocked_group_files,
     blocked_member_group,
     blocked_sensor_files,
     cancel_member,
@@ -109,6 +112,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_log,
     wait_for_run,
     wait_for_sensor_past,
+    wait_for_sensor_requests,
     wait_until_gate_read,
     without_loads,
     worker_printed,
@@ -120,6 +124,9 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 ENV_FILE_REGION_FILES: dict[str, str] = {
     ".env": "WORKER_ENV_REGION_CODE=42\nWORKER_ENV_TOKEN=worker-token\n"
 } | REGION_PROVIDER_FILES
+
+# The status reason of a worker run that ended as its nodes did.
+_COMPLETED: str = "worker executor completed and closed its connections"
 
 # marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
 NOTHING_OF_ITS_OWN_FILES: dict[str, str] = {
@@ -172,6 +179,58 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             [(17,)],
             expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
             expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
+        ),
+        GroupExecutionTestCase(
+            "a member whose build is only a new asset that skips itself succeeds",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM broken_orders",
+            "success",
+            [(17,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
+            expected_staging_reason=_COMPLETED,
+            files={
+                "python/nodes/assets/export_totals/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+                ).read_text(),
+                "orchestration/jobs/marts_job.toml": (
+                    'name = "marts_job"\ndescription = "Build marts."\nselect = "export_totals"\n'
+                ),
+            },
+            expected_totals=None,
+        ),
+        GroupExecutionTestCase(
+            "a member whose warning audit fails completes with warnings and succeeds",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM totals",
+            "success",
+            [(17,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
+            expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
+            files={
+                "sql/models/totals.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/warned_totals.sql"
+                ).read_text(),
+            },
+        ),
+        GroupExecutionTestCase(
+            "a member whose asset warns ends warn",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "warn",
+            [(11,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("warn",)},
+            expected_totals=None,
+            expected_staging_reason=_COMPLETED,
+            files={
+                "python/nodes/assets/export_staged/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/warned_export.py"
+                ).read_text(),
+                "orchestration/jobs/marts_job.toml": (
+                    'name = "marts_job"\ndescription = "Build marts."\nselect = "orders export_staged"\n'
+                ),
+            },
         ),
         GroupExecutionTestCase(
             "a platform sensor starts group parents and children",
@@ -182,6 +241,7 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             expected_origin="sensor",
             expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
             expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
             files={
                 "orchestration/job_groups/annual_orders_job_group.toml": (
                     'name = "annual_orders_job_group"\n'
@@ -267,8 +327,14 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
+        # A run another schedule tick queues, such as at midnight UTC, is not this group's.
         with urlopen(request, timeout=5) as response:
-            runs: dict[str, Any] = {run["job_key"]: run for run in json.load(response)}
+            runs: dict[str, Any] = {
+                run["job_key"]: run
+                for run in filter(
+                    lambda run: run["root_run_id"] == parent["run_id"], json.load(response)
+                )
+            }
         assert set(runs) == {"annual_orders_job_group", *test_case.expected_child_statuses}
         assert all(
             runs[name]["status"] in statuses
@@ -284,7 +350,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             ).fetchone() == (test_case.expected_origin,)
             assert (
                 control.execute(
-                    "SELECT parent_run_id, root_run_id FROM sqb_runs WHERE kind='job' ORDER BY job_key"
+                    "SELECT parent_run_id, root_run_id FROM sqb_runs "
+                    "WHERE kind='job' AND (parent_run_id=? OR root_run_id=?) ORDER BY job_key",
+                    (parent["run_id"],) * 2,
                 ).fetchall()
                 == [(runs["annual_orders_job_group"]["run_id"],) * 2] * 2
             )
@@ -295,13 +363,21 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
                 ).fetchone()
                 == test_case.expected_totals
             )
+            (staging_reason,) = control.execute(
+                "SELECT status_reason FROM sqb_runs WHERE run_id=?",
+                (runs["staging_job"]["run_id"],),
+            ).fetchone()
+            assert staging_reason.startswith(test_case.expected_staging_reason), staging_reason
             assert control.execute(
                 "SELECT status FROM sqb_run_nodes WHERE run_id=? AND node_key='model:broken_orders'",
                 (runs["staging_job"]["run_id"],),
-            ).fetchone() == ({"success": "success"}.get(test_case.expected_status, "failed"),)
+            ).fetchone() == (
+                {"success": "success", "warn": "success"}.get(test_case.expected_status, "failed"),
+            )
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
+                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL AND root_run_id=?",
+                (parent["run_id"],),
             ).fetchone() == (0,)
             launched: set[tuple[str, str | None]] = set()
             for (context,) in control.execute(
@@ -374,13 +450,22 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             expected_marts_attempts=[("blocked", False)],
             expected_alerts=["annual_orders_job_group", "staging_job"],
             expected_warehouse=[(11, 0)],
-            expected_sensors=["on_marts_blocked_sensor"],
+            expected_sensors=[
+                "on_marts_blocked_sensor",
+                "on_marts_root_sensor",
+                "on_run_blocked_sensor",
+            ],
+            expected_run_keys=[
+                "run:{marts}:after_blocked_job",
+                "run:staging_job:model:broken_orders:marts_job:1",
+                "platform:marts_job:staging_job:model:broken_orders:1",
+            ],
         )
         for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire(
+def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_then_it_stays_blocked_and_only_blocked_sensors_fire_naming_its_root_cause(
     test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with blocked_member_group(
@@ -402,10 +487,11 @@ def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_th
         )
         assert followed["status"] == "success", group.worker.log.read_text()
         wait_for_sensor_past(group, "on_marts_failed_sensor", group.marts["run_id"])
+        wait_for_sensor_requests(group, len(test_case.expected_sensors))
         requests: list[tuple[str, str]] = sensor_requests(group.database)
         assert [name for name, _ in requests] == test_case.expected_sensors
         assert [run_key for _, run_key in requests] == [
-            f"run:{group.marts['run_id']}:after_blocked_job"
+            key.format(marts=group.marts["run_id"]) for key in test_case.expected_run_keys
         ]
     with duckdb.connect(
         str(group.worker.project / "warehouse.duckdb"), read_only=True
@@ -644,6 +730,111 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
         assert (
             warehouse.sql("SELECT amount FROM broken_orders").fetchall()
             == test_case.expected_amounts
+        )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelfSkippingRetryTestCase(
+            f"{name}, the retry builds only new assets that skip themselves",
+            backend,
+            expected_first_reason="asset:export_summary failed",
+            expected_retry=("success", 2, _COMPLETED),
+            expected_nodes=[
+                ("asset:export_summary", "skipped", None),
+                ("asset:export_totals", "skipped", None),
+            ],
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_version_where_they_skip_themselves_then_the_retry_succeeds(
+    test_case: SelfSkippingRetryTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    self_skipping: str = Path(
+        "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+    ).read_text()
+    failing: str = self_skipping.replace(
+        'return ctx.skip(reason="the export is not set up yet")',
+        'raise RuntimeError("the export target is unreachable")',
+    )
+    assert failing != self_skipping
+
+    def exports(source: str) -> dict[str, str]:
+        return {
+            f"python/nodes/assets/{name}/asset.py": source.replace("export_totals", name)
+            for name in ("export_totals", "export_summary")
+        }
+
+    # gate_job also reads what export_job stages, so it waits for marts_job and export_job, then
+    # holds the group run open on the gate until the retry is queued.
+    gate: str = blocked_group_files(tmp_path / "feed.csv", tmp_path / "gate.fifo")[
+        "sql/models/gate_orders.sql"
+    ]
+    files: dict[str, str] = exports(failing) | {
+        "sql/models/export_orders.sql": (
+            "MODEL (description 'Orders to export.', materialized table);\n"
+            'SELECT amount FROM __ref("stg_orders")\n'
+        ),
+        "sql/models/gate_orders.sql": gate.replace(
+            '__ref("orders") AS o', '__ref("orders") AS o CROSS JOIN __ref("export_orders") AS e'
+        ),
+        "orchestration/jobs/export_job.toml": (
+            'name = "export_job"\ndescription = "Export orders."\n'
+            'select = "export_orders export_totals export_summary"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts, export, then the gated orders."\n'
+            'jobs = ["marts_job", "staging_job", "export_job", "gate_job"]\n'
+            'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+            'starts_at = "2000-01-01T00:00:00Z" }\n'
+        ),
+    }
+    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files=files) as group:
+        first: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="export_job"
+        )
+        assert first["status"] == "failed", group.worker.log.read_text()
+        ((first_reason,),) = control_query(
+            group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", first["run_id"]
+        )
+        assert str(first_reason).startswith(test_case.expected_first_reason), first_reason
+        assert "unreachable" not in str(first_reason), "the reason never quotes the error"
+        write_files(project_dir=group.worker.project, files=exports(self_skipping))
+        published: subprocess.CompletedProcess[str] = publish_generation(
+            group.worker.project, group.worker.api, 2
+        )
+        assert published.returncode == 0, published.stderr
+        assert retry_group_member(group, tmp_path / "control", "export_job") == {"applied": True}
+        retry_id: str = str(
+            control_query(
+                group.database,
+                "SELECT run_id FROM sqb_runs WHERE job_key='export_job' ORDER BY queued_at DESC",
+            )[0][0]
+        )
+        open_gate(group.gate)
+        retried: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, run_id=retry_id
+        )
+        ((retry_reason,),) = control_query(
+            group.database, "SELECT status_reason FROM sqb_runs WHERE run_id=?", retry_id
+        )
+        assert (
+            retried["status"],
+            retried["snapshot_generation"],
+            retry_reason,
+        ) == test_case.expected_retry, group.worker.log.read_text()
+        assert (
+            control_query(
+                group.database,
+                "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                retry_id,
+            )
+            == test_case.expected_nodes
         )
 
 
@@ -1083,6 +1274,91 @@ def test_given_a_stale_source_when_a_worker_builds_then_blocked_nodes_finish_ski
     "test_case",
     [
         WorkerExecutionTestCase(
+            description="a seed, a function, a table, a view, a source, the loader it waits for and an asset",
+            model_sql=(
+                'SELECT __udf("order_double")(CAST(order_id AS INTEGER)) AS amount '
+                'FROM __source("raw_shipments")'
+            ),
+            warehouse_query="SELECT amount FROM order_view",
+            expected_status="success",
+            expected_rows=[(18,)],
+            expected_node_count=7,
+            files={
+                "sql/sources/shipments.yml": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"
+                ).read_text(),
+                **node_module_files(
+                    "python/nodes/loaders/shipments.py",
+                    Path(
+                        "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.py"
+                    ).read_text(),
+                ),
+                "sql/seeds/order_codes.csv": "code\nA\n",
+                "sql/seeds/order_codes.yml": (
+                    "seeds:\n  - name: order_codes\n    description: Order codes.\n"
+                    "    columns:\n      - name: code\n        type: VARCHAR\n"
+                ),
+                "sql/functions/sql/order_double.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/member_retry_functions/"
+                    "order_double.sql"
+                ).read_text(),
+                "sql/models/order_view.sql": (
+                    "MODEL (description 'Orders as a view.', materialized view);\n"
+                    'SELECT amount FROM __ref("orders")\n'
+                ),
+                **node_module_files(
+                    "python/nodes/fulfil.py",
+                    "from sqlbuild.assets import AssetContext, asset\n"
+                    "from sqlbuild.refs import model\n\n\n"
+                    '@asset(depends_on=model("order_view"))\n'
+                    "def fulfil(ctx: AssetContext) -> None:\n"
+                    '    """Fulfil the orders."""\n',
+                ),
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Build every kind of node."\n'
+                    'select = "+orders order_codes order_view fulfil"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_every_buildable_kind_when_a_worker_builds_then_each_node_reports_its_start_before_it_finishes(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str, bool]] = [
+                (key, status, started is not None and started <= ended)
+                for key, status, started, ended in control.execute(
+                    "SELECT node_key, status, started_at, ended_at FROM sqb_run_nodes "
+                    "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                    (run["run_id"],),
+                )
+            ]
+    assert nodes == [
+        ("asset:fulfil", "success", True),
+        ("model:order_view", "success", True),
+        ("model:orders", "success", True),
+        ("seed:order_codes", "success", True),
+        ("source:raw_shipments", "success", True),
+        ("source:stage_shipments", "success", True),
+        ("udf:order_double", "success", True),
+    ], worker.log.read_text()
+    assert run["status"] == test_case.expected_status, worker.log.read_text()
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
             description="a failing seed audit fails its seed, and what reads it is skipped",
             model_sql="SELECT 3 AS amount",
             warehouse_query="SELECT count(*) FROM duckdb_tables() WHERE table_name='coded_orders'",
@@ -1181,6 +1457,128 @@ def test_given_a_failing_post_hook_when_a_worker_builds_then_the_node_reports_it
 @pytest.mark.parametrize(
     "test_case",
     [
+        FailedNodeReasonTestCase(
+            description="a custom materialization reporting failure with no error says so",
+            model_sql="SELECT 1 AS amount",
+            warehouse_query="SELECT 1",
+            expected_status="failed",
+            expected_rows=[],
+            files={
+                "python/materializations/refuse_orders.py": (
+                    "from sqlbuild.executor.custom.models import (\n"
+                    "    MaterializationContext,\n"
+                    "    MaterializationResult,\n"
+                    ")\n\n\n"
+                    "def materialize(ctx: MaterializationContext) -> MaterializationResult:\n"
+                    "    return MaterializationResult(relation=ctx.destination, failed=True)\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.', materialized refuse_orders);\n"
+                    "SELECT 1 AS amount\n"
+                ),
+            },
+            expected_failures=[
+                (
+                    "model:orders",
+                    "custom materialization returned failure without an exception",
+                    "custom_materialization",
+                )
+            ],
+        ),
+        FailedNodeReasonTestCase(
+            description="a loader failing as it reads names the read phase",
+            model_sql="SELECT 1 AS amount",
+            warehouse_query="SELECT 1",
+            expected_status="failed",
+            expected_rows=[],
+            expected_node_counts={"failed": 1, "skipped": 1},
+            files={
+                "python/nodes/loaders/raw_events/loader.py": (
+                    "from sqlbuild.loaders import loader\n\n"
+                    "@loader(write_strategy='replace')\n"
+                    "def raw_events(ctx):\n"
+                    "    '''Events from a feed that is down.'''\n"
+                    "    raise RuntimeError('feed unavailable')\n"
+                ),
+                "sql/sources/raw.yml": (
+                    "sources:\n"
+                    "  - name: raw_events\n    description: Events.\n    managed: true\n"
+                    "    columns:\n      - name: event_id\n        type: BIGINT\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.', materialized table);\n"
+                    'SELECT event_id AS amount FROM __source("raw_events")\n'
+                ),
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Load events and build orders."\n'
+                    'select = "orders source:raw_events"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                    'starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+            expected_failures=[
+                ("source:raw_events", "Loader read failed: RuntimeError: feed unavailable", "read")
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failing_node_when_a_worker_builds_then_its_finish_says_why_and_in_which_phase(
+    test_case: FailedNodeReasonTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            failures: list[tuple[str, str, str | None]] = control.execute(
+                "SELECT n.node_key, json_extract(e.payload, '$.change.change.error_message'), "
+                "json_extract(e.payload, '$.change.change.phase') "
+                "FROM sqb_run_nodes n JOIN recall_events e ON e.storage_id=n.finished_storage_id "
+                "WHERE n.run_id=? AND n.kind='node' AND n.status='failed' ORDER BY n.node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert [
+            (key, message.split(" (File ")[0], phase) for key, message, phase in failures
+        ] == test_case.expected_failures, worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            "a run cancelled while its model's statement runs",
+            Path(
+                "benchmarks/duckshop/edge_cases/orchestration/local_worker_recovery.sql"
+            ).read_text(),
+            "SELECT count(*) FROM duckdb_tables() WHERE table_name = 'orders'",
+            "cancelled",
+            [(0,)],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_running_build_when_its_run_is_cancelled_then_it_ends_cancelled_with_no_failed_node(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        cancel_running_statement(worker)
+        run: dict[str, Any] = worker_result(worker, test_case)
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: list[tuple[str, str]] = control.execute(
+                "SELECT node_key, status FROM sqb_run_nodes "
+                "WHERE run_id=? AND kind='node' ORDER BY node_key",
+                (run["run_id"],),
+            ).fetchall()
+        assert nodes == [("model:orders", "cancelled")], worker.log.read_text()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         WorkerExecutionTestCase(
             description="opposing parent and independent child limits, capped by the launcher",
             model_sql="SELECT 11 AS amount",
@@ -1257,7 +1655,8 @@ def test_given_opposing_group_limits_when_scheduled_then_each_group_holds_every_
                 ("annual_orders_job_group", "orders_limit", 1),
             ]
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE status='success'"
+                "SELECT count(*) FROM sqb_runs WHERE status='success' AND root_run_id IN (?, ?)",
+                (orders["run_id"], inventory["run_id"]),
             ).fetchone() == (4,)
             assert control.execute("SELECT count(*) FROM sqb_concurrency_slots").fetchone() == (0,)
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
@@ -1818,7 +2217,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     "test_case",
     [
         WorkerExecutionTestCase(
-            "a worker that can't open its warehouse fails without a housekeeping reason",
+            "a worker that can't open its warehouse fails with what never ran, not a housekeeping reason",
             "SELECT 3 AS amount",
             "SELECT amount FROM orders",
             "failed",
@@ -1827,7 +2226,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failure_has_no_housekeeping_message(
+def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_reason_names_what_never_ran(
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
@@ -1867,11 +2266,11 @@ def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_failur
         finally:
             lock.close()
     assert run["status"] == test_case.expected_status, worker.log.read_text()
-    assert run["status_reason"] is None, worker.log.read_text()
+    assert run["status_reason"] == "model:orders never ran", worker.log.read_text()
     failure: dict[str, Any] = run["failure"]
     assert failure["phase"] in {"load", "planning"}, failure
     assert failure["code"], failure
-    assert failure["message"] is None, failure
+    assert failure["message"] == run["status_reason"], failure
 
 
 @pytest.mark.parametrize(
@@ -2549,7 +2948,8 @@ def test_given_an_executing_group_when_parent_cancelled_then_all_children_stop_b
         assert completed["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
             assert control.execute(
-                "SELECT job_key, status FROM sqb_runs ORDER BY job_key"
+                "SELECT job_key, status FROM sqb_runs WHERE root_run_id=? ORDER BY job_key",
+                (parent["run_id"],),
             ).fetchall() == [
                 ("annual_orders_job_group", "cancelled"),
                 ("long_orders_job", "cancelled"),
@@ -2561,7 +2961,8 @@ def test_given_an_executing_group_when_parent_cancelled_then_all_children_stop_b
             ).fetchone() == (0,)
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
-                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL"
+                "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL AND root_run_id=?",
+                (parent["run_id"],),
             ).fetchone() == (0,)
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
@@ -3044,7 +3445,7 @@ NODE_RESULT_FILES: dict[str, str] = {
             "rebuilt tables report their rows and a hard skip names itself to what it blocks",
             "SELECT 11 AS amount",
             "SELECT count(*) FROM events",
-            "failed",
+            "success",
             [(3,)],
             files=NODE_RESULT_FILES,
             expected_node_results=[
@@ -3055,6 +3456,27 @@ NODE_RESULT_FILES: dict[str, str] = {
                 ("source:raw_events", "success", 3, None, 3, None),
                 ("source:raw_gate", "skipped", None, None, None, None),
                 ("source:raw_gated", "skipped", None, None, None, "source:raw_gate"),
+            ],
+        ),
+        NodeResultsTestCase(
+            "a selected source, loaded by its loader before the SQL, reports the rows it wrote",
+            "SELECT 11 AS amount",
+            "",
+            "success",
+            [],
+            files=NODE_RESULT_FILES
+            | {
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\n'
+                    'description = "Build orders and load events."\n'
+                    'select = "orders source:raw_events"\n'
+                    'schedule = { cron = "0 0 * * *", timezone = "UTC", '
+                    'starts_at = "2000-01-01T00:00:00Z" }\n'
+                ),
+            },
+            expected_node_results=[
+                ("model:orders", "success", None, 1, None, None),
+                ("source:raw_events", "success", 3, None, 3, None),
             ],
         ),
         NodeResultsTestCase(

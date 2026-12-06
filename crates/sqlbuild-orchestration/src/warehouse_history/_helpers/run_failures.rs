@@ -1,13 +1,20 @@
-//! Runs' Recall facts for their `run_failed` events: error-severity audit failures, the failing invocation's error and reported phases.
+//! Runs' failures: their Recall facts for `run_failed` events, and failed nodes' errors as people read them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde_json::{Value, json};
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::models::{AuditContext, PermissionScope};
+
 use crate::runs::constants::{RUNS_PER_STATEMENT, SUPERSEDED_CHILD};
 use crate::runs::main::listings::runs_invocations::runs_invocations;
-use crate::runs::models::RunAuditFailure;
+use crate::runs::models::{
+    RunAuditFailure, RunChangeRequest, RunNodeErrorKey, RunNodeErrorRead, RunNodeFailure,
+};
+use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -15,6 +22,7 @@ use crate::store::types::Row;
 use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, invocation_filter, sqlstate};
 use crate::warehouse_history::constants::{FAILURE_RUNS_PER_STATEMENT, INVOCATION_PHASE_EVENT};
 use crate::warehouse_history::models::RunFailureRecall;
+use crate::warehouse_history::types::{FoundFailure, NodeErrorGrant, NodeFailures};
 
 /// Each run with itself and its current group members, ordered by run ID as one run's read lists them.
 pub(crate) async fn read_group_members(
@@ -156,4 +164,159 @@ fn owner(owners: &BTreeMap<&str, Uuid>, row: &Row) -> Option<Uuid> {
     let mut parts = invocation.splitn(3, '/');
     let namespace = format!("{}/{}", parts.next()?, parts.next()?);
     owners.get(namespace.as_str()).copied()
+}
+
+/// The failures of the granted nodes among `keys`, with each node's project path from its run's snapshot.
+pub(crate) async fn read_node_failures(
+    transaction: ControlTransaction,
+    place: (Uuid, &str),
+    (keys, grants): (&[RunNodeErrorKey], &[NodeErrorGrant]),
+) -> Result<(ControlTransaction, NodeFailures), ControlError> {
+    let granted: Vec<&RunNodeErrorKey> = keys
+        .iter()
+        .zip(grants)
+        .filter_map(|(key, grant)| match grant {
+            Ok(_) => Some(key),
+            Err(_) => None,
+        })
+        .collect();
+    if granted.is_empty() {
+        return Ok((transaction, NodeFailures::new()));
+    }
+    let (transaction, found) = failure_rows(transaction, place, &granted).await?;
+    let (transaction, paths) = node_paths(transaction, &found).await?;
+    let failures: NodeFailures = found
+        .into_iter()
+        .map(|(run_id, snapshot_id, mut failure)| {
+            failure.path = paths.get(&(snapshot_id, failure.node_key.clone())).cloned();
+            ((run_id, failure.node_key.clone()), failure)
+        })
+        .collect();
+    Ok((transaction, failures))
+}
+
+/// Each key's answer in the order asked, audited as `error.read` where granted and `authorization.denied` where not.
+pub(crate) async fn audit_node_error_reads(
+    mut transaction: ControlTransaction,
+    mut context: AuditContext,
+    (keys, scopes): (&[RunNodeErrorKey], &[PermissionScope]),
+    (grants, found): (Vec<NodeErrorGrant>, &NodeFailures),
+) -> Result<(ControlTransaction, Vec<RunNodeErrorRead>), ControlError> {
+    let mut reads: Vec<RunNodeErrorRead> = Vec::with_capacity(keys.len());
+    for ((key, scope), grant) in keys.iter().zip(scopes).zip(grants) {
+        let mut read = RunNodeErrorRead {
+            run_id: key.run_id,
+            node_key: key.node_key.clone(),
+            error: None,
+            refusal: None,
+            decision_id: None,
+        };
+        let (event_id, kind, detail): (Uuid, &str, Value) = match grant {
+            Ok(role) => {
+                read.error = found.get(&(key.run_id, key.node_key.clone())).cloned();
+                context.granting_role = role;
+                let detail = json!({"run_id": key.run_id, "found": read.error.is_some()});
+                (Uuid::now_v7(), "error.read", detail)
+            }
+            Err((audited, shown)) => {
+                let decision_id = Uuid::now_v7();
+                context.granting_role = "none".into();
+                read.refusal = Some(shown);
+                read.decision_id = Some(decision_id);
+                let detail =
+                    json!({"decision_id": decision_id, "allowed": false, "reason": audited});
+                (decision_id, "authorization.denied", detail)
+            }
+        };
+        transaction = append_audit(
+            transaction,
+            &context,
+            (event_id, kind),
+            (json!(scope), json!(null), detail),
+        )
+        .await?;
+        reads.push(read);
+    }
+    Ok((transaction, reads))
+}
+
+/// The keys' failures in one statement, each with its run and that run's snapshot.
+async fn failure_rows(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    keys: &[&RunNodeErrorKey],
+) -> Result<(ControlTransaction, Vec<FoundFailure>), ControlError> {
+    let mut parameters: Vec<Parameter> =
+        vec![Parameter::Id(location_id), Parameter::Text(target.into())];
+    let mut pairs: Vec<String> = Vec::with_capacity(keys.len());
+    for key in keys {
+        let at = parameters.len();
+        pairs.push(format!("(${},${})", at + 1, at + 2));
+        parameters.push(Parameter::Id(key.run_id));
+        parameters.push(Parameter::Text(key.node_key.clone()));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT r.run_id, r.snapshot_id, n.node_key, n.error_code, e.payload FROM sqb_runs r \
+             JOIN sqb_run_nodes n ON n.run_id=r.run_id AND n.kind='node' \
+             LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             WHERE r.location_id=$1 AND r.target=$2 AND (r.run_id, n.node_key) IN ({})",
+            pairs.join(",")
+        ),
+        parameters,
+    )
+    .await?;
+    let found: Vec<FoundFailure> = rows.iter().map(found_failure).collect::<Result<_, _>>()?;
+    Ok((transaction, found))
+}
+
+/// One failure row: its run, snapshot, code and the message and phase its finish event recorded.
+fn found_failure(row: &Row) -> Result<FoundFailure, ControlError> {
+    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
+    let (message, phase) = match &row["payload"] {
+        Value::Null => (None, None),
+        payload => serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+            .map_err(invalid)?
+            .change
+            .node_failure(),
+    };
+    Ok((
+        serde_json::from_value(row["run_id"].clone()).map_err(invalid)?,
+        serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?,
+        RunNodeFailure {
+            node_key: row["node_key"].as_str().unwrap_or_default().to_owned(),
+            error_code: row["error_code"].as_str().map(str::to_owned),
+            message,
+            path: None,
+            phase,
+            url: None,
+            logs_url: None,
+        },
+    ))
+}
+
+/// The found nodes' project paths, by snapshot and node, read once per snapshot.
+async fn node_paths(
+    mut transaction: ControlTransaction,
+    found: &[FoundFailure],
+) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), String>), ControlError> {
+    let mut by_snapshot: BTreeMap<Uuid, BTreeSet<String>> = BTreeMap::new();
+    for (_, snapshot_id, failure) in found {
+        by_snapshot
+            .entry(*snapshot_id)
+            .or_default()
+            .insert(failure.node_key.clone());
+    }
+    let mut paths: BTreeMap<(Uuid, String), String> = BTreeMap::new();
+    for (snapshot_id, selection) in by_snapshot {
+        let nodes;
+        (transaction, nodes) = read_snapshot_nodes(transaction, snapshot_id, &selection).await?;
+        for (node_key, node) in nodes {
+            if let Some(path) = node.definition.get("path").and_then(Value::as_str) {
+                paths.insert((snapshot_id, node_key), path.replace('\\', "/"));
+            }
+        }
+    }
+    Ok((transaction, paths))
 }

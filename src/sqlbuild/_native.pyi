@@ -1260,6 +1260,28 @@ class Dialect:
     def __init__(self, adapter: BaseAdapter) -> None: ...
     def __getattr__(self, name: str) -> Any: ...
 
+class FailureRecordError(RuntimeError):
+    """Raised when a node is recorded as failed with neither a reason nor an exception."""
+
+class FailureRecord:
+    """Why a node failed; constructing one that says nothing raises `FailureRecordError`."""
+
+    node: str
+    reason: str
+    phase: str | None
+    code: str | None
+    error_type: str | None
+    detail: str | None
+    code_path: str
+    def __init__(
+        self,
+        *,
+        site: tuple[str, str],
+        reason: str | None = None,
+        error: BaseException | None = None,
+        facts: tuple[str | None, str | None, str | None] = (None, None, None),
+    ) -> None: ...
+
 class WarehouseReads:
     """The warehouse reads one plan runs through: live, or a preview's synced state."""
 
@@ -1824,6 +1846,35 @@ class NativeOrchestrationWorker:
         value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None: ...
+
+class NodeOutcome:
+    """How a completed node ended, as far as the nodes downstream of it are concerned."""
+
+    SUCCEEDED: ClassVar[NodeOutcome]
+    FAILED: ClassVar[NodeOutcome]
+    NOT_RUN: ClassVar[NodeOutcome]
+    KEPT: ClassVar[NodeOutcome]
+
+class BuildVerdicts:
+    """The one decision of whether each node of a build runs, given what its upstream nodes did."""
+
+    @staticmethod
+    def for_plan(plan: PlanOutput) -> BuildVerdicts: ...
+    def record(
+        self, key: CompiledObjectKey, outcome: NodeOutcome
+    ) -> tuple[CompiledObjectKey, ...]: ...
+    def holds(self, key: CompiledObjectKey) -> bool: ...
+    def skip(self, key: CompiledObjectKey) -> tuple[str, str] | None: ...
+    @staticmethod
+    def for_python(graph: PythonNodeGraph) -> BuildVerdicts: ...
+    def record_result(self, result: PythonNodeExecutionResult | LoadExecutionResult) -> None: ...
+    def skip_node(self, name: str) -> tuple[str, str] | None: ...
+    def not_run(self, name: str) -> tuple[str, str]: ...
+    def skip_check(self, name: str) -> tuple[str, str, bool] | None: ...
+    def waits(self, name: str) -> bool: ...
+    def ended(self) -> frozenset[CompiledObjectKey]: ...
+    def held(self) -> frozenset[CompiledObjectKey]: ...
+    def unbuilt(self) -> frozenset[CompiledObjectKey]: ...
 
 class WriteClaims:
     """A worker build's write claims: the nodes other runs still hold, and the ones it gives up."""

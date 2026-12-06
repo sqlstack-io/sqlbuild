@@ -147,8 +147,16 @@ Output tab—read subprocess pipes and print them rather than inheriting stdout 
 ## Returns, skips, and result persistence
 
 Assets return `ctx.result(payload=..., metadata=..., materialized=...)` (plain values or `None`
-normalize to a successful result) or `ctx.skip(reason, mode="soft" | "hard")`. Downstream nodes
-run if at least one upstream succeeded; a failed or `"hard"`-skipped upstream blocks dependents.
+normalize to a successful result) or `ctx.skip(reason, mode="soft" | "hard")`.
+
+| Upstream outcomes | Dependent |
+| --- | --- |
+| At least one succeeded, the rest soft-skipped | Runs |
+| All soft-skipped | Soft-skips: `upstream fetch_orders was not run` |
+| Any failed | Skips, naming the failure: `upstream fetch_orders failed` |
+| Any `"hard"`-skipped | Skips: `upstream fetch_orders was not run` |
+
+A skipped node skips everything downstream of it, and each of those names the same upstream.
 
 ### Result persistence
 

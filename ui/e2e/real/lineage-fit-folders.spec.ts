@@ -1,0 +1,180 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { RealServer } from './server';
+
+// Lineage on a large project opens only the folders that fit in the 600 cards it lays out, however folders
+// open: the first draw, opening a folder, Expand all, a link to one node, Reset. Nothing it opens on its own
+// may blank the canvas with "too many"; only a selection a person typed that can't be drawn says so.
+test.describe.configure({ mode: 'serial' });
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const MAX_DRAWN = 600;
+const sql = (from: string) => `MODEL (\n  description "Orders by region",\n  columns (\n    order_id (type BIGINT),\n  ),\n);\n\nSELECT order_id FROM __ref("${from}")\n`;
+const cards = (page: Page) => page.locator('.svelte-flow__node');
+const tooMany = (page: Page) => page.getByRole('status').filter({ hasText: 'Too many nodes to draw at once' });
+
+/** Waits for the graph to settle, then checks it draws something, within the cap, with no "too many" card. */
+async function drawnWithinCap(page: Page): Promise<number> {
+	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0, { timeout: 60_000 });
+	await expect(cards(page).first()).toBeVisible({ timeout: 60_000 });
+	// Something to look at: a card inside the canvas, not only somewhere off the view.
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const view = document.querySelector('.graph-panel')!.getBoundingClientRect();
+				return [...document.querySelectorAll('.svelte-flow__node')].some((n) => {
+					const r = n.getBoundingClientRect();
+					return r.right > view.left && r.left < view.right && r.bottom > view.top && r.top < view.bottom;
+				});
+			})
+		)
+		.toBe(true);
+	await expect(tooMany(page)).toHaveCount(0);
+	await expect(page.getByTestId('graph-failed')).toHaveCount(0);
+	const count = await cards(page).count();
+	expect(count).toBeLessThanOrEqual(MAX_DRAWN);
+	return count;
+}
+
+test.describe('a deep project whose folders all wait on each other', () => {
+	// Six top-level folders, each with four subfolders of four folders of 36 models: 3,456 models. One chain
+	// visits every leaf folder in turn for each step, so every folder waits on every other at every depth,
+	// both ways. Drawn closed, each would sit on the wrong side of something; opened for that, all of it was.
+	const TOPS = ['north', 'south', 'east', 'west', 'central', 'coastal'];
+	const SUBS = ['a', 'b', 'c', 'd'];
+	const LEAVES = ['p', 'q', 'r', 's'];
+	const PER_LEAF = 36;
+	const leaves = SUBS.flatMap((s) => LEAVES.flatMap((l) => TOPS.map((t) => [t, s, l] as const)));
+	const name = ([t, s, l]: readonly [string, string, string], i: number) => `${t}_${s}${l}_${String(i).padStart(2, '0')}`;
+	let server: RealServer;
+
+	test.beforeAll(async () => {
+		test.setTimeout(600_000);
+		server = new RealServer();
+		let previous = 'stg_orders';
+		for (let i = 0; i < PER_LEAF; i++)
+			for (const leaf of leaves) {
+				const dir = join(server.dir, 'sql', 'models', ...leaf);
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(join(dir, `${name(leaf, i)}.sql`), sql(previous));
+				previous = name(leaf, i);
+			}
+		await server.up();
+	});
+
+	test.afterAll(async () => {
+		await server?.down();
+	});
+
+	test('every way of opening folders draws within the cap, and Reset keeps folders a person closed', async ({ page }) => {
+		test.setTimeout(300_000);
+		await page.goto(`${server.uiUrl}/lineage`);
+		// The first draw: tangled top-level folders stay closed, waits both ways drawn as one edge each.
+		await drawnWithinCap(page);
+		for (const top of TOPS) await expect(page.locator(`.svelte-flow__node[data-id="group:${top}"]`)).toHaveCount(1);
+		await page.screenshot({ path: test.info().outputPath('first-draw.png') });
+
+		// Opening a folder opens what loops inside it while it fits, and leaves the rest closed.
+		await page.locator('.svelte-flow__node[data-id="group:north"]').click();
+		await expect(page.locator('.svelte-flow__node[data-id="folder:north"]')).toHaveCount(1);
+		const opened = await drawnWithinCap(page);
+		expect(opened).toBeGreaterThan(TOPS.length + SUBS.length);
+		await page.screenshot({ path: test.info().outputPath('north-open.png') });
+
+		// Closing a folder the graph opened keeps it closed after Reset, when its folder opens again.
+		await page.getByTitle('Close north/a; drag to move it').click();
+		await expect(page.locator('.svelte-flow__node[data-id="group:north/a"]')).toHaveCount(1);
+		await page.getByTitle('Reset layout').click();
+		await expect(page.locator('.svelte-flow__node[data-id="group:north"]')).toHaveCount(1);
+		await drawnWithinCap(page);
+		await page.locator('.svelte-flow__node[data-id="group:north"]').click();
+		await expect(page.locator('.svelte-flow__node[data-id="folder:north/b"]')).toHaveCount(1);
+		await expect(page.locator('.svelte-flow__node[data-id="group:north/a"]')).toHaveCount(1);
+		await drawnWithinCap(page);
+
+		// Expand all opens what fits and says what it left closed.
+		// Long tasks while it lays out, for the record: the layout runs on the page's thread.
+		await page.evaluate(() => {
+			(window as unknown as { longest: number }).longest = 0;
+			new PerformanceObserver((list) => {
+				for (const e of list.getEntries()) (window as unknown as { longest: number }).longest = Math.max((window as unknown as { longest: number }).longest, e.duration);
+			}).observe({ type: 'longtask' });
+		});
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await expect(page.locator('.expand-note')).toContainText('left closed · limit 600 cards');
+		await drawnWithinCap(page);
+		await page.screenshot({ path: test.info().outputPath('expand-all.png') });
+		console.log('expand-all longest task ms', await page.evaluate(() => (window as unknown as { longest: number }).longest), 'cards', await cards(page).count());
+
+		// A link to one node, deep inside the last folder the chain reaches, draws that node.
+		const deepest = name(leaves.at(-1)!, PER_LEAF - 1);
+		await page.goto(`${server.uiUrl}/lineage?focus=model:${deepest}`);
+		await drawnWithinCap(page);
+		await expect(page.locator(`.svelte-flow__node[data-id="model:${deepest}"]`)).toHaveCount(1);
+		await page.screenshot({ path: test.info().outputPath('focus-link.png') });
+	});
+});
+
+test.describe('a project with more top-level folders than the cap', () => {
+	// 650 folders of one model each, every model tagged `wide`.
+	const WIDE = 650;
+	let server: RealServer;
+
+	test.beforeAll(async () => {
+		test.setTimeout(600_000);
+		server = new RealServer();
+		for (let i = 0; i < WIDE; i++) {
+			const dir = join(server.dir, 'sql', 'models', `region_${String(i).padStart(3, '0')}`);
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, `region_${String(i).padStart(3, '0')}_orders.sql`), sql('stg_orders').replace('MODEL (\n', 'MODEL (\n  tags [wide],\n'));
+		}
+		await server.up();
+	});
+
+	test.afterAll(async () => {
+		await server?.down();
+	});
+
+	test('the whole project draws its largest folders and a card for the rest; a selection that cannot fit says so', async ({ page }) => {
+		test.setTimeout(300_000);
+		await page.goto(`${server.uiUrl}/lineage`);
+		await drawnWithinCap(page);
+		const more = page.locator('.svelte-flow__node[data-id="more:folders"]');
+		await expect(more).toHaveText(/^\s*[\d,]+ more · Pick folders\s*$/);
+		await expect(cards(page)).toHaveCount(MAX_DRAWN);
+		await page.screenshot({ path: test.info().outputPath('more-card.png') });
+		// The card leads to the folder list.
+		await more.click();
+		await expect(page.locator('.model-browser.pick')).toBeVisible();
+
+		// A typed selection is drawn whole or not at all: 650 folders can't be, and the card says how to narrow it.
+		await page.goto(`${server.uiUrl}/lineage?select=${encodeURIComponent('tag:wide')}`);
+		await expect(tooMany(page)).toBeVisible({ timeout: 60_000 });
+		await expect(tooMany(page)).toContainText(`${WIDE} cards · limit ${MAX_DRAWN}`);
+		await expect(tooMany(page).getByRole('button', { name: 'Pick folders' })).toBeVisible();
+		await page.screenshot({ path: test.info().outputPath('selection-too-many.png') });
+	});
+});
+
+test.describe('a small project', () => {
+	let server: RealServer;
+
+	test.beforeAll(async () => {
+		test.setTimeout(300_000);
+		server = new RealServer();
+		await server.up();
+	});
+
+	test.afterAll(async () => {
+		await server?.down();
+	});
+
+	test('draws node by node, with no "+N more" card and no note', async ({ page }) => {
+		await page.goto(`${server.uiUrl}/lineage`);
+		await drawnWithinCap(page);
+		await expect(page.locator('.svelte-flow__node[data-id="more:folders"]')).toHaveCount(0);
+		await expect(page.locator('.svelte-flow__node[data-id^="model:"]').first()).toBeVisible();
+		await expect(page.locator('.expand-note')).toHaveCount(0);
+	});
+});

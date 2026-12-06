@@ -11,6 +11,8 @@ pub mod logging_logger;
 pub mod module_installed;
 pub mod publish_invocation_phase;
 pub mod python_executable;
+pub mod raised_exception;
+pub mod raised_message;
 pub mod redirect_stdout_to_stderr;
 pub mod run_interruptible;
 pub mod within_identity_pass;
