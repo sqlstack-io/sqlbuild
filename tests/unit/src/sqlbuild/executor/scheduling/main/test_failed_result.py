@@ -84,6 +84,7 @@ _THIS_TEST: str = (
             target=ModelExecutionResult,
             arguments={
                 "error": MessageNoneError("relation orders is locked"),
+                "code": "N001",
                 "model_name": "fct_orders",
                 "status": ExecutionStatus.FAILED,
             },
@@ -95,6 +96,7 @@ _THIS_TEST: str = (
             target=CloneItemResult,
             arguments={
                 "reason": "Clone failed",
+                "code": "N008",
                 "name": "dim_customers",
                 "action": CloneAction.CLONED,
                 "status": CloneStatus.FAILED,
@@ -109,13 +111,14 @@ _THIS_TEST: str = (
             ),
             arguments={
                 "reason": "Timed out after 30s",
+                "code": "T001",
                 "status": ExecutionStatus.FAILED,
             },
             expected_fields={
                 "status": ExecutionStatus.FAILED,
                 "rows_affected": 7,
                 "error_message": "Timed out after 30s",
-                "error_code": None,
+                "error_code": "T001",
             },
             expected_record={"node": "model:fct_orders", "reason": "Timed out after 30s"},
         ),
@@ -152,8 +155,16 @@ def test_given_failure_when_building_failed_result_then_result_and_record_say_wh
             ),
         ),
         RefusedFailedResultTestCase(
+            description="a reason without an error code is refused, naming the node and the caller",
+            arguments={"reason": "Staging failed"},
+            expected_error=FailureRecordError,
+            expected_message=(
+                f"internal error: {_THIS_TEST} recorded model:fct_orders as failed without a code"
+            ),
+        ),
+        RefusedFailedResultTestCase(
             description="a message field passed alongside the record is refused",
-            arguments={"reason": "Staging failed", "error_message": ""},
+            arguments={"reason": "Staging failed", "code": "R002", "error_message": ""},
             expected_error=FailedResultError,
             expected_message="failed_result sets error_message from the failure record",
         ),

@@ -11,6 +11,6 @@ pub(crate) const AUDIT_SKIPPED: &str = "skipped";
 pub(crate) const AUDIT_NOT_RUN: &str = "not_run";
 /// The outcome a fact names an error-severity audit failure by when the build ignored it.
 pub const IGNORED_AUDIT_FAILURE: &str = "ignored";
-pub(crate) const SOURCE_FRESHNESS_BLOCKED_CODE: &str = "B005";
+pub(crate) const SOURCE_FRESHNESS_BLOCKED_CODE: &str = "N005";
 pub(crate) const TEST_TIMEOUT: &str = "timeout";
 pub(crate) const ITEM_TIMEOUT_CODE: &str = "C417";

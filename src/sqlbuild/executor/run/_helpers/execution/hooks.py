@@ -14,6 +14,7 @@ from sqlbuild._native import (
     PythonNodeIdentity,
     SourceEntry,
     SqlHookEntry,
+    error_code,
     render_source_relation,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -31,6 +32,7 @@ from sqlbuild.executor.python_nodes.main._fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
+from sqlbuild.executor.run.constants import RUN_POST_HOOK_FAILED_CODE, RUN_PRE_HOOK_FAILED_CODE
 from sqlbuild.executor.run.models import (
     HookContext,
     HookExecutionResult,
@@ -441,11 +443,15 @@ def _record_hook_failure(
     if hook_results is None:
         return
     result_accumulator: list[HookExecutionResult] = hook_results
+    hook_code: str = (
+        RUN_PRE_HOOK_FAILED_CODE if phase == HookPhase.PRE_HOOKS else RUN_POST_HOOK_FAILED_CODE
+    )
     result_accumulator.append(
         failed_result(
             HookExecutionResult,
             reason=reason,
             error=error,
+            code=hook_code if error is None else error_code(error=error, fallback_code=hook_code),
             phase=phase,
             index=hook_index,
             hook_type=hook_type,

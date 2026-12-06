@@ -8,8 +8,8 @@ use sqlbuild_core::nested_progress::main::audit_resource_id::audit_resource_id;
 use sqlbuild_core::nested_progress::main::sql_test_resource_id::sql_test_resource_id;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{
-    AuditExecutionResult, FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult,
-    SeedExecutionResult, SqlTestExecutionResult,
+    AuditExecutionResult, ExecutionResourceKind, FunctionExecutionResult, LoadExecutionResult,
+    ModelExecutionResult, SeedExecutionResult, SqlTestExecutionResult,
 };
 use sqlbuild_host::types::ResultEnum;
 
@@ -88,7 +88,11 @@ pub(crate) fn resource_identity(result: &Bound<'_, PyAny>) -> PyResult<Option<(S
         }
         ResultKind::Load => {
             let resource: String = name("source_name")?;
-            (resource.clone(), format!("source:{resource}"))
+            let kind: String = text(&native_field(
+                &native_field(result, "resource_kind")?,
+                "value",
+            )?)?;
+            (resource.clone(), load_resource_id(&kind, &resource))
         }
         ResultKind::PythonNode => {
             let resource: String = name("node_name")?;
@@ -137,7 +141,25 @@ macro_rules! named_identity {
 
 named_identity!(ModelExecutionResult<V>, model_name, "model");
 named_identity!(SeedExecutionResult, seed_name, "seed");
-named_identity!(LoadExecutionResult<V>, source_name, "source");
+
+impl<V> ResultIdentity for LoadExecutionResult<V> {
+    fn identity(&self) -> PyResult<Option<(String, String)>> {
+        Ok(Some((
+            self.source_name.clone(),
+            load_resource_id(self.resource_kind.value(), &self.source_name),
+        )))
+    }
+}
+
+/// A load result's resource id: `load:<name>` for a load node, else `source:<name>`.
+fn load_resource_id(kind: &str, name: &str) -> String {
+    let prefix: &str = if kind == ExecutionResourceKind::Load.value() {
+        "load"
+    } else {
+        "source"
+    };
+    format!("{prefix}:{name}")
+}
 
 impl ResultIdentity for FunctionExecutionResult {
     fn identity(&self) -> PyResult<Option<(String, String)>> {

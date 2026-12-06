@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from sqlbuild.executor.build.constants import BUILD_UPSTREAM_NEVER_BUILT_CODE
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     PythonNodeSelectionE2ETestCase,
     PythonUpstreamResultE2ETestCase,
@@ -224,7 +226,19 @@ def test_given_a_task_selected_without_its_python_upstream_when_building_then_it
     execute_duckdb(db_path=database, sql=_EXISTING_ROWS + _EXISTING_ORDERS)
     report: tuple[str, ...] = ("--no-color", "build", "--select", test_case.select)
 
-    never_built: subprocess.CompletedProcess[str] = run_sqb(command=report, project_dir=project_dir)
+    never_built: subprocess.CompletedProcess[str] = run_sqb(
+        command=(*report, "--json"), project_dir=project_dir
+    )
+    recalled: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "recall",
+            "query",
+            "--json",
+            "SELECT resource_name, error_code FROM events "
+            "WHERE event_type = 'resource_attempt_failed'",
+        ),
+        project_dir=project_dir,
+    )
     upstream: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build", "--select", test_case.upstream_select),
         project_dir=project_dir,
@@ -234,9 +248,17 @@ def test_given_a_task_selected_without_its_python_upstream_when_building_then_it
     output: str = never_built.stdout + never_built.stderr
     assert never_built.returncode == 1, test_case.description + output
     assert test_case.expected_error in output, test_case.description
+    node: str = test_case.select.split(":", 1)[1]
+    assets: dict[str, tuple[str, str | None]] = {
+        asset["name"]: (asset["status"], asset.get("error_code"))
+        for asset in json.loads(never_built.stdout)["assets"]
+    }
+    assert assets[node] == ("failed", BUILD_UPSTREAM_NEVER_BUILT_CODE), output
+    assert json.loads(recalled.stdout)["rows"] == [[node, BUILD_UPSTREAM_NEVER_BUILT_CODE]], (
+        recalled.stdout + recalled.stderr
+    )
     assert upstream.returncode == 0, upstream.stdout + upstream.stderr
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
-    node: str = test_case.select.split(":", 1)[1]
     assert query_duckdb(db_path=database, sql=f"SELECT status FROM main.{node}_result") == [
         ("success",)
     ]
