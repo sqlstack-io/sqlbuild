@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlbuild._native import FailureRecord
 from sqlbuild.compiler.python_nodes.types import SkipMode
@@ -39,6 +39,13 @@ class LifecycleSchedulerResult:
     """Result bundle for one serial lifecycle scheduler run."""
 
     results: tuple[LifecycleNodeResult, ...]
+
+
+class CarriedFailure(TypedDict, total=False):
+    """The `failed_result` arguments that carry another failed result's reason."""
+
+    failure: FailureRecord
+    reason: str | None
 
 
 @dataclass(frozen=True, slots=True)

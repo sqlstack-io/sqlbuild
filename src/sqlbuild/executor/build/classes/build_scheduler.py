@@ -826,7 +826,12 @@ class BuildScheduler:
             ):
                 failure: str | None = self._switch_failure(key=key, connection=connection)
                 if failure is not None:
-                    return self._failed_node_result(key=key, reason=failure)
+                    return failed_result(
+                        ModelExecutionResult,
+                        code=BUILD_WORKER_FAILED_CODE,
+                        model_name=key.name,
+                        reason=failure,
+                    )
                 return self._execute_model_node(
                     key=key,
                     connection=connection,
