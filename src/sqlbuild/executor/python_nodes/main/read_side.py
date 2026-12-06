@@ -16,7 +16,6 @@ def create_read_side_python_execution_tracker(
     *,
     python_graph: PythonNodeGraph,
     selected_python_names: frozenset[str],
-    scheduled_sql_names: frozenset[str],
     runtime: PythonNodeRuntime,
     verdicts: BuildVerdicts,
     identity_recorder: PythonIdentityRecorder | None = None,
@@ -29,7 +28,6 @@ def create_read_side_python_execution_tracker(
     return ReadSidePythonExecutionTracker(
         python_graph=python_graph,
         selected_python_names=selected_python_names,
-        scheduled_sql_names=scheduled_sql_names,
         runtime=runtime,
         verdicts=verdicts,
         identity_recorder=identity_recorder,

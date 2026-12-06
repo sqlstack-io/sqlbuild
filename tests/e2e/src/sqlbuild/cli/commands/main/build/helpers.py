@@ -1484,6 +1484,12 @@ CHANGED_BUILDS_UNQUALIFIED_FIXTURE: Path = (
 CHANGED_BUILDS_REACH_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_reach"
 )
+CHANGED_BUILDS_READ_SIDE_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_read_side"
+)
+CHANGED_BUILDS_HELD_BACK_READ_SIDE_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_held_back_read_side"
+)
 CHANGED_BUILDS_TWO_UP_FIXTURE: Path = (
     REPO_ROOT / "benchmarks/duckshop/edge_cases/changed_builds_two_up"
 )

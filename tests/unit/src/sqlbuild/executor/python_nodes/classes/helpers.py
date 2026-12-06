@@ -219,7 +219,6 @@ def run_read_side(
         python_graph=graph,
         verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=item_runtime(adapter=adapter, probe=probe),
         identity_recorder=ignore_identity,
         on_node_complete=probe.report,
@@ -314,7 +313,6 @@ def run_writing_read_side(
         python_graph=graph,
         verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=runtime,
     )
     tracker.dispatch_ready_python_nodes()
@@ -535,7 +533,6 @@ def run_persisting_read_side(
         python_graph=graph,
         verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=PythonNodeRuntime(
             adapter=adapter,
             connection_config=config,

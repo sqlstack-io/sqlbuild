@@ -44,7 +44,7 @@ use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::pytho
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
-use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates};
+use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
@@ -166,20 +166,14 @@ pub(crate) struct DirectPythonLifecycle {
 
 #[pymethods]
 impl DirectPythonLifecycle {
-    /// Record a finished SQL node, then dispatch newly ready Python nodes, each reported as it finishes.
+    /// Report a finished SQL node, then dispatch newly ready Python nodes, each reported as it finishes.
     fn on_node_complete(&self, py: Python<'_>, node_result: Bound<'_, PyAny>) -> PyResult<()> {
         self.reporter
             .get()
             .on_node_complete
             .bind(py)
             .call1((&node_result,))?;
-        let Some(tracker) = &self.read_side_tracker else {
-            return Ok(());
-        };
-        tracker
-            .bind(py)
-            .call_method1("record_sql_result", (node_result,))?;
-        Ok(())
+        self.dispatch_ready(py)
     }
 }
 
@@ -228,35 +222,26 @@ impl DirectPythonLifecycle {
         tuple(py, &handoff)
     }
 
-    /// Each ingress load's plan key with its status, in result order.
-    fn ingress_entries<'py>(&self, py: Python<'py>) -> PyResult<Vec<(Bound<'py, PyAny>, String)>> {
-        let entries: Vec<Bound<'py, PyAny>> =
-            native_field(self.plan.bind(py), "source_load_entries")?
-                .try_iter()?
-                .collect::<PyResult<_>>()?;
-        let mut keys: Vec<(Bound<'py, PyAny>, String)> = Vec::new();
-        for result in self.ingress_load_results.bind(py).try_iter()? {
-            let result: Bound<'py, PyAny> = result?;
-            let status: String = native_field(&result, "status")?.str()?.extract()?;
-            let name: Bound<'py, PyAny> = native_field(&result, "source_name")?;
-            for entry in &entries {
-                if native_field(entry, "name")?.eq(&name)? {
-                    keys.push((native_field(entry, "key")?, status));
-                    break;
-                }
-            }
+    /// Record the SQL nodes `done` as already ended, then dispatch the Python nodes that waited on them.
+    pub(crate) fn record_done<'py>(
+        &self,
+        py: Python<'py>,
+        done: &[(Bound<'py, PyAny>, NodeOutcome)],
+    ) -> PyResult<()> {
+        let verdicts: Bound<'py, BuildVerdicts> = self.verdicts(py);
+        for (key, outcome) in done {
+            verdicts.get().record_key(key, *outcome)?;
         }
-        Ok(keys)
+        self.dispatch_ready(py)
     }
 
-    /// Plan keys of SQL source loads Python ingress already ran.
-    pub(crate) fn precompleted_keys<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let keys: Vec<Bound<'py, PyAny>> = self
-            .ingress_entries(py)?
-            .into_iter()
-            .map(|(key, _)| key)
-            .collect();
-        frozenset(py, &keys)
+    fn dispatch_ready(&self, py: Python<'_>) -> PyResult<()> {
+        if let Some(tracker) = &self.read_side_tracker {
+            tracker
+                .bind(py)
+                .call_method0("dispatch_ready_python_nodes")?;
+        }
+        Ok(())
     }
 
     pub(crate) fn ingress_load_results<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
@@ -299,22 +284,6 @@ impl DirectPythonLifecycle {
         }
         Ok(())
     }
-}
-
-/// The models, seeds and source loads this run executes and reports results for.
-fn scheduled_sql_names(plan: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
-    let scheduled: Bound<'_, PyAny> = imported(plan.py(), "builtins", "frozenset")?
-        .call1((native_field(plan, "execution_order")?,))?;
-    let mut names: HashSet<String> = HashSet::new();
-    for kind in ["model_entries", "seed_entries", "source_load_entries"] {
-        for entry in native_field(plan, kind)?.try_iter()? {
-            let entry: Bound<'_, PyAny> = entry?;
-            if scheduled.contains(native_field(&entry, "key")?)? {
-                names.insert(native_field(&entry, "name")?.extract()?);
-            }
-        }
-    }
-    Ok(names)
 }
 
 struct RuntimeParts<'a, 'py> {
@@ -647,17 +616,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         let connection: Bound<'py, PyAny> =
             adapter.call_method1("connect", (connection_config.clone(),))?;
         read_side_connection = Some(connection.clone().unbind());
-        let mut scheduled: HashSet<String> = scheduled_sql_names(&plan_output)?;
-        for result in ingress_loads.try_iter()? {
-            scheduled.insert(native_field(&result?, "source_name")?.extract()?);
-        }
-        let scheduled: Vec<String> = scheduled.into_iter().collect();
         let tracker: Bound<'py, PyAny> = call_with(
             &host_entry(py, ExecutorHost::CreateReadSidePythonExecutionTracker)?,
             &[
                 ("python_graph", lifecycle.graph.clone()),
                 ("selected_python_names", names_set(py, &read_side)?),
-                ("scheduled_sql_names", names_set(py, &scheduled)?),
                 (
                     "runtime",
                     node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
@@ -668,9 +631,6 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("on_node_cancelled", on_node_cancelled.clone()),
             ],
         )?;
-        for result in ingress_loads.try_iter()? {
-            tracker.call_method1("record_sql_result", (result?,))?;
-        }
         tracker.call_method0("dispatch_ready_python_nodes")?;
         read_side_tracker = Some(tracker.unbind());
     }
