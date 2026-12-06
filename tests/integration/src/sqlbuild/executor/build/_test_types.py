@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlbuild._native import MicrobatchLimitAction
 from sqlbuild.executor.build.types import BuildStatus
@@ -193,3 +195,45 @@ class TableTypeRoutingTestCase:
     expected_conversions: tuple[tuple[str, int], ...]
     expected_order_rows: int
     expected_error_fragment: str | None = None
+
+
+@dataclass(frozen=True)
+class NodeErrorTestCase:
+    description: str
+    # The module and function that run one kind of node, and the node it raises `error` in.
+    module: Any
+    injection_point: str
+    node: str
+    error: Exception
+    # How the failed node's message starts: the error's type, then its message.
+    expected_reason: str
+    # The nodes skipped because `node` failed; every other node succeeds.
+    expected_skipped: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NodeOutcomesTestCase:
+    description: str
+    # Builds the stand-in for the function at `injection_point` (module, name).
+    wrap: Callable[[], Callable[..., Any]]
+    injection_point: tuple[Any, str]
+    # Nodes' (status, how the error message starts).
+    expected_outcomes: dict[str, tuple[str, str | None]]
+
+
+@dataclass(frozen=True)
+class DroppedConnectionTestCase:
+    description: str
+    node: str
+    expected_skipped: tuple[str, ...]
+    # The connection warnings logged, one per replaced connection.
+    expected_warnings: list[str]
+
+
+@dataclass(frozen=True)
+class UnrecordedLoadTestCase:
+    description: str
+    node: str
+    expected_skipped: tuple[str, ...]
+    # Lines the build's report shows, stripped.
+    expected_lines: frozenset[str]

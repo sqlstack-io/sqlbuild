@@ -48,6 +48,7 @@ impl ResultEnum for ExecutionStatus {
 /// The model phase a failure happened in. Mirrors `sqlbuild.executor.run.types.ExecutionPhase`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionPhase {
+    Execute,
     PreHook,
     Staging,
     SchemaChange,
@@ -64,6 +65,7 @@ pub enum ExecutionPhase {
 
 impl ResultEnum for ExecutionPhase {
     const ALL: &'static [Self] = &[
+        Self::Execute,
         Self::PreHook,
         Self::Staging,
         Self::SchemaChange,
@@ -80,6 +82,7 @@ impl ResultEnum for ExecutionPhase {
 
     fn value(self) -> &'static str {
         match self {
+            Self::Execute => "execute",
             Self::PreHook => "pre_hook",
             Self::Staging => "staging",
             Self::SchemaChange => "schema_change",
