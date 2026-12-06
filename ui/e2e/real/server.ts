@@ -275,16 +275,6 @@ export class RealServer {
 		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 	}
 
-	/** Kills `sqb server` outright, as a crash would; `restartServer` brings it back under a new server ID. */
-	async killServer(): Promise<void> {
-		const server = this.serverChild!;
-		this.children = this.children.filter((c) => c !== server);
-		const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
-		server.kill('SIGKILL');
-		await exited;
-		this.serverChild = null;
-	}
-
 	/** Starts `sqb server` again and waits until it answers. */
 	async restartServer(): Promise<void> {
 		this.startServer();
@@ -359,7 +349,7 @@ export class RealServer {
 		this.serverChild = null;
 	}
 
-	/** Kills `sqb server` alone, with no chance to shut down; `startServerAgain` brings it back. */
+	/** Kills `sqb server` alone, as a crash would, with no chance to shut down; `restartServer` or `startServerAgain` brings it back. */
 	async killServer(): Promise<void> {
 		await this.kill(this.serverChild!);
 		this.serverChild = null;
