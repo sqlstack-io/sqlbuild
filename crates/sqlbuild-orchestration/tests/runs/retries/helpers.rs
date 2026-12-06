@@ -48,6 +48,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         error_message: None,
         phase: None,
         action: None,
+        warnings: Vec::new(),
     }
 }
 
@@ -263,6 +264,7 @@ pub(crate) async fn finish_as_executed(
             error_message: None,
             phase: None,
             action: None,
+            warnings: Vec::new(),
         };
         report(store, claim, change).await;
     }
@@ -353,6 +355,7 @@ pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
         error_message: None,
         phase: None,
         action: None,
+        warnings: Vec::new(),
     }
 }
 

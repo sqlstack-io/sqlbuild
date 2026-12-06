@@ -191,6 +191,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     error_message: None,
                     phase: None,
                     action: None,
+                    warnings: Vec::new(),
                 },
             };
             let foreign = RunChangeRequest {
@@ -551,6 +552,7 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
                         error_message: test_case.error_message.map(str::to_owned),
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     },
                 )
                 .await;
@@ -681,6 +683,7 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
         error_message: None,
         phase: None,
         action: None,
+        warnings: Vec::new(),
     };
     let test_cases = [
         PreviousServerTestCase {
@@ -1037,6 +1040,7 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_through_the_api_then_th
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     })
                 }));
                 worker.report_batch(&changes).await.unwrap_or_else(|error| {

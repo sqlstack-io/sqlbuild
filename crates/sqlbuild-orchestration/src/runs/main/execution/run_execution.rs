@@ -82,6 +82,7 @@ pub async fn run_execution(
         waiting_nodes,
         job_select,
         job_exclude,
+        accepts_node_warnings: true,
     }))
 }
 
