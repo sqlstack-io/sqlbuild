@@ -9,6 +9,7 @@ from typing import Any
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
+from sqlbuild.executor.build.types import BuildNodeResult
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
@@ -45,13 +46,7 @@ def failed_node_result(
     error: BaseException | None = None,
     code: str = BUILD_WORKER_FAILED_CODE,
     phase: ExecutionPhase | None = None,
-) -> (
-    ModelExecutionResult
-    | SeedExecutionResult
-    | FunctionExecutionResult
-    | SqlTestExecutionResult
-    | LoadExecutionResult
-):
+) -> BuildNodeResult:
     """The failed result of the node's own kind, so its kind's failure handling applies."""
 
     said: dict[str, Any] = {"reason": reason, "error": error, "code": code, "phase": phase}
