@@ -1,4 +1,4 @@
-"""Check connections a deadline interrupted before reuse, replacing those left unusable."""
+"""Check connections a deadline interrupted or a failed node left before reuse."""
 
 from __future__ import annotations
 
@@ -26,6 +26,11 @@ class ConnectionRecovery:
         self._broken: set[int] = set()
         self._lock: threading.Lock = threading.Lock()
 
+    def check_before_reuse(self, connection: Any) -> None:
+        """Probe `connection` before its next use, as a node's error may have left it unusable."""
+
+        interrupted_connections.mark(connection)
+
     def usable(self, connection: Any) -> Any:
         """`connection` if healthy, else a replacement, else the original kept marked broken."""
 
@@ -51,12 +56,15 @@ class ConnectionRecovery:
             with self._lock:
                 self._broken.add(id(connection))
             _LOGGER.warning(
-                "A connection left unusable by a timed-out statement could not be replaced (%s); "
+                "A connection left unusable by a timed-out statement or a failed node could not be "
+                "replaced (%s); "
                 "work that uses it will fail",
                 error,
             )
             return connection
-        _LOGGER.warning("A connection left unusable by a timed-out statement was replaced")
+        _LOGGER.warning(
+            "A connection left unusable by a timed-out statement or a failed node was replaced"
+        )
         self._forget_broken(connection)
         with self._lock:
             self._replacements.append(replacement)

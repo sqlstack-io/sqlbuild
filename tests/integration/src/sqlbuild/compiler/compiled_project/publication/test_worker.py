@@ -130,6 +130,21 @@ ENV_FILE_REGION_FILES: dict[str, str] = {
 } | REGION_PROVIDER_FILES
 
 # The status reason of a worker run that ended as its nodes did.
+# Fails broken_orders' build with an OSError, as a dropped warehouse connection would.
+_BROKEN_ORDERS_CONNECTION_RESET: str = """
+import sqlbuild.executor.build.classes.build_scheduler as scheduler
+
+_dispatch = scheduler._dispatch_model
+
+
+def _dispatch_model(**arguments):
+    if arguments["context"].entry.name == "broken_orders":
+        raise OSError("connection reset by peer")
+    return _dispatch(**arguments)
+
+
+scheduler._dispatch_model = _dispatch_model
+"""
 _COMPLETED: str = "worker executor completed and closed its connections"
 
 # marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
@@ -283,6 +298,24 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             },
         ),
         GroupExecutionTestCase(
+            "an OSError inside one member's node fails that node; its member's other nodes run",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "failed",
+            [(11,)],
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
+            sitecustomize=_BROKEN_ORDERS_CONNECTION_RESET,
+            expected_staging_nodes=[
+                (
+                    "model:broken_orders",
+                    "failed",
+                    "execute",
+                    "OSError: connection reset by peer",
+                ),
+                ("model:stg_orders", "success", None, None),
+            ],
+        ),
+        GroupExecutionTestCase(
             "a failed critical node stops nothing beyond the default policy",
             "WITH source(value) AS (VALUES ('invalid')) SELECT CAST(value AS INTEGER) AS amount FROM source",
             "SELECT amount FROM orders",
@@ -343,6 +376,12 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
         | test_case.files,
         default_job_files={},
     )
+    extlib: Path = tmp_path / "extlib"
+    extlib.mkdir()
+    _ = (extlib / "sitecustomize.py").write_text(test_case.sitecustomize)
+    monkeypatch.setenv(
+        "PYTHONPATH", os.pathsep.join(filter(None, (str(extlib), os.environ.get("PYTHONPATH"))))
+    )
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
         parent: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
@@ -402,6 +441,16 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
                     test_case.expected_status, "failed"
                 ),
             )
+            staging_nodes: list[tuple[str, str, str | None, str | None]] = control.execute(
+                "SELECT n.node_key, n.status, "
+                "json_extract(e.payload, '$.change.change.phase'), "
+                "json_extract(e.payload, '$.change.change.error_message') "
+                "FROM sqb_run_nodes n JOIN recall_events e "
+                "ON e.storage_id=n.finished_storage_id "
+                "WHERE n.run_id=? AND n.kind='node' ORDER BY n.node_key",
+                (runs["staging_job"]["run_id"],),
+            ).fetchall()
+            assert test_case.expected_staging_nodes in (None, staging_nodes), staging_nodes
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE worker_instance IS NOT NULL AND root_run_id=?",
