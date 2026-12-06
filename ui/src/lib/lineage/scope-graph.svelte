@@ -77,7 +77,7 @@
 		({ asked: open, note: expandNote } = settleOpens(tree, next, graph.fit));
 	}
 	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
-	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */
+	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. */
 	async function reset() {
 		focusKeys = null;
 		open = new Set();
@@ -87,14 +87,12 @@
 		await flow.relayout();
 	}
 	const tree = $derived(folderTree(inScope));
-	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
-	let kept = $state<ReadonlySet<string>>(new Set());
-	const closeFolder = (folder: string) => ((kept = new Set([...kept, folder])), (open = withFolderClosed(open, folder)));
-	const openFolder = (folder: string) => ((kept = new Set([...kept].filter((f) => f !== folder))), setOpen(new Set([...open, folder])));
+	const closeFolder = (folder: string) => (open = withFolderClosed(open, folder));
+	const openFolder = (folder: string) => setOpen(new Set([...open, folder]));
 
 	const graph = $derived.by((): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } => {
 		// Explicit: a scope given to draw is drawn whole or not at all, never cut down to its largest folders.
-		if (canGroup && grouped) return folderGraph(inScope, open, { tree, kept, onclose: closeFolder, explicit: true });
+		if (canGroup && grouped) return folderGraph(inScope, open, { tree, onclose: closeFolder, explicit: true });
 		const next = jobGraph(shownKeys, catalog, boxes, members, collapsed);
 		for (const n of next.nodes) if (n.type === 'job') n.data = { ...n.data, ontoggle: toggle };
 		return next;

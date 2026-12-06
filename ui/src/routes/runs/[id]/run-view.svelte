@@ -37,7 +37,7 @@
 	import { createRunDetailState } from './state.svelte';
 	import { page } from '$app/state';
 	import { bottomTabs } from './utils';
-	import { preparingSpan } from './utils/preparing';
+	import { preparation, preparingSpan } from './utils/preparing';
 
 	let { runId }: { runId: string } = $props();
 
@@ -84,7 +84,9 @@
 	const hasBottom = $derived(bottomTabs(app.client, (c) => app.can(c)).length > 0);
 
 	/** The worker's preparation before its first node; a group run's members each have their own, so it has none. */
-	const preparing = $derived(detail && !detail.children.length ? preparingSpan(view.events, runId, nodes, app.now) : null);
+	const prepared = $derived(detail && !detail.children.length ? preparation(view.events, runId, nodes) : null);
+	// A tick moves only the end of a preparation still under way; the pass over the run's events and nodes is above.
+	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
 	/** The axis starts when the worker launched, or at the first node start, not at queue time. */
 	const origin = $derived.by(() => {
 		if (preparing) return preparing.start;

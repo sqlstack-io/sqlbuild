@@ -6,7 +6,7 @@
 
 import type { Edge, Node } from '@xyflow/svelte';
 import { tick, untrack } from 'svelte';
-import { absolutePosition, anchoredViewport, viewKeeping, type Viewport } from '$lib/lineage/fit';
+import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '$lib/lineage/fit';
 
 /**
  * Whether the layout waits for Svelte Flow to measure a node: cards that size themselves by their content do;
@@ -32,6 +32,8 @@ export class GraphFlow {
 	fitted = $state(false);
 	viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 });
 	setViewport = $state<((v: Viewport) => void) | undefined>();
+	/** The canvas's size on screen, set by the canvas. */
+	pane: (() => { width: number; height: number }) | undefined;
 
 	/** What is drawn, by `show`, and what was last laid out: its shape, and with `followHeights` its cards' heights. */
 	#shape = '';
@@ -131,8 +133,12 @@ export class GraphFlow {
 		tick().then(() =>
 			requestAnimationFrame(() => {
 				const after = held && absolutePosition(this.nodes, held.id);
-				if (held && after && this.setViewport && this.fitted) this.setViewport(anchoredViewport(held.view, held.before, after));
-				else if (this.fitted && this.#options.place?.()) this.#refit = false;
+				if (held && after && this.setViewport && this.fitted) {
+					// The clicked card or box stays where it was, then comes whole into view: an opened folder can grow past the pane.
+					const kept = anchoredViewport(held.view, held.before, after);
+					const pane = this.pane?.();
+					this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
+				} else if (this.fitted && this.#options.place?.()) this.#refit = false;
 				else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
 					this.#refit = false;
 					this.fit?.({ duration: 0 });

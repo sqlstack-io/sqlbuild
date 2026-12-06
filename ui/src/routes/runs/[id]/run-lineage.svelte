@@ -57,8 +57,6 @@
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	let open = $state<ReadonlySet<string> | null>(null);
-	/** Folders a person closed: they stay closed even where the graph would open them to show the order. */
-	let kept = $state<ReadonlySet<string>>(new Set());
 	// Laid out and fitted whenever what is drawn changes; a live update to the same cards keeps their places.
 	const flow = new GraphFlow({ layout: layoutFolderGraph, fitEachLayout: true });
 	/** Every folder starts open, so the run's cards show inside their folders; a folder's header closes it. */
@@ -70,11 +68,7 @@
 			grouped: true,
 			open: opened,
 			tree,
-			kept,
-			onclose: (f) => {
-				kept = new Set([...kept, f]);
-				setOpen(withFolderClosed(opened, f));
-			},
+			onclose: (f) => setOpen(withFolderClosed(opened, f)),
 			onadd: () => {}
 		});
 		// Folders that didn't fit stay closed and are no longer asked for; the page has no toolbar for the note.
@@ -103,9 +97,7 @@
 	});
 	function onnodeclick({ node, event }: { node: Node; event: MouseEvent | TouchEvent }) {
 		if (node.type === 'folder') {
-			const folder = String(node.data.group);
-			kept = new Set([...kept].filter((f) => f !== folder));
-			return setOpen(new Set([...(open ?? allFolders(runCatalog)), folder]));
+			return setOpen(new Set([...(open ?? allFolders(runCatalog)), String(node.data.group)]));
 		}
 		if (node.type !== 'asset') return;
 		// Cmd or Ctrl and click ticks the node into the bar, as its tick box does; a plain click opens it.
