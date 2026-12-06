@@ -65,6 +65,23 @@ pub(crate) struct OutboxState {
     pub(crate) confirming: usize,
     /// The latest batch failed and is being retried through an outage, so nobody waits for an acknowledgement.
     pub(crate) waiting_out: bool,
+    /// What was queued under each event ID, so one ID is never sent with two contents.
+    pub(crate) emitted: std::collections::HashMap<Uuid, EmittedChange>,
+}
+
+/// A change queued under one event ID: its position among every change ever queued, and a digest of its content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EmittedChange {
+    pub(crate) position: u64,
+    pub(crate) digest: u64,
+}
+
+/// How a change enters the queue: a new event ID, the same content again, or other content under an ID already queued.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Admission {
+    New,
+    Duplicate { position: u64 },
+    Conflict { position: u64, content: String },
 }
 
 /// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.

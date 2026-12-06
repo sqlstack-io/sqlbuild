@@ -1,5 +1,7 @@
 //! Frozen selection, executor callbacks and completion belong to one verified worker build.
 
+use std::collections::HashMap;
+
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::models::CompiledResourceType;
@@ -15,6 +17,25 @@ pub(crate) fn severity(outcome: NodeOutcome) -> u8 {
         NodeOutcome::Cancelled => 3,
         NodeOutcome::Failed => 4,
     }
+}
+
+/// Each check in `checks` once, in the order first seen, with the most severe of its outcomes.
+pub(crate) fn worst_per_check(checks: Vec<(String, NodeOutcome)>) -> Vec<(String, NodeOutcome)> {
+    let mut worst: Vec<(String, NodeOutcome)> = Vec::new();
+    let mut positions: HashMap<String, usize> = HashMap::new();
+    for (key, outcome) in checks {
+        match positions.get(&key) {
+            Some(&position) if severity(outcome) > severity(worst[position].1) => {
+                worst[position].1 = outcome;
+            }
+            Some(_) => {}
+            None => {
+                positions.insert(key.clone(), worst.len());
+                worst.push((key, outcome));
+            }
+        }
+    }
+    worst
 }
 
 /// Whether a snapshot node key names a scalar or table function.
