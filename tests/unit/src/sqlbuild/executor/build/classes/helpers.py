@@ -259,13 +259,17 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
 
 
 def run_build_whose_node_raises(
-    error: BaseException, *, recording_error: Exception | None = None
-) -> tuple[type[BaseException], list[tuple[str, ExecutionStatus, str | None]]]:
+    error: BaseException,
+    *,
+    recording_error: Exception | None = None,
+    resource_type: CompiledResourceType = CompiledResourceType.MODEL,
+) -> tuple[type[BaseException], list[tuple[str, ExecutionStatus, str | None, int | None]]]:
     """What escapes a build whose one node raises `error`, and each node result it then records."""
 
     scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
-    recorded: list[tuple[str, ExecutionStatus, str | None]] = []
-    scheduler._ready.append(model_key("orders"))
+    recorded: list[tuple[str, ExecutionStatus, str | None, int | None]] = []
+    scheduler._plan = source_plan("orders")
+    scheduler._ready.append(node_key(resource_type=resource_type, name="orders"))
 
     def worker(key: CompiledObjectKey) -> None:
         try:
@@ -273,8 +277,8 @@ def run_build_whose_node_raises(
         except BaseException as raised:  # noqa: BLE001 - the worker hands every error back
             scheduler._completion_queue.put(NodeCompletion(key=key, error=raised))
 
-    def handle_completion(*, key: CompiledObjectKey, result: ModelExecutionResult) -> None:
-        recorded.append((key.name, result.status, result.error_message))
+    def handle_completion(*, key: CompiledObjectKey, result: Any) -> None:
+        recorded.append((key.name, result.status, result.error_message, result.rows_affected))
         {None: _no_pause}.get(recording_error, partial(_raise, recording_error))()
 
     scheduler._worker = worker

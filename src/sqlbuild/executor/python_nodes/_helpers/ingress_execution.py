@@ -458,6 +458,7 @@ def _execute_ingress_loader(
                     loader_name=loader.name,
                     target=source_entry.table or source_entry.name,
                     resource_kind=resource_kind,
+                    rows_affected=None,
                 )
                 if warehouse_failure is not None
                 else execute_source_load(

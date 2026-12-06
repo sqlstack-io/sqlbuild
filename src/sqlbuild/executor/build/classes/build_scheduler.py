@@ -1348,6 +1348,7 @@ class BuildScheduler:
                 loader_name=source.loader or "",
                 target=source.table or source.name,
                 resource_kind=load_resource_kind(source),
+                rows_affected=None,
                 **said,
             )
         if key.resource_type == CompiledResourceType.LOAD:

@@ -84,7 +84,7 @@ def test_given_build_source_node_when_executing_then_runs_loader_runtime(
         adapter.close(connection)
 
     assert result.status == test_case.expected_status
-    assert result.rows_loaded == len(test_case.expected_rows)
+    assert result.rows_affected == len(test_case.expected_rows)
     assert result.duration_ms is not None
     assert rows == test_case.expected_rows
     assert progress_events == [test_case.expected_progress_event]
