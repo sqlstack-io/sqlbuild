@@ -137,6 +137,17 @@ test('a single job timeline draws rows bounded by its height for 500 and 3,500 n
 	expect(swept['3,500'].longTasks, 'main-thread tasks over 50 ms while scrolling 3,500 rows').toEqual([]);
 });
 
+test("a group run's job and folder rows draw at most 24 stretches for 3,500 nodes", async ({ page }) => {
+	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.locator('.line.job').first().locator('button.caret').click();
+	await expect(tree.locator('.line.folder').first()).toBeVisible({ timeout: 60_000 });
+	const stretches = await tree.locator('.line').evaluateAll((lines) => lines.map((l) => l.querySelectorAll('.span').length));
+	test.info().annotations.push({ type: 'stretches per row', description: JSON.stringify(stretches) });
+	expect(stretches.length).toBeGreaterThan(1);
+	expect(Math.max(...stretches)).toBeLessThanOrEqual(24);
+});
+
 test("the timeline beside a group run's tree column reaches every node, drawing only those on screen", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('sqlbuild.run.treeColumn', '1'));
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
