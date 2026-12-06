@@ -142,9 +142,10 @@ export class GraphFlow {
 		this.#anchor = before ? { id: to, before, view: this.viewport } : null;
 	}
 
-	/** Fits the view after the next layout. */
+	/** Fits the view after the next layout, instead of keeping a clicked card where it was. */
 	refit() {
 		this.#refit = true;
+		this.#anchor = null;
 	}
 
 	/** Lays out what is drawn again and fits it, as a Reset does; what is still to be measured is laid out and fitted once it is. */
@@ -152,6 +153,7 @@ export class GraphFlow {
 		await tick();
 		if (!this.nodes.length) return;
 		this.#refit = true;
+		this.#anchor = null;
 		if (this.pending) return;
 		this.#laidOut = '';
 		this.#again++;
@@ -202,6 +204,7 @@ export class GraphFlow {
 		worker.onerror = (event) => {
 			if (id !== this.#asked) return;
 			this.laying = false;
+			this.#anchor = null;
 			this.#failed = new Error(`The layout worker failed: ${event.message}`);
 		};
 		// The cards as the canvas has them, which may have removed one since it was drawn, and only the edges between them.

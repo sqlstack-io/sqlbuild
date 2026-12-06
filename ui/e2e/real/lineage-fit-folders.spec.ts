@@ -140,6 +140,18 @@ test.describe('a deep project whose folders all wait on each other', () => {
 		expect(scripts.length).toBeGreaterThan(0);
 		expect((await Promise.all(scripts)).filter((s) => s.includes('Not possible to find intersection inside of the rectangle'))).toEqual([]);
 
+		// Expand all while opening a folder still lays out places the view as Expand all does, rather than keeping
+		// that folder where it was clicked.
+		const view = () => page.locator('.svelte-flow__viewport').evaluate((v) => (v as HTMLElement).style.transform);
+		const expandedView = await view();
+		await page.getByRole('button', { name: 'Collapse all' }).click();
+		expect(await drawnWithinCap(page)).toBe(first);
+		await page.locator('.svelte-flow__node[data-id="group:north"]').click();
+		await expect(page.locator('.graph-canvas.laying')).toHaveCount(1);
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		expect(await drawnWithinCap(page)).toBe(EXPANDED);
+		await expect.poll(view).toBe(expandedView);
+
 		// A link to one node, deep inside the last folder the chain reaches, draws that node.
 		const deepest = name(leaves.at(-1)!, PER_LEAF - 1);
 		await page.goto(`${server.uiUrl}/lineage?focus=model:${deepest}`);
