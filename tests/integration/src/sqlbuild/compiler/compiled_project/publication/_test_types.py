@@ -814,6 +814,8 @@ class AdhocVerbTestCase:
     # A warehouse query after the final run, and its rows.
     warehouse_query: str = "SELECT 1"
     expected_warehouse_rows: list[tuple[Any, ...]] = field(default_factory=lambda: [(1,)])
+    # Each load node's rows, as its run node and its finish event report them.
+    expected_load_rows: list[tuple[str, int | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

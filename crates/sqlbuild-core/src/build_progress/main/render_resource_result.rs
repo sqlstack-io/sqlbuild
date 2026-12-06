@@ -66,10 +66,10 @@ pub fn render_resource_result(
             text
         }
         ResourceResult::Load(load) => {
-            let detail: String = if load.status == SKIPPED {
-                skip_detail(&load.skip)
-            } else {
-                format!("  rows={}", format_thousands(i128::from(load.rows_loaded)))
+            let detail: String = match load.rows_affected {
+                _ if load.status == SKIPPED => skip_detail(&load.skip),
+                Some(rows) => format!("  rows={}", format_thousands(i128::from(rows))),
+                None => String::new(),
             };
             let mut text: String = top_level_line(
                 &TopLevelRow {

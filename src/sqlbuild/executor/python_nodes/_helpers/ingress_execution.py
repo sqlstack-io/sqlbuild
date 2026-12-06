@@ -454,6 +454,7 @@ def _execute_ingress_loader(
                     status=ExecutionStatus.FAILED,
                     target=source_entry.table or source_entry.name,
                     resource_kind=resource_kind,
+                    rows_affected=0,
                     error_message=warehouse_failure,
                 )
                 if warehouse_failure is not None

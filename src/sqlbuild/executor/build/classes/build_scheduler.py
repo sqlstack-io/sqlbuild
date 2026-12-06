@@ -1324,6 +1324,7 @@ class BuildScheduler:
                 status=ExecutionStatus.FAILED,
                 target=source.table or source.name,
                 resource_kind=load_resource_kind(source),
+                rows_affected=None,
                 error_message=error_message,
             )
         if key.resource_type == CompiledResourceType.LOAD:

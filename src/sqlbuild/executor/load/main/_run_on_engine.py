@@ -57,6 +57,6 @@ def run_on_engine(
     result: LoadExecutionResult = engine_result(
         report=report, run=run, source_entry=source_entry, sqlbuild=sqlbuild, started_at=started_at
     )
-    if runtime.on_rows_written is not None and result.rows_loaded:
-        runtime.on_rows_written(f"source:{source_entry.name}", result.rows_loaded)
+    if runtime.on_rows_written is not None and result.rows_affected:
+        runtime.on_rows_written(f"source:{source_entry.name}", result.rows_affected)
     return result

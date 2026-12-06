@@ -184,6 +184,7 @@ def _execute_source_load(
             status=ExecutionStatus.FAILED,
             target=destination_relation,
             resource_kind=resource_kind,
+            rows_affected=None,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
             error_message=str(error),

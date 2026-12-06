@@ -384,6 +384,7 @@ def test_given_items_finishing_out_of_order_when_reported_then_rows_print_in_rep
                         loader_name="load_orders",
                         status=ExecutionStatus.FAILED,
                         target="dev.raw__orders",
+                        rows_affected=None,
                         error_message="loader line one\nloader line two\nloader line three",
                     ),
                 ),
@@ -925,6 +926,7 @@ def test_given_source_load_logs_when_reporting_progress_then_writes_indented_log
             loader_name="raw_orders",
             status=ExecutionStatus.SUCCESS,
             target="raw_orders",
+            rows_affected=3,
             lifecycle_events=(
                 LifeCycleEvent(
                     kind=LifeCycleEventKind.LOG,
@@ -954,6 +956,7 @@ def test_given_source_load_logs_when_reporting_progress_then_writes_indented_log
                 status=ExecutionStatus.SKIPPED,
                 target="raw_orders",
                 resource_kind=ExecutionResourceKind.LOADER,
+                rows_affected=0,
                 skip_mode=SkipMode.SOFT,
                 skip_reason="no source changes",
             ),

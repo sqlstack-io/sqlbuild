@@ -40,6 +40,7 @@ def execute_build_load_node(
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...] = ()
     error: str | None = None
+    rows_affected: int | None = None
     try:
         tables = run_load(
             entry=entry,
@@ -50,6 +51,7 @@ def execute_build_load_node(
             base_connection=connection,
             database=runtime.default_database,
         )
+        rows_affected = sum(table.rows or 0 for table in tables)
     except (LoadRunError, RuntimeError, KeyError) as raised:
         error = str(raised)
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
@@ -61,7 +63,7 @@ def execute_build_load_node(
         status=ExecutionStatus.FAILED if error else ExecutionStatus.SUCCESS,
         target=entry.name,
         resource_kind=ExecutionResourceKind.LOAD,
-        rows_loaded=sum(table.rows or 0 for table in tables),
+        rows_affected=rows_affected,
         duration_ms=int((time.monotonic() - start) * 1000),
         error_message=error,
         result_payload=[_table_report(table=table) for table in tables],
@@ -91,6 +93,7 @@ def failed_load_result(*, key: CompiledObjectKey, error_message: str) -> LoadExe
         status=ExecutionStatus.FAILED,
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
+        rows_affected=None,
         error_message=error_message,
     )
 
@@ -104,6 +107,7 @@ def skipped_build_load_result(*, key: CompiledObjectKey, reason: str) -> LoadExe
         status=ExecutionStatus.SKIPPED,
         target=key.name,
         resource_kind=ExecutionResourceKind.LOAD,
+        rows_affected=0,
         skip_mode=SkipMode.HARD,
         skip_reason=reason,
     )
