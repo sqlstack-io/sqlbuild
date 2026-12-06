@@ -48,8 +48,7 @@ def failed_node_result(
     phase: ExecutionPhase | None = None,
     rows: int | None = None,
 ) -> BuildNodeResult:
-    """The failed result of the node's own kind, so its kind's failure handling applies; `rows`
-    is what the node reported writing before it failed, for kinds that count rows."""
+    """The failed result of the node's own kind, with `rows` written when its kind counts them."""
 
     said: dict[str, Any] = {"reason": reason, "error": error, "code": code, "phase": phase}
     if key.resource_type == CompiledResourceType.SEED:

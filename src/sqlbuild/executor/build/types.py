@@ -22,7 +22,6 @@ type BuildNodeResult = (
     | SqlTestExecutionResult
     | LoadExecutionResult
 )
-"""One build node's result, of the node's own kind."""
 
 
 class BeforeNodeWriteCallback(Protocol):
