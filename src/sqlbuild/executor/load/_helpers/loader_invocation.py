@@ -167,7 +167,7 @@ def interpret_loader_return(
             target=destination_relation,
             resource_kind=resource_kind,
             staging_relation=None,
-            rows_affected=0,
+            rows_affected=None,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
             result_payload=raw_rows.payload,
@@ -199,7 +199,7 @@ def interpret_loader_return(
             target=destination_relation,
             resource_kind=resource_kind,
             staging_relation=None,
-            rows_affected=0,
+            rows_affected=None,
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
         )

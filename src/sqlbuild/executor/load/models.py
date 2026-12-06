@@ -211,7 +211,7 @@ class LoaderRunState(DependencyResultReader):
 
 @dataclass(frozen=True)
 class LoadExecutionResult:
-    """One source loader's result; `rows_affected` is None only when it raised before counting."""
+    """One source loader's result; `rows_affected` is None when SQLBuild has no row count."""
 
     source_name: str
     loader_name: str

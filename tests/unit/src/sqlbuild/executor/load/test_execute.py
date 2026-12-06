@@ -49,7 +49,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes._helpers.helpers import Execu
             is_reload=True,
             expected_target="analytics.raw.orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_affected=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -134,7 +134,7 @@ def test_given_source_loader_when_executing_then_context_includes_runtime_metada
             is_reload=False,
             expected_target="orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_affected=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -203,7 +203,7 @@ def test_given_provider_parameter_when_executing_source_loader_then_provider_is_
             is_reload=False,
             expected_target="orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_affected=0,
+            expected_rows_affected=None,
         )
     ],
     ids=lambda case: case.description,
@@ -333,7 +333,7 @@ def test_given_missing_provider_container_when_executing_source_loader_then_fail
             loader_name="fetch_orders",
             loader_target="staging_fetch_orders",
             expected_status=ExecutionStatus.SUCCESS,
-            expected_rows_affected=0,
+            expected_rows_affected=None,
         ),
         SourceLoadNoneReturnTestCase(
             description="fails untargeted self-managed intermediate loader returning none",
