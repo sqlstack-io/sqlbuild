@@ -64,9 +64,9 @@ export function rerunRows({ failures, unfinished, total, jobKey }: { failures: r
 		const name = nodeLabel(firstNode.nodeKey);
 		candidates.push({ key: 'node', label: 'Rerun the failed node and its audits', description: name, count: '1 node', mode: 'selected', nodes: [name], runs: [firstNode.nodeKey] });
 	}
-	if (firstCheck) {
+	if (firstCheck?.audit) {
 		const where = firstCheck.where === 'after the build' ? 'after the build' : `on ${firstCheck.where}`;
-		candidates.push({ key: 'check', label: 'Rerun the failed audit only', description: `${firstCheck.name}, ${where}`, count: '1 audit', mode: 'selected', nodes: [firstCheck.name], runs: [`check:${firstCheck.name}`] });
+		candidates.push({ key: 'check', label: 'Rerun the failed audit only', description: `${firstCheck.name}, ${where}`, count: '1 audit', mode: 'selected', nodes: [firstCheck.audit], runs: [`check:${firstCheck.name}`] });
 	}
 	candidates.push({ key: 'all', label: 'Rerun the whole run', description: jobKey ? `Every node and audit of ${jobKey}` : 'Every node and audit of the selection', count: count(total, 'node', 'nodes'), mode: 'all', nodes: [], runs: ['*'] });
 	const seen = new Set<string>();

@@ -36,7 +36,7 @@
 				const at = view.publishedAt(v);
 				return at ? `v${v} published ${formatStamp(at)}` : `v${v}`;
 			})
-			.join('; ')}. ${view.active ? `Jobs that start from now on, retries included, run on v${view.versions.at(-1)}` : 'Each job ran on the newest version when it started'}; a job's row shows its version where it differs from the run's.`
+			.join('; ')}. ${view.active ? `Jobs that start from now on, retries included, run on v${view.versions.at(-1)}` : 'Each job ran on the newest version when it started'}; a job's row shows its version where it differs from v${view.versions[0]}.`
 	);
 	/** The first line's facts, in order; a missing one leaves no separator behind. */
 	const facts = $derived.by((): Fact[] => {

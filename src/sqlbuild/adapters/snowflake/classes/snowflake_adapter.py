@@ -203,6 +203,8 @@ from sqlbuild.runtime.observability.classes.statement_lifecycle import Statement
 from sqlbuild.runtime.observability.constants import COST_TELEMETRY_PURPOSE
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
+_LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.snowflake")
+
 _EXACT_COLUMN_INSPECTION_LIMIT: int = 32
 _CONCURRENT_EXACT_COLUMN_INSPECTION_LIMIT: int = 200
 _STATE_TABLE_RETENTION_ATTRIBUTE: str = "_state_table_retention_fallbacks_state"
@@ -2150,7 +2152,7 @@ class SnowflakeAdapter(
         return self._execute_statement(connection=connection, sql=fallback_sql)
 
     def _execute_statement(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
-        log_sql(logger=logging.getLogger("sqlbuild.adapter.snowflake"), sql=sql)
+        log_sql(logger=_LOGGER, sql=sql)
         return connection.execute(sql)
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:

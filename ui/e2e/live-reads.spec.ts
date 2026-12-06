@@ -5,6 +5,8 @@ import { FakeControl, LOCATIONS, type FakeGroupRun } from './support/fake-contro
 // one job run (a node starting or finishing) names only that run on the change feed, so the pages that
 // show the group run read that job run again and nothing about the others, and nothing listing runs.
 // Each measured stretch ends well inside the app shell's 30 s poll, which reads the run listing.
+// A cold open, a page with nothing moving and one job run ending run on a real server in e2e/real/live-reads.spec.ts;
+// these stay faked because they drive the page's clock, or move one job run while the others of a running group stay still.
 
 const JOBS = ['load_orders', 'stage_orders', 'orders_mart', 'customers_mart'];
 const GROUP = 'nightly';
@@ -53,24 +55,6 @@ test('a group run page reads again only the job run that moved, and nothing when
 	expect(Object.keys(reads).filter((k) => k.startsWith(`runs/<${GROUP}>/`))).toEqual([]);
 	// A burst of signals is one reload of each read, not one per signal.
 	expect(Math.max(...Object.values(without(reads)))).toBeLessThanOrEqual(2);
-});
-
-// Before one request per run part, a cold open of a 4-job group run made 5 reads per run (events, statements,
-// output index, output lines, cost): 25. Now each run is followed in one read and the cost is read once for the group.
-test('a cold open of a group run page reads each run once, and its cost once for the whole group', async ({ page }) => {
-	const { fake, run } = server();
-	await fake.install(page);
-	const from = fake.requested.length;
-	await page.goto(`/runs/${run.id}`);
-	await expect(page.getByText(run.members[0].jobKey).first()).toBeVisible({ timeout: 20_000 });
-	await page.waitForTimeout(4000);
-	const reads = fake.readsSince(from);
-	const runs = [GROUP, ...JOBS];
-	const perRun = (part: string) => Object.fromEntries(runs.map((job) => [job, reads[`runs/<${job}>/${part}`] ?? 0]));
-	expect(perRun('follow')).toEqual(Object.fromEntries(runs.map((job) => [job, 1])));
-	expect(perRun('cost')).toEqual(Object.fromEntries(runs.map((job) => [job, job === GROUP ? 1 : 0])));
-	const separate = Object.keys(reads).filter((k) => /\/(events|statements|output\/index|output\/lines)\b/.test(k));
-	expect(separate, 'no run part is read on its own').toEqual([]);
 });
 
 // The page's clock is driven in 3 s ticks of three 1 s steps, so what is counted is reads per tick of its throttles,

@@ -316,11 +316,14 @@ function droppedTimes(times: string[]): string {
 	return times.length > DROPPED_TIMES_NAMED ? `${named} and ${times.length - DROPPED_TIMES_NAMED} more` : named;
 }
 
-/** The scheduler from the problems read: whether a lease is live and when it runs out. Replicas, heartbeat and forwarding aren't reported. */
+/** The scheduler from the problems read: the live lease and the servers that checked in recently. Heartbeat and forwarding aren't reported. */
 export function toPlatformHealth(problems: Wire['PlatformProblems']): PlatformHealth {
-	const expiresAt = problems.scheduler_lease_expires_at;
+	const { scheduler_lease_expires_at: expiresAt, scheduler_lease_holder: holder, scheduler_lease_epoch: epoch } = problems;
 	return {
-		scheduler: { lease: problems.scheduler_leader && expiresAt ? { holder: null, acquiredAt: null, renewedAt: null, expiresAt } : null, instances: null },
+		scheduler: {
+			lease: problems.scheduler_leader && expiresAt && holder && epoch != null ? { holder, epoch, expiresAt } : null,
+			instances: (problems.servers ?? []).map((s) => ({ instanceId: s.server_id, version: s.version ?? null, schedulerEnabled: s.scheduler ?? null, lastSeenAt: s.last_seen_at }))
+		},
 		heartbeat: null
 	};
 }

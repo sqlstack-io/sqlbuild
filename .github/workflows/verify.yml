@@ -204,7 +204,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|clients/typescript/*|.github/workflows/verify.yml|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
@@ -233,7 +233,7 @@ jobs:
               # health and outage page, the server's health, and the roles that ride an outage out:
               # the change relay, platform maintenance, the scheduler cycle, webhooks and the role
               # supervisor. Slow, so they run nightly and on the changes that can break them.
-              .github/workflows/verify.yml|ui/e2e/real/server.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/store/errors.rs|crates/sqlbuild-orchestration/src/store/main/open_store.rs|crates/sqlbuild-orchestration/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
+              .github/workflows/verify.yml|ui/e2e/real/server.ts|ui/e2e/real/cluster.ts|ui/e2e/real/*.faults.spec.ts|ui/playwright.config.ts|ui/e2e/real/project/*|ui/src/lib/state/health.svelte.ts|ui/src/lib/state/app.svelte.ts|ui/src/lib/api/http-client.ts|ui/src/lib/api/index.ts|ui/src/lib/platform/health.ts|ui/src/lib/components/shell/*|ui/src/lib/components/app-topbar.svelte|ui/src/lib/components/app-sidebar.svelte|ui/src/routes/+layout.svelte|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/store/errors.rs|crates/sqlbuild-orchestration/src/store/constants.rs|crates/sqlbuild-orchestration/src/store/main/open_store.rs|crates/sqlbuild-orchestration/src/api/errors.rs|crates/sqlbuild-orchestration/src/api/main/serve_api.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs|crates/sqlbuild-orchestration/src/store/main/listen_changes.rs|crates/sqlbuild-orchestration/src/scheduler/main/run_scheduler.rs|crates/sqlbuild-orchestration/src/platform/main/installation/run_maintenance.rs|crates/sqlbuild-orchestration/src/scheduler/_helpers/cycle_outcome.rs|crates/sqlbuild-orchestration/src/webhooks/main/run_webhook.rs|crates/sqlbuild-cli/src/native_commands/main/_run_control.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/shutdown.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_start.rs|crates/sqlbuild-cli/src/native_commands/_helpers/location/api_standby.rs)
                 ui_faults=true
                 ;;
             esac
@@ -1457,7 +1457,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Start a PostgreSQL server for the control databases
         run: |
           sudo systemctl start postgresql.service
@@ -1505,7 +1505,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Start a PostgreSQL server for the control databases
         run: |
           sudo systemctl start postgresql.service
@@ -1581,8 +1581,7 @@ jobs:
       - name: Build the static bundle sqb server embeds
         # With source maps, which the work budgets read to leave the mock client's calls out.
         run: npm run build -- --sourcemap
-      - name: Install the layout test's browser
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Layout test (every page with awkward mock data at 1440 and 1920 px)
         run: npx playwright test --project=layout
       - name: Work budgets (layouts, restyles, DOM changes and reads per interaction, counted)
@@ -1609,8 +1608,7 @@ jobs:
         run: npm ci
       - name: Build the static bundle sqb server embeds
         run: npm run build
-      - name: Install the timing test's browser
-        run: npx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       - name: Time the slow paths (graph gestures, Checks reopen, plan sections)
         shell: bash
         run: |

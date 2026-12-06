@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { stopsRuns } from '$lib/platform/labels';
+	import { openProblems, stopsRuns } from '$lib/platform/labels';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
 	import logoForDark from '$website/src/assets/logo-dark.png';
@@ -25,6 +25,8 @@
 		live: 'var(--sb-running)',
 		problems: 'var(--sb-warning)'
 	};
+	/** Open problems as the banner counts them, from what the shell already holds. */
+	const problemCount = $derived(openProblems(app.platformEvents, () => true).count);
 	/** The Locations badge's tone, by the banner's rule: red only when a problem stops runs. */
 	const problemsTone = $derived(app.platformEvents.some((e) => e.active && stopsRuns(e)) ? 'var(--sb-error)' : 'var(--sb-warning)');
 
@@ -68,7 +70,7 @@
 			{/if}
 			{#each group.items as item (item.href)}
 				{@const Glyph = item.icon}
-				{@const count = item.badge && app.navCounts ? item.badge.value(app.navCounts) : 0}
+				{@const count = item.badge && app.navCounts ? item.badge.value({ ...app.navCounts, openProblems: problemCount }) : 0}
 				<a href={to(item.href)} class="relative flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] {itemClass(item.href)}" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined}>
 					<span class="grid w-4 place-items-center opacity-80"><Glyph size={15} /></span>
 					{item.label}

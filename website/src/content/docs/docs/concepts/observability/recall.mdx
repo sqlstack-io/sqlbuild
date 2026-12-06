@@ -210,7 +210,7 @@ counts what was lost:
 | Problem | Shows when | [Platform webhook](/docs/concepts/orchestration/server#receive-platform-events) event |
 | --- | --- | --- |
 | Recall copies waiting | A finished run has waited over an hour, or no copy has succeeded for an hour. Names the date the oldest waiting run is deleted, and the last error | No |
-| Recall copies near deletion | The oldest waiting run is halfway to that date | Once per oldest waiting run, as `recall_prune_soon` |
+| Recall copies near deletion | The oldest waiting run is halfway to that date | Once per outage, as `recall_prune_soon`. Runs already waiting when it fired don't fire it again |
 | Runs lost before Recall | The server deleted runs the store didn't hold. Counts them | Once per run, as `recall_run_lost` |
 
 A missing grant shows as **Recall copies waiting** with the store's error, for example a refused

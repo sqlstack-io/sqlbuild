@@ -1,6 +1,7 @@
 //! Public records of native host.
 
 use crate::native_host::_helpers::dialect::syntax;
+use crate::native_host::_helpers::host;
 use crate::native_host::_helpers::interrupt::INTERRUPTED;
 use crate::native_host::_helpers::interrupt::SIGINT;
 use crate::native_host::_helpers::interrupt::restore_signal_handler;
@@ -24,6 +25,9 @@ use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyTuple;
 use sqlbuild_model_config::header_metadata::models::DynamicFamily;
+use std::collections::HashMap;
+use std::hash::Hash;
+use std::sync::{Mutex, OnceLock};
 
 /// Factory results, source locations and the cached public audit tuple are Python-owned edges.
 pub struct AuditProjection {
@@ -328,4 +332,35 @@ pub(crate) struct InterruptSession {
     pub(crate) watch: std::sync::Arc<InterruptWatch>,
     pub(crate) watcher: std::thread::JoinHandle<PyResult<()>>,
     pub(crate) previous_wakeup: Py<PyAny>,
+}
+
+/// Python objects kept under a key, each looked up once.
+#[derive(Debug)]
+pub struct ObjectCache<K> {
+    objects: OnceLock<Mutex<HashMap<K, Py<PyAny>>>>,
+}
+
+impl<K: Eq + Hash> ObjectCache<K> {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            objects: OnceLock::new(),
+        }
+    }
+
+    /// The object kept under `key`, from `lookup` the first time.
+    pub fn get<'py>(
+        &self,
+        py: Python<'py>,
+        key: K,
+        lookup: impl FnOnce() -> PyResult<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        host::cached(py, &self.objects, key, lookup)
+    }
+}
+
+impl<K: Eq + Hash> Default for ObjectCache<K> {
+    fn default() -> Self {
+        Self::new()
+    }
 }

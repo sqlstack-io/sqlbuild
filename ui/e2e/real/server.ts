@@ -33,9 +33,11 @@ export type RunRecord = {
 	snapshot_generation: number | null;
 	queued_at: string;
 };
+/** The scheduler's lease while a server holds it: which server process, and which term. */
+export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 
-const freePort = () =>
+export const freePort = () =>
 	new Promise<number>((resolve, reject) => {
 		const probe = createServer();
 		probe.once('error', reject);
@@ -55,10 +57,13 @@ class DatabaseGate {
 	private process: ChildProcess | null = null;
 	constructor(private readonly target: { host: string; port: number }) {}
 
-	async open(): Promise<void> {
+	/** Open the gate; `closing`, it accepts each connection and closes it at once, as a proxy in front of a database that is down does. */
+	async open(closing = false): Promise<void> {
 		if (!this.port) this.port = await freePort();
 		const script = `const net = require('node:net');
 			net.createServer((client) => {
+				// It hears the client's first message, as a proxy does before it tries the database, then closes.
+				if (${closing}) return void client.once('data', () => client.destroy()).on('error', () => {});
 				const upstream = net.connect(${this.target.port}, ${JSON.stringify(this.target.host)});
 				const cut = () => (client.destroy(), upstream.destroy());
 				client.on('error', cut); upstream.on('error', cut); client.on('close', cut); upstream.on('close', cut);
@@ -86,10 +91,17 @@ class DatabaseGate {
 const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
 
 /**
- * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, and environment the
- * server, the location and the workers they start all see.
+ * What a test adds to the served project: lines appended to `sqlbuild_project.toml`, lines appended to the
+ * location's launcher in `server.toml` (such as its `pool_caps`), and environment the server, the location and
+ * the workers they start all see.
  */
-export type RealServerOptions = { projectToml?: string; env?: Record<string, string> };
+export type RealServerOptions = {
+	projectToml?: string;
+	launcherToml?: string;
+	env?: Record<string, string>;
+	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
+	postgres?: string;
+};
 
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
@@ -111,26 +123,37 @@ export class RealServer {
 	private readonly databaseGate: DatabaseGate;
 	private control = '';
 	private readonly env: Record<string, string>;
+	private readonly launcherToml: string;
+	private readonly postgres: string;
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
 	private locationArgs: { serverUrl: string; token: string; env: Record<string, string> } | null = null;
+	/** The URL of the `sqb server` the UI, location and this harness use; with a standby, the scheduler's leader. */
+	private serverUrl = '';
+	private uiPort = 0;
+	private uiChild: ChildProcess | null = null;
+	private personId = '';
+	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
+	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', env = {} }: RealServerOptions = {}) {
-		if (!POSTGRES) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+	constructor({ projectToml = '', launcherToml = '', env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
+		this.postgres = postgres;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
 		if (projectToml) writeFileSync(join(this.dir, 'sqlbuild_project.toml'), `${readFileSync(join(this.dir, 'sqlbuild_project.toml'), 'utf8')}\n${projectToml}`);
 		this.env = env;
-		const postgres = new URL(POSTGRES);
-		this.databaseGate = new DatabaseGate({ host: postgres.hostname, port: Number(postgres.port || 5432) });
+		this.launcherToml = launcherToml;
+		const server = new URL(postgres);
+		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
 
 	/** The control database's URL as its own role, through the gate. */
 	private controlUrl(): string {
-		const url = new URL(POSTGRES!);
+		const url = new URL(this.postgres);
 		url.username = this.role;
 		url.password = this.password;
 		// The gate listens on this host only, whatever host the PostgreSQL server is on.
@@ -141,7 +164,7 @@ export class RealServer {
 	}
 
 	/** Runs `sql` on the PostgreSQL server, or on the database `url` names, and returns its rows unaligned. */
-	private psql(sql: string, url = POSTGRES!): string {
+	private psql(sql: string, url = this.postgres): string {
 		const result = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`psql failed: ${result.stderr || result.error}`);
 		return result.stdout;
@@ -182,6 +205,95 @@ export class RealServer {
 		this.serverChild = this.start('server', SQB, ['server', '--config', config], this.dir, { ...env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 	}
 
+	/** A server's config: it serves the UI's origin and launches runs that report back to its own URL. */
+	private serverToml(port: number, url: string): string {
+		return (
+			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n\n` +
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+		);
+	}
+
+	/** `vite preview` of the built UI in front of the server at `serverUrl`, on the same port each time. */
+	private startUi(serverUrl: string): void {
+		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
+		this.uiChild = this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(this.uiPort), '--strictPort'], UI_DIR, {
+			SQB_SERVER_URL: serverUrl,
+			SQB_SERVER_ORIGIN: this.uiUrl,
+			SQB_SERVER_USER: USER
+		});
+	}
+
+	/** Runs `sql` on the control database and returns its rows unaligned, one per line, columns split by `|`. */
+	query(sql: string): string {
+		return this.psql(sql, this.control);
+	}
+
+	/** The scheduler's lease, or null while no server holds one. */
+	lease(): Lease | null {
+		const row = this.psql(`SELECT holder, epoch FROM sqb_scheduler_lease WHERE name = 'scheduler' AND expires_at > now()`, this.control).trim();
+		if (!row) return null;
+		const [holder, epoch] = row.split('|');
+		return { holder, epoch: Number(epoch) };
+	}
+
+	/** Starts a second `sqb server` on the same control database once the first holds the scheduler's lease; it stands by. */
+	async addStandby(): Promise<void> {
+		await this.until("the first server to take the scheduler's lease", async () => this.lease() !== null);
+		const port = await freePort();
+		const url = `http://127.0.0.1:${port}`;
+		const config = join(this.dir, '.sqlbuild', 'standby.toml');
+		writeFileSync(config, this.serverToml(port, url));
+		this.standby = { config, url, child: null };
+		await this.startStandby();
+	}
+
+	private async startStandby(): Promise<void> {
+		const standby = this.standby!;
+		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
+		await this.until('the standby server to answer', async () => (await fetch(`${standby.url}/api/health`).catch(() => null)) !== null);
+	}
+
+	/**
+	 * Kills the scheduler's leader outright, as a crash would, and returns the lease before and after the standby
+	 * takes it over. First every run ends, since a worker reports to the server that launched it, and the location,
+	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. The
+	 * killed server then starts again as the new standby.
+	 */
+	async killLeader(beforeKill?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
+		const standby = this.standby;
+		if (!standby) throw new Error('killLeader needs addStandby first');
+		await this.until('every run to end', async () => (await this.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)));
+
+		const moved = this.psql('SELECT now()', this.control).trim();
+		this.apiBase = standby.url;
+		await this.stopLocation();
+		this.locationArgs!.serverUrl = standby.url;
+		this.startLocation();
+		await this.stop(this.uiChild);
+		this.startUi(standby.url);
+		await this.until('the location to report in to the standby', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}' AND last_seen_at > '${moved}'`, this.control).trim() !== '0');
+		await this.until('the UI preview to answer', async () => (await fetch(this.uiUrl).catch(() => null))?.ok === true);
+		await beforeKill?.();
+		const before = this.lease();
+		if (!before) throw new Error('no server holds the scheduler lease to kill');
+
+		const leader = this.serverChild!;
+		this.children = this.children.filter((c) => c !== leader);
+		const exited = new Promise<void>((resolve) => leader.once('exit', () => resolve()));
+		leader.kill('SIGKILL');
+		await exited;
+		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
+		const after = this.lease()!;
+
+		const killed = { config: this.serverArgs!.config, url: this.serverUrl };
+		this.serverChild = standby.child;
+		this.serverArgs!.config = standby.config;
+		this.serverUrl = standby.url;
+		this.standby = { ...killed, child: null };
+		await this.startStandby();
+		return { before, after };
+	}
+
 	private startLocation(): void {
 		const { serverUrl, token, env } = this.locationArgs!;
 		this.locationChild = this.start('location', SQB, ['location', 'serve', '--server', serverUrl, '--location-id', this.locationId, '--target', TARGET], this.dir, {
@@ -218,18 +330,24 @@ export class RealServer {
 
 	/**
 	 * Breaks the control database for the server the way it breaks in production, then mends it: `network`
-	 * shuts the gate so the database can't be reached, and `login` changes the role's password. Connections the
-	 * server already holds are cut in each case.
+	 * shuts the gate so the database can't be reached, `proxy` has the gate accept and close each connection as a
+	 * proxy in front of a database that is down does, `login` changes the role's password, and `connections` gives
+	 * the role no connections. Connections the server already holds are cut in each case.
 	 */
-	async breakControlDatabase(how: 'network' | 'login'): Promise<void> {
+	async breakControlDatabase(how: 'network' | 'proxy' | 'login' | 'connections'): Promise<void> {
 		if (how === 'network') return this.databaseGate.shut();
-		this.psql(`ALTER ROLE ${this.role} PASSWORD '${randomUUID()}'`);
+		if (how === 'proxy') {
+			await this.databaseGate.shut();
+			return this.databaseGate.open(true);
+		}
+		this.psql(how === 'login' ? `ALTER ROLE ${this.role} PASSWORD '${randomUUID()}'` : `ALTER ROLE ${this.role} CONNECTION LIMIT 0`);
 		this.psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${this.role}'`);
 	}
 
-	async mendControlDatabase(how: 'network' | 'login'): Promise<void> {
-		if (how === 'network') return this.databaseGate.open();
-		this.psql(`ALTER ROLE ${this.role} PASSWORD '${this.password}'`);
+	async mendControlDatabase(how: 'network' | 'proxy' | 'login' | 'connections'): Promise<void> {
+		if (how === 'proxy') await this.databaseGate.shut();
+		if (how === 'network' || how === 'proxy') return this.databaseGate.open();
+		this.psql(how === 'login' ? `ALTER ROLE ${this.role} PASSWORD '${this.password}'` : `ALTER ROLE ${this.role} CONNECTION LIMIT -1`);
 	}
 
 	/** The last lines the server, location and preview printed, for a failure's report. */
@@ -238,36 +356,29 @@ export class RealServer {
 	}
 
 	async up(): Promise<void> {
-		const [serverPort, uiPort] = [await freePort(), await freePort()];
-		this.uiUrl = `http://127.0.0.1:${uiPort}`;
+		const serverPort = await freePort();
+		this.uiPort = await freePort();
+		this.uiUrl = `http://127.0.0.1:${this.uiPort}`;
 		const serverUrl = `http://127.0.0.1:${serverPort}`;
+		this.serverUrl = serverUrl;
 		this.apiBase = serverUrl;
 		await this.databaseGate.open();
 		this.control = this.controlUrl();
 		this.psql(`CREATE ROLE ${this.role} LOGIN PASSWORD '${this.password}'`);
 		this.psql(`CREATE DATABASE ${this.database} OWNER ${this.role}`);
-		const person = this.admin('create-user', USER);
+		this.personId = this.admin('create-user', USER).principal_id;
 		this.locationId = this.admin('create-location', LOCATION).location_id;
 		const expiry = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z$/, '+00:00');
 		const token = this.admin('issue-location-token', this.locationId, '--expires-at', expiry).bearer;
 		mkdirSync(join(this.dir, '.sqlbuild'), { recursive: true });
 		const config = join(this.dir, '.sqlbuild', 'server.toml');
-		writeFileSync(
-			config,
-			`[server]\nhost = "127.0.0.1"\nport = ${serverPort}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${person.principal_id}"\n\n` +
-				`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${serverUrl}"\nmax_workers = 1\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n`
-		);
+		writeFileSync(config, this.serverToml(serverPort, serverUrl));
 		const env = { RERUN_FIXTURE_GATE: this.gate, ...this.env };
 		this.serverArgs = { config, env };
 		this.locationArgs = { serverUrl, token, env };
 		this.startServer();
 		this.startLocation();
-		// Vite itself, not through `npx`, which leaves its `vite preview` running when it is stopped.
-		this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'], UI_DIR, {
-			SQB_SERVER_URL: serverUrl,
-			SQB_SERVER_ORIGIN: this.uiUrl,
-			SQB_SERVER_USER: USER
-		});
+		this.startUi(serverUrl);
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
 		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
@@ -361,6 +472,15 @@ export class RealServer {
 		return this.psql(`SELECT payload::text FROM recall_events WHERE producer = 'platform' AND event_type = 'platform_run_failed' AND invocation_id = 'platform/${runId}'`, this.control).trim();
 	}
 
+	/** The attention acknowledgements and withdrawals the server recorded, oldest first. */
+	attentionAudit(): { action: string; key: string; reason: string | null; withdraws: string | null; event_id: string }[] {
+		const rows = this.psql(
+			`SELECT json_build_object('action', action, 'key', scope_json::json->>'key', 'reason', scope_json::json->>'reason', 'withdraws', scope_json::json->'request'->>'withdraws', 'event_id', event_id) FROM sqb_security_audit WHERE action LIKE 'attention.%' ORDER BY storage_id`,
+			this.control
+		);
+		return rows.split('\n').filter(Boolean).map((row) => JSON.parse(row));
+	}
+
 	/** Writes a new file into the project's copy, before `up` or for the location to publish. */
 	write(path: string, text: string): void {
 		mkdirSync(dirname(join(this.dir, path)), { recursive: true });
@@ -373,6 +493,11 @@ export class RealServer {
 		const text = readFileSync(file, 'utf8');
 		if (!text.includes(from)) throw new Error(`${path} has no ${JSON.stringify(from)}`);
 		writeFileSync(file, text.replace(from, to));
+	}
+
+	/** Deletes a project file; the location notices and publishes the next version. */
+	remove(path: string): void {
+		rmSync(join(this.dir, path));
 	}
 
 	release(): void {

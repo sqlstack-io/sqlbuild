@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from itertools import chain
 from pathlib import Path
 from textwrap import dedent
 from typing import Any
@@ -15,6 +16,7 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    ChangedBuildEveryReasonTestCase,
     ChangedBuildPublicationTestCase,
     ChangedBuildReplanTestCase,
     ChangedPlanPreviewTestCase,
@@ -35,6 +37,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     changed_build_and_plan_from_copy,
     changed_build_report,
     changed_runs,
+    every_reason_files,
     live_plan,
     location_process,
     plan_before_sync,
@@ -45,6 +48,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_generation,
     wait_for_location_work,
     wait_for_log_count,
+    will_run_count,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -363,6 +367,9 @@ def test_given_an_edited_model_when_a_changed_plan_is_requested_then_the_copy_na
             description="an edited model publishes as changed and its reader as downstream",
             edit=("AS order_count", "AS order_count, 1 AS batch"),
             expected_published={
+                "never_built": [],
+                "loads": [],
+                "python_assets": [],
                 "changed": ["model:order_count"],
                 "downstream": ["model:order_summary"],
             },
@@ -397,11 +404,64 @@ def test_given_an_edited_model_when_the_location_plans_what_changed_then_it_publ
 @pytest.mark.parametrize(
     "test_case",
     [
+        ChangedBuildEveryReasonTestCase(
+            description="never built, load, Python, changed and downstream nodes each list once",
+            excluded="order_regions",
+            edited_model="sql/models/stg_orders.sql",
+            edit=("SELECT order_id, region FROM", "SELECT order_id, region, 1 AS batch FROM"),
+            expected_published={
+                "never_built": ["model:order_regions"],
+                "loads": ["source:raw_rates"],
+                "python_assets": ["asset:score_orders"],
+                "changed": ["model:stg_orders"],
+                "downstream": ["model:order_totals"],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_nodes_that_run_for_every_reason_when_the_location_plans_what_changed_then_it_publishes_each_once_as_will_run_counts(
+    test_case: ChangedBuildEveryReasonTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    files: dict[str, str] = every_reason_files(_PROJECT_FILES["sqlbuild_project.toml"])
+    write_files(project_dir=project, files=files)
+    built: subprocess.CompletedProcess[str] = run_sqb(
+        project, "build", "--target", "development", "--exclude", test_case.excluded
+    )
+    assert built.returncode == 0, built.stderr
+    edited: str = files[test_case.edited_model].replace(*test_case.edit)
+    write_files(project_dir=project, files={test_case.edited_model: edited})
+
+    published, plan = changed_build_and_plan_from_copy(tmp_path, project, [])
+
+    lists: dict[str, list[str]] = {key: sorted(nodes) for key, nodes in published.items()}
+    listed: list[str] = list(chain.from_iterable(lists.values()))
+    assert lists == test_case.expected_published, (tmp_path / "location.log").read_text()
+    assert lists == changed_build_report(plan), plan
+    assert len(set(listed)) == len(listed) == will_run_count(plan), plan
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         ChangedBuildReplanTestCase(
             description="a publication and a sync that mirrors a new build each plan again",
             edit=("AS order_count", "AS order_count, 1 AS batch"),
-            expected_published={"changed": ["model:order_count"], "downstream": []},
-            expected_rebuilt={"changed": [], "downstream": []},
+            expected_published={
+                "never_built": [],
+                "loads": [],
+                "python_assets": [],
+                "changed": ["model:order_count"],
+                "downstream": [],
+            },
+            expected_rebuilt={
+                "never_built": [],
+                "loads": [],
+                "python_assets": [],
+                "changed": [],
+                "downstream": [],
+            },
         ),
     ],
     ids=lambda case: case.description,

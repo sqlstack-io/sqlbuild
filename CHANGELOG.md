@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.296.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.296.0...v0.296.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* an interrupt can no longer leave a logging lock held and hang a stopped build ([#1890](https://github.com/sqlstack-io/sqlbuild/issues/1890)) ([7bd64d2](https://github.com/sqlstack-io/sqlbuild/commit/7bd64d247151f599508424ce6b4be84e9e179ad3))
+
+## [0.296.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.1...v0.296.0) (2026-12-04)
+
+
+### Features
+
+* **ui:** list the servers and the scheduler lease holder on the Locations page ([#1886](https://github.com/sqlstack-io/sqlbuild/issues/1886)) ([eca51db](https://github.com/sqlstack-io/sqlbuild/commit/eca51db93e4ba71e89f7d0bcd1e43f39f52e9a4b))
+
+
+### Bug Fixes
+
+* **ui:** read live problems once per burst of change signals ([#1884](https://github.com/sqlstack-io/sqlbuild/issues/1884)) ([59960f3](https://github.com/sqlstack-io/sqlbuild/commit/59960f3d2382e374ef8b0962c782269a5ef046b9))
+
+## [0.295.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.295.0...v0.295.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ui:** tag a group job's version against the version its run's jobs started from, and test group-run versions on a real server ([#1879](https://github.com/sqlstack-io/sqlbuild/issues/1879)) ([34d22df](https://github.com/sqlstack-io/sqlbuild/commit/34d22df8fdafeeb57ec19e3d252b44fa394c6f76))
+
+## [0.295.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.5...v0.295.0) (2026-12-03)
+
+
+### Features
+
+* list every node a changed build runs, by why it runs ([#1868](https://github.com/sqlstack-io/sqlbuild/issues/1868)) ([735cc9a](https://github.com/sqlstack-io/sqlbuild/commit/735cc9a549a90b1ceb738510a7f59a1a8323ef86))
+
+
+### Bug Fixes
+
+* **server:** name why the control database refused connections, and ride out a proxy that closes them ([#1871](https://github.com/sqlstack-io/sqlbuild/issues/1871)) ([8c78bda](https://github.com/sqlstack-io/sqlbuild/commit/8c78bdafdffd7d670f11467a564192f362dc223f))
+
+## [0.294.5](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.4...v0.294.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* show a run's check results on a real server ([#1870](https://github.com/sqlstack-io/sqlbuild/issues/1870)) ([a4bd114](https://github.com/sqlstack-io/sqlbuild/commit/a4bd114951fa56145944731a836fa9000a89e825))
+
+## [0.294.4](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.3...v0.294.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* fail plans and republishes whose location stopped reporting ([#1867](https://github.com/sqlstack-io/sqlbuild/issues/1867)) ([9b96642](https://github.com/sqlstack-io/sqlbuild/commit/9b96642d61bbb5d4a23f24292cc719c35fad5f16))
+
 ## [0.294.3](https://github.com/sqlstack-io/sqlbuild/compare/v0.294.2...v0.294.3) (2026-12-03)
 
 

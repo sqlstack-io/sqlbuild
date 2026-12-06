@@ -17,28 +17,27 @@ import type {
 // ---- health: system status and platform events ----
 
 export type SchedulerInstance = {
-	/** Server replica ID, e.g. the container host name. */
+	/** The ID the server checks in and holds the scheduler lease under. */
 	instanceId: string;
-	version: string;
-	/** False for replicas started with `--no-scheduler`. */
-	schedulerEnabled: boolean;
-	startedAt: Iso;
+	/** Null for a server that doesn't report it. */
+	version: string | null;
+	/** False for servers started with `--no-scheduler`; null for a server that doesn't report it. */
+	schedulerEnabled: boolean | null;
 	lastSeenAt: Iso;
 };
 
 export type SchedulerLease = {
-	/** Null when the server doesn't say which replica holds it, nor since when. */
-	holder: string | null;
-	acquiredAt: Iso | null;
-	renewedAt: Iso | null;
+	holder: string;
+	/** How many times a server has taken the lease. */
+	epoch: number;
 	expiresAt: Iso;
 };
 
 export type SchedulerStatus = {
-	/** Null when no replica holds the leader lease. */
+	/** Null when no server holds the leader lease. */
 	lease: SchedulerLease | null;
-	/** Null when the server doesn't list its replicas. */
-	instances: SchedulerInstance[] | null;
+	/** Servers that checked in within the last few minutes, newest first. */
+	instances: SchedulerInstance[];
 };
 
 export type HeartbeatStatus = {

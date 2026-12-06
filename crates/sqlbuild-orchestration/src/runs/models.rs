@@ -695,9 +695,11 @@ pub struct RunEventRecord {
     /// A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// For a check's result: its name as declared, its ID and this result's, and how many rows it found; never its SQL or rows.
+    /// For a check's result: its name as declared, the column it is attached to, its ID and this result's, and how many rows it found; never its SQL or rows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_column: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_binding_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

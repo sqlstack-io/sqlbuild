@@ -481,13 +481,12 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
 			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
 			const nodes = listings.get(scope.locationId)?.nodes ?? (await implemented.listCatalogNodes(scope));
-			const [checks, runs, triggers, events] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope), problems()]);
+			const [checks, runs, triggers] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope)]);
 			return {
 				catalogNodes: nodes.length,
 				failingChecks: checks.filter((c) => c.latest && ['fail', 'error', 'warn'].includes(c.latest.outcome)).length,
 				activeRuns: toRuns(runs, scope.locationId).filter((r) => !r.parentRunId && isActiveRun(r.status)).length,
-				pausedTriggers: triggers.filter((t) => t.status === 'paused').length,
-				activePlatformEvents: toPlatformEvents(events, Date.now()).filter((e) => e.active).length
+				pausedTriggers: triggers.filter((t) => t.status === 'paused').length
 			};
 		},
 		async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {

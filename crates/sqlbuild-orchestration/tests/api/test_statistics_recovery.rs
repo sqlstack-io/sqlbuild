@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::api::tests::changes_helpers::reset_proxy;
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::WorkerRedirectTestCase;
+use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::ControlStore;
@@ -47,7 +48,7 @@ fn given_statistics_cleanup_when_connection_resets_then_maintenance_and_http_sur
             let maintenance_store = proxy.store.clone();
             let maintenance = tokio::spawn(async move {
                 run_maintenance(
-                    (&maintenance_store, uuid::Uuid::now_v7()),
+                    (&maintenance_store, &ServerHealth::new("test", false)),
                     (Default::default(), &[]),
                     (|_| {}, shutdown),
                 )

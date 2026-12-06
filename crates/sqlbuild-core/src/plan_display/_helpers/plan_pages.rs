@@ -200,6 +200,13 @@ impl<'document> PlanRows<'document> {
         self.runs.as_ref()?.get(key).copied()
     }
 
+    /// Whether `--changed` runs the node only because an upstream it reads runs.
+    pub(crate) fn runs_downstream(&self, key: &str) -> bool {
+        self.run_of(key)
+            .and_then(|run| run.get("downstream_of"))
+            .is_some_and(|upstream| !upstream.is_null())
+    }
+
     /// The notes a row of `section` carries, for the summary's counts.
     pub(crate) fn notes(&self, section: PlanPageSection, row: &Value) -> Vec<Note> {
         let mut notes: Vec<Note> = Vec::new();
@@ -434,6 +441,18 @@ pub(crate) fn warnings_about<'document>(
 /// The node key of a model or seed row, such as `model:orders`.
 pub(crate) fn node_key(kind: &str, row: &Value) -> String {
     format!("{kind}:{}", text(row, "name"))
+}
+
+/// The node key of a row a build runs in `section`: a model, a seed, or a load or Python node of the row's kind.
+pub(crate) fn row_node_key(section: PlanPageSection, row: &Value) -> String {
+    let kind: &str = match section {
+        PlanPageSection::FirstRunSeeds
+        | PlanPageSection::ChangedSeeds
+        | PlanPageSection::UnchangedSeeds => "seed",
+        section if model_rows(section) => "model",
+        _ => text(row, "kind"),
+    };
+    node_key(kind, row)
 }
 
 /// The node key a `--changed` run names.

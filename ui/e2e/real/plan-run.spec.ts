@@ -52,10 +52,10 @@ test('a published change puts the model on the Overview as out of date, and buil
 	await server.until('the change to publish', async () => (await server.generation()) === 2);
 
 	await page.goto(server.uiUrl);
-	// The project's other models have never been built: the sentence counts them apart, and the button counts
-	// both, as the location's plan of `sqb build --changed` does.
+	// The project's other models have never been built: the sentence counts them apart, in the order the location's
+	// plan of `sqb build --changed` runs them (order_payments reads stg_payments), and the button counts both.
 	const stale = page.locator('section.health .issue').filter({ hasText: 'since' });
-	await expect(stale.locator('.issue-detail')).toHaveText('1 changed since its last build, and 2 never built: stg_orders, order_payments and stg_payments.', { timeout: 60_000 });
+	await expect(stale.locator('.issue-detail')).toHaveText('1 changed since its last build, and 2 never built: stg_orders, stg_payments and order_payments.', { timeout: 60_000 });
 	await expect(stale.getByRole('button', { name: 'Build 3' })).toBeVisible();
 	await stale.getByRole('button', { name: 'Build 3' }).click();
 	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build --changed');

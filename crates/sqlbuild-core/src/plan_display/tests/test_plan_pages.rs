@@ -2,13 +2,14 @@ use serde_json::{Value, json};
 
 use crate::plan_display::_helpers::diff_lines::diff_stats;
 use crate::plan_display::main::detach_model_diffs::detach_model_diffs;
+use crate::plan_display::main::plan_run_nodes::plan_run_nodes;
 use crate::plan_display::main::plan_section_page::plan_section_page;
 use crate::plan_display::main::plan_summary::plan_summary;
 use crate::plan_display::models::{DiffStats, PlanPageSection};
 use crate::plan_display::tests::helpers::{first_build, full_plan, labels, owned};
 use crate::plan_display::tests::test_types::{
     ConfigChangeTestCase, DetachTestCase, DiffStatsTestCase, ModelPageTestCase, NoteTestCase,
-    PageTestCase, SectionTestCase, SummaryFieldTestCase, SummarySizeTestCase,
+    PageTestCase, RunNodesTestCase, SectionTestCase, SummaryFieldTestCase, SummarySizeTestCase,
 };
 
 #[test]
@@ -835,6 +836,76 @@ fn given_a_schema_retention_change_without_models_when_filtered_then_its_schema_
                 test_case.expected_total,
                 test_case.expected_section_total
             ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_plan_when_listing_what_it_runs_then_each_running_node_is_in_exactly_one_list() {
+    let test_cases = [
+        RunNodesTestCase {
+            description: "a shop plan under --changed with a row in every section",
+            plan: full_plan,
+            expected_lists: [
+                &[
+                    "model:daily_orders",
+                    "model:daily_payments",
+                    "seed:countries",
+                ],
+                &[
+                    "loader:raw_orders",
+                    "loader:raw_payments",
+                    "source:shop_db",
+                    "source:partner_feed",
+                ],
+                &["asset:score_orders"],
+                &[
+                    "model:archive",
+                    "model:orders",
+                    "model:payments",
+                    "model:refunds",
+                    "model:totals",
+                    "model:ledger",
+                    "model:old_orders",
+                    "model:Customer_Notes",
+                    "model:events",
+                    "seed:currency_rates",
+                    "seed:regions",
+                ],
+                &["model:customers"],
+            ],
+        },
+        RunNodesTestCase {
+            description: "a first run downstream of a change is never built, not downstream",
+            plan: || {
+                json!({
+                    "models": [
+                        {"name": "orders", "action": "create_table", "reason": "query_changed"},
+                        {"name": "order_totals", "action": "create_table", "reason": "first_run"},
+                    ],
+                    "seeds": [], "source_loads": [], "python_nodes": [],
+                    "changed": {"runs": [
+                        {"node": "model:orders", "reason": "definition changed", "downstream_of": null},
+                        {"node": "model:order_totals", "reason": "upstream changed", "downstream_of": "model:orders"},
+                    ], "held_back": [], "unchanged": []},
+                })
+            },
+            expected_lists: [&["model:order_totals"], &[], &[], &["model:orders"], &[]],
+        },
+    ];
+    for test_case in test_cases {
+        let nodes = plan_run_nodes(&(test_case.plan)());
+        assert_eq!(
+            [
+                nodes.never_built,
+                nodes.loads,
+                nodes.python_assets,
+                nodes.changed,
+                nodes.downstream,
+            ],
+            test_case.expected_lists.map(owned),
             "{}",
             test_case.description
         );
