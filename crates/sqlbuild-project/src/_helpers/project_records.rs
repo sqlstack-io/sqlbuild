@@ -1,5 +1,7 @@
 //! What the compiled project answers and records without the host.
 
+use std::sync::atomic::AtomicUsize;
+
 use sqlbuild_analysis::compiled_project::main::model_facts::model_facts;
 use sqlbuild_analysis::compiled_project::main::record_model::record_model;
 use sqlbuild_analysis::compiled_project::models::{
@@ -23,7 +25,7 @@ impl<H: ProjectHost> CompiledProject<H> {
         Self {
             facts,
             inputs: Vec::new(),
-            graph_builds: 0,
+            graph_builds: AtomicUsize::new(0),
             seeds: Vec::new(),
             sources: Vec::new(),
             functions: Vec::new(),

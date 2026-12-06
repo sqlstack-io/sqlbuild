@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlbuild._native import DiscoveredLoaderFunction, PythonNodeGraph, SourceEntry
+from sqlbuild._native import (
+    BuildVerdicts,
+    DiscoveredLoaderFunction,
+    PythonNodeGraph,
+    SourceEntry,
+)
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
     execute_ingress_python_loader_nodes,
 )
@@ -23,6 +28,7 @@ def run_ingress_python_loader_nodes(
     source_map: Mapping[str, SourceEntry],
     sql_stage_sources: tuple[str, ...],
     runtime: PythonNodeRuntime,
+    verdicts: BuildVerdicts,
     callbacks: IngressCallbacks | None = None,
 ) -> PythonIngressLoaderExecutorResult:
     """Execute Python ingress asset and loader nodes in lifecycle order."""
@@ -34,5 +40,6 @@ def run_ingress_python_loader_nodes(
         source_map=source_map,
         sql_stage_sources=sql_stage_sources,
         runtime=runtime,
+        verdicts=verdicts,
         callbacks=callbacks,
     )

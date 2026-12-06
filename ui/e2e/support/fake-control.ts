@@ -54,6 +54,8 @@ export type FakeMemberRun = {
 	generation?: number;
 	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
 	nodesStartedAgoMs?: number;
+	/** The instant its node times count back from, for a test on a fixed clock; each read's own when unset. */
+	nodesAt?: number;
 	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
 	retry?: { of: string; attempt: number; automatic?: boolean };
 	/** Cancelled: a person's retry replaced this waiting automatic one. */
@@ -366,7 +368,11 @@ export class FakeControl {
 			const moved = full ? runs : runs.filter((r) => record(r).last_event_storage_id > since);
 			return { version, full, runs: moved.map((r) => ({ run_id: r.id, whole: true, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) })) };
 		}
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
+		if (part === 'nodes') {
+			if (!('nodes' in run)) return [];
+			const at = run.nodesAt ?? Date.now();
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date(at).toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };

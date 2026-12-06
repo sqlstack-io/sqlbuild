@@ -92,6 +92,7 @@ pub(crate) async fn run_plan(
         .send(LocationRuntimeRequest::Plan(LocationPlanRequest {
             request,
             reply,
+            progress: None,
         }))
         .await
         .map_err(|_| ControlError::Invalid("location compiler stopped".into()))?;
@@ -111,11 +112,57 @@ pub(crate) async fn run_plan(
         }
         Err(_) => return Ok(Some(without_diffs(plan_failure(PLAN_NOT_PRODUCED)))),
     };
-    Ok(Some(
-        match (reply["output"].as_str(), reply["exit_code"].as_i64()) {
-            (Some(output), Some(code)) => plan_document(output.as_bytes(), matches!(code, 0 | 1)),
-            _ if reply["failed"].is_object() => without_diffs(plan_error(&reply["failed"])),
-            _ => without_diffs(plan_failure(PLAN_NOT_PRODUCED)),
+    Ok(Some(reply_plan(&reply)))
+}
+
+/// The plan document of one plan reply from the runtime: its output, or the failure it reported.
+pub(crate) fn reply_plan(reply: &Value) -> LocationPlan {
+    match (reply["output"].as_str(), reply["exit_code"].as_i64()) {
+        (Some(output), Some(code)) => plan_document(output.as_bytes(), matches!(code, 0 | 1)),
+        _ if reply["failed"].is_object() => without_diffs(plan_error(&reply["failed"])),
+        _ => without_diffs(plan_failure(PLAN_NOT_PRODUCED)),
+    }
+}
+
+/// Ask the runtime for a group plan of `members` requests in one call, reporting each member it starts through `on_member`; each member's plan in order, or `None` when stopped first. A runtime failure fails every member with its report.
+pub(crate) async fn run_group_plan(
+    runtime: &mpsc::Sender<LocationRuntimeRequest>,
+    request: Value,
+    (members, on_member): (usize, impl Fn(&Value)),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<Vec<LocationPlan>>, ControlError> {
+    let (reply, answer) = oneshot::channel();
+    let (progress, mut reported) = mpsc::unbounded_channel();
+    runtime
+        .send(LocationRuntimeRequest::Plan(LocationPlanRequest {
+            request,
+            reply,
+            progress: Some(progress),
+        }))
+        .await
+        .map_err(|_| ControlError::Invalid("location compiler stopped".into()))?;
+    tokio::pin!(stopped);
+    tokio::pin!(answer);
+    let answer = loop {
+        tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            Some(step) = reported.recv() => on_member(&step),
+            answer = &mut answer => break answer,
+        }
+    };
+    let failed = |message: &str| vec![without_diffs(plan_failure(message)); members];
+    Ok(Some(match answer {
+        Ok(Ok(reply)) => match reply["members"].as_array() {
+            Some(replies) if replies.len() == members => replies.iter().map(reply_plan).collect(),
+            _ => failed(PLAN_NOT_PRODUCED),
         },
-    ))
+        Ok(Err(error)) => {
+            drop(write_output(&[(
+                Stream::Stderr,
+                &format!("Location plan failed: {error}\n"),
+            )]));
+            failed(PLAN_NOT_PRODUCED)
+        }
+        Err(_) => failed(PLAN_NOT_PRODUCED),
+    }))
 }

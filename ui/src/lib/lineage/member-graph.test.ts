@@ -17,7 +17,7 @@ import {
 	memberGraph,
 	memberLinks,
 	memberNodeId,
-	publishedLinks,
+	waitLinks,
 	memberReach,
 	needsBuilding,
 	pairKey,
@@ -71,21 +71,23 @@ describe('published wait reasons', () => {
 	);
 
 	it("uses the server's reasons, each wait keyed as the lineage derivation keys it", () => {
-		const links = publishedLinks(published)!;
+		const links = waitLinks(published, info, catalog);
 		expect(links.get(pairKey('customers', 'orders'))).toEqual([{ from: 'model:customer_dim', to: 'model:orders' }]);
 		expect(links.get(pairKey('orders', 'shipments'))).toEqual([{ from: 'model:order_lines', to: 'model:shipments' }]);
 		expect(links.get(pairKey('inventory', 'shipments'))).toEqual([]);
 	});
 
 	it('draws a direct wait the server gives no reasons for dashed', () => {
-		const { edges } = memberGraph(published, info, { catalog, links: publishedLinks(published)! });
+		const { edges } = memberGraph(published, info, { catalog, links: waitLinks(published, info, catalog) });
 		const style = (from: string, to: string) => String(edges.find((e) => e.source === memberNodeId(from) && e.target === memberNodeId(to))!.style);
 		expect(style('inventory', 'shipments')).toContain('stroke-dasharray');
 		expect(style('orders', 'shipments')).not.toContain('stroke-dasharray');
 	});
 
-	it('has none to give for a snapshot that predates them, so the page works them out from lineage', () => {
-		expect(publishedLinks(members)).toBeNull();
+	it('works them out from lineage for a snapshot that predates them', () => {
+		const derived = waitLinks(members, info, catalog);
+		expect(derived).toEqual(links);
+		expect(derived.get(pairKey('customers', 'orders'))?.length).toBeGreaterThan(0);
 	});
 });
 

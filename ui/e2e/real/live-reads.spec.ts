@@ -80,6 +80,37 @@ test('a cold open of a group run page reads each run once, and its cost once for
 	expect(Math.max(...Object.values(first)), JSON.stringify(first)).toBe(1);
 });
 
+test('a cold open whose group read answers as its job runs become known still reads the group once', async ({ page }) => {
+	// A job run failed, so the run detail's last read is its root failures, and the page learns its job runs from that
+	// answer. The group's first follow answers straight after it, while the page waits to paint before reading on.
+	const reads = apiReads(page);
+	await holdFeed(page);
+	let followed!: () => void;
+	const followReady = new Promise<void>((resolve) => (followed = resolve));
+	let rootsAnswered!: () => void;
+	const rootsDone = new Promise<void>((resolve) => (rootsAnswered = resolve));
+	await page.route(new RegExp(`/runs/${group}/root-failures(\\?|$)`), async (route) => {
+		const response = await route.fetch();
+		await followReady;
+		await route.fulfill({ response });
+		rootsAnswered();
+	});
+	await page.route(new RegExp(`/runs/${group}/follow(\\?|$)`), async (route) => {
+		const response = await route.fetch();
+		followed();
+		await rootsDone;
+		await route.fulfill({ response });
+	});
+	// A runner as slow as CI's, so the paint after the job runs arrive comes after the group's answer.
+	await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+	await page.goto(`${server.uiUrl}/runs/${group}`);
+	await expect(page.getByText('hold_job').first()).toBeVisible({ timeout: 30_000 });
+	await quiet(page, reads);
+	const first = reads.since(0);
+	expect(first['runs/<group>/root-failures'], 'a job run failed').toBe(1);
+	expect(Object.fromEntries(['group', 'load_job', 'stage_job', 'hold_job'].map((run) => [run, first[`runs/<${run}>/follow`] ?? 0])), JSON.stringify(first)).toEqual({ group: 1, load_job: 1, stage_job: 1, hold_job: 1 });
+});
+
 test('a group page with its run under way reads no run, job or runs listing while nothing moves', async ({ page }) => {
 	const reads = apiReads(page);
 	await page.goto(`${server.uiUrl}/jobs/nightly_job_group`);

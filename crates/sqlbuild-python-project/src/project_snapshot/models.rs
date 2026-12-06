@@ -634,6 +634,7 @@ impl WorkerBuild {
         let kind = field(resource_kind, "value")?.extract::<String>()?;
         let kind = match kind.as_str() {
             "table" | "view" | "snapshot" | "custom" => "model",
+            "loader" => "source",
             kind => kind,
         };
         self.start_key(py, &format!("{kind}:{name}"))
@@ -655,7 +656,7 @@ impl WorkerBuild {
         self.finish_key(py, &format!("asset:{name}"), NodeOutcome::Cancelled)
     }
 
-    /// `start_key` without the cancellation check.
+    /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         if self.execution.claim.request.selection.contains(key)
             && !self

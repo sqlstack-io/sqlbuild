@@ -771,8 +771,8 @@ def test_given_shared_downstream_failure_when_building_then_blocks_all_source_ap
                 "python    asset     prepare_orders",
                 "SKIP",
                 "no input",
-                "fact_orders          SKIP     upstream raw_orders was skipped",
-                "Skipped (3):\n  1  upstream raw_orders was skipped: fact_orders\n",
+                "fact_orders          SKIP     upstream prepare_orders was not run",
+                "Skipped (3):\n  2  upstream prepare_orders was not run: fact_orders, raw_orders\n",
             ),
             expected_absent_tables=("raw_orders", "fact_orders"),
         ),
@@ -1868,9 +1868,7 @@ def test_given_prior_loader_result_when_later_task_reads_result_then_uses_loader
             },
             command=("--no-color", "build", "--select", "+fact_events"),
             expected_exit_code=0,
-            expected_rows=(
-                ("raw_events", "skipped", "Upstream node hard-skipped: prepare_events"),
-            ),
+            expected_rows=(("raw_events", "skipped", "upstream prepare_events was not run"),),
         ),
     ),
     ids=lambda case: case.description,
@@ -2042,8 +2040,8 @@ def test_given_local_target_override_when_running_python_then_every_context_sees
     # Each command (build, load, check) sets the provider up once, before its first node runs.
     assert [str(line.pop("node")) for line in recorded] == [
         "provider",
-        "asset",
         "loader",
+        "asset",
         "check",
         "provider",
         "loader",

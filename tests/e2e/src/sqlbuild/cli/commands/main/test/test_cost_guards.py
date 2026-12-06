@@ -250,7 +250,7 @@ def test_given_slow_unit_test_when_limit_expires_then_test_times_out_and_run_con
                 "[C417] Model 'order_scans' timed out after",
                 "Limit set by:  max_duration in MODEL() header",
                 "Cancellation:  confirmed; the running statement stopped",
-                "Skipped (1):\n  1  upstream order_scans timed out: order_scan_summary",
+                "Skipped (1):\n  1  upstream order_scans failed: order_scan_summary",
                 "FAIL=0  TIMEOUT=1  SKIP=1  TOTAL=3",
             ),
             expected_tables=(

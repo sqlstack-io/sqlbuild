@@ -17,6 +17,7 @@ from typing import Any, ClassVar, cast
 import pytest
 
 from sqlbuild._native import (
+    BuildVerdicts,
     CommandTerminated,
     DiscoveredAssetFunction,
     DiscoveredProjectInputs,
@@ -216,8 +217,8 @@ def run_read_side(
 
     tracker: ReadSidePythonExecutionTracker = ReadSidePythonExecutionTracker(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=item_runtime(adapter=adapter, probe=probe),
         identity_recorder=ignore_identity,
         on_node_complete=probe.report,
@@ -235,6 +236,7 @@ def run_ingress(
 
     return execute_ingress_python_loader_nodes(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
         loader_functions=(),
         source_map={},
@@ -309,8 +311,8 @@ def run_writing_read_side(
 
     tracker: ReadSidePythonExecutionTracker = ReadSidePythonExecutionTracker(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=runtime,
     )
     tracker.dispatch_ready_python_nodes()
@@ -324,6 +326,7 @@ def run_writing_ingress(
 
     return execute_ingress_python_loader_nodes(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
         loader_functions=(),
         source_map={},
@@ -528,8 +531,8 @@ def run_persisting_read_side(
     config: dict[str, object] = {"database": str(database)}
     ReadSidePythonExecutionTracker(
         python_graph=graph,
+        verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        scheduled_sql_names=frozenset(),
         runtime=PythonNodeRuntime(
             adapter=adapter,
             connection_config=config,

@@ -710,7 +710,7 @@ note = "Shape rule: data enums and aliases only (AuditSeverity, AuditRunScope, A
 [[stays]]
 path = "compiler/python_nodes/types.py"
 rule = 1
-note = "Shape rule: data enums and aliases only (PythonNodeKind, PythonNodeStatus, SkipMode, PythonNodeFanInAction), no logic; consumed by assets.py, assets.pyi, executor/load/_helpers/dag_runtime.py and 16 more."
+note = "Shape rule: data enums and aliases only (PythonNodeKind, PythonNodeStatus, SkipMode), no logic; consumed by assets.py, assets.pyi, executor/load/_helpers/dag_runtime.py and 16 more."
 
 [[stays]]
 path = "compiler/macro_bridge/constants.py"

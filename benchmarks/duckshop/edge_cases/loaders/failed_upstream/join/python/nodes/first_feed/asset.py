@@ -1,0 +1,17 @@
+import os
+
+from python.nodes.shared.notes import note
+
+from sqlbuild.assets import SkipMode, asset
+
+
+@asset()
+def first_feed(ctx):
+    """Fetch the first feed."""
+    note("first_feed")
+    outcome = os.environ.get("FIRST_FEED")
+    if outcome == "fail":
+        raise RuntimeError("first feed offline")
+    if outcome == "skip":
+        return ctx.skip(reason="nothing new", mode=SkipMode.SOFT)
+    return ctx.result(payload={"n": 1})

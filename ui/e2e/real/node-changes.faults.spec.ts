@@ -7,6 +7,9 @@ import { RealServer, type RunNodeChanges } from './server';
 // full read returns. Leaving one answer out does not, so the comparison can tell a gap; a version the server can't
 // answer from gets everything, marked full, never an empty change.
 
+// One server for the file: every test runs in the worker that started it.
+test.describe.configure({ mode: 'serial' });
+
 let server: RealServer;
 
 test.beforeAll(async () => {
@@ -30,6 +33,80 @@ const shape = (held: HeldNodes) =>
 		.sort(([a], [b]) => a.localeCompare(b));
 const replay = (answers: RunNodeChanges[]) => answers.reduce((held, answer) => (applyNodeChanges(held, answer), held), heldNodes());
 const nodeCount = (answer: RunNodeChanges) => answer.runs.reduce((sum, run) => sum + run.nodes.length, 0);
+const running = (held: HeldNodes, runId: string | undefined) => [...(held.runs.get(runId ?? '')?.values() ?? [])].some((n) => n.status === 'running');
+
+/**
+ * Reads changes into `held` until `ready` holds for what it holds and a full read lands on the version it holds, so the
+ * two describe one moment, and answers that full read. Deciding on what the server shows instead lets a node move after
+ * the last read, and the full read then carries a change the page has not read yet.
+ */
+async function settledFullRead(
+	until: (what: string, check: () => Promise<boolean>) => Promise<void>,
+	what: string,
+	{ held, read, fullRead, ready }: { held: HeldNodes; read: () => Promise<unknown>; fullRead: () => Promise<RunNodeChanges>; ready: () => Promise<boolean> }
+): Promise<RunNodeChanges> {
+	let full: RunNodeChanges | undefined;
+	await until(what, async () => {
+		await read();
+		if (!(await ready())) return false;
+		full = await fullRead();
+		return full.version === held.version;
+	});
+	return full!;
+}
+
+// Scripted runs of two nodes, where one moves once at a given point, as a live run's nodes do between two reads. Each
+// control is a wait without the version check, which compares before the page has read the move.
+for (const { name, hold, afterRead, beforeFullRead, stopsEarly } of [
+	{
+		name: 'a node that starts after a read',
+		hold: 'pending',
+		afterRead: ['asset:hold', 'running'],
+		// The spec's old wait: read, then ask the server whether the held node started.
+		stopsEarly: (statuses: Map<string, string>) => statuses.get('asset:hold') === 'running'
+	},
+	{
+		name: 'another node that moves once the held node is seen running',
+		hold: 'running',
+		beforeFullRead: ['asset:other', 'success'],
+		stopsEarly: (_: Map<string, string>, held: HeldNodes) => running(held, 'hold')
+	}
+] as const) {
+	test(`${name} is read before the page is compared with a full read`, async () => {
+		const scripted = () => {
+			let version = 1;
+			const statuses = new Map<string, string>([
+				['asset:hold', hold],
+				['asset:other', 'pending']
+			]);
+			const moves: { afterRead?: readonly [string, string]; beforeFullRead?: readonly [string, string] } = { afterRead, beforeFullRead };
+			const move = (step: 'afterRead' | 'beforeFullRead') => {
+				const change = moves[step];
+				moves[step] = undefined;
+				if (change) [version] = [version + 1, statuses.set(...change)];
+			};
+			const answer = (full: boolean): RunNodeChanges => ({ full, version, runs: [{ run_id: 'hold', whole: full, nodes: [...statuses].map(([node_key, status]) => ({ node_key, status })) }] });
+			const held = heldNodes();
+			const read = async () => {
+				applyNodeChanges(held, answer(held.version === null));
+				move('afterRead');
+			};
+			const fullRead = async () => (move('beforeFullRead'), answer(true));
+			return { held, read, fullRead, statuses };
+		};
+		const poll = async (what: string, check: () => Promise<boolean>) => {
+			for (let i = 0; i < 5; i++) if (await check()) return;
+			throw new Error(`never settled: ${what}`);
+		};
+
+		const run = scripted();
+		const full = await settledFullRead(poll, 'the held node', { ...run, ready: async () => running(run.held, 'hold') });
+		expect(shape(run.held)).toEqual(shape(replay([full])));
+		const control = scripted();
+		await poll('the held node', async () => (await control.read(), stopsEarly(control.statuses, control.held)));
+		expect(shape(control.held), 'control').not.toEqual(shape(replay([await control.fullRead()])));
+	});
+}
 
 test('node changes applied in turn over a live group run, across a server restart, equal a full read', async () => {
 	test.setTimeout(300_000);
@@ -43,12 +120,13 @@ test('node changes applied in turn over a live group run, across a server restar
 		return answer;
 	};
 
-	await server.until('hold_job to build its held node', async () => {
-		await read();
-		const hold = (await server.members(group)).find((r) => r.job_key === 'hold_job');
-		return !!hold && (await server.nodes(hold.run_id)).some((n) => n.status === 'running');
+	const midRun = await settledFullRead((what, check) => server.until(what, check), 'hold_job to build its held node, as the page holds it', {
+		held,
+		read,
+		fullRead: () => server.nodeChanges(group),
+		ready: async () => running(held, (await server.members(group)).find((r) => r.job_key === 'hold_job')?.run_id)
 	});
-	expect(shape(held), 'held mid-run').toEqual(shape(replay([await server.nodeChanges(group)])));
+	expect(shape(held), 'held mid-run').toEqual(shape(replay([midRun])));
 
 	// The version lives in the control database: after a restart the next read is still a change, not everything.
 	const before = held.version;
@@ -56,8 +134,9 @@ test('node changes applied in turn over a live group run, across a server restar
 	await server.restartServer();
 	// It answers while it connects to the control database, with 503s until then.
 	await server.until('the restarted server to read the control database', async () => !!(await read()));
+	// The version is the group's newest run event, so any event since the last read moves it on.
 	const afterRestart = answers.at(-1)!;
-	expect([afterRestart.full, afterRestart.version], 'the first read after the restart').toEqual([false, before]);
+	expect([afterRestart.full, afterRestart.version >= before], 'the first read after the restart').toEqual([false, true]);
 
 	server.release();
 	await server.until('the group run to end', async () => {

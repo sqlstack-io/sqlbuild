@@ -9,6 +9,7 @@ from pathlib import Path
 
 from sqlbuild._native import (
     AuditPlanEntry,
+    BuildVerdicts,
     CompiledObjectKey,
     CompiledRelationLocation,
     DiscoveredLoaderFunction,
@@ -17,7 +18,6 @@ from sqlbuild._native import (
     ModelPlanEntry,
     SeedPlanEntry,
     SnapshotsConfig,
-    SourceEntry,
     SourceLoadPlanEntry,
     SqlTestPlanEntry,
     TargetSettings,
@@ -144,8 +144,6 @@ class BuildCustomizations:
 
     custom_materializations: Mapping[str, Callable[..., MaterializationResult]] | None = None
     loader_functions: tuple[DiscoveredLoaderFunction, ...] = ()
-    source_load_gate: Callable[[SourceEntry], tuple[str, str] | None] | None = None
-    """Why and how (`hard` or `soft`) a source load is skipped before it starts."""
 
 
 @dataclass(frozen=True)
@@ -153,9 +151,9 @@ class BuildInitialState:
     """Pre-seeded scheduler state carried in from earlier lifecycle phases."""
 
     warehouse_relations: dict[str, RelationInfo] | None = None
-    precompleted_keys: frozenset[CompiledObjectKey] = frozenset()
     initial_load_results: tuple[LoadExecutionResult, ...] = ()
-    initial_blocked_causes: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
+    verdicts: BuildVerdicts | None = None
+    """Whether each node runs, and the SQL nodes already done; the plan's own when None."""
 
 
 @dataclass(frozen=True)
@@ -196,8 +194,6 @@ class SourceAuditRunResult:
     blocked: bool
     executed_source_names: tuple[str, ...] = field(default_factory=tuple)
     failed_source_names: tuple[str, ...] = field(default_factory=tuple)
-    newly_blocked: dict[CompiledObjectKey, str] = field(default_factory=dict)
-    """Each node a failed source audit blocks, with why."""
     audit_results: tuple[AuditExecutionResult, ...] = field(default_factory=tuple)
 
 

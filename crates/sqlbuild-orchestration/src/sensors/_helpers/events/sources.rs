@@ -30,7 +30,7 @@ pub(crate) async fn next_source_event(
             return Ok((
                 transaction,
                 NextEvent::Found {
-                    event,
+                    event: Box::new(event),
                     cursor_after: cursor.clone(),
                 },
             ));

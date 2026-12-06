@@ -829,7 +829,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				const outcome = data.outcome;
 				if (outcome) {
 					const result = planResultOf(outcome);
-					if (result.members) return { ...result, requestId };
+					if (result.members) return { ...result, requestId, ...(data.answered_seconds != null ? { answeredSeconds: data.answered_seconds } : {}) };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;
@@ -979,6 +979,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const wanted = (wire: Wire['PersonPlatformEvent']) =>
 				(query.locationId === undefined || (wire.location_id && wire.target ? locationKey(wire.location_id, wire.target) : null) === query.locationId) &&
 				wire.event.kind !== 'run_failed' &&
+				wire.event.kind !== 'run_blocked' &&
 				(!query.kinds?.length || query.kinds.includes(wire.event.kind));
 			/** Each scan skips the events the person may not see, so one can come back short; keep scanning until enough match. */
 			const unreadable: Wire['UnreadablePlatformEvent'][] = [];

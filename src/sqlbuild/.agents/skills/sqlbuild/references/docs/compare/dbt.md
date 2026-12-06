@@ -30,18 +30,37 @@ sources and runs every model in between, on DuckDB on your laptop or on the ware
 | Typed, parameterised cases | Yes | No |
 | Assertions inside tests | `__assert__` CTEs | No; data tests run on built tables |
 
-Here the first test runs three real models from mocked sources:
+Mock the sources and say what the last model should return. Every model in between runs for real.
+
+```sql
+TEST();
+
+WITH
+__source__raw__orders AS (
+  SELECT 1 AS id, 100 AS customer_id, 3 AS quantity,
+    '2026-04-01 10:00' AS ordered_at
+),
+__source__raw__payments AS (
+  SELECT 10 AS id, 1 AS order_id, 2850 AS amount_cents,
+    'card' AS payment_method, '2026-04-01 10:05' AS paid_at,
+    'success' AS status
+),
+-- stg_orders and stg_payments run for real
+__expected__daily_revenue AS (
+  SELECT '2026-04-01' AS revenue_date, 1 AS order_count,
+    3 AS waffles_sold, 2850 AS total_revenue_cents,
+    28.5 AS total_revenue_dollars, 2850 AS avg_order_value_cents
+)
+SELECT 1
+```
 
 ```text
-$ sqb test
-Tests ready  4 selected, 4 local
+$ sqb test --select test_daily_revenue_chain
+Tests ready  1 selected, 1 local
 
-  1/4  test  test_daily_revenue_chain      PASS  local  0.02s  3 real models
-  2/4  test  test_fact_orders              PASS  local  0.01s  1 real model
-  3/4  test  calculates_line_total_cents   PASS  local  0.01s
-  4/4  test  test_stg_orders               PASS  local  0.01s  1 real model
+  1/1  test  test_daily_revenue_chain  PASS  local  0.01s  3 real models
 
-✓ Completed successfully  PASS=4  FAIL=0  TOTAL=4  (0.43s)
+✓ Completed successfully  PASS=1  FAIL=0  TOTAL=1  (0.64s)
 ```
 
 See [Tests](../concepts/testing.md) and [Scenarios](../concepts/scenarios.md).

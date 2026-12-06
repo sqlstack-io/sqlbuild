@@ -27,6 +27,7 @@ pub mod debug_report;
 pub mod diagnostic_routing;
 pub mod diagnostic_text;
 pub mod event_export;
+pub mod execution_graph;
 pub mod fingerprint_identity;
 pub mod format_command;
 pub mod freshness_text;

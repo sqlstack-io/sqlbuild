@@ -2,7 +2,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlbuild.compiler.python_nodes.types import (
-    PythonNodeFanInAction,
     PythonNodeKind,
     PythonNodeStatus,
     SkipMode,
@@ -21,15 +20,6 @@ class PythonNodeReturnNormalizationTestCase:
     expected_materialized: bool | None
     expected_skip_mode: SkipMode | None
     expected_skip_reason: str | None
-
-
-@dataclass(frozen=True)
-class PythonNodeFanInPolicyTestCase:
-    description: str
-    upstream_statuses: tuple[PythonNodeStatus, ...]
-    upstream_skip_modes: tuple[SkipMode | None, ...]
-    expected_action: PythonNodeFanInAction
-    expected_reason: str | None
 
 
 @dataclass(frozen=True)
@@ -132,13 +122,10 @@ class IngressSchedulerSkipLifecycleTestCase:
 class ReadSidePythonTrackerTestCase:
     description: str
     selected_names: frozenset[str]
-    completed_sql_names: tuple[str, ...]
     expected_result_names: tuple[str, ...]
     expected_call_order: tuple[str, ...]
     expected_statuses: tuple[PythonNodeStatus, ...]
     expected_skip_reasons: tuple[str | None, ...] = ()
-    failed_sql_names: tuple[str, ...] = ()
-    scheduled_sql_names: frozenset[str] = frozenset({"stg_orders"})
 
 
 @dataclass(frozen=True)

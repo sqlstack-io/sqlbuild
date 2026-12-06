@@ -17,6 +17,7 @@ use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 
 use crate::bindings::_helpers::build_command::policies::build_command_error;
+use crate::bindings::_helpers::build_command::verdicts::BuildVerdicts;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -252,6 +253,8 @@ pub(crate) struct ReadSideInputs<'py> {
     pub(crate) project_relations: Bound<'py, PyAny>,
     pub(crate) providers: Bound<'py, PyAny>,
     pub(crate) target_config: Option<TargetSettingsValues>,
+    /// Whether each Python node runs, shared with the ingress run before it when there is one.
+    pub(crate) verdicts: Option<Bound<'py, BuildVerdicts>>,
 }
 
 fn reference_kind(reference: &Bound<'_, PyAny>) -> PyResult<String> {
@@ -498,13 +501,17 @@ pub(crate) fn run_read_side_dependencies<'py>(
     if !read_side_names.is_truthy()? {
         return Ok(PyTuple::empty(py).into_any());
     }
+    let verdicts: Bound<'py, BuildVerdicts> = match &inputs.verdicts {
+        Some(verdicts) => verdicts.clone(),
+        None => Bound::new(py, BuildVerdicts::python_only(&inputs.python_graph)?)?,
+    };
     let tracker: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::CreateReadSidePythonExecutionTracker)?,
         &[
             ("python_graph", inputs.python_graph.clone()),
             ("selected_python_names", read_side_names),
-            ("scheduled_sql_names", PyFrozenSet::empty(py)?.into_any()),
             ("runtime", node_runtime(inputs)?),
+            ("verdicts", verdicts.into_any()),
         ],
     )?;
     tracker.call_method0("dispatch_ready_python_nodes")?;
@@ -526,6 +533,7 @@ fn run_check_read_side_dependencies<'py>(
         READ_SIDE_OPTIONS,
     )?;
     run_read_side_dependencies(&ReadSideInputs {
+        verdicts: None,
         adapter: arguments.value("adapter")?,
         connection_config: arguments.value("connection_config")?,
         connection: arguments.value("connection")?,

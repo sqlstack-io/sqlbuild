@@ -1,4 +1,5 @@
-import type { GroupPlanMember } from '$lib/api';
+import type { GroupPlanMember, JobGroupMember } from '$lib/api';
+import { directWaits, memberReach } from '$lib/lineage/member-graph';
 import { willRunCount } from './cant-run';
 import { migrationSteps } from './plan-steps';
 import { planSectionCounts, planTotals } from './plan-totals';
@@ -22,8 +23,51 @@ export function memberWillRun(member: GroupPlanMember): number | null {
 
 /** Why Run waits on a group plan's members that couldn't be planned, naming them; null when every member was planned. */
 export function memberFailureReason(members: readonly GroupPlanMember[]): string | null {
+	const failure = memberFailure(members);
+	return failure && `${failure.named.join(' and ')}${failure.rest} couldn't be planned. ${failure.fix}`;
+}
+
+/** The members a group plan couldn't plan, as its failure line names them: up to two by name, more as a count after the first. */
+export function memberFailure(members: readonly GroupPlanMember[]): { named: string[]; rest: string; fix: string } | null {
 	const failed = members.filter((m) => m.error).map((m) => m.job);
 	if (!failed.length) return null;
-	const named = failed.length === 1 ? failed[0] : failed.length === 2 ? `${failed[0]} and ${failed[1]}` : `${failed[0]} and ${failed.length - 1} other jobs`;
-	return `${named} couldn't be planned. Fix ${failed.length === 1 ? 'it' : 'them'} and plan again.`;
+	const fix = `Fix ${failed.length === 1 ? 'it' : 'them'} and plan again.`;
+	return failed.length <= 2 ? { named: failed, rest: '', fix } : { named: [failed[0]], rest: ` and ${failed.length - 1} other jobs`, fix };
+}
+
+/** A stage's jobs and the nodes their plans will run, for its header; members that couldn't be planned add no nodes. */
+export function stageTotals(members: readonly GroupPlanMember[]): { jobs: number; toRun: number } {
+	return { jobs: members.length, toRun: members.reduce((sum, m) => sum + (memberWillRun(m) ?? 0), 0) };
+}
+
+/** How each other member relates to `focus`: one it waits for, directly or through others, or one waiting for it, with the nodes behind a direct wait. */
+export type MemberRelation = { side: 'up' | 'down'; why: string | null };
+
+/** The members `focus` waits for and those waiting for it, as the group's declaration orders them. */
+export function memberRelations(focus: string, members: readonly JobGroupMember[]): Map<string, MemberRelation> {
+	const reach = memberReach(members);
+	const byKey = new Map(members.map((m) => [m.jobKey, m]));
+	const why = (downstream: string, upstream: string) => {
+		const reason = byKey.get(downstream)?.reasons.find((r) => r.upstreamJob === upstream);
+		return reason ? `${shortKey(reason.toNode)} reads ${shortKey(reason.fromNode)}` : null;
+	};
+	const related = new Map<string, MemberRelation>();
+	for (const up of reach.up.get(focus) ?? []) related.set(up, { side: 'up', why: why(focus, up) });
+	for (const down of reach.down.get(focus) ?? []) related.set(down, { side: 'down', why: why(down, focus) });
+	return related;
+}
+
+const shortKey = (key: string) => key.slice(key.indexOf(':') + 1);
+
+/** A member card's tooltip: its full name, then the members it waits for directly, each with the nodes behind the wait. */
+export function memberTitle(job: string, members: readonly JobGroupMember[] | null): string {
+	if (!members) return job;
+	const waits = directWaits(members).direct.get(job) ?? [];
+	const reasons = members.find((m) => m.jobKey === job)?.reasons ?? [];
+	const lines = waits.slice(0, 4).map((up) => {
+		const reason = reasons.find((r) => r.upstreamJob === up);
+		return `Waits for ${up}${reason ? `: ${shortKey(reason.toNode)} reads ${shortKey(reason.fromNode)}` : ''}`;
+	});
+	if (waits.length > 4) lines.push(`and ${waits.length - 4} more`);
+	return [job, ...lines].join('\n');
 }

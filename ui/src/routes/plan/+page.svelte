@@ -34,7 +34,12 @@
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
 	import PlanTimings from '$lib/run/plan-timings.svelte';
-	import { memberFailureReason, memberWillRun, planStages } from '$lib/run/group-plan';
+	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTitle, memberWillRun, planStages, stageTotals } from '$lib/run/group-plan';
+	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import Loading from '$lib/components/loading.svelte';
+	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
+	import { seconds } from '$lib/run/plan-timings';
+	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { planSectionCounts } from '$lib/run/plan-totals';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
@@ -74,6 +79,12 @@
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
 	const jobDetail = createResource((client, scope) => (job ? client.getJob(scope, job) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */
+	const memberJobs = createResource(async (client, scope) => {
+		if (!jobDetail.data?.groupMembers) return null;
+		const jobs = await client.listJobs(scope);
+		return new Map<string, MemberInfo>(jobs.map((j) => [j.key, { nodeCount: j.nodeCount, lastRun: j.lastRun, description: j.description, nodes: j.nodes, sourceFile: j.sourceFile }]));
+	}, ['jobs', 'snapshot']);
 	/** A job run's permissions, which the server checks when Run is pressed; the dry run only checks ad-hoc ones. */
 	const jobPermissions = $derived(
 		job
@@ -86,7 +97,7 @@
 
 	// The command stays in the address, so a plan can be shared or reopened.
 	$effect(() => {
-		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
+		const href = `/plan?cmd=${encodeURIComponent(cmd.trim())}${section ? `&section=${encodeURIComponent(section)}` : ''}${member ? `&member=${encodeURIComponent(member)}` : ''}`;
 		const timer = setTimeout(() => {
 			if (appPath(page.url.pathname) === '/plan' && appPath(page.url.pathname) + page.url.search !== href) void goto(to(href), { replaceState: true, keepFocus: true, noScroll: true });
 		}, 400);
@@ -130,8 +141,22 @@
 	let plan = $state<PlanDocument | null>(null);
 	/** A job group's plan instead: one plan per member, in the group's order; `member` is the one shown. */
 	let members = $state<GroupPlanMember[] | null>(null);
-	let member = $state<string | null>(null);
+	/** The member whose plan shows; none until one is picked, or the address names one. */
+	let member = $state<string | null>(page.url.searchParams.get('member'));
+	/** The member card under the pointer or focused, whose waits light up over the selected member's. */
+	let hovered = $state<string | null>(null);
+	/** Seconds the whole of a group's plan took to answer. */
+	let answeredSeconds = $state<number | null>(null);
 	const memberShown = $derived(members?.find((m) => m.job === member) ?? null);
+	/** The waits between the members a group's plan holds, as the group's jobs read at the current version declare them. */
+	const groupWaits = $derived(members && jobDetail.data?.groupMembers ? jobDetail.data.groupMembers.filter((g) => members!.some((m) => m.job === g.jobKey)) : null);
+	/** The members the hovered or selected member waits for, and those waiting for it. */
+	const relations = $derived.by(() => {
+		const focus = hovered ?? member;
+		return focus && groupWaits ? memberRelations(focus, groupWaits) : null;
+	});
+	/** The members a group plan couldn't plan, as the failure line names them, each a way to its error. */
+	const failedMembers = $derived(members ? memberFailureOf(members) : null);
 	/** The plan in view: the plan, or the member's shown of a group's. */
 	const shownPlan = $derived(plan ?? memberShown?.plan ?? null);
 	/** Every plan the result holds, with the member each belongs to in a group's. */
@@ -163,8 +188,11 @@
 				if (result.plan || result.members) {
 					plan = result.plan;
 					members = result.members ?? null;
-					// A member that couldn't be planned shows first; else the one shown before, while the group still has it.
-					if (result.members) member = (result.members.find((m) => m.error) ?? result.members.find((m) => m.job === member) ?? result.members[0])?.job ?? null;
+					// The member shown before stays while the group still has it; else the group's totals show until one is picked.
+					if (!result.members?.some((m) => m.job === member)) member = null;
+					// The cards are new: one that left from under the pointer sends no pointerleave.
+					hovered = null;
+					answeredSeconds = result.members ? (result.answeredSeconds ?? null) : null;
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
@@ -524,12 +552,22 @@
 						<SegmentedFilter label="View" value={tab} options={[{ value: 'plan' as const, label: shown.verb === 'build' ? 'Plan' : 'Nodes' }, { value: 'graph' as const, label: 'Graph' }, ...(hasChecks ? [{ value: 'checks' as const, label: 'Checks', ...(planChecks ? { count: planChecks.length } : {}) }] : [])]} onselect={(v) => (view = v)} />
 					</div>
 					{#if shown.verb === 'build' && (plan || members)}
-						{#if shownPlan?.timings}<span class="ml-auto"><PlanTimings plan={shownPlan} timings={shownPlan.timings} now={app.now} /></span>{/if}
-						<Button variant="ghost" size="sm" class={shownPlan?.timings ? '' : 'ml-auto'} onclick={replan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
+						{#if members && answeredSeconds !== null}
+							<span class="ml-auto planned-in" data-testid="group-planned-in" title="From asking for the group's plan to its answer, every job's plan included"><TimerIcon />Planned in {seconds(answeredSeconds)} s</span>
+						{:else if !members && shownPlan?.timings}<span class="ml-auto"><PlanTimings plan={shownPlan} timings={shownPlan.timings} now={app.now} /></span>{/if}
+						<Button variant="ghost" size="sm" class={(members ? answeredSeconds !== null : shownPlan?.timings) ? '' : 'ml-auto'} onclick={replan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
 					{/if}
 				</div>
 			{/if}
-			{#if tab === 'graph' && shown?.verb && catalog.data && (shown.verb !== 'build' || planParts.length)}
+			{#if tab === 'graph' && shown?.verb === 'build' && members && (groupWaits || jobDetail.loading || jobDetail.error)}
+				{#if groupWaits && memberJobs.data}
+					<div class="graph" data-testid="group-plan-graph"><GraphBoundary><MemberGraph members={groupWaits} info={memberJobs.data} catalog={catalog.data ?? []} links={waitLinks(groupWaits, memberJobs.data, catalog.data ?? [])} /></GraphBoundary></div>
+				{:else if jobDetail.error || memberJobs.error}
+					<p class="faint graph-note">{jobDetail.error ?? memberJobs.error}</p>
+				{:else}
+					<div class="graph-note"><Loading /></div>
+				{/if}
+			{:else if tab === 'graph' && shown?.verb && catalog.data && (shown.verb !== 'build' || planParts.length)}
 				{#if graphKeys.length < picked.length}
 					<p class="faint graph-note">{picked.length} nodes are too many to draw, so the graph shows only the {graphKeys.length === 1 ? 'model' : `${graphKeys.length} models`} this plan changes.</p>
 				{/if}
@@ -566,24 +604,49 @@
 					upstreamOf={(key) => byKey.get(key)?.upstream ?? []}
 				/>
 			{:else if shown?.verb === 'build' && members}
+				{@const groupStages = planStages(members)}
+				{@const totals = stageTotals(members)}
 				<div class="group-plan" data-testid="group-plan">
-					<nav class="stages" aria-label="Jobs in the group, by stage">
-						{#each planStages(members) as stage (stage.stage)}
-							<div class="stage" data-testid="plan-stage" data-stage={stage.stage}>
-								<span class="stage-label">Stage {stage.stage + 1}</span>
-								{#each stage.members as m (m.job)}
-									{@const runs = memberWillRun(m)}
-									<!-- raw-button: picks the member whose plan shows below -->
-									<button class="member" class:on={m.job === member} class:failed={!!m.error} aria-pressed={m.job === member} data-testid="plan-member" data-job={m.job} onclick={() => (member = m.job)}>
-										<span class="mono">{m.job}</span>
-										<span class="count">{m.error ? "Couldn't plan" : runs?.toLocaleString()}</span>
-									</button>
-								{/each}
-							</div>
+					<p class="group-totals" data-testid="group-plan-totals"><b>{totals.jobs.toLocaleString()}</b> {noun(totals.jobs, 'job')} in <b>{groupStages.length}</b> {noun(groupStages.length, 'stage')} <span>·</span> <b>{totals.toRun.toLocaleString()}</b> to run</p>
+					<div class="stages" role="group" aria-label="Jobs in the group, by stage">
+						{#each groupStages as stage (stage.stage)}
+							{@const counts = stageTotals(stage.members)}
+							<section class="stage-row" data-testid="plan-stage" data-stage={stage.stage}>
+								<h3 class="stage-label">Stage {stage.stage + 1} <span>·</span> {plural(counts.jobs, 'job')} <span>·</span> {counts.toRun.toLocaleString()} to run</h3>
+								<div class="cards">
+									{#each stage.members as m (m.job)}
+										{@const runs = memberWillRun(m)}
+										{@const relation = relations?.get(m.job)}
+										<!-- raw-button: picks the member whose plan shows below; picking it again shows the group's totals -->
+										<button
+											class="member"
+											class:on={m.job === member}
+											class:failed={!!m.error}
+											class:up={relation?.side === 'up'}
+											class:down={relation?.side === 'down'}
+											aria-pressed={m.job === member}
+											data-testid="plan-member"
+											data-job={m.job}
+											data-relation={relation?.side}
+											title={memberTitle(m.job, groupWaits)}
+											onclick={() => (member = member === m.job ? null : m.job)}
+											onpointerenter={() => (hovered = m.job)}
+											onpointerleave={() => (hovered = null)}
+											onfocus={() => (hovered = m.job)}
+											onblur={() => (hovered = null)}
+										>
+											<span class="name mono">{m.job}</span>
+											<span class="count">{m.error ? "Couldn't plan" : `${(runs ?? 0).toLocaleString()} to run`}</span>
+										</button>
+									{/each}
+								</div>
+							</section>
 						{/each}
-					</nav>
+					</div>
 					{#if !members.length}
 						<p class="faint graph-note">No job in the group selects a node.</p>
+					{:else if !memberShown}
+						<p class="faint graph-note" data-testid="group-plan-pick">Pick a job to see its plan.</p>
 					{:else if memberShown?.error}
 						<div class="member-error" data-testid="plan-member-error">
 							<b>{memberShown.job} couldn't be planned</b>
@@ -641,7 +704,16 @@
 
 	<div class="foot">
 		<div class="why">
-			{#if launchError}<span class="problem">{launchError}</span>{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{blockedReason}</span>{/if}
+			{#if launchError}<span class="problem">{launchError}</span>
+			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
+				<!-- Each named member opens its error in the plan above. -->
+				<span class="faint" data-testid="plan-member-failures">{#each failedMembers.named as name, i (name)}{i ? ' and ' : ''}<!-- raw-button: shows the member's error --><button
+						class="failed-name mono"
+						onclick={() => {
+							member = name;
+							view = 'plan';
+						}}>{name}</button>{/each}{failedMembers.rest} couldn't be planned. {failedMembers.fix}</span>
+			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{blockedReason}</span>{/if}
 		</div>
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
@@ -828,40 +900,59 @@
 	.graph-note {
 		margin: 0 0 8px;
 	}
-	/* A group's plan: its jobs by stage, in a row, and the plan of the one picked below them, as wide as a plan. */
+	/* A group's plan: its stages one under another, each a header and its jobs' cards, then the plan of the job picked, as wide as a plan. */
 	.group-plan {
 		display: flex;
 		max-width: calc(230px + 24px + 1100px);
 		flex-direction: column;
 		gap: 14px;
 	}
+	.group-totals {
+		margin: 0;
+		font-size: 13px;
+	}
+	.group-totals span,
+	.stage-label span {
+		color: var(--sb-text-faint);
+	}
+	.planned-in {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	.planned-in :global(svg) {
+		width: 14px;
+		height: 14px;
+	}
 	.stages {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		gap: 16px;
-		padding-bottom: 12px;
+		flex-direction: column;
+		gap: 12px;
+		padding-bottom: 14px;
 		border-bottom: 1px solid var(--border);
 	}
-	.stage {
-		display: flex;
-		min-width: 180px;
-		flex-direction: column;
-		gap: 4px;
-	}
 	.stage-label {
+		margin: 0 0 6px;
 		padding: 0 2px;
 		color: var(--muted-foreground);
-		font-size: 11px;
+		font-size: 11.5px;
 		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
+		font-variant-numeric: tabular-nums;
+	}
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+		gap: 6px;
 	}
 	.member {
 		display: flex;
+		min-width: 0;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 16px;
+		gap: 12px;
 		padding: 5px 9px;
 		border: 1px solid var(--border);
 		border-radius: 3px;
@@ -871,6 +962,12 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	.member .name {
+		overflow: hidden;
+		min-width: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.member:hover {
 		background: var(--sb-hover);
 	}
@@ -878,9 +975,25 @@
 		border-color: var(--primary);
 		box-shadow: inset 2px 0 0 var(--primary);
 	}
+	/* The jobs the hovered or picked job waits for, and those waiting for it. */
+	.member.up,
+	.member.down {
+		border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
+		background: color-mix(in srgb, var(--primary) 6%, var(--card));
+	}
 	.member .count {
+		flex: none;
 		color: var(--muted-foreground);
 		font-variant-numeric: tabular-nums;
+	}
+	.failed-name {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--sb-error);
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.member.failed {
 		border-color: color-mix(in srgb, var(--sb-error) 45%, var(--border));

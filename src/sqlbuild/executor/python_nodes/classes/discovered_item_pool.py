@@ -11,12 +11,11 @@ from threading import Lock
 from time import monotonic
 from typing import Any
 
-from sqlbuild._native import CommandTerminated, termination_requested
+from sqlbuild._native import BuildVerdicts, CommandTerminated, termination_requested
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.compiler.python_nodes.types import PythonNodeFanInAction, PythonNodeStatus
+from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
-from sqlbuild.executor.python_nodes._helpers.results import evaluate_python_node_fan_in
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
@@ -30,7 +29,6 @@ from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
     ItemSlot,
     PythonNodeExecutionResult,
-    PythonNodeFanInDecision,
     PythonNodeRunState,
     PythonNodeRuntime,
     RunningItem,
@@ -49,9 +47,11 @@ class DiscoveredItemPool:
         *,
         runtime: PythonNodeRuntime,
         run_state: PythonNodeRunState,
+        verdicts: BuildVerdicts,
         callbacks: DiscoveredItemCallbacks,
     ) -> None:
         self._runtime: PythonNodeRuntime = runtime
+        self._verdicts: BuildVerdicts = verdicts
         self._run_state: PythonNodeRunState = run_state
         self._callbacks: DiscoveredItemCallbacks = callbacks
         self._write_lock: Lock = Lock()
@@ -108,13 +108,14 @@ class DiscoveredItemPool:
             self._running[future] = RunningItem(node=node, set_name=limited[0], slot=slot)
             started.add(node.name)
             running_by_set[limited[0]] += 1
-            self._report_start(node=node, upstream=upstream)
+            self._report_start(node=node)
             _ = threads.submit(
                 copy_context().run,
                 self._run_into,
                 future=future,
                 node=node,
                 upstream_results=upstream,
+                verdicts=self._verdicts,
                 runtime=replace(
                     self._runtime, connection=slot.connection, result_store=slot.result_store
                 ),
@@ -142,18 +143,12 @@ class DiscoveredItemPool:
 
         return [self._running.pop(future) for future in list(self._running) if future.cancel()]
 
-    def _report_start(
-        self,
-        *,
-        node: ExecutablePythonNode,
-        upstream: tuple[PythonNodeExecutionResult, ...],
-    ) -> None:
-        """Report that `node` has its slot, unless its upstream results keep it from running."""
+    def _report_start(self, *, node: ExecutablePythonNode) -> None:
+        """Report that `node` has its slot, unless the build's verdicts keep it from running."""
 
         if self._callbacks.started is None:
             return
-        decision: PythonNodeFanInDecision = evaluate_python_node_fan_in(upstream_results=upstream)
-        if decision.action == PythonNodeFanInAction.RUN:
+        if self._verdicts.skip_node(node.name) is None:
             self._callbacks.started(node.name)
 
     def _settle(
