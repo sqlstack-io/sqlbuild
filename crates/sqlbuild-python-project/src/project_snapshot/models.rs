@@ -1023,13 +1023,26 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
-            // A Python node the build's verdict held back says which node's outcome did: snapshot assets and
-            // checks carry no dependencies, so the worker can't find it upstream.
-            let skipped_because_of: Option<String> =
-                match result.getattr_opt("skipped_because_of")? {
-                    Some(value) => value.extract()?,
-                    None => None,
-                };
+            // A Python node the build's verdict held back says which node's outcome did, such as a load that
+            // skipped softly, which records no cause the worker could find upstream. Only one of the run's
+            // nodes, or a node outside it that failed, is a cause the run's facts can name.
+            let verdict_root: Option<String> = match result.getattr_opt("skipped_because_of")? {
+                Some(value) => value.extract()?,
+                None => None,
+            };
+            let skipped_because_of: Option<String> = match verdict_root {
+                Some(root)
+                    if self.execution.claim.request.selection.contains(&root)
+                        || self
+                            .causes
+                            .lock()
+                            .map_err(|_| poisoned())?
+                            .contains_key(&root) =>
+                {
+                    Some(root)
+                }
+                _ => None,
+            };
             let error = match result.getattr_opt("error_code")? {
                 Some(value) => value.extract()?,
                 None => None,
@@ -1085,6 +1098,13 @@ impl WorkerBuild {
                     ..Completion::of(outcome)
                 },
             )?;
+        } else if field(result, "status")?.str()?.extract::<String>()? == "failed" {
+            // A node outside the selection, such as a managed source a build loads for the models it selects,
+            // is not one of the run's nodes, but the nodes its failure holds back name it.
+            self.causes
+                .lock()
+                .map_err(|_| poisoned())?
+                .insert(key.into(), key.into());
         }
         Ok(())
     }

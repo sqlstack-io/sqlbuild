@@ -259,6 +259,8 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
     expected_marts_started: bool = True
     # How staging_job's status reason starts: a failed run names the node that failed.
     expected_staging_reason: str = "model:broken_orders failed"
+    # model:broken_orders in staging_job; None when it follows the group's outcome.
+    expected_broken_orders: str | None = None
 
 
 @dataclass(frozen=True)
@@ -303,6 +305,9 @@ class SiblingAssetLoadTestCase:
     # The loader's source in marts_job, as (status, the node it was skipped because of).
     expected_load: tuple[str, str | None]
     expected_loader_called: bool
+    # Whether staging_job also runs an asset that relays the export, which the loader reads instead,
+    # and how that relay ends, as (status, the node it was skipped because of).
+    expected_relay: tuple[str, str | None] | None = None
 
 
 @dataclass(frozen=True)

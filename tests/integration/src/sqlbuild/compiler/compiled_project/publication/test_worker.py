@@ -259,6 +259,27 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             },
         ),
         GroupExecutionTestCase(
+            "a member whose model an unselected failed load holds back blocks the next, naming the load",
+            'SELECT CAST(order_id AS BIGINT) AS amount FROM __source("raw_orders")',
+            "SELECT amount FROM broken_orders",
+            "failed",
+            [(99,)],
+            expected_child_statuses={"staging_job": ("failed",), "marts_job": ("blocked",)},
+            expected_totals=("skipped", "source:raw_orders"),
+            expected_staging_reason="model:broken_orders was blocked by source:raw_orders",
+            expected_broken_orders="skipped",
+            files={
+                "python/nodes/loads/raw_orders/loader.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/failing_orders_loader.py"
+                ).read_text(),
+                "sql/sources/raw_orders.yml": (
+                    "sources:\n  - name: raw_orders\n    description: Partner orders.\n"
+                    "    managed: true\n    table: raw_orders\n    columns:\n"
+                    "      - name: order_id\n        type: BIGINT\n"
+                ),
+            },
+        ),
+        GroupExecutionTestCase(
             "a failed critical node stops nothing beyond the default policy",
             "WITH source(value) AS (VALUES ('invalid')) SELECT CAST(value AS INTEGER) AS amount FROM source",
             "SELECT amount FROM orders",
@@ -373,7 +394,10 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
                 "SELECT status FROM sqb_run_nodes WHERE run_id=? AND node_key='model:broken_orders'",
                 (runs["staging_job"]["run_id"],),
             ).fetchone() == (
-                {"success": "success", "warn": "success"}.get(test_case.expected_status, "failed"),
+                test_case.expected_broken_orders
+                or {"success": "success", "warn": "success"}.get(
+                    test_case.expected_status, "failed"
+                ),
             )
             assert control.execute("SELECT count(*) FROM sqb_write_claims").fetchone() == (0,)
             assert control.execute(
@@ -530,32 +554,6 @@ def test_given_a_member_held_back_by_another_s_failure_when_nobody_retries_it_th
             ],
         ),
         BlockedProducerLoadTestCase(
-            "SQLite, the member whose model fails runs the asset and the loader",
-            "sqlite",
-            loader_job="staging_job",
-            selections={"staging_job": "stg_orders broken_orders export_orders raw_exports"},
-            expected_waits=[],
-            expected_nodes=[
-                ("asset:export_orders", "skipped", "model:broken_orders"),
-                ("model:broken_orders", "failed", None),
-                ("model:stg_orders", "success", None),
-                ("source:raw_exports", "skipped", "model:broken_orders"),
-            ],
-        ),
-        BlockedProducerLoadTestCase(
-            "PostgreSQL, the member whose model fails runs the asset and the loader",
-            "postgres",
-            loader_job="staging_job",
-            selections={"staging_job": "stg_orders broken_orders export_orders raw_exports"},
-            expected_waits=[],
-            expected_nodes=[
-                ("asset:export_orders", "skipped", "model:broken_orders"),
-                ("model:broken_orders", "failed", None),
-                ("model:stg_orders", "success", None),
-                ("source:raw_exports", "skipped", "model:broken_orders"),
-            ],
-        ),
-        BlockedProducerLoadTestCase(
             "SQLite, a member of its own runs the loader after the member with the asset",
             "sqlite",
             loader_job="exports_job",
@@ -606,6 +604,18 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
+            "SQLite, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "sqlite",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
+            ).read_text(),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+            expected_relay=("skipped", "asset:export_orders"),
+        ),
+        SiblingAssetLoadTestCase(
             "SQLite, an asset that skips itself leaves the next member's loader to run",
             "sqlite",
             asset_source=Path(
@@ -630,6 +640,18 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
+            "PostgreSQL, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "postgres",
+            asset_source=Path(
+                "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
+            ).read_text(),
+            expected_group="success",
+            expected_marts="success",
+            expected_load=("success", None),
+            expected_loader_called=True,
+            expected_relay=("skipped", "asset:export_orders"),
+        ),
+        SiblingAssetLoadTestCase(
             "PostgreSQL, an asset that skips itself leaves the next member's loader to run",
             "postgres",
             asset_source=Path(
@@ -649,6 +671,7 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
     test_case: SiblingAssetLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    relayed: bool = test_case.expected_relay is not None
     case: WorkerExecutionTestCase = WorkerExecutionTestCase(
         description=test_case.description,
         model_sql="SELECT 11 AS amount",
@@ -667,13 +690,24 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
                 "MODEL (description 'Staged orders.', materialized table);\nSELECT 11 AS amount\n"
             ),
             "python/nodes/assets/export_orders/asset.py": test_case.asset_source,
+            **(
+                {
+                    "python/nodes/assets/relay_export/asset.py": (
+                        edge_cases / "relay_export.py"
+                    ).read_text()
+                }
+                if relayed
+                else {}
+            ),
             "python/nodes/loads/raw_exports/loader.py": (
-                edge_cases / "blocked_producer_loader.py"
-            ).read_text(),
+                (edge_cases / "blocked_producer_loader.py")
+                .read_text()
+                .replace("export_orders", "relay_export" if relayed else "export_orders")
+            ),
             "sql/sources/raw_exports.yml": (edge_cases / "blocked_producer_loader.yml").read_text(),
             "orchestration/jobs/staging_job.toml": (
                 'name = "staging_job"\ndescription = "Stage and export orders."\n'
-                'select = "stg_orders export_orders"\n'
+                f'select = "stg_orders export_orders{" relay_export" if relayed else ""}"\n'
             ),
             "orchestration/jobs/marts_job.toml": (
                 'name = "marts_job"\ndescription = "Load the export back."\n'
@@ -710,15 +744,24 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
             "WHERE r.root_run_id=? AND r.job_key='marts_job' AND n.node_key='source:raw_exports'",
             group["run_id"],
         )
+        relay: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.status, n.skipped_because_of FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id "
+            "WHERE r.root_run_id=? AND r.job_key='staging_job' AND n.node_key='asset:relay_export'",
+            group["run_id"],
+        )
         assert (
             group["status"],
             statuses.get("marts_job"),
             [tuple(row) for row in load],
+            [tuple(row) for row in relay],
             bool(list(worker.project.rglob("raw_exports.called"))),
         ) == (
             test_case.expected_group,
             test_case.expected_marts,
             [test_case.expected_load],
+            [test_case.expected_relay] if relayed else [],
             test_case.expected_loader_called,
         ), worker.log.read_text()
 
