@@ -11,6 +11,7 @@ from typing import Any, cast
 from sqlload_api import Context, literal_paths
 
 from sqlbuild._native import DiscoveredLoaderFunction, SourceEntry, error_message
+from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.load._helpers.execution import load_resource_kind
 from sqlbuild.executor.load._helpers.loader_windows import declared_cursor_type, loader_window
 from sqlbuild.executor.load.classes.engine_loader_run import EngineLoaderRun
@@ -34,6 +35,7 @@ from sqlbuild.executor.load.models import (
     LoadRuntimeParams,
 )
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import invoke_with_providers
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
@@ -155,6 +157,7 @@ def engine_result(
             LoadExecutionResult,
             reason=f"Loader {LOADER_READ_PHASE} failed",
             error=read_error,
+            code=node_error_code(read_error),
             phase=LOADER_READ_PHASE,
             **fields,
         )
@@ -162,6 +165,7 @@ def engine_result(
     return failed_result(
         LoadExecutionResult,
         reason=f"Loader {phase} failed: " + "\n".join(errors),
+        code=BUILD_WORKER_FAILED_CODE,
         phase=phase,
         **fields,
     )

@@ -1,4 +1,5 @@
 use crate::node_failures::main::record_failure::record_failure;
+use crate::node_failures::models::FailureParts;
 use crate::node_failures::tests::helpers::{parts, raised};
 use crate::node_failures::tests::test_types::RecordFailureTestCase;
 
@@ -75,6 +76,30 @@ fn given_failure_parts_when_recording_then_reason_is_never_empty() {
             expected_error_type: None,
             expected_refusal: Some(
                 "internal error: sqlbuild.executor.load.main._execute.execute_loader recorded raw_events as failed without a reason",
+            ),
+        },
+        RecordFailureTestCase {
+            description: "a reason without an error code is refused",
+            parts: FailureParts {
+                code: None,
+                ..parts(Some("Loader read failed"), None)
+            },
+            expected_reason: None,
+            expected_error_type: None,
+            expected_refusal: Some(
+                "internal error: sqlbuild.executor.load.main._execute.execute_loader recorded raw_events as failed without a code",
+            ),
+        },
+        RecordFailureTestCase {
+            description: "an exception with a blank error code is refused",
+            parts: FailureParts {
+                code: Some(" ".to_owned()),
+                ..parts(None, raised("TimeoutError", "read timed out", None))
+            },
+            expected_reason: None,
+            expected_error_type: None,
+            expected_refusal: Some(
+                "internal error: sqlbuild.executor.load.main._execute.execute_loader recorded raw_events as failed without a code",
             ),
         },
     ];

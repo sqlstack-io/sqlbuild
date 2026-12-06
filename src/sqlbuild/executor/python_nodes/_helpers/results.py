@@ -24,6 +24,7 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeSkipResult,
 )
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
@@ -89,6 +90,7 @@ def build_python_node_failure_result(
     return failed_result(
         PythonNodeExecutionResult,
         error=error,
+        code=node_error_code(error),
         detail=traceback_tail(error=error),
         node_name=node_name,
         kind=kind,

@@ -161,8 +161,11 @@ def _item_ref(name: str) -> DiscoveredItemRef:
 
 def item_graph(
     items: tuple[tuple[str, str, int | None, tuple[str, ...]], ...],
+    *,
+    never_discovered: str | None = None,
 ) -> PythonNodeGraph:
-    """Nodes named by item, each `(name, set, max_parallel, parents)`."""
+    """Nodes named by item, each `(name, set, max_parallel, parents)`; with `never_discovered`,
+    each is its set's placeholder failing with that discovery error."""
 
     return build_python_node_graph(
         discovered_inputs=DiscoveredProjectInputs(
@@ -182,8 +185,8 @@ def item_graph(
                         "args": {},
                         "tags": {},
                         "max_parallel": max_parallel,
-                        "placeholder": False,
-                        "error": None,
+                        "placeholder": never_discovered is not None,
+                        "error": never_discovered,
                     },
                 )
                 for name, set_name, max_parallel, parents in items

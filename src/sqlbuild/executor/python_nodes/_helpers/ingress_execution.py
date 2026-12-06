@@ -22,6 +22,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.load.main._cursor_window import refuse_unusable_windows
 from sqlbuild.executor.load.main._execute import execute_source_load
 from sqlbuild.executor.load.main._persist_result import persist_loader_result
@@ -454,6 +455,7 @@ def _execute_ingress_loader(
                 failed_result(
                     LoadExecutionResult,
                     reason=warehouse_failure,
+                    code=BUILD_WORKER_FAILED_CODE,
                     source_name=source_entry.name,
                     loader_name=loader.name,
                     target=source_entry.table or source_entry.name,
@@ -517,7 +519,7 @@ def _execute_ingress_loader(
                         target_name=source_entry.name,
                     )
         if attempt is not None and result.status == ExecutionStatus.FAILED:
-            attempt.failed()
+            attempt.failed(error_code=None if result.failure is None else result.failure.code)
         elif attempt is not None and result.status == ExecutionStatus.SKIPPED:
             attempt.skipped(
                 skip_code="explicit",

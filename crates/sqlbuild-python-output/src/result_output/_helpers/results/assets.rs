@@ -2,6 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList};
+use sqlbuild_core::node_failures::models::FailureRecord;
 use sqlbuild_host::models::{
     ExecutionStatus, FunctionExecutionResult, LifeCycleEvent, LifeCycleEventKind,
     LoadExecutionResult, ModelExecutionResult, SeedExecutionResult,
@@ -393,6 +394,7 @@ pub(crate) fn load_assets<'py>(
             continue;
         }
         let py: Python<'py> = projection.py;
+        let failure: Option<&FailureRecord> = result.failure.as_ref();
         assets.push(without_none(
             py,
             vec![
@@ -412,6 +414,14 @@ pub(crate) fn load_assets<'py>(
                     any(py, result.skip_mode.map(ResultEnum::value))?,
                 ),
                 ("skip_reason", any(py, &result.skip_reason)?),
+                (
+                    "failed_phase",
+                    any(py, failure.and_then(|f| f.phase.as_deref()))?,
+                ),
+                (
+                    "error_code",
+                    any(py, failure.and_then(|f| f.code.as_deref()))?,
+                ),
                 ("error_message", any(py, &result.error_message)?),
                 ("warnings", or_none(any(py, &result.warning_messages)?)?),
             ],
@@ -434,6 +444,7 @@ pub(crate) fn python_node_assets<'py>(
             ("materialized", native_field(result, "materialized")?),
             ("skip_mode", optional_value(result, "skip_mode")?),
             ("skip_reason", native_field(result, "skip_reason")?),
+            ("error_code", failure_code(result)?),
             ("error_message", native_field(result, "error_message")?),
             (
                 "warnings",
@@ -494,7 +505,17 @@ pub(crate) fn clone_asset<'py>(
             ),
             ("origin_relation", native_field(item, "origin_relation")?),
             ("target", native_field(item, "destination_relation")?),
+            ("error_code", failure_code(item)?),
             ("message", native_field(item, "message")?),
         ],
     )
+}
+
+/// The error code of a failed result's failure record; `None` for any other result.
+fn failure_code<'py>(result: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let failure: Bound<'py, PyAny> = native_field(result, "failure")?;
+    if failure.is_none() {
+        return Ok(failure);
+    }
+    native_field(&failure, "code")
 }
