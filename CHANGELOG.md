@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.310.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.309.0...v0.310.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* an error inside a node no longer stops the build; that node fails and the rest of the build runs.
+
+### Features
+
+* **ui:** show a node's warnings on its run log row ([#1970](https://github.com/sqlstack-io/sqlbuild/issues/1970)) ([6994dba](https://github.com/sqlstack-io/sqlbuild/commit/6994dba628774ff10ab804bcc1d759b8f815c535))
+
+
+### Bug Fixes
+
+* fail only the node whose own work raises an error ([#1976](https://github.com/sqlstack-io/sqlbuild/issues/1976)) ([597f9c4](https://github.com/sqlstack-io/sqlbuild/commit/597f9c45ee80ea6155e3bebd1176b4ac34453e60))
+* **ui:** drop held folders through one step in every graph view ([#1974](https://github.com/sqlstack-io/sqlbuild/issues/1974)) ([d9b6922](https://github.com/sqlstack-io/sqlbuild/commit/d9b6922367304bcc0d9cd2a2fe2638b1b13a426c))
+
 ## [0.309.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.308.0...v0.309.0) (2026-12-06)
 
 
