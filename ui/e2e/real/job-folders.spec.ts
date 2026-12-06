@@ -80,13 +80,12 @@ async function expectLeftToRight(page: Page, shot: string) {
 	for (const edge of edges) expect(edge.to, `${edge.label} runs left to right`).toBeGreaterThan(edge.from);
 }
 
-/** Turns Folders on and opens billing/close, the one folder the graph leaves closed: every other folder opens to show the order. */
+/** Turns Folders on, which draws the eight folders closed though each loops with others, then opens every folder. */
 async function foldersOpen(page: Page, shot: string) {
 	await foldersButton(page).click();
 	await expect(foldersButton(page)).toHaveAttribute('aria-pressed', 'true');
 	const closed = page.locator('.svelte-flow__node-jobFolder');
-	await expect(closed).toHaveCount(1);
-	await expect(closed).toContainText('close');
+	await expect(closed).toHaveCount(FOLDERS.length);
 	await expect(page.locator('.graph-canvas.moving')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath(shot) });
 	// The view fits the graph drawn by folder: wholly in view, or, wider than the view, starting at its left
@@ -98,7 +97,12 @@ async function foldersOpen(page: Page, shot: string) {
 	});
 	expect(left, 'the graph starts within the view').toBeGreaterThanOrEqual(0);
 	if (right > pane) expect(left, 'a graph wider than the view starts at its left').toBeLessThan(pane * 0.1);
-	await closed.click();
+	// billing/close is drawn once billing opens.
+	for (const folder of [...FOLDERS, 'billing/close']) {
+		const card = page.locator(`.svelte-flow__node-jobFolder[data-id$="/${folder}"]`);
+		await card.click();
+		await expect(card).toHaveCount(0);
+	}
 	await expect(closed).toHaveCount(0);
 }
 
@@ -107,8 +111,8 @@ test('Folders is kept per person, on the server', async ({ page }) => {
 	await expect(foldersButton(page)).toHaveAttribute('aria-pressed', 'false', { timeout: 60_000 });
 	await foldersButton(page).click();
 	await expect(foldersButton(page)).toHaveAttribute('aria-pressed', 'true');
-	// Every folder both feeds and waits for others, so each opens to show the order; billing/close stays closed.
-	await expect(page.locator('.svelte-flow__node-jobFolder')).toHaveCount(1);
+	// A large group draws its eight folders closed. Every folder both feeds and waits for others, and none opens for that.
+	await expect(page.locator('.svelte-flow__node-jobFolder')).toHaveCount(FOLDERS.length);
 	await page.screenshot({ path: test.info().outputPath('folders-on.png') });
 	// A new page reads it back from the server, not from the browser.
 	await page.context().clearCookies();
