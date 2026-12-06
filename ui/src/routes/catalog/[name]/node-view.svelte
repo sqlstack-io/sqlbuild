@@ -219,8 +219,10 @@
 	.crumbs a:hover {
 		color: var(--foreground);
 	}
+	/* On a narrow screen the actions wrap onto their own line rather than squeezing the button. */
 	.title-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 10px;
 		margin-top: 8px;
@@ -247,6 +249,7 @@
 		color: var(--foreground);
 		font-size: 12.5px;
 		line-height: 28px;
+		white-space: nowrap;
 	}
 	.btn-ghost:hover {
 		background: var(--sb-hover);

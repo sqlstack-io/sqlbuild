@@ -291,7 +291,8 @@
 			<div bind:this={splitEl} class="flex min-h-0 flex-1 flex-col">
 				<div class="flex min-h-0 flex-col" style:flex={hasBottom ? topFrac : 1}>
 					<div class="flex min-h-0 flex-1">
-						<div class="relative flex min-h-0 flex-1 flex-col">
+						<!-- min-w-0: the view takes the column's width, so the tree's search shrinks rather than pushing Reset view off a phone. -->
+						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
 							{#if !viewShown}
 								<!-- Drawn after the first paint. -->
 							{:else if !nodes.length}
