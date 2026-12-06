@@ -27,6 +27,7 @@ fn given_result_enums_when_read_by_value_then_they_match_the_python_members() {
             values: values::<ExecutionPhase>(),
             parsed: parsed::<ExecutionPhase>(),
             expected_values: vec![
+                "execute",
                 "pre_hook",
                 "staging",
                 "schema_change",

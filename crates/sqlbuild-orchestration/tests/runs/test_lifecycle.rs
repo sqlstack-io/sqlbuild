@@ -254,6 +254,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     },
                     ..started.clone()
                 };
@@ -506,6 +507,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     message: None,
                     path: None,
                     phase: None,
+                    warnings: Vec::new(),
                     url: None,
                     logs_url: None,
                 }],
@@ -931,6 +933,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     }),
                 )
                 .await

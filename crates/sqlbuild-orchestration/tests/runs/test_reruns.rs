@@ -175,6 +175,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     });
                 }
                 changes.push(RunChange::Finished {
@@ -559,6 +560,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                         error_message: None,
                         phase: None,
                         action: None,
+                        warnings: Vec::new(),
                     };
                     change_run(store, worker(), &change(claimed, finished))
                         .await

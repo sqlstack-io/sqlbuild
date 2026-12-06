@@ -257,14 +257,17 @@
 		a.click();
 		URL.revokeObjectURL(url);
 	}
-	// The rows drawn: their failed nodes' errors are read as they come into view, and never twice.
+	// The rows drawn: their failed nodes' errors and warned nodes' warnings are read as they come into view, and never twice.
 	let drawn = $state({ first: 0, last: 0 });
 	$effect(() => {
 		if (!onshownfailures) return;
-		const failed: RunNode[] = [];
+		const read: RunNode[] = [];
 		// A row left open on an earlier visit lists its earlier attempts' errors too.
-		for (const e of shown.slice(drawn.first, drawn.last)) if (e.node?.status === 'failed') failed.push(e.node, ...(detailOpen.has(e.id) ? earlier(e.node) : []));
-		if (failed.length) untrack(() => onshownfailures(failed));
+		for (const e of shown.slice(drawn.first, drawn.last)) {
+			if (e.node?.status === 'failed') read.push(e.node, ...(detailOpen.has(e.id) ? earlier(e.node) : []));
+			else if (e.node?.warningCount) read.push(e.node);
+		}
+		if (read.length) untrack(() => onshownfailures(read));
 	});
 	const logColumns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
@@ -671,6 +674,7 @@
 		margin: 0;
 		font-family: var(--font-mono);
 		overflow-wrap: anywhere;
+		white-space: pre-line;
 	}
 	pre {
 		margin: 6px 0 2px 14px;

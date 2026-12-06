@@ -382,7 +382,7 @@ export class MockApiClient implements ApiClient {
 		const reads: RunNodeErrorRead[] = [];
 		for (const { runId, nodeKey } of keys) {
 			const node = (await this.getRunDetail(scope, runId))?.nodes.find((n) => n.runId === runId && n.nodeKey === nodeKey);
-			const error = node ? { nodeKey, errorCode: node.errorCode, message: node.errorDetail ?? node.errorMessage, file: node.errorLocation?.file ?? null } : null;
+			const error = node ? { nodeKey, errorCode: node.errorCode, message: node.errorDetail ?? node.errorMessage, file: node.errorLocation?.file ?? null, warnings: node.warnings ?? [] } : null;
 			reads.push({ runId, nodeKey, error, refusal: null });
 		}
 		return reads;

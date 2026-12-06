@@ -385,6 +385,15 @@ export function rowsText(n: RunNode): string | null {
 }
 
 
+/** A node's warnings in its row: the first one's first line and how many more, the server's count line included; null with none or before they are read. */
+function warningsText(n: RunNode): string | null {
+	if (!n.warningCount || !n.warnings) return null;
+	const [first, ...rest] = n.warnings;
+	const counted = Number(/^and (\d+) more warnings$/.exec(rest.at(-1) ?? '')?.[1] ?? 0);
+	const more = rest.length - (counted ? 1 : 0) + counted;
+	return first ? `${first.split('\n')[0]}${more ? ` (+${more} more)` : ''}` : null;
+}
+
 /** How a node's line reads at a glance: its level and colour, from its status and its checks' outcomes. */
 function outcomeTone(n: RunNode, results: readonly CheckResult[]): { level: RunEventLevel; tone: string } {
 	switch (n.status) {
@@ -421,7 +430,7 @@ function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string 
 		case 'warn': {
 			const warned = outcomeTone(n, results).level === 'warn';
 			if (n.noChangeReason && !warned) return join(['✓ no change', n.noChangeReason, took, checksText(results)]);
-			return join([`${warned ? '⚠' : '✓'} ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results)]);
+			return join([`${warned ? '⚠' : '✓'} ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results), warningsText(n)]);
 		}
 		case 'failed': {
 			// Built, then failed by an error-severity check: the build's line, with its checks.
@@ -529,6 +538,7 @@ class NodeLine implements LogEntry {
 			...(rowsText(n) ? [['Rows', rowsText(n)!] as [string, string]] : []),
 			...(n.noChangeReason ? [['No change', n.noChangeReason] as [string, string]] : []),
 			...(n.errorMessage ? [['Error', n.errorMessage] as [string, string]] : []),
+			...(n.warnings?.length ? [['Warnings', n.warnings.join('\n')] as [string, string]] : []),
 			...(where ? [['Location', where] as [string, string]] : []),
 			...(n.status === 'skipped' && skip ? [['Why', skip.replace(/^skipped: /, '')] as [string, string]] : [])
 		];

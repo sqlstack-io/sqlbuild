@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.309.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.308.0...v0.309.0) (2026-12-06)
+
+
+### Features
+
+* report a node's warnings on node_finished ([#1968](https://github.com/sqlstack-io/sqlbuild/issues/1968)) ([6ce32aa](https://github.com/sqlstack-io/sqlbuild/commit/6ce32aa1a91539b2f4ba8c5281e71518c201af62))
+* **ui:** collapse the sidebar into a drawer at phone width ([#1971](https://github.com/sqlstack-io/sqlbuild/issues/1971)) ([3639e77](https://github.com/sqlstack-io/sqlbuild/commit/3639e77fa943e899ce4902cc11f83767f028dbd1))
+
+## [0.308.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.307.0...v0.308.0) (2026-12-06)
+
+
+### Features
+
+* **ui:** name the version a group run's jobs kept in its skipped-version note ([#1882](https://github.com/sqlstack-io/sqlbuild/issues/1882)) ([3acfcb7](https://github.com/sqlstack-io/sqlbuild/commit/3acfcb78bb9267c6aa62ecbbcbb7a99c66d84ed5))
+
+
+### Bug Fixes
+
+* name the node a held-back Python node waited on, and block a member only on a real failure ([#1967](https://github.com/sqlstack-io/sqlbuild/issues/1967)) ([47a15f6](https://github.com/sqlstack-io/sqlbuild/commit/47a15f6be4b5b1bdfb7619b838407874fa6ea046))
+* report a load node's rows on its finish and run node ([#1969](https://github.com/sqlstack-io/sqlbuild/issues/1969)) ([366ae66](https://github.com/sqlstack-io/sqlbuild/commit/366ae661fdbd6bdc9c474146ccc324be8df8b80d))
+
 ## [0.307.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.306.1...v0.307.0) (2026-12-06)
 
 

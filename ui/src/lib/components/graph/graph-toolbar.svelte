@@ -88,4 +88,14 @@
 		align-items: center;
 		margin-left: auto;
 	}
+	/* At phone width the controls wrap whole onto a second row. */
+	@media (max-width: 767px) {
+		.graph-toolbar {
+			height: auto;
+			min-height: 46px;
+			flex: 0 0 auto;
+			flex-wrap: wrap;
+			padding-block: 6px;
+		}
+	}
 </style>
