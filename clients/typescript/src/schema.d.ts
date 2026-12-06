@@ -5379,7 +5379,7 @@ export interface components {
             table_rows?: number | null;
             /**
              * Format: int64
-             * @description How many warnings the node reported; read their text from the node's error read, which needs view.evidence.
+             * @description How many warning lines the node's finish holds: up to 20 warnings, then one line counting the rest. Read their text from the node's error read, which needs view.evidence.
              */
             warning_count?: number;
         };

@@ -662,7 +662,7 @@ pub struct RunNodeRecord {
     #[serde(default)]
     pub action: Option<NodeAction>,
     pub error_code: Option<String>,
-    /// How many warnings the node reported; read their text from the node's error read, which needs view.evidence.
+    /// How many warning lines the node's finish holds: up to 20 warnings, then one line counting the rest. Read their text from the node's error read, which needs view.evidence.
     #[serde(default)]
     pub warning_count: i64,
     /// For a node that failed unstarted because a provider was missing secrets, its redacted message naming the provider, variables and places looked; never other error text.
@@ -1234,12 +1234,30 @@ impl RunChange {
         }
     }
 
+    /// The change a stored fact's payload holds; none when the fact is gone, such as after its history was pruned.
+    pub(crate) fn stored(
+        payload: &serde_json::Value,
+    ) -> Result<Option<Self>, crate::store::errors::ControlError> {
+        if payload.is_null() {
+            return Ok(None);
+        }
+        serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+            .map(|request| Some(request.change))
+            .map_err(|error| crate::store::errors::ControlError::Invalid(error.to_string()))
+    }
+
     /// The warnings a node's finishing fact reports; none for any other change.
     pub(crate) fn node_warnings(&self) -> Vec<String> {
         match self {
             Self::NodeFinished { warnings, .. } => warnings.clone(),
             _ => Vec::new(),
         }
+    }
+
+    /// The failure and warnings a node's finishing fact reports; neither for any other change.
+    pub(crate) fn node_report(self) -> crate::runs::types::NodeReport {
+        let warnings: Vec<String> = self.node_warnings();
+        (self.node_failure(), warnings)
     }
 
     /// The error text and failure phase a node's finishing fact gives it: what its worker reported, or which lost worker it was building on and when the server last heard from that worker.

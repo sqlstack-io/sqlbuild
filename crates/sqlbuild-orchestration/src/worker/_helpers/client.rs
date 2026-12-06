@@ -1,5 +1,6 @@
 //! A worker's authenticated HTTP requests carry only its own run and claim.
 
+use reqwest::header::HeaderValue;
 use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
@@ -76,12 +77,10 @@ impl WorkerClient {
         )
         .await?;
         let mut execution: RunExecution = read_execution(body)?;
-        execution.accepts_node_warnings = headers.get(ACCEPTS_HEADER).is_some_and(|value| {
-            value
-                .as_bytes()
-                .split(|byte| *byte == b',')
-                .any(|capability| capability.trim_ascii() == NODE_WARNINGS_CAPABILITY.as_bytes())
-        });
+        execution.accepts_node_warnings = headers
+            .get_all(ACCEPTS_HEADER)
+            .iter()
+            .any(lists_node_warnings);
         if execution.claim.request.run_id != self.run_id
             || execution.claim.claim_id != self.claim_id
         {
@@ -167,4 +166,12 @@ impl WorkerClient {
         )
         .await?)
     }
+}
+
+/// Whether one `x-sqlbuild-accepts` header line lists node warnings among its comma-separated capabilities.
+fn lists_node_warnings(value: &HeaderValue) -> bool {
+    value
+        .as_bytes()
+        .split(|byte| *byte == b',')
+        .any(|capability| capability.trim_ascii() == NODE_WARNINGS_CAPABILITY.as_bytes())
 }

@@ -6,13 +6,12 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::runs::models::{RunChangeRequest, RunNodeFailure};
+use crate::runs::models::{RunChange, RunNodeFailure};
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
 use crate::store::models::TransactionMode;
 use crate::store::models::{ControlStore, Parameter};
-use crate::warehouse_history::types::FinishedReport;
 
 /// `None` when the node is not in that run of this location and target; refusal comes first either way.
 pub async fn read_person_run_node_error(
@@ -50,7 +49,8 @@ pub async fn read_person_run_node_error(
     .await?;
     let mut result = None;
     if let Some(row) = rows.into_iter().next() {
-        let ((message, phase), warnings) = finished_report(&row["payload"])?;
+        let ((message, phase), warnings) = RunChange::stored(&row["payload"])?
+            .map_or_else(Default::default, RunChange::node_report);
         let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         let nodes;
@@ -83,16 +83,4 @@ pub async fn read_person_run_node_error(
     .await?;
     commit(transaction).await?;
     Ok(result)
-}
-
-/// The failure and warnings the node's finish reported; none when its history is pruned.
-fn finished_report(payload: &Value) -> Result<FinishedReport, ControlError> {
-    if payload.is_null() {
-        return Ok(((None, None), Vec::new()));
-    }
-    let change = serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?
-        .change;
-    let warnings = change.node_warnings();
-    Ok((change.node_failure(), warnings))
 }
