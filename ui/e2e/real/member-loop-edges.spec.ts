@@ -6,7 +6,7 @@ import { RealServer } from './server';
 // A group graph drawn by job folders keeps every wait when a loop runs through an opened member. The
 // served project gains a loop chain: `loop_load` feeds `loop_post_a` and `loop_post_b`, `loop_post_a`
 // feeds `loop_post_b`, then `loop_post_c` and `loop_report`. The orders folder declares the jobs that
-// load and report, the billing folder the job that posts them and one that closes. Kept closed, the
+// load and report, the billing folder the job that posts them and one that closes. Closed, the
 // orders folder both feeds billing_post and waits for it; with billing_post opened, the card's link to
 // `loop_post_b` looks implied by `loop_post_a` but sits in that loop, so it must still be drawn. The
 // billing folder's posting job also builds `loop_rates`, which waits for nothing.

@@ -77,7 +77,7 @@
 		({ asked: open, note: expandNote } = settleOpens(tree, next, graph.fit));
 	}
 	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
-	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */
+	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. */
 	async function reset() {
 		focusKeys = null;
 		open = new Set();

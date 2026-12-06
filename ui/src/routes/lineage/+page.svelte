@@ -610,7 +610,6 @@
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;
-		// Folders a person closed stay closed: Reset lays out again, it doesn't undo their choices.
 		if (grouped && expanded.size) regroup({ expanded: new Set() });
 		flow.nodes = flow.nodes.map((node) => ({ ...node, hidden: false }));
 		flow.edges = flow.edges.map((edge) => ({ ...edge, hidden: false }));
