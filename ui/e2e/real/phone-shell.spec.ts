@@ -135,7 +135,11 @@ for (const [width, height] of [
 			['runs', '/runs', () => expect(page.locator(`a[href*="${runId}"]`).first()).toBeVisible({ timeout: 60_000 })],
 			['run', `/runs/${runId}`, () => expect(page.getByRole('tab', { name: /^Log/ })).toBeVisible({ timeout: 60_000 })],
 			['group-run', `/runs/${groupRunId}`, () => expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 60_000 })],
-			['catalog-model', '/catalog/stg_orders', () => expect(page.getByRole('tab', { name: 'Column lineage' })).toBeAttached({ timeout: 60_000 })],
+			// The page settles on the node's key, then reads it again, before it is checked.
+			['catalog-model', '/catalog/stg_orders', async () => {
+				await expect(page).toHaveURL(/\/catalog\/model:stg_orders/, { timeout: 60_000 });
+				await expect(page.getByRole('tab', { name: 'Column lineage' })).toBeAttached({ timeout: 60_000 });
+			}],
 			['lineage', '/lineage', () => expect(page.locator('.svelte-flow__node').first()).toBeVisible({ timeout: 60_000 })]
 		];
 		for (const [label, path, ready] of pages) {
