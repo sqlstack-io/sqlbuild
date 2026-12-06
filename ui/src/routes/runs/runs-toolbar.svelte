@@ -206,6 +206,16 @@
 		background: var(--background);
 		color: var(--sb-text-faint);
 	}
+	/* At phone width the toolbars wrap whole controls, and the search fits the row. */
+	@media (max-width: 767px) {
+		.tabs-bar,
+		.filter-bar {
+			flex-wrap: wrap;
+		}
+		.search {
+			width: 100%;
+		}
+	}
 	.search:focus-within {
 		border-color: color-mix(in srgb, var(--primary) 55%, var(--border));
 	}
