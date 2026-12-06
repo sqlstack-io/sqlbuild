@@ -2067,8 +2067,13 @@ def cron_scheduled() -> frozenset[str]:
     owners: set[str] = set()
     for path in Path(__file__).parent.glob("*.py"):
         tree: ast.Module = ast.parse(path.read_text())
+        # A test's span starts at its decorators, which hold its parametrized cases.
         named: list[tuple[int, int, str]] = [
-            (node.lineno, node.end_lineno or node.lineno, node.name)
+            (
+                min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)]),
+                node.end_lineno or node.lineno,
+                node.name,
+            )
             for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
         ] + [

@@ -1824,14 +1824,15 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
     "test_case",
     [
         WorkerExecutionTestCase(
-            "a scheduled run records itself in the runs table as the CLI does, with the server run",
+            "a queued run records itself in the runs table as the CLI does, with the server run "
+            "and who queued it",
             "SELECT 5 AS amount",
             "SELECT phase, command, orchestration_run_id IS NOT NULL, sqlbuild_user, attempt, "
             "retry_of_run_id, status FROM main._sqlbuild_runs ORDER BY recorded_at, phase DESC",
             "success",
             [
-                ("started", "build", True, "system:schedule", 1, None, None),
-                ("finished", "build", True, "system:schedule", 1, None, "succeeded"),
+                ("started", "build", True, "local-control-store-owner", 1, None, None),
+                ("finished", "build", True, "local-control-store-owner", 1, None, "succeeded"),
             ],
         ),
         WorkerExecutionTestCase(
@@ -1953,7 +1954,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                 ).read_text(),
                 **duckshop_orchestration("upstream_source_orders"),
             },
-            default_job_files={},
             warehouse_setup=lambda path: (
                 duckdb.connect(str(path))
                 .execute("CREATE TABLE raw_orders AS SELECT CAST(23 AS BIGINT) AS order_id")
@@ -1974,7 +1974,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
                 ).read_text(),
                 **duckshop_orchestration("upstream_source_orders"),
             },
-            default_job_files={},
             warehouse_setup=lambda path: (
                 duckdb.connect(str(path))
                 .execute("CREATE TABLE raw_orders AS SELECT CAST(23 AS BIGINT) AS order_id")
@@ -1995,7 +1994,6 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             "success",
             [(42,)],
             expected_node_count=2,
-            default_job_files={},
             files=ENV_FILE_REGION_FILES | duckshop_orchestration("upstream_loaded_orders"),
         ),
         WorkerExecutionTestCase(
@@ -2046,7 +2044,6 @@ def test_given_a_scheduled_job_when_published_then_an_isolated_worker_reports_re
             "",
             "failed",
             [],
-            default_job_files={},
             files=REGION_PROVIDER_FILES | duckshop_orchestration("upstream_loaded_orders"),
         ),
     ],
@@ -2131,7 +2128,6 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             "success",
             [(9,)],
             files=INTERMEDIATE_LOADER_FILES | {**duckshop_orchestration("upstream_loaded_orders")},
-            default_job_files={},
             expected_node_count=3,
             expected_write_set=frozenset(
                 {"model:orders", "source:raw_shipments", "source:stage_shipments"}
