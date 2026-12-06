@@ -62,6 +62,7 @@ use sqlbuild_state::runs::constants::BUILD_COMMAND;
 use std::collections::HashSet;
 
 const SUCCESS_STATUS: &str = "success";
+const SKIPPED_STATUS: &str = "skipped";
 const CHECK_KIND: &str = "check";
 const CHECK_WARNED: &str = "check warned";
 const PENDING_MESSAGE: &str = "Build cost collection has not completed.";
@@ -521,12 +522,22 @@ fn any_failed(
     Ok(false)
 }
 
-/// A Python check result as the footer counts it: a failure fails the build, a warning warns.
+/// A Python check result as the footer counts it: failed, warned, skipped or succeeded.
 fn check_node_text(check: &CheckResultText) -> PythonNodeText {
     let message: Option<String> = check
         .error_message
         .clone()
         .or_else(|| check.message.clone());
+    if check.status == CheckStatus::Skip {
+        return PythonNodeText {
+            name: check.name.clone(),
+            kind: CHECK_KIND.to_owned(),
+            status: SKIPPED_STATUS.to_owned(),
+            warnings: Vec::new(),
+            error_message: None,
+            skip_reason: message,
+        };
+    }
     PythonNodeText {
         name: check.name.clone(),
         kind: CHECK_KIND.to_owned(),

@@ -166,7 +166,9 @@ fn person_event(
             Some(scopes.get(trigger_id).cloned()?)
         }
         PlatformEvent::LaunchFailed { run_id, .. } => Some(scopes.get(run_id).cloned()?),
-        PlatformEvent::RunFailed { .. } | PlatformEvent::RunBlocked { .. } => return None,
+        PlatformEvent::RunFailed { .. }
+        | PlatformEvent::RunBlocked { .. }
+        | PlatformEvent::VersionSkipped { .. } => return None,
         PlatformEvent::Heartbeat { .. }
         | PlatformEvent::SchedulerNoLeader
         | PlatformEvent::ControlSessionCutOff { .. } => None,

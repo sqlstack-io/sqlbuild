@@ -46,6 +46,9 @@ pub struct SkippedVersion {
     pub reason_code: String,
     /// The reason as one plain sentence, such as `removes support_job from the group`.
     pub message: String,
+    /// The member job that passed over the version.
+    #[serde(default)]
+    pub job_key: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

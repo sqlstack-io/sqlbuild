@@ -77,7 +77,7 @@ export type FakeGroupRun = {
 	/** How its jobs pick their version; `newest` when unset. */
 	versionPolicy?: 'newest' | 'pinned';
 	/** Newer versions its jobs could not start on, as the server sends them. */
-	skippedVersions?: { generation: number; reason_code: string; message: string }[];
+	skippedVersions?: { generation: number; job_key?: string; reason_code: string; message: string }[];
 	/** The newest published version, when newer than any its jobs started on. */
 	published?: number;
 };

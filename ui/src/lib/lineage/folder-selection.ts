@@ -6,7 +6,7 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { canSelectByPath } from '$lib/project-layout';
-import { folderTree, scopeGraph, type FolderTree } from './folder-graph';
+import { folderTree, scopeGraph, type FolderFit, type FolderTree } from './folder-graph';
 import { groupedCount } from '$lib/format/plural';
 
 /**
@@ -111,7 +111,7 @@ export function selectionStubs(nodes: readonly CatalogNode[], tree: FolderTree, 
 /** e.g. "+12 upstream in customers". */
 export const stubLabel = (stub: Pick<Stub, 'count' | 'direction' | 'folder'>) => `+${groupedCount(stub.count)} ${stub.direction} in ${stub.folder}`;
 
-export type StubData = { folder: string; label: string; direction: Stub['direction']; onadd?: (folder: string) => void; dimmed?: boolean };
+export type StubData = { folder: string; label: string; direction?: Stub['direction']; title?: string; onadd?: (folder: string) => void; dimmed?: boolean };
 
 export type LineageGraphOptions = {
 	grouped: boolean;
@@ -126,8 +126,12 @@ export type LineageGraphOptions = {
 	tree?: FolderTree;
 	/** Folders a person closed: they stay closed even when the graph would open them to show the order. */
 	kept?: ReadonlySet<string>;
+	/** A view a person asked for: its top level is never cut down to fit. */
+	explicit?: boolean;
 	onclose?: (folder: string) => void;
 	onadd?: (folder: string) => void;
+	/** "+N more folders · Pick folders" was clicked. */
+	onmore?: () => void;
 };
 
 /** The nodes the lineage draws: the selected nodes, or every node, only those out of date with `staleOnly`. */
@@ -143,15 +147,15 @@ export function shownNodes(data: CatalogNode[], { selected, staleOnly = false }:
  * lineage outside them; by folder or node by node. `staleOnly` narrows to nodes that are out of
  * date, without stubs.
  */
-export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], selected, staleOnly = false, tree = folderTree(data), kept, onclose, onadd }: LineageGraphOptions): { nodes: Node[]; edges: Edge[] } {
+export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], selected, staleOnly = false, tree = folderTree(data), kept, explicit, onclose, onadd, onmore }: LineageGraphOptions): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } {
 	const shown = shownNodes(data, { selected, staleOnly });
 	const narrowed = shown.length !== data.length;
+	const stubs = selected?.size && !staleOnly ? selectionStubs(data, tree, selected) : [];
 	// The same rule as the default view, scoped to the given folders: their subfolders closed, their nodes as cards.
-	const scoped = scopeGraph(shown, { open, scope, tree: narrowed ? folderTree(shown) : tree, grouped, kept, onclose });
-	const graph = { nodes: scoped.nodes, edges: scoped.edges };
+	const scoped = scopeGraph(shown, { open, scope, tree: narrowed ? folderTree(shown) : tree, grouped, kept, onclose, onmore, explicit, reserve: stubs.length });
+	const graph = { nodes: scoped.nodes, edges: scoped.edges, fit: scoped.fit };
 	const standIn = scoped.standIn;
-	if (!selected?.size || staleOnly) return graph;
-	const stubs = selectionStubs(data, tree, selected);
+	if (!stubs.length) return graph;
 	const stubNodes: Node[] = stubs.map((s) => ({
 		id: s.id,
 		type: 'stub',
@@ -170,5 +174,5 @@ export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], s
 			return [{ id, source, target, type: 'bezier' }];
 		})
 	);
-	return { nodes: [...graph.nodes, ...stubNodes], edges: [...graph.edges, ...stubEdges] };
+	return { nodes: [...graph.nodes, ...stubNodes], edges: [...graph.edges, ...stubEdges], fit: graph.fit };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode } from '$lib/api';
-import { drawnCount, expandAll, folderTree, scopeGraph } from './folder-graph';
+import { fitOpenFolders, folderTree, foldersInScope, scopeGraph } from './folder-graph';
 import { coveredFolders, folderTerms, holdsTerms, inSelection, lineageGraph, selectionStubs, stubLabel, withTerms } from './folder-selection';
 
 function node(key: string, path: string, upstream: string[] = [], extra: Partial<CatalogNode> = {}): CatalogNode {
@@ -121,14 +121,14 @@ describe('one rule at every scope', () => {
 		expect(scopeGraph(flat(151, 'orders'), { open: new Set() }).grouped).toBe(true);
 	});
 
-	it('expands every folder in scope up to the drawing cap, and says where it stopped', () => {
+	it('opens every folder in scope up to the drawing cap, and says which it held back', () => {
 		const t = folderTree(project);
-		const all = expandAll(t, new Set(), ['marts']);
-		expect(all).toMatchObject({ complete: true, opened: 2, total: 2 });
-		expect(drawnCount(t, all.open, ['marts'])).toBe(1 + 2 + 160);
-		const capped = expandAll(t, new Set(), ['marts'], 100);
-		expect(capped).toMatchObject({ complete: false, opened: 1, total: 2 });
-		expect(drawnCount(t, capped.open, ['marts'])).toBeLessThanOrEqual(100);
+		const every = foldersInScope(t, ['marts']);
+		expect(fitOpenFolders(t, every, new Map(), { scope: ['marts'] })).toMatchObject({ held: [], count: 1 + 2 + 160 });
+		const capped = fitOpenFolders(t, every, new Map(), { scope: ['marts'], cap: 100 });
+		expect(capped.granted.size).toBe(1);
+		expect(capped.held).toHaveLength(1);
+		expect(capped.count).toBeLessThanOrEqual(100);
 	});
 
 	it('draws several folders the selection holds as a box each, with their contents closed', () => {

@@ -134,10 +134,9 @@ test('a version that drops a member is passed over and named in the header, its 
 	await releaseToEnd(runId);
 	expect((await generations(runId)).after_hold_job).toBe(kept);
 	const note = page.getByTestId('skipped-versions');
-	await expect(note).toHaveText(`v${dropped} not used`, { timeout: 30_000 });
+	await expect(note).toHaveText(`1 job kept v${kept} · v${dropped} removes a job`, { timeout: 30_000 });
 	await note.click();
 	await expect(page.getByText(/^Not used: /)).toContainText('after_hold_job');
-	await expect(page.getByText(`Jobs stay on v${kept} until a newer version fits.`)).toBeVisible();
 	await page.keyboard.press('Escape');
 	// The scheduler's line in the log names the job, and a job filter keeps it.
 	const line = page.locator('.log tbody tr').filter({ hasText: `skipped version ${dropped}` });

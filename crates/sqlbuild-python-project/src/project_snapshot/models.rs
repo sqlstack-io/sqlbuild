@@ -173,6 +173,8 @@ pub(crate) struct Completion {
     pub(crate) phase: Option<String>,
     /// The node skipped itself with a hard skip, so the nodes it blocks name it as their cause.
     pub(crate) skipped_itself: bool,
+    /// The node whose outcome held this one back, as the build's verdict named it, such as `model:orders`.
+    pub(crate) skipped_because_of: Option<String>,
     /// What the node warned of while it ran, such as a capped cursor window.
     pub(crate) warnings: Vec<String>,
 }
@@ -188,6 +190,7 @@ impl Completion {
             error_message: None,
             phase: None,
             skipped_itself: false,
+            skipped_because_of: None,
             warnings: Vec::new(),
         }
     }
@@ -575,10 +578,13 @@ impl WorkerBuild {
         }
         let upstream = match completion.outcome {
             NodeOutcome::Skipped | NodeOutcome::NotRun => {
-                match self.execution.skipped_nodes.get(key) {
-                    Some(cause) => Some(cause.clone()),
-                    None if !self.checks_only() => self.failed_upstream(key)?,
-                    None => None,
+                match (
+                    self.execution.skipped_nodes.get(key),
+                    &completion.skipped_because_of,
+                ) {
+                    (Some(cause), _) | (None, Some(cause)) => Some(cause.clone()),
+                    (None, None) if !self.checks_only() => self.failed_upstream(key)?,
+                    (None, None) => None,
                 }
             }
             _ => None,
@@ -977,7 +983,7 @@ impl WorkerBuild {
         }
     }
 
-    /// Existing native progress callbacks publish selected-node evidence without Python relays.
+    /// Existing native progress callbacks publish selected-node evidence without Python relays; a held-back node names the verdict's root only when the run's facts can hold it, and a failed node outside the selection is kept as the cause the nodes it held back name.
     pub fn completed(&self, result: &Bound<'_, PyAny>, key: &str) -> PyResult<()> {
         if key.starts_with(SQL_TEST_KEY_PREFIX) {
             return self.finished_test(result);
@@ -1025,6 +1031,23 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
+            let verdict_root: Option<String> = match result.getattr_opt("skipped_because_of")? {
+                Some(value) => value.extract()?,
+                None => None,
+            };
+            let skipped_because_of: Option<String> = match verdict_root {
+                Some(root)
+                    if self.execution.claim.request.selection.contains(&root)
+                        || self
+                            .causes
+                            .lock()
+                            .map_err(|_| poisoned())?
+                            .contains_key(&root) =>
+                {
+                    Some(root)
+                }
+                _ => None,
+            };
             let warnings: Vec<String> = match result.getattr_opt("warning_messages")? {
                 Some(value) if !value.is_none() => value.extract()?,
                 _ => Vec::new(),
@@ -1067,11 +1090,19 @@ impl WorkerBuild {
                     error_message: message,
                     phase,
                     skipped_itself: outcome == NodeOutcome::Skipped
-                        && skip_mode.as_deref() == Some(HARD_SKIP_MODE),
+                        && skip_mode.as_deref() == Some(HARD_SKIP_MODE)
+                        && skipped_because_of.is_none(),
+                    skipped_because_of: skipped_because_of
+                        .filter(|_| outcome == NodeOutcome::Skipped),
                     warnings,
                     ..Completion::of(outcome)
                 },
             )?;
+        } else if field(result, "status")?.str()?.extract::<String>()? == FAILED_STATUS {
+            self.causes
+                .lock()
+                .map_err(|_| poisoned())?
+                .insert(key.into(), key.into());
         }
         Ok(())
     }
