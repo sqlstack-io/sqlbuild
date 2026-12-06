@@ -18,6 +18,7 @@ from sqlbuild.executor.loads.models import LoadedTable, LoadProject
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
@@ -47,6 +48,9 @@ def execute_build_load_node(
         connection_config=connection_config,
         base_connection=connection,
         database=runtime.default_database,
+        on_rows=rows_reporter(
+            on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
+        ),
     )
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {

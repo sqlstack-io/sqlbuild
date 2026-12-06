@@ -3,22 +3,24 @@
 use std::sync::Arc;
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, pyfunction};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, pyfunction};
 use pyo3::types::PyDict;
+use sqlload::committed_rows::types::CommittedRows;
 use sqlload::loader::models::{PlanOptions, TypedCursors};
 use sqlload::python_sources::models::PythonSource;
 use sqlload::python_sources::types::PythonHost;
 
-use crate::bindings::_helpers::run_binding::{run_report, session_connections};
+use crate::bindings::_helpers::run_binding::{committed_rows, run_report, session_connections};
 use crate::runs::main::run_project::run_project;
 use crate::runs::models::LoaderHost;
 
-/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`; the report `run_sqlload_project` gives.
+/// Load `loader` (an `EngineLoaderRun`: its project text, Python source, reload and cursor window, typed by family or in the cursor's own type) through `sessions`; the report `run_sqlload_project` gives, calling `on_rows` with the rows committed so far after each commit.
 #[pyfunction]
-#[pyo3(signature = (*, loader, sessions))]
+#[pyo3(signature = (*, loader, sessions, on_rows = None))]
 pub(crate) fn run_sqlload_loader(
     loader: &Bound<'_, PyAny>,
     sessions: &Bound<'_, PyDict>,
+    on_rows: Option<Py<PyAny>>,
 ) -> PyResult<String> {
     let text = |name: &str| -> PyResult<Option<String>> { loader.getattr(name)?.extract() };
     let source: PythonSource =
@@ -39,6 +41,7 @@ pub(crate) fn run_sqlload_loader(
     };
     let project: String = loader.getattr("project")?.extract()?;
     let connections = session_connections(sessions)?;
+    let committed: Option<CommittedRows> = on_rows.map(committed_rows);
     let host: Arc<dyn PythonHost> = Arc::new(LoaderHost {
         run: loader.clone().unbind(),
     });
@@ -49,6 +52,7 @@ pub(crate) fn run_sqlload_loader(
                 (&project, vec![source], Some(host)),
                 connections,
                 (options, Vec::new()),
+                committed,
             )
         })
         .map_err(PyRuntimeError::new_err)?;

@@ -68,11 +68,11 @@ def _planned_entry(
         plan_sqlload_project(
             project=project.text,
             sessions=sessions,
-            tables=(
+            plan=(
                 selected_tables(entry=entry, source_map=plan.source_map),
                 required_tables(entry=entry, source_map=plan.source_map),
+                entry.is_reload,
             ),
-            reload=entry.is_reload,
         )
     )
     if planned["missing"]:

@@ -9,6 +9,7 @@ from typing import Any
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
+from sqlbuild.executor.build.types import BuildNodeResult
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
@@ -45,14 +46,9 @@ def failed_node_result(
     error: BaseException | None = None,
     code: str = BUILD_WORKER_FAILED_CODE,
     phase: ExecutionPhase | None = None,
-) -> (
-    ModelExecutionResult
-    | SeedExecutionResult
-    | FunctionExecutionResult
-    | SqlTestExecutionResult
-    | LoadExecutionResult
-):
-    """The failed result of the node's own kind, so its kind's failure handling applies."""
+    rows: int | None = None,
+) -> BuildNodeResult:
+    """The failed result of the node's own kind, with `rows` written when its kind counts them."""
 
     said: dict[str, Any] = {"reason": reason, "error": error, "code": code, "phase": phase}
     if key.resource_type == CompiledResourceType.SEED:
@@ -65,7 +61,7 @@ def failed_node_result(
             loader_name=source.loader or "",
             target=source.table or source.name,
             resource_kind=load_resource_kind(source),
-            rows_affected=None,
+            rows_affected=rows,
             **said,
         )
     if key.resource_type == CompiledResourceType.LOAD:
@@ -75,7 +71,7 @@ def failed_node_result(
             loader_name="",
             target=key.name,
             resource_kind=ExecutionResourceKind.LOAD,
-            rows_affected=None,
+            rows_affected=rows,
             **said,
         )
     if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
@@ -87,7 +83,7 @@ def failed_node_result(
         )
     if key.resource_type == CompiledResourceType.SQL_TEST:
         return failed_result(SqlTestExecutionResult, test_name=key.name, **said)
-    return failed_result(ModelExecutionResult, model_name=key.name, **said)
+    return failed_result(ModelExecutionResult, model_name=key.name, rows_affected=rows, **said)
 
 
 def _own_code_place(error: BaseException) -> str | None:
