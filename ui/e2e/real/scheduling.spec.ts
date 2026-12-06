@@ -186,6 +186,8 @@ test('a provider a sensor injects lists the sensor among what uses it', async ({
 	await row.getByRole('link', { name: 'team_chat' }).click();
 	await page.getByRole('tab', { name: /Used by/ }).click();
 	await expect(page.getByText('team_chat is used by sensor gated_sensor')).toBeVisible();
+	// No job runs it, so nothing is drawn, and the sentence alone names the sensor.
+	await expect(page.getByText('Also used by')).toHaveCount(0);
 	await page.screenshot({ path: test.info().outputPath('provider-used-by.png') });
 });
 
