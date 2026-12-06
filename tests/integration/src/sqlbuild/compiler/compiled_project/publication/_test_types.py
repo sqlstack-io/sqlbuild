@@ -293,6 +293,19 @@ class BlockedProducerLoadTestCase:
 
 
 @dataclass(frozen=True)
+class SiblingAssetLoadTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # The asset staging_job runs: one that fails, or one that only skips itself.
+    asset_source: str
+    expected_group: str
+    expected_marts: str
+    # The loader's source in marts_job, as (status, the node it was skipped because of).
+    expected_load: tuple[str, str | None]
+    expected_loader_called: bool
+
+
+@dataclass(frozen=True)
 class SelfSkippingRetryTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]

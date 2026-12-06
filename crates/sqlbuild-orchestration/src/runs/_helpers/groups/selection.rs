@@ -148,17 +148,30 @@ pub(crate) async fn skipped_nodes(
          WHERE r.parent_run_id=$1 AND r.run_id<>$2 AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES}) \
          AND NOT {SUPERSEDED_CHILD}{only_cancelled}"),
         vec![Parameter::Id(parent_id), Parameter::Id(request.run_id)]).await?;
-    let failures: BTreeMap<String, String> = rows
+    // Each sibling node that did not succeed, with its status and the node it names as its root.
+    let ended: BTreeMap<String, (String, String)> = rows
         .into_iter()
         .filter_map(|row| {
             let key = row.get("node_key")?.as_str()?.to_owned();
+            let status = row.get("status")?.as_str()?.to_owned();
             let cause = row
                 .get("skipped_because_of")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or(&key)
                 .to_owned();
-            Some((key, cause))
+            Some((key, (status, cause)))
         })
+        .collect();
+    // A node blocks only when its root did not end by skipping itself: a sibling's self-skip, and what it
+    // held back, leave this member to run, as `sqb build` runs past a node that skipped itself.
+    let failures: BTreeMap<String, String> = ended
+        .iter()
+        .filter(|(_, (_, cause))| {
+            ended
+                .get(cause)
+                .is_none_or(|(status, root_cause)| status != "skipped" || root_cause != cause)
+        })
+        .map(|(key, (_, cause))| (key.clone(), cause.clone()))
         .collect();
     if failures.is_empty() {
         return Ok((transaction, BTreeMap::new()));

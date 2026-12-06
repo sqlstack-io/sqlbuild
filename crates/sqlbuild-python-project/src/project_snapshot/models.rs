@@ -170,6 +170,8 @@ pub(crate) struct Completion {
     pub(crate) phase: Option<String>,
     /// The node skipped itself with a hard skip, so the nodes it blocks name it as their cause.
     pub(crate) skipped_itself: bool,
+    /// The node whose outcome held this one back, as the build's verdict named it, such as `model:orders`.
+    pub(crate) skipped_because_of: Option<String>,
 }
 
 impl Completion {
@@ -183,6 +185,7 @@ impl Completion {
             error_message: None,
             phase: None,
             skipped_itself: false,
+            skipped_because_of: None,
         }
     }
 
@@ -569,10 +572,10 @@ impl WorkerBuild {
         }
         let upstream = match completion.outcome {
             NodeOutcome::Skipped | NodeOutcome::NotRun => {
-                match self.execution.skipped_nodes.get(key) {
-                    Some(cause) => Some(cause.clone()),
-                    None if !self.checks_only() => self.failed_upstream(key)?,
-                    None => None,
+                match (self.execution.skipped_nodes.get(key), &completion.skipped_because_of) {
+                    (Some(cause), _) | (None, Some(cause)) => Some(cause.clone()),
+                    (None, None) if !self.checks_only() => self.failed_upstream(key)?,
+                    (None, None) => None,
                 }
             }
             _ => None,
@@ -1020,6 +1023,13 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
+            // A Python node the build's verdict held back says which node's outcome did: snapshot assets and
+            // checks carry no dependencies, so the worker can't find it upstream.
+            let skipped_because_of: Option<String> =
+                match result.getattr_opt("skipped_because_of")? {
+                    Some(value) => value.extract()?,
+                    None => None,
+                };
             let error = match result.getattr_opt("error_code")? {
                 Some(value) => value.extract()?,
                 None => None,
@@ -1066,8 +1076,12 @@ impl WorkerBuild {
                     error_code: error,
                     error_message: message,
                     phase,
+                    // Held back, a node names what held it; only a hard skip of its own makes it the cause.
                     skipped_itself: outcome == NodeOutcome::Skipped
-                        && skip_mode.as_deref() == Some(HARD_SKIP_MODE),
+                        && skip_mode.as_deref() == Some(HARD_SKIP_MODE)
+                        && skipped_because_of.is_none(),
+                    skipped_because_of: skipped_because_of
+                        .filter(|_| outcome == NodeOutcome::Skipped),
                     ..Completion::of(outcome)
                 },
             )?;

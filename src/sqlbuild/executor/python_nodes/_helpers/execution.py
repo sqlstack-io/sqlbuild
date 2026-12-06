@@ -189,15 +189,16 @@ def _execute_ready_node_in_cost_scope(
     node_kind: PythonNodeKind = PythonNodeKind.ASSET
     run_id: str = runtime.run_id
     providers: ProviderContainer | None = runtime.providers
-    skip: tuple[str, str] | None = verdicts.skip_node(node.name)
+    skip: tuple[str, str, str] | None = verdicts.skip_node(node.name)
     if skip is not None:
-        reason, mode = skip
+        reason, mode, root = skip
         result: PythonNodeExecutionResult = PythonNodeExecutionResult(
             node_name=node.name,
             kind=node_kind,
             status=PythonNodeStatus.SKIPPED,
             skip_mode=SkipMode(mode),
             skip_reason=reason,
+            skipped_because_of=root,
         )
         _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
         return result, "dependency" if result.skip_mode == SkipMode.HARD else "fan_in"
