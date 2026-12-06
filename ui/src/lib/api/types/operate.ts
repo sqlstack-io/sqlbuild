@@ -286,9 +286,13 @@ export type RunNode = {
 	skippedBecauseOf: SkippedBecauseOf | null;
 	/** What a clone or janitor run did to it; null for a build's nodes. */
 	action: NodeAction | null;
+	/** How many warning lines its finish holds; their text is an audited read, as an error's is. */
+	warningCount?: number;
+	/** Its warning lines once read: up to 20, then one counting the rest. */
+	warnings?: string[] | null;
 };
 
-/** A failed node's error, read on request because it can quote warehouse data. `view.evidence` on the node */
+/** A node's error and warnings, read on request because they can quote warehouse data. `view.evidence` on the node */
 export type RunNodeError = {
 	nodeKey: string;
 	errorCode: string | null;
@@ -296,6 +300,8 @@ export type RunNodeError = {
 	message: string | null;
 	/** The node's file, relative to the project root. */
 	file: string | null;
+	/** Redacted like the message: up to 20, then one line counting the rest. */
+	warnings: string[];
 };
 
 /** One node's error read in a batch: its error, why it was refused, or neither when the node is not in that run. */

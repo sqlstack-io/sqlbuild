@@ -379,7 +379,8 @@ export function toRunNode(wire: Wire['RunNodeRecord'], run: Run): RunNode {
 		errorLocation: null,
 		errorDetail: null,
 		skippedBecauseOf: wire.skipped_because_of ? { nodeKey: wire.skipped_because_of, runId: run.id, jobKey: run.jobKey } : null,
-		action: wire.action ?? null
+		action: wire.action ?? null,
+		warningCount: wire.warning_count ?? 0
 	};
 }
 
