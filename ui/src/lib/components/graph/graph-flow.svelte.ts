@@ -103,7 +103,10 @@ export class GraphFlow {
 			const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
 			const next = current.map((n) => {
 				const f = fresh.get(n.id);
-				return f ? refresh(n, f) : n;
+				if (!f) return n;
+				// A card still waiting for its place stays hidden, whatever its refresh does to its class.
+				const r = refresh(n, f);
+				return r !== n && marked(n, UNPLACED) ? mark(r, UNPLACED) : r;
 			});
 			if (next.some((n, i) => n !== current[i])) this.nodes = next;
 			this.#edges = graph.edges;
@@ -174,12 +177,13 @@ export class GraphFlow {
 		if (this.laying) this.stop();
 		const worker = (this.#worker ??= new LayoutWorker());
 		const id = ++this.#asked;
-		const held = this.#anchor;
-		this.#anchor = null;
 		this.laying = true;
 		worker.onmessage = ({ data }: MessageEvent<LayoutAnswer>) => {
 			if (data.id !== this.#asked) return;
 			this.laying = false;
+			// Held until a layout answers: one that replaces this one keeps the card or box the user opened in view.
+			const held = this.#anchor;
+			this.#anchor = null;
 			if ('error' in data) {
 				this.#failed = new Error(data.error);
 				return;
@@ -200,7 +204,10 @@ export class GraphFlow {
 			this.laying = false;
 			this.#failed = new Error(`The layout worker failed: ${event.message}`);
 		};
-		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(this.nodes.filter((n) => !marked(n, LEAVING)), this.#edges) };
+		// The cards as the canvas has them, which may have removed one since it was drawn, and only the edges between them.
+		const cards = this.nodes.filter((n) => !marked(n, LEAVING));
+		const ids = new Set(cards.map((n) => n.id));
+		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(cards, this.#edges.filter((e) => ids.has(e.source) && ids.has(e.target))) };
 		worker.postMessage(ask);
 	}
 

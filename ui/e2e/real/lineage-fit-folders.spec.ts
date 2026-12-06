@@ -209,5 +209,12 @@ test.describe('a small project', () => {
 		await expect(page.locator('.svelte-flow__node[data-id="more:folders"]')).toHaveCount(0);
 		await expect(page.locator('.svelte-flow__node[data-id^="model:"]').first()).toBeVisible();
 		await expect(page.locator('.expand-note')).toHaveCount(0);
+
+		// Backspace on a selected card leaves the rest of the graph drawn and laid out, never the error panel.
+		const card = page.locator('.svelte-flow__node[data-id^="model:"]').first();
+		await card.click();
+		await page.keyboard.press('Backspace');
+		await page.waitForTimeout(1_000);
+		await drawnWithinCap(page);
 	});
 });

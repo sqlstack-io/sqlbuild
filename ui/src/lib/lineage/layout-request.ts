@@ -30,12 +30,16 @@ export function runLayout(request: LayoutRequest, nodes: PlainNode[], edges: Pla
 	return plainGraph(laid, []).nodes;
 }
 
-/** The cards drawn, in the layout's order, each at its laid-out place and, for a box, its laid-out size. */
+/**
+ * The cards drawn, in the layout's order, each at its laid-out place and, for a box, its laid-out size. A card
+ * removed from the canvas while the layout ran is left out, and a card keeps the size the canvas measured since.
+ */
 export function placed(drawn: readonly Node[], laid: readonly PlainNode[]): Node[] {
 	const byId = new Map(drawn.map((n) => [n.id, n]));
-	return laid.map((l) => {
+	return laid.flatMap((l) => {
 		const n = byId.get(l.id);
-		if (!n) throw new Error(`The layout placed ${l.id}, which is not drawn`);
-		return { ...n, position: l.position, width: l.width, height: l.height, measured: l.measured };
+		if (!n) return [];
+		const sized = l.width && l.height;
+		return [{ ...n, position: l.position, width: l.width, height: l.height, measured: sized ? l.measured : n.measured }];
 	});
 }
