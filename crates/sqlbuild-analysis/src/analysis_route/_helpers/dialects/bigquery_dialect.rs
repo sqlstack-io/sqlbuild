@@ -11,9 +11,10 @@ use crate::analysis_route::_helpers::analysis::native_analysis::native_analysis;
 use crate::analysis_route::_helpers::dialects::engine_types::bigquery_engine_type;
 use crate::analysis_route::_helpers::dialects::type_spelling::family_session_type;
 use crate::analysis_route::constants::{
-    BIGNUMERIC_DIGITS, BIGQUERY_DIALECT, CAST_TYPE_PREFIX, DECIMAL_RADIX, NUMERIC_DIGITS,
-    POLYGLOT_MAX_DROPPED, POLYGLOT_NESTED_TYPE_NAMES, POLYGLOT_TOP_LEVEL_TYPE_NAMES,
-    RANGE_ELEMENT_TYPES, RANGE_TYPE_NAME, UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
+    BIGNUMERIC_DIGITS, BIGNUMERIC_TYPE_NAME, BIGQUERY_DIALECT, CAST_TYPE_PREFIX, DECIMAL_RADIX,
+    NUMERIC_DIGITS, POLYGLOT_MAX_DROPPED, POLYGLOT_NESTED_TYPE_NAMES,
+    POLYGLOT_TOP_LEVEL_TYPE_NAMES, RANGE_ELEMENT_TYPES, RANGE_TYPE_NAME, UNQUOTED_STUB_PREFIX,
+    UNSCANNED_CONSTRUCT,
 };
 use crate::analysis_route::models::{
     AnalysisInput, BigQueryDialect, BigQueryTypes, NativeAnalysis, ParserGap,
@@ -201,37 +202,38 @@ fn native_type(data_type: &DataType) -> Option<String> {
                 .collect::<Option<_>>()?;
             format!("STRUCT<{}>", fields.join(","))
         }
+        DataType::Named {
+            name,
+            precision,
+            scale,
+            length: None,
+        } if name == BIGNUMERIC_TYPE_NAME => {
+            let given: Vec<u32> = [*precision, *scale].into_iter().flatten().collect();
+            decimal(BIGNUMERIC_TYPE_NAME, &given, BIGNUMERIC_DIGITS)?
+        }
+        DataType::Range { element_type } => {
+            let element: String = native_type(element_type)?;
+            if !RANGE_ELEMENT_TYPES.contains(&element.as_str()) {
+                return None;
+            }
+            format!("{RANGE_TYPE_NAME}<{element}>")
+        }
         DataType::Custom { name } => custom_type(&name.replace(' ', "").to_ascii_uppercase())?,
         _ => return None,
     })
 }
 
-/// BIGNUMERIC, RANGE and the MAX-parameterised types, which the parser keeps by name.
+/// A bare BIGNUMERIC and the MAX-parameterised types, which the parser keeps by name.
 fn custom_type(compact: &str) -> Option<String> {
-    if let Some(element) = compact
-        .strip_prefix("RANGE<")
-        .and_then(|rest| rest.strip_suffix('>'))
-    {
-        return RANGE_ELEMENT_TYPES
-            .contains(&element)
-            .then(|| compact.to_owned());
-    }
     if ["BIGNUMERIC", "BIGNUMERIC(MAX)", "STRING(MAX)", "BYTES(MAX)"].contains(&compact) {
         return Some(compact.to_owned());
     }
-    if let Some(scale) = compact
+    let scale: &str = compact
         .strip_prefix("BIGNUMERIC(MAX,")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        return parameter(scale)
-            .filter(|scale| *scale <= BIGNUMERIC_DIGITS.0)
-            .map(|_| compact.to_owned());
-    }
-    let inner: &str = compact
-        .strip_prefix("BIGNUMERIC(")
         .and_then(|rest| rest.strip_suffix(')'))?;
-    let given: Vec<u32> = inner.split(',').map(parameter).collect::<Option<_>>()?;
-    decimal("BIGNUMERIC", &given, BIGNUMERIC_DIGITS)
+    parameter(scale)
+        .filter(|scale| *scale <= BIGNUMERIC_DIGITS.0)
+        .map(|_| compact.to_owned())
 }
 
 /// A decimal type within BigQuery's scale and integer-digit bounds.
@@ -310,10 +312,7 @@ fn unnamed_range_field(data_type: &DataType) -> bool {
     match data_type {
         DataType::Array { element_type, .. } => unnamed_range_field(element_type),
         DataType::Struct { fields, .. } => fields.iter().any(|field| {
-            let range: bool = matches!(
-                &field.data_type,
-                DataType::Custom { name } if compact(name).starts_with(RANGE_TYPE_NAME)
-            );
+            let range: bool = matches!(&field.data_type, DataType::Range { .. });
             field.name.is_empty() && range || unnamed_range_field(&field.data_type)
         }),
         _ => false,

@@ -233,6 +233,7 @@ E2E_DUCKDB_CLI_DATA_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_guard.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_macro_dialect.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_escaped_quotes.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_local_snowflake_conversions.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/scenario/test_unmocked_inputs.py
 
 E2E_DUCKDB_CLI_PATHS := \

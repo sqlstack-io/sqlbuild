@@ -122,6 +122,7 @@ fn canonical(data_type: &DataType) -> Option<String> {
         }
         DataType::Char {
             length: Some(length),
+            ..
         } => format!("CHAR({length})"),
         DataType::VarChar {
             length: Some(length),

@@ -81,6 +81,8 @@ pub(crate) const DECIMAL_RADIX: u32 = 10;
 pub(crate) const NUMERIC_DIGITS: (u32, u32) = (9, 29);
 /// BIGNUMERIC's largest scale and its most digits before the point.
 pub(crate) const BIGNUMERIC_DIGITS: (u32, u32) = (38, 38);
+/// The name SQLBabel's GoogleSQL parser gives a BIGNUMERIC with a precision.
+pub(crate) const BIGNUMERIC_TYPE_NAME: &str = "BIGNUMERIC";
 /// Polyglot's BigQuery names for a whole type's scalar spellings, which SQLBuild compares (D460).
 pub(crate) const POLYGLOT_TOP_LEVEL_TYPE_NAMES: &[(&str, &str)] = &[
     ("BIGDECIMAL", "NUMERIC"),
