@@ -97,21 +97,23 @@ export class GraphFlow {
 	 * moved; anything else is laid out again once its cards are measured.
 	 */
 	show(graph: { nodes: Node[]; edges: Edge[] }, { shape = shapeOf(graph.nodes), refresh = refreshData }: { shape?: string; refresh?: (drawn: Node, fresh: Node) => Node } = {}) {
-		// Read untracked: an effect that draws must not run again because it drew.
-		const current = untrack(() => this.nodes);
-		if (shape === this.#shape && current.length) {
-			const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
-			const next = current.map((n) => {
-				const f = fresh.get(n.id);
-				if (!f) return n;
-				// A card still waiting for its place stays hidden, whatever its refresh does to its class.
-				const r = refresh(n, f);
-				return r !== n && marked(n, UNPLACED) ? mark(r, UNPLACED) : r;
-			});
-			if (next.some((n, i) => n !== current[i])) this.nodes = next;
-			this.#edges = graph.edges;
-			this.edges = this.laying || this.pending ? edgesInSight(graph.edges, untrack(() => this.edges), this.nodes) : graph.edges;
-		} else this.redraw(graph, shape);
+		// Untracked: an effect that draws must not run again because it drew, or because a layout it started answered.
+		untrack(() => {
+			const current = this.nodes;
+			if (shape === this.#shape && current.length) {
+				const fresh = new Map(graph.nodes.map((n) => [n.id, n]));
+				const next = current.map((n) => {
+					const f = fresh.get(n.id);
+					if (!f) return n;
+					// A card still waiting for its place stays hidden, whatever its refresh does to its class.
+					const r = refresh(n, f);
+					return r !== n && marked(n, UNPLACED) ? mark(r, UNPLACED) : r;
+				});
+				if (next.some((n, i) => n !== current[i])) this.nodes = next;
+				this.#edges = graph.edges;
+				this.edges = this.laying || this.pending ? edgesInSight(graph.edges, this.edges, this.nodes) : graph.edges;
+			} else this.redraw(graph, shape);
+		});
 	}
 
 	/**
@@ -119,18 +121,22 @@ export class GraphFlow {
 	 * before stay in sight where they were, and new ones are drawn hidden (`inTransition`).
 	 */
 	redraw(graph: { nodes: Node[]; edges: Edge[] }, shape = shapeOf(graph.nodes)) {
-		// A layout still running is for cards no longer drawn.
-		if (this.laying) this.stop();
-		this.#shape = shape;
-		this.#laidOut = this.#laidOutShape = '';
-		this.nodes = inTransition(graph.nodes, untrack(() => this.nodes));
-		this.#edges = graph.edges;
-		this.edges = edgesInSight(graph.edges, untrack(() => this.edges), this.nodes);
+		// With no cards there is no layout to wait for, so nothing drawn before stays in sight.
+		if (!graph.nodes.length) return this.clear();
+		untrack(() => {
+			// A layout still running is for cards no longer drawn.
+			if (this.laying) this.stop();
+			this.#shape = shape;
+			this.#laidOut = this.#laidOutShape = '';
+			this.nodes = inTransition(graph.nodes, this.nodes);
+			this.#edges = graph.edges;
+			this.edges = edgesInSight(graph.edges, this.edges, this.nodes);
+		});
 	}
 
 	/** Nothing drawn. */
 	clear() {
-		if (this.laying) this.stop();
+		if (untrack(() => this.laying)) this.stop();
 		this.#shape = this.#laidOut = this.#laidOutShape = '';
 		this.nodes = [];
 		this.edges = this.#edges = [];
