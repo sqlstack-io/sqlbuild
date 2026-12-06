@@ -392,6 +392,15 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             }
         with duckdb.connect(str(project_dir / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+            assert warehouse.sql(
+                "SELECT DISTINCT sqlbuild_user FROM main._sqlbuild_runs"
+            ).fetchall() == [
+                (
+                    {"schedule": "system:schedule", "sensor": "system:sensor"}[
+                        test_case.expected_origin
+                    ],
+                )
+            ]
 
 
 @pytest.mark.parametrize(
