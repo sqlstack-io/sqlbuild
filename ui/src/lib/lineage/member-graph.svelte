@@ -11,7 +11,7 @@
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
-	import { MAX_DRAWN, folderBoxId, folderCardId, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
+	import { MAX_DRAWN, folderBoxId, folderCardId, settleOpens, tooManyToDraw, withFolderClosed } from '$lib/lineage/folder-graph';
 	import { innerId, layoutMemberGraph, litEdges, memberFolderBoxId, memberFolderCardId, memberGraph, memberNodeId, memberReach, type MemberInfo, type MemberSelection, type NodeLink } from '$lib/lineage/member-graph';
 	import { toggled } from '$lib/lineage/member-expand';
 	import { MEMBER_FOLDERS_CLOSED_ABOVE, declarationFolder, memberFolderTree } from '$lib/lineage/member-folders';
@@ -64,13 +64,20 @@
 		selection = { member: jobKey };
 		anchorOn(memberNodeId(jobKey), memberNodeId(jobKey));
 		expanded = toggled(expanded, jobKey);
+		folderNote = '';
 	}
 	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
 	// the view fits only when the graph first shows and on the Fit button.
 	const flow = new GraphFlow({ layout: layoutMemberGraph });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
+	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
 	function setFolders(jobKey: string, next: ReadonlySet<string>) {
 		openFolders = new Map([...openFolders, [jobKey, next]]);
+		const drawn = graph.fits.get(jobKey);
+		if (!drawn) return;
+		const settled = settleOpens(drawn.tree, next, drawn.fit);
+		folderNote = settled.note;
+		if (settled.asked !== next) openFolders = new Map([...openFolders, [jobKey, settled.asked]]);
 	}
 	/** For each member, the folders inside it a person closed. */
 	let keptFolders = $state<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
@@ -98,6 +105,7 @@
 	});
 	function toggleFocus() {
 		focusOn = focusOn ? null : (selection?.member ?? null);
+		folderNote = '';
 	}
 	// Members by the folder they are declared in, with Folders on: a large group opens with its folders
 	// closed, a small one with them open. Off by default: folders group jobs by what they are about, not by
@@ -147,8 +155,11 @@
 	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, kept: keptClosed, onclose: closeMemberFolder } : undefined);
 
 	let expandNote = $state('');
+	/** What the last folder opened inside a member held back; cleared when a member opens or closes. */
+	let folderNote = $state('');
 	/** Opens every folder, then every member whose nodes are known, in order, stopping before the graph draws too many cards. */
 	function expandEverything() {
+		folderNote = '';
 		openMemberFolders = new Set(tree.folders.keys());
 		let next = new Set(expanded);
 		const openable = shownMembers.filter((m) => (info.get(m.jobKey)?.nodes?.length ?? 0) > 0 && !next.has(m.jobKey));
@@ -169,6 +180,7 @@
 		openMemberFolders = new Set();
 		keptClosed = new Set();
 		expandNote = '';
+		folderNote = '';
 	}
 	/** Back to how the graph opened: every member closed, folders as they opened, no focus, fitted again. Folders stays as chosen. */
 	export async function reset() {
@@ -248,7 +260,7 @@
 <div class="member-graph">
 	{#if toolbar === true}<GraphToolbar
 		folders={hasFolders ? { on: foldersOn, toggle: toggleFolders } : undefined}
-		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: expandNote }}
+		expand={{ all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0 || (foldersOn && openMemberFolders.size > 0), allTitle: 'Open every job in place, up to the graph’s card limit', collapseTitle: 'Close every job', note: folderNote || expandNote }}
 		focus={{ on: !!focusOn, can: !!selection, toggle: toggleFocus, title: 'Show only the selected job and the jobs it waits for or that wait for it' }}
 		onreset={reset}
 		{details}

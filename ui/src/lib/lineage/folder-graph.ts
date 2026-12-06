@@ -420,12 +420,18 @@ export function fitOpenFolders(tree: FolderTree, requested: Iterable<string>, wa
 	return { open: loops.open, granted, held, opened: loops.opened, top, more, count: count(loops.open, more), fits: true };
 }
 
-/** What a fit held back, for the toolbar: empty when every open asked for was drawn. */
-export function heldNote(tree: FolderTree, fit: FolderFit | undefined): string {
+/**
+ * The one step every folder graph takes after a draw. The opens that didn't fit are no longer asked for, so
+ * they stay closed when room appears and a later click on one asks for it alone. `asked` comes back as it
+ * was, the same set, when nothing was held. `note` says what was held, for the toolbar, and is empty when
+ * every open asked for was drawn.
+ */
+export function settleOpens(tree: FolderTree, asked: ReadonlySet<string>, fit: FolderFit | undefined): { asked: ReadonlySet<string>; note: string } {
 	const held = fit?.held ?? [];
-	if (!held.length) return '';
+	if (!held.length) return { asked, note: '' };
 	const what = held.length === 1 ? (tree.folders.get(held[0])?.label ?? shortName(held[0])) : `${groupedCount(held.length)} folders`;
-	return `${what} left closed · limit ${groupedCount(MAX_DRAWN)} cards`;
+	const dropped = new Set(held);
+	return { asked: new Set([...asked].filter((f) => !dropped.has(f))), note: `${what} left closed · limit ${groupedCount(MAX_DRAWN)} cards` };
 }
 
 export type ScopeGraphOptions = {

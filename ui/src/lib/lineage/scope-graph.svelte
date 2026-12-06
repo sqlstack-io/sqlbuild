@@ -11,7 +11,7 @@
 	import { GraphFlow, shapeOf } from '$lib/components/graph/graph-flow.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { GROUPED_ABOVE } from '$lib/lineage/catalog-graph';
-	import { folderGraph, folderTree, foldersInScope, heldNote, layoutFolderGraph, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
+	import { folderGraph, folderTree, foldersInScope, layoutFolderGraph, settleOpens, tooManyToDraw, withFolderClosed, type FolderFit } from '$lib/lineage/folder-graph';
 	import { jobGraph, layoutJobGraph, type JobBox } from '$lib/lineage/job-graph';
 	import { MULTI_SELECT_KEY } from '$lib/selection/graph-pick';
 	import JobBoxNode from './job-box-node.svelte';
@@ -74,12 +74,7 @@
 	/** Asks for `next` open; what doesn't fit stays closed and is dropped from the asks, with a note. */
 	function setOpen(next: ReadonlySet<string>) {
 		open = next;
-		const fit = graph.fit;
-		expandNote = heldNote(tree, fit);
-		if (fit?.held.length) {
-			const held = new Set(fit.held);
-			open = new Set([...next].filter((f) => !held.has(f)));
-		}
+		({ asked: open, note: expandNote } = settleOpens(tree, next, graph.fit));
 	}
 	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
 	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */
