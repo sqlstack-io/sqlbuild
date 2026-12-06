@@ -2,17 +2,29 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use std::path::Path;
+
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::snapshots::models::SnapshotNode;
+use sqlbuild_python_base::boundary::main::imported::imported;
+use sqlbuild_python_base::native_host::constants::{
+    CALENDAR_WINDOW_PARAMETER, SENSOR_CONTEXT_PARAMETER,
+};
 use sqlbuild_python_base::orchestration_reads::main::missing_secrets::missing_secrets;
 use sqlbuild_python_base::orchestration_reads::main::provider_class_settings::provider_class_settings;
 use sqlbuild_python_base::orchestration_reads::main::setting_rows::setting_rows;
+use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_front::discovery::main::python_files::discover_provider_classes::discover_provider_classes;
+use sqlbuild_python_front::discovery::main::python_files::provider_by_name::provider_by_name;
+use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
+use sqlbuild_python_front::discovery::models::SecretPolicy;
 
 use crate::project_snapshot::_helpers::snapshot::relative_path::relative_path;
 use crate::project_snapshot::constants::{
-    CONSUMERS, MODEL_NODE_KIND, SNAPSHOT_HIDDEN_SETTING, SOURCE_NODE_KIND,
+    CALENDAR_CONSUMER, CONSUMERS, MODEL_NODE_KIND, SENSOR_CONSUMER, SNAPSHOT_HIDDEN_SETTING,
+    SOURCE_NODE_KIND,
 };
 use crate::project_snapshot::models::RunsIn;
 use crate::project_snapshot::types::ProviderConsumers;
@@ -40,6 +52,71 @@ pub(crate) fn provider_consumers(
         }
     }
     Ok((used_by, running))
+}
+
+/// The providers document with the sensors `target` publishes and the project's calendars among each provider's
+/// consumers. They have no discovered record of their usages, so each is read from its function's parameters as
+/// its tick resolves them; its own argument, such as a sensor's `ctx`, is never a provider.
+pub(crate) fn with_orchestration_consumers<'py>(
+    py: Python<'py>,
+    (document, project_dir): (&mut Value, &Path),
+    (sensors, calendars, target): (
+        &[AuthoredSensor],
+        &BTreeMap<String, Bound<'py, PyAny>>,
+        &str,
+    ),
+) -> PyResult<()> {
+    let mut called: Vec<(&str, String, Bound<'py, PyAny>, &str)> = Vec::new();
+    for sensor in sensors {
+        let published = sensor.targets.is_empty() || sensor.targets.iter().any(|t| t == target);
+        if let (true, Some(name), Some(function)) = (published, &sensor.name, &sensor.function) {
+            called.push((
+                SENSOR_CONSUMER,
+                name.clone(),
+                function.bind(py).clone(),
+                SENSOR_CONTEXT_PARAMETER,
+            ));
+        }
+    }
+    for (name, calendar) in calendars {
+        called.push((
+            CALENDAR_CONSUMER,
+            name.clone(),
+            calendar.getattr("function")?,
+            CALENDAR_WINDOW_PARAMETER,
+        ));
+    }
+    if called.is_empty() {
+        return Ok(());
+    }
+    let providers = discover_provider_classes(
+        imported(py, "pathlib", "Path")?.call1((project_dir,))?,
+        SecretPolicy::Defer.name(),
+    )?;
+    let by_name = provider_by_name(&providers)?;
+    let mut used_by: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    for (kind, name, function, own) in called {
+        for usage in provider_usages(&function, &by_name)?.try_iter()? {
+            let usage = usage?;
+            if field(&usage, "parameter_name")?.extract::<String>()? == own {
+                continue;
+            }
+            let provider: String = field(&usage, "provider_name")?.extract()?;
+            used_by
+                .entry(provider)
+                .or_default()
+                .push(json!({ "kind": kind, "name": name }));
+        }
+    }
+    for row in document["providers"].as_array_mut().into_iter().flatten() {
+        let Some(consumers) = row["name"].as_str().and_then(|name| used_by.remove(name)) else {
+            continue;
+        };
+        if let Some(listed) = row["used_by"].as_array_mut() {
+            listed.extend(consumers);
+        }
+    }
+    Ok(())
 }
 
 /// One provider's published row: its class, file and settings, each flagged when its variable is unset; never a value.

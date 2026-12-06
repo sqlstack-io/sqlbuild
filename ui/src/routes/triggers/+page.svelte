@@ -25,7 +25,7 @@
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
-	import { shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
+	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks', 'runs']);
 	const canToggle = $derived(app.can('trigger.toggle'));
@@ -226,6 +226,10 @@
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />
 							{#if t.lastTick.coveredByRunId}into run <a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}
 							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}</div>
+						{:else if t.lastSensorTick}
+							{@const e = t.lastSensorTick}
+							<span title="{evaluationHelp[e.outcome]}{e.skipReason ? `\n${e.skipReason}` : ''}"><StatusLabel muted tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></span>
+							<div class="cell-desc">{formatAgo(e.requestedAt, app.now)}</div>
 						{:else}
 							{t.type === 'sensor' || t.state === 'paused' ? '—' : 'Not due yet'}
 						{/if}

@@ -59,7 +59,7 @@ export function toTick(wire: Wire['TickRecord']): Tick {
 	};
 }
 
-export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Tick | null): Trigger {
+export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Tick | null, lastSensorTick: Wire['PersonSensorEvaluation'] | null = null): Trigger {
 	const d = wire.definition_json;
 	const schedule = isSchedule(d) ? d.schedule : null;
 	return {
@@ -76,6 +76,7 @@ export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Ti
 		state: wire.status,
 		nextDueAt: wire.next_due_at ?? null,
 		lastTick,
+		lastSensorTick: lastSensorTick && toEvaluation(lastSensorTick),
 		// Group children copy the group's trigger, so only top-level runs are the trigger's own.
 		lastRun: newest(runs, (r) => r.triggerId === wire.trigger_id && !r.parentRunId),
 		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : null,
