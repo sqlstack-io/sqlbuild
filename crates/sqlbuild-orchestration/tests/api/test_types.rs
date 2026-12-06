@@ -15,6 +15,14 @@ pub(crate) struct ApiContractTestCase {
     pub(crate) expected_status: RunStatus,
 }
 
+/// Every pair of node facts, each finished through the worker API on one store backend.
+pub(crate) struct NodeFactsFinishTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Why the server refuses a finish the node facts don't give.
+    pub(crate) expected_refusal: &'static str,
+}
+
 pub(crate) struct PublishEncodingTestCase {
     pub(crate) description: &'static str,
     pub(crate) forged_bearer: Option<&'static str>,

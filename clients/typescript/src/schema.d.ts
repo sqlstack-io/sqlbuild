@@ -713,6 +713,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/node-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readPersonRunNodeErrors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-states": {
         parameters: {
             query?: never;
@@ -5329,6 +5345,30 @@ export interface components {
              */
             version: number;
         };
+        /** @description A node in one run of a location target, such as a group member's run. */
+        RunNodeErrorKey: {
+            node_key: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description One node's error read: its failure, its refusal, or neither when the node is not in that run. */
+        RunNodeErrorRead: {
+            /**
+             * Format: uuid
+             * @description The audited decision behind a refusal; null when allowed.
+             */
+            decision_id?: string | null;
+            error?: null | components["schemas"]["RunNodeFailure"];
+            node_key: string;
+            /** @description Why the person may not read this node's error; null when they may. */
+            refusal?: string | null;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description Up to 100 nodes whose errors to read, from any runs of the location target. */
+        RunNodeErrorsRequest: {
+            nodes: components["schemas"]["RunNodeErrorKey"][];
+        };
         /** @description A node's outcome error in one run: redacted, bounded text and the project file of the node, never its SQL. */
         RunNodeFailure: {
             error_code?: string | null;
@@ -8723,6 +8763,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    readPersonRunNodeErrors: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunNodeErrorsRequest"];
+            };
+        };
+        responses: {
+            /** @description Each asked node's error, refusal, or neither when it is not in that run, in the order asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeErrorRead"][];
+                };
+            };
+            /** @description Asked for none or more than 100 nodes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

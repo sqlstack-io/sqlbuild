@@ -1,7 +1,10 @@
 //! Lifecycle authority checks precede fact publication and physical claim release.
 
+use std::collections::BTreeMap;
+
+use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    ChangingRun, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -169,34 +172,41 @@ pub(crate) fn validate_change(
             "run change is inconsistent with the current lifecycle".into(),
         ));
     }
-    if let RunChange::Finished {
-        outcome: RunOutcome::Success | RunOutcome::Warn,
+    Ok(())
+}
+
+/// A successful finish must be the outcome the run's settled node facts give, by the rule the worker applies.
+pub(crate) async fn check_finish(
+    transaction: ControlTransaction,
+    request: &RunChangeRequest,
+) -> Result<ControlTransaction, ControlError> {
+    let RunChange::Finished {
+        outcome: outcome @ (RunOutcome::Success | RunOutcome::Warn),
         ..
     } = request.change
-    {
-        let count = |status: &str| {
-            state
-                .node_counts_json
-                .get(status)
-                .copied()
-                .unwrap_or_default()
-        };
-        let bad = count("failed") + count("skipped") + count("cancelled") + count("not_run");
-        let expected = if bad > 0 {
-            RunOutcome::Failed
-        } else if count("warn") > 0 {
-            RunOutcome::Warn
-        } else {
-            RunOutcome::Success
-        };
-        if count("pending") > 0
-            || count("running") > 0
-            || !matches!(request.change, RunChange::Finished { outcome, .. } if outcome == expected)
-        {
-            return Err(ControlError::Invalid(
-                "run outcome does not match its completed node facts".into(),
-            ));
-        }
+    else {
+        return Ok(transaction);
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+        vec![Parameter::Id(request.run_id)],
+    )
+    .await?;
+    let mismatch =
+        || ControlError::Invalid("run outcome does not match its completed node facts".into());
+    let nodes = rows
+        .into_iter()
+        .map(|row| {
+            let settled: NodeOutcome =
+                serde_json::from_value(row["status"].clone()).map_err(|_| mismatch())?;
+            let key = row["node_key"].as_str().unwrap_or_default().to_owned();
+            let cause = row["skipped_because_of"].as_str().map(str::to_owned);
+            Ok((key, (settled, cause)))
+        })
+        .collect::<Result<BTreeMap<_, _>, ControlError>>()?;
+    if run_verdict(&nodes).0 != outcome {
+        return Err(mismatch());
     }
-    Ok(())
+    Ok(transaction)
 }

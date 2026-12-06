@@ -10,8 +10,9 @@
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
 	import { bottomTabs, errorHeadline, pythonPlace } from './utils';
-	import { countsOf, logParts, perPart, type LogPart } from './utils/events';
+	import { countsOf, logParts, perPart, type LogBudget, type LogEntry, type LogPart } from './utils/events';
 	import type { RunNode, RunNodeError } from '$lib/api';
+	import type { Attempt } from './types';
 	import { tick, untrack } from 'svelte';
 	import { plural } from '$lib/format/plural';
 	import { skipCauses } from './utils';
@@ -71,22 +72,69 @@
 				errorDetail: head === read.message ? null : read.message
 			};
 		}
-		return failure ? { ...n, errorMessage: `couldn't read its error: ${failure}` } : n;
+		if (failure) return { ...n, errorMessage: `couldn't read its error: ${failure}` };
+		return read ? { ...n, errorCode: n.errorCode ?? read.errorCode, errorMessage: 'no error recorded' } : n;
 	}
-	/** Like the failure summary of a job run, the log reads the first failures' errors when it shows; any other when its row opens. */
-	const FIRST_READ = 10;
-	$effect(() => {
-		if (view.tab !== 'log') return;
-		let left = FIRST_READ;
-		for (const n of view.nodes) {
-			if (n.status !== 'failed') continue;
-			void view.loadNodeError(n);
-			if (--left === 0) break;
+	/** A retried job's attempts, by member run: which each run is of how many, when it started and on which version. */
+	const attemptByRun = $derived.by(() => {
+		const children = view.detail?.children ?? [];
+		const most = new Map<string, number>();
+		for (const c of children) if (c.jobKey) most.set(c.jobKey, Math.max(most.get(c.jobKey) ?? 0, c.memberAttempt ?? 1));
+		const by = new Map<string, Attempt>();
+		for (const c of children) {
+			const n = c.jobKey ? (most.get(c.jobKey) ?? 1) : 1;
+			if (n > 1) by.set(c.id, { k: c.memberAttempt ?? 1, n, at: c.startedAt ?? c.queuedAt, version: c.snapshotGeneration });
 		}
+		return by;
 	});
-	// The log in one part per run: a live update rebuilds and recounts only the runs it moved.
+	const attemptOf = (runId: string) => attemptByRun.get(runId) ?? null;
+	/** A failed node's earlier failed attempts in its job, oldest first; read only for a row opened. */
+	function earlierAttempts(n: RunNode): RunNode[] {
+		const k = attemptOf(n.runId)?.k ?? 1;
+		if (k === 1) return [];
+		const step = (o: RunNode) => attemptOf(o.runId)?.k ?? 1;
+		return logNodes.filter((o) => o.status === 'failed' && o.nodeKey === n.nodeKey && o.jobKey === n.jobKey && step(o) < k).sort((a, b) => step(a) - step(b));
+	}
+	/** Each retried job's node by the latest attempt that failed it: an earlier failure is listed under that row, not as its own. */
+	const latestFailed = $derived.by(() => {
+		const latest = new Map<string, number>();
+		if (!attemptByRun.size) return latest;
+		for (const n of logNodes) {
+			const k = n.status === 'failed' ? attemptOf(n.runId)?.k : undefined;
+			if (k && k > (latest.get(`${n.jobKey}|${n.nodeKey}`) ?? 0)) latest.set(`${n.jobKey}|${n.nodeKey}`, k);
+		}
+		return latest;
+	});
+	/** By run, an earlier attempt's nodes a later attempt failed again: their lines go under that attempt's row. */
+	const foldedByRun = $derived.by(() => {
+		const by = new Map<string, Set<string>>();
+		for (const n of logNodes) {
+			const k = n.status === 'failed' ? attemptOf(n.runId)?.k : undefined;
+			if (!k || k >= (latestFailed.get(`${n.jobKey}|${n.nodeKey}`) ?? 0)) continue;
+			let folded = by.get(n.runId);
+			if (!folded) by.set(n.runId, (folded = new Set()));
+			folded.add(n.nodeKey);
+		}
+		return by;
+	});
+	// The log in one part per run: a live update rebuilds and recounts only the runs it moved. A first read of many
+	// runs is built a slice of nodes per task, so no one task holds the page, and shown once every slice is in: the
+	// log shown until then stays, rather than lines filling in among those already drawn.
 	const held = new Map<string, LogPart>();
-	const parts = $derived(logParts(view.runLogs, { nodes: logNodes, skipCause, edges }, held));
+	const SLICE_NODES = 1000;
+	let slices = $state(0);
+	const built = $derived.by(() => {
+		void slices;
+		const budget: LogBudget = { nodes: SLICE_NODES, left: false };
+		return { parts: logParts(view.runLogs, { nodes: logNodes, skipCause, edges }, held, budget), left: budget.left };
+	});
+	let complete: LogEntry[][] = [];
+	const parts = $derived.by(() => (built.left ? complete : (complete = built.parts)));
+	$effect(() => {
+		if (!built.left) return;
+		const next = setTimeout(() => slices++);
+		return () => clearTimeout(next);
+	});
 	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
@@ -102,7 +150,15 @@
 		const { runs, jobs } = followed!;
 		return part.filter((e) => (e.nodeKey ? sel.has(e.nodeKey) : e.jobKey ? jobs.has(e.jobKey) : runs.has(e.runId)));
 	});
-	const logPartsShown = $derived(followed ? parts.map((p) => followOf(p, followed.key)) : parts);
+	// A node a retry failed again is one row, at its latest attempt: the earlier attempt's line and events go, while what
+	// it printed stays in Output. A part is one run's, kept while that run's folded nodes are the same.
+	const foldedIn = (part: LogEntry[]) => (part.length ? foldedByRun.get(part[0].runId) : undefined);
+	const foldOf = perPart((part) => {
+		const folded = foldedIn(part);
+		return folded ? part.filter((e) => e.category === 'output' || !(e.nodeKey && folded.has(e.nodeKey))) : part;
+	});
+	const unfolded = $derived(foldedByRun.size ? parts.map((p) => foldOf(p, [...(foldedIn(p) ?? [])].join('\n'))) : parts);
+	const logPartsShown = $derived(followed ? unfolded.map((p) => followOf(p, followed.key)) : unfolded);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
 	const jobByRun = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey ?? null])));
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
@@ -112,7 +168,7 @@
 		mem.printed = printed;
 	});
 	/** The Log tab's count: every row of the stream shown, whatever the filter text; it never moves with a filter. */
-	const logCount = $derived(parts.reduce((sum, p) => sum + countsOf(p)[printed ? 'output' : 'events'], 0));
+	const logCount = $derived(unfolded.reduce((sum, p) => sum + countsOf(p)[printed ? 'output' : 'events'], 0));
 
 	const TABS = $derived(bottomTabs(app.client, (c) => app.can(c), !!view.cost && view.cost.status !== 'none'));
 	$effect(() => {
@@ -225,7 +281,7 @@
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}
 	{:else}
-		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeError(n)} />
+		<LogTab bind:query={view.logQuery} parts={logPartsShown} {grouped} memory={mem} statements={view.statements} onquery={(id, key) => view.showStatement(id, key)} onframe={(key, line) => view.openCode(key, line)} memberOf={(id) => jobByRun.get(id) ?? null} bind:printed runId={view.run?.id ?? ''} onnode={(key) => view.focusNode(key, 'log')} onstatement={app.client.supports('followRun') ? (key) => view.focusNode(key, 'statements') : undefined} onopenfailure={(n) => view.loadNodeErrors([n, ...earlierAttempts(n)])} onshownfailures={(ns) => view.loadNodeErrors(ns)} {attemptOf} earlier={earlierAttempts} />
 	{/if}
 </PageBody>
 {#if view.tab === 'log' && !atBottom && fresh > 0}

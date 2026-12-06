@@ -107,6 +107,8 @@ export type RealServerOptions = {
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
+	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
+	uiUser?: 'tester' | 'colleague';
 };
 
 export class RealServer {
@@ -132,6 +134,7 @@ export class RealServer {
 	private readonly launcherToml: string;
 	private readonly maxWorkers: number;
 	private readonly postgres: string;
+	private readonly uiUser: 'tester' | 'colleague';
 	private serverChild: ChildProcess | null = null;
 	private locationChild: ChildProcess | null = null;
 	private serverArgs: { config: string; env: Record<string, string> } | null = null;
@@ -145,9 +148,10 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, uiUser = USER }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
+		this.uiUser = uiUser;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
@@ -237,7 +241,7 @@ export class RealServer {
 		this.uiChild = this.start('ui', join(UI_DIR, 'node_modules', '.bin', 'vite'), ['preview', '--host', '127.0.0.1', '--port', String(this.uiPort), '--strictPort'], UI_DIR, {
 			SQB_SERVER_URL: serverUrl,
 			SQB_SERVER_ORIGIN: this.uiUrl,
-			SQB_SERVER_USER: USER
+			SQB_SERVER_USER: this.uiUser
 		});
 	}
 
@@ -485,6 +489,13 @@ export class RealServer {
 		});
 		if (!response.ok) throw new Error(`GET ${path} answered ${response.status}: ${await response.text()}`);
 		return response.json() as Promise<T>;
+	}
+
+	/** Gives `person` a built-in or project role on the location's target, as an administrator does. */
+	async assignRole(person: 'tester' | 'colleague', role: string): Promise<void> {
+		const principal_id = person === COLLEAGUE ? this.colleagueId : this.personId;
+		const { status, body } = await this.send(USER, 'POST', '/api/admin/roles', { principal_id, role, location_id: this.locationId, target: TARGET });
+		if (status !== 200) throw new Error(`assigning ${role} to ${person} answered ${status}: ${JSON.stringify(body)}`);
 	}
 
 	/** The newest published version's generation, or 0 before the first. */

@@ -2136,6 +2136,12 @@ reason = "The server log is where operators find a control database failure: the
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs"
+symbols = ["logged_refusal"]
+reason = "A worker's report the server refuses as invalid ends that worker's run; the server log is where operators find which run and why, beside the reason the response gives the worker. The request has no caller to return it to beyond its 400 or 409 response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
@@ -2984,7 +2990,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/defer_clone.rs=16",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/execution.rs=9",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/invocation.rs=5",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=19",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/lifecycle.rs=16",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/planning.rs=8",
     "crates/sqlbuild-python/src/bindings/_helpers/build_command/policies.rs=4",
     "crates/sqlbuild-python/src/bindings/_helpers/check/check_command.rs=18",

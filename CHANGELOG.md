@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.306.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.306.0...v0.306.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* count the models --changed leaves alone as done for the assets that read them ([#1958](https://github.com/sqlstack-io/sqlbuild/issues/1958)) ([b0c0b93](https://github.com/sqlstack-io/sqlbuild/commit/b0c0b93467d04f5f84b981e8d29d65d9361de306))
+* report a running loader as its source so a lost worker fails it R013 ([#1933](https://github.com/sqlstack-io/sqlbuild/issues/1933)) ([999cee2](https://github.com/sqlstack-io/sqlbuild/commit/999cee2ddc18d1a7eccf8dcab2fc1d105b8f2adc))
+
+## [0.306.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.305.0...v0.306.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* skip Python nodes a failure holds back, naming the root, from the build's one verdict ([#1956](https://github.com/sqlstack-io/sqlbuild/issues/1956))
+
+### Bug Fixes
+
+* skip Python nodes a failure holds back, naming the root, from the build's one verdict ([#1956](https://github.com/sqlstack-io/sqlbuild/issues/1956)) ([f3c86f8](https://github.com/sqlstack-io/sqlbuild/commit/f3c86f8b9e6b8841df28138f02fed71f3d0e812f))
+
+
+### Performance Improvements
+
+* **ui:** paint a large run's page in steps, so no task of its first paint reaches 50 ms ([#1943](https://github.com/sqlstack-io/sqlbuild/issues/1943)) ([59d2371](https://github.com/sqlstack-io/sqlbuild/commit/59d2371d68f8348e9d82ec1fcac75c7bc7299238))
+
 ## [0.305.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.304.0...v0.305.0) (2026-12-05)
 
 

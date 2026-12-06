@@ -16,6 +16,7 @@ use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
     RunNodeRecord, RunOutcome, RunStatus,
@@ -248,6 +249,7 @@ async fn finish_group(
         }
     }
     let mut outcomes: BTreeSet<String> = BTreeSet::new();
+    let mut facts: BTreeMap<String, (NodeOutcome, Option<String>)> = BTreeMap::new();
     for key in &parent.request_json.selection {
         let node = nodes
             .get(key)
@@ -255,6 +257,7 @@ async fn finish_group(
         outcomes.insert(node.status.clone());
         let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status))
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        facts.insert(key.clone(), (outcome, node.skipped_because_of.clone()));
         transaction = group_change(
             transaction,
             (
@@ -281,9 +284,7 @@ async fn finish_group(
         .children
         .iter()
         .any(|child| !matches!(child.state.status, RunStatus::Success | RunStatus::Warn))
-        || outcomes
-            .iter()
-            .any(|status| !matches!(status.as_str(), "success" | "warn"));
+        || run_verdict(&facts).0 == RunOutcome::Failed;
     let cancelled: Vec<&GroupRun> = group
         .children
         .iter()

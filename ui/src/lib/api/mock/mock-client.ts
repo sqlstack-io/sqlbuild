@@ -36,7 +36,7 @@ import type {
 	RunFollowFrom,
 	RunFollowRead,
 	RunListQuery,
-	RunNodeError,
+	RunNodeErrorRead,
 	RunOutputLine,
 	NodeOutputIndex,
 	NodeOutputPage,
@@ -378,10 +378,14 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.getRunCheckEvidence(scope, runId, resultId);
 	}
 
-	async getRunNodeError(scope: Scope, runId: string, nodeKey: string): Promise<RunNodeError> {
-		const node = (await this.getRunDetail(scope, runId))?.nodes.find((n) => n.runId === runId && n.nodeKey === nodeKey);
-		if (!node) throw new ApiError('node not found in this run', 404);
-		return { nodeKey, errorCode: node.errorCode, message: node.errorDetail ?? node.errorMessage, file: node.errorLocation?.file ?? null };
+	async getRunNodeErrors(scope: Scope, keys: readonly { runId: string; nodeKey: string }[]): Promise<RunNodeErrorRead[]> {
+		const reads: RunNodeErrorRead[] = [];
+		for (const { runId, nodeKey } of keys) {
+			const node = (await this.getRunDetail(scope, runId))?.nodes.find((n) => n.runId === runId && n.nodeKey === nodeKey);
+			const error = node ? { nodeKey, errorCode: node.errorCode, message: node.errorDetail ?? node.errorMessage, file: node.errorLocation?.file ?? null } : null;
+			reads.push({ runId, nodeKey, error, refusal: null });
+		}
+		return reads;
 	}
 
 	async listQueue(scope: Scope): Promise<QueueEntry[]> {

@@ -1704,6 +1704,21 @@ class ChangedTwoUpE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ChangedReadSideE2ETestCase:
+    """A read-side asset over models `--changed` leaves alone, with the build it follows."""
+
+    description: str
+    warehouse: ChangedWarehouse
+    overlays: tuple[Path, ...]
+    redefined_model: str
+    redefinition: str
+    expected_ran: frozenset[str]
+    expected_calls: tuple[str, ...]
+    expected_assets: tuple[tuple[str, str, str | None], ...]
+    expected_control_calls: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PythonUpstreamResultE2ETestCase:
     """A Python node selected without its Python upstream, before and after the upstream builds."""
 

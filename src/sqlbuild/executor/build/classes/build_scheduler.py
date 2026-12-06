@@ -297,7 +297,7 @@ class BuildScheduler:
             else BuildVerdicts.for_plan(plan)
         )
         self._unbuilt_keys: set[CompiledObjectKey] = set(self._verdicts.unbuilt())
-        self._completed_keys: set[CompiledObjectKey] = set(initial_state.precompleted_keys)
+        self._completed_keys: set[CompiledObjectKey] = set(self._verdicts.ended())
         self._in_flight: set[CompiledObjectKey] = set()
         self._microbatch_coordinators: set[CompiledObjectKey] = set()
         self._microbatch_coordinator_demand: int = 0

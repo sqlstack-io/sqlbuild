@@ -54,6 +54,8 @@ export type FakeMemberRun = {
 	generation?: number;
 	/** How long ago its started nodes started; a minute when unset, a minute after the group run. */
 	nodesStartedAgoMs?: number;
+	/** The instant its node times count back from, for a test on a fixed clock; each read's own when unset. */
+	nodesAt?: number;
 	/** A retry: the attempt it retries, its attempt number from 2, and whether the server's automatic retry queued it. */
 	retry?: { of: string; attempt: number; automatic?: boolean };
 	/** Cancelled: a person's retry replaced this waiting automatic one. */
@@ -219,6 +221,14 @@ export class FakeControl {
 		const path = url.pathname;
 		if (path === '/api/health') return this.#serverHealth(route);
 		if (path === '/api/control/runs/retry-member' && request.method() === 'POST') return this.#retryMember(route, request.postDataJSON() as Record<string, unknown>);
+		if (path.endsWith('/node-errors') && request.method() === 'POST') {
+			// As the server: each asked node's error, in the order asked; a node no run reported has none.
+			const asked = (request.postDataJSON() as { nodes: { run_id: string; node_key: string }[] }).nodes;
+			return json(route, asked.map(({ run_id, node_key }) => {
+				const message = this.nodeErrors[`${run_id}/${node_key}`];
+				return { run_id, node_key, error: message === undefined ? null : { node_key, error_code: null, message, path: null }, refusal: null, decision_id: null };
+			}));
+		}
 		if (this.signedOut && path === '/api/control/bootstrap') return json(route, { error: 'sign in required' }, 401);
 		if (path === '/api/control/bootstrap') {
 			return json(route, {
@@ -366,7 +376,11 @@ export class FakeControl {
 			const moved = full ? runs : runs.filter((r) => record(r).last_event_storage_id > since);
 			return { version, full, runs: moved.map((r) => ({ run_id: r.id, whole: true, nodes: this.#groupRunRead(`runs/${r.id}/nodes`, query) })) };
 		}
-		if (part === 'nodes') return 'nodes' in run ? Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(Date.now() - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date().toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null })) : [];
+		if (part === 'nodes') {
+			if (!('nodes' in run)) return [];
+			const at = run.nodesAt ?? Date.now();
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date(at).toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
 		if (part === 'output/index') return { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
@@ -379,12 +393,6 @@ export class FakeControl {
 			const index = { dropped_bytes: 0, line_count: 0, logs: [], marks: [], nodes: [], omitted_bytes: 0, omitted_lines: 0 };
 			const output = query.get('output') === 'true' ? { state: 'read', index, page: { from: 0, to: 0, line_count: 0, rows: [] } } : { state: 'not_asked' };
 			return { events, statements: [], output };
-		}
-		const nodeError = /^nodes\/(.+)\/error$/.exec(part);
-		if (nodeError) {
-			const key = decodeURIComponent(nodeError[1]);
-			const message = this.nodeErrors[`${run.id}/${key}`];
-			return message === undefined ? null : { node_key: key, error_code: null, message, path: null };
 		}
 		const evidence = /^checks\/([^/]+)\/evidence$/.exec(part);
 		if (evidence) return this.checkEvidence[`${run.id}/${evidence[1]}`] ?? null;
