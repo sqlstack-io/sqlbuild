@@ -977,7 +977,7 @@ impl WorkerBuild {
         }
     }
 
-    /// Existing native progress callbacks publish selected-node evidence without Python relays.
+    /// Existing native progress callbacks publish selected-node evidence without Python relays; a held-back node names the verdict's root only when the run's facts can hold it, and a failed node outside the selection is kept as the cause the nodes it held back name.
     pub fn completed(&self, result: &Bound<'_, PyAny>, key: &str) -> PyResult<()> {
         if key.starts_with(SQL_TEST_KEY_PREFIX) {
             return self.finished_test(result);
@@ -1025,9 +1025,6 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
-            // A Python node the build's verdict held back says which node's outcome did, such as a load that
-            // skipped softly, which records no cause the worker could find upstream. Only one of the run's
-            // nodes, or a node outside it that failed, is a cause the run's facts can name.
             let verdict_root: Option<String> = match result.getattr_opt("skipped_because_of")? {
                 Some(value) => value.extract()?,
                 None => None,
@@ -1082,7 +1079,6 @@ impl WorkerBuild {
                     error_code: error,
                     error_message: message,
                     phase,
-                    // Held back, a node names what held it; only a hard skip of its own makes it the cause.
                     skipped_itself: outcome == NodeOutcome::Skipped
                         && skip_mode.as_deref() == Some(HARD_SKIP_MODE)
                         && skipped_because_of.is_none(),
@@ -1092,8 +1088,6 @@ impl WorkerBuild {
                 },
             )?;
         } else if field(result, "status")?.str()?.extract::<String>()? == FAILED_STATUS {
-            // A node outside the selection, such as a managed source a build loads for the models it selects,
-            // is not one of the run's nodes, but the nodes its failure holds back name it.
             self.causes
                 .lock()
                 .map_err(|_| poisoned())?

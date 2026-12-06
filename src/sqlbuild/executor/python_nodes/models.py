@@ -109,7 +109,6 @@ class PythonNodeExecutionResult:
     materialized: bool | None = None
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
-    # The node whose outcome held this one back, by graph id such as `model:orders`.
     skipped_because_of: str | None = None
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)

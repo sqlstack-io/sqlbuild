@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::models::DependencyFailure;
 use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::constants::SKIPPED_RUN_NODE_STATUS;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{GroupContext, GroupRun, QueueWait, RunRequest, RunStatus};
@@ -119,7 +120,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a GroupContext, name: &str) -> BT
         .unwrap_or_default()
 }
 
-/// Nodes the worker skips because a sibling member's nodes did not succeed; for a member whose policy is `run`, only those downstream of a cancelled member, which a person stopped on purpose.
+/// Nodes the worker skips because a sibling member's nodes did not succeed, unless their root only skipped itself; for a member whose policy is `run`, only those downstream of a cancelled member, which a person stopped on purpose.
 pub(crate) async fn skipped_nodes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -148,7 +149,6 @@ pub(crate) async fn skipped_nodes(
          WHERE r.parent_run_id=$1 AND r.run_id<>$2 AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES}) \
          AND NOT {SUPERSEDED_CHILD}{only_cancelled}"),
         vec![Parameter::Id(parent_id), Parameter::Id(request.run_id)]).await?;
-    // Each sibling node that did not succeed, with its status and the node it names as its root.
     let ended: BTreeMap<String, (String, String)> = rows
         .into_iter()
         .filter_map(|row| {
@@ -162,14 +162,12 @@ pub(crate) async fn skipped_nodes(
             Some((key, (status, cause)))
         })
         .collect();
-    // A node blocks only when its root did not end by skipping itself: a sibling's self-skip, and what it
-    // held back, leave this member to run, as `sqb build` runs past a node that skipped itself.
     let failures: BTreeMap<String, String> = ended
         .iter()
         .filter(|(_, (_, cause))| {
-            ended
-                .get(cause)
-                .is_none_or(|(status, root_cause)| status != "skipped" || root_cause != cause)
+            ended.get(cause).is_none_or(|(status, root_cause)| {
+                status != SKIPPED_RUN_NODE_STATUS || root_cause != cause
+            })
         })
         .map(|(key, (_, cause))| (key.clone(), cause.clone()))
         .collect();

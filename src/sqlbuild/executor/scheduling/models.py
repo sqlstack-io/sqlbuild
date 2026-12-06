@@ -31,7 +31,6 @@ class LifecycleNodeResult:
     error_message: str | None = None
     skip_reason: str | None = None
     skip_mode: SkipMode | None = None
-    # The node whose outcome held this one back, by graph id such as `model:orders`.
     skipped_because_of: str | None = None
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 

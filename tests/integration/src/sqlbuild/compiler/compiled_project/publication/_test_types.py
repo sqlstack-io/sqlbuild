@@ -312,9 +312,13 @@ class SiblingAssetLoadTestCase:
     # The loader's source in marts_job, as (status, the node it was skipped because of).
     expected_load: tuple[str, str | None]
     expected_loader_called: bool
-    # Whether staging_job also runs an asset that relays the export, which the loader reads instead,
-    # and how that relay ends, as (status, the node it was skipped because of).
-    expected_relay: tuple[str, str | None] | None = None
+    # Files added to the project, such as an asset that relays the export for the loader to read.
+    files: dict[str, str] = field(default_factory=dict)
+    # The asset the loader reads, and what staging_job selects.
+    loader_reads: str = "export_orders"
+    staging_select: str = "stg_orders export_orders"
+    # asset:relay_export in staging_job, as (status, the node it was skipped because of).
+    expected_relay: list[tuple[str, str | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

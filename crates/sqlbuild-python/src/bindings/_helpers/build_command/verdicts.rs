@@ -326,8 +326,7 @@ impl BuildVerdicts {
         self.record_python(result)
     }
 
-    /// Whether the Python node `name` runs: when it does not, records it as not run and says why, `hard` or
-    /// `soft`, and which node's outcome held it back, by graph id such as `model:orders`.
+    /// Whether the Python node `name` runs: when it does not, records it as not run and says why, `hard` or `soft`, and which node's outcome held it back, by graph id such as `model:orders`.
     fn skip_node(&self, name: &str) -> PyResult<Option<(String, &'static str, String)>> {
         Ok(self.decide_node(name)?.and_then(skip_of))
     }
@@ -462,8 +461,7 @@ fn python_parts(
     Ok((python_ids, parts))
 }
 
-/// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands,
-/// with the graph id of the node whose outcome decided it.
+/// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands, with the graph id of the node whose outcome decided it.
 fn skip_of(verdict: Verdict) -> Option<(String, &'static str, String)> {
     match verdict {
         Verdict::Run => None,

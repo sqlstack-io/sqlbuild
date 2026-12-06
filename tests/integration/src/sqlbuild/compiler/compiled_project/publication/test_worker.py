@@ -614,7 +614,14 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_marts="success",
             expected_load=("success", None),
             expected_loader_called=True,
-            expected_relay=("skipped", "asset:export_orders"),
+            files={
+                "python/nodes/assets/relay_export/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
+                ).read_text()
+            },
+            loader_reads="relay_export",
+            staging_select="stg_orders export_orders relay_export",
+            expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
             "SQLite, an asset that skips itself leaves the next member's loader to run",
@@ -650,7 +657,14 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_marts="success",
             expected_load=("success", None),
             expected_loader_called=True,
-            expected_relay=("skipped", "asset:export_orders"),
+            files={
+                "python/nodes/assets/relay_export/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
+                ).read_text()
+            },
+            loader_reads="relay_export",
+            staging_select="stg_orders export_orders relay_export",
+            expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
             "PostgreSQL, an asset that skips itself leaves the next member's loader to run",
@@ -672,7 +686,6 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
     test_case: SiblingAssetLoadTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
-    relayed: bool = test_case.expected_relay is not None
     case: WorkerExecutionTestCase = WorkerExecutionTestCase(
         description=test_case.description,
         model_sql="SELECT 11 AS amount",
@@ -691,24 +704,15 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
                 "MODEL (description 'Staged orders.', materialized table);\nSELECT 11 AS amount\n"
             ),
             "python/nodes/assets/export_orders/asset.py": test_case.asset_source,
-            **(
-                {
-                    "python/nodes/assets/relay_export/asset.py": (
-                        edge_cases / "relay_export.py"
-                    ).read_text()
-                }
-                if relayed
-                else {}
-            ),
             "python/nodes/loads/raw_exports/loader.py": (
                 (edge_cases / "blocked_producer_loader.py")
                 .read_text()
-                .replace("export_orders", "relay_export" if relayed else "export_orders")
+                .replace("export_orders", test_case.loader_reads)
             ),
             "sql/sources/raw_exports.yml": (edge_cases / "blocked_producer_loader.yml").read_text(),
             "orchestration/jobs/staging_job.toml": (
                 'name = "staging_job"\ndescription = "Stage and export orders."\n'
-                f'select = "stg_orders export_orders{" relay_export" if relayed else ""}"\n'
+                f'select = "{test_case.staging_select}"\n'
             ),
             "orchestration/jobs/marts_job.toml": (
                 'name = "marts_job"\ndescription = "Load the export back."\n'
@@ -721,7 +725,8 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
                 'schedule = { cron = "0 0 * * *", timezone = "UTC", '
                 'starts_at = "2000-01-01T00:00:00Z" }\n'
             ),
-        },
+        }
+        | test_case.files,
     )
     with (
         control_database(test_case.backend) as url,
@@ -762,7 +767,7 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
             test_case.expected_group,
             test_case.expected_marts,
             [test_case.expected_load],
-            [test_case.expected_relay] if relayed else [],
+            test_case.expected_relay,
             test_case.expected_loader_called,
         ), worker.log.read_text()
 
