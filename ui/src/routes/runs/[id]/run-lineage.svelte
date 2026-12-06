@@ -76,6 +76,9 @@
 			},
 			onadd: () => {}
 		});
+		// Folders that didn't fit stay closed and are no longer asked for, so a click on one asks for it alone.
+		const held = new Set(graph.fit?.held);
+		if (held.size) open = new Set([...opened].filter((f) => !held.has(f)));
 		const selected = new Set(view.selected);
 		const excluded = new Set(view.excluded);
 		// A folder box holding open folder boxes is marked, so zoomed out only the innermost ones show counts.

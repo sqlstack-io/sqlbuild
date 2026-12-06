@@ -2,7 +2,7 @@ import { withServerStatus } from '$lib/build-area/status-fixtures';
 import { describe, expect, it } from 'vitest';
 import type { Node } from '@xyflow/svelte';
 import type { CatalogNode } from '$lib/api';
-import { MAX_DRAWN, MORE_ID, folderGraph, folderTree, layoutFolderGraph, tooManyToDraw, withFolderClosed, withFoldersOpen } from './folder-graph';
+import { MAX_DRAWN, MORE_ID, fitOpenFolders, folderGraph, folderTree, layoutFolderGraph, tooManyToDraw, withFolderClosed, withFoldersOpen } from './folder-graph';
 
 function node(key: string, path: string, upstream: string[] = [], extra: Partial<CatalogNode> = {}): CatalogNode {
 	const kind = key.startsWith('source:') ? 'source' : key.startsWith('seed:') ? 'seed' : 'table';
@@ -89,6 +89,20 @@ describe('folder graph', () => {
 		expect(g.nodes).toHaveLength(g.fit.count);
 		expect(g.fit.count).toBe(3 + 400 + 3);
 		expect(tooManyToDraw(g)).toBe(false);
+	});
+
+	it('holds the folders inside one it held back, so reopening that folder asks for it alone', () => {
+		const subs = Array.from({ length: 50 }, (_, s) => Array.from({ length: 20 }, (_, i) => node(`model:a${s}_${i}`, `sql/models/a/s${s}/a${s}_${i}.sql`))).flat();
+		const b = Array.from({ length: 560 }, (_, i) => node(`model:b_${i}`, `sql/models/b/b_${i}.sql`));
+		const tree = folderTree([...subs, ...b]);
+		// Expand all asks outermost first: b fits, a with its 50 subfolders doesn't, and nothing inside a is opened.
+		const all = fitOpenFolders(tree, ['b', 'a', ...Array.from({ length: 50 }, (_, s) => `a/s${s}`)], new Map());
+		expect(all.granted).toEqual(new Set(['b']));
+		expect(all.held).toHaveLength(51);
+		// Asked for before a, its subfolder is held with it all the same.
+		expect(fitOpenFolders(tree, ['a/s0', 'b', 'a'], new Map()).held).toEqual(['a', 'a/s0']);
+		// With b closed again, a opens: none of its subfolders is still asked for.
+		expect(fitOpenFolders(tree, ['a'], new Map())).toMatchObject({ granted: new Set(['a']), held: [] });
 	});
 
 	it('draws the largest top-level folders and a card for the rest when they alone are over the cap', () => {

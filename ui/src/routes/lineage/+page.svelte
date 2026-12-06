@@ -130,7 +130,10 @@
 		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
 		tooManyCount = fit?.count ?? graph.nodes.length;
 		expandNote = heldNote(tree, fit);
-		if (fit?.held.length) expanded = new Set([...expanded].filter((f) => !fit.held.includes(f)));
+		if (fit?.held.length) {
+			const held = new Set(fit.held);
+			expanded = new Set([...expanded].filter((f) => !held.has(f)));
+		}
 		// Every card is built at the origin, so each draw is laid out again, even one of the same cards.
 		flow.clear();
 		if (tooMany) {

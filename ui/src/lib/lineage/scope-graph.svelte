@@ -76,7 +76,10 @@
 		open = next;
 		const fit = graph.fit;
 		expandNote = heldNote(tree, fit);
-		if (fit?.held.length) open = new Set([...next].filter((f) => !fit.held.includes(f)));
+		if (fit?.held.length) {
+			const held = new Set(fit.held);
+			open = new Set([...next].filter((f) => !held.has(f)));
+		}
 	}
 	const expandEverything = () => setOpen(new Set([...open, ...foldersInScope(tree)]));
 	/** Back to how the graph opened: no focus, folders closed, every box open, laid out and fitted again. Folders a person closed stay closed. */

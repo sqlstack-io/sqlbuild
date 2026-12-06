@@ -374,8 +374,7 @@ export function fitOpenFolders(tree: FolderTree, requested: Iterable<string>, wa
 	if (count(base, 0) > room && top.folders.some((f) => base.has(f))) base = new Set([...base].filter((f) => !top.folders.includes(f)));
 	let more = 0;
 	if (count(base, 0) > room) {
-		const held = [...requested];
-		if (explicit) return { open: base, granted: new Set(), held, opened: new Map(), top, more: 0, count: count(base, 0), fits: false };
+		if (explicit) return { open: base, granted: new Set(), held: [], opened: new Map(), top, more: 0, count: count(base, 0), fits: false };
 		// The largest folders, by what they hold and then by path, then the top level's own nodes.
 		const sizeOf = (folder: string) => itemsIn(tree, folder).length;
 		const folders = [...top.folders].sort((a, b) => sizeOf(b) - sizeOf(a) || a.localeCompare(b));
@@ -386,14 +385,35 @@ export function fitOpenFolders(tree: FolderTree, requested: Iterable<string>, wa
 	const open = new Set(base);
 	const granted = new Set<string>();
 	const held: string[] = [];
+	// A folder inside one held back, or inside a top-level folder left out for room, can't be drawn open: it is
+	// held too, so opening its folder later asks for that folder alone.
+	const heldIds = new Set<string>();
+	const drawnTop = new Set(top.folders);
+	const around = (folder: string, within: ReadonlySet<string>) => {
+		for (let at = folder; at; at = at.slice(0, Math.max(at.lastIndexOf('/'), 0))) if (within.has(at)) return true;
+		return false;
+	};
+	const hold = (folder: string) => (held.push(folder), heldIds.add(folder));
 	for (const folder of requested) {
 		if (open.has(folder) || !tree.folders.has(folder)) continue;
+		if ((more > 0 && !around(folder, drawnTop)) || around(folder, heldIds)) {
+			hold(folder);
+			continue;
+		}
 		open.add(folder);
 		if (count(open, more) <= room) granted.add(folder);
 		else {
 			open.delete(folder);
-			held.push(folder);
+			hold(folder);
 		}
+	}
+	// One asked for before a folder around it that was then held is held with it.
+	for (const folder of granted) {
+		const parent = folder.slice(0, Math.max(folder.lastIndexOf('/'), 0));
+		if (!parent || !around(parent, heldIds)) continue;
+		granted.delete(folder);
+		open.delete(folder);
+		hold(folder);
 	}
 	const atTop = new Set(top.folders);
 	const loops = openLoops(tree, open, waits, kept, (folder, now) => !atTop.has(folder) && count(new Set([...now, folder]), more) <= room);
