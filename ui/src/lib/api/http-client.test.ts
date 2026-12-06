@@ -1019,52 +1019,62 @@ describe('node error text', () => {
 
 	/** Evidence holds on orders but not on customers, as for a person whose grant covers one node. */
 	function serve(actions: string[]) {
-		const paths: string[] = [];
+		const asked: { path: string; body: unknown }[] = [];
 		vi.stubGlobal('document', { cookie: '' });
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async (request: Request) => {
 				const path = decodeURIComponent(new URL(request.url).pathname);
-				paths.push(path);
 				if (path.endsWith('/bootstrap')) {
 					return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'cara', principal_id: 'p', actions: [], locations: [{ location_id: '0191f0aa-orders', name: 'Orders', target: 'development', actions }] } });
 				}
-				if (path.endsWith(`/runs/${RUN}/nodes/model:orders/error`)) {
-					return Response.json({ node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' });
-				}
-				return Response.json({ error: 'missing view.evidence permission' }, { status: 403 });
+				const body = await request.json();
+				asked.push({ path, body });
+				return Response.json([
+					{ run_id: RUN, node_key: 'model:orders', error: { node_key: 'model:orders', error_code: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', path: 'models/orders.sql' }, refusal: null, decision_id: null },
+					{ run_id: RUN, node_key: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers', decision_id: '0191f0ff-0000-7000-8000-000000000009' }
+				]);
 			})
 		);
-		return paths;
+		return asked;
 	}
 
-	it('reads one node by its own key and maps the file', async () => {
-		const paths = serve(['view', 'view.evidence']);
+	it('reads several nodes in one request, each with its own error or refusal', async () => {
+		const asked = serve(['view', 'view.evidence']);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 		await client.bootstrap();
-		expect(await client.getRunNodeError(ORDERS, RUN, 'model:orders')).toEqual({
-			nodeKey: 'model:orders',
-			errorCode: 'T002',
-			message: 'Conversion Error: password=[REDACTED]\nLINE 3',
-			file: 'models/orders.sql'
-		});
-		expect(paths.at(-1)).toBe(`/api/control/locations/0191f0aa-orders/targets/development/runs/${RUN}/nodes/model:orders/error`);
+		const nodes = [{ runId: RUN, nodeKey: 'model:orders' }, { runId: RUN, nodeKey: 'model:customers' }];
+		expect(await client.getRunNodeErrors(ORDERS, nodes)).toEqual([
+			{ runId: RUN, nodeKey: 'model:orders', error: { nodeKey: 'model:orders', errorCode: 'T002', message: 'Conversion Error: password=[REDACTED]\nLINE 3', file: 'models/orders.sql' }, refusal: null },
+			{ runId: RUN, nodeKey: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers' }
+		]);
+		expect(asked).toEqual([
+			{
+				path: '/api/control/locations/0191f0aa-orders/targets/development/node-errors',
+				body: { nodes: [{ run_id: RUN, node_key: 'model:orders' }, { run_id: RUN, node_key: 'model:customers' }] }
+			}
+		]);
 	});
 
 	it('asks for a refused node once, so each audited refusal happens only once', async () => {
-		const paths = serve(['view', 'view.evidence']);
+		const asked = serve(['view', 'view.evidence']);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 		await client.bootstrap();
-		for (let i = 0; i < 2; i++) await expect(client.getRunNodeError(ORDERS, RUN, 'model:customers')).rejects.toMatchObject({ status: 403 });
-		expect(paths.filter((p) => p.endsWith('/error'))).toHaveLength(1);
+		await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:orders' }, { runId: RUN, nodeKey: 'model:customers' }]);
+		expect(await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:customers' }])).toEqual([{ runId: RUN, nodeKey: 'model:customers', error: null, refusal: 'missing view.evidence on model:customers' }]);
+		await client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:customers' }, { runId: RUN, nodeKey: 'model:orders' }]);
+		expect(asked.map((a) => a.body)).toEqual([
+			{ nodes: [{ run_id: RUN, node_key: 'model:orders' }, { run_id: RUN, node_key: 'model:customers' }] },
+			{ nodes: [{ run_id: RUN, node_key: 'model:orders' }] }
+		]);
 	});
 
 	it('sends no request where the location grants no evidence', async () => {
-		const paths = serve(['view']);
+		const asked = serve(['view']);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 		await client.bootstrap();
-		await expect(client.getRunNodeError(ORDERS, RUN, 'model:orders')).rejects.toMatchObject({ status: 403 });
-		expect(paths.filter((p) => p.endsWith('/error'))).toHaveLength(0);
+		await expect(client.getRunNodeErrors(ORDERS, [{ runId: RUN, nodeKey: 'model:orders' }])).rejects.toMatchObject({ status: 403 });
+		expect(asked).toHaveLength(0);
 	});
 });
 

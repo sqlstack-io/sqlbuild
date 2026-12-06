@@ -397,6 +397,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_node_error),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/node-errors",
+            post(crate::api::_helpers::resources::person_reads::run_node_errors),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs",
             get(crate::api::_helpers::resources::person_reads::node_runs),
         )
