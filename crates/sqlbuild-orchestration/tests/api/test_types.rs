@@ -597,6 +597,16 @@ pub(crate) struct SqliteReclaimTestCase {
     pub(crate) expected_mode: i64,
 }
 
+pub(crate) struct JobPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The job's `work`, as a published job definition holds it.
+    pub(crate) work: &'static str,
+    pub(crate) expected_command: crate::runs::models::RunCommand,
+    /// The command's flags the plan and the launch both freeze, as JSON.
+    pub(crate) expected_settings: &'static str,
+}
+
 pub(crate) struct GroupPlanTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

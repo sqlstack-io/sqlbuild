@@ -59,6 +59,19 @@ export const nodeActionLabel: Record<NodeAction, string | null> = {
 	pruned: 'pruned'
 };
 
+/** What a clone or janitor plan says its run would do to a node, in the words its run reports; an unknown action shows as sent. */
+export const plannedActionLabel: Record<string, string> = {
+	clone: 'clone (zero-copy)',
+	copy: 'copy',
+	recreate_view: 'recreate view',
+	recreate_function: 'recreate function',
+	archived: 'archive',
+	deleted: 'delete',
+	dropped: 'drop',
+	recorded: 'record',
+	pruned: 'prune'
+};
+
 /** Rail order: problems and live work first. */
 export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
 

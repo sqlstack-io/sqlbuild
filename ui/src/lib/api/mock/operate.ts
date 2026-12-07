@@ -14,6 +14,7 @@ import type {
 	Principal,
 	Run,
 	RunOrigin,
+	RunWork,
 	SensorEvaluation,
 	SensorRunRequest,
 	Tick,
@@ -40,13 +41,15 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures'>,
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work'>,
 	'members' | 'overlap' | 'priority' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
 	pools: Record<string, number>;
 	/** The job's own `ignore_audit_failures`, when it sets one. */
 	ignoreAuditFailures?: boolean;
+	/** What a run does, when it isn't a build. */
+	work?: RunWork;
 };
 
 /** Each pool's limit in the mock project, and this mock server's `pool_caps`, which lower it. */

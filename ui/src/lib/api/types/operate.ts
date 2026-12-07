@@ -897,7 +897,7 @@ export type SelectionVocabulary = {
 
 // ---- ad-hoc runs (the plan page) ----
 
-export type LaunchVerb = 'build' | 'test' | 'seed' | 'audit' | 'freshness' | 'load';
+export type LaunchVerb = 'build' | 'test' | 'seed' | 'audit' | 'freshness' | 'load' | 'clone' | 'janitor';
 
 /** A command as argument tokens after `sqb`, never shell text; the server resolves its selectors. */
 export type AdhocRunRequest = {
@@ -1181,9 +1181,27 @@ export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocu
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
-	| { plan: PlanDocument; members?: undefined; error: null; requestId?: string }
-	| { plan: null; members: GroupPlanMember[]; error: null; requestId: string; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
-	| { plan: null; members?: undefined; error: string };
+	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string }
+	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
+	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string }
+	| { plan: null; members?: undefined; work?: undefined; error: string };
+
+/** One node a clone or janitor plan names and what its run would do to it: `clone`, `copy`, `recreate_view` or `recreate_function` for a clone, `archived`, `deleted`, `dropped`, `recorded` or `pruned` for a janitor. */
+export type PlannedNode = { node: string; action: string; origin?: string | null; destination?: string | null };
+
+/** A clone or janitor job's plan, from the location without changing anything: the nodes its run would touch, and what a janitor leaves alone and why. */
+export type WorkPlan =
+	| { command: 'clone'; from: string; to: string; nodes: PlannedNode[] }
+	| {
+			command: 'janitor';
+			nodes: PlannedNode[];
+			kept: { name: string; reason: string }[];
+			/** Schemas the loaders write to, which stop the janitor from cleaning anything; empty when nothing blocks it. */
+			blockedSchemas: string[];
+	  };
+
+/** The job run a plan previews, frozen as launching it freezes it. */
+export type PlanJob = { jobKey: string; select: string[]; exclude: string[] };
 /** While a plan waits: the step its location last reported (null until one does) and the seconds since it was asked for. */
 export type PlanProgress = { step: string | null; elapsedSeconds: number };
 
@@ -1239,6 +1257,8 @@ export type Job = {
 	sourceFile: string | null;
 	triggerIds: string[];
 	lastRun: RunRef | null;
+	/** What a run of the job does: build, clone from another target, or clean up; a group builds. */
+	work: RunWork;
 };
 
 /** A pool a job takes: `amount` of its `limit` slots, shared with the other jobs and groups taking it. */

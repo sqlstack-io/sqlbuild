@@ -1506,6 +1506,7 @@ export class MockOperate {
 			pools: poolUsesOf(job),
 			concurrency: runConcurrencyOf(job),
 			ignoreAuditFailures: job.ignoreAuditFailures ?? null,
+			work: job.work ?? { command: 'build', cloneFrom: null },
 			resolvedConcurrency: resolvedConcurrencyOf(job),
 			poolHolders: poolHoldersOf(job).map((g) => ({ ...g, holders: holders.filter((h) => g.pool in h.script.pools).map((h) => h.run.id) })),
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),

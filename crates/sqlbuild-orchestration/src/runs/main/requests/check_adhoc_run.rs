@@ -8,7 +8,7 @@ use crate::credentials::models::{Action, AuditContext};
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{group_refusal, permission_decisions};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
-use crate::runs::constants::{CLONE_CHECK_NOTE, JANITOR_CHECK_NOTE};
+use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
 };
@@ -85,11 +85,8 @@ pub async fn check_adhoc_run(
             });
         }
     };
-    let note: Option<String> = match frozen.command {
-        RunCommand::Clone => Some(CLONE_CHECK_NOTE.to_owned()),
-        RunCommand::Janitor => Some(JANITOR_CHECK_NOTE.to_owned()),
-        _ => None,
-    };
+    let note: Option<String> =
+        (frozen.command == RunCommand::Clone).then(|| CLONE_CHECK_NOTE.to_owned());
     let (transaction, permissions) =
         decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
     commit(transaction).await?;

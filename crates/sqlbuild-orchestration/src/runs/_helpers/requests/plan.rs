@@ -39,8 +39,8 @@ pub(in crate::runs) async fn request_plan_in(
             && previous.record.request_json.location_id == location_id
             && previous.record.request_json.target == target
             && matches!(&previous.record.request_json.work,
-                    LocationWork::Plan { command, fresh, .. }
-                        if *command == request.command && *fresh == request.fresh);
+                    LocationWork::Plan { command, fresh, job, .. }
+                        if *command == request.command && *fresh == request.fresh && *job == request.job);
         if !same {
             return Err(ControlError::Invalid(
                 "location work ID already has different content or actor".into(),
@@ -149,6 +149,7 @@ pub(in crate::runs) async fn request_plan_in(
             jobs: frozen.jobs,
             members,
             previews: frozen.command,
+            job: request.job.clone(),
         },
     };
     let transaction = enqueue_location_work(

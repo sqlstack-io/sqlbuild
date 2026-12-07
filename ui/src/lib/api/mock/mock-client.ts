@@ -13,6 +13,7 @@ import type {
 	SelectionEvaluation,
 	SelectionRequest,
 	SelectionVocabulary,
+	PlanJob,
 	PlanProgress,
 	PlanResult,
 	PlanPage,
@@ -464,8 +465,10 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.launchAdhocRun(scope, request);
 	}
 
-	async planBuild(scope: Scope, command: string[], _options: { fresh?: boolean; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+	async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
 		this.#location(scope);
+		// Every demo job builds, so the page never asks the demo for a clone or janitor job's plan.
+		if (options.job) return { plan: null, error: `The demo has no clone or janitor job ${options.job.jobKey} to plan` };
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.
 		const changed = command.some((t) => t === '--changed' || t.startsWith('--changed='))
 			? new Map((await this.#build.listCatalogNodes(scope)).filter((n) => n.stale?.some((r) => r.reason === 'changed')).map((n) => [n.key, 'definition changed']))

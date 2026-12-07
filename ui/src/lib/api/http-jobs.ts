@@ -225,7 +225,8 @@ export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[])
 		owner: wire.owner?.trim() || null,
 		sourceFile: wire.declared_at ? `${wire.declared_at.path}:${wire.declared_at.line}` : null,
 		triggerIds: triggers.filter((t) => t.jobKey === wire.job_key).map((t) => t.id),
-		lastRun: newest(runs, (r) => r.jobKey === wire.job_key)
+		lastRun: newest(runs, (r) => r.jobKey === wire.job_key),
+		work: { command: wire.work.command, cloneFrom: wire.work.clone_from ?? null }
 	};
 }
 
