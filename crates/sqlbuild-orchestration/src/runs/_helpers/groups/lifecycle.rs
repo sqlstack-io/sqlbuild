@@ -230,7 +230,9 @@ async fn finish_group(
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
     let parent_id = parent.request_json.run_id;
-    let (mut transaction, nodes) = group_node_rows(transaction, parent_id).await?;
+    let (mut transaction, mut groups) = group_node_rows(transaction, &[parent_id]).await?;
+    let nodes: BTreeMap<String, (RunNodeRecord, bool)> =
+        groups.remove(&parent_id).unwrap_or_default();
     let mut outcomes: BTreeSet<String> = BTreeSet::new();
     let mut facts: BTreeMap<String, (NodeOutcome, Option<String>)> = BTreeMap::new();
     for key in &parent.request_json.selection {
@@ -403,17 +405,8 @@ pub(crate) async fn latest_member_nodes(
     Ok((transaction, latest_attempts(rows)?))
 }
 
-/// The group run's own nodes as its members ran them: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
-pub(crate) async fn group_node_rows(
-    transaction: ControlTransaction,
-    parent_id: Uuid,
-) -> Result<(ControlTransaction, BTreeMap<String, (RunNodeRecord, bool)>), ControlError> {
-    let (transaction, mut groups) = groups_node_rows(transaction, &[parent_id]).await?;
-    Ok((transaction, groups.remove(&parent_id).unwrap_or_default()))
-}
-
-/// `group_node_rows` for each of these group runs, in one read whatever their number.
-async fn groups_node_rows(
+/// Each of these group runs' own nodes as its members ran them, in one read whatever their number: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
+async fn group_node_rows(
     transaction: ControlTransaction,
     parent_ids: &[Uuid],
 ) -> Result<
@@ -462,7 +455,7 @@ async fn groups_node_rows(
                 ran.insert(node.node_key.clone(), node);
             }
         }
-        let nodes = own
+        let nodes: BTreeMap<String, (RunNodeRecord, bool)> = own
             .into_iter()
             .map(|node| match ran.remove(&node.node_key) {
                 Some(member) => (node.node_key, (member, true)),
@@ -491,7 +484,7 @@ pub(crate) async fn live_group_counts(
     if started.is_empty() {
         return Ok(transaction);
     }
-    let (transaction, mut groups) = groups_node_rows(transaction, &started).await?;
+    let (transaction, mut groups) = group_node_rows(transaction, &started).await?;
     for run in runs.iter_mut() {
         let Some(nodes) = groups.remove(&run.run_id) else {
             continue;
