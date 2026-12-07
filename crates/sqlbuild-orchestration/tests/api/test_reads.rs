@@ -46,6 +46,7 @@ use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::ApiReadTestCase;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{request, snapshot};
+use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
@@ -164,6 +165,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             .await
             .expect("claim")
             .expect("work");
+            with_database_clock(Utc::now(), async {
             let worker = issue_token(
                 store,
                 &audit,
@@ -857,6 +859,8 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                 );
             }
             stop_api(api).await;
+            })
+            .await;
             close_test_store(fixture).await;
         });
     }
