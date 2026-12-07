@@ -3,13 +3,41 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use sqlbuild_orchestration::dev_events::models::DevEvent;
 use sqlbuild_orchestration::runs::models::{RunOrigin, RunRecord, RunStatus};
+use sqlbuild_orchestration::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::dev_screen::models::ScreenMessage;
+use crate::dev_session::constants::RUNS_UNREADABLE;
 
 /// The runs seen so far and their last status.
 pub(crate) type SeenRuns = HashMap<Uuid, RunStatus>;
+
+/// One poll of the run feed: the listing's event lines, and the runs seen and whether the listing is failing after it. A failed listing keeps the runs seen and warns once until a listing succeeds again, so a read the store refuses never stops `sqb dev`.
+pub(crate) fn feed_runs(
+    (seen, failing): (Option<SeenRuns>, bool),
+    listed: Result<Vec<RunRecord>, ControlError>,
+) -> (Vec<ScreenMessage>, (Option<SeenRuns>, bool)) {
+    match listed {
+        Ok(runs) => {
+            let (messages, now) = run_messages(seen, &runs);
+            (messages, (Some(now), false))
+        }
+        Err(error) => (
+            (!failing)
+                .then(|| {
+                    ScreenMessage::Child(DevEvent::Warning {
+                        title: RUNS_UNREADABLE.to_owned(),
+                        detail: format!("{error}; run lines resume once the runs can be read"),
+                    })
+                })
+                .into_iter()
+                .collect(),
+            (seen, true),
+        ),
+    }
+}
 
 /// Messages for runs that started or ended since `seen`, and the runs now seen; the first read only records.
 pub(crate) fn run_messages(

@@ -1,10 +1,11 @@
-//! Run event lines: one when a run starts, one when it ends, oldest first, never repeated.
+//! Run event lines: one when a run starts, one when it ends, oldest first, never repeated; a read that fails warns once and stops nothing.
 
 use sqlbuild_orchestration::runs::models::RunStatus;
+use sqlbuild_orchestration::store::errors::ControlError;
 
-use crate::dev_session::_helpers::runs::run_messages;
+use crate::dev_session::_helpers::runs::{feed_runs, run_messages};
 use crate::dev_session::tests::helpers::{message_text, run, seen};
-use crate::dev_session::tests::test_types::RunPollTestCase;
+use crate::dev_session::tests::test_types::{RunFeedTestCase, RunPollTestCase};
 
 #[test]
 fn given_runs_since_the_last_poll_when_read_then_each_start_and_end_is_reported_once() {
@@ -79,5 +80,51 @@ fn given_runs_since_the_last_poll_when_read_then_each_start_and_end_is_reported_
             "{}",
             test_case.description
         );
+    }
+}
+
+#[test]
+fn given_a_listing_that_fails_on_one_tick_when_the_feed_polls_then_it_warns_once_and_keeps_the_runs_it_saw()
+ {
+    let test_cases = [RunFeedTestCase {
+        description: "two failed reads between good ones warn once, and the next good read still reports the run that ended meanwhile",
+        polls: vec![
+            Ok(vec![run(
+                1,
+                ("running", "manual"),
+                (Some("customers"), None),
+                (40, 2),
+            )]),
+            Err(ControlError::Invalid("missing field `kind`".to_owned())),
+            Err(ControlError::Invalid("database is locked".to_owned())),
+            Ok(vec![run(
+                1,
+                ("success", "manual"),
+                (Some("customers"), None),
+                (40, 2),
+            )]),
+        ],
+        expected_lines: vec![
+            Vec::new(),
+            vec![
+                "Child(Warning { title: \"runs unreadable\", detail: \"invalid control-plane data: missing field `kind`; run lines resume once the runs can be read\" })"
+                    .to_owned(),
+            ],
+            Vec::new(),
+            vec!["customers | succeeded \u{b7} 2 nodes | ok 40s".to_owned()],
+        ],
+    }];
+
+    for test_case in test_cases {
+        let (_, lines) = test_case.polls.into_iter().fold(
+            ((None, false), Vec::new()),
+            |(state, mut lines), listed| {
+                let (messages, state) = feed_runs(state, listed);
+                lines.push(messages.iter().map(message_text).collect::<Vec<_>>());
+                (state, lines)
+            },
+        );
+
+        assert_eq!(lines, test_case.expected_lines, "{}", test_case.description);
     }
 }

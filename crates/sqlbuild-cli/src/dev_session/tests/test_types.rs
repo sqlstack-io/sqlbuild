@@ -1,6 +1,7 @@
 //! Table rows for the `sqb dev` foreground session.
 
 use sqlbuild_orchestration::runs::models::RunRecord;
+use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::dev_session::_helpers::runs::SeenRuns;
 
@@ -18,6 +19,13 @@ pub(super) struct SplitTestCase {
     pub(super) chunk: &'static str,
     pub(super) expected_client: &'static str,
     pub(super) expected_rows: Vec<&'static str>,
+}
+
+/// Polls of the run feed, each listing its runs or failing, and the lines each poll prints.
+pub(super) struct RunFeedTestCase {
+    pub(super) description: &'static str,
+    pub(super) polls: Vec<Result<Vec<RunRecord>, ControlError>>,
+    pub(super) expected_lines: Vec<Vec<String>>,
 }
 
 /// One run poll: what was seen before, the runs read newest first, and the event lines it yields.
