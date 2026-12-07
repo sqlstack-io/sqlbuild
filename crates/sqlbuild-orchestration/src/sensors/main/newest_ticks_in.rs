@@ -6,15 +6,11 @@ use uuid::Uuid;
 
 use crate::sensors::_helpers::ticks::person_ticks::projected;
 use crate::sensors::_helpers::ticks::unreadable::with_requested_runs;
+use crate::sensors::constants::NEWEST_SENSOR_TICKS;
 use crate::sensors::models::{NewestRunRequest, NewestTickEvent, PersonSensorEvaluation};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
-
-/// The newest requested tick of each current sensor, found through the evaluation-history index.
-const NEWEST: &str = "SELECT t.trigger_id, (SELECT x.evaluation_id FROM sqb_sensor_evaluation_events x \
-     WHERE x.trigger_id=t.trigger_id AND x.phase='requested' ORDER BY x.occurred_at DESC LIMIT 1) AS evaluation_id \
-     FROM sqb_triggers t WHERE t.location_id=$1 AND t.target=$2 AND t.kind='sensor' AND t.removed_in_snapshot_id IS NULL";
 
 /// Each current sensor's newest tick without its evidence, in one statement; a second reads run requests only for an unreadable one.
 pub(crate) async fn newest_ticks_in(
@@ -26,7 +22,7 @@ pub(crate) async fn newest_ticks_in(
         transaction,
         &format!(
             "SELECT trigger_id, evaluation_id, phase, occurred_at, subject_event_id, fact_json \
-             FROM sqb_sensor_evaluation_events WHERE evaluation_id IN (SELECT evaluation_id FROM ({NEWEST}) newest)"
+             FROM sqb_sensor_evaluation_events WHERE evaluation_id IN (SELECT evaluation_id FROM ({NEWEST_SENSOR_TICKS}) newest)"
         ),
         scope(),
     )
@@ -44,7 +40,7 @@ pub(crate) async fn newest_ticks_in(
         query_records(
                 transaction,
                 &format!(
-                    "SELECT q.run_id, q.evaluation_id FROM ({NEWEST}) newest \
+                    "SELECT q.run_id, q.evaluation_id FROM ({NEWEST_SENSOR_TICKS}) newest \
                      JOIN sqb_run_requests q ON q.trigger_id=newest.trigger_id AND q.evaluation_id=newest.evaluation_id"
                 ),
                 scope(),
