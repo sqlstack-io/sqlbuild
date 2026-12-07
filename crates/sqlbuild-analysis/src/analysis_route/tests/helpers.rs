@@ -8,11 +8,11 @@ use crate::analysis_route::_helpers::analysis::native_outcome::{
 };
 use crate::analysis_route::main::query_expression_ranges::query_expression_ranges;
 use crate::analysis_route::main::schema_column::schema_column as stored_column;
+use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, StandInSchema};
 use crate::analysis_route::models::{
     BigQueryDialect, ClickHouseDialect, DatabricksDialect, DuckDbDialect, PostgresDialect,
     SnowflakeDialect, SqliteDialect, TsqlDialect,
 };
-use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, StandInSchema};
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::models::{
     LineageFacts, LineageRow, ModelAnalysis, ModelOutcome, ModelRequest, SessionFunctions,
@@ -262,11 +262,17 @@ const SNAPSHOT_DIALECTS: [&dyn NativeDialect; 8] = [
 ];
 
 /// The `-accepted` and `+found` lines of the SQLBabel snapshot at crate paths `types` and `accepted`.
-pub(super) fn sqlbabel_snapshot_changes(types: &str, accepted: &str) -> Result<Vec<String>, String> {
+pub(super) fn sqlbabel_snapshot_changes(
+    types: &str,
+    accepted: &str,
+) -> Result<Vec<String>, String> {
     let root: &str = env!("CARGO_MANIFEST_DIR");
     let listed: String =
         std::fs::read_to_string(format!("{root}/{types}")).map_err(|error| error.to_string())?;
-    let found: Vec<String> = listed.lines().map(snapshot_line).collect::<Result<_, _>>()?;
+    let found: Vec<String> = listed
+        .lines()
+        .map(snapshot_line)
+        .collect::<Result<_, _>>()?;
     assert!(!found.is_empty(), "{types} lists no types");
     let path: String = format!("{root}/{accepted}");
     // Accepting writes the found lines first, so the comparison below then finds no change.
@@ -337,7 +343,11 @@ fn cast_findings(dialect: &dyn NativeDialect, type_sql: &str) -> String {
     analysis.map_or_else(
         |gap| format!("gap: {}", gap.construct.replace(['\t', '\n'], " ")),
         |analysis| {
-            let codes: Vec<&str> = analysis.diagnostics.iter().map(|row| row.code.as_str()).collect();
+            let codes: Vec<&str> = analysis
+                .diagnostics
+                .iter()
+                .map(|row| row.code.as_str())
+                .collect();
             Some(codes.join(" "))
                 .filter(|joined| !joined.is_empty())
                 .unwrap_or_else(|| "ok".to_owned())
