@@ -12,17 +12,24 @@ from uuid import uuid4
 
 
 def record_finished_run(control: Path) -> None:
-    """Record a run that just ended for every published target, which makes its location resync."""
+    """Record a run that just ended for every published target, which makes its location resync.
+
+    Its request is a complete ad hoc request, as the server writes one: a later read of the run
+    parses it, and a partial one would fail whatever reads the run."""
     ended_at: str = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     run_id: str = str(uuid4())
     with closing(sqlite3.connect(control)) as database:
         _ = database.execute(
             "INSERT INTO sqb_runs (run_id,location_id,target,snapshot_id,kind,origin,root_run_id,"
             "requested_by,selection_json,request_json,write_set_digest,status,queued_at,ended_at,"
-            "node_counts_json,last_event_storage_id) SELECT ?,location_id,target,snapshot_id,"
-            "'adhoc','manual',?,'test-admin','[]','{}','','success',?,?,'{}',0 "
-            "FROM sqb_current_snapshots",
-            (run_id, run_id, ended_at, ended_at),
+            "node_counts_json,last_event_storage_id) SELECT ?1,location_id,target,snapshot_id,"
+            "'adhoc','manual',?1,'test-admin','[]',json_object('run_id',?1,'location_id',"
+            "location_id,'target',target,'snapshot_id',snapshot_id,'image_id',NULL,'kind','adhoc',"
+            "'origin','manual','job_key',NULL,'parent_run_id',NULL,'root_run_id',?1,'trigger_id',"
+            "NULL,'tick_id',NULL,'rerun_of_run_id',NULL,'requested_by','test-admin','priority',0,"
+            "'selection',json('[]'),'write_set',json('[]'),'settings',json('{}')),'','success',"
+            "?2,?2,'{}',0 FROM sqb_current_snapshots",
+            (run_id, ended_at),
         )
         database.commit()
 
