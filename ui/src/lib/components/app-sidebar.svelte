@@ -16,6 +16,10 @@
 	import ScopeSwitcher from './shell/scope-switcher.svelte';
 
 	const visibleGroups = $derived(visibleNav(app.client, app.capabilities, app.location?.target.adapter));
+	/** On Settings and its pages the sidebar swaps to Settings' own nav; Back returns to the app. */
+	const inSettings = $derived(/^\/settings(\/|$)/.test(appPath(page.url.pathname)));
+	const mainGroups = $derived(visibleGroups.filter((g) => !g.settings));
+	const settingsItems = $derived(visibleGroups.filter((g) => g.settings).flatMap((g) => g.items));
 	const signOut = $derived(signOutFor(app.bootstrap));
 
 	const badgeTone: Record<NavBadge['tone'], string> = {
@@ -41,7 +45,10 @@
 
 	function isActive(href: string): boolean {
 		const path = appPath(page.url.pathname);
-		if (href === '/') return path === '/';
+		// Home and Settings' General page each own only their own address, not the pages under it.
+		if (href === '/' || (inSettings && href === '/settings')) return path === href;
+		// Check access is part of People: it opens from there and leads back to it.
+		if (href === '/settings/people' && path.startsWith('/settings/check-access')) return true;
 		return path === href || path.startsWith(`${href}/`);
 	}
 
@@ -63,8 +70,24 @@
 
 	<ScopeSwitcher />
 
+	{#if inSettings}
+		<nav class="sb-nav flex min-h-0 flex-1 flex-col gap-px overflow-y-auto" aria-label="Settings">
+			<a href={to('/')} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] text-[var(--sidebar-foreground)] hover:bg-[var(--sb-hover)] hover:text-foreground" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined} data-testid="settings-back">
+				<span class="grid w-4 place-items-center opacity-80" aria-hidden="true">←</span>
+				Back
+			</a>
+			<div class="text-muted-foreground px-3 pb-1 pt-4 text-[11.5px] font-medium">Settings</div>
+			{#each [...(app.client.supports('serverSettings') ? [{ label: 'General', href: '/settings', icon: SettingsIcon }] : []), ...settingsItems] as item (item.href)}
+				{@const Glyph = item.icon}
+				<a href={to(item.href)} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] {itemClass(item.href)}" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined} aria-current={isActive(item.href) ? 'page' : undefined}>
+					<span class="grid w-4 place-items-center opacity-80"><Glyph size={15} /></span>
+					{item.label}
+				</a>
+			{/each}
+		</nav>
+	{:else}
 	<nav class="sb-nav flex min-h-0 flex-1 flex-col gap-px overflow-y-auto">
-		{#each visibleGroups as group (group.section ?? 'root')}
+		{#each mainGroups as group (group.section ?? 'root')}
 			{#if group.section}
 				<div class="text-muted-foreground px-3 pb-1 pt-4 text-[11.5px] font-medium">{group.section}</div>
 			{/if}
@@ -87,6 +110,7 @@
 			{/each}
 		{/each}
 	</nav>
+	{/if}
 
 	<div class="mt-2 flex flex-col gap-px border-t border-[var(--sidebar-border)] pt-2.5">
 		{#if app.client.supports('readHealth')}
@@ -95,8 +119,8 @@
 				Status
 			</a>
 		{/if}
-		{#if app.client.supports('serverSettings')}
-		<a href={to(`/settings`)} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] {itemClass('/settings')}" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined}>
+		{#if !inSettings && (app.client.supports('serverSettings') || settingsItems.length)}
+		<a href={to(app.client.supports('serverSettings') ? '/settings' : settingsItems[0].href)} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] {itemClass('/settings')}" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined}>
 			<span class="grid w-4 place-items-center opacity-80"><SettingsIcon size={15} /></span>
 			Settings
 		</a>

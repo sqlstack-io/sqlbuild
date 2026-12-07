@@ -98,15 +98,46 @@ export function longestPaths(ids: readonly string[], pairs: Pairs): Map<string, 
 	const preds = new Map<string, [string, number][]>();
 	for (const [s, t, len = 1] of pairs) (preds.get(t) ?? preds.set(t, []).get(t)!).push([s, len]);
 	const depth = new Map<string, number>();
-	const depthOf = (id: string): number => {
-		if (depth.has(id)) return depth.get(id)!;
-		depth.set(id, 0); // A cycle ends here rather than looping; dagre breaks it for the drawing.
-		const d = Math.max(0, ...(preds.get(id) ?? []).map(([p, len]) => depthOf(p) + len));
-		depth.set(id, d);
-		return d;
-	};
-	for (const id of ids) depthOf(id);
+	walkAfterDependencies(ids, (id) => preds.get(id) ?? [], {
+		// A cycle ends at the node it started from, at 0, rather than looping; dagre breaks it for the drawing.
+		enter: (id) => depth.set(id, 0),
+		finish: (id, from) => depth.set(id, Math.max(0, ...from.map(([p, len]) => depth.get(p)! + len)))
+	});
 	return depth;
+}
+
+/**
+ * Walks `starts` and what each depends on, entering every node once and finishing it after its
+ * dependencies, in the order a recursive walk would, but in a loop, so a chain of any length fits the
+ * stack. `dependsOn` gives each dependency with what links it, which `finish` gets back. A dependency
+ * still being walked, which only a cycle reaches, keeps the value `enter` gave it.
+ */
+function walkAfterDependencies<T>(
+	starts: Iterable<string>,
+	dependsOn: (v: string) => readonly (readonly [string, T])[],
+	{ enter, finish }: { enter?: (v: string) => void; finish: (v: string, deps: readonly (readonly [string, T])[]) => void }
+): void {
+	const seen = new Set<string>();
+	const frames: [string, readonly (readonly [string, T])[], number][] = [];
+	const open = (v: string) => {
+		seen.add(v);
+		enter?.(v);
+		frames.push([v, dependsOn(v), 0]);
+	};
+	for (const start of starts) {
+		if (!seen.has(start)) open(start);
+		while (frames.length) {
+			const frame = frames[frames.length - 1];
+			const [v, deps, at] = frame;
+			if (at === deps.length) {
+				frames.pop();
+				finish(v, deps);
+				continue;
+			}
+			frame[2] = at + 1;
+			if (!seen.has(deps[at][0])) open(deps[at][0]);
+		}
+	}
 }
 
 /** An id for a hidden node named `name` that none of `taken` has, so it can never be taken for a drawn one. */
@@ -239,20 +270,28 @@ function rankLongestPaths(g: DagreGraph, root: string | null): void {
 	// into it when dagre turns one round, and it starts there with the sources rather than in the root's column.
 	const fromRoot = root !== null && g.hasNode(root) ? g.outEdges(root)!.map(minlen) : [];
 	const first = fromRoot.length ? Math.min(...fromRoot) : 0;
-	const done = new Set<string>();
-	const rank = (v: string): number => {
-		const at = label(v);
-		if (done.has(v)) return at.rank!;
-		done.add(v);
-		if (at.dummy !== 'border') at.rank = Math.max(v === root ? 0 : first, ...g.inEdges(v)!.filter((e) => !label(e.v).dummy).map((e) => rank(e.v) + minlen(e)));
-		else if (isTop(v)) at.rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
-		else at.rank = Math.max(...g.inEdges(v)!.map((e) => rank(e.v) + minlen(e)));
-		return at.rank;
-	};
-	const roots: string[] = [];
-	for (const v of g.nodes()) if (label(v).dummy === 'root') roots.push(v);
-	else rank(v);
-	for (const v of roots) label(v).rank = Math.min(...g.outEdges(v)!.map((e) => rank(e.w) - minlen(e)));
+	// A card ranks after what it waits for; a box's top border before what it holds, its bottom after.
+	const tops = new Set<string>();
+	const rankOf = (v: string) => label(v).rank!;
+	const nodes = g.nodes();
+	walkAfterDependencies(
+		nodes.filter((v) => label(v).dummy !== 'root'),
+		(v) => {
+			if (label(v).dummy !== 'border') return g.inEdges(v)!.filter((e) => !label(e.v).dummy).map((e) => [e.v, e] as const);
+			if (!isTop(v)) return g.inEdges(v)!.map((e) => [e.v, e] as const);
+			tops.add(v);
+			return g.outEdges(v)!.map((e) => [e.w, e] as const);
+		},
+		{
+			finish: (v, deps) => {
+				const at = label(v);
+				if (at.dummy !== 'border') at.rank = Math.max(v === root ? 0 : first, ...deps.map(([u, e]) => rankOf(u) + minlen(e)));
+				else if (tops.has(v)) at.rank = Math.min(...deps.map(([u, e]) => rankOf(u) - minlen(e)));
+				else at.rank = Math.max(...deps.map(([u, e]) => rankOf(u) + minlen(e)));
+			}
+		}
+	);
+	for (const v of nodes) if (label(v).dummy === 'root') label(v).rank = Math.min(...g.outEdges(v)!.map((e) => rankOf(e.w) - minlen(e)));
 }
 
 /**

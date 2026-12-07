@@ -53,11 +53,22 @@ for (const { url, text } of recording.responses) {
 }
 
 const routes = join(dirname(fileURLToPath(import.meta.url)), '../src/routes');
+// A build older than the UI sources would replay the recording with stale pages, without an error.
+const sources = join(routes, '..');
+const newestSource = Math.max(
+	...readdirSync(sources, { recursive: true }).map((path) => statSync(join(sources, path)).mtimeMs)
+);
+if (statSync(join(build, 'index.html')).mtimeMs < newestSource) {
+	console.error(`${build} is older than ui/src. Rebuild it: SQB_UI_BASE=/demo VITE_SQB_DEMO=1 npm run build`);
+	process.exit(1);
+}
 mkdirSync(destination, { recursive: true });
 cpSync(build, destination, { recursive: true });
 cpSync(recordingPath, join(destination, 'demo-recording.json.gz'));
 const app = readFileSync(join(build, 'index.html'));
-const pages = [...staticPages(routes).filter((page) => page !== 'login'), ...items];
+// Old addresses that redirect under Settings need a page too, or the host 404s before the app can redirect.
+const MOVED = ['admin/people', 'admin/roles', 'admin/audit', 'admin/check-access'];
+const pages = [...staticPages(routes).filter((page) => page !== 'login'), ...MOVED, ...items];
 // Hosts differ on whether `/runs` reads `runs.html` or `runs/index.html`, so both are written.
 for (const page of pages) {
 	for (const file of [join(destination, `${page}.html`), join(destination, page, 'index.html')]) {

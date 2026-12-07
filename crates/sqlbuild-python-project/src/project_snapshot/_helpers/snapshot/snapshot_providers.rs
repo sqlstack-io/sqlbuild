@@ -42,6 +42,21 @@ pub(crate) fn provider_consumers(
     Ok((used_by, running))
 }
 
+/// The providers document with each provider's sensor and calendar consumers added to its Used by.
+pub(crate) fn with_orchestration_consumers(
+    document: &mut Value,
+    mut used_by: BTreeMap<String, Vec<Value>>,
+) {
+    for row in document["providers"].as_array_mut().into_iter().flatten() {
+        let Some(consumers) = row["name"].as_str().and_then(|name| used_by.remove(name)) else {
+            continue;
+        };
+        if let Some(listed) = row["used_by"].as_array_mut() {
+            listed.extend(consumers);
+        }
+    }
+}
+
 /// One provider's published row: its class, file and settings, each flagged when its variable is unset; never a value.
 pub(crate) fn provider_row(
     provider: &Bound<'_, PyAny>,

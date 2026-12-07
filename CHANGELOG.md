@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.313.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.313.0...v0.313.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* a running group run counts each node once, and the runs list follows it live ([#2013](https://github.com/sqlstack-io/sqlbuild/issues/2013)) ([2512417](https://github.com/sqlstack-io/sqlbuild/commit/2512417494a476654eb75b011dedd7f84c2fe044))
+* **ci:** take held pull requests and those queued ahead of the release out of the merge queue ([#2014](https://github.com/sqlstack-io/sqlbuild/issues/2014)) ([e618601](https://github.com/sqlstack-io/sqlbuild/commit/e618601fbd508cd2388d209e23d793d0e9a9cabd))
+* **ui:** lay out a folder chain of any length ([#2016](https://github.com/sqlstack-io/sqlbuild/issues/2016)) ([a6b5a5f](https://github.com/sqlstack-io/sqlbuild/commit/a6b5a5f29ef4efb6bc28bb869b1e508d32f7c05e))
+
+## [0.313.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.312.0...v0.313.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* an error inside a node no longer stops the build; that node fails and the rest of the build runs.
+
+### Features
+
+* report the rows a load committed before it failed ([#1985](https://github.com/sqlstack-io/sqlbuild/issues/1985)) ([ca8b8c7](https://github.com/sqlstack-io/sqlbuild/commit/ca8b8c7429a50bfe7b6282402384185dc161af44))
+* **ui:** record the demo on Snowflake, with a migration, a provider and a sensor ([#2003](https://github.com/sqlstack-io/sqlbuild/issues/2003)) ([9058abb](https://github.com/sqlstack-io/sqlbuild/commit/9058abb6382533f56da73ae14b75257e2f0baef0))
+
+
+### Bug Fixes
+
+* the triggers list shows a sensor's newest tick, and providers list the sensors and calendars that use them ([#2010](https://github.com/sqlstack-io/sqlbuild/issues/2010)) ([f748fc2](https://github.com/sqlstack-io/sqlbuild/commit/f748fc2ea0de64771577e3de8c10654e904ee4c6))
+
+## [0.312.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.311.0...v0.312.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* build failure codes are now N001-N008; compile codes are unchanged.
+
+### Features
+
+* **ui:** a blocked group member says which failure held it back ([#1992](https://github.com/sqlstack-io/sqlbuild/issues/1992)) ([cd2cf04](https://github.com/sqlstack-io/sqlbuild/commit/cd2cf04ac060ffd89a7427d14a435bca536e25bc))
+
+
+### Bug Fixes
+
+* a check with a result per batch or phase finishes once, with its worst outcome ([#2002](https://github.com/sqlstack-io/sqlbuild/issues/2002)) ([3ce6720](https://github.com/sqlstack-io/sqlbuild/commit/3ce67205aa352695b9d7614885b06028e321a2a4))
+* a model rebuilt unchanged records its build, written at the end of the build ([#2006](https://github.com/sqlstack-io/sqlbuild/issues/2006)) ([9be70de](https://github.com/sqlstack-io/sqlbuild/commit/9be70de62dd1290806c450447d08afc754f714ee))
+* the bootstrap says each target's adapter, so a Snowflake target shows the Cost page against a real server ([#2007](https://github.com/sqlstack-io/sqlbuild/issues/2007)) ([5830a65](https://github.com/sqlstack-io/sqlbuild/commit/5830a65a224796c9aa0747509e72c2a50c309f86))
+* **ui:** run, group run and model pages fit a 390 px phone ([#2005](https://github.com/sqlstack-io/sqlbuild/issues/2005)) ([b5e67cf](https://github.com/sqlstack-io/sqlbuild/commit/b5e67cf5b7881087df8a436c4cf836ec8961bdf2))
+
 ## [0.311.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.310.1...v0.311.0) (2026-12-06)
 
 

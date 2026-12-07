@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::runs::_helpers::groups::lifecycle::live_group_counts;
 use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies};
 use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
@@ -175,6 +176,7 @@ async fn describe_runs(
     let transaction = skipped_versions(transaction, &mut runs).await?;
     let transaction = failure_causes(transaction, &mut runs).await?;
     let transaction = with_cancellations(transaction, &mut runs).await?;
+    let transaction = live_group_counts(transaction, &mut runs).await?;
     let transaction = if queue {
         queue_states(transaction, (location_id, target), &mut runs).await?
     } else {

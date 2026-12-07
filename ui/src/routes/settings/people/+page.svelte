@@ -128,7 +128,7 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if canAdd}<Button variant="outline" size="bar" onclick={() => ((selected = null), (adding = true))} data-testid="add-person"><UserPlusIcon size={14} /> Add person</Button>{/if}
-			{#if app.client.supports('explainAccess')}<Button variant="outline" size="bar" href={to(`/admin/check-access`)}><ShieldQuestionIcon size={14} /> Check access</Button>{/if}
+			{#if app.client.supports('explainAccess')}<Button variant="outline" size="bar" href={to(`/settings/check-access`)}><ShieldQuestionIcon size={14} /> Check access</Button>{/if}
 		{/snippet}
 	</ListToolbar>
 	{#if arriveBySigningIn}<p class="arrive" data-testid="people-arrive">People appear here the first time they sign in. Pick a role to change it.</p>{/if}

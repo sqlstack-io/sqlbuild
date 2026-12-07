@@ -145,7 +145,7 @@
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[r.op]}>{changeOpLabel[r.op]}</span>
 								{#if !r.role}<span class="faint" title="Only people who can give roles see which role changed">a role</span>
-								{:else if app.client.supports('getRole')}<a class="key" href={to(`/admin/roles/${encodeURIComponent(r.role)}`)}>{r.role}</a>
+								{:else if app.client.supports('getRole')}<a class="key" href={to(`/settings/roles/${encodeURIComponent(r.role)}`)}>{r.role}</a>
 								{:else}<code>{r.role}</code>{/if}
 								<span class="detail">
 									{#if r.coverage}<b>now covers {plural(r.coverage.after, 'node')}</b>{`${r.coverage.before !== r.coverage.after ? ` (was ${r.coverage.before})` : ''} · `}{/if}{r.detail}

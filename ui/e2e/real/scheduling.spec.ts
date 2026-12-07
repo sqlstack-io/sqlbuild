@@ -1,12 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { RealServer } from './server';
 
 // Schedules and sensors on a real server, driven from the Triggers page. A job published with a paused
 // every-minute schedule is turned on in the UI, fires a real tick that starts a real run, and is reset to its
 // code default. A sensor that fails until the test's gate file exists shows its failed tick, has its event
 // skipped from the UI, and starts over once it works. A schedule turned on in the UI stays on when the job's code is
-// republished, and Reset to code then pauses it. All of them exist only in this test's copy of the project, so the
-// other real tests never see them.
+// republished, and Reset to code then pauses it. The sensor injects a provider, which lists the sensor as using it.
+// All of them exist only in this test's copy of the project, so the other real tests never see them.
 
 let server: RealServer;
 
@@ -26,6 +26,18 @@ test.beforeAll(async () => {
 	// raw_payments' loader fails until a test publishes its fix, so pay_job's runs fail.
 	server.write('orchestration/jobs/pay_job.toml', `name = "pay_job"\ndescription = "Load payments"\nselect = "raw_payments"\n`);
 	server.write(
+		'python/providers/team_chat/provider.py',
+		`from sqlbuild.providers import Provider
+
+
+class TeamChat(Provider):
+    """Posts to the team's chat."""
+
+    def post(self, text: str) -> None:
+        print(text)
+`
+	);
+	server.write(
 		'orchestration/sensors/platform/gated_sensor.py',
 		`import os
 from pathlib import Path
@@ -34,13 +46,24 @@ from sqlbuild.orchestration import PlatformEvent, PlatformEventKind, SensorConte
 
 
 @sensor(description="Fails until the test's gate file exists", when=platform_event(kinds=[PlatformEventKind.RUN_FAILED]))
-def gated_sensor(ctx: SensorContext[PlatformEvent]):
+def gated_sensor(ctx: SensorContext[PlatformEvent], team_chat):
     if not Path(os.environ["RERUN_FIXTURE_GATE"]).exists():
         raise RuntimeError("the gate is still closed")
+    team_chat.post("the gate is open")
 `
 	);
 	await server.up();
 });
+
+/** The Last tick cell of a trigger's row on the Triggers list. */
+async function lastTick(page: Page, name: string): Promise<Locator> {
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: name });
+	await expect(row).toBeVisible({ timeout: 30_000 });
+	const column = (await page.getByRole('columnheader').allInnerTexts()).findIndex((text) => text.trim().startsWith('Last tick'));
+	expect(column, 'the Triggers list has a Last tick column').toBeGreaterThanOrEqual(0);
+	return row.getByRole('cell').nth(column);
+}
 
 test.afterAll(async () => {
 	await server?.down();
@@ -135,6 +158,9 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	const failed = ticks.filter({ hasText: 'Failed' }).first();
 	await expect(failed).toContainText('RuntimeError: the gate is still closed', { timeout: 60_000 });
 	await expect(page.locator('p.warn')).toContainText(/^Stuck on platform:\S+ since/);
+	// The Triggers list's Last tick is the tick the sensor's page lists first.
+	await expect(await lastTick(page, 'gated_sensor')).toContainText('Failed');
+	await page.getByRole('row').filter({ hasText: 'gated_sensor' }).getByRole('link', { name: 'gated_sensor' }).click();
 
 	await failed.getByRole('button', { name: 'Skip this event' }).click();
 	await page.getByPlaceholder('Why? (required, saved in the history)').fill('Known payment outage');
@@ -148,6 +174,21 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	await page.locator('.confirm').getByPlaceholder('Why? (saved in the history)').fill('Gate open now');
 	await page.locator('.confirm').getByRole('button', { name: 'Start over' }).click();
 	await expect(ticks.filter({ hasText: 'Handled' }).first()).toBeVisible({ timeout: 60_000 });
+	await expect(await lastTick(page, 'gated_sensor')).toContainText('Handled');
+	await page.screenshot({ path: test.info().outputPath('sensor-last-tick.png') });
+});
+
+test('a provider a sensor injects lists the sensor among what uses it', async ({ page }) => {
+	await page.goto(`${server.uiUrl}/providers`);
+	const row = page.getByRole('row').filter({ hasText: 'team_chat' });
+	await expect(row).toContainText('1 sensor', { timeout: 30_000 });
+	await page.screenshot({ path: test.info().outputPath('providers-list.png') });
+	await row.getByRole('link', { name: 'team_chat' }).click();
+	await page.getByRole('tab', { name: /Used by/ }).click();
+	await expect(page.getByText('team_chat is used by sensor gated_sensor')).toBeVisible();
+	// No job runs it, so nothing is drawn, and the sentence alone names the sensor.
+	await expect(page.getByText('Also used by')).toHaveCount(0);
+	await page.screenshot({ path: test.info().outputPath('provider-used-by.png') });
 });
 
 test("a person's own pause or turn-on shows at once on every page, even while the change feed delivers nothing", async ({ page }) => {

@@ -1604,6 +1604,7 @@ export class MockOperate {
 			state: rt.state,
 			nextDueAt: next ? new Date(next).toISOString() : null,
 			lastTick: lastTick ? plainTick(lastTick) : null,
+			lastSensorTick: isSchedule ? null : (structuredClone(this.#fx.evaluations[def.name]?.[0]) ?? null),
 			lastRun: lastRun ? { id: lastRun.id, status: lastRun.status, startedAt: lastRun.startedAt, endedAt: lastRun.endedAt } : null,
 			sourceFile: def.sourceFile,
 			definitionChanged: !!def.definitionChanged,
