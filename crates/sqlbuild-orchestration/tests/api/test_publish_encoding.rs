@@ -131,7 +131,7 @@ fn given_encoded_snapshot_bodies_when_publishing_then_gzip_is_bounded_after_auth
         };
         let refused = publish_remote_snapshot(&api.url, &token.bearer, &invalid).await;
         assert!(
-            matches!(refused, Err(ClientError::Rejected(StatusCode::BAD_REQUEST))),
+            refused.as_ref().err().and_then(ClientError::status) == Some(StatusCode::BAD_REQUEST),
             "a snapshot too large to resend plain reports the server's own 400, got {refused:?}"
         );
         let current: serde_json::Value = client

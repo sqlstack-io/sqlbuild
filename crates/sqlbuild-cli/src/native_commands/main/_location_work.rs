@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::Utc;
-use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::main::work::start_work_progress::start_work_progress;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkPoll,
@@ -146,7 +145,7 @@ pub(super) async fn run_location_work(
             }
             Err(error) => {
                 work_error(&error)?;
-                if matches!(error, ClientError::Rejected(status) if status.is_client_error()) {
+                if matches!(error.status(), Some(status) if status.is_client_error()) {
                     break;
                 }
             }

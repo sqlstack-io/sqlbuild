@@ -41,10 +41,10 @@ pub async fn publish_remote_snapshot(
             .body(body)
     };
     match client_response(request(gzipped).header(CONTENT_ENCODING, GZIP_ENCODING)).await {
-        Err(ClientError::Rejected(status))
-            if (status == StatusCode::BAD_REQUEST
-                || status == StatusCode::UNSUPPORTED_MEDIA_TYPE)
-                && body.len() <= BODY_BYTES =>
+        Err(error)
+            if error.status().is_some_and(|status| {
+                status == StatusCode::BAD_REQUEST || status == StatusCode::UNSUPPORTED_MEDIA_TYPE
+            }) && body.len() <= BODY_BYTES =>
         {
             client_response(request(body)).await
         }

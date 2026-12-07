@@ -82,10 +82,15 @@ async fn progress_loop(
         };
         match result {
             Ok(Ok(false)) => return,
-            Ok(Err(ClientError::Rejected(status)))
-                if matches!(status.as_u16(), 401 | 403 | 404 | 405 | 409 | 410) =>
+            Ok(Err(error))
+                if error.status().is_some_and(|status| {
+                    matches!(status.as_u16(), 401 | 403 | 404 | 405 | 409 | 410)
+                }) =>
             {
-                fenced.store(status == reqwest::StatusCode::CONFLICT, Ordering::Release);
+                fenced.store(
+                    error.status() == Some(reqwest::StatusCode::CONFLICT),
+                    Ordering::Release,
+                );
                 return;
             }
             _ => {}
