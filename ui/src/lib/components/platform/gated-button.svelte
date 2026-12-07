@@ -21,6 +21,6 @@
 	const allowed = $derived(app.can(requires));
 </script>
 
-<Button {variant} {size} disabled={!allowed || disabled || busy} title={allowed ? title : `You don't have permission to do this. ${requiresText(requires)}`} {onclick}>
+<Button {variant} {size} disabled={!allowed || disabled || busy} title={allowed ? title : app.refusal(`You don't have permission to do this. ${requiresText(requires)}`)} {onclick}>
 	{@render children()}
 </Button>

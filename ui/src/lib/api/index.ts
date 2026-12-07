@@ -11,6 +11,7 @@ import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
 import { SYNC_SCENARIOS, syncScenario, type SyncScenario } from "./mock/sync-scenarios";
 import { replayFetch, type Recording } from "./replay";
+export { READ_ONLY_MESSAGE } from "./replay";
 import { LocalChangeBus } from "./signals";
 import { to } from "$lib/paths";
 import type { BuiltInRole } from "./types";
@@ -47,7 +48,32 @@ const LIVE: readonly NonNullable<MockOptions["connection"]>[] = [
 /** The static demo (`VITE_SQB_DEMO=1`): the server client replaying a recording served beside the app. */
 export const DEMO = import.meta.env.VITE_SQB_DEMO === "1";
 
-async function loadRecording(): Promise<Recording> {
+const DEMO_WRITES: ReadonlySet<keyof ApiClient> = new Set([
+  "acknowledgeRun",
+  "acknowledgeCondition",
+  "dismissSkippedEvents",
+  "cancelMatchingRuns",
+  "createPasswordAccount",
+]);
+
+let recording: Promise<Recording> | null = null;
+
+/** The demo's recording, fetched once. */
+function loadRecording(): Promise<Recording> {
+  recording ??= fetchRecording();
+  return recording;
+}
+
+/** The commands the demo's recording planned, as the plan request sends them, such as `["build", "--select", "job:marts_job"]`. */
+export async function demoPlanCommands(): Promise<string[][]> {
+  const { responses } = await loadRecording();
+  const commands = responses
+    .filter((r) => r.method === "POST" && /\/plans$/.test(r.url))
+    .map((r) => (r.body as { command: string[] }).command);
+  return [...new Map(commands.map((c) => [JSON.stringify(c), c])).values()];
+}
+
+async function fetchRecording(): Promise<Recording> {
   const response = await fetch(to("/demo-recording.json.gz"));
   if (!response.ok)
     throw new Error(`The demo recording is missing (${response.status})`);
@@ -76,12 +102,19 @@ export function createClient(
   onUnauthorized: () => void = () => {},
   onUnavailable?: () => void,
 ): ApiClient {
-  if (DEMO)
-    return createHttpClient({
+  if (DEMO) {
+    const client = createHttpClient({
       onUnauthorized,
       fetch: replayFetch(loadRecording),
       changes: new LocalChangeBus(),
     });
+    const supports = client.supports;
+    // Writes that no capability gates; the demo offers none of them.
+    return Object.assign(client, {
+      supports: (method: keyof ApiClient) =>
+        !DEMO_WRITES.has(method) && supports(method),
+    });
+  }
   if (!search.has("mock") && import.meta.env.VITE_SQB_MOCK !== "1")
     return createHttpClient({ onUnauthorized, onUnavailable });
   const role = search.get("as");

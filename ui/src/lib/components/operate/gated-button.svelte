@@ -31,7 +31,7 @@
 	} = $props();
 
 	const needed = $derived((Array.isArray(requires) ? requires : [requires]).filter((c) => !app.can(c)));
-	const title = $derived(needed.length ? `You don't have permission to do this (${needed.join(', ')})` : disabled ? reason : hint);
+	const title = $derived(needed.length ? app.refusal(`You don't have permission to do this (${needed.join(', ')})`) : disabled ? reason : hint);
 </script>
 
 <span class="gated" {title}>

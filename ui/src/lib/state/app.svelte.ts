@@ -10,7 +10,9 @@ import {
 	ApiError,
 	channelMatches,
 	createClient,
+	DEMO,
 	hasCapability,
+	READ_ONLY_MESSAGE,
 	type ApiClient,
 	type Bootstrap,
 	type Capability,
@@ -34,6 +36,9 @@ const PROBLEMS_MS = 5_000;
  * App-wide state: the bootstrap, the selected location, and the
  * shell's live data (navigation counts, platform events, warehouse sync).
  */
+/** What the demo may do: read. Every action is refused, so no button asks for an answer the recording lacks. */
+const DEMO_READS: ReadonlySet<Capability> = new Set(['view', 'view.sql', 'view.evidence', 'plan.preview', 'user.manage', 'audit.view']);
+
 class AppState {
 	client: ApiClient;
 	bootstrap = $state<Bootstrap | null>(null);
@@ -114,7 +119,13 @@ class AppState {
 	}
 
 	can(capability: Capability): boolean {
+		if (DEMO && !DEMO_READS.has(capability)) return false;
 		return hasCapability(this.capabilities, capability);
+	}
+
+	/** Why an action can't be taken: `missing`, the permission it needs, or in the demo that it is read-only. */
+	refusal(missing: string): string {
+		return DEMO ? READ_ONLY_MESSAGE : missing;
 	}
 
 	async start(): Promise<void> {
