@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.319.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.319.0...v0.319.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* a trigger read that fails after a publication warns once instead of ending sqb dev ([#2052](https://github.com/sqlstack-io/sqlbuild/issues/2052)) ([1704523](https://github.com/sqlstack-io/sqlbuild/commit/170452317f4044c4536d89e34fbf45d585566b65))
+* delete_insert replaces target rows whose unique key holds a NULL ([#2051](https://github.com/sqlstack-io/sqlbuild/issues/2051)) ([8ceb4e8](https://github.com/sqlstack-io/sqlbuild/commit/8ceb4e8ac2fc5385ccc648509853b7e10c040a3b))
+* **ui:** Changes page node, job and trigger links stay under the app's base path ([#2050](https://github.com/sqlstack-io/sqlbuild/issues/2050)) ([b90cf63](https://github.com/sqlstack-io/sqlbuild/commit/b90cf63a815dd220e77fa6a68abb672b52fd0ca7))
+
 ## [0.319.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.318.0...v0.319.0) (2026-12-07)
 
 
