@@ -37,103 +37,24 @@ import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
 
-/** The client methods the server has endpoints for; the shell hides pages that need others. */
-const SUPPORTED: ReadonlySet<string> = new Set<keyof ApiClient>([
-	'supports',
-	'bootstrap',
-	'setJobGraphFolders',
-	'overview',
-	'changes',
-	'listRunRows',
-	'runTabCounts',
-	'listRuns',
-	'getRun',
-	'getRunFamily',
-	'getRunDetail',
-	'getRunEdges',
-	'listQueue',
-	'navCounts',
-	'timeline',
-	'followRun',
-	'listRunIgnoredAudits',
-	'listRunCost',
-	'listRunWarehouses',
-	'getCostSummary',
-	'readCostSelection',
-	'readCostSeries',
-	'listNodeCosts',
-	'getStatementSql',
-	'listRunOutput',
-	'getRunNodeErrors',
-	'getRunCheckEvidence',
-	'acknowledgeRun',
-	'acknowledgeCondition',
-	'dismissSkippedEvents',
-	'cancelRun',
-	'retryGroupMember',
-	'rerunRun',
-	'cancelMatchingRuns',
-	'listJobs',
-	'getJob',
-	'launchJob',
-	'launchJobFromScratch',
-	'listTriggers',
-	'getTrigger',
-	'setTriggerStates',
-	'resetTriggerToDefault',
-	'resetSensorCursor',
-	'skipSensorEvent',
-	'listChecks',
-	'getCheck',
-	'getCheckSql',
-	'getCheckEvidence',
-	'listCatalogNodes',
-	'listNodeStates',
-	'getCatalogNode',
-	'getColumnLineage',
-	'listSnapshotChanges',
-	'listPublications',
-	'listAuditEntries',
-	'listAccounts',
-	'listRoleAssignments',
-	'createRoleAssignment',
-	'deleteRoleAssignment',
-	'disableAccount',
-	'enableAccount',
-	'createPasswordAccount',
-	'listServiceAccounts',
-	'createServiceAccount',
-	'rotateServiceAccountKey',
-	'revokeServiceAccountKey',
-	'setServiceAccountDisabled',
-	'setServiceAccountRole',
-	'listLocations',
-	'getLocation',
-	'listPlatformEvents',
-	'listPlatformEventHistory',
-	'platformHealth',
-	'readHealth',
-	'readHealthDetails',
-	'listRoles',
-	'getRole',
-	'getLatestSnapshot',
-	'getWarehouseSync',
-	'requestWarehouseSync',
-	'republish',
-	'maintenanceHistory',
-	'testConnection',
-	'listWarehouseConnections',
-	'listProviders',
-	'serverSettings',
-	'listSnapshotNodes',
-	'evaluateSelection',
-	'selectionVocabulary',
-	'checkAdhocRun',
-	'launchAdhocRun',
-	'planBuild',
-	'planRows',
-	'planDiff'
-]);
+/**
+ * Client methods the server has no endpoint for yet. The shell hides what needs them, and each rejects with a 501
+ * naming itself. The type checker holds every other `ApiClient` method to a real implementation below.
+ */
+export const UNAVAILABLE = [
+	'listAccessOverview',
+	'effectiveAccess',
+	'explainAccess',
+	'lookupDecision',
+	'listSsoMappings',
+	'listLocationTokens',
+	'createLocationToken',
+	'rotateLocationToken',
+	'revokeLocationToken'
+] as const satisfies readonly (keyof ApiClient)[];
+type Unavailable = (typeof UNAVAILABLE)[number];
+const isUnavailable = (method: keyof ApiClient): method is Unavailable => (UNAVAILABLE as readonly string[]).includes(method);
+
 
 /** How often a connection test asks for the location's answer, and the longest it waits. */
 const CONNECTION_TEST_POLL_MS = 1000;
@@ -421,7 +342,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 
 	const implemented = {
-		supports: (method: keyof ApiClient) => SUPPORTED.has(method),
+		supports: (method: keyof ApiClient) => !isUnavailable(method),
 		changes: changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized)),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
@@ -1872,12 +1793,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		forgetKept(signal.channel);
 		inFlight.clear();
 	});
-	return new Proxy(implemented, {
-		get(target, property, receiver) {
-			if (property in target) return Reflect.get(target, property, receiver);
-			return () => Promise.reject(new ApiError(`${String(property)} is not available on this server yet`, 501));
-		}
-	}) as unknown as ApiClient;
+	const unavailable = Object.fromEntries(
+		UNAVAILABLE.map((method) => [method, () => Promise.reject(new ApiError(`${method} is not available on this server yet`, 501))])
+	) as { [M in Unavailable]: () => Promise<never> };
+	// A method is either implemented or named unavailable, never both.
+	const exclusive: Extract<keyof typeof implemented, Unavailable> extends never ? true : never = true;
+	void exclusive;
+	return Object.assign(implemented, unavailable) satisfies ApiClient;
 }
 
 const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;
