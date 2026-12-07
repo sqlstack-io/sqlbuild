@@ -8,7 +8,10 @@ use crate::analysis_route::_helpers::analysis::native_outcome::{
 };
 use crate::analysis_route::main::query_expression_ranges::query_expression_ranges;
 use crate::analysis_route::main::schema_column::schema_column as stored_column;
-use crate::analysis_route::models::DuckDbDialect;
+use crate::analysis_route::models::{
+    BigQueryDialect, ClickHouseDialect, DatabricksDialect, DuckDbDialect, PostgresDialect,
+    SnowflakeDialect, SqliteDialect, TsqlDialect,
+};
 use crate::analysis_route::models::{AnalysisInput, NativeAnalysis, StandInSchema};
 use crate::analysis_route::types::NativeDialect;
 use crate::assembly::analysis_session::models::{
@@ -21,6 +24,8 @@ use crate::semantic_checks::types::RevisedBinding;
 use crate::semantic_validation::main::normalize_native_filled::normalize_native_filled;
 use crate::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
 use crate::sql_macros::models::{TextSplice, TypedCall};
+use crate::type_system::main::normalize_type::normalize_type;
+use crate::type_system::models::TypeNormalization;
 
 /// `orders` with a non-null INTEGER id and a nullable VARCHAR status.
 pub(super) fn orders() -> StandInSchema {
@@ -242,4 +247,100 @@ fn typed_call(query_sql: &str, call: &str, returns: &str) -> TypedCall {
         returns: Some(returns.to_owned()),
         returns_like: None,
     }
+}
+
+const SQLBABEL_SNAPSHOT_ACCEPT: &str = "SQLBUILD_ACCEPT_SQLBABEL_SNAPSHOT";
+const SNAPSHOT_DIALECTS: [&dyn NativeDialect; 8] = [
+    &BigQueryDialect,
+    &ClickHouseDialect,
+    &DatabricksDialect,
+    &DuckDbDialect,
+    &PostgresDialect,
+    &SnowflakeDialect,
+    &SqliteDialect,
+    &TsqlDialect,
+];
+
+/// The `-accepted` and `+found` lines of the SQLBabel snapshot at crate paths `types` and `accepted`.
+pub(super) fn sqlbabel_snapshot_changes(types: &str, accepted: &str) -> Result<Vec<String>, String> {
+    let root: &str = env!("CARGO_MANIFEST_DIR");
+    let listed: String =
+        std::fs::read_to_string(format!("{root}/{types}")).map_err(|error| error.to_string())?;
+    let found: Vec<String> = listed.lines().map(snapshot_line).collect::<Result<_, _>>()?;
+    assert!(!found.is_empty(), "{types} lists no types");
+    let path: String = format!("{root}/{accepted}");
+    // Accepting writes the found lines first, so the comparison below then finds no change.
+    (std::env::var(SQLBABEL_SNAPSHOT_ACCEPT).as_deref() == Ok("1"))
+        .then(|| std::fs::write(&path, found.concat()))
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let accepted: String = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let accepted: Vec<&str> = accepted.split_inclusive('\n').collect();
+    Ok((0..accepted.len().max(found.len()))
+        .flat_map(|index| {
+            let before: Option<&str> = accepted.get(index).copied();
+            let after: Option<&str> = found.get(index).map(String::as_str);
+            (before != after).then(|| {
+                [
+                    before.map(|line| format!("-{line}")),
+                    after.map(|line| format!("+{line}")),
+                ]
+            })
+        })
+        .flatten()
+        .flatten()
+        .collect())
+}
+
+/// `dialect<TAB>type<TAB>normalized<TAB>cast findings`, for one `dialect<TAB>type` line.
+fn snapshot_line(entry: &str) -> Result<String, String> {
+    let (dialect, type_sql) = entry
+        .split_once('\t')
+        .ok_or_else(|| format!("not `dialect<TAB>type`: {entry}"))?;
+    let normalized: String = normalize_type(type_sql, dialect)
+        .map(|normalization: TypeNormalization| {
+            let normalized = &normalization.normalized;
+            let read: &str = normalization
+                .parse_error
+                .as_ref()
+                .map_or("parsed", |_| "text fallback");
+            format!(
+                "{} {} ({read})",
+                normalized.normalized_name,
+                normalized.family.as_str()
+            )
+        })
+        .map_err(|error| format!("{entry}: {error:?}"))?;
+    let cast: String = SNAPSHOT_DIALECTS
+        .iter()
+        .find(|native| native.name() == dialect)
+        .map_or_else(|| "-".to_owned(), |native| cast_findings(*native, type_sql));
+    Ok(format!("{dialect}\t{type_sql}\t{normalized}\t{cast}\n"))
+}
+
+/// The finding codes of `SELECT CAST(NULL AS type)` over `orders`, `ok` for none, or the gap.
+fn cast_findings(dialect: &dyn NativeDialect, type_sql: &str) -> String {
+    let sql: String = format!("SELECT CAST(NULL AS {type_sql}) AS v FROM orders");
+    let schema: StandInSchema = orders();
+    let references: [(String, String, String); 1] = [(
+        "orders".to_owned(),
+        "model".to_owned(),
+        "shop.orders".to_owned(),
+    )];
+    let analysis = dialect.analyse(&AnalysisInput {
+        sql: &sql,
+        schema: &schema,
+        references: &references,
+        extension_functions: &[],
+        quoted_ignore_case: false,
+    });
+    analysis.map_or_else(
+        |gap| format!("gap: {}", gap.construct.replace(['\t', '\n'], " ")),
+        |analysis| {
+            let codes: Vec<&str> = analysis.diagnostics.iter().map(|row| row.code.as_str()).collect();
+            Some(codes.join(" "))
+                .filter(|joined| !joined.is_empty())
+                .unwrap_or_else(|| "ok".to_owned())
+        },
+    )
 }
