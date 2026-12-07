@@ -109,8 +109,8 @@
 					<td>
 						{#if role}<a class="link" href={to(roleHref(a.role))}>{a.role}</a>{:else}<span>{a.role}</span>{/if}
 						{#if role}<div class="cell-desc">{roleSummary(role)}</div>{/if}
-						{#if a.stale}<div class="cell-desc warn" title="Grants nothing">Removed from code</div>{/if}
-						{#if isOwnLastAdmin(a)}<div class="cell-desc warn"><TriangleAlertIcon size={11} /> Your last admin role: removing it locks you out of administration</div>{/if}
+						{#if a.stale}<div class="cell-desc cell-warning" title="Grants nothing">Removed from code</div>{/if}
+						{#if isOwnLastAdmin(a)}<div class="cell-desc cell-warning"><TriangleAlertIcon size={11} /> Your last admin role: removing it locks you out of administration</div>{/if}
 					</td>
 					<td class="muted">{scopeWords(a.scope.locationId, locations)}</td>
 					<td><SourceChip assignment={a} /></td>
@@ -154,12 +154,6 @@
 {/if}
 
 <style>
-	.warn {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--sb-warning) !important;
-	}
 	.locked {
 		color: var(--sb-text-faint);
 		font-size: 12px;

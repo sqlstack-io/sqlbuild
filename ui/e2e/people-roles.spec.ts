@@ -174,3 +174,35 @@ test("a role's page shows a service account holder as one, linking to its panel"
   );
   await expect(page.getByText("service account").first()).toBeVisible();
 });
+
+test("a warning under a role is shown whole, with its icon, on a person's page and panel at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const measure = async () => {
+    const warning = page.locator(".cell-desc", { hasText: "Your last admin role" }).first();
+    await expect(warning).toContainText("removing it locks you out of administration");
+    return warning.evaluate((el) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      icon: el.querySelector("svg")?.getBoundingClientRect().width ?? 0,
+      color: getComputedStyle(el).color,
+    }));
+  };
+  const warningColor = async () =>
+    page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--sb-warning)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+
+  await page.goto("/admin/people/demo?mock");
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+
+  await openPeople(page);
+  await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();
+  await expect(page.getByTestId("person-panel")).toBeVisible();
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+});
