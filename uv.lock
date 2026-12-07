@@ -3720,7 +3720,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.314.0"
+version = "0.315.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
