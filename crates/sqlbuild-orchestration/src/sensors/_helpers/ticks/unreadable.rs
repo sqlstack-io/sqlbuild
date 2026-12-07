@@ -6,8 +6,7 @@ use uuid::Uuid;
 
 use crate::sensors::constants::{TICK_HANDLED, TICK_RUNNING, TICK_STARTED, UNREADABLE_TICK};
 use crate::sensors::models::{
-    PersonSensorCursor, PersonSensorEvaluation, PersonSensorRunRequest, SensorEvaluationOutcome,
-    StoredEvaluationEvent,
+    PersonSensorCursor, PersonSensorEvaluation, SensorEvaluationOutcome, StoredEvaluationEvent,
 };
 
 /// The ticks newest first, with `events` put on them: an unreadable first phase matters only when no later one reads, a later one always.
@@ -76,13 +75,13 @@ fn unreadable_tick(event: &StoredEvaluationEvent) -> PersonSensorEvaluation {
 /// An unreadable completed tick started the runs that the recorded run requests name it for.
 pub(crate) fn with_requested_runs(
     mut checks: Vec<PersonSensorEvaluation>,
-    requests: &[PersonSensorRunRequest],
+    requests: &[(Uuid, Uuid)],
 ) -> Vec<PersonSensorEvaluation> {
     for check in checks.iter_mut().filter(|check| check.unreadable.is_some()) {
         check.run_ids = requests
             .iter()
-            .filter(|request| request.evaluation_id == check.evaluation_id)
-            .map(|request| request.run_id)
+            .filter(|(evaluation_id, _)| *evaluation_id == check.evaluation_id)
+            .map(|(_, run_id)| *run_id)
             .collect();
         if check.outcome == TICK_HANDLED && !check.run_ids.is_empty() {
             check.outcome = TICK_STARTED.into();

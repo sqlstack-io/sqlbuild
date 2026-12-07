@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -9,11 +10,34 @@ from sqlbuild._native import resolve_adapter, run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import QueryResult
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
+    CommittedRowsTestCase,
     SessionLoadTestCase,
     UnsupportedAdapterTestCase,
 )
-from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import load_errors
+from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    committed_totals,
+    load_errors,
+)
 
+_PROJECT_HEAD: str = """
+default_target = "dev"
+
+[connections.landing]
+kind = "filesystem"
+root = "{root}"
+
+[targets.dev]
+connection = "warehouse"
+loader_schema = "raw"
+"""
+_APPEND_SOURCE: str = """
+[sources.{name}]
+kind = "files"
+connection = "landing"
+path = "{name}/"
+format = "csv"
+write_strategy = "append"
+"""
 _PROJECT: str = """
 default_target = "dev"
 
@@ -74,6 +98,40 @@ def test_given_csv_files_when_loading_through_a_load_session_then_the_table_hold
 @pytest.mark.parametrize(
     "test_case",
     [
+        CommittedRowsTestCase(
+            description="three tables' threads report one load's rising committed total",
+            sources=(
+                ("orders", "id,name\n1,a\n2,b\n3,c\n"),
+                ("customers", "id,name\n1,a\n2,b\n"),
+                ("products", "id,name\n1,a\n"),
+            ),
+            expected_final_total=6,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_of_several_tables_when_rows_commit_then_on_rows_hears_its_rising_total(
+    test_case: CommittedRowsTestCase, tmp_path: Path
+) -> None:
+    adapter: BaseAdapter = resolve_adapter(adapter_name="duckdb")
+    connection: Any = adapter.connect({"database": str(tmp_path / "warehouse.duckdb")})
+    project: str = _PROJECT_HEAD.format(root=(tmp_path / "landing").as_posix())
+    for name, text in test_case.sources:
+        landing: Path = tmp_path / "landing" / name
+        landing.mkdir(parents=True)
+        (landing / "1.csv").write_text(text)
+        project += _APPEND_SOURCE.format(name=name)
+
+    totals, threads = committed_totals(project=project, adapter=adapter, base_connection=connection)
+
+    assert totals == sorted(totals), totals
+    assert totals[-1] == test_case.expected_final_total, totals
+    assert threading.get_ident() not in threads
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         UnsupportedAdapterTestCase(
             description="SQLite can't hold loaded tables yet",
             adapter_name="sqlite",
@@ -98,5 +156,5 @@ def test_given_an_adapter_sqlload_cant_load_into_when_running_then_the_error_nam
                     "description": "",
                 }
             },
-            tables=([], []),
+            plan=([], [], False),
         )

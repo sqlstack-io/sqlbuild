@@ -1,6 +1,6 @@
 // Group member attempts: a member the group retried has later attempts as sibling job runs.
 
-import type { Run, RunNode } from '$lib/api';
+import type { Run, RunNode, RunNodeStatus } from '$lib/api';
 
 /** How many member jobs of a group run the group retried. */
 export function retriedMembers(children: readonly Run[]): number {
@@ -87,4 +87,23 @@ export function currentNodes(children: readonly Run[], nodes: readonly RunNode[]
 		if (!seen || rank.get(seen.runId)! < at) current.set(key, n);
 	}
 	return [...own, ...current.values()];
+}
+
+/** Worse outcomes first, as the server ranks a node two jobs build. */
+const WORSE: Record<RunNodeStatus, number> = { failed: 6, cancelled: 5, skipped: 4, not_run: 4, warn: 3, success: 2, running: 1, pending: 0 };
+
+/**
+ * A group run's nodes counted once each, as the server counts them for the runs list and stores them when the
+ * group ends: a node two jobs build takes the worse of their latest attempts, and one no job has reached keeps
+ * the group's own row. `nodes` are `currentNodes`.
+ */
+export function groupNodeRows(children: readonly Run[], nodes: readonly RunNode[]): RunNode[] {
+	const members = new Set(children.map((c) => c.id));
+	const rank = (n: RunNode) => (members.has(n.runId) ? WORSE[n.status] : -1);
+	const counted = new Map<string, RunNode>();
+	for (const n of nodes) {
+		const seen = counted.get(n.nodeKey);
+		if (!seen || rank(n) > rank(seen)) counted.set(n.nodeKey, n);
+	}
+	return [...counted.values()];
 }

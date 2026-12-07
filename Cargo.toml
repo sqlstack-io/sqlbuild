@@ -170,8 +170,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.91.1", default-features = false }
-sqlload-python-host = { version = "=0.91.1", default-features = false }
+sqlload = { version = "=0.92.0", default-features = false }
+sqlload-python-host = { version = "=0.92.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -299,6 +299,7 @@ tokio-stream = { version = "0.1", default-features = false }
 tokio-util = { version = "0.7", default-features = false }
 toml_writer = { version = "1.1", default-features = false }
 windows-sys-v052 = { package = "windows-sys", version = "0.52", default-features = false }
+windows-sys-v059 = { package = "windows-sys", version = "0.59", default-features = false }
 windows-sys-v060 = { package = "windows-sys", version = "0.60", default-features = false }
 zerocopy = { version = "0.8", default-features = false }
 zeroize = { version = "1.9", default-features = false }

@@ -9,7 +9,10 @@ export const consumerKindLabel: Record<ProviderConsumer['kind'], string> = {
 	hook: 'hook',
 	materialization: 'materialization',
 	event_exporter: 'event exporter',
-	sink: 'sink'
+	sink: 'sink',
+	discover: 'discover function',
+	sensor: 'sensor',
+	calendar: 'calendar'
 };
 
 /** e.g. `1 loader · 1 sink · 2 jobs`, or `Not used yet`. */
@@ -45,7 +48,7 @@ const KIND_WORDS: Record<string, [singular: string, plural: string]> = {
 /** Groups in the order the Catalog lists kinds; any other kind follows, alphabetically. */
 const KIND_ORDER = ['loader', 'source', 'seed', 'view', 'table', 'incremental', 'model', 'asset', 'check', 'udf', 'table_fn'];
 /** Consumers that run inside other nodes or outside jobs, so they have no node of their own in the graph. */
-const OTHER_CONSUMERS: ReadonlySet<ProviderConsumer['kind']> = new Set(['hook', 'materialization', 'sink', 'event_exporter']);
+const OTHER_CONSUMERS: ReadonlySet<ProviderConsumer['kind']> = new Set(['hook', 'materialization', 'sink', 'event_exporter', 'discover', 'sensor', 'calendar']);
 
 const kindWords = (kind: string): [string, string] => KIND_WORDS[kind] ?? [kind.replace(/_/g, ' '), `${kind.replace(/_/g, ' ')}s`];
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use sqlload::adapters::session::models::SessionConnection;
+use sqlload::committed_rows::types::CommittedRows;
 use sqlload::loader::main::apply_project::apply_project;
 use sqlload::loader::main::connect_targets::connect_targets;
 use sqlload::loader::main::load_tables::load_tables;
@@ -20,11 +21,12 @@ use crate::runs::_helpers::tables::{
 };
 use crate::runs::models::{LoadedTable, ProjectRun};
 
-/// Each selected table's load of the project `text` with the `python` sources `host` runs; nothing loads when the plan lacks a `required` table.
+/// Each selected table's load of the project `text` with the `python` sources `host` runs, `committed` hearing the rows it has committed after each commit; nothing loads when the plan lacks a `required` table.
 pub fn run_project(
     (text, python, host): (&str, Vec<PythonSource>, Option<Arc<dyn PythonHost>>),
     sessions: BTreeMap<String, SessionConnection>,
     (options, required): (PlanOptions, Vec<String>),
+    committed: Option<CommittedRows>,
 ) -> Result<ProjectRun, String> {
     let warehouse = sessions.values().next().map(|session| session.warehouse);
     let mut project = parse_python_project(text, &|_| None, (&python, sessions))
@@ -59,7 +61,7 @@ pub fn run_project(
             options: &options,
         };
         let mut tables: Vec<LoadedTable> = Vec::new();
-        for outcome in load_tables(&run, &plan, None).await {
+        for outcome in load_tables(&run, &plan, None, committed.clone()).await {
             let (loaded, changes, warnings) = match outcome.loaded {
                 Ok(loaded) => (Ok(loaded.rows), loaded.changes, loaded.warnings),
                 Err(error) => (

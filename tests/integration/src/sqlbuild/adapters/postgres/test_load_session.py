@@ -78,7 +78,9 @@ def test_given_csv_files_when_loading_through_a_postgres_load_session_then_rows_
     for file_name, text in test_case.files:
         (landing / file_name).write_text(text)
         report: dict[str, Any] = json.loads(
-            run_sqlload_project(project=project, sessions={"warehouse": session}, tables=([], []))
+            run_sqlload_project(
+                project=project, sessions={"warehouse": session}, plan=([], [], False)
+            )
         )
         errors.extend(table["error"] for table in report["tables"])
     result: QueryResult = adapter.query(

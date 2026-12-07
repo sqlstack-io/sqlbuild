@@ -79,14 +79,17 @@ describe('layoutCompound, the fallback when boxes wait on each other both ways',
 		expect(Math.min(...lefts)).toBe(at('x').left);
 	});
 
-	it('lays out a box holding a chain of 300 cards that waits on another box both ways', () => {
-		// dagre orders its columns by a recursive walk as deep as the longest chain of its hidden nodes, a
-		// few columns per wait here: about 600 cards in a chain exceed the stack. This keeps the limit well above 300.
-		const chain = [card('D'), ...Array.from({ length: 300 }, (_, i) => card(`d${i}`, 'D')), card('E'), card('e', 'E')];
-		const waits = [...Array.from({ length: 299 }, (_, i) => link(`d${i}`, `d${i + 1}`)), link('d0', 'e'), link('e', 'd299')];
+	// Every walk along the graph, dagre's own included (see scripts/patch-dagre.mjs), runs in a loop, so
+	// the length of a chain has no limit. Recursive, a chain of about 600 cards overflowed the stack, and
+	// fewer in the browser's layout worker.
+	it('lays out a box holding a chain of 5,000 cards that waits on another box both ways', { timeout: 120_000 }, () => {
+		const n = 5000;
+		const chain = [card('D'), ...Array.from({ length: n }, (_, i) => card(`d${i}`, 'D')), card('E'), card('e', 'E')];
+		const waits = [...Array.from({ length: n - 1 }, (_, i) => link(`d${i}`, `d${i + 1}`)), link('d0', 'e'), link('e', `d${n - 1}`)];
 		const at = spans(layoutCompound(chain, waits, { size, nodesep: 24 }));
 		expect(at('d0').right).toBeLessThan(at('e').left);
-		expect(at('e').right).toBeLessThan(at('d299').left);
+		expect(at('e').right).toBeLessThan(at(`d${n - 1}`).left);
+		for (let i = 1; i < n; i++) expect(at(`d${i - 1}`).right).toBeLessThan(at(`d${i}`).left);
 	});
 
 	it('lays a wait between two large boxes out with one pair per card, not one per pair of cards', () => {

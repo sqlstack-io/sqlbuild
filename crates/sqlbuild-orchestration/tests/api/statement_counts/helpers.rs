@@ -27,7 +27,7 @@ use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::{AdhocCheckRequest, JobRunRequest};
+use crate::runs::models::{AdhocCheckRequest, JobRunRequest, RunKind, RunRecord, RunStatus};
 use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::runs::types::RunsListing;
@@ -229,6 +229,11 @@ pub(crate) async fn production_target(
     .await;
     let listed = listed.expect("newest runs");
     assert_eq!(listed.len(), 1000);
+    assert_eq!(
+        started_groups(&listed),
+        1,
+        "the first group run holds every node's claim"
+    );
     counts.insert("runs listing", statements);
     let (queue, statements) = counted(list_person_runs(
         store,
@@ -416,7 +421,56 @@ pub(crate) async fn production_target(
         "the check resolves the selection over the whole target"
     );
     counts.insert("ad-hoc run check", statements);
+    // A started group run's live node counts cost the listing one statement, whether one group run started or every one
+    // did, and a listing with none started reads nothing for them.
+    let listing = || async {
+        let (listed, statements) = counted(list_person_runs(
+            store,
+            person,
+            (location, target, RunsListing::Newest(1000, None)),
+            DefaultRole::None,
+        ))
+        .await;
+        (started_groups(&listed.expect("newest runs")), statements)
+    };
+    let set_groups = |status: &'static str| async move {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let (transaction, _) = query(
+            transaction,
+            &format!(
+                "UPDATE sqb_runs SET status='{status}', started_at=queued_at, ended_at=NULL \
+                 WHERE kind='group' AND location_id=$1 AND target=$2"
+            ),
+            vec![Parameter::Id(location), Parameter::Text(target.into())],
+        )
+        .await
+        .expect("group runs");
+        commit(transaction).await.expect("commit");
+    };
+    set_groups("running").await;
+    let every = listing().await;
+    set_groups("success").await;
+    let none = listing().await;
+    assert_eq!(
+        (every, none),
+        (
+            (GROUP_VERSIONS, counts["runs listing"]),
+            (0, counts["runs listing"] - 1)
+        ),
+        "a listing's statements for started group runs, with every one started and with none"
+    );
     counts
+}
+
+/// The listed group runs that started and have not ended.
+fn started_groups(runs: &[RunRecord]) -> usize {
+    runs.iter()
+        .filter(|run| {
+            run.kind == RunKind::Group
+                && run.status != RunStatus::Queued
+                && !run.status.is_terminal()
+        })
+        .count()
 }
 
 /// The UI's timeline reads over this target: both pages of runs, the jobs, the triggers and the target's ticks.

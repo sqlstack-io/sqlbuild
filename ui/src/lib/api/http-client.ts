@@ -1260,7 +1260,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				triggerChangesOf(scope, id),
 				'when' in wire.definition_json ? sensorStateOf(scope, id) : null
 			]);
-			return triggerDetailOf(toTrigger(wire, runs, ticks[0] ?? null), wire, ticks, changes.map(toTriggerStateEvent), sensor);
+			return triggerDetailOf(toTrigger(wire, runs, ticks[0] ?? null, wire.latest_sensor_tick), wire, ticks, changes.map(toTriggerStateEvent), sensor);
 		},
 		async setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null): Promise<Trigger[]> {
 			for (const [done, id] of ids.entries()) {
@@ -1618,7 +1618,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	/** Triggers with their latest tick and the newest listed run each started. */
 	async function triggersOf(scope: Scope): Promise<Trigger[]> {
 		const [wires, runs] = await Promise.all([listedTriggers(scope), recentRuns(scope)]);
-		return wires.map((t) => toTrigger(t, runs, t.latest_tick ? toTick(t.latest_tick) : null));
+		return wires.map((t) => toTrigger(t, runs, t.latest_tick ? toTick(t.latest_tick) : null, t.latest_sensor_tick));
 	}
 
 	async function requireTrigger(scope: Scope, id: string): Promise<Trigger> {
