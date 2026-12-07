@@ -33,10 +33,10 @@ use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRequest, PlanRowSection,
-    PlanRowsQuery, PlanTimingStep, PlanTimings, WorkProgress,
+    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRowSection, PlanRowsQuery,
+    PlanTimingStep, PlanTimings, WorkProgress,
 };
-use crate::runs::models::RunCommand;
+use crate::runs::models::{PlanRequest, RunCommand};
 use crate::runs::tests::helpers::{group_snapshot, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
@@ -280,6 +280,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     given: Default::default(),
                     members: Vec::new(),
                     previews: RunCommand::Build,
+                    job: None,
                 },
             };
             assert!(

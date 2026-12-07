@@ -3220,6 +3220,8 @@ export interface components {
             snapshot_id: string;
             /** @description Empty when the declaration applies to every target. */
             targets: string[];
+            /** @description What a run of the job does, as on `JobRecord`. */
+            work: components["schemas"]["RunWork"];
         };
         JobMember: {
             job_key: string;
@@ -3253,6 +3255,8 @@ export interface components {
             selection: string[];
             /** Format: uuid */
             snapshot_id: string;
+            /** @description What a run of the job does: build, clone from another target, or clean up; a group's members do the work, so a group builds. */
+            work: components["schemas"]["RunWork"];
         };
         /** @description A trusted operator names a published job; execution inputs are never supplied by the caller. */
         JobRunRequest: {
@@ -3479,6 +3483,7 @@ export interface components {
             fresh: boolean;
             /** @description The settings the command gives, `warehouse` included though a plan never takes it; they replace the pinned jobs' own. */
             given?: string[];
+            job?: null | components["schemas"]["PlanJob"];
             /** @description The jobs the command names, pinned as an ad-hoc build of it pins them. */
             jobs?: {
                 [key: string]: components["schemas"]["PinnedJob"];
@@ -4304,6 +4309,14 @@ export interface components {
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
         };
+        /** @description The job run a plan previews: the job and what a launch of it narrows it to. */
+        PlanJob: {
+            /** @description Leave nodes out of the job with `sqb build` selectors, as a launch does. */
+            exclude?: string[];
+            job_key: string;
+            /** @description Narrow the job with `sqb build` selectors, as a launch does. */
+            select?: string[];
+        };
         /** @description One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin. */
         PlanMember: {
             job: string;
@@ -4324,11 +4337,13 @@ export interface components {
             config_diff?: string[] | null;
             query_diff?: string[] | null;
         };
-        /** @description A person's build command to plan on the location; the server freezes it like an ad-hoc run. */
+        /** @description A person's command or job run to plan on the location: a command is frozen like an ad-hoc run, a job like its launch. */
         PlanRequest: {
-            command: string[];
+            /** @description The command to plan; empty when `job` names a job run instead. */
+            command?: string[];
             /** @description Plan again instead of returning the plan the location kept for the same request. */
             fresh: boolean;
+            job?: null | components["schemas"]["PlanJob"];
             /** Format: uuid */
             request_id: string;
         };

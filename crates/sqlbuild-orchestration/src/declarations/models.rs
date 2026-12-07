@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::runs::models::RunCommand;
+use crate::runs::models::{RunCommand, RunWork};
 use crate::sensors::models::{SensorDefinition, SensorResume};
 use crate::store::errors::ControlError;
 
@@ -118,6 +118,18 @@ impl JobWork {
             Self::Build => RunCommand::Build,
             Self::Clone { .. } => RunCommand::Clone,
             Self::Janitor(_) => RunCommand::Janitor,
+        }
+    }
+
+    /// What a run of the job does, as a run reports it: its command and, for a clone, the target it copies from.
+    #[must_use]
+    pub fn run_work(&self) -> RunWork {
+        RunWork {
+            command: self.command(),
+            clone_from: match self {
+                Self::Clone { from, .. } => Some(from.clone()),
+                Self::Build | Self::Janitor(_) => None,
+            },
         }
     }
 
@@ -428,6 +440,8 @@ pub struct JobRecord {
     pub owner: Option<String>,
     pub overlap: Overlap,
     pub on_failure: Option<OnFailure>,
+    /// What a run of the job does: build, clone from another target, or clean up; a group's members do the work, so a group builds.
+    pub work: RunWork,
 }
 
 /// A `sqb_jobs` row as stored.
@@ -473,6 +487,8 @@ pub struct JobDetailRecord {
     pub overlap: Overlap,
     /// Also applies to the job inside a group run: the group retries it while the members that depend on it wait.
     pub on_failure: Option<OnFailure>,
+    /// What a run of the job does, as on `JobRecord`.
+    pub work: RunWork,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

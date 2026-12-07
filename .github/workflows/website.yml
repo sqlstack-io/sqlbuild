@@ -27,6 +27,9 @@ jobs:
   build:
     name: Build sqlbuild.com
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: website
@@ -67,6 +70,40 @@ jobs:
 
       - name: Check branding and responsive navigation
         run: npm test
+
+      - name: Test keeping recent assets
+        run: node --test scripts/keep_recent_assets.test.mjs
+
+      # Pages serves only the latest deploy, while browsers may keep a page for ten minutes and a
+      # tab stays open for longer. Publishing the hashed assets of the last week's deploys too lets
+      # a page from before this deploy still load its scripts and stylesheets.
+      - name: Fetch the assets of recent deploys
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only a deploy from this repository's main counts: a fork's pull request can also run on a
+          # branch named main, and must not choose what this deploy publishes.
+          run_id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/website.yml/runs?branch=main&status=success&per_page=30" --jq "[.workflow_runs[] | select(.head_repository.full_name == \"${GITHUB_REPOSITORY}\" and (.event == \"push\" or .event == \"workflow_dispatch\"))][0].id // empty")"
+          artifact="$(if [[ -n "${run_id}" ]]; then gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts" --jq '.artifacts[] | select(.name == "site-asset-history" and (.expired | not)) | .id'; fi)"
+          if [[ -z "${artifact}" ]]; then
+            echo "No earlier deploy recorded its assets; publishing this deploy's assets only"
+            exit 0
+          fi
+          echo "Carrying forward the assets recorded by run ${run_id}"
+          gh run download "${run_id}" --repo "${GITHUB_REPOSITORY}" --name site-asset-history --dir "${RUNNER_TEMP}/previous"
+
+      - name: Publish the assets of recent deploys
+        if: github.event_name != 'pull_request'
+        run: node scripts/keep_recent_assets.mjs --site dist --previous "${RUNNER_TEMP}/previous" --out "${RUNNER_TEMP}/history" --dirs _astro,demo/_app/immutable
+
+      - name: Record this deploy's assets
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-asset-history
+          path: ${{ runner.temp }}/history
+          retention-days: 30
 
       - name: Upload site
         if: github.event_name != 'pull_request'

@@ -133,6 +133,7 @@ describe('job mapping', () => {
 		const wire: W['JobRecord'] = {
 			job_key: 'orders',
 			kind: 'job',
+			work: { command: 'build', clone_from: null },
 			description: 'Build orders',
 			selection: ['model:customers', 'model:orders'],
 			pools: [{ pool: 'warehouse_heavy', amount: 3, limit: 4, cap: 2, server_limit: 2, clamped: true, shared_with: ['nightly'] }],
@@ -167,6 +168,7 @@ describe('job mapping', () => {
 		const wire: W['JobDetailRecord'] = {
 			job_key: 'nightly',
 			kind: 'group',
+			work: { command: 'build', clone_from: null },
 			description: 'Everything nightly',
 			selection: [],
 			pools: [],

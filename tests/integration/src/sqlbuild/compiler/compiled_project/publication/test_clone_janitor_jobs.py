@@ -250,10 +250,6 @@ def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_wi
             expected_selection=["model:order_totals", "model:orders"],
             expected_permissions=[["run.adhoc", True], ["run.clone", True]],
             expected_clone_note="Planned from the published version; relations missing from the origin show when it runs.",
-            expected_janitor_note=(
-                "Finds what to clean up when it runs. To preview it, run `sqb janitor` on this "
-                "target: it shows the plan and asks before changing anything."
-            ),
             expected_nodes={
                 "model:orders": ("success", "copied"),
                 "model:order_totals": ("success", "copied"),
@@ -277,10 +273,6 @@ def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_wi
             expected_selection=["model:order_totals"],
             expected_permissions=[["run.adhoc", True], ["run.clone", True]],
             expected_clone_note="Planned from the published version; relations missing from the origin show when it runs.",
-            expected_janitor_note=(
-                "Finds what to clean up when it runs. To preview it, run `sqb janitor` on this "
-                "target: it shows the plan and asks before changing anything."
-            ),
             expected_run_status="failed",
             expected_nodes={"model:order_totals": ("failed", "failed")},
         ),
@@ -349,7 +341,8 @@ def test_given_a_clone_run_when_an_admin_reclones_it_ad_hoc_then_the_check_and_t
     assert [
         [permission["action"], permission["allowed"]] for permission in check["permissions"]
     ] == test_case.expected_permissions, test_case.description
-    assert (janitor["selection"], janitor["note"]) == ([], test_case.expected_janitor_note), (
+    # A janitor's plan comes from the plan page, so its dry run carries no note pointing elsewhere.
+    assert (janitor["selection"], "note" in janitor) == ([], False), (
         f"{test_case.description}: {janitor}"
     )
     assert launched == {"applied": True}, test_case.description

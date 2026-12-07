@@ -150,6 +150,3 @@ pub(crate) const ADHOC_GROUP_CODE: &str = "S028";
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
-
-/// A janitor check's note: the janitor reads the warehouse to find what to clean up.
-pub(crate) const JANITOR_CHECK_NOTE: &str = "Finds what to clean up when it runs. To preview it, run `sqb janitor` on this target: it shows the plan and asks before changing anything.";

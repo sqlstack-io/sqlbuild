@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.319.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.318.0...v0.319.0) (2026-12-07)
+
+
+### Features
+
+* preview a clone or janitor job on the Plan page exactly as its run will go ([#2037](https://github.com/sqlstack-io/sqlbuild/issues/2037)) ([2ffe697](https://github.com/sqlstack-io/sqlbuild/commit/2ffe697849176e7f707cac45212e3450a2bdc228))
+* **ui:** graph cards slide to their new places when folders open and close ([#2044](https://github.com/sqlstack-io/sqlbuild/issues/2044)) ([fd1f873](https://github.com/sqlstack-io/sqlbuild/commit/fd1f8738896775b8b6828caf8a504e388f8c2fd6))
+
+
+### Bug Fixes
+
+* sqb dev keeps running when it can't read the runs for its feed ([#2043](https://github.com/sqlstack-io/sqlbuild/issues/2043)) ([06f1b9b](https://github.com/sqlstack-io/sqlbuild/commit/06f1b9b9469f3d49dc641d74436944685b3cf088))
+* **website:** keep a week of deploys' hashed assets so cached pages load ([#2047](https://github.com/sqlstack-io/sqlbuild/issues/2047)) ([0dd4e1e](https://github.com/sqlstack-io/sqlbuild/commit/0dd4e1eb7347b5c7918e03caac50e58d526c05ca))
+
+## [0.318.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.317.0...v0.318.0) (2026-12-07)
+
+
+### Features
+
+* turning a paused sensor back on asks to catch up or skip, and new sensors start from now ([#2011](https://github.com/sqlstack-io/sqlbuild/issues/2011)) ([4c849d2](https://github.com/sqlstack-io/sqlbuild/commit/4c849d225bd200ccda3a14917ffdb963d3c6e693))
+* **ui:** show clone and janitor runs in their own terms on the run page ([#2040](https://github.com/sqlstack-io/sqlbuild/issues/2040)) ([46b4982](https://github.com/sqlstack-io/sqlbuild/commit/46b498243c066ee05605cc26be84ccb67b99aa47))
+
+
+### Bug Fixes
+
+* a loader's polars frame with an all-null column loads, on SQLLoad 0.92.1 ([#2041](https://github.com/sqlstack-io/sqlbuild/issues/2041)) ([cf94e49](https://github.com/sqlstack-io/sqlbuild/commit/cf94e49d0b908340f4a5521dbbb8243509c96111))
+* a refused request says why, on the client and in the server log ([#2036](https://github.com/sqlstack-io/sqlbuild/issues/2036)) ([cd4ba5a](https://github.com/sqlstack-io/sqlbuild/commit/cd4ba5ac90ced21dade77c1f8174da32aa1e2fa5))
+
 ## [0.317.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.316.0...v0.317.0) (2026-12-07)
 
 

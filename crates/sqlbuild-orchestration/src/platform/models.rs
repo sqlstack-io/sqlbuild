@@ -6,8 +6,8 @@ use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    GroupRootFailure, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
-    RunOutcome, RunTrigger,
+    GroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
+    RunNodeFailure, RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
@@ -595,6 +595,9 @@ pub enum LocationWork {
             skip_serializing_if = "crate::runs::models::RunCommand::is_build"
         )]
         previews: crate::runs::models::RunCommand,
+        /// The job run the plan previews; absent for a command's plan.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        job: Option<PlanJob>,
     },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
@@ -626,16 +629,6 @@ pub struct LocationWorkRequest {
     pub target: String,
     pub reason: String,
     pub work: LocationWork,
-}
-
-/// A person's build command to plan on the location; the server freezes it like an ad-hoc run.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanRequest {
-    pub request_id: Uuid,
-    pub command: Vec<String>,
-    /// Plan again instead of returning the plan the location kept for the same request.
-    pub fresh: bool,
 }
 
 /// A person asks a location for one named read-only operation, such as a connection test.

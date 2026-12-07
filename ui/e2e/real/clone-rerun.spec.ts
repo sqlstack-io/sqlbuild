@@ -145,3 +145,55 @@ test('a janitor run reruns whole, as its job asked', async ({ page }) => {
 	const rerun = (await server.runs()).find((r) => r.rerun_of_run_id === runId)!;
 	expect([rerun.job_key, page.url().endsWith(`/runs/${rerun.run_id}`)]).toEqual(['janitor_job', true]);
 });
+
+// The Plan page previews a clone or janitor job with its own plan, frozen as launching the job freezes it,
+// so what it lists is what Run starts. A build's controls and tabs don't appear.
+test("a clone job's plan lists what its run would do to each object, and Run starts exactly those", async ({ page }) => {
+	test.setTimeout(300_000);
+	// Narrowing the job while its first plan still waits for the location (stopped here, as a busy one would keep
+	// it) waits for that plan, as the server takes one per person, then plans the narrowed job. Run stays off
+	// until a plan is on screen.
+	await server.stopLocation();
+	const asked = page.waitForRequest((r) => r.method() === 'POST' && /\/plans$/.test(new URL(r.url()).pathname));
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select job:clone_job')}`);
+	await asked;
+	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
+	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job,order_payments');
+	server.resumeLocation();
+	const rows = page.getByTestId('work-plan-node');
+	await expect(rows).toHaveCount(1, { timeout: 60_000 });
+	await expect(rows).toHaveAttribute('data-node', 'model:order_payments');
+	await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled();
+
+	// The restarted location published again, failing the first plan; the job is planned anew on the new publication.
+	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
+	await expect(rows).toHaveCount(4, { timeout: 60_000 });
+	const planned = await rows.evaluateAll((els) => els.map((el) => [el.getAttribute('data-node'), el.getAttribute('data-action')]));
+	expect(planned.map(([node]) => node).sort()).toEqual(['model:order_payments', 'model:order_totals', 'model:stg_orders', 'source:raw_payments']);
+	expect(planned.find(([node]) => node === 'model:stg_orders')?.[1]).toBe('recreate_view');
+	await expect(page.getByTestId('work-plan-summary')).toContainText('4 nodes from prod into dev');
+	await expect(page.getByTestId('plan-runs-job')).toHaveText('Runs the clone job clone_job: copies 4 nodes from prod');
+	// No date range, full refresh or build tabs: a clone has none of them.
+	await expect(page.locator('.data')).toHaveCount(0);
+	await expect(page.locator('.summary .tabs')).toHaveCount(0);
+	// The verbs name what Run does, not the `build` the job command is written with.
+	await expect(page.getByRole('tablist', { name: 'Command' }).getByRole('tab', { selected: true })).toHaveText('clone');
+	await page.screenshot({ path: test.info().outputPath('clone-plan.png') });
+
+	const before = new Set((await server.runs()).map((r) => r.run_id));
+	await page.getByRole('button', { name: 'Run' }).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]+$/, { timeout: 30_000 });
+	const run = (await server.runs()).find((r) => !before.has(r.run_id))!;
+	await server.until('the planned clone to end', async () => !['queued', 'launched', 'running'].includes((await server.status(run.run_id)) ?? 'queued'));
+	expect((await server.nodes(run.run_id)).map((n) => n.node_key).sort(), server.tail()).toEqual(planned.map(([node]) => node).sort());
+});
+
+test("a janitor job's plan says what blocks it, as its run then does", async ({ page }) => {
+	test.setTimeout(300_000);
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select job:janitor_job')}`);
+	await expect(page.getByTestId('work-plan-blocked')).toHaveText('Cleans nothing: loaders write to shop.', { timeout: 60_000 });
+	await expect(page.getByTestId('work-plan-node')).toHaveCount(0);
+	await expect(page.getByTestId('plan-runs-job')).toHaveText('Runs the janitor job janitor_job');
+	await expect(page.getByRole('tablist', { name: 'Command' }).getByRole('tab', { selected: true })).toHaveText('janitor');
+	await page.screenshot({ path: test.info().outputPath('janitor-plan.png') });
+});
