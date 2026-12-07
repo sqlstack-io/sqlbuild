@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -737,12 +737,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		 * Queues the plan, then waits for the location's summary: changed models in full and the large sections counted.
 		 * The first page of each large section loads with it; a plan the location could not make is a result, not a throw.
 		 */
-		async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+		async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
 			const requestId = newRequestId();
+			const job = options.job && { job_key: options.job.jobKey, select: options.job.select, exclude: options.job.exclude };
 			const asked = await http.POST('/api/control/locations/{location_id}/targets/{target}/plans', {
-				body: { request_id: requestId, command, fresh: options.fresh ?? false },
+				body: { request_id: requestId, command, fresh: options.fresh ?? false, ...(job ? { job } : {}) },
 				params: { path, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 			});
 			if (asked.response.status === 401) onUnauthorized();
@@ -760,6 +761,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				if (outcome) {
 					const result = planResultOf(outcome);
 					if (result.members) return { ...result, requestId, ...(data.answered_seconds != null ? { answeredSeconds: data.answered_seconds } : {}) };
+					if (result.work) return { ...result, requestId };
 					if (!result.plan) return result;
 					// The summary alone: the plan page loads a large section's rows a page at a time, when it is opened.
 					const plan = data.timings ? { ...result.plan, timings: data.timings } : result.plan;

@@ -20,7 +20,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -32,6 +32,7 @@
 	import { applySuggestion, commandJob, commandTokens, jobBuildTokens, jobRunProblem, parseCommand, settledJobCommand, suggest, windowOf, withFullRefresh, withVerb, withWindow, type Suggestion } from '$lib/run/command';
 	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
+	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
 	import PlanTimings from '$lib/run/plan-timings.svelte';
 	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTitle, memberWillRun, planStages, stageTotals } from '$lib/run/group-plan';
@@ -83,6 +84,10 @@
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
 	const jobDetail = createResource((client, scope) => (job ? client.getJob(scope, job) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	/** A clone or janitor job's work, which its own plan previews instead of a build's; null for a build job, a group and an ad-hoc command. */
+	const jobWork = $derived(job && jobDetail.data?.key === job && jobDetail.data.work.command !== 'build' ? (jobDetail.data.work.command as 'clone' | 'janitor') : null);
+	/** A job command waits for its job's kind before it is checked as a build. */
+	const kindPending = $derived(!!job && jobDetail.data?.key !== job && !jobDetail.error);
 	/** Each member's nodes and folder, for a group plan's graph; null for any other command. */
 	const memberJobs = createResource(async (client, scope) => {
 		if (!jobDetail.data?.groupMembers) return null;
@@ -118,7 +123,7 @@
 		const key = requestKey;
 		const body = request;
 		const scope = app.scope;
-		if (!scope) return;
+		if (!scope || jobWork || kindPending) return;
 		const mine = ++seq;
 		checking = true;
 		const timer = setTimeout(async () => {
@@ -140,6 +145,52 @@
 	const fresh = $derived(!!check && checkedKey === requestKey && !checking);
 	/** The last command that checked out; it stays on screen, dimmed, while the command is wrong or changing. */
 	let shown = $state<AdhocRunCheck | null>(null);
+
+	// ---- a clone or janitor job's own plan, frozen as its launch is (D3117) ----
+	/** The permission previewing the job needs: its plan reads the live warehouse. */
+	const workCapability = $derived(jobWork === 'clone' ? ('run.clone' as const) : jobWork === 'janitor' ? ('run.janitor' as const) : null);
+	const workMissing = $derived(workCapability && !app.can(workCapability) ? workCapability : null);
+	/** Options only a build job takes, typed on a clone or janitor job. */
+	const workProblem = $derived(jobWork && (fullRefresh || runWindow) ? `A ${jobWork} job has nothing to rebuild or reprocess.` : null);
+	/** The command and the publication the job is from: launching freezes the job as published, so a republish plans it again. */
+	const workKey = $derived(
+		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
+	);
+	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
+	let workError = $state<{ key: string; message: string } | null>(null);
+	let workPlanning = $state(false);
+	let workFresh = false;
+	let workSeq = 0;
+	$effect(() => {
+		const key = workKey;
+		const scope = app.scope;
+		const narrowing = jobRun?.narrowing;
+		// One plan at a time, as the location takes one per person: the next command plans once this one answers.
+		if (!scope || !key || !jobRun || !narrowing || workMissing || workProblem || typing || workPlanning || work?.key === key || workError?.key === key) return;
+		const mine = ++workSeq;
+		const timer = setTimeout(async () => {
+			workPlanning = true;
+			const fresh = workFresh;
+			workFresh = false;
+			try {
+				const result = await app.client.planBuild(scope, [], { fresh, job: { jobKey: jobRun.job, select: narrowing.select, exclude: narrowing.exclude } });
+				if (mine !== workSeq) return;
+				if (result.work) work = { key, plan: result.work };
+				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan` };
+			} catch (e) {
+				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
+			} finally {
+				workPlanning = false;
+			}
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+	const workShown = $derived(work?.key === workKey ? work.plan : null);
+	function replanWork() {
+		workFresh = true;
+		work = null;
+		workError = null;
+	}
 
 	// ---- the location's plan of a build (one at a time; the latest command wins) ----
 	let plan = $state<PlanDocument | null>(null);
@@ -200,7 +251,7 @@
 					planRequestId = result.requestId ?? null;
 					plannedKey = key;
 					planError = null;
-				} else planError = { key, message: result.error };
+				} else planError = { key, message: result.error ?? 'The location answered this build with a clone or janitor plan.' };
 			} catch (e) {
 				planError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
@@ -413,14 +464,28 @@
 	const blockedNodes = $derived(cantRunKeys(cantRun));
 	/** Why Run waits on a group's members that couldn't be planned, naming them. */
 	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
-	const canLaunch = $derived(fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure);
-	const problem = $derived(jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null));
+	const canLaunch = $derived(
+		jobWork
+			? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
+			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure
+	);
+	const problem = $derived(
+		jobWork
+			? (jobProblem ?? workProblem ?? (workError?.key === workKey ? workError.message : null))
+			: (jobProblem ?? checkError ?? (fresh ? check?.error : null) ?? (planError?.key === requestKey ? planError.message : null))
+	);
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
-		problem ? null : !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
+		problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
 	);
 	const blockedReason = $derived(
-		!mayRun
+		jobWork && mayRun
+			? typing
+				? 'Finish the option you are typing'
+				: !workShown && !workMissing && !problem
+					? 'Waiting for the plan'
+					: undefined
+			: !mayRun
 			? app.refusal(
 					launchAction === 'job.run'
 						? "You don't have permission to run jobs in this target (job.run)"
@@ -491,7 +556,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
-		{#if !DEMO}<SegmentedFilter label="Command" value={verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
+		{#if !DEMO}<SegmentedFilter label="Command" value={jobWork ?? verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
 		<div class="line">
 			<span class="faint">$</span>
 			<input
@@ -534,7 +599,7 @@
 		</p>
 	{/each}
 
-	{#if job && jobDetail.data}
+	{#if job && jobDetail.data && !jobWork}
 		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>
 	{/if}
 
@@ -558,6 +623,9 @@
 	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px" inner="flex min-h-full flex-col">
+			{#if jobWork}
+				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />
+			{:else}
 			{#if shown?.verb}
 				<div class="summary" class:capped={shown.verb === 'build' && tab !== 'graph'}>
 					{#if shown.verb !== 'build'}
@@ -700,6 +768,7 @@
 					{/snippet}
 				</DataTable>
 			{/if}
+			{/if}
 		</PageBody>
 
 		{#if waiting}
@@ -735,7 +804,7 @@
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
-		{#if job}<span class="faint" data-testid="plan-runs-job">Runs as a run of <a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a></span>{/if}
+		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
 		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch} reason={blockedReason} busy={launching} onclick={launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 </div>

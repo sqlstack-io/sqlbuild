@@ -214,7 +214,7 @@ export class FakeControl {
 	#job(job: FakeJob) {
 		const member = this.groupRun?.members.find((m) => m.jobKey === job.key);
 		const selection = member ? Object.keys(member.nodes) : MODELS.map((m) => `model:${m}`);
-		return { job_key: job.key, kind: job.kind, description: `Builds ${job.key}.`, selection, pools: [], concurrency: job.concurrency, resolved_concurrency: { limit: job.limit }, overlap: 'queue', snapshot_id: SNAPSHOT };
+		return { job_key: job.key, kind: job.kind, description: `Builds ${job.key}.`, selection, pools: [], concurrency: job.concurrency, resolved_concurrency: { limit: job.limit }, overlap: 'queue', snapshot_id: SNAPSHOT, work: { command: 'build', clone_from: null } };
 	}
 
 	async #answer(route: Route) {

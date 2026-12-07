@@ -11,9 +11,10 @@ use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{LocationWork, LocationWorkRequest, PlanRequest};
+use crate::platform::models::{LocationWork, LocationWorkRequest};
 use crate::runs::_helpers::requests::group_plan::frozen_plan;
 use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_SETTING};
+use crate::runs::models::PlanRequest;
 use crate::runs::models::{FrozenPlan, RunCommand};
 use crate::runs::types::CommandPlanner;
 use crate::store::errors::ControlError;
@@ -39,8 +40,8 @@ pub(in crate::runs) async fn request_plan_in(
             && previous.record.request_json.location_id == location_id
             && previous.record.request_json.target == target
             && matches!(&previous.record.request_json.work,
-                    LocationWork::Plan { command, fresh, .. }
-                        if *command == request.command && *fresh == request.fresh);
+                    LocationWork::Plan { command, fresh, job, .. }
+                        if *command == request.command && *fresh == request.fresh && *job == request.job);
         if !same {
             return Err(ControlError::Invalid(
                 "location work ID already has different content or actor".into(),
@@ -149,6 +150,7 @@ pub(in crate::runs) async fn request_plan_in(
             jobs: frozen.jobs,
             members,
             previews: frozen.command,
+            job: request.job.clone(),
         },
     };
     let transaction = enqueue_location_work(

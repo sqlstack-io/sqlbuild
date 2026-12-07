@@ -6,13 +6,17 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::platform::models::{PlanMember, PlanRequest};
+use crate::platform::models::PlanMember;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::requests::adhoc::{frozen_publication_request, group_refusal};
 use crate::runs::_helpers::requests::prepared_calls::off_worker;
+use crate::runs::constants::PLAN_REASON;
+use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::models::{
-    AdhocCheckRequest, CachedPublication, FrozenAdhoc, FrozenPlan, RerunFit, RunRequest,
+    AdhocCheckRequest, CachedPublication, FrozenAdhoc, FrozenPlan, JobRunRequest, RerunFit,
+    RunKind, RunRequest,
 };
+use crate::runs::models::{PlanJob, PlanRequest};
 use crate::runs::types::{CommandPlanner, FrozenCommand, GroupedBuild};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
@@ -104,6 +108,15 @@ pub(in crate::runs) async fn frozen_plan(
     (context, planner): (&AuditContext, &dyn CommandPlanner),
     (location_id, target, request): (Uuid, &str, &PlanRequest),
 ) -> Result<(ControlTransaction, FrozenPlan), ControlError> {
+    if let Some(job) = &request.job {
+        return frozen_job_plan(
+            transaction,
+            (context, planner),
+            (location_id, target, request),
+            job,
+        )
+        .await;
+    }
     let (transaction, current) =
         current_publication(transaction, planner, (location_id, target)).await?;
     let (snapshot, publication) = current
@@ -160,6 +173,48 @@ pub(in crate::runs) async fn frozen_plan(
             verb,
             request,
             members,
+        },
+    ))
+}
+
+/// A job's run frozen exactly as launching it freezes it, so its plan previews what Run starts; a group is planned from its command, member by member.
+async fn frozen_job_plan(
+    transaction: ControlTransaction,
+    (context, planner): (&AuditContext, &dyn CommandPlanner),
+    (location_id, target, request): (Uuid, &str, &PlanRequest),
+    job: &PlanJob,
+) -> Result<(ControlTransaction, FrozenPlan), ControlError> {
+    if !request.command.is_empty() {
+        return Err(ControlError::Invalid(
+            "a plan names a command or a job, not both".into(),
+        ));
+    }
+    let launch = JobRunRequest {
+        run_id: request.request_id,
+        location_id,
+        target: target.to_owned(),
+        job_key: job.job_key.clone(),
+        reason: PLAN_REASON.into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: job.select.clone(),
+        exclude: job.exclude.clone(),
+    };
+    let (transaction, frozen) =
+        frozen_job_request(transaction, (context, Some(planner)), &launch).await?;
+    if frozen.kind == RunKind::Group {
+        return Err(ControlError::Invalid(format!(
+            "{} is a job group; plan it with `sqb build --select job:{}`, which plans each member as the group's run builds it",
+            job.job_key, job.job_key
+        )));
+    }
+    Ok((
+        transaction,
+        FrozenPlan {
+            verb: frozen.command.as_str().to_owned(),
+            request: frozen,
+            members: Vec::new(),
         },
     ))
 }

@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlanResult, PlanWarning, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
 
 type Wire = components['schemas'];
@@ -23,8 +23,9 @@ const planFailureText = ({ code, message, help }: PlanFailure) => [code, message
 export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
 	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
-	const document = outcome.document as { error?: PlanFailure; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
+	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
 	if (document.error) return { plan: null, error: planFailureText(document.error) };
+	if (document.command === 'clone' || document.command === 'janitor') return workPlanOf(document as WireWorkPlan);
 	if (!document.members) return planOf(document as Partial<PlanDocument>);
 	const members: GroupPlanMember[] = [];
 	for (const member of document.members) {
@@ -38,6 +39,36 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 		members.push({ ...at, plan: planned.plan, error: null });
 	}
 	return { plan: null, members, error: null };
+}
+
+/** A clone or janitor plan as the location answers it: a clone's targets, or `sqb janitor --json`'s report, with the nodes the run would touch. */
+type WireWorkPlan = {
+	command: 'clone' | 'janitor';
+	from?: string;
+	to?: string;
+	nodes?: PlannedNode[];
+	plan?: {
+		kept_in_use?: { name: string; in_use?: { readers?: string[] } | null }[];
+		skipped_objects?: { name: string; reason: string }[];
+		retained_archives?: { name: string; expires_at: string }[];
+		blocked_schemas?: { name: string }[];
+	} | null;
+};
+
+/** A clone or janitor plan as the page shows it, or why it can't be shown. */
+function workPlanOf(document: WireWorkPlan): { plan: null; work: WorkPlan; error: null } | { plan: null; error: string } {
+	if (!Array.isArray(document.nodes)) return { plan: null, error: `The server sent a ${document.command} plan without its nodes` };
+	if (document.command === 'clone') {
+		if (!document.from || !document.to) return { plan: null, error: 'The server sent a clone plan without its targets' };
+		return { plan: null, work: { command: 'clone', from: document.from, to: document.to, nodes: document.nodes }, error: null };
+	}
+	const report = document.plan ?? {};
+	const kept = [
+		...(report.kept_in_use ?? []).map((k) => ({ name: k.name, reason: k.in_use?.readers?.length ? `in use, read by ${k.in_use.readers.join(', ')}` : 'in use' })),
+		...(report.skipped_objects ?? []).map((k) => ({ name: k.name, reason: k.reason })),
+		...(report.retained_archives ?? []).map((a) => ({ name: a.name, reason: `archive, kept until ${a.expires_at.slice(0, 10)}` }))
+	];
+	return { plan: null, work: { command: 'janitor', nodes: document.nodes, kept, blockedSchemas: (report.blocked_schemas ?? []).map((b) => b.name) }, error: null };
 }
 
 /** A plan summary as the page shows it, or why it can't be shown. */
