@@ -10,16 +10,15 @@ use crate::runs::models::PlannedProject;
 
 /// Plan `project` (SQLLoad TOML), its targets writing through `sessions`; `{lines, ready, tables, missing}` as JSON.
 #[pyfunction]
-#[pyo3(signature = (*, project, sessions, tables, reload = false))]
+#[pyo3(signature = (*, project, sessions, plan))]
 pub(crate) fn plan_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
-    tables: (Vec<String>, Vec<String>),
-    reload: bool,
+    plan: (Vec<String>, Vec<String>, bool),
 ) -> PyResult<String> {
     let planned: PlannedProject = detached_load(
         (project, sessions),
-        (tables, reload),
+        plan,
         |project, (connections, options, require)| {
             plan_project(&project, connections, (options, require))
         },
