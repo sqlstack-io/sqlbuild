@@ -3,13 +3,17 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use uuid::Uuid;
+
 use crate::runs::_helpers::groups::admission::{
     admission_limits, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
-use crate::runs::_helpers::lifecycle::claims::{publish_claim, queued_page, reserve_claims};
-use crate::runs::_helpers::lifecycle::unreadable::{fail_unreadable_record, fail_unreadable_run};
+use crate::runs::_helpers::lifecycle::claims::{publish_claim, readable_page, reserve_claims};
+use crate::runs::_helpers::lifecycle::unreadable::{
+    fail_unreadable_run, logged_unreadable_records,
+};
 use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
@@ -35,7 +39,7 @@ pub async fn claim_next_run<'a>(
                 run_id: Some(run_id),
                 ..
             }) => fail_unreadable_run(store, lease, run_id).await?,
-            claimed => return claimed,
+            claimed => return claimed.map(logged_unreadable_records),
         }
     }
 }
@@ -45,7 +49,7 @@ async fn claim_once(
     lease: &SchedulerLease,
     limits: &BTreeMap<String, NonZeroU32>,
     dispatch: RunDispatch<'_>,
-) -> Result<Option<RunClaim>, ControlError> {
+) -> Result<(Option<RunClaim>, Vec<(Uuid, String)>), ControlError> {
     let (mut transaction, waiters) = limit_waiters(
         check_lease(begin(store, TransactionMode::Write).await?, lease).await?,
         dispatch.eligible,
@@ -57,16 +61,18 @@ async fn claim_once(
         ""
     };
     let mut after: Option<QueueCandidate> = None;
+    let mut failed: Vec<(Uuid, String)> = Vec::new();
     loop {
-        let (page, unreadable);
-        (transaction, (page, unreadable)) =
-            queued_page(transaction, (after.as_ref(), dispatch, locking)).await?;
-        if page.is_empty() && unreadable.is_empty() {
+        let page: Vec<(QueueCandidate, Option<String>)>;
+        (transaction, (page, failed)) = readable_page(
+            transaction,
+            (lease, (after.as_ref(), dispatch, locking)),
+            failed,
+        )
+        .await?;
+        if page.is_empty() {
             commit(check_lease(transaction, lease).await?).await?;
-            return Ok(None);
-        }
-        for (run_id, detail) in &unreadable {
-            transaction = fail_unreadable_record(transaction, lease, (*run_id, detail)).await?;
+            return Ok((None, failed));
         }
         for (candidate, file) in page {
             let file: Option<&str> = file.as_deref();
@@ -109,7 +115,7 @@ async fn claim_once(
             (transaction, _) =
                 query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
             commit(check_lease(transaction, lease).await?).await?;
-            return Ok(Some(claim));
+            return Ok((Some(claim), failed));
         }
     }
 }

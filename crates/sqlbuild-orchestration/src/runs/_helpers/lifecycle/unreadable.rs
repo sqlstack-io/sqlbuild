@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 
+use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::runs::_helpers::groups::lifecycle::group_change;
@@ -12,7 +13,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
@@ -40,7 +41,7 @@ pub(crate) fn decode_failure(error: ControlError) -> String {
     }
 }
 
-/// The run a row that doesn't decode belongs to, read from its `run_id` alone; none, logged once, when even that can't be read, so the caller skips the row rather than stop.
+/// The run a row that doesn't decode belongs to, read from its `run_id` alone; none, logged once, when even that can't be read, so the caller skips the row rather than stop. Such a row stays queued; only a hand-edited SQLite store can hold one, and a page of 100 of them in a row ends a claim pass early.
 pub(crate) fn unreadable_run_id(row: &Row, detail: &str) -> Option<Uuid> {
     let raw = row.get("run_id").cloned().unwrap_or_default();
     if let Ok(run_id) = serde_json::from_value::<Uuid>(raw.clone()) {
@@ -59,7 +60,7 @@ pub(crate) fn unreadable_run_id(row: &Row, detail: &str) -> Option<Uuid> {
     None
 }
 
-/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease, and log it; its failure ends it, so it is logged once.
+/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it with `log_unreadable_records` once that transaction commits.
 pub(crate) async fn fail_unreadable_record(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
@@ -79,10 +80,30 @@ pub(crate) async fn fail_unreadable_record(
         None,
     )
     .await?;
-    eprintln!(
-        "run {run_id}: its stored record can't be read, so the scheduler failed it: {detail}"
-    );
     Ok(transaction)
+}
+
+/// `value`, after logging each run `fail_unreadable_record` failed in the transaction that produced it, which has committed; a failed run is never claimed again, so each is logged once.
+pub(crate) fn logged_unreadable_records<T>((value, failed): (T, Vec<(Uuid, String)>)) -> T {
+    for (run_id, detail) in failed {
+        eprintln!(
+            "run {run_id}: its stored record can't be read, so the scheduler failed it: {detail}"
+        );
+    }
+    value
+}
+
+/// The rows that decode as `T`. A row that doesn't is left out, for its listing to name and claiming to fail; any other failure is returned.
+pub(crate) fn readable_rows<T: DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, ControlError> {
+    let mut readable: Vec<T> = Vec::with_capacity(rows.len());
+    for row in rows {
+        match decode_row(row) {
+            Ok(value) => readable.push(value),
+            Err(ControlError::Invalid(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(readable)
 }
 
 /// End the unclaimed run `run_id` failed, in its own transaction under the scheduler's lease.

@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::runs::_helpers::lifecycle::unreadable::readable_rows;
 use crate::runs::models::{LimitWaiter, QueueCandidate, RunKind, RunRequest};
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
+use crate::store::main::query::query;
 use crate::store::models::ControlTransaction;
 
 const FILE_SLOT_PREFIX: &str = "file:";
@@ -78,9 +79,8 @@ pub(crate) async fn limit_waiters(
         "SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.parent_run_id IS NULL \
          AND r.cancel_requested_at IS NULL AND r.worker_instance IS NULL",
         vec![]).await?;
-    let waiting: Vec<QueueCandidate> = rows
+    let waiting: Vec<QueueCandidate> = readable_rows::<QueueCandidate>(rows)?
         .into_iter()
-        .filter_map(|row| decode_row::<QueueCandidate>(row).ok())
         .filter(|run| run.request_json.due(now))
         .filter(|run| {
             eligible.is_none_or(|scopes| {

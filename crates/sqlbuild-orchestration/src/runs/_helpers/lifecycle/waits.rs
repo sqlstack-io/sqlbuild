@@ -10,6 +10,7 @@ use crate::runs::_helpers::groups::admission::{
 };
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::group_child_waits;
+use crate::runs::_helpers::lifecycle::unreadable::readable_rows;
 use crate::runs::models::{
     GroupContext, LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin,
     RunQueueState, RunRecord, RunningJob, WaitingNode,
@@ -30,9 +31,8 @@ pub(crate) async fn queue_states(
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
         scope.clone()).await?;
-    let candidates: BTreeMap<Uuid, QueueCandidate> = rows
+    let candidates: BTreeMap<Uuid, QueueCandidate> = readable_rows::<QueueCandidate>(rows)?
         .into_iter()
-        .filter_map(|row| decode_row::<QueueCandidate>(row).ok())
         .map(|run| (run.request_json.run_id, run))
         .collect();
     let (transaction, rows) = query(

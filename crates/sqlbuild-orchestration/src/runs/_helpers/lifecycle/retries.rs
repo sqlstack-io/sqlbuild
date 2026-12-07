@@ -39,7 +39,7 @@ pub(crate) enum QueuedRetry {
     Member,
 }
 
-/// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken. A run whose stored request no longer decodes is not retried; its failure reason says why.
+/// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken. A run whose stored request no longer decodes is not retried: there is nothing to retry it from.
 pub(crate) async fn queue_retry(
     transaction: ControlTransaction,
     run_id: Uuid,

@@ -162,11 +162,13 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
                 .expect("elect")
                 .expect("leader");
             let mut claims: Vec<u128> = Vec::new();
-            while let Some(claim) = claim_next_run(store, &lease, &BTreeMap::new(), None)
-                .await
-                .expect("claim past the unreadable run")
-            {
-                claims.push(claim.request.run_id.as_u128());
+            for _ in 0..4 {
+                claims.extend(
+                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                        .await
+                        .expect("claim past the unreadable run")
+                        .map(|claim| claim.request.run_id.as_u128()),
+                );
             }
             let ended = rows(
                 store,
@@ -251,11 +253,13 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
                 .expect("elect")
                 .expect("leader");
             let mut claims: Vec<u128> = Vec::new();
-            while let Some(claim) = claim_next_run(store, &lease, &BTreeMap::new(), None)
-                .await
-                .expect("claim past the unaddressable run")
-            {
-                claims.push(claim.request.run_id.as_u128());
+            for _ in 0..4 {
+                claims.extend(
+                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                        .await
+                        .expect("claim past the unaddressable run")
+                        .map(|claim| claim.request.run_id.as_u128()),
+                );
             }
             let queued: Vec<String> = rows(
                 store,

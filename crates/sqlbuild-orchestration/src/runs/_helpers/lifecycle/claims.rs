@@ -10,20 +10,46 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::unreadable::{decode_failure, unreadable_run_id};
+use crate::runs::_helpers::lifecycle::unreadable::{
+    decode_failure, fail_unreadable_record, unreadable_run_id,
+};
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
 use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
+use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// A page of claimable queued runs, each with its local database file, and the runs whose stored record doesn't decode, each with why.
+/// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
 pub(crate) type QueuedPage = (Vec<(QueueCandidate, Option<String>)>, Vec<(Uuid, String)>);
 
+/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs.
+pub(crate) async fn readable_page(
+    mut transaction: ControlTransaction,
+    (lease, cursor): (
+        &SchedulerLease,
+        (Option<&QueueCandidate>, RunDispatch<'_>, &str),
+    ),
+    mut failed: Vec<(Uuid, String)>,
+) -> Result<(ControlTransaction, QueuedPage), ControlError> {
+    loop {
+        let (page, unreadable);
+        (transaction, (page, unreadable)) = queued_page(transaction, cursor).await?;
+        let read_on = page.is_empty() && !unreadable.is_empty();
+        for (run_id, detail) in unreadable {
+            transaction = fail_unreadable_record(transaction, lease, (run_id, &detail)).await?;
+            failed.push((run_id, detail));
+        }
+        if !read_on {
+            return Ok((transaction, (page, failed)));
+        }
+    }
+}
+
 /// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file, and the runs of the page whose stored record doesn't decode, each with why.
-pub(crate) async fn queued_page(
+async fn queued_page(
     transaction: ControlTransaction,
     (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
 ) -> Result<(ControlTransaction, QueuedPage), ControlError> {
