@@ -11,7 +11,7 @@
 	const LIMIT = 5;
 
 	const entries = createResource((client) => (app.can('audit.view') ? client.listAuditEntries({ actor, limit: LIMIT }) : Promise.resolve([] as AuditEntry[])));
-	const auditHref = $derived(to(`/admin/audit?actor=${encodeURIComponent(actor)}`));
+	const auditHref = $derived(to(`/settings/audit?actor=${encodeURIComponent(actor)}`));
 </script>
 
 {#if !app.can('audit.view')}

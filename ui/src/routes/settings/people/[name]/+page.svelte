@@ -60,7 +60,7 @@
 {:else}
 	<div class="flex min-h-0 flex-1 flex-col">
 		<div class="head">
-			<a href={to(`/admin/people`)} class="back">← People</a>
+			<a href={to(`/settings/people`)} class="back">← People</a>
 			<UserIcon size={16} strokeWidth={1.75} />
 			<span class="title">{account?.displayName ?? name}</span>
 			<code class="muted">{name}</code>
