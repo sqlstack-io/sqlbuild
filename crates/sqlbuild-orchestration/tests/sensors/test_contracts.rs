@@ -26,6 +26,8 @@ mod test_permissions;
 mod test_person_state;
 #[path = "test_recovery.rs"]
 mod test_recovery;
+#[path = "test_resume.rs"]
+mod test_resume;
 #[path = "test_run_keys.rs"]
 mod test_run_keys;
 #[path = "test_runs.rs"]

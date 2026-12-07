@@ -147,6 +147,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             post(crate::api::_helpers::resources::person_operations::change_trigger),
         )
         .route(
+            "/api/control/triggers/batch",
+            post(crate::api::_helpers::resources::person_operations::change_triggers),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/connection-tests",
             post(crate::api::_helpers::resources::person_location_work::request),
         )

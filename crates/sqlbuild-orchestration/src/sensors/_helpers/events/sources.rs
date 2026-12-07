@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
+use crate::sensors::_helpers::ticks::facts::record_delivered;
 use crate::sensors::constants::{RECENT_EVENT_PAGES, TIMESTAMP_VALUE_KIND};
 use crate::sensors::models::{EventScope, NextEvent, SensorCondition, SensorCursor, SensorEvent};
 use crate::sensors::types::SourcePage;
@@ -47,6 +48,54 @@ pub(crate) async fn next_source_event(
             more,
         },
     ))
+}
+
+/// How many of the selected sources' current events the sensor hasn't handled, counted up to `limit`, and whether more follow.
+pub(crate) async fn pending_source_events(
+    mut transaction: ControlTransaction,
+    scope: EventScope<'_>,
+    (condition, limit): (&SensorCondition, usize),
+) -> Result<(ControlTransaction, (usize, bool)), ControlError> {
+    let mut counted: usize = 0;
+    let mut start: Option<String> = None;
+    loop {
+        let (page, next);
+        (transaction, (page, next)) =
+            page_events(transaction, scope, (condition, start.as_deref())).await?;
+        for event in page {
+            let delivered;
+            (transaction, delivered) = was_delivered(transaction, scope, event.id()).await?;
+            counted += usize::from(!delivered);
+            if counted > limit {
+                return Ok((transaction, (limit, true)));
+            }
+        }
+        if next.is_none() {
+            return Ok((transaction, (counted, false)));
+        }
+        start = next;
+    }
+}
+
+/// Record every selected source's current event as handled, so a sensor starting now is never called with one from before.
+pub(crate) async fn deliver_current_source_events(
+    mut transaction: ControlTransaction,
+    scope: EventScope<'_>,
+    condition: &SensorCondition,
+) -> Result<ControlTransaction, ControlError> {
+    let mut start: Option<String> = None;
+    loop {
+        let (page, next);
+        (transaction, (page, next)) =
+            page_events(transaction, scope, (condition, start.as_deref())).await?;
+        for event in page {
+            transaction = record_delivered(transaction, scope.trigger_id, event.id()).await?;
+        }
+        if next.is_none() {
+            return Ok(transaction);
+        }
+        start = next;
+    }
 }
 
 /// Up to `limit` of the selected sources' current events, newest first, whether or not the sensor handled them.

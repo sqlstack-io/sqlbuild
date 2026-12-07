@@ -1,10 +1,10 @@
 pub mod change_person_trigger;
 
+pub mod change_person_triggers;
+
 pub mod change_trigger;
 
 pub(crate) mod frozen_definitions;
-
-pub mod group_cycle_message;
 
 pub mod group_dependencies;
 

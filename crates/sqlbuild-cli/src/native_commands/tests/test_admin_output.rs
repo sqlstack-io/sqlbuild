@@ -1,6 +1,7 @@
 //! Admin results that need a published project to produce still name what was done.
 
 use sqlbuild_orchestration::declarations::models::TriggerChange;
+use sqlbuild_orchestration::sensors::models::SensorResume;
 use uuid::Uuid;
 
 use crate::native_commands::_helpers::admin::{rows::stdout_text, summaries::summary_line};
@@ -125,10 +126,25 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
             done: AdminDone::TriggerChanged {
                 event_id: event,
                 trigger_id: run,
-                change: TriggerChange::Enable,
+                change: TriggerChange::Enable { resume: None },
                 applied: true,
             },
             expected_line: Some("Enabled trigger 00000000-0000-0000-0000-00000000000a"),
+            expected_stdout: "",
+        },
+        AdminTextTestCase {
+            description: "an enabled sensor that skipped its paused events",
+            done: AdminDone::TriggerChanged {
+                event_id: event,
+                trigger_id: run,
+                change: TriggerChange::Enable {
+                    resume: Some(SensorResume::Skip),
+                },
+                applied: true,
+            },
+            expected_line: Some(
+                "Enabled trigger 00000000-0000-0000-0000-00000000000a; it skipped any events from while it was paused",
+            ),
             expected_stdout: "",
         },
         AdminTextTestCase {
@@ -147,7 +163,7 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
             done: AdminDone::TriggerChanged {
                 event_id: event,
                 trigger_id: run,
-                change: TriggerChange::ResetDefault,
+                change: TriggerChange::ResetDefault { resume: None },
                 applied: true,
             },
             expected_line: Some(

@@ -92,7 +92,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
             );
             let enable = TriggerChangeRequest {
                 event_id: Uuid::now_v7(),
-                change: TriggerChange::Enable,
+                change: TriggerChange::Enable { resume: None },
                 ..pause.clone()
             };
             for fault in [
@@ -142,7 +142,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
                     .expect("retry old pause is inert")
             );
             let conflict = TriggerChangeRequest {
-                change: TriggerChange::ResetDefault,
+                change: TriggerChange::ResetDefault { resume: None },
                 ..pause.clone()
             };
             assert!(
@@ -167,7 +167,7 @@ fn given_operator_changes_when_retried_and_republished_then_facts_and_effective_
             );
             let reset = TriggerChangeRequest {
                 event_id: Uuid::now_v7(),
-                change: TriggerChange::ResetDefault,
+                change: TriggerChange::ResetDefault { resume: None },
                 ..pause.clone()
             };
             change_trigger(store, &audit, &reset)

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { setInUiExplanation } from '../utils';
+	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
+	import { TriggerChanges, needsResumeChoice, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -22,29 +24,28 @@
 	const isSchedule = $derived(t?.type === 'schedule');
 
 	let reason = $state('');
-	let busy = $state(false);
-	let error = $state<string | null>(null);
+	// Turning on a paused sensor with events waiting asks what to do with them: first from what the page read, or when
+	// the server says so because they arrived since.
+	const changes = new TriggerChanges(() => res.refresh());
+	const paused = $derived(t?.sensor?.paused ?? null);
+	const asks = $derived(needsResumeChoice(paused));
+	const cleared = () => (reason = '');
 
-	async function run(action: () => Promise<unknown>) {
-		busy = true;
-		error = null;
-		try {
-			await action();
-			reason = '';
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-		} finally {
-			busy = false;
-			res.refresh();
-		}
+	function change(action: string, send: ChangeSender, turnsOn: boolean) {
+		const pending = { action, send, done: cleared };
+		if (turnsOn && asks && t && paused) changes.ask(pending, [{ id, name: t.name, backlog: paused.backlog }]);
+		else void changes.make(pending);
 	}
 	function setState(state: TriggerState) {
 		const scope = app.scope;
-		if (scope) void run(() => app.client.setTriggerStates(scope, [id], state, reason.trim() || null));
+		if (!scope) return;
+		const why = reason.trim() || null;
+		change('Turn on', (resume) => app.client.setTriggerStates(scope, [id], state, why, resume), state === 'running');
 	}
 	function resetDefault() {
 		const scope = app.scope;
-		if (scope) void run(() => app.client.resetTriggerToDefault(scope, id));
+		if (!scope) return;
+		change('Reset to code', (resume) => app.client.resetTriggerToDefault(scope, id, resume?.[id]), t?.defaultState === 'running');
 	}
 </script>
 
@@ -52,12 +53,12 @@
 	{#if t}
 		{#if app.can('trigger.toggle')}<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason for the change" />{/if}
 		{#if t.state !== t.defaultState}
-			<GatedButton size="bar" requires="trigger.toggle" {busy} onclick={resetDefault}>Reset to code ({t.defaultState === 'running' ? 'on' : 'paused'})</GatedButton>
+			<GatedButton size="bar" requires="trigger.toggle" busy={changes.busy} onclick={resetDefault}>Reset to code ({t.defaultState === 'running' ? 'on' : 'paused'})</GatedButton>
 		{/if}
 		{#if t.state === 'running'}
-			<GatedButton size="bar" requires="trigger.toggle" {busy} onclick={() => setState('paused')}>Pause</GatedButton>
+			<GatedButton size="bar" requires="trigger.toggle" busy={changes.busy} onclick={() => setState('paused')}>Pause</GatedButton>
 		{:else}
-			<GatedButton size="bar" requires="trigger.toggle" variant="default" {busy} onclick={() => setState('running')}>Turn on</GatedButton>
+			<GatedButton size="bar" requires="trigger.toggle" variant="default" busy={changes.busy} onclick={() => setState('running')}>Turn on</GatedButton>
 		{/if}
 	{/if}
 </AppTopbar>
@@ -73,7 +74,21 @@
 		{/if}
 	</div>
 	{#if res.error}<div class="msg err">Couldn't load this: {res.error}</div>{:else if res.data === null}<div class="msg">No schedule or sensor <code>{id}</code> in {app.location?.name}.</div>{/if}
-	{#if error}<div class="msg err">{error}</div>{/if}
+	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
+	{#if changes.choosing}
+		<ResumeDialog
+			open
+			sensors={changes.choosing.sensors}
+			pausedAt={paused?.pausedAt}
+			onResume={paused?.onResume}
+			canSkip={paused?.canSkip ?? app.can('sensor.reset_cursor')}
+			action={changes.choosing.action}
+			busy={changes.busy}
+			error={changes.choiceError}
+			onconfirm={(choice) => changes.resume(choice)}
+			onclose={() => changes.close()}
+		/>
+	{/if}
 
 	{#if t}
 		{#if t.warning || t.calendar?.low}

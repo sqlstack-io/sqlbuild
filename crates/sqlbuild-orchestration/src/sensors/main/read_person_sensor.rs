@@ -8,8 +8,8 @@ use crate::authorization::main::decisions::holds_target_in::holds_target_in;
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::sensors::_helpers::ticks::facts::definition_fingerprint;
 use crate::sensors::_helpers::ticks::person_ticks::{projected, shown_cursor};
+use crate::sensors::_helpers::ticks::resume::sensor_condition;
 use crate::sensors::_helpers::ticks::unreadable::with_requested_runs;
-use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::{
     PersonSensorEvaluation, PersonSensorRunRequest, PersonSensorState, StoredEvaluationEvent,
     StoredRunRequest, StoredSensor,
@@ -42,7 +42,7 @@ pub async fn read_person_sensor(
     .await?;
     let (transaction, sensors): (_, Vec<StoredSensor>) = query_records(
         transaction,
-        "SELECT t.definition_json, s.cursor_json FROM sqb_triggers t \
+        "SELECT t.definition_json, t.snapshot_id, s.cursor_json, s.status FROM sqb_triggers t \
          LEFT JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \
          WHERE t.trigger_id=$1 AND t.location_id=$2 AND t.target=$3 AND t.kind='sensor'",
         vec![
@@ -67,7 +67,13 @@ pub async fn read_person_sensor(
     .await?;
     let (transaction, evaluations) =
         evaluations(transaction, (trigger_id, limit), (evidence, &requests)).await?;
-    let (transaction, failing) = sensor_failing(transaction, trigger_id).await?;
+    let (transaction, (failing, paused)) = sensor_condition(
+        transaction,
+        (location_id, target),
+        (trigger_id, &sensor),
+        (credentials, default_role),
+    )
+    .await?;
     commit(transaction).await?;
     let run_requests: Vec<PersonSensorRunRequest> = requests
         .into_iter()
@@ -92,6 +98,7 @@ pub async fn read_person_sensor(
         definition_fingerprint: definition_fingerprint(&sensor.definition_json)?,
         evaluations,
         run_requests,
+        paused,
     }))
 }
 
