@@ -138,11 +138,8 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	await expect(rows).toHaveAttribute('data-node', 'model:order_payments');
 	await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled();
 
-	// The restarted location published again, so the first plan failed and says so; Plan again plans the job anew.
+	// The restarted location published again, failing the first plan; the job is planned anew on the new publication.
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
-	await expect(page.getByText('The project changed on the location while it was planning; plan again')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
-	await page.getByTestId('work-plan-retry').click();
 	await expect(rows).toHaveCount(2, { timeout: 60_000 });
 	const planned = await rows.evaluateAll((els) => els.map((el) => [el.getAttribute('data-node'), el.getAttribute('data-action')]));
 	expect(planned.map(([node]) => node).sort()).toEqual(['model:order_payments', 'model:stg_orders']);

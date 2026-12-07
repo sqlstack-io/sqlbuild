@@ -148,11 +148,9 @@
 	const workMissing = $derived(workCapability && !app.can(workCapability) ? workCapability : null);
 	/** Options only a build job takes, typed on a clone or janitor job. */
 	const workProblem = $derived(jobWork && (fullRefresh || runWindow) ? `A ${jobWork} job has nothing to rebuild or reprocess.` : null);
-	/** The command and the job's published definition: a republish that changes the job plans it again, and no other refetch does. */
+	/** The command and the publication the job is from: launching freezes the job as published, so a republish plans it again. */
 	const workKey = $derived(
-		jobWork && jobRun && jobDetail.data
-			? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.work, jobDetail.data.nodes, jobDetail.data.settings])
-			: ''
+		jobWork && jobRun && jobDetail.data ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.snapshotId]) : ''
 	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
 	let workError = $state<{ key: string; message: string } | null>(null);

@@ -248,6 +248,7 @@ function groupMembersOf(members: Wire['JobMember'][]): JobGroupMember[] {
 export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail {
 	return {
 		...job,
+		snapshotId: wire.snapshot_id,
 		members: wire.kind === 'group' ? wire.members.map((m) => m.job_key) : null,
 		// Published snapshots record where a job is declared but not its code.
 		declaration: null,

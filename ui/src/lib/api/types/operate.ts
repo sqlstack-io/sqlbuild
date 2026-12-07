@@ -1301,6 +1301,8 @@ export type JobGroupMember = {
 };
 
 export type JobDetail = Job & {
+	/** The publication this definition is from; a plan of the job is that publication's. */
+	snapshotId: string;
 	/** Null where the server doesn't report it, as for `declaration`, `poolHolders` and `targets`. */
 	declaration: { sourceFile: string; line: number; code: string } | null;
 	exclude: string[];

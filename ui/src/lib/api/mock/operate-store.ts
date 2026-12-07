@@ -1498,6 +1498,7 @@ export class MockOperate {
 		const resolved = job.kind === 'group' ? jobNodes(key) : resolveJobSelection(job).nodes;
 		return structuredClone({
 			...job,
+			snapshotId: 'mock-snapshot',
 			nodeCount: resolved.filter((n) => snapshotNode(n)?.kind !== 'source').length,
 			nodes: resolved,
 			resolvedNodes: resolved,
