@@ -1023,29 +1023,14 @@ class PostgresAdapter(
         source_columns: tuple[str, ...] = (),
         exclude_columns: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
-        immutable_columns: frozenset[str] = frozenset(
-            column.lower() for column in (*unique_key, *exclude_columns)
+        return self._render_keyed_merge(
+            destination=destination,
+            sql=sql,
+            unique_key=unique_key,
+            source_columns=source_columns,
+            exclude_columns=exclude_columns,
+            column_key=str.lower,
         )
-        join_condition: str = " AND ".join(
-            f"__target.{self.render_identifier(k)} = __source.{self.render_identifier(k)}"
-            for k in unique_key
-        )
-        update_assignments: str = ", ".join(
-            f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
-            for col in source_columns
-            if col.lower() not in immutable_columns
-        )
-        insert_columns: str = ", ".join(self.render_identifier(col) for col in source_columns)
-        insert_values: str = ", ".join(
-            f"__source.{self.render_identifier(col)}" for col in source_columns
-        )
-        merge_sql: str = (
-            f"MERGE INTO {destination} AS __target USING ({sql}) AS __source ON {join_condition} "
-        )
-        if update_assignments:
-            merge_sql += f"WHEN MATCHED THEN UPDATE SET {update_assignments} "
-        merge_sql += f"WHEN NOT MATCHED THEN INSERT ({insert_columns}) VALUES ({insert_values})"
-        return (merge_sql,)
 
     def render_current_timestamp(self) -> str:
         return "CURRENT_TIMESTAMP"

@@ -996,8 +996,29 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         source_columns: tuple[str, ...] = (),
         exclude_columns: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
+        return self._render_keyed_merge(
+            destination=destination,
+            sql=sql,
+            unique_key=unique_key,
+            source_columns=source_columns,
+            exclude_columns=exclude_columns,
+            column_key=column_name_key,
+        )
+
+    def _render_keyed_merge(
+        self,
+        *,
+        destination: str,
+        sql: str,
+        unique_key: tuple[str, ...],
+        source_columns: tuple[str, ...],
+        exclude_columns: tuple[str, ...],
+        column_key: Callable[[str], str],
+    ) -> tuple[str, ...]:
+        """A MERGE on the unique key; `column_key` folds column names to compare them."""
+
         immutable_columns: frozenset[str] = frozenset(
-            column_name_key(column) for column in (*unique_key, *exclude_columns)
+            column_key(column) for column in (*unique_key, *exclude_columns)
         )
         join_condition: str = " AND ".join(
             f"__target.{self.render_identifier(k)} = __source.{self.render_identifier(k)}"
@@ -1006,7 +1027,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         update_assignments: str = ", ".join(
             f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
             for col in source_columns
-            if column_name_key(col) not in immutable_columns
+            if column_key(col) not in immutable_columns
         )
         insert_columns: str = ", ".join(self.render_identifier(col) for col in source_columns)
         insert_values: str = ", ".join(
