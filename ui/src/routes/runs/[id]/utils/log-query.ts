@@ -3,6 +3,8 @@
 // typing the same words by hand does exactly the same. What is shown, what is pressed and the
 // "Showing …" line are all read back from the text. Pure.
 
+import type { NodeAction } from '$lib/api';
+import { nodeActionLabel } from '$lib/operate/labels';
 import type { LogEntry } from './events';
 
 /** What a row is, for `kind:`: a node's outcome, an audit, a query, the run's own steps, a node's log line, or printed output. */
@@ -23,15 +25,26 @@ export function isError(e: LogEntry): boolean {
 
 const NODE_OUTCOME: Record<string, string> = { success: 'built', warn: 'built', failed: 'failed', skipped: 'skipped', cancelled: 'cancelled', not_run: 'not-run', running: 'building', pending: 'waiting' };
 
-/** How a row ended, for `outcome:`: a node built, failed, skipped…; an audit passed, warned or failed; a query failed. */
+/** The `outcome:` word for what a clone or janitor run did to a node: `copied`, `recreated-view`, `archived`… */
+export const actionOutcome = (action: NodeAction) => action.replaceAll('_', '-');
+
+/** What a clone or janitor run can do to a node that succeeds; a clone's missing in origin and origin input older are warnings. */
+export const DONE_ACTIONS: readonly NodeAction[] = ['cloned', 'copied', 'recreated_view', 'recreated_function', 'archived', 'deleted', 'dropped', 'recorded', 'pruned'];
+
+/**
+ * How a row ended, for `outcome:`: a node built, failed, skipped…, or what a clone or janitor run did to it (copied,
+ * archived…); an audit passed, warned or failed; a query failed.
+ */
 export function outcomeOf(e: LogEntry): string | null {
 	if (e.outcome) return e.outcome;
-	if (e.node) return NODE_OUTCOME[e.node.status] ?? null;
-	return null;
+	if (!e.node) return null;
+	const { status, action } = e.node;
+	if (action && (status === 'success' || status === 'warn')) return actionOutcome(action);
+	return NODE_OUTCOME[status] ?? null;
 }
 
 /** The values `outcome:` takes, in the order the box suggests them. */
-export const OUTCOMES = ['built', 'failed', 'skipped', 'cancelled', 'not-run', 'building', 'waiting', 'passed', 'warned'];
+export const OUTCOMES = ['built', 'failed', 'skipped', 'cancelled', 'not-run', 'building', 'waiting', 'passed', 'warned', ...[...DONE_ACTIONS, ...(['missing_in_origin', 'stale_input'] satisfies NodeAction[])].map(actionOutcome)];
 
 const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
 const keyOf = (word: string) => (word.includes(':') ? word.slice(0, word.indexOf(':')).toLowerCase() : null);
@@ -85,4 +98,7 @@ export const QUICK = {
 	unfinished: { text: 'outcome:failed,cancelled,not-run', label: "what didn't succeed" }
 } satisfies Record<string, QuickFilter>;
 
-export const QUICK_LIST: QuickFilter[] = Object.values(QUICK);
+/** The filter a clone or janitor run's figure for an action sets, such as `outcome:copied`. */
+export const actionFilter = (action: NodeAction): QuickFilter => ({ text: `outcome:${actionOutcome(action)}`, label: nodeActionLabel[action] ?? actionOutcome(action) });
+
+export const QUICK_LIST: QuickFilter[] = [...Object.values(QUICK), ...DONE_ACTIONS.map(actionFilter)];

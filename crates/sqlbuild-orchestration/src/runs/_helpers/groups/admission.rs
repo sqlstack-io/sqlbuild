@@ -6,13 +6,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::runs::models::{LimitWaiter, QueueCandidate, RunKind, RunRequest};
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::ControlTransaction;
 
+const FILE_SLOT_PREFIX: &str = "file:";
+
 /// A pool's slots in its run's location and target: pools belong to their project.
 pub(crate) fn slot_key(request: &RunRequest, pool: &str) -> String {
     format!("{}/{}/{pool}", request.location_id, request.target)
+}
+
+/// The one slot of a local database file, shared by every target of the location that writes it: one process opens the file at a time.
+pub(crate) fn file_slot_key(location_id: Uuid, file: &str) -> String {
+    format!("{FILE_SLOT_PREFIX}{location_id}:{file}")
+}
+
+/// The database file of a file slot key; none for a pool's.
+pub(crate) fn slot_file(key: &str) -> Option<&str> {
+    key.strip_prefix(FILE_SLOT_PREFIX)?
+        .split_once(':')
+        .map(|(_, file)| file)
 }
 
 /// The pool name of a slot key.
@@ -39,15 +54,18 @@ pub(crate) fn admitted<'a>(
 pub(crate) fn admission_limits<'a>(
     request: &RunRequest,
     children: impl IntoIterator<Item = &'a RunRequest>,
+    file: Option<&str>,
 ) -> BTreeSet<String> {
     if request.parent_run_id.is_some() {
         return BTreeSet::new();
     }
-    admitted(request, children)
+    let mut limits: BTreeSet<String> = admitted(request, children)
         .pools
         .keys()
         .map(|pool| slot_key(request, pool))
-        .collect()
+        .collect();
+    limits.extend(file.map(|file| file_slot_key(request.location_id, file)));
+    limits
 }
 
 /// Queued top-level runs in dispatchable scopes, with the limits each will take.
@@ -82,6 +100,11 @@ pub(crate) async fn limit_waiters(
         vec![],
     )
     .await?;
+    let snapshots: BTreeSet<Uuid> = waiting
+        .iter()
+        .map(|run| run.request_json.snapshot_id)
+        .collect();
+    let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
     let mut children: BTreeMap<Uuid, Vec<RunRequest>> = BTreeMap::new();
     for row in rows {
         let child: RunRequest = serde_json::from_value(row["request_json"].clone())
@@ -105,7 +128,11 @@ pub(crate) async fn limit_waiters(
             LimitWaiter {
                 rank: rank(&run),
                 run_id: request.run_id,
-                limits: admission_limits(request, members),
+                limits: admission_limits(
+                    request,
+                    members,
+                    files.get(&request.snapshot_id).map(String::as_str),
+                ),
             }
         })
         .collect();

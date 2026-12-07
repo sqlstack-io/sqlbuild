@@ -21,6 +21,7 @@ use crate::runs::models::{
     ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
     RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
 };
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -97,9 +98,19 @@ pub(crate) async fn advance_group(
             &parent.request_json,
             children.iter().map(|child| &child.request_json),
         );
+        let files;
+        (transaction, files) = snapshot_database_files(
+            transaction,
+            &BTreeSet::from([parent.request_json.snapshot_id]),
+        )
+        .await?;
+        let file: Option<&str> = files
+            .get(&parent.request_json.snapshot_id)
+            .map(String::as_str);
         let wanted = admission_limits(
             &parent.request_json,
             children.iter().map(|child| &child.request_json),
+            file,
         );
         let waiters;
         (transaction, waiters) = limit_waiters(transaction, eligible).await?;
@@ -112,7 +123,7 @@ pub(crate) async fn advance_group(
         }
         (transaction, _) = query(transaction, "SAVEPOINT group_claim", vec![]).await?;
         let reserved;
-        (transaction, reserved) = reserve_claims(transaction, &admission, limits).await?;
+        (transaction, reserved) = reserve_claims(transaction, &admission, limits, file).await?;
         if !reserved {
             (transaction, _) =
                 query(transaction, "ROLLBACK TO SAVEPOINT group_claim", vec![]).await?;
@@ -171,10 +182,11 @@ async fn skip_blocked_members(
             }
             _ => format!("skipped because {failed_job} did not succeed"),
         };
+        let order = transaction.byte_order("n.node_key");
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
-             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, n.node_key LIMIT 1"),
+             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
             vec![Parameter::Id(failed.request_json.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
             row["skipped_because_of"]

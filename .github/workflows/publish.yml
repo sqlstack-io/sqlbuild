@@ -24,6 +24,7 @@ jobs:
       tag: ${{ steps.release-tag.outputs.tag }}
       tree: ${{ steps.prebuilt.outputs.tree }}
       prebuilt-run-id: ${{ steps.prebuilt.outputs.run_id }}
+      prebuilt-sdist: ${{ steps.prebuilt.outputs.sdist }}
     steps:
       - name: Resolve release tag
         id: release-tag
@@ -45,8 +46,11 @@ jobs:
           ref: ${{ steps.release-tag.outputs.tag }}
 
       # Release Distributions builds every distribution on the release pull request. Its run is
-      # reused only when it succeeded and its commit has exactly the release tag's tree, so the
-      # reused distributions come from the same sources and the same reviewed build workflow.
+      # reused only when it succeeded and its commit has the release tag's tree, or else a tree
+      # that differs only in paths no wheel is built from
+      # (scripts/prebuilt_wheels/check_prebuilt_wheels.sh); then its wheels are reused and the source
+      # distributions are built from the tag. Either way the reused wheels come from the same
+      # sources and the same reviewed build workflow.
       - name: Find distributions built from the release tree
         id: prebuilt
         env:
@@ -60,28 +64,58 @@ jobs:
               | select(.conclusion == "success" and .event == "workflow_dispatch")
               | "\(.id) \(.head_sha)"')" || runs=""
           run_id=""
+          sdist="true"
+          # A run built from exactly the tag's tree is preferred; otherwise the newest run whose tree
+          # differs only in paths no wheel is built from.
+          fallback=""
           while read -r candidate head_sha; do
             [[ -n "${candidate}" ]] || continue
             candidate_tree="$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${head_sha}" \
               --jq .tree.sha 2>/dev/null)" || continue
-            [[ "${candidate_tree}" == "${tree}" ]] || continue
+            if [[ "${candidate_tree}" != "${tree}" ]]; then
+              [[ -z "${fallback}" ]] || continue
+              # Only the commit's trees are needed to compare paths, not its files.
+              git fetch -q --no-tags --depth=1 --filter=blob:none origin "${head_sha}" || continue
+              if ! scripts/prebuilt_wheels/check_prebuilt_wheels.sh "${head_sha}" HEAD > "${RUNNER_TEMP}/paths.txt"; then
+                echo "Run ${candidate} built ${head_sha}, which differs in paths wheels are built from"
+                continue
+              fi
+            fi
             artifacts="$(gh api \
               "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}/artifacts?per_page=100")" \
               || continue
             if ! jq -e '([.artifacts[] | select(.expired)] | length == 0)
                 and ([.artifacts[].name] | index("release-manifest") and index("dist-sdist"))' \
                 <<< "${artifacts}" > /dev/null; then
-              echo "Run ${candidate} built tree ${tree}, but its artifacts are incomplete or expired"
+              echo "Run ${candidate} built ${head_sha}, but its artifacts are incomplete or expired"
               continue
             fi
-            run_id="${candidate}"
-            break
+            if [[ "${candidate_tree}" == "${tree}" ]]; then
+              run_id="${candidate}"
+              break
+            fi
+            fallback="${candidate} ${head_sha}"
+            cp "${RUNNER_TEMP}/paths.txt" "${RUNNER_TEMP}/fallback-paths.txt"
           done <<< "${runs}"
+          if [[ -z "${run_id}" && -n "${fallback}" ]]; then
+            read -r run_id head_sha <<< "${fallback}"
+            sdist="false"
+            {
+              echo "Publishing the wheels prebuilt by run ${run_id} from ${head_sha}, whose tree"
+              echo "differs from tree ${tree} only in paths no wheel is built from; building the"
+              echo "source distributions from the tag."
+              echo
+              echo '```'
+              cat "${RUNNER_TEMP}/fallback-paths.txt"
+              echo '```'
+            } | tee -a "${GITHUB_STEP_SUMMARY}"
+          fi
           echo "run_id=${run_id}" >> "${GITHUB_OUTPUT}"
-          if [[ -n "${run_id}" ]]; then
+          echo "sdist=${sdist}" >> "${GITHUB_OUTPUT}"
+          if [[ -n "${run_id}" && "${sdist}" == "true" ]]; then
             echo "Publishing distributions prebuilt by run ${run_id} from tree ${tree}" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
-          else
+          elif [[ -z "${run_id}" ]]; then
             echo "No prebuilt distributions for tree ${tree}; building from the tag" \
               | tee -a "${GITHUB_STEP_SUMMARY}"
           fi
@@ -97,6 +131,7 @@ jobs:
       ref: ${{ needs.release-tag.outputs.tag }}
       upload: true
       prebuilt-run-id: ${{ needs.release-tag.outputs.prebuilt-run-id }}
+      prebuilt-sdist: ${{ needs.release-tag.outputs.prebuilt-sdist == 'true' }}
 
   pypi:
     name: Publish to PyPI

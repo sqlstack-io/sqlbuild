@@ -1988,8 +1988,10 @@ def test_given_opposing_group_limits_when_scheduled_then_each_group_holds_every_
             ] == [
                 ("annual_inventory_job_group", "inventory_limit", 1),
                 ("annual_inventory_job_group", "orders_limit", 1),
+                ("annual_inventory_job_group", "warehouse.duckdb", 1),
                 ("annual_orders_job_group", "inventory_limit", 1),
                 ("annual_orders_job_group", "orders_limit", 1),
+                ("annual_orders_job_group", "warehouse.duckdb", 1),
             ]
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE status='success' AND root_run_id IN (?, ?)",

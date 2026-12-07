@@ -204,7 +204,11 @@ def test_given_an_unstarted_orphan_when_recovery_publication_fails_then_claims_w
             assert control.execute(
                 "SELECT group_key, run_id FROM sqb_concurrency_slots"
             ).fetchall() == [
-                (f"{worker.api.location_id}/development/orders_limit", active["run_id"])
+                (f"{worker.api.location_id}/development/orders_limit", active["run_id"]),
+                (
+                    f"file:{worker.api.location_id}:{(worker.project / 'warehouse.duckdb').resolve()}",
+                    active["run_id"],
+                ),
             ]
             retained: dict[str, list[tuple[Any, ...]]] = {
                 claim: control.execute(claim).fetchall() for claim in claims

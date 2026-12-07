@@ -210,6 +210,15 @@ impl ControlTransaction {
             format!("hex({column})")
         }
     }
+
+    /// `column`, text to order by its bytes as SQLite does, never by the database's collation, which under a locale such as en_US ignores case and punctuation.
+    pub(crate) fn byte_order(&self, column: &str) -> String {
+        if self.is_postgres() {
+            format!("{column} COLLATE \"C\"")
+        } else {
+            column.to_owned()
+        }
+    }
 }
 
 /// Transaction-local invalidations, not another durable lifecycle or event log.

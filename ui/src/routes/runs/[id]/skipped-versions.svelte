@@ -21,6 +21,7 @@
 		member_removed: 'removes a job',
 		group_removed: 'removes the group',
 		selection_removed: 'removes nodes',
+		database_file_changed: 'changes the database file',
 		unreadable: 'couldn’t be read'
 	};
 	/** The version the skipping jobs stayed on: their latest attempts' own, or the newest in use before any of them starts. */

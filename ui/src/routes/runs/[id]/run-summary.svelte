@@ -3,7 +3,7 @@
 	import type { RowState } from './utils/run-tree';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import type { RunDetailState } from './state.svelte';
-	import { QUICK, type QuickFilter } from './utils/log-query';
+	import { actionFilter, DONE_ACTIONS, QUICK, type QuickFilter } from './utils/log-query';
 	import { JOB_OUTCOMES, memberOutcomes } from './utils/job-outcomes';
 
 	// What the run did, on its own line under the title. A group shows its jobs, then its nodes, each a bar
@@ -66,24 +66,36 @@
 			title: on ? `Take ${filter.text} out of the log filter` : `Filter the log: ${filter.text}`
 		};
 	};
+	/** A clone or janitor run says what it did to its nodes (copied, view recreated, archived…), never that it built them. */
+	const acts = $derived(view.run?.work.command === 'clone' || view.run?.work.command === 'janitor');
+	const doneFigs = $derived(
+		acts
+			? DONE_ACTIONS.filter((a) => s.actions.has(a)).map((a) => {
+					const f = actionFilter(a);
+					return nodeFig(`action:${a}`, s.actions.get(a)!, f.label, f, undefined, COLOUR.ok);
+				})
+			: [nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)]
+	);
 	const allNodeFigs = $derived([
 			nodeFig('failed', s.failed, 'failed', QUICK.failed, 'err', COLOUR.err),
 			nodeFig('checks_failed', s.checksFailed, s.checksFailed === 1 ? 'audit failed' : 'audits failed', QUICK.auditsFailed, 'err', COLOUR.none),
-			nodeFig('warned', s.warned, s.warned === 1 ? 'warning' : 'warnings', QUICK.warnings, 'warn', COLOUR.none),
+			// A clone's warnings (missing in origin, origin input older) have no done action, so they fill the bar themselves.
+			nodeFig('warned', s.warned, s.warned === 1 ? 'warning' : 'warnings', QUICK.warnings, 'warn', acts ? COLOUR.warn : COLOUR.none),
 			nodeFig('running', s.running, 'running', QUICK.running, 'run', COLOUR.run),
 			nodeFig('skipped', s.skipped, 'skipped', QUICK.skipped, 'muted', COLOUR.muted),
 			nodeFig('not_run', s.notRun, 'not run', QUICK.notRun, 'muted', COLOUR.muted),
 			nodeFig('checks_not_run', s.checksNotRun, s.checksNotRun === 1 ? 'audit not run' : 'audits not run', QUICK.auditsNotRun, 'muted', COLOUR.none),
 			nodeFig('waiting', s.waiting, 'waiting', QUICK.waiting, 'muted', COLOUR.none),
-			nodeFig('built', s.built, 'built', QUICK.built, undefined, COLOUR.ok, s.incremental ? `${s.incremental} incremental, +${n(s.incrementalRows)} rows` : undefined)
+			...doneFigs
 	]);
-	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'not_run', 'running'], 'built'));
+	const nodeFigs = $derived(pick(allNodeFigs, ['failed', 'checks_failed', 'warned', 'not_run', 'running'], doneFigs.map((f) => f.key)));
 
-	function pick(figs: Fig[], loud: string[], done: string): Fig[] {
+	function pick(figs: Fig[], loud: string[], done: string | string[]): Fig[] {
 		// A pressed figure always stays, even at 0, so the filter it set can be taken off again.
 		if (!quiet) return figs.filter((f) => f.n > 0 || f.on || (live && (f.key === 'failed' || f.key === 'running' || f.key === 'waiting')));
 		const shown = figs.filter((f) => f.on || (loud.includes(f.key) && (f.n > 0 || (live && (f.key === 'failed' || f.key === 'running')))));
-		return shown.some((f) => f.n > 0 || f.on) || live ? shown : figs.filter((f) => f.key === done && f.n > 0);
+		const doneKeys = typeof done === 'string' ? [done] : done;
+		return shown.some((f) => f.n > 0 || f.on) || live ? shown : figs.filter((f) => doneKeys.includes(f.key) && f.n > 0);
 	}
 
 	const nodeTotal = $derived(view.countedNodes.length);

@@ -4517,7 +4517,7 @@ export interface components {
             location_id: string;
             /** @description The reason as one plain sentence, such as `makes marts_job also write udf:order_bonus`. */
             message: string;
-            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */
+            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`. */
             reason_code: string;
             /**
              * Format: uuid
@@ -4776,6 +4776,17 @@ export interface components {
             /** @enum {string} */
             kind: "earlier_run";
             pool: string;
+            /** Format: uuid */
+            run_id?: string | null;
+        } | {
+            file: string;
+            holders: string[];
+            /** @enum {string} */
+            kind: "database_file";
+        } | {
+            file: string;
+            /** @enum {string} */
+            kind: "earlier_file_run";
             /** Format: uuid */
             run_id?: string | null;
         } | {
@@ -6317,7 +6328,7 @@ export interface components {
             job_key?: string;
             /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
             message: string;
-            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`. */
+            /** @description Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`. */
             reason_code: string;
         };
         /** @description Node-level changes do not duplicate unchanged definitions or source text. */

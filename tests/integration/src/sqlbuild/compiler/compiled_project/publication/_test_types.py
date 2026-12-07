@@ -57,6 +57,15 @@ class SnapshotPublicationTestCase:
 
 
 @dataclass(frozen=True)
+class DatabaseFileSpellingTestCase:
+    """A second spelling of the development target's DuckDB file, maybe through the `alias` link."""
+
+    description: str
+    other_spelling: str
+    expected_distinct_hosts: int
+
+
+@dataclass(frozen=True)
 class PlainHttpWarningTestCase:
     description: str
     host: str

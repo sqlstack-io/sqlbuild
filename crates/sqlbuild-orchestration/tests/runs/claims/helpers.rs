@@ -10,7 +10,9 @@ use crate::runs::models::{
     NodeOutcome, RecallBatch, RecallRecord, RunAuthority, RunChange, RunChangeRequest, RunClaim,
     RunOutcome,
 };
+use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::models::SchedulerLease;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::models::ControlStore;
 use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;
@@ -511,4 +513,21 @@ pub(crate) fn stage(
             .map(|(node, runs)| ((*node).to_owned(), runs.to_vec()))
             .collect(),
     )
+}
+
+/// Publishes `target` of `location` on the local DuckDB `file`, returning its snapshot.
+pub(crate) async fn publish_on_file(
+    store: &ControlStore,
+    (location, target, file): (Uuid, &str, &str),
+) -> Uuid {
+    let mut input = snapshot(location);
+    input.target = target.into();
+    input.documents.insert(
+        "connection".into(),
+        serde_json::json!({"adapter": "duckdb", "host": file, "auth_method": "none"}),
+    );
+    publish_snapshot(store, &input)
+        .await
+        .expect("snapshot")
+        .snapshot_id
 }

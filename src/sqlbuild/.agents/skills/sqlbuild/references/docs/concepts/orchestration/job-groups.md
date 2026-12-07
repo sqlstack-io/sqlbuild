@@ -133,8 +133,9 @@ pin_version = true
 | `true` | The snapshot the group run started on |
 
 - A running member finishes on its snapshot; a retry starts on the newest compatible snapshot.
-- A member skips a newer snapshot that removes the group or member, drops a queued node, or widens
-  what the job writes or replays, and starts on the newest snapshot that fits. A retry starts on the
+- A member skips a newer snapshot that removes the group or member, drops a queued node, widens
+  what the job writes or replays, or moves the target to another local database file, and starts
+  on the newest snapshot that fits. A retry starts on the
   newest snapshot that fits it, which can be one the member skipped. When none fits, start a new run
   of the group or job to get the fix.
 - A skip shows in the group run's header (for example `2 jobs kept v20 · v21 writes more`), in

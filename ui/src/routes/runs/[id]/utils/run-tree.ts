@@ -65,9 +65,12 @@ export type TreeRow = {
 };
 
 /** Jobs smaller than this list their nodes with no folder level. */
-/** A row's counts in a line, problems first: "1 failed · 4 not run · 2 skipped · 93 built"; waiting only while the run is live. */
-export function countsText(c: RowCounts, live: boolean): string {
-	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${groupedCount(c.waiting)} waiting`, c.built && `${groupedCount(c.built)} built`]
+/**
+ * A row's counts in a line, problems first: "1 failed · 4 not run · 2 skipped · 93 built"; waiting only while the run is
+ * live. `done` names what succeeded: `built` for a build, `done` for a clone or janitor, whose rows mix what each did.
+ */
+export function countsText(c: RowCounts, live: boolean, done = 'built'): string {
+	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${groupedCount(c.waiting)} waiting`, c.built && `${groupedCount(c.built)} ${done}`]
 		.filter(Boolean)
 		.join(' · ');
 }

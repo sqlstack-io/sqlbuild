@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use sqlbuild_orchestration::snapshots::constants::CONNECTION_DOCUMENT;
 use sqlbuild_orchestration::snapshots::main::reads::connection_details::connection_details;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
+use std::path::Path;
 
 use crate::bindings::_helpers::command_runtime::connection::{
     local_database_files, project_connection_config,
@@ -18,6 +19,9 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
 use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::records::main::fields::field::field;
+
+/// Windows' prefix on a resolved path, which the drive-letter spelling users configure leaves out.
+const VERBATIM_PREFIX: &str = r"\\?\";
 
 /// The target's resolved writer connection, before any command group's warehouse applies.
 fn resolved_connection<'py>(
@@ -81,6 +85,10 @@ pub(super) fn add_connection(
     };
     let adapter: String = field(&project.adapter, "adapter_name")?.str()?.extract()?;
     let mut details = connection_details(&adapter, &text_settings(&config)?);
+    let files: Vec<String> = local_database_files(&project.adapter, &config)?;
+    if let Some(host) = details.host.as_mut().filter(|host| files.contains(host)) {
+        *host = canonical_file(host);
+    }
     if field(&project.adapter, "supports_session_warehouse")?.is_truthy()? {
         let inputs = WarehouseInputs {
             discovered_inputs: &project.discovered,
@@ -93,4 +101,28 @@ pub(super) fn add_connection(
         .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
     input.documents.insert(CONNECTION_DOCUMENT.into(), details);
     Ok(input)
+}
+
+/// The one spelling of a local database file the scheduler serialises runs by: absolute, with links resolved. A file or folders not created yet are named within the nearest folder that exists, resolved; a path with no such folder stays as configured.
+fn canonical_file(file: &str) -> String {
+    let mut missing: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut current: &Path = Path::new(file);
+    loop {
+        if let Ok(folder) = std::fs::canonicalize(current) {
+            let resolved = missing
+                .iter()
+                .rev()
+                .fold(folder, |path, name| path.join(name));
+            let text: String = resolved.to_string_lossy().into_owned();
+            return match text.strip_prefix(VERBATIM_PREFIX) {
+                Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
+                _ => text,
+            };
+        }
+        let (Some(parent), Some(name)) = (current.parent(), current.file_name()) else {
+            return file.to_owned();
+        };
+        missing.push(name);
+        current = parent;
+    }
 }

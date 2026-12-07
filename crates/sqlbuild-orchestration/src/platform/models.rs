@@ -928,7 +928,7 @@ pub enum PlatformEvent {
         /// The version passed over, and the version the member started on.
         skipped_generation: i64,
         started_generation: i64,
-        /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history` or `unreadable`.
+        /// Why: `group_removed`, `member_removed`, `selection_removed`, `writes_more`, `rewrites_history`, `database_file_changed` or `unreadable`.
         reason_code: String,
         /// The reason as one plain sentence, such as `makes marts_job also write udf:order_bonus`.
         message: String,

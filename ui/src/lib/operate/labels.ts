@@ -170,6 +170,13 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 			];
 		case 'earlier_run':
 			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run elsewhere' }, { text: ` · ${wait.pool} pool` }];
+		case 'database_file':
+			return [
+				{ text: `Waiting for ${wait.file} · ` },
+				...(wait.holders.length ? wait.holders.flatMap((id, i) => [...(i ? [{ text: ', ' }] : []), runLink(id)]) : [{ text: 'in use by another target' }])
+			];
+		case 'earlier_file_run':
+			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run in another target' }, { text: ` · ${wait.file}` }];
 		case 'job_running':
 			return [{ text: 'Job running · ' }, runLink(wait.runId)];
 		case 'upstream_job':
@@ -214,6 +221,10 @@ export function waitTechnical(wait: QueueWait): string {
 			return `pool ${wait.pool} full, slots held by ${wait.holders.join(', ')}`;
 		case 'earlier_run':
 			return `${wait.runId ?? 'a run elsewhere'} is ahead on pool ${wait.pool} (priority, then queue order)`;
+		case 'database_file':
+			return `database file ${wait.file} open in ${wait.holders.length ? wait.holders.join(', ') : 'another target'}; one process opens it at a time`;
+		case 'earlier_file_run':
+			return `${wait.runId ?? 'a run in another target'} is ahead on database file ${wait.file} (priority, then queue order)`;
 		case 'job_running':
 			return `job already running in ${wait.runId}`;
 		case 'upstream_job':

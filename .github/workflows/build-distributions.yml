@@ -29,6 +29,15 @@ on:
         required: false
         type: string
         default: ""
+      prebuilt-sdist:
+        description: >-
+          Reuse the prebuilt run's source distributions too. False builds them from ref, for a
+          prebuilt run whose tree differs from ref's only in paths no wheel is built from
+          (scripts/prebuilt_wheels/check_prebuilt_wheels.sh); source distributions hold every
+          path.
+        required: false
+        type: boolean
+        default: true
       retention-days:
         description: "Retention of uploaded artifacts in days; 0 uses the repository default"
         required: false
@@ -141,19 +150,33 @@ jobs:
           path: ${{ runner.temp }}/prebuilt
           run-id: ${{ inputs.prebuilt-run-id }}
           github-token: ${{ github.token }}
-      - name: Require prebuilt distributions from this exact tree
+      - name: Require prebuilt distributions from this tree
         if: inputs.prebuilt-run-id != ''
         env:
           MANIFEST: ${{ runner.temp }}/prebuilt/release-manifest.json
           PREBUILT_RUN_ID: ${{ inputs.prebuilt-run-id }}
+          PREBUILT_SDIST: ${{ inputs.prebuilt-sdist }}
           TREE: ${{ steps.source.outputs.tree }}
         run: |
           recorded="$(jq -r '.tree // empty' "${MANIFEST}")"
-          if [[ "${recorded}" != "${TREE}" ]]; then
+          if [[ "${recorded}" == "${TREE}" ]]; then
+            echo "Reusing distributions of run ${PREBUILT_RUN_ID}, built from tree ${TREE}" \
+              >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          # Wheels from another tree are reused only when no wheel is built from any path that
+          # differs, and never with that tree's source distributions.
+          built="$(jq -r '.sha // empty' "${MANIFEST}")"
+          if [[ "${PREBUILT_SDIST}" == "true" || -z "${built}" ]]; then
             echo "Run ${PREBUILT_RUN_ID} built tree ${recorded:-<none>}, not ${TREE}" >&2
             exit 1
           fi
-          echo "Reusing distributions of run ${PREBUILT_RUN_ID}, built from tree ${TREE}" \
+          git fetch -q --no-tags --depth=1 --filter=blob:none origin "${built}"
+          if ! scripts/prebuilt_wheels/check_prebuilt_wheels.sh "${built}" HEAD; then
+            echo "Run ${PREBUILT_RUN_ID} built ${built}, whose wheels cannot be reused for ${TREE}" >&2
+            exit 1
+          fi
+          echo "Reusing the wheels of run ${PREBUILT_RUN_ID}, built from ${built}" \
             >> "${GITHUB_STEP_SUMMARY}"
 
   wheels:
@@ -457,16 +480,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        if: inputs.prebuilt-run-id == ''
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist)
         with:
           ref: ${{ needs.source.outputs.sha }}
       - uses: dtolnay/rust-toolchain@master
-        if: inputs.prebuilt-run-id == ''
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist)
         with:
           toolchain: stable
       - id: sdist
         uses: PyO3/maturin-action@v1
-        if: inputs.prebuilt-run-id == ''
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist)
         continue-on-error: true
         with:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
@@ -475,7 +498,7 @@ jobs:
       - id: sdist-retry
         name: Retry the source distribution
         uses: PyO3/maturin-action@v1
-        if: inputs.prebuilt-run-id == '' && steps.sdist.outcome == 'failure'
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist) && steps.sdist.outcome == 'failure'
         continue-on-error: true
         with:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
@@ -483,12 +506,12 @@ jobs:
           args: --out dist
       - name: Build the source distribution with maturin from PyPI
         if: >-
-          inputs.prebuilt-run-id == '' && steps.sdist.outcome == 'failure'
+          (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist) && steps.sdist.outcome == 'failure'
           && steps.sdist-retry.outcome == 'failure'
         run: scripts/maturin_from_pypi.sh sdist --out dist
       - id: sdist-cli
         uses: PyO3/maturin-action@v1
-        if: inputs.prebuilt-run-id == ''
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist)
         continue-on-error: true
         with:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
@@ -497,7 +520,7 @@ jobs:
       - id: sdist-cli-retry
         name: Retry the sqb source distribution
         uses: PyO3/maturin-action@v1
-        if: inputs.prebuilt-run-id == '' && steps.sdist-cli.outcome == 'failure'
+        if: (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist) && steps.sdist-cli.outcome == 'failure'
         continue-on-error: true
         with:
           maturin-version: ${{ inputs.maturin-fallback && '0.0.0-forced-download-failure' || env.MATURIN_VERSION }}
@@ -505,11 +528,11 @@ jobs:
           args: --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml
       - name: Build the sqb source distribution with maturin from PyPI
         if: >-
-          inputs.prebuilt-run-id == '' && steps.sdist-cli.outcome == 'failure'
+          (inputs.prebuilt-run-id == '' || !inputs.prebuilt-sdist) && steps.sdist-cli.outcome == 'failure'
           && steps.sdist-cli-retry.outcome == 'failure'
         run: scripts/maturin_from_pypi.sh sdist --out dist --manifest-path crates/sqlbuild-cli/Cargo.toml
       - name: Download prebuilt source distributions
-        if: inputs.prebuilt-run-id != ''
+        if: inputs.prebuilt-run-id != '' && inputs.prebuilt-sdist
         uses: actions/download-artifact@v4
         with:
           name: dist-sdist

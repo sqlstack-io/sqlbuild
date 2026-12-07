@@ -19,6 +19,7 @@ use crate::runs::models::{
     RunCommand, RunKind, RunRecord, RunRequest, SkippedVersion, StaleRead, VersionPolicy,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 use crate::store::errors::ControlError;
@@ -125,7 +126,7 @@ enum Fit {
     Skipped(&'static str, String),
 }
 
-/// Whether the version in `row` can serve member `request` of group run `parent`: it must still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each. A build finds the functions those nodes call again on the version, which may call others.
+/// Whether the version in `row` can serve member `request` of group run `parent`: it must write the same local database file, since the member's claims hold the one it was queued on, still have the member's job in the group, and that job must still select every node the member was queued with, so the group still accounts for each. A build finds the functions those nodes call again on the version, which may call others.
 async fn version_fit(
     transaction: ControlTransaction,
     (parent, request): (&RunRequest, &RunRequest),
@@ -137,6 +138,20 @@ async fn version_fit(
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     if snapshot_id == request.snapshot_id {
         return Ok((transaction, Fit::Own));
+    }
+    let (transaction, files) = snapshot_database_files(
+        transaction,
+        &BTreeSet::from([snapshot_id, request.snapshot_id]),
+    )
+    .await?;
+    if files.get(&snapshot_id) != files.get(&request.snapshot_id) {
+        return Ok((
+            transaction,
+            Fit::Skipped(
+                "database_file_changed",
+                "moves the target to another database file".into(),
+            ),
+        ));
     }
     let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
     let definitions = frozen.take(snapshot_id);

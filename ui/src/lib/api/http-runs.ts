@@ -259,6 +259,10 @@ function toQueueWait(wait: Wire['QueueWait']): QueueWait {
 			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
 		case 'earlier_run':
 			return { kind: wait.kind, runId: wait.run_id ?? null, pool: wait.pool };
+		case 'database_file':
+			return { kind: wait.kind, file: wait.file, holders: wait.holders };
+		case 'earlier_file_run':
+			return { kind: wait.kind, runId: wait.run_id ?? null, file: wait.file };
 		case 'upstream_job':
 			return { kind: wait.kind, runId: wait.run_id, jobKey: wait.job_key, attempt: wait.attempt ?? null };
 		case 'job_running':
