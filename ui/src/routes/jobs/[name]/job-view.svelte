@@ -25,7 +25,6 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
 	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
@@ -180,6 +179,8 @@
 </AppTopbar>
 
 {#if changes.choosing}
+	<!-- Loaded when a sensor asks, so the page doesn't carry the dialog's code. -->
+	{#await import('$lib/components/operate/resume-dialog.svelte') then { default: ResumeDialog }}
 	<ResumeDialog
 		open
 		sensors={changes.choosing.sensors}
@@ -190,6 +191,9 @@
 		onconfirm={(choice) => changes.resume(choice)}
 		onclose={() => changes.close()}
 	/>
+	{:catch e}
+		<p class="px-4 py-2 text-sm text-destructive" role="alert">Couldn't open the question about missed events: {e instanceof Error ? e.message : e}. Reload the page.</p>
+	{/await}
 {/if}
 
 
