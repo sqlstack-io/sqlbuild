@@ -6,11 +6,12 @@
 	// centred on its largest box or from its top-left, rather than centred on empty space.
 	// `fitted` turns true once a fit has been painted; graphs stay hidden until then, so the first
 	// frame never shows cards at unlaid-out positions that then jump into place.
-	import { useStore, useSvelteFlow, useViewport, type Viewport } from '@xyflow/svelte';
+	import { getViewportForBounds, useStore, useSvelteFlow, useViewport, type Node, type Viewport } from '@xyflow/svelte';
 	import { LABEL_MIN_ZOOM, WHOLE_FIT_CARDS, firstCard, fitViewport, largestBox, type Rect } from './fit';
 
 	let {
 		fitView = $bindable(),
+		viewFor = $bindable(),
 		viewport = $bindable(),
 		setViewport = $bindable(),
 		fitted = $bindable(false),
@@ -21,6 +22,8 @@
 		/** The lowest zoom the readable fit opens at, whatever the graph's size: a page that wants names to read. */
 		minFitZoom?: number;
 		fitView?: (opts?: { duration?: number }) => void;
+		/** The view a fit would take with the cards at `nodes`' places, without taking it: where a moving layout's view heads. */
+		viewFor?: (nodes: readonly Node[]) => Viewport | null;
 		viewport?: Viewport;
 		setViewport?: (v: Viewport) => void;
 		fitted?: boolean;
@@ -33,6 +36,25 @@
 	const vp = useViewport();
 	const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
+	type TopRect = Rect & { box: boolean; id: string };
+	const boundsOf = (rects: readonly Rect[]): Rect => {
+		const left = Math.min(...rects.map((r) => r.x));
+		const top = Math.min(...rects.map((r) => r.y));
+		return { x: left, y: top, width: Math.max(...rects.map((r) => r.x + r.width)) - left, height: Math.max(...rects.map((r) => r.y + r.height)) - top };
+	};
+
+	/** The readable fit's view of a graph of `count` cards whose top-level cards are `rects`. */
+	function readableView(rects: readonly TopRect[], count: number, width: number, height: number): Viewport {
+		const focus = largestBox(rects);
+		const start = firstCard(rects);
+		// Named on the canvas, so the layout test can check the view starts with it wholly in view.
+		const anchorId = focus ? rects.find((r) => r.box && r.x === focus.x && r.y === focus.y)?.id : start?.id;
+		store.domNode?.setAttribute('data-fit-anchor', anchorId ?? '');
+		// A modest graph is shown whole; a larger one opens readable on its start card.
+		const minZoom = Math.max((count <= WHOLE_FIT_CARDS ? LABEL_MIN_ZOOM : fitFloor) ?? 0, minFitZoom ?? 0);
+		return fitViewport(boundsOf(rects), width, height, { minZoom, focus, start });
+	}
+
 	/** The readable fit, once the pane and every top-level card have a size; false until then. */
 	function readableFit(duration: number): boolean {
 		const { width, height } = store;
@@ -40,7 +62,7 @@
 		const top = all.filter((n) => !n.parentId && !n.hidden);
 		if (!width || !height || !top.length) return false;
 		const boxes = new Set(all.flatMap((n) => (n.parentId ? [n.parentId] : [])));
-		const rects: (Rect & { box: boolean; id: string })[] = [];
+		const rects: TopRect[] = [];
 		for (const n of top) {
 			const internal = flow.getInternalNode(n.id);
 			const w = internal?.measured.width ?? n.width;
@@ -48,22 +70,29 @@
 			if (!internal || !w || !h) return false;
 			rects.push({ id: n.id, x: internal.internals.positionAbsolute.x, y: internal.internals.positionAbsolute.y, width: w, height: h, box: boxes.has(n.id) });
 		}
-		const left = Math.min(...rects.map((r) => r.x));
-		const topY = Math.min(...rects.map((r) => r.y));
-		const bounds = { x: left, y: topY, width: Math.max(...rects.map((r) => r.x + r.width)) - left, height: Math.max(...rects.map((r) => r.y + r.height)) - topY };
-		const focus = largestBox(rects);
-		const start = firstCard(rects);
-		// Named on the canvas, so the layout test can check the view starts with it wholly in view.
-		const anchorId = focus ? rects.find((r) => r.box && r.x === focus.x && r.y === focus.y)?.id : start?.id;
-		store.domNode?.setAttribute('data-fit-anchor', anchorId ?? '');
-		// A modest graph is shown whole; a larger one opens readable on its start card.
-		const minZoom = Math.max((all.length <= WHOLE_FIT_CARDS ? LABEL_MIN_ZOOM : fitFloor) ?? 0, minFitZoom ?? 0);
-		void flow.setViewport(fitViewport(bounds, width, height, { minZoom, focus, start }), { duration });
+		void flow.setViewport(readableView(rects, all.length, width, height), { duration });
 		return true;
 	}
 
-	/** The lowest zoom a fit goes to: low enough to show a modest graph whole, else the page's floor. */
-	const floorFor = () => (fitFloor !== undefined && flow.getNodes().length <= WHOLE_FIT_CARDS ? Math.min(fitFloor, LABEL_MIN_ZOOM) : fitFloor);
+	/** The lowest zoom a fit of `count` cards goes to: low enough to show a modest graph whole, else the page's floor. */
+	const floorFor = (count = flow.getNodes().length) => (fitFloor !== undefined && count <= WHOLE_FIT_CARDS ? Math.min(fitFloor, LABEL_MIN_ZOOM) : fitFloor);
+
+	viewFor = (nodes) => {
+		const { width, height } = store;
+		const shown = nodes.filter((n) => !n.hidden);
+		const boxes = new Set(shown.flatMap((n) => (n.parentId ? [n.parentId] : [])));
+		const rects: TopRect[] = [];
+		for (const n of shown) {
+			if (n.parentId) continue;
+			const w = n.measured?.width ?? n.width;
+			const h = n.measured?.height ?? n.height;
+			if (!w || !h) return null;
+			rects.push({ id: n.id, x: n.position.x, y: n.position.y, width: w, height: h, box: boxes.has(n.id) });
+		}
+		if (!width || !height || !rects.length) return null;
+		if (readable) return readableView(rects, shown.length, width, height);
+		return getViewportForBounds(boundsOf(rects), width, height, floorFor(shown.length) ?? store.minZoom, 1, 0.08);
+	};
 
 	fitView = (opts) => {
 		// Nothing to fit yet; a fit now would count the graph as shown before its cards exist.

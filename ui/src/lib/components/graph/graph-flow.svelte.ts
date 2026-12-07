@@ -3,7 +3,8 @@
 // one `GraphFlow` while it starts, binds `GraphCanvas`'s nodes, edges and view to it, passes it as `flow`,
 // and hands it each graph it draws with `show`. The canvas asks for the layout (`follow`), which runs in the
 // layout worker, off the page's thread; a layout that fails throws inside the canvas, where the graph's error
-// boundary catches it.
+// boundary catches it. A layout that moves cards moves them to their new places over a moment, the view with
+// them, unless the person asked for less motion or there are too many cards to move smoothly.
 
 import type { Edge, Node } from '@xyflow/svelte';
 import type { ClassValue } from 'svelte/elements';
@@ -19,6 +20,14 @@ import LayoutWorker from '$lib/lineage/layout.worker?worker';
  * only the cards in view on a large graph, so waiting for one it never draws would never lay the graph out.
  */
 const measuredByFlow = (n: Node) => !(n.width && n.height);
+
+/** How long cards take to move to their new places, and what they fade in or out over (`.entering`, `.fading`). */
+export const MOTION_MS = 200;
+/** The most cards a layout moves rather than places at once: each frame of the move redraws every card and edge. */
+export const MOTION_MAX_CARDS = 150;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const lerp = (a: number, b: number, e: number) => a + (b - a) * e;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export type GraphFlowOptions = {
 	/** The layout the graph takes, as it stands when the graph is laid out. */
@@ -40,6 +49,8 @@ export class GraphFlow {
 	setViewport = $state<((v: Viewport) => void) | undefined>();
 	/** The canvas's size on screen, set by the canvas. */
 	pane: (() => { width: number; height: number }) | undefined;
+	/** The view a fit would take with the cards at given places, set by the canvas. */
+	viewFor: ((nodes: readonly Node[]) => Viewport | null) | undefined;
 	/** A layout is under way in the worker; the page keeps answering meanwhile. */
 	laying = $state(false);
 
@@ -60,6 +71,8 @@ export class GraphFlow {
 	#failed = $state<Error | null>(null);
 	/** The graph's own edges, drawn once its layout answers; until then `edges` also holds the old ones in sight. */
 	#edges: Edge[] = [];
+	/** The frame a move of the cards to their new places runs in next. */
+	#motion: number | null = null;
 
 	constructor(options: GraphFlowOptions) {
 		this.#options = options;
@@ -124,6 +137,7 @@ export class GraphFlow {
 		// With no cards there is no layout to wait for, so nothing drawn before stays in sight.
 		if (!graph.nodes.length) return this.clear();
 		untrack(() => {
+			this.#halt();
 			// A layout still running is for cards no longer drawn.
 			if (this.laying) this.stop();
 			this.#shape = shape;
@@ -136,6 +150,7 @@ export class GraphFlow {
 
 	/** Nothing drawn. */
 	clear() {
+		untrack(() => this.#halt());
 		if (untrack(() => this.laying)) this.stop();
 		this.#shape = this.#laidOut = this.#laidOutShape = '';
 		this.nodes = [];
@@ -174,6 +189,7 @@ export class GraphFlow {
 
 	/** Ends the worker, and any layout it is running, as the canvas goes. */
 	stop() {
+		this.#halt();
 		this.#worker?.terminate();
 		this.#worker = null;
 		this.#asked++;
@@ -183,6 +199,7 @@ export class GraphFlow {
 	#layOut() {
 		// A layout still running is for cards no longer drawn: its worker ends, and a fresh one starts.
 		if (this.laying) this.stop();
+		this.#halt();
 		const worker = (this.#worker ??= new LayoutWorker());
 		const id = ++this.#asked;
 		this.laying = true;
@@ -196,15 +213,20 @@ export class GraphFlow {
 				this.#failed = new Error(data.error);
 				return;
 			}
+			const from = this.nodes;
+			let to: Node[];
 			try {
-				this.nodes = placed(this.nodes, data.nodes).map(shown);
-				// The graph's own edges as the page has them now, such as lit or dimmed, and none of the drawing before.
-				const own = new Set(this.#edges.map((e) => e.id));
-				this.edges = this.edges.filter((e) => own.has(e.id)).map(shown);
+				to = placed(from, data.nodes);
 			} catch (error) {
 				this.#failed = error instanceof Error ? error : new Error(String(error));
 				return;
 			}
+			// The graph's own edges as the page has them now, such as lit or dimmed, and none of the drawing before.
+			const own = new Set(this.#edges.map((e) => e.id));
+			const edges = this.edges.filter((e) => own.has(e.id));
+			if (this.fitted && this.setViewport && from.length <= MOTION_MAX_CARDS && !reducedMotion()) return this.#move(from, to, edges, held);
+			this.nodes = to.map(shown);
+			this.edges = edges.map(shown);
 			this.#settle(held);
 		};
 		worker.onerror = (event) => {
@@ -215,6 +237,97 @@ export class GraphFlow {
 		};
 		const ask: LayoutAsk = { id, request: this.#options.layout(), ...plainGraph(this.nodes.filter((n) => !marked(n, LEAVING)), this.#edges) };
 		worker.postMessage(ask);
+	}
+
+	/**
+	 * Moves the cards from where they are drawn (`from`) to where the layout put them (`to`) over `MOTION_MS`, and
+	 * the view to where `#settle` would put it, in step: a card the person clicked stays where it was on screen
+	 * throughout. A card new to the graph fades in where it lands, with its edges; one it no longer has fades out.
+	 */
+	#move(from: readonly Node[], to: readonly Node[], edges: readonly Edge[], held: { id: string; before: { x: number; y: number }; view: Viewport } | null) {
+		const before = new Map(from.map((n) => [n.id, n]));
+		type Place = { x: number; y: number; width?: number; height?: number };
+		const starts = new Map<string, Place>();
+		const ends = new Map<string, Place>();
+		const arriving = new Set<string>();
+		for (const n of to) {
+			const b = before.get(n.id);
+			if (!b || marked(b, UNPLACED)) {
+				arriving.add(n.id);
+				continue;
+			}
+			// A box grows from the card or box it was; a card measured by the flow keeps its size.
+			const sized = n.width !== undefined && n.height !== undefined;
+			const width = b.width ?? b.measured?.width;
+			const height = b.height ?? b.measured?.height;
+			starts.set(n.id, { ...b.position, ...(sized && width && height ? { width, height } : {}) });
+			ends.set(n.id, { ...n.position, ...(sized ? { width: n.width, height: n.height } : {}) });
+		}
+		const leaving = from.filter((n) => marked(n, LEAVING)).map((n) => fading(n));
+		const startOf = (n: Node): Node => {
+			const { x, y, ...size } = starts.get(n.id)!;
+			return { ...shown(n), position: { x, y }, ...size };
+		};
+		this.nodes = [...to.map((n) => (arriving.has(n.id) ? entering(shown(n)) : startOf(n))), ...leaving];
+		this.edges = edges.map((e) => (arriving.has(e.source) || arriving.has(e.target) ? entering(shown(e)) : shown(e)));
+
+		// Where the view goes: keeping the clicked card in place and its box in view, or fitting the new layout.
+		const view0 = this.viewport;
+		const after = held && absolutePosition(to, held.id);
+		let view1: Viewport | null = null;
+		let fitAfter = false;
+		const placeAfter = !after && !!this.#options.place;
+		if (held && after) {
+			const kept = anchoredViewport(held.view, held.before, after);
+			const pane = this.pane?.();
+			view1 = (pane && viewShowing(to, held.id, kept, pane)) ?? kept;
+		} else if (this.#refit || this.#options.fitEachLayout) {
+			this.#refit = false;
+			view1 = this.viewFor?.(to) ?? null;
+			fitAfter = !view1;
+		}
+
+		const start = performance.now();
+		const step = (now: number) => {
+			const t = Math.min(1, (now - start) / MOTION_MS);
+			const e = easeOut(t);
+			this.nodes = this.nodes.map((n) => {
+				const [s, f] = [starts.get(n.id), ends.get(n.id)];
+				if (!s || !f) return n;
+				const moved = { ...n, position: { x: lerp(s.x, f.x, e), y: lerp(s.y, f.y, e) } };
+				if (s.width !== undefined && f.width !== undefined) Object.assign(moved, { width: lerp(s.width, f.width, e), height: lerp(s.height!, f.height!, e) });
+				return moved;
+			});
+			if (view1) this.setViewport?.({ x: lerp(view0.x, view1.x, e), y: lerp(view0.y, view1.y, e), zoom: lerp(view0.zoom, view1.zoom, e) });
+			if (t < 1) {
+				this.#motion = requestAnimationFrame(step);
+				return;
+			}
+			this.#motion = null;
+			this.#land();
+			if (!placeAfter && !fitAfter) return;
+			// The page's own view, or a fit the flow measures, once the cards are where they end.
+			tick().then(() =>
+				requestAnimationFrame(() => {
+					if (placeAfter && this.#options.place?.()) this.#refit = false;
+					else if (fitAfter) this.fit?.({ duration: MOTION_MS });
+				})
+			);
+		};
+		this.#motion = requestAnimationFrame(step);
+	}
+
+	/** Ends a move where it stands: what was fading out goes, and what was fading in is shown. */
+	#halt() {
+		if (this.#motion === null) return;
+		cancelAnimationFrame(this.#motion);
+		this.#motion = null;
+		this.#land();
+	}
+
+	#land() {
+		this.nodes = this.nodes.filter((n) => !hasClass(n, FADING)).map(plain);
+		this.edges = this.edges.filter((e) => !hasClass(e, FADING)).map(plain);
 	}
 
 	/** After a layout: the clicked card stays where it was and the box it opened comes into view, or the view is placed or fitted. */
@@ -247,6 +360,19 @@ const marked = (n: { class?: ClassValue }, mark: Mark) => Array.isArray(n.class)
 const mark = <T extends { class?: ClassValue }>(n: T, mark: Mark): T => (marked(n, mark) ? n : { ...n, class: [n.class, mark] });
 /** A laid-out card or edge, shown with its own class. */
 const shown = <T extends { class?: ClassValue }>(n: T): T => (marked(n, UNPLACED) ? { ...n, class: (n.class as ClassValue[])[0] } : n);
+
+/** A card or edge fading in where a moving layout put it. */
+const ENTERING = 'entering';
+/** A card or edge the graph no longer has, fading out where it was while a layout moves the rest; it stays marked leaving. */
+const FADING = 'fading';
+type Motion = typeof ENTERING | typeof FADING;
+/** A shown card or edge fading in: its own class, then the motion. */
+const entering = <T extends { class?: ClassValue }>(n: T): T => ({ ...n, class: [n.class, ENTERING] });
+/** A leaving card fading out: its own class and its mark, then the motion, so it stays marked leaving. */
+const fading = <T extends { class?: ClassValue }>(n: T): T => ({ ...n, class: [...(n.class as ClassValue[]), FADING] });
+const hasClass = (n: { class?: ClassValue }, motion: Motion) => Array.isArray(n.class) && n.class.at(-1) === motion;
+/** Without the motion's class, once it ends. */
+const plain = <T extends { class?: ClassValue }>(n: T): T => (hasClass(n, ENTERING) ? { ...n, class: (n.class as ClassValue[])[0] } : n);
 
 /**
  * A new graph's cards while its layout runs, with the drawing before it kept in sight. A card drawn and placed
