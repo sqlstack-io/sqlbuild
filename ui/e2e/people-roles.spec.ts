@@ -174,3 +174,24 @@ test("a role's page shows a service account holder as one, linking to its panel"
   );
   await expect(page.getByText("service account").first()).toBeVisible();
 });
+
+test("source chips stay inside their column with a person's panel open at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPeople(page);
+  await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();
+  await expect(page.getByTestId("person-panel")).toBeVisible();
+  const chip = row(page, "CI deploys").locator(".chip", { hasText: "Server config" });
+  await expect(chip).toBeVisible();
+  // Every chip in the From column ends inside its cell, and a cut-short chip still names its source in full.
+  const spills = await page.locator("tbody td:has(.chip)").evaluateAll((cells) =>
+    cells.flatMap((td) =>
+      [...td.querySelectorAll(".chip")]
+        .map((c) => Math.round(c.getBoundingClientRect().right - td.getBoundingClientRect().right))
+        .filter((past) => past > 0),
+    ),
+  );
+  expect(spills).toEqual([]);
+  await expect(chip).toHaveAttribute("title", /sqb-server\.toml:61/);
+});
