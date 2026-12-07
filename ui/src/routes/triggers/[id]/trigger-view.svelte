@@ -63,7 +63,7 @@
 		if (!scope) return;
 		const why = reason.trim() || null;
 		const done = await run(() =>
-			resuming === 'Reset to code' ? app.client.resetTriggerToDefault(scope, id, choice) : app.client.setTriggerStates(scope, [id], 'running', why, choice)
+			resuming === 'Reset to code' ? app.client.resetTriggerToDefault(scope, id, choice) : app.client.setTriggerStates(scope, [id], 'running', why, { [id]: choice })
 		);
 		if (done) resuming = null;
 	}
@@ -98,8 +98,10 @@
 	{#if t && paused && resuming}
 		<ResumeDialog
 			open
-			name={t.name}
-			{paused}
+			sensors={[{ name: t.name, backlog: paused.backlog }]}
+			pausedAt={paused.pausedAt}
+			onResume={paused.onResume}
+			canSkip={paused.canSkip}
 			action={resuming}
 			{busy}
 			{error}

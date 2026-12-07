@@ -4,9 +4,12 @@ import { RealServer } from './server';
 // Turning a paused event sensor back on while events wait asks whether to catch up on them or skip them, on a real
 // server. Two sensors, paused in code, watch ready_job finish while two of its runs complete. A person who may turn
 // sensors on but not move their cursors (an operator) is offered only catch up. Once that person may (an admin),
-// one sensor catches up on both events and the other skips them; a third run then reaches each exactly once.
+// one sensor catches up on both events and the other skips them; a third run then reaches each exactly once. Two
+// more, turned on together from the list, are asked about once: cancelling changes neither, and catching up turns
+// both on.
 
 let server: RealServer;
+const BULK = ['bulk_orders_sensor', 'bulk_customers_sensor'];
 
 const sensor = (name: string) => `from sqlbuild.orchestration import RunEventKind, run_event, sensor
 
@@ -27,13 +30,14 @@ test.beforeAll(async () => {
 	server.write('orchestration/jobs/ready_job.toml', `name = "ready_job"\ndescription = "Ready orders"\nselect = "orders_ready"\n`);
 	server.write('orchestration/sensors/catch_up_sensor.py', sensor('catch_up_sensor'));
 	server.write('orchestration/sensors/skip_sensor.py', sensor('skip_sensor'));
+	for (const name of BULK) server.write(`orchestration/sensors/${name}.py`, sensor(name));
 	await server.up();
 	await server.assignRole('colleague', 'operator');
 	for (const _ of [1, 2]) {
 		const runId = server.startGroupRun('ready_job');
 		await server.until('a ready_job run to succeed', async () => (await server.status(runId)) === 'success');
 	}
-	for (const name of ['catch_up_sensor', 'skip_sensor']) {
+	for (const name of ['catch_up_sensor', 'skip_sensor', ...BULK]) {
 		await server.until(`${name} to count both events`, async () => (await server.sensor(name)).paused?.backlog.events === 2);
 	}
 });
@@ -77,6 +81,30 @@ test('a paused sensor with events waiting asks to catch up or skip, offers skip 
 	await dialog.getByRole('button', { name: 'Turn on' }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(page.locator('.head .sb-status')).toHaveText('on');
+
+	// Turned on together from the list: one question for both, listing each with its events. Nothing changes until it
+	// is answered, so cancelling keeps both paused and still selected.
+	await page.goto(`${server.uiUrl}/triggers`);
+	for (const name of BULK) await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+	const turnOn = page.getByRole('button', { name: 'Turn on', exact: true });
+	await turnOn.click();
+	dialog = page.getByTestId('resume-dialog');
+	await expect(dialog).toContainText('Turn on 2 sensors');
+	for (const name of BULK) await expect(dialog.getByRole('listitem').filter({ hasText: name })).toContainText('2 events');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toHaveCount(0);
+	for (const name of BULK) {
+		expect((await server.sensor(name)).paused).not.toBeNull();
+		await expect(page.getByRole('checkbox', { name: `Select ${name}` })).toBeChecked();
+	}
+	await turnOn.click();
+	await dialog.getByRole('radio', { name: /Catch up/ }).check();
+	await dialog.getByRole('button', { name: 'Turn on' }).click();
+	await expect(dialog).toHaveCount(0);
+	for (const name of BULK) {
+		await expect(page.getByRole('button', { name: `Pause ${name}` })).toBeVisible();
+		expect((await server.sensor(name)).paused).toBeNull();
+	}
 
 	// A third run reaches both. The sensor that caught up has handled all three events once each; the one that
 	// skipped has handled only the third.

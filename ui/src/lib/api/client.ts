@@ -219,9 +219,9 @@ export interface ApiClient extends PlatformApi {
 
 	listTriggers(scope: Scope): Promise<Trigger[]>;
 	getTrigger(scope: Scope, id: string): Promise<TriggerDetail | null>;
-	/** One audited state fact per trigger. */
-	/** `resume` says what a paused sensor does with the events from while it was paused. */
-	setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null, resume?: SensorResume): Promise<Trigger[]>;
+	/** One audited state fact per trigger, all or none. `resume` says, per paused sensor, what it does with the events from
+	 *  while it was paused; turning one on that has missed events and no choice throws `SensorChoiceNeeded`. */
+	setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null, resume?: Record<string, SensorResume>): Promise<Trigger[]>;
 	resetTriggerToDefault(scope: Scope, id: string, resume?: SensorResume): Promise<Trigger>;
 	resetSensorCursor(scope: Scope, id: string, reason?: string | null): Promise<TriggerDetail>;
 	/** Mark the event a sensor is stuck on delivered without calling its function; the reason is required. */
@@ -251,6 +251,17 @@ export class ApiError extends Error {
 	) {
 		super(message);
 		this.name = 'ApiError';
+	}
+}
+
+/** Nothing changed: these paused sensors would turn on with missed events, and neither the change nor their code says what to do with them. */
+export class SensorChoiceNeeded extends ApiError {
+	constructor(
+		message: string,
+		readonly sensors: { id: string; name: string; backlog: { events: number; more: boolean } }[]
+	) {
+		super(message, 409);
+		this.name = 'SensorChoiceNeeded';
 	}
 }
 

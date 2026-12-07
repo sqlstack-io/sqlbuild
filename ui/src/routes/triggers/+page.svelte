@@ -9,7 +9,7 @@
 	import CodeIcon from '@lucide/svelte/icons/code';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import PinIcon from '@lucide/svelte/icons/pin';
-	import type { Trigger, TriggerKind, TriggerState } from '$lib/api';
+	import { SensorChoiceNeeded, type SensorResume, type Trigger, type TriggerKind, type TriggerState } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
@@ -23,6 +23,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
+	import ResumeDialog from './resume-dialog.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
@@ -65,36 +66,49 @@
 		selected = allSelected ? new Set() : new Set(filtered.map((t) => t.id));
 	}
 
-	async function setStates(ids: string[], state: TriggerState, why: string | null = null) {
-		const scope = app.scope;
-		if (!scope || !ids.length) return;
+	// A change that would turn on paused sensors with missed events asks what to do with them, then is made again with
+	// that choice. Changes are all or none, so nothing changed while the dialog is open.
+	type Change = (resume?: Record<string, SensorResume>) => Promise<unknown>;
+	type Pending = { action: string; make: Change; done?: () => void };
+	let choosing = $state<(Pending & { sensors: SensorChoiceNeeded['sensors'] }) | null>(null);
+	let choiceError = $state<string | null>(null);
+	async function change(pending: Pending, resume?: Record<string, SensorResume>) {
 		actionError = null;
 		busy = true;
 		try {
-			await app.client.setTriggerStates(scope, ids, state, why);
+			await pending.make(resume);
+			choosing = null;
+			pending.done?.();
 		} catch (error) {
-			actionError = error instanceof Error ? error.message : String(error);
+			const message = error instanceof Error ? error.message : String(error);
+			if (error instanceof SensorChoiceNeeded && !resume) choosing = { ...pending, sensors: error.sensors };
+			else if (choosing) choiceError = message;
+			else actionError = message;
 		} finally {
 			busy = false;
-			// A bulk change that fails partway has still changed the triggers before it.
 			triggers.refresh();
 		}
 	}
-	async function bulk(state: TriggerState) {
-		await setStates([...selected], state, reason.trim() || null);
-		selected = new Set();
-		reason = '';
+	function setStates(ids: string[], state: TriggerState, why: string | null = null, done?: () => void) {
+		const scope = app.scope;
+		if (!scope || !ids.length) return;
+		void change({ action: 'Turn on', make: (resume) => app.client.setTriggerStates(scope, ids, state, why, resume), done });
 	}
-	async function resetDefault(t: Trigger) {
+	function bulk(state: TriggerState) {
+		setStates([...selected], state, reason.trim() || null, () => {
+			selected = new Set();
+			reason = '';
+		});
+	}
+	function resetDefault(t: Trigger) {
 		const scope = app.scope;
 		if (!scope) return;
-		actionError = null;
-		try {
-			await app.client.resetTriggerToDefault(scope, t.id);
-			triggers.refresh();
-		} catch (error) {
-			actionError = error instanceof Error ? error.message : String(error);
-		}
+		void change({ action: 'Reset to code', make: (resume) => app.client.resetTriggerToDefault(scope, t.id, resume?.[t.id]) });
+	}
+	function resume(choice: SensorResume) {
+		if (!choosing) return;
+		choiceError = null;
+		void change(choosing, Object.fromEntries(choosing.sensors.map((s) => [s.id, choice])));
 	}
 
 	const runningCount = $derived(all.filter((t) => t.state === 'running').length);
@@ -122,6 +136,22 @@
 <AppTopbar title="Triggers">
 	<RefreshButton onclick={() => triggers.refresh()} />
 </AppTopbar>
+
+{#if choosing}
+	<ResumeDialog
+		open
+		sensors={choosing.sensors}
+		canSkip={app.can('sensor.reset_cursor')}
+		action={choosing.action}
+		{busy}
+		error={choiceError}
+		onconfirm={resume}
+		onclose={() => {
+			choosing = null;
+			choiceError = null;
+		}}
+	/>
+{/if}
 
 <ListToolbar
 	loading={triggers.data === undefined}
@@ -193,7 +223,7 @@
 									disabled={!canToggle}
 									onclick={(e) => {
 										e.stopPropagation();
-										void setStates([t.id], t.state === 'running' ? 'paused' : 'running');
+										setStates([t.id], t.state === 'running' ? 'paused' : 'running');
 									}}
 									aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 								></button>

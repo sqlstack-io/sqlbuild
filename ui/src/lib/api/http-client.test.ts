@@ -498,7 +498,7 @@ describe('listing requests', () => {
 		expect(calls.sort()).toEqual(['GET /jobs', 'GET /runs', 'GET /triggers']);
 		calls.length = 0;
 		await client.setTriggerStates(ORDERS, ['t-orders'], 'paused');
-		expect([calls[0], ...calls.slice(1).sort()]).toEqual(['POST /api/control/triggers', 'GET /runs', 'GET /triggers']);
+		expect([calls[0], ...calls.slice(1).sort()]).toEqual(['POST /api/control/triggers/batch', 'GET /runs', 'GET /triggers']);
 	});
 
 	it('finds an ad-hoc run it launched while an older runs listing was still in flight', async () => {
