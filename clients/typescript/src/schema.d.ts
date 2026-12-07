@@ -4068,7 +4068,7 @@ export interface components {
         PausedBacklog: {
             /** @description Counted up to 1,000. */
             events: number;
-            /** @description Whether more events follow than were counted. */
+            /** @description Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0. */
             more: boolean;
         };
         /** @description A paused sensor, as a person deciding how to turn it back on sees it. */

@@ -123,8 +123,8 @@ pub(crate) struct SensorPermissionTestCase {
     /// The member's permissions, and the nodes of the target they cover.
     pub(crate) permissions: &'static [&'static str],
     pub(crate) nodes: &'static [&'static str],
-    /// Pause, reset-cursor and skip-event: applied, or why each was refused.
-    pub(crate) expected_outcomes: [Result<bool, &'static str>; 3],
+    /// Pause, reset-cursor, skip-event and enable with a skip: applied, or why each was refused.
+    pub(crate) expected_outcomes: [Result<bool, &'static str>; 4],
 }
 
 pub(crate) struct SkipInFlightTestCase {

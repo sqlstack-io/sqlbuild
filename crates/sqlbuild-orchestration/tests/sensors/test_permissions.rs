@@ -1,4 +1,4 @@
-//! A sensor change needs its permission on every node of the sensor's target: toggle for pause, reset_cursor for reset and skip.
+//! A sensor change needs its permission on every node of the sensor's target: toggle for pause, reset_cursor for reset and skip, and both to turn it on skipping what it missed.
 
 use serde_json::json;
 
@@ -7,6 +7,7 @@ use crate::credentials::tests::role_helpers::{
 };
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
+use crate::sensors::models::SensorResume;
 use crate::sensors::tests::helpers::{member_sensor_change, snapshot};
 use crate::sensors::tests::test_types::SensorPermissionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -29,15 +30,17 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("missing trigger.toggle permission for this target"),
                 Err("missing sensor.reset_cursor permission for this target"),
                 Err("missing sensor.reset_cursor permission for this target"),
+                Err("missing trigger.toggle permission for this target"),
             ],
         },
         SensorPermissionTestCase {
-            description: "PostgreSQL: toggle on the whole target pauses but neither resets nor skips",
+            description: "PostgreSQL: toggle on the whole target pauses but neither resets, skips, nor turns it on skipping what it missed",
             backend: Backend::Postgres,
             permissions: &["view", "trigger.toggle"],
             nodes: ALL_NODES,
             expected_outcomes: [
                 Ok(true),
+                Err("missing sensor.reset_cursor permission for this target"),
                 Err("missing sensor.reset_cursor permission for this target"),
                 Err("missing sensor.reset_cursor permission for this target"),
             ],
@@ -51,6 +54,19 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("missing trigger.toggle permission for this target"),
                 Ok(true),
                 Err("invalid control-plane data: the sensor hasn't been called with an event yet"),
+                Err("missing trigger.toggle permission for this target"),
+            ],
+        },
+        SensorPermissionTestCase {
+            description: "PostgreSQL: both permissions on the whole target turn it on skipping what it missed",
+            backend: Backend::Postgres,
+            permissions: &["view", "trigger.toggle", "sensor.reset_cursor"],
+            nodes: ALL_NODES,
+            expected_outcomes: [
+                Ok(true),
+                Ok(true),
+                Err("invalid control-plane data: the sensor hasn't been called with an event yet"),
+                Ok(true),
             ],
         },
     ];
@@ -80,6 +96,9 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 TriggerChange::ResetCursor,
                 TriggerChange::SkipEvent {
                     event: "platform:stuck".into(),
+                },
+                TriggerChange::Enable {
+                    resume: Some(SensorResume::Skip),
                 },
             ] {
                 outcomes.push(

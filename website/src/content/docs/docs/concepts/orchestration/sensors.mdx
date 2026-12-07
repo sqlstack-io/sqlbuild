@@ -145,7 +145,8 @@ turn it back on, choose what happens to them:
 
 - **Catch up** calls the sensor with each missed event once, in order.
 - **Skip** starts the sensor from now. It's never called with a missed event, including the event
-  of a tick that was still running when you paused it.
+  of a tick that was still running when you paused it. Choosing skip needs `sensor.reset_cursor`
+  as well as `trigger.toggle` on every node of the target.
 
 ```bash
 sqb admin change-trigger <TRIGGER_ID> enable --skip --event-id <uuid> --reason "Feed replayed by hand"
@@ -153,11 +154,12 @@ sqb admin change-trigger <TRIGGER_ID> enable --skip --event-id <uuid> --reason "
 
 | How it's turned on | Missed events |
 | --- | --- |
-| **Turn on** in the UI, or `enable` | `--catch-up` or `--skip` if given, else `on_resume`; with neither, it isn't turned on and the error says how many events wait |
+| `enable` | `--catch-up` or `--skip` if given, else `on_resume`; with neither, it isn't turned on and the error says how many events wait |
 | **Reset to code** (`reset-default`) | `on_resume`; with none, it isn't turned on and the error says how many events wait |
 | A deploy changes `default_status` to `running` | `on_resume`, else skip |
 
-A sensor with no missed events turns on without a choice. A polling sensor has no events, so
+A sensor with no missed events turns on without a choice. One with too many waiting events to count
+needs a choice, as if it had missed some. A polling sensor has no events, so
 `on_resume` on one fails to compile. **Start over** (`reset-cursor`) replays every retained event.
 
 ## Test a sensor locally

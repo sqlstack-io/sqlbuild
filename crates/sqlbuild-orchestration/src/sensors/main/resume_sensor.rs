@@ -44,10 +44,10 @@ fn refusal(
     backlog: PausedBacklog,
     since: Option<chrono::DateTime<chrono::Utc>>,
 ) -> String {
-    let count = if backlog.more {
-        format!("more than {}", backlog.events)
-    } else {
-        backlog.events.to_string()
+    let count = match (backlog.more, backlog.events) {
+        (false, events) => events.to_string(),
+        (true, 0) => "an uncounted number of".to_owned(),
+        (true, events) => format!("at least {events}"),
     };
     let noun = if backlog.events == 1 && !backlog.more {
         "event"

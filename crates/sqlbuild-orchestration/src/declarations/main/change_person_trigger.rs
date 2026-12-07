@@ -1,14 +1,15 @@
-//! A trigger override needs its permission on every node of the trigger's scope.
+//! A trigger override needs its permission on every node of the trigger's scope; turning a sensor on with a skip also needs reset_cursor there.
 
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::_helpers::trigger_scope::trigger_scope;
-use crate::declarations::models::TriggerChangeRequest;
+use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
+use crate::sensors::models::SensorResume;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
@@ -24,13 +25,31 @@ pub async fn change_person_trigger(
         request,
     )
     .await?;
-    let (transaction, context) = authorize_person(
+    let (transaction, authorized) = authorize_person(
         transaction,
         (context, credentials),
         &scope,
         DefaultRole::None,
     )
     .await?;
+    let (transaction, context) = if request.change
+        == (TriggerChange::Enable {
+            resume: Some(SensorResume::Skip),
+        }) {
+        let skip = PermissionScope {
+            action: Action::SensorResetCursor,
+            ..scope
+        };
+        authorize_person(
+            transaction,
+            (context, credentials),
+            &skip,
+            DefaultRole::None,
+        )
+        .await?
+    } else {
+        (transaction, authorized)
+    };
     if request.reason.trim().is_empty() {
         return deny(
             transaction,
