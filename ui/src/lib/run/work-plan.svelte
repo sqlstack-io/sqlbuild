@@ -15,11 +15,13 @@
 		/** The plan, or null while it is asked for or when it can't be. */
 		work: WorkPlan | null;
 		planning: boolean;
+		/** The plan failed; the page shows why, and this offers to plan again. */
+		failed: boolean;
 		/** The permission previewing needs, when the person lacks it. */
 		missing: string | null;
 		onreplan: () => void;
 	};
-	let { command, work, planning, missing, onreplan }: Props = $props();
+	let { command, work, planning, failed, missing, onreplan }: Props = $props();
 
 	/** Sources first, then seeds, then everything else, each in the plan's order. */
 	const rank = (n: PlannedNode) => (n.node.startsWith('source:') ? 0 : n.node.startsWith('seed:') ? 1 : 2);
@@ -53,7 +55,9 @@
 	{#if missing}
 		<p class="faint note" data-testid="work-plan-permission">Previewing a {command} reads the live warehouse, which needs {missing} here.</p>
 	{:else if !work}
-		<div class="note">{#if planning}<Loading />{/if}</div>
+		<div class="note">
+			{#if planning}<Loading />{:else if failed}<Button variant="ghost" size="sm" onclick={onreplan} data-testid="work-plan-retry"><RotateCwIcon />Plan again</Button>{/if}
+		</div>
 	{:else}
 		<div class="summary" data-testid="work-plan-summary">
 			{#if work.command === 'clone'}

@@ -123,8 +123,26 @@ test('a janitor run reruns whole, as its job asked', async ({ page }) => {
 // so what it lists is what Run starts. A build's controls and tabs don't appear.
 test("a clone job's plan lists what its run would do to each object, and Run starts exactly those", async ({ page }) => {
 	test.setTimeout(300_000);
+	// Narrowing the job while its first plan still waits for the location (stopped here, as a busy one would keep
+	// it) waits for that plan, as the server takes one per person, then plans the narrowed job. Run stays off
+	// until a plan is on screen.
+	await server.stopLocation();
+	const asked = page.waitForRequest((r) => r.method() === 'POST' && /\/plans$/.test(new URL(r.url()).pathname));
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select job:clone_job')}`);
+	await asked;
+	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
+	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job,order_payments');
+	server.resumeLocation();
 	const rows = page.getByTestId('work-plan-node');
+	await expect(rows).toHaveCount(1, { timeout: 60_000 });
+	await expect(rows).toHaveAttribute('data-node', 'model:order_payments');
+	await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled();
+
+	// The restarted location published again, so the first plan failed and says so; Plan again plans the job anew.
+	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
+	await expect(page.getByText('The project changed on the location while it was planning; plan again')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
+	await page.getByTestId('work-plan-retry').click();
 	await expect(rows).toHaveCount(2, { timeout: 60_000 });
 	const planned = await rows.evaluateAll((els) => els.map((el) => [el.getAttribute('data-node'), el.getAttribute('data-action')]));
 	expect(planned.map(([node]) => node).sort()).toEqual(['model:order_payments', 'model:stg_orders']);

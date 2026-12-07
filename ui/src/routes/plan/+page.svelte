@@ -148,7 +148,12 @@
 	const workMissing = $derived(workCapability && !app.can(workCapability) ? workCapability : null);
 	/** Options only a build job takes, typed on a clone or janitor job. */
 	const workProblem = $derived(jobWork && (fullRefresh || runWindow) ? `A ${jobWork} job has nothing to rebuild or reprocess.` : null);
-	const workKey = $derived(jobWork && jobRun ? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude]) : '');
+	/** The command and the job's published definition: a republish that changes the job plans it again, and no other refetch does. */
+	const workKey = $derived(
+		jobWork && jobRun && jobDetail.data
+			? JSON.stringify([jobRun.job, jobRun.narrowing.select, jobRun.narrowing.exclude, jobDetail.data.work, jobDetail.data.nodes, jobDetail.data.settings])
+			: ''
+	);
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
 	let workError = $state<{ key: string; message: string } | null>(null);
 	let workPlanning = $state(false);
@@ -158,7 +163,8 @@
 		const key = workKey;
 		const scope = app.scope;
 		const narrowing = jobRun?.narrowing;
-		if (!scope || !key || !jobRun || !narrowing || workMissing || workProblem || typing || work?.key === key || workError?.key === key) return;
+		// One plan at a time, as the location takes one per person: the next command plans once this one answers.
+		if (!scope || !key || !jobRun || !narrowing || workMissing || workProblem || typing || workPlanning || work?.key === key || workError?.key === key) return;
 		const mine = ++workSeq;
 		const timer = setTimeout(async () => {
 			workPlanning = true;
@@ -172,7 +178,7 @@
 			} catch (e) {
 				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
-				if (mine === workSeq) workPlanning = false;
+				workPlanning = false;
 			}
 		}, 400);
 		return () => clearTimeout(timer);
@@ -458,7 +464,7 @@
 	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
 	const canLaunch = $derived(
 		jobWork
-			? !jobProblem && !workProblem && !typing && allowed && !workPlanning && workError?.key !== workKey
+			? !jobProblem && !workProblem && !typing && allowed && (workShown !== null || workMissing !== null)
 			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure
 	);
 	const problem = $derived(
@@ -474,7 +480,7 @@
 		jobWork && mayRun
 			? typing
 				? 'Finish the option you are typing'
-				: workPlanning
+				: !workShown && !workMissing && !problem
 					? 'Waiting for the plan'
 					: undefined
 			: !mayRun
@@ -603,7 +609,7 @@
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px" inner="flex min-h-full flex-col">
 			{#if jobWork}
-				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} missing={workMissing} onreplan={replanWork} />
+				<WorkPlanView command={jobWork} work={workShown} planning={workPlanning} failed={workError?.key === workKey} missing={workMissing} onreplan={replanWork} />
 			{:else}
 			{#if shown?.verb}
 				<div class="summary" class:capped={shown.verb === 'build' && tab !== 'graph'}>
