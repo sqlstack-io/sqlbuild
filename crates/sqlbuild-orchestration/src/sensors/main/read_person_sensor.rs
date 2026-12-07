@@ -113,5 +113,8 @@ async fn evaluations(
         .iter()
         .map(|request| (request.evaluation_id, request.run_id))
         .collect();
-    Ok((transaction, with_requested_runs(projected(events, evidence), &started)))
+    Ok((
+        transaction,
+        with_requested_runs(projected(events, evidence), &started),
+    ))
 }

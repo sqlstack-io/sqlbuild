@@ -18,9 +18,9 @@ use crate::project_snapshot::constants::{CALENDAR_CONSUMER, SENSOR_CONSUMER};
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::constants::CALENDAR_WINDOW_PARAMETER;
 use sqlbuild_python_base::native_host::constants::SENSOR_CONTEXT_PARAMETER;
-use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_base::native_host::constants::SOURCE_NEW_DATA_CONDITION;
 use sqlbuild_python_base::native_host::constants::SOURCE_STALE_CONDITION;
+use sqlbuild_python_base::orchestration_reads::models::AuthoredSensor;
 use sqlbuild_python_front::discovery::main::python_files::provider_usages::provider_usages;
 
 fn horizon(value: &str) -> PyResult<TimeDelta> {
