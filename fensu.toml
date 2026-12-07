@@ -2146,9 +2146,9 @@ reason = "The server log is where operators find a control database failure: the
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs"
-symbols = ["logged_refusal"]
-reason = "A worker's report the server refuses as invalid ends that worker's run; the server log is where operators find which run and why, beside the reason the response gives the worker. The request has no caller to return it to beyond its 400 or 409 response."
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/request_ids.rs"
+symbols = ["log_refusal"]
+reason = "A request the server refuses as invalid or conflicting gets its reason in the 400 or 409 response; the server log is where operators find which request was refused and why. The request has no caller to return it to beyond that response."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

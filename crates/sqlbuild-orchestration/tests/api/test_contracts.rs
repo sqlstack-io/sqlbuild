@@ -180,3 +180,5 @@ mod warehouse_preview_copy_helpers;
 mod warehouse_reconciliation_helpers;
 #[path = "work/helpers.rs"]
 mod work_helpers;
+#[path = "worker_outcomes/helpers.rs"]
+mod worker_outcomes_helpers;

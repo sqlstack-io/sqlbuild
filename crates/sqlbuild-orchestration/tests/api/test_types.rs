@@ -19,8 +19,10 @@ pub(crate) struct ApiContractTestCase {
 pub(crate) struct NodeFactsFinishTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Why the server refuses a finish the node facts don't give.
-    pub(crate) expected_refusal: &'static str,
+    /// The scope of a person's retry the worker finishes in place of the member's first attempt.
+    pub(crate) retry: Option<crate::runs::models::RetryMemberScope>,
+    /// Pairs of node facts the server takes as the worker derives them: all of them.
+    pub(crate) expected_pairs: usize,
 }
 
 pub(crate) struct PublishEncodingTestCase {

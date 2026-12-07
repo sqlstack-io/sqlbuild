@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 
 use crate::declarations::constants::SHARED_READ_HINT;
-use crate::declarations::main::group_cycle_message::group_cycle_message;
 use crate::declarations::main::group_wait_graph::group_wait_graph;
 use crate::declarations::tests::helpers::{chained_group, map};
 use crate::declarations::tests::test_types::{GroupWaitGraphTestCase, LargeGroupTestCase};
@@ -93,7 +92,7 @@ fn given_group_members_and_node_lineage_when_deriving_waits_then_every_cycle_is_
             test_case.description
         );
         assert_eq!(
-            group_cycle_message("nightly", &waits.cycles).as_deref(),
+            waits.cycle_message("nightly").as_deref(),
             test_case.expected_message,
             "{}",
             test_case.description

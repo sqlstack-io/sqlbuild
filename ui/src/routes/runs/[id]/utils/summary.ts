@@ -1,10 +1,12 @@
 // What a run did, for the line under its header: what it built, what failed or was skipped, and its checks. Pure.
 
-import type { RunEvent, RunNode } from '$lib/api';
+import type { NodeAction, RunEvent, RunNode } from '$lib/api';
 import { cursor, readOn, type Cursor } from './time-list';
 
 export type RunSummary = {
 	built: number;
+	/** Of the nodes that succeeded, how many each clone or janitor action took (copied, archived…); empty for a build. */
+	actions: ReadonlyMap<NodeAction, number>;
 	incremental: number;
 	incrementalRows: number;
 	failed: number;
@@ -81,10 +83,12 @@ export function checkTally(): (runs: readonly { id: string; events: readonly Run
 export function summaryOf(nodes: readonly RunNode[], checks: CheckTally, active: boolean): RunSummary {
 	// One pass over the nodes: a large live run reads this on every update.
 	let built = 0, incremental = 0, incrementalRows = 0, failed = 0, warned = 0, skipped = 0, notRun = 0, running = 0, waiting = 0;
+	const actions = new Map<NodeAction, number>();
 	for (const n of nodes) {
 		const s = n.status;
 		if (s === 'success' || s === 'warn') {
 			built++;
+			if (n.action) actions.set(n.action, (actions.get(n.action) ?? 0) + 1);
 			if (n.kind === 'incremental') {
 				incremental++;
 				incrementalRows += n.rowsAffected ?? 0;
@@ -101,6 +105,7 @@ export function summaryOf(nodes: readonly RunNode[], checks: CheckTally, active:
 	}
 	return {
 		built,
+		actions,
 		incremental,
 		incrementalRows,
 		failed,

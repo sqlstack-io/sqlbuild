@@ -998,7 +998,7 @@
               "skip-event"
              ],
              "required": true,
-             "help": "runtime change; reset-default restores the published status default, reset-cursor re-delivers every retained event to a sensor, skip-event marks one sensor event delivered",
+             "help": "runtime change; enable turns a trigger on, with --catch-up or --skip for a sensor that has events from while it was paused; reset-default restores the published status default, reset-cursor re-delivers every retained event to a sensor, skip-event marks one sensor event delivered",
              "group": 0
             },
             {
@@ -1039,6 +1039,8 @@
              "help": "the sensor event ID to mark delivered without calling the function; required only for skip-event",
              "group": 1
             },
+            {"kind": "store_true", "options": ["--catch-up"], "dest": "admin_catch_up", "nargs": 0, "const": true, "default": false, "help": "enable or reset-default: deliver every event a paused sensor missed, in order", "group": 1},
+            {"kind": "store_true", "options": ["--skip"], "dest": "admin_skip", "nargs": 0, "const": true, "default": false, "help": "enable or reset-default: skip the events a paused sensor missed and start it from now", "group": 1},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
            ]

@@ -326,3 +326,12 @@ pub(crate) const PLANNING_STEP: &str = "Planning in the project interpreter";
 pub(crate) const REPUBLISH_WAITING_STEP: &str = "Waiting for the current compile";
 /// The progress step a claimed republish reports while it compiles and publishes.
 pub(crate) const REPUBLISH_COMPILING_STEP: &str = "Compiling and publishing";
+
+/// The trigger changes that take `--cursor`, `--event`, and `--catch-up` or `--skip`, by their `kind`.
+pub(crate) const SET_CURSOR_CHANGE: &str = "set_cursor";
+
+pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
+
+pub(crate) const ENABLE_CHANGE: &str = "enable";
+
+pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";

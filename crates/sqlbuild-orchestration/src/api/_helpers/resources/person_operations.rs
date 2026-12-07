@@ -17,11 +17,14 @@ use crate::acknowledgements::models::{
 };
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::errors::ApiError;
-use crate::api::models::{MutationResponse, RunsQuery, ServerFacts};
+use crate::api::models::{
+    MutationResponse, RunsQuery, ServerFacts, TriggerBatchResponse, TriggerChoiceNeededBody,
+};
 use crate::credentials::models::AuthenticatedPerson;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::main::change_person_trigger::change_person_trigger;
-use crate::declarations::models::TriggerChangeRequest;
+use crate::declarations::main::change_person_triggers::change_person_triggers;
+use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeBatch, TriggerChangeRequest};
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
@@ -341,6 +344,39 @@ pub(crate) async fn change_trigger(
     Ok(Json(MutationResponse {
         applied: change_person_trigger(&store, (&context, principal), &request).await?,
     }))
+}
+
+#[utoipa::path(post, path = "/api/control/triggers/batch", operation_id = "changeTriggers",
+    params(("x-sqb-csrf" = String, Header)), request_body = TriggerChangeBatch,
+    responses((status = 200, body = TriggerBatchResponse), (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 409, body = TriggerChoiceNeededBody, description = "Some sensors need a choice of catching up or skipping; nothing changed")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn change_triggers(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(batch): Json<TriggerChangeBatch>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+    Ok(
+        match change_person_triggers(&store, (&context, principal), &batch.changes).await? {
+            TriggerBatchOutcome::Applied(applied) => {
+                Json(TriggerBatchResponse { applied }).into_response()
+            }
+            TriggerBatchOutcome::ChoiceNeeded(sensors) => (
+                axum::http::StatusCode::CONFLICT,
+                Json(TriggerChoiceNeededBody {
+                    error: format!(
+                        "{} paused {} would turn on with missed events and no choice of catching up or skipping; nothing changed",
+                        sensors.len(),
+                        if sensors.len() == 1 { "sensor" } else { "sensors" }
+                    ),
+                    sensors,
+                }),
+            )
+                .into_response(),
+        },
+    )
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs", operation_id = "listPersonRuns",

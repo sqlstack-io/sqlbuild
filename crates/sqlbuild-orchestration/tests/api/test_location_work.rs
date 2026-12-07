@@ -148,7 +148,14 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 target: request.target.clone(),
                 scope: LocationWorkScope::All,
             };
-            assert!(worker.poll(&poll).await.is_err(), "register before polling");
+            assert!(
+                matches!(
+                    worker.poll(&poll).await,
+                    Err(ClientError::Refused { status: StatusCode::BAD_REQUEST, reason })
+                        if reason == "a registered instance of this location and target is required"
+                ),
+                "a poll before registering is refused with the server's reason"
+            );
             for session_id in [poll.session_id, Uuid::nil()] {
                 report_location_health(
                     store,
@@ -218,7 +225,10 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
             .await;
             assert!(matches!(
                 worker.complete(request.request_id, &stale).await,
-                Err(ClientError::Rejected(StatusCode::CONFLICT))
+                Err(ClientError::Refused {
+                    status: StatusCode::CONFLICT,
+                    ..
+                })
             ));
             let reclaimed = worker
                 .poll(&replacement)
@@ -228,7 +238,10 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
             assert_ne!(claim.claim_id, reclaimed.claim_id);
             assert!(matches!(
                 worker.complete(request.request_id, &stale).await,
-                Err(ClientError::Rejected(StatusCode::CONFLICT))
+                Err(ClientError::Refused {
+                    status: StatusCode::CONFLICT,
+                    ..
+                })
             ));
             let result = LocationWorkResult {
                 claim_id: reclaimed.claim_id,

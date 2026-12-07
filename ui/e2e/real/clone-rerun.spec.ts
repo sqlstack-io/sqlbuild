@@ -27,7 +27,7 @@ enabled = true
 `;
 const CLONE_JOB = `name = "clone_job"
 description = "Copy orders and payments from production"
-select = "stg_orders order_payments"
+select = "stg_orders order_payments order_totals raw_payments"
 
 [clone]
 from = "prod"
@@ -40,6 +40,18 @@ description = "Archive what the project no longer builds"
 retention_days = 0
 `;
 
+// A table the clone copies, from a table production has.
+const ORDER_TOTALS = `MODEL (
+  description "Each order's total",
+  columns (
+    order_id (type BIGINT),
+    amount_minor (type BIGINT),
+  ),
+);
+
+SELECT order_id, amount_minor FROM __ref("stg_orders")
+`;
+
 let server: RealServer;
 
 test.beforeAll(async () => {
@@ -47,10 +59,12 @@ test.beforeAll(async () => {
 	server = new RealServer({ projectToml: PROJECT_TOML });
 	server.write('orchestration/jobs/clone_job.toml', CLONE_JOB);
 	server.write('orchestration/jobs/janitor_job.toml', JANITOR_JOB);
+	server.write('sql/models/marts/order_totals.sql', ORDER_TOTALS);
 	server.warehouse(
 		'CREATE SCHEMA prod; CREATE SCHEMA shop; ' +
 			'CREATE TABLE shop.raw_orders AS SELECT 1::BIGINT AS order_id, 7::BIGINT AS customer_id, 900::BIGINT AS amount_minor; ' +
 			'CREATE VIEW prod.stg_orders AS SELECT 1::BIGINT AS order_id, 7::BIGINT AS customer_id, 900::BIGINT AS amount_minor; ' +
+			'CREATE TABLE prod.order_totals AS SELECT 1::BIGINT AS order_id, 900::BIGINT AS amount_minor; ' +
 			'CREATE TABLE prod.order_payments AS SELECT 1::BIGINT AS order_id, 900::BIGINT AS amount_minor, 3::BIGINT AS payment_id; ' +
 			'CREATE VIEW shop.order_payments AS SELECT 1 AS order_id'
 	);
@@ -68,19 +82,32 @@ test("a clone run says what it did to each object, and reruns only what didn't c
 	const nodes = new Map((await server.nodes(runId)).map((n) => [n.node_key, n]));
 	expect([...nodes.values()].map((n) => [n.node_key, n.status, n.action]).sort(), server.tail()).toEqual([
 		['model:order_payments', 'failed', 'failed'],
-		['model:stg_orders', 'success', 'recreated_view']
+		['model:order_totals', 'success', 'copied'],
+		['model:stg_orders', 'success', 'recreated_view'],
+		['source:raw_payments', 'warn', 'missing_in_origin']
 	]);
 
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(page.locator('.head .meta')).toContainText('clone from prod', { timeout: 30_000 });
 	// Each object's row says what the run did to it; the failed one says only that it failed.
-	await expect(page.getByTestId('run-gantt')).toContainText('view recreated');
+	const gantt = page.getByTestId('run-gantt');
+	for (const label of ['copied', 'view recreated', 'missing in origin']) await expect(gantt).toContainText(label);
+	await expect(gantt).not.toContainText(/built|rebuilt|incremental|rows/);
+	// The header counts the run's objects in its own terms, as many as its plan named.
+	const summary = page.getByTestId('run-summary');
+	await expect(summary).toHaveText(`${nodes.size} nodes 1 failed 1 warning 1 copied 1 view recreated`, { useInnerText: true });
+	// Every object that ran has a bar, from the worker's own start for it, after Preparing ends.
+	const bars = gantt.locator('.track .bar:not(.prep-bar)');
+	await expect(bars).toHaveCount(nodes.size);
+	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
+	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));
+	expect(starts.filter((s) => !(s >= prepEnd)), `Preparing ends at ${prepEnd}s`).toEqual([]);
 	await page.screenshot({ path: test.info().outputPath('clone-run.png') });
 
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await page.getByTestId('rerun-menu').click();
 	const items = page.getByRole('menuitem');
-	await expect(items).toHaveText(["Rerun what didn't copy Failed and skipped objects, from prod 1 object", 'Rerun the whole clone Every object, from prod 2 objects']);
+	await expect(items).toHaveText(["Rerun what didn't copy Failed and skipped objects, from prod 1 object", 'Rerun the whole clone Every object, from prod 4 objects']);
 	await page.screenshot({ path: test.info().outputPath('clone-rerun-menu.png'), animations: 'disabled' });
 	await items.first().click();
 

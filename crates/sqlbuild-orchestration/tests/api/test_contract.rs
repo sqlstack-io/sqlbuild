@@ -183,7 +183,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             drop(response);
             assert!(matches!(
                 publish_remote_snapshot(&api.url, &location_token.bearer, &input).await,
-                Err(ClientError::Rejected(StatusCode::CONFLICT))
+                Err(ClientError::Refused {
+                    status: StatusCode::CONFLICT,
+                    ..
+                })
             ));
             assert!(matches!(
                 publish_remote_snapshot(&api.url, &location_token.bearer, &snapshot(other)).await,

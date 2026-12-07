@@ -10,7 +10,7 @@ use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
-use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome};
+use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome, SensorResume};
 use crate::sensors::tests::helpers::{
     answer_sensor, append_events, change, complete_starting_job, evaluations, snapshot,
     stand_in_outcome,
@@ -39,7 +39,9 @@ fn given_a_tick_in_flight_on_the_stuck_event_when_an_operator_skips_it_then_the_
             description: "PostgreSQL: a paused sensor, whose tick never finishes",
             backend: Backend::Postgres,
             before_skip: &[TriggerChange::Pause],
-            after_skip: &[TriggerChange::Enable],
+            after_skip: &[TriggerChange::Enable {
+                resume: Some(SensorResume::CatchUp),
+            }],
             expected_next_event: "platform:00000000-0000-0000-0000-0000000003ea",
         },
     ];

@@ -1,4 +1,4 @@
-//! Give every request an ID, and finish each error response with it and with its control database cause.
+//! Give every request an ID, log each refusal with its reason, and finish each error response with its ID and its control database cause.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -6,15 +6,16 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use chrono::Utc;
+use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
-use crate::api::constants::REQUEST_ID_HEADER;
+use crate::api::constants::{MAX_REFUSAL_REASON_CHARS, REQUEST_ID_HEADER};
 use crate::api::models::{ErrorCause, ErrorReply, RequestId};
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::log_read_timeout::log_read_timeout;
 use crate::health::models::ServerHealth;
 
-/// Name every request in `x-request-id`; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
+/// Name every request in `x-request-id`; a request refused as invalid or conflicting is logged with what it asked and why; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
 pub(crate) async fn identify_request(
     State(health): State<ServerHealth>,
     mut request: Request,
@@ -30,11 +31,17 @@ pub(crate) async fn identify_request(
     if response.status() == StatusCode::GATEWAY_TIMEOUT {
         log_read_timeout(request_id, &read);
     }
-    let Some(ErrorReply {
-        mut body,
-        cause: Some(cause),
-    }) = response.extensions_mut().remove::<ErrorReply>()
+    let Some(ErrorReply { mut body, cause }) = response.extensions_mut().remove::<ErrorReply>()
     else {
+        return response;
+    };
+    let Some(cause) = cause else {
+        if matches!(
+            response.status(),
+            StatusCode::BAD_REQUEST | StatusCode::CONFLICT
+        ) {
+            log_refusal(request_id, &read, response.status(), &body.error);
+        }
         return response;
     };
     let cause = health.locate(cause);
@@ -52,4 +59,18 @@ pub(crate) async fn identify_request(
     let (mut parts, _) = response.into_parts();
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, Body::from(bytes))
+}
+
+/// One log line for a request refused as invalid or conflicting, naming the request, what it asked and the redacted start of its reason.
+fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, reason: &str) {
+    eprintln!(
+        "Refused {read} with HTTP {} (request {request_id}): {}",
+        status.as_u16(),
+        redact_text(
+            &reason
+                .chars()
+                .take(MAX_REFUSAL_REASON_CHARS)
+                .collect::<String>()
+        )
+    );
 }

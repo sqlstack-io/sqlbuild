@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
-use sqlbuild_orchestration::declarations::main::group_cycle_message::group_cycle_message;
 use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
 
 use crate::graph::models::ProjectSelection;
@@ -106,7 +105,7 @@ pub(crate) fn group_member_failures(
                 &members,
                 inherited,
             ),
-            group_cycle_message(name, &group_wait_graph(&selections, &deps).cycles),
+            group_wait_graph(&selections, &deps).cycle_message(name),
         ];
         let FilePosition { line, column } = group.run.name.position;
         for message in messages.into_iter().flatten() {
