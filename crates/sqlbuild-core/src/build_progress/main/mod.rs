@@ -11,3 +11,4 @@ pub mod render_model_result;
 pub mod render_resource_result;
 pub mod runtime_diagnostic_summary;
 pub mod scheduler_diagnostic_message;
+pub mod unrecorded_fingerprints_warning;

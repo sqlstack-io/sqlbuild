@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
+from sqlbuild.executor.build.exceptions import BuildSchedulerError
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts._test_types import (
     FingerprintLossTestCase,
     FingerprintWriteTestCase,
+    HeldFingerprintFailureTestCase,
     LeftoverRelationTestCase,
     ScenarioLeftoverTestCase,
+    SeededRebuildTestCase,
+    StoppedBuildTestCase,
+    UnchangedModelsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers import (
     add_post_hook,
@@ -18,12 +26,16 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
     execute_sql,
     fingerprint_rows,
     intermediate_relations,
+    newest_fingerprints,
+    recall_rows,
     revise_model,
     row_counts,
     run_counted,
     scenario_relation_kinds,
     scenario_relation_name,
     write_orders_project,
+    write_seeded_table_project,
+    write_table_chain_project,
 )
 
 _FINGERPRINT_SETUP: str = "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints"
@@ -47,21 +59,23 @@ _RETAINED: tuple[tuple[str, str], ...] = (
     "test_case",
     [
         FingerprintWriteTestCase(
-            description="an unchanged build appends no row and sets up no table",
+            description="an unchanged build records every model in one write at its end",
             edited_models=(),
-            expected_setups=0,
-            expected_rows=dict.fromkeys(_ALL_MODELS, 1),
+            expected_setups=1,
+            expected_rows=dict.fromkeys(_ALL_MODELS, 3),
+            expected_later_inserts=1,
         ),
         FingerprintWriteTestCase(
-            description="a changed model records its new identity once, as it builds",
+            description="a changed model records as it builds, the unchanged ones at the end",
             edited_models=("orders_view",),
-            expected_setups=1,
-            expected_rows={**dict.fromkeys(_ALL_MODELS, 1), "orders_view": 2},
+            expected_setups=2,
+            expected_rows=dict.fromkeys(_ALL_MODELS, 3),
+            expected_later_inserts=1,
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_second_build_when_identities_are_unchanged_then_only_changed_models_append(
+def test_given_later_builds_when_identities_are_unchanged_then_every_build_records_each_model(
     test_case: FingerprintWriteTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     project_dir: Path = write_orders_project(project_dir=tmp_path)
@@ -87,13 +101,191 @@ def test_given_second_build_when_identities_are_unchanged_then_only_changed_mode
 @pytest.mark.parametrize(
     "test_case",
     [
+        UnchangedModelsTestCase(
+            description="three unchanged models",
+            models=3,
+            expected_setups=1,
+            expected_inserts=1,
+        ),
+        UnchangedModelsTestCase(
+            description="forty unchanged models issue the same statements as three",
+            models=40,
+            expected_setups=1,
+            expected_inserts=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unchanged_models_when_rebuilding_then_fingerprint_statements_do_not_grow(
+    test_case: UnchangedModelsTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_table_chain_project(
+        project_dir=tmp_path, models=test_case.models, unrelated_tables=0
+    )
+    first_code, first_output, _, _ = run_counted(
+        project_dir=project_dir, args=("build",), capsys=capsys
+    )
+    first_runs: set[str] = {run for run, _ in newest_fingerprints(project_dir).values()}
+
+    code, output, counts, _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
+
+    newest: dict[str, tuple[str, object]] = newest_fingerprints(project_dir)
+    assert (first_code, code) == (0, 0), first_output + output
+    assert counts.get(_FINGERPRINT_SETUP, 0) == test_case.expected_setups
+    assert counts.get(_FINGERPRINT_INSERT, 0) == test_case.expected_inserts
+    assert len(newest) == test_case.models
+    assert len({run for run, _ in newest.values()} | first_runs) == 2
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SeededRebuildTestCase(
+            description="DuckShop's seed and the table over it, built twice",
+            seed="order_statuses",
+            model="order_status_counts",
+            expected_same_run=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_seed_and_table_rebuilt_unchanged_when_building_twice_then_the_table_is_not_behind(
+    test_case: SeededRebuildTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project_dir: Path = write_seeded_table_project(project_dir=tmp_path)
+    first_code, first_output, _, _ = run_counted(
+        project_dir=project_dir, args=("build",), capsys=capsys
+    )
+    first: dict[str, tuple[str, object]] = newest_fingerprints(project_dir)
+
+    code, output, _, _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
+
+    second: dict[str, tuple[str, object]] = newest_fingerprints(project_dir)
+    seed_run, seed_ts = second[test_case.seed]
+    table_run, table_ts = second[test_case.model]
+    assert (first_code, code) == (0, 0), first_output + output
+    assert (seed_run == table_run) == test_case.expected_same_run
+    assert table_run != first[test_case.model][0]
+    assert str(table_ts) >= str(seed_ts)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldFingerprintFailureTestCase(
+            description="a failed end-of-build write warns with N009 and every model succeeds",
+            error="fingerprint table is read-only",
+            expected_warning=(
+                "N009 The fingerprints of 6 models rebuilt unchanged were not recorded, so they "
+                "show as behind until the next build: fingerprint table is read-only"
+            ),
+            expected_diagnostic=(
+                "N009 The fingerprints of 6 models rebuilt unchanged were not recorded: "
+                "fingerprint table is read-only"
+            ),
+            expected_rows=dict.fromkeys(_ALL_MODELS, 1),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_end_of_build_fingerprint_write_fails_when_building_then_the_build_warns(
+    test_case: HeldFingerprintFailureTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_orders_project(project_dir=tmp_path)
+    first_code, first_output, _, _ = run_counted(
+        project_dir=project_dir, args=("build",), capsys=capsys
+    )
+
+    def failing_write(**_kwargs: object) -> None:
+        raise RuntimeError(test_case.error)
+
+    monkeypatch.setattr(
+        "sqlbuild.executor.run.main._held_fingerprints.write_fingerprints", failing_write
+    )
+    code, output, _, _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
+    json_code, json_output, _, _ = run_counted(
+        project_dir=project_dir, args=("build", "--json"), capsys=capsys
+    )
+    report: dict[str, Any] = json.JSONDecoder().raw_decode(json_output, json_output.index("{"))[0]
+    diagnostics: list[list[object]] = recall_rows(
+        project_dir=project_dir,
+        sql="SELECT severity, message FROM diagnostics WHERE message LIKE 'N009 %'",
+        capsys=capsys,
+    )
+
+    assert (first_code, code, json_code) == (0, 0, 0), first_output + output + json_output
+    assert test_case.expected_warning in output
+    assert "Completed with warnings" in output
+    assert report["status"] == "success"
+    assert report["warnings"] == [
+        {
+            "code": "N009",
+            "model_count": len(_ALL_MODELS),
+            "message": test_case.expected_warning.removeprefix("N009 "),
+        }
+    ]
+    assert {asset["status"] for asset in report["assets"]} == {"success"}
+    assert diagnostics == [["warning", test_case.expected_diagnostic]] * 2
+    assert fingerprint_rows(project_dir) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StoppedBuildTestCase(
+            description=(
+                "an error that stops the build after its models still records the unchanged ones"
+            ),
+            error="the scheduler stopped after its models",
+            expected_rows=dict.fromkeys(_ALL_MODELS, 2),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_build_stops_after_unchanged_models_when_building_then_they_are_recorded(
+    test_case: StoppedBuildTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_orders_project(project_dir=tmp_path)
+    first_code, first_output, _, _ = run_counted(
+        project_dir=project_dir, args=("build",), capsys=capsys
+    )
+
+    def stop(_scheduler: BuildScheduler) -> None:
+        raise BuildSchedulerError(test_case.error)
+
+    monkeypatch.setattr(BuildScheduler, "_skip_remaining", stop)
+    with pytest.raises(BuildSchedulerError, match=test_case.error):
+        _ = run_counted(project_dir=project_dir, args=("build",), capsys=capsys)
+
+    assert first_code == 0, first_output
+    assert fingerprint_rows(project_dir) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         FingerprintLossTestCase(
-            description="a view's post hook drops the table after every model it reads recorded",
+            description=(
+                "a view's post hook drops the table; the view and the models held unchanged "
+                "record into the table it sets up again"
+            ),
             edited_models=("orders_table",),
             hooked_model="orders_view",
             hooked_model_reads=("orders_daily", "orders_merge"),
-            expected_setups=2,
-            expected_rows_after_loss={"orders_view": 1},
+            expected_setups=3,
+            expected_rows_after_loss={
+                "orders_appended": 1,
+                "orders_daily": 1,
+                "orders_merge": 1,
+                "orders_replaced": 1,
+                "orders_view": 1,
+            },
             expected_models_after_rebuild=_ALL_MODELS,
         ),
     ],

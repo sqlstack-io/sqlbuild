@@ -90,6 +90,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
 from sqlbuild.executor.build._helpers.skipped_node import skipped_node_result
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
+from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.constants import (
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
@@ -110,7 +111,7 @@ from sqlbuild.executor.build.models import (
     SeedExecutionResult,
     SourceAuditRunResult,
 )
-from sqlbuild.executor.build.types import BeforeNodeWriteCallback
+from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildNodeResult
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
@@ -221,7 +222,8 @@ class BuildScheduler:
         if runtime.promotion_mode is None:
             raise ExecutorInputError("build scheduler requires a resolved promotion mode")
         self._runtime: BuildRuntimeParams = runtime
-        self._callbacks: BuildCallbacks = callbacks
+        self._progress: NodeProgress = NodeProgress(callbacks)
+        self._callbacks: BuildCallbacks = self._progress.callbacks
         self._plan: PlanOutput = plan
         self._indexes: BuildIndexes = build_execution_indexes(plan)
         self._table_type_entries: dict[str, TableTypePlanEntry] = {
@@ -237,9 +239,7 @@ class BuildScheduler:
         self._promotion_mode: TablePromotionMode = runtime.promotion_mode
         self._run_id: str = runtime.run_id
         self._runtime_dir: Path = runtime.runtime_dir
-        self._fingerprint_writes: FingerprintWrites = FingerprintWrites(
-            skips_identical=not plan.migration_entries
-        )
+        self.fingerprint_writes: FingerprintWrites = FingerprintWrites()
         self._query_change_tracking: bool = (
             True if runtime.query_change_tracking is None else runtime.query_change_tracking
         )
@@ -483,13 +483,7 @@ class BuildScheduler:
                         self._mark_complete(key)
                         continue
                 with self._scheduler_step(step=f"running {_node_label(key)}", key=key):
-                    result: (
-                        ModelExecutionResult
-                        | SeedExecutionResult
-                        | FunctionExecutionResult
-                        | SqlTestExecutionResult
-                        | LoadExecutionResult
-                    ) = self._execute_node(key=key, connection=connection)
+                    result: BuildNodeResult = self._execute_node(key=key, connection=connection)
                 connection = self._connection_recovery.usable(connection)
                 with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
                     self._handle_completion(key=key, result=result)
@@ -1187,15 +1181,7 @@ class BuildScheduler:
         self._source_audit_results.extend(audit_run.audit_results)
         return audit_run.blocked
 
-    def _execute_node(
-        self, *, key: CompiledObjectKey, connection: Any
-    ) -> (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-    ):
+    def _execute_node(self, *, key: CompiledObjectKey, connection: Any) -> BuildNodeResult:
         resource_kind: str = self._canonical_resource_kind(key=key)
         planned: ModelPlanEntry | None = self._indexes.model_entries_by_key.get(key)
         with ResourceAttemptLifecycle(
@@ -1218,13 +1204,7 @@ class BuildScheduler:
                     on_statement_complete=self._on_statement_complete,
                 ),
             ):
-                result: (
-                    ModelExecutionResult
-                    | SeedExecutionResult
-                    | FunctionExecutionResult
-                    | SqlTestExecutionResult
-                    | LoadExecutionResult
-                ) = self._at_node_boundary(
+                result: BuildNodeResult = self._at_node_boundary(
                     key=key,
                     connection=connection,
                     work=lambda: self._execute_node_with_cost_context(
@@ -1284,23 +1264,10 @@ class BuildScheduler:
 
     def _execute_node_with_cost_context(
         self, *, key: CompiledObjectKey, connection: Any
-    ) -> (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-    ):
+    ) -> BuildNodeResult:
         """Execute a single node. Runs in a worker thread (or scheduler thread for serial)."""
 
-        failure: (
-            ModelExecutionResult
-            | SeedExecutionResult
-            | FunctionExecutionResult
-            | SqlTestExecutionResult
-            | LoadExecutionResult
-            | None
-        ) = self._enter_node_warehouse(key=key, connection=connection)
+        failure: BuildNodeResult | None = self._enter_node_warehouse(key=key, connection=connection)
         if failure is not None:
             return failure
         if key.resource_type == CompiledResourceType.SEED:
@@ -1358,14 +1325,7 @@ class BuildScheduler:
 
     def _enter_node_warehouse(
         self, *, key: CompiledObjectKey, connection: Any
-    ) -> (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-        | None
-    ):
+    ) -> BuildNodeResult | None:
         """Put `connection` on the node's warehouse; the node's own kind of failure if not."""
 
         failure: str | None = self._switch_failure(key=key, connection=connection)
@@ -1389,13 +1349,7 @@ class BuildScheduler:
 
     def _node_error_result(
         self, *, key: CompiledObjectKey, connection: Any, error: Exception
-    ) -> (
-        ModelExecutionResult
-        | SeedExecutionResult
-        | FunctionExecutionResult
-        | SqlTestExecutionResult
-        | LoadExecutionResult
-    ):
+    ) -> BuildNodeResult:
         """Node `key`'s failure for `error`, which escapes instead when it stops the build."""
 
         if stops_build(error):
@@ -1408,6 +1362,7 @@ class BuildScheduler:
             error=error,
             code=node_error_code(error),
             phase=ExecutionPhase.EXECUTE,
+            rows=self._progress.rows(key),
         )
 
     def _scheduler_failure(
@@ -1497,7 +1452,7 @@ class BuildScheduler:
                 run_id=self._run_id,
                 query_change_tracking=self._query_change_tracking,
                 schema_prepared=self._schema_prepared,
-                fingerprint_writes=self._fingerprint_writes,
+                fingerprint_writes=self.fingerprint_writes,
             )
         if result.status == ExecutionStatus.SUCCESS:
             result = self._with_seed_audits(key=key, result=result, connection=connection)
@@ -1721,7 +1676,7 @@ class BuildScheduler:
                             on_batch_complete=self._on_batch_complete,
                             watermark_resolver=self._watermark_resolver,
                             bound_views=bound_views,
-                            fingerprint_writes=self._fingerprint_writes,
+                            fingerprint_writes=self.fingerprint_writes,
                             dynamic_hold=self._runtime.dynamic_hold,
                             build_warehouse=self._build_warehouse,
                         ),
@@ -1825,13 +1780,7 @@ class BuildScheduler:
         self,
         *,
         key: CompiledObjectKey,
-        result: (
-            ModelExecutionResult
-            | SeedExecutionResult
-            | FunctionExecutionResult
-            | SqlTestExecutionResult
-            | LoadExecutionResult
-        ),
+        result: BuildNodeResult,
     ) -> None:
         """Process a completed node: record its result and outcome, and enqueue what is ready."""
 

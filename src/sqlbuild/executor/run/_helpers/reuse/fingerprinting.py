@@ -39,7 +39,7 @@ def write_model_fingerprint(
     audit_results: tuple[AuditExecutionResult, ...] = (),
     fingerprint_writes: FingerprintWrites | None = None,
 ) -> tuple[str, ...]:
-    """Write the model's fingerprint unless the latest row matches; raise when the write fails."""
+    """Write the model's fingerprint, or hold an unchanged one; raise when the write fails."""
 
     if not query_change_tracking:
         return ()
@@ -78,7 +78,7 @@ def write_model_fingerprint(
             ts=datetime.now(tz=UTC),
         )
         location: FingerprintTableLocation = (entry.destination.database, target_schema)
-        if fingerprint_writes is not None and not fingerprint_writes.records(
+        if fingerprint_writes is not None and fingerprint_writes.holds(
             location=location, previous=entry.previous_fingerprint, current=fingerprint
         ):
             return ()
@@ -89,7 +89,7 @@ def write_model_fingerprint(
         )
         with setting_up as requested_setup:
             execute_fn: Any = adapter.execute
-            set_up: bool = write_fingerprint(
+            _ = write_fingerprint(
                 ensure_table=requested_setup,
                 connection=connection,
                 execute=execute_fn,
@@ -104,9 +104,7 @@ def write_model_fingerprint(
                 render_create_index_sqls=adapter.render_create_fingerprint_index_sqls,
             )
             if fingerprint_writes is not None:
-                fingerprint_writes.written(
-                    location=location, requested_setup=requested_setup, set_up=set_up
-                )
+                fingerprint_writes.written(location=location)
     except Exception as exc:
         raise FingerprintWriteError(kind="model", name=entry.name, error=exc) from exc
     return ()

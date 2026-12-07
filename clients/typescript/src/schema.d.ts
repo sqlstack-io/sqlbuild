@@ -3273,6 +3273,8 @@ export interface components {
         /** @description One location target the person can view, with the actions allowed on at least one of its nodes. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
+            /** @description The target's adapter, such as `snowflake` or `duckdb`, from its current publication; null when it published no connection. */
+            adapter?: string | null;
             /** Format: uuid */
             location_id: string;
             name: string;

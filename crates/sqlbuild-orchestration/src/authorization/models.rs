@@ -11,6 +11,8 @@ pub struct LocationAccess {
     pub location_id: Uuid,
     pub name: String,
     pub target: String,
+    /// The target's adapter, such as `snowflake` or `duckdb`, from its current publication; null when it published no connection.
+    pub adapter: Option<String>,
     pub actions: Vec<Action>,
 }
 

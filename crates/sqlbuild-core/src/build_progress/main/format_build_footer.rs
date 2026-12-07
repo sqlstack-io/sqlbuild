@@ -30,7 +30,11 @@ pub fn format_build_footer(
         (CompletionState::Fail, "Completed with errors".to_owned())
     } else if checks.ignored > 0 {
         (CompletionState::Warn, ignored_label(checks.ignored))
-    } else if result.warning_count > 0 || nodes.warn > 0 || checks.warn > 0 {
+    } else if result.warning_count > 0
+        || result.unrecorded_fingerprints.is_some()
+        || nodes.warn > 0
+        || checks.warn > 0
+    {
         (CompletionState::Warn, "Completed with warnings".to_owned())
     } else {
         (CompletionState::Ok, "Completed successfully".to_owned())

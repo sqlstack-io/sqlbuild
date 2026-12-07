@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 
 use pyo3::exceptions::{PyKeyError, PyRuntimeError};
-use pyo3::prelude::{Bound, Py, PyAny, PyResult, pyfunction};
+use pyo3::prelude::{Bound, Py, PyAny, PyResult, Python, pyfunction};
 use pyo3::types::{PyAnyMethods, PyDict, PyDictMethods};
 use serde_json::{Value, json};
 use sqlload::adapters::session::models::SessionConnection;
+use sqlload::committed_rows::types::CommittedRows;
 use sqlload::loader::models::PlanOptions;
 
 use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER};
@@ -14,23 +15,25 @@ use crate::runs::main::run_project::run_project;
 use crate::runs::models::ProjectRun;
 use crate::sessions::main::session_connection::session_connection;
 
-/// Load `project` (SQLLoad TOML) through `sessions`; `{tables, planned, missing}` JSON, nothing loaded when `require` misses.
+/// Load `project` (SQLLoad TOML) through `sessions`, calling `on_rows` with the rows committed so far after each commit; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
-#[pyo3(signature = (*, project, sessions, tables, reload = false))]
+#[pyo3(signature = (*, project, sessions, plan, on_rows = None))]
 pub(crate) fn run_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
-    tables: (Vec<String>, Vec<String>),
-    reload: bool,
+    plan: (Vec<String>, Vec<String>, bool),
+    on_rows: Option<Py<PyAny>>,
 ) -> PyResult<String> {
+    let committed: Option<CommittedRows> = on_rows.map(committed_rows);
     let run: ProjectRun = detached_load(
         (project, sessions),
-        (tables, reload),
+        plan,
         |project, (connections, options, require)| {
             run_project(
                 (&project, Vec::new(), None),
                 connections,
                 (options, require),
+                committed,
             )
         },
     )?;
@@ -56,6 +59,17 @@ pub(crate) fn run_report(run: ProjectRun) -> String {
     json!({"tables": rows, "planned": run.planned, "missing": run.missing}).to_string()
 }
 
+/// `on_rows` as SQLLoad's committed-rows callback, called from the committing table's thread with the interpreter attached only for the call; an error it raises is reported as unraisable and the load goes on.
+pub(crate) fn committed_rows(on_rows: Py<PyAny>) -> CommittedRows {
+    std::sync::Arc::new(move |total: u64| {
+        Python::attach(|py| {
+            if let Err(error) = on_rows.call1(py, (total,)) {
+                error.write_unraisable(py, None);
+            }
+        });
+    })
+}
+
 /// SQLLoad's connections, plan options and required tables for one plan or run from Python.
 pub(crate) type LoadRequest = (
     BTreeMap<String, SessionConnection>,
@@ -63,13 +77,12 @@ pub(crate) type LoadRequest = (
     Vec<String>,
 );
 
-/// `work` on `project` and its load request (`sessions`, `tables`, `reload`), with the GIL released.
+/// `work` on `project` and its load request (`sessions` and the `(select, require, reload)` plan), with the GIL released.
 pub(crate) fn detached_load<T: Send>(
     (project, sessions): (&str, &Bound<'_, PyDict>),
-    (tables, reload): ((Vec<String>, Vec<String>), bool),
+    (select, require, reload): (Vec<String>, Vec<String>, bool),
     work: impl FnOnce(String, LoadRequest) -> Result<T, String> + Send,
 ) -> PyResult<T> {
-    let (select, require): (Vec<String>, Vec<String>) = tables;
     let options = PlanOptions {
         select,
         reload,

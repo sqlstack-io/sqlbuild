@@ -3,6 +3,7 @@
 	import type { RunNode } from '$lib/api';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
 	import { nodeLabel, outcomeCounts, shortRunId } from '$lib/operate/labels';
+	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -12,6 +13,7 @@
 	import RunDrawer from './run-drawer.svelte';
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
+	import { heldBy, rootFailed } from './utils/job-outcomes';
 	import { attemptFailure, failureLine } from '$lib/run/failure';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
@@ -114,8 +116,30 @@
 				{#if run?.statusReason && nodes.some((n) => n.status === 'not_run')}<p class="said" data-testid="job-stopped">Stopped: {run.statusReason}</p>{/if}
 			</div>
 		{:else if outcome === 'blocked'}
-			<!-- Nothing of its own failed, so what stopped it is upstream, in another job. -->
-			<p class="blocked" data-testid="job-error">Blocked: {blocker ?? 'an upstream node failed'}</p>
+			<!-- Nothing of its own failed, so what stopped it is upstream: the failure that held it, the nodes of its own that
+			     skipped because of it, and what that left of the job. -->
+			{@const held = heldBy(jobKey, view.detail?.rootFailures ?? [])}
+			{@const skipped = nodes.filter((n) => n.status === 'skipped')}
+			{@const ran = job.counts.built + job.counts.running + job.counts.failed}
+			<ol class="chain" data-testid="job-error">
+				<li class="root">
+					{#if held}
+						<span class="from">{held.root.jobKey}</span> ·
+						{#if held.root.nodeKey}<!-- raw-button: opens the failed node in the panel --><button class="failed-node" onclick={() => view.clickNode(held.root.nodeKey!)} title="Open {nodeLabel(held.root.nodeKey)}">{rootFailed(held)}</button>{:else}{rootFailed(held)}{/if}
+						{#if held.moreJobs}<span class="faint"> · and {held.moreJobs} more {held.moreJobs === 1 ? 'job' : 'jobs'}</span>{/if}
+					{:else}
+						{blocker ?? 'an upstream node failed'}
+					{/if}
+				</li>
+				{#if skipped.length}
+					<li class="skipped">
+						{#each skipped.slice(0, 2) as n, i (n.nodeKey)}{#if i}<span>,&nbsp;</span>{/if}<!-- raw-button: opens the skipped node in the panel --><button class="node-link" onclick={() => view.clickNode(n.nodeKey)}>{nodeLabel(n.nodeKey)}</button>{/each}
+						{#if skipped.length > 2}<span class="faint"> +{groupedCount(skipped.length - 2)}</span>{/if}
+						<span class="faint"> skipped</span>
+					</li>
+				{/if}
+				<li class="here">{groupedCount(job.counts.skipped)} {job.counts.skipped === 1 ? 'node' : 'nodes'} in this job skipped · {groupedCount(ran)} ran</li>
+			</ol>
 		{/if}
 		{#if run?.staleReads.length}
 			<div class="stale" data-testid="job-stale-reads">
@@ -258,7 +282,7 @@
 		white-space: nowrap;
 	}
 	.error,
-	.blocked {
+	.chain {
 		margin: 0 0 10px;
 		font-size: 12.5px;
 		overflow-wrap: anywhere;
@@ -281,8 +305,53 @@
 		font-size: 12px;
 		overflow-wrap: anywhere;
 	}
-	.blocked {
+	/* What held a blocked job back, as steps down a thin rule: the failure upstream, the job's own nodes it skipped,
+	   and what that left of the job. */
+	.chain {
+		padding: 0;
+		list-style: none;
 		color: var(--muted-foreground);
+		line-height: 18px;
+	}
+	.chain li {
+		position: relative;
+		padding: 0 0 8px 16px;
+	}
+	.chain li:last-child {
+		padding-bottom: 0;
+	}
+	.chain li::before {
+		position: absolute;
+		top: 6px;
+		left: 0;
+		box-sizing: border-box;
+		width: 7px;
+		height: 7px;
+		border: 1px solid var(--sb-text-faint);
+		border-radius: 50%;
+		content: '';
+	}
+	.chain li:not(:last-child)::after {
+		position: absolute;
+		top: 15px;
+		bottom: 1px;
+		left: 3px;
+		border-left: 1px solid var(--border);
+		content: '';
+	}
+	.chain .root::before {
+		border-color: var(--sb-error);
+		background: var(--sb-error);
+	}
+	.chain .root .failed-node {
+		color: var(--sb-error);
+	}
+	.chain .from,
+	.chain .here {
+		color: var(--foreground);
+	}
+	.chain .from {
+		font-family: var(--font-mono);
 	}
 	.faint {
 		color: var(--sb-text-faint);
