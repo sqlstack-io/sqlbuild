@@ -1949,10 +1949,25 @@ jobs:
       # Version Guard holds a merge group with releasable commits when it starts during a release
       # attempt. This repeats the hold once the group's suites have run, so an attempt that
       # started meanwhile does not see main move under its checked release pull request.
+      - name: Create delivery token
+        id: delivery-token
+        # Without the token, hold still labels and cancels with github.token; it must not stop merges.
+        continue-on-error: true
+        if: github.event_name == 'merge_group'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
+          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Hold releasable merges during a release attempt
         if: github.event_name == 'merge_group'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token || github.token }}
+          WORKFLOW_GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
