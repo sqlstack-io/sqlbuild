@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
 use crate::runs::_helpers::lifecycle::checks::check_execution_history;
 use crate::runs::_helpers::lifecycle::claims::release_nodes;
-use crate::runs::_helpers::lifecycle::nodes::project_node;
+use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::constants::WORKER_LOST_ERROR_CODE;
 use crate::runs::models::{ChangingRun, RunChange, RunChangeRequest, RunOutcome, RunRequest};
@@ -73,6 +73,21 @@ pub(crate) async fn project_run_state(
         | RunChange::SinkDeliveries { .. } => {}
         RunChange::NodeStarted { .. } | RunChange::NodeFinished { .. } => {
             return project_node(transaction, (request, &state.node_counts_json), cursor).await;
+        }
+        RunChange::Planned { node_keys } => {
+            transaction = project_planned(transaction, (request.run_id, node_keys)).await?;
+            let counts;
+            (transaction, counts) = count_nodes(transaction, request.run_id).await?;
+            (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET node_counts_json=$1, node_set_storage_id=$3 WHERE run_id=$2",
+                vec![
+                    Parameter::Json(json!(counts)),
+                    Parameter::Id(request.run_id),
+                    Parameter::Integer(cursor),
+                ],
+            )
+            .await?;
         }
         RunChange::NodeLog {
             node_key,

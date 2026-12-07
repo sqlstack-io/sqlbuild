@@ -818,6 +818,8 @@ pub(crate) struct NodeActionsTestCase {
     pub(crate) command: crate::runs::models::RunCommand,
     /// The nodes the run froze; a janitor freezes none.
     pub(crate) selection: &'static [&'static str],
+    /// The nodes the run's plan names, reported before any report, or none for a run that reports no plan.
+    pub(crate) planned: Option<&'static [&'static str]>,
     /// Each reported node with its outcome and action.
     pub(crate) reports: &'static [(
         &'static str,
@@ -826,7 +828,7 @@ pub(crate) struct NodeActionsTestCase {
     )],
     /// Each listed node's key, status and action, in key order.
     pub(crate) expected_nodes: &'static [(&'static str, &'static str, Option<&'static str>)],
-    /// The error of a report the run refuses, for a node outside a build's selection.
+    /// The error of a change the run refuses: a node that is not one of its nodes, or a clone plan naming a node outside its selection.
     pub(crate) expected_refusal: Option<&'static str>,
 }
 

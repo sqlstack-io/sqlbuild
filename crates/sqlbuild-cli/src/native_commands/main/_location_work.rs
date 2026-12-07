@@ -246,11 +246,16 @@ async fn perform_work(
             jobs,
             given,
             members,
+            previews,
             ..
         } => {
             let planned = plan_location(
                 (options, runtime),
-                (((&selection, &jobs), &members), (&settings, &given), fresh),
+                (
+                    ((&selection, &jobs), &members),
+                    (&settings, &given),
+                    (fresh, previews),
+                ),
                 copy,
                 expires,
             )

@@ -76,13 +76,51 @@ pub(crate) fn resource_types_by_name(
         .map(|entry| {
             Ok((
                 native_field(entry, "name")?.extract()?,
-                native_field(entry, "key")?
-                    .getattr("resource_type")?
-                    .str()?
-                    .extract()?,
+                resource_type(entry)?,
             ))
         })
         .collect()
+}
+
+/// A plan entry's resource type, such as `model` or `function`.
+fn resource_type(entry: &Bound<'_, PyAny>) -> PyResult<String> {
+    native_field(&native_field(entry, "key")?, "resource_type")?.extract()
+}
+
+/// What a clone would do to each relation, in the order it plans them: the run node, the action, and where it copies from and to. Whether the origin holds a relation shows only when it runs.
+pub(crate) fn clone_plan_nodes(
+    pipeline: &Bound<'_, PyAny>,
+    zero_copy: bool,
+) -> PyResult<Vec<serde_json::Value>> {
+    let mut origins: HashMap<String, Option<String>> = HashMap::new();
+    for entry in entries(pipeline, &ORIGIN_ENTRY_GROUPS)? {
+        origins.insert(
+            native_field(&entry, "name")?.extract()?,
+            relation_text(&entry)?,
+        );
+    }
+    let mut nodes: Vec<serde_json::Value> = Vec::new();
+    for entry in entries(pipeline, &DESTINATION_ENTRY_GROUPS)? {
+        let name: String = native_field(&entry, "name")?.extract()?;
+        let kind: String = resource_type(&entry)?;
+        let view: bool = kind == NODE_TYPE_MODEL
+            && native_field(&native_field(&entry, "materialization_type")?, "value")?
+                .extract::<String>()?
+                == VIEW_MATERIALIZATION;
+        let action: &str = match (kind.as_str(), view, zero_copy) {
+            ("function", _, _) => "recreate_function",
+            (_, true, _) => "recreate_view",
+            (_, false, true) => "clone",
+            (_, false, false) => "copy",
+        };
+        nodes.push(serde_json::json!({
+            "node": format!("{kind}:{name}"),
+            "action": action,
+            "origin": origins.get(&name).cloned().flatten(),
+            "destination": relation_text(&entry)?,
+        }));
+    }
+    Ok(nodes)
 }
 
 fn relation_text(entry: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
@@ -262,6 +300,7 @@ fn execution_input<'py>(
             "allow_namespace_retention_decrease",
             PyBool::new(py, allow_decrease).to_owned().into_any(),
         ),
+        ("on_start", on_item.getattr("started")?),
         ("on_item", on_item),
         ("concurrency", PyInt::new(py, limit).into_any()),
         ("connection_config", connection_config),
@@ -402,6 +441,16 @@ pub(crate) fn execute_clone_plan<'py>(
     )
     .and_then(|value| pyo3::Bound::new(py, value))
     .map(pyo3::Bound::into_any)?;
+    let resource_types: HashMap<String, String> = resource_types_by_name(pipeline)?;
+    if let Some(worker) = &invocation.worker {
+        worker.planned(
+            py,
+            resource_types
+                .iter()
+                .map(|(name, kind)| format!("{kind}:{name}"))
+                .collect(),
+        )?;
+    }
     let printer: Py<CloneItemPrinter> = Py::new(
         py,
         CloneItemPrinter {
@@ -409,7 +458,7 @@ pub(crate) fn execute_clone_plan<'py>(
             style: invocation.style,
             relation_width: relation_width(pipeline)?,
             event_writer: event_writer.clone().unbind(),
-            resource_types: resource_types_by_name(pipeline)?,
+            resource_types,
             worker: invocation.worker.clone(),
         },
     )?;

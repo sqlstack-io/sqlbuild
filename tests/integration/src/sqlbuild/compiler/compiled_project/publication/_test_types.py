@@ -1416,6 +1416,18 @@ class CloneJanitorJobTestCase:
 
 
 @dataclass(frozen=True)
+class CloneJanitorPlanTestCase:
+    description: str
+    # The project, scheduled build job and warehouse the location serves.
+    worker: WorkerExecutionTestCase
+    # The clone or janitor command a person plans, and runs after it.
+    command: list[str]
+    # Each node the plan names, with what it would do; `worker.warehouse_query` counts 0 before
+    # the run and 1 after it.
+    expected_plan: dict[str, str]
+
+
+@dataclass(frozen=True)
 class AdhocCloneTestCase:
     description: str
     # The project and scheduled clone job whose run the ad-hoc clone names.

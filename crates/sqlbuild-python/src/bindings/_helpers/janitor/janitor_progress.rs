@@ -1,5 +1,6 @@
 //! Streamed janitor phase and action lines, as the executor's progress callbacks.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -89,6 +90,67 @@ fn node_key(phase: JanitorPhase, name: &str) -> String {
     format!("{kind}:{name}")
 }
 
+/// The run node of every action the janitor plan `plan` takes, with that action, in each phase the executor runs for it.
+pub(crate) fn plan_nodes(plan: &JanitorPlanText) -> BTreeMap<String, &'static str> {
+    let actions = |phase: JanitorPhase, action: &'static str, names: Vec<&String>| {
+        names
+            .into_iter()
+            .map(move |name| (node_key(phase, name), action))
+            .collect::<Vec<(String, &'static str)>>()
+    };
+    let (deleted, archived, deleted_archives) = if plan.direct_mode {
+        (
+            Vec::new(),
+            plan.archive_candidates
+                .iter()
+                .map(|item| &item.name)
+                .collect(),
+            plan.archive_deletions
+                .iter()
+                .map(|item| &item.name)
+                .collect(),
+        )
+    } else {
+        (plan.candidates.iter().collect(), Vec::new(), Vec::new())
+    };
+    [
+        actions(JanitorPhase::DeleteRelations, "deleted", deleted),
+        actions(JanitorPhase::Archive, "archived", archived),
+        actions(JanitorPhase::DeleteArchives, "deleted", deleted_archives),
+        actions(
+            JanitorPhase::DropOldNameViews,
+            "dropped",
+            plan.old_name_drops.iter().map(|view| &view.name).collect(),
+        ),
+        actions(
+            JanitorPhase::DropOldNameViews,
+            "recorded",
+            plan.old_name_missing
+                .iter()
+                .map(|view| &view.name)
+                .collect(),
+        ),
+        actions(
+            JanitorPhase::DropQueryArtifacts,
+            "dropped",
+            plan.query_artifacts.iter().collect(),
+        ),
+        actions(
+            JanitorPhase::DropReviewSchemas,
+            "dropped",
+            plan.review_schemas.iter().collect(),
+        ),
+        actions(
+            JanitorPhase::PruneDirectState,
+            "pruned",
+            plan.state_prunes.iter().map(|(name, _)| name).collect(),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// What a janitor item did, as a run node records it.
 fn node_action(action: &str) -> PyResult<NodeAction> {
     serde_json::from_value(serde_json::Value::from(action))
@@ -114,6 +176,15 @@ impl JanitorProgressPrinter {
             started: Instant::now(),
         });
         TransientStatusReporter::start(self.status.bind(py), message)
+    }
+
+    /// A server run records the action on `name` as started when a connection begins it.
+    #[pyo3(signature = (*, phase, name))]
+    fn item_started(&self, py: Python<'_>, phase: &str, name: &str) -> PyResult<()> {
+        match &self.worker {
+            Some(worker) => worker.start_action(py, &node_key(self::phase(phase)?, name)),
+            None => Ok(()),
+        }
     }
 
     /// Record and print one finished action; `item` is its finished `JanitorProgressItem`.

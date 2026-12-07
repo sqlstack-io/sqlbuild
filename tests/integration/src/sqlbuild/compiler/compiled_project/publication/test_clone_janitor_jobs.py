@@ -16,10 +16,13 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     AdhocCloneTestCase,
     AdhocJanitorBoundTestCase,
     CloneJanitorJobTestCase,
+    CloneJanitorPlanTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    plan_nodes,
     scheduled_worker,
+    signed_in_admin,
     wait_for_run,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
@@ -149,6 +152,32 @@ _STALE_ORDERS: WorkerExecutionTestCase = WorkerExecutionTestCase(
 )
 
 
+_ORDER_TOTALS_COPIED: str = "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'main' AND table_name = 'order_totals'"
+# The clone project with a job that builds `orders` alone, so nothing has copied `order_totals` yet.
+_CLONE_ORIGIN: WorkerExecutionTestCase = replace(
+    _CLONE,
+    default_job_files={
+        "orchestration/jobs/annual_orders_job.toml": (
+            'name = "annual_orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
+        ),
+    },
+    warehouse_query=_ORDER_TOTALS_COPIED,
+)
+_CLONE_COMMAND: list[str] = ["clone", "--from", "production", "--select", "orders", "order_totals"]
+_PLANNED_CLONE: dict[str, str] = {"model:orders": "copy", "model:order_totals": "copy"}
+_JANITOR_COMMAND: list[str] = ["janitor", "--retention-days", "0"]
+# The served location keeps direct-mode state, which the janitor prunes too.
+_PLANNED_JANITOR: dict[str, str] = {
+    "relation:main.old_orders": "archived",
+    "state:main._sqlbuild_consumption": "pruned",
+    "state:main._sqlbuild_fingerprints": "pruned",
+}
+# The stale table under a project that keeps nothing, so a janitor as strict as it may run.
+_STALE_ORDERS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
+    _STALE_ORDERS, files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 0\n"}
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -161,12 +190,9 @@ _STALE_ORDERS: WorkerExecutionTestCase = WorkerExecutionTestCase(
             },
         ),
         CloneJanitorJobTestCase(
-            description="a clone job's unmanaged upstream source needs no copy",
+            description="a clone job's unmanaged upstream source is not in its plan, so not in its run",
             worker=_CLONE_WITH_SOURCE,
-            expected_nodes={
-                "model:orders": ("success", "copied"),
-                "source:raw_orders": ("success", None),
-            },
+            expected_nodes={"model:orders": ("success", "copied")},
         ),
         CloneJanitorJobTestCase(
             description="a janitor job archives what the project no longer builds",
@@ -201,6 +227,13 @@ def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_wi
         node["node_key"]: (node["status"], node["action"]) for node in nodes
     }
     assert listed == test_case.expected_nodes, f"{test_case.description}: {log}"
+    started: dict[str, bool] = {
+        node["node_key"]: node["started_at"] is not None and node["started_at"] <= node["ended_at"]
+        for node in nodes
+    }
+    assert started == dict.fromkeys(test_case.expected_nodes, True), (
+        f"{test_case.description}: each object starts before it finishes"
+    )
     with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
         assert (
             warehouse.execute(test_case.worker.warehouse_query).fetchall()
@@ -474,3 +507,100 @@ def test_given_an_ad_hoc_janitor_as_strict_as_the_project_or_gentler_when_launch
     assert (run["status"], archived) == ("success", test_case.expected_archived), (
         f"{test_case.description}: {log}"
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CloneJanitorPlanTestCase(
+            description="a clone",
+            worker=_CLONE_ORIGIN,
+            command=_CLONE_COMMAND,
+            expected_plan=_PLANNED_CLONE,
+        ),
+        CloneJanitorPlanTestCase(
+            description="a janitor",
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan=_PLANNED_JANITOR,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_names_each_node_and_changes_nothing(
+    test_case: CloneJanitorPlanTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        test_case.worker,
+        server_arguments=("--password-origin", "https://control.example.com"),
+        serve_location=True,
+    ) as worker:
+        planned: dict[str, str] = plan_nodes(worker, signed_in_admin(worker), test_case.command)
+        log: str = worker.log.read_text()
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        rows: list[tuple[Any, ...]] = warehouse.execute(test_case.worker.warehouse_query).fetchall()
+
+    assert planned == test_case.expected_plan, f"{test_case.description}: {log}"
+    assert rows == [(0,)], f"{test_case.description}: a plan changes nothing"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CloneJanitorPlanTestCase(
+            description="a clone",
+            worker=_CLONE_ORIGIN,
+            command=_CLONE_COMMAND,
+            expected_plan=_PLANNED_CLONE,
+        ),
+        CloneJanitorPlanTestCase(
+            description="a janitor",
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
+            command=_JANITOR_COMMAND,
+            expected_plan=_PLANNED_JANITOR,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_planned_clone_or_janitor_when_its_command_runs_then_its_run_has_exactly_the_planned_nodes(
+    test_case: CloneJanitorPlanTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        test_case.worker,
+        server_arguments=("--password-origin", "https://control.example.com"),
+        serve_location=True,
+    ) as worker:
+        session: tuple[str, str] = signed_in_admin(worker)
+        planned: dict[str, str] = plan_nodes(worker, session, test_case.command)
+        run_id: str = str(uuid4())
+        _ = person_request(
+            worker.api,
+            "/api/control/runs/adhoc",
+            body={"location_id": worker.api.location_id, "target": "development"}
+            | {"run_id": run_id, "command": test_case.command, "reason": "Run the plan"}
+            | {"priority": 0},
+            session=session,
+        )
+        _ = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+        ran: dict[str, str] = {
+            node["node_key"]: node["status"]
+            for node in person_read(
+                worker.api,
+                f"/api/control/locations/{worker.api.location_id}/targets/development/runs/{run_id}/nodes",
+                session=session,
+            )
+        }
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        rows: list[tuple[Any, ...]] = warehouse.execute(test_case.worker.warehouse_query).fetchall()
+
+    assert planned == test_case.expected_plan, test_case.description
+    assert ran == dict.fromkeys(planned, "success"), test_case.description
+    assert rows == [(1,)], test_case.description

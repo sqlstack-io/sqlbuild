@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
 use pyo3::exceptions::{PyException, PyValueError};
-use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyList, PyString};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
@@ -16,11 +16,16 @@ use sqlbuild_state::warehouse_state::main::warehouse_state::warehouse_state;
 use sqlbuild_state::warehouse_state::models::WarehouseState;
 
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
-use crate::bindings::_helpers::cli::dispatch::with_routed_request;
+use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
+use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
+use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
 use crate::bindings::_helpers::location_command::constants::PLAN_FAILED_CODE;
 use crate::bindings::_helpers::location_command::types::HeldProject;
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
+use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
+use sqlbuild_cli::dispatch::models::Dispatch;
+use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
@@ -67,43 +72,24 @@ fn requested_state(
     Ok(state)
 }
 
-/// One plan request's reply: `sqb plan`'s exit code and JSON output, or why it failed; a group member's plan counts the request's `upstream` nodes as built.
+/// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built.
 pub(super) fn runtime_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
     request: &Value,
 ) -> PyResult<Value> {
-    let mut argv: Vec<String> = serde_json::from_value(request["argv"].clone())
+    let argv: Vec<String> = serde_json::from_value(request["argv"].clone())
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
-    let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request)?;
-    let pinned = pinned_plan(py, request)?;
-    let upstream: BTreeSet<String> = match request.get("upstream") {
-        Some(upstream) => serde_json::from_value(upstream.clone())
+    let previews: RunCommand = match request.get("previews") {
+        Some(previews) => serde_json::from_value(previews.clone())
             .map_err(|error| PyValueError::new_err(error.to_string()))?,
-        None => BTreeSet::new(),
+        None => RunCommand::Build,
     };
-    argv.extend(pinned.flags.clone());
-    let planned = || -> PyResult<(i32, Option<String>)> {
-        let argv: Vec<Bound<'_, PyString>> =
-            argv.iter().map(|part| PyString::new(py, part)).collect();
-        let args = field(&parse_cli_invocation(py, argv, false)?, "args")?;
-        if args.is_none() {
-            return Err(PyException::new_err("the plan command line is invalid"));
-        }
-        if !select.is_empty() {
-            args.setattr("select", PyList::new(py, &select)?)?;
-        }
-        let project = match held {
-            Some((discovered, compiled)) => PlanProject::Held {
-                discovered,
-                compiled,
-            },
-            None => PlanProject::Compiled,
-        };
-        with_routed_request(&args, |request| location_plan(request, (project, &state)))
+    let planned = match previews {
+        RunCommand::Clone | RunCommand::Janitor => previewed(py, (&argv, &select), previews),
+        _ => build_plan(py, held, request, (argv, &select)),
     };
-    let planned = within_pinned_build(&pinned, || with_group_upstream(upstream, planned));
     Ok(match planned {
         Ok((exit_code, Some(output))) => json!({"exit_code": exit_code, "output": output}),
         Ok((_, None)) => {
@@ -122,6 +108,70 @@ pub(super) fn runtime_plan<'py>(
         }
         Err(error) => return Err(error),
     })
+}
+
+/// The parsed arguments of a plan's command line, with its frozen node names selected.
+fn parsed_args<'py>(
+    py: Python<'py>,
+    (argv, select): (&[String], &[String]),
+) -> PyResult<Bound<'py, PyAny>> {
+    let argv: Vec<Bound<'_, PyString>> = argv.iter().map(|part| PyString::new(py, part)).collect();
+    let args = field(&parse_cli_invocation(py, argv, false)?, "args")?;
+    if args.is_none() {
+        return Err(PyException::new_err("the plan command line is invalid"));
+    }
+    if !select.is_empty() {
+        args.setattr("select", PyList::new(py, select)?)?;
+    }
+    Ok(args)
+}
+
+/// What a clone or janitor command would do, planned by the command itself without running it, as a plan document.
+fn previewed(
+    py: Python<'_>,
+    (argv, select): (&[String], &[String]),
+    previews: RunCommand,
+) -> PyResult<(i32, Option<String>)> {
+    let args = parsed_args(py, (argv, select))?;
+    let Dispatch::Run(route, None) = command_dispatch(&command_facts(&args)?) else {
+        return Err(PyException::new_err("the plan command line is invalid"));
+    };
+    let request = Invocation::new(&args)?.value(route.arguments[0].source)?;
+    let document: Value = if previews == RunCommand::Clone {
+        clone_plan_document(py, &request)?
+    } else {
+        janitor_plan_document(py, &request)?
+    };
+    Ok((0, Some(document.to_string())))
+}
+
+/// `sqb plan` of a build from the request's synced state; a group member's plan counts the request's `upstream` nodes as built.
+fn build_plan<'py>(
+    py: Python<'py>,
+    held: Option<&HeldProject<'py>>,
+    request: &Value,
+    (mut argv, select): (Vec<String>, &[String]),
+) -> PyResult<(i32, Option<String>)> {
+    let state: Arc<WarehouseState> = requested_state(&HELD_STATE, request)?;
+    let pinned = pinned_plan(py, request)?;
+    let upstream: BTreeSet<String> = match request.get("upstream") {
+        Some(upstream) => serde_json::from_value(upstream.clone())
+            .map_err(|error| PyValueError::new_err(error.to_string()))?,
+        None => BTreeSet::new(),
+    };
+    argv.extend(pinned.flags.clone());
+    let planned = || -> PyResult<(i32, Option<String>)> {
+        let args = parsed_args(py, (&argv, select))?;
+        let project = match held {
+            Some((discovered, compiled)) => PlanProject::Held {
+                discovered,
+                compiled,
+            },
+            None => PlanProject::Compiled,
+        };
+        with_routed_request(&args, |request| location_plan(request, (project, &state)))
+    };
+    within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
 /// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.

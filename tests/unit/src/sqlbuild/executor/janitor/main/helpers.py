@@ -691,6 +691,9 @@ class FailingReportProgress:
     def phase_started(self, *, phase: str, total: int) -> None:
         del phase, total
 
+    def item_started(self, *, phase: str, name: str) -> None:
+        del phase, name
+
     def item_finished(self, *, phase: str, item: object) -> None:
         del phase, item
         self._calls += 1

@@ -6,6 +6,7 @@ use std::future::Future;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
+use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -24,10 +25,10 @@ use crate::native_commands::types::{PlanSelection, PlanSettings};
 /// The plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a group's plan holds each member planned on its own in the group's order, its diffs stored under its name, bounded as one plan is, and is never kept.
 pub(super) async fn plan_location(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
-    ((selection, members), settings, fresh): (
+    ((selection, members), settings, (fresh, previews)): (
         (PlanSelection<'_>, &[PlanMember]),
         PlanSettings<'_>,
-        bool,
+        (bool, RunCommand),
     ),
     copy: ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
     stopped: impl Future<Output = Result<(), ControlError>>,
@@ -35,7 +36,7 @@ pub(super) async fn plan_location(
     if members.is_empty() {
         return plan_one(
             (options, runtime),
-            (selection, settings, (fresh, &BTreeSet::new())),
+            (selection, settings, (fresh, &BTreeSet::new(), previews)),
             copy,
             stopped,
         )
@@ -50,13 +51,13 @@ pub(super) async fn plan_location(
     .await
 }
 
-/// One build's plan with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; `upstream` names the nodes earlier group members build, which it counts as built.
+/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone or janitor plans from the live warehouse, so never from the synced copy or a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
-    ((selection, jobs), (settings, given), (fresh, upstream)): (
+    ((selection, jobs), (settings, given), (fresh, upstream, previews)): (
         PlanSelection<'_>,
         PlanSettings<'_>,
-        (bool, &BTreeSet<String>),
+        (bool, &BTreeSet<String>, RunCommand),
     ),
     ((client, session_id, generation), pings): (
         (&LocationWorkClient, Uuid, i64),
@@ -69,10 +70,25 @@ async fn plan_one(
         select,
         given,
         consumption,
-    } = match member_input(options, (selection, jobs), (settings, given)) {
+    } = match member_input(options, (selection, jobs), (settings, given), previews) {
         Ok(input) => input,
         Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
     };
+    if previews != RunCommand::Build {
+        let request = json!({"plan": {
+            "argv": argv,
+            "select": select,
+            "previews": previews,
+            "project_dir": options.project_dir,
+            "target": options.target,
+        }});
+        if let Some(pings) = pings {
+            pings.set_step(PLANNING_STEP);
+        }
+        return Ok(run_plan(runtime, request, stopped)
+            .await?
+            .map(|plan| (plan, None)));
+    }
     let planned: HeldCopy =
         match read_copy(options, (client, session_id, generation), consumption).await? {
             Ok(planned) => planned,

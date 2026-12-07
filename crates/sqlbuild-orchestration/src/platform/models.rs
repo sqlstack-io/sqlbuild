@@ -589,6 +589,12 @@ pub enum LocationWork {
         /// A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         members: Vec<PlanMember>,
+        /// What the plan previews: a build's `sqb plan`, or what a clone or janitor would do, planned without running it.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::runs::models::RunCommand::is_build"
+        )]
+        previews: crate::runs::models::RunCommand,
     },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
