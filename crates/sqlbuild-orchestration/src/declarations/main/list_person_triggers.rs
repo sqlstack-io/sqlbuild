@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
 use crate::declarations::models::PersonTriggerRecord;
@@ -32,15 +31,8 @@ pub async fn list_person_triggers(
     .await?;
     let (transaction, triggers) = triggers_in(transaction, (location_id, target)).await?;
     let (transaction, ticks) = latest_ticks_in(transaction, (location_id, target)).await?;
-    let (transaction, evidence) = holds_target_in(
-        transaction,
-        credentials,
-        (Action::ViewEvidence, location_id, target),
-        default_role,
-    )
-    .await?;
     let (mut transaction, mut newest) =
-        newest_ticks_in(transaction, (location_id, target), evidence).await?;
+        newest_ticks_in(transaction, (location_id, target)).await?;
     let mut failing: BTreeMap<Uuid, SensorFailing> = BTreeMap::new();
     for trigger in triggers.iter().filter(|trigger| trigger.job_key.is_none()) {
         let streak;

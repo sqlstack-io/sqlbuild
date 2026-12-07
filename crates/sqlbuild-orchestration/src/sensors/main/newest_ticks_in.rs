@@ -13,11 +13,10 @@ use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Each current sensor's newest tick, as its own history lists it first, in three statements however many sensors.
+/// Each current sensor's newest tick without its evidence, in three statements however many sensors.
 pub(crate) async fn newest_ticks_in(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
-    evidence: bool,
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, PersonSensorEvaluation>), ControlError> {
     /// The newest requested tick of each current sensor, found through the evaluation-history index.
     const NEWEST: &str = "SELECT t.trigger_id, (SELECT x.evaluation_id FROM sqb_sensor_evaluation_events x \
@@ -52,7 +51,7 @@ pub(crate) async fn newest_ticks_in(
         .into_iter()
         .filter_map(|tick| Some((tick.evaluation_id?, tick.trigger_id)))
         .collect();
-    let ticks: BTreeMap<Uuid, PersonSensorEvaluation> = with_requested_runs(projected(events, evidence), &requests)
+    let ticks: BTreeMap<Uuid, PersonSensorEvaluation> = with_requested_runs(projected(events, false), &requests)
         .into_iter()
         .filter_map(|tick| Some((*sensor.get(&tick.evaluation_id)?, tick)))
         .collect();

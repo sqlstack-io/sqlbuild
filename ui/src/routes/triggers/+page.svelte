@@ -228,7 +228,7 @@
 							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}</div>
 						{:else if t.lastSensorTick}
 							{@const e = t.lastSensorTick}
-							<span title="{evaluationHelp[e.outcome]}{e.skipReason ? `\n${e.skipReason}` : ''}"><StatusLabel muted tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></span>
+							<span title={evaluationHelp[e.outcome]}><StatusLabel muted tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></span>
 							<div class="cell-desc">{formatAgo(e.requestedAt, app.now)}</div>
 						{:else}
 							{t.type === 'sensor' || t.state === 'paused' ? '—' : 'Not due yet'}
