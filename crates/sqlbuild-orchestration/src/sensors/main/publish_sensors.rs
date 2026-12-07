@@ -1,4 +1,4 @@
-//! Sensor publication keeps operator overrides and immutable cursor history across deployments; a sensor starts no one job. A new sensor starts from now, and a deployment that turns a paused sensor on applies its `on_resume`, else starts it from now.
+//! Sensor publication keeps operator overrides and immutable cursor history across deployments; a sensor starts no one job. A new sensor, or a polling sensor that now waits for events, starts from now, and a deployment that turns a paused sensor on applies its `on_resume`, else starts it from now.
 
 use serde_json::json;
 
@@ -22,7 +22,8 @@ pub(crate) async fn publish_sensors(
         let previous;
         (transaction, previous) = query(
             transaction,
-            "SELECT status, status_override FROM sqb_trigger_state WHERE trigger_id=$1",
+            "SELECT s.status, s.status_override, t.definition_json FROM sqb_trigger_state s \
+             JOIN sqb_triggers t ON t.trigger_id=s.trigger_id WHERE s.trigger_id=$1",
             vec![Parameter::Id(trigger_id)],
         )
         .await?;
@@ -40,6 +41,14 @@ pub(crate) async fn publish_sensors(
             vec![Parameter::Id(trigger_id), Parameter::Text(status.as_str().into()), Parameter::Time(snapshot.published_at)]).await?;
         let resume = match previous.first() {
             None => Some(SensorResume::Skip),
+            Some(row)
+                if sensor.when.is_some()
+                    && row["definition_json"]
+                        .get("when")
+                        .is_none_or(serde_json::Value::is_null) =>
+            {
+                Some(SensorResume::Skip)
+            }
             Some(row) => {
                 let turned_on = row["status_override"].is_null()
                     && row["status"].as_str() == Some(TriggerStatus::Paused.as_str())

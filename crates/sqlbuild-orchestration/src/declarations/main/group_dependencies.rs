@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::_helpers::group_waits::upstream_keys;
-use crate::declarations::main::group_cycle_message::group_cycle_message;
 use crate::declarations::main::group_wait_graph::group_wait_graph;
 use crate::declarations::models::JobDefinition;
 use crate::snapshots::models::SnapshotInput;
@@ -33,7 +32,7 @@ pub fn group_dependencies(
         })
         .collect();
     let waits = group_wait_graph(&selections, &deps);
-    if let Some(message) = group_cycle_message(group, &waits.cycles) {
+    if let Some(message) = waits.cycle_message(group) {
         return Err(ControlError::Invalid(message));
     }
     Ok(waits.edges)

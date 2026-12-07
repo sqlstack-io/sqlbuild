@@ -653,6 +653,30 @@ pub struct GroupWaits {
     pub cycles: Vec<GroupCycle>,
 }
 
+impl GroupWaits {
+    /// One line per cycle in job group `group`, then the shared-read hint when a cycle passes through a seed or shared node.
+    #[must_use]
+    pub fn cycle_message(&self, group: &str) -> Option<String> {
+        if self.cycles.is_empty() {
+            return None;
+        }
+        let mut lines: Vec<String> = self
+            .cycles
+            .iter()
+            .map(|cycle| {
+                format!(
+                    "group dependencies contain a cycle in job group {group}: {}",
+                    cycle.description
+                )
+            })
+            .collect();
+        if self.cycles.iter().any(|cycle| cycle.shared_read) {
+            lines.push(crate::declarations::constants::SHARED_READ_HINT.to_owned());
+        }
+        Some(lines.join("\n"))
+    }
+}
+
 /// Members that wait on each other, named as one cycle among them with a reason per wait.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupCycle {

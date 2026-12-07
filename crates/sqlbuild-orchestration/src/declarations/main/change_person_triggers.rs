@@ -3,32 +3,23 @@
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::_helpers::operator_change::{change_trigger_in, choice_needed};
+use crate::declarations::_helpers::operator_change::{
+    change_trigger_in, check_batch, choice_needed,
+};
 use crate::declarations::_helpers::trigger_scope::authorize_trigger_change;
-use crate::declarations::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
+use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeRequest};
 use crate::sensors::models::SensorChoiceNeeded;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
 
-/// Apply `requests` in one transaction, or none of them; only enable, pause and reset_default batch.
+/// Apply `requests` in one transaction, or none of them; only enable, pause and reset_default batch, each on its own trigger.
 pub async fn change_person_triggers(
     store: &ControlStore,
     who: (&AuditContext, Uuid),
     requests: &[TriggerChangeRequest],
 ) -> Result<TriggerBatchOutcome, ControlError> {
-    if requests.iter().any(|request| {
-        !matches!(
-            request.change,
-            TriggerChange::Enable { .. }
-                | TriggerChange::Pause
-                | TriggerChange::ResetDefault { .. }
-        )
-    }) {
-        return Err(ControlError::Invalid(
-            "only enable, pause and reset_default change several triggers at once".into(),
-        ));
-    }
+    check_batch(requests)?;
     let mut transaction = begin(store, TransactionMode::Write).await?;
     let mut authorized = Vec::with_capacity(requests.len());
     for request in requests {

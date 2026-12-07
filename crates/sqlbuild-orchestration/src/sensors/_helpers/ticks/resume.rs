@@ -34,12 +34,15 @@ pub(crate) async fn paused_backlog(
     Ok((transaction, PausedBacklog { events, more }))
 }
 
-/// Move the cursor past every event there is now, and record each selected source's current event handled, so the sensor is only called with events that arrive later; the cursor it moved to.
+/// Move the cursor past every event there is now, and record each selected source's current event handled, so the sensor is only called with events that arrive later; the cursor it moved to. A polling sensor has no events to skip and keeps its cursor.
 pub(crate) async fn skip_to_now(
     transaction: ControlTransaction,
     scope: EventScope<'_>,
     (definition, cursor): (&SensorDefinition, &SensorCursor),
 ) -> Result<(ControlTransaction, SensorCursor), ControlError> {
+    if definition.when.is_none() {
+        return Ok((transaction, cursor.clone()));
+    }
     let (mut transaction, rows) = query(
         transaction,
         "SELECT COALESCE(MAX(storage_id),0) AS newest FROM recall_events",

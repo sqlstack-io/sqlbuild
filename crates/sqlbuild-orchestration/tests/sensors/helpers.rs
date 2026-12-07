@@ -594,7 +594,7 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::person_trigger_changes::change_person_trigger::change_person_trigger(
+    crate::declarations::main::change_person_trigger::change_person_trigger(
         store,
         who,
         &TriggerChangeRequest {

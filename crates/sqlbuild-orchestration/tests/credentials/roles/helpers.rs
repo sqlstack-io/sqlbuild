@@ -17,9 +17,9 @@ use crate::credentials::models::{
 };
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::test_types::RoleFixture;
+use crate::declarations::main::change_person_trigger::change_person_trigger;
 use crate::declarations::main::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::list_triggers::list_triggers;
-use crate::declarations::main::person_trigger_changes::change_person_trigger::change_person_trigger;
 use crate::declarations::models::{PersonTriggerChange, TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::tests::helpers::snapshot;

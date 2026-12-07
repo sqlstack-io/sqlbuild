@@ -186,6 +186,10 @@ pub(crate) struct DeployResumeTestCase {
     pub(crate) backend: Backend,
     /// The sensor's `on_resume`.
     pub(crate) on_resume: Option<&'static str>,
+    /// The sensor's status at its first publish.
+    pub(crate) first_status: &'static str,
+    /// Its `when` at the first publish when it differs from the deploy's; null polls.
+    pub(crate) first_when: Option<serde_json::Value>,
     /// The events the sensor is called with, in order; each starts one run.
     pub(crate) expected_events: &'static [&'static str],
 }

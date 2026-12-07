@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::declarations::main::change_person_triggers::change_person_triggers;
 use crate::declarations::main::list_triggers::list_triggers;
-use crate::declarations::main::person_trigger_changes::change_person_triggers::change_person_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -190,19 +190,31 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
 }
 
 #[test]
-fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_and_events_from_before_its_publish_never_arrive()
+fn given_a_new_paused_or_polling_sensor_when_a_deploy_turns_it_on_or_gives_it_a_when_then_on_resume_decides_and_events_from_before_never_arrive()
  {
     let test_cases = [
         DeployResumeTestCase {
             description: "SQLite: on_resume catch up delivers the paused period once, in order",
             backend: Backend::Sqlite,
             on_resume: Some("catch_up"),
+            first_status: "paused",
+            first_when: None,
             expected_events: &[PAUSED[0], PAUSED[1], PAUSED[2], AFTER_RESUME],
         },
         DeployResumeTestCase {
             description: "PostgreSQL: without on_resume a deploy starts it from now",
             backend: Backend::Postgres,
             on_resume: None,
+            first_status: "paused",
+            first_when: None,
+            expected_events: &[AFTER_RESUME],
+        },
+        DeployResumeTestCase {
+            description: "SQLite: a running polling sensor given a `when` starts from now",
+            backend: Backend::Sqlite,
+            on_resume: None,
+            first_status: "running",
+            first_when: Some(serde_json::Value::Null),
             expected_events: &[AFTER_RESUME],
         },
     ];
@@ -219,8 +231,10 @@ fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_an
             input.generation = 2;
             let sensor =
                 &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
-            sensor["default_status"] = json!("paused");
+            let when = sensor["when"].clone();
+            sensor["default_status"] = json!(test_case.first_status);
             sensor["on_resume"] = json!(test_case.on_resume);
+            sensor["when"] = test_case.first_when.clone().unwrap_or_else(|| when.clone());
             publish_snapshot(store, &input)
                 .await
                 .expect("publish a new paused sensor");
@@ -233,8 +247,10 @@ fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_an
                 .expect("elect")
                 .expect("leader");
             append_events(store, 6..12, chrono::Utc::now()).await;
-            input.documents.get_mut("triggers").expect("triggers")["health_orders"]["default_status"] =
-                json!("running");
+            let sensor =
+                &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
+            sensor["default_status"] = json!("running");
+            sensor["when"] = when;
             input.generation += 1;
             publish_snapshot(store, &input)
                 .await
