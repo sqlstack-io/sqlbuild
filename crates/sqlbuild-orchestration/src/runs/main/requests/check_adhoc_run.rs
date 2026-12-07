@@ -85,8 +85,10 @@ pub async fn check_adhoc_run(
             });
         }
     };
-    let note: Option<String> =
-        (frozen.command == RunCommand::Clone).then(|| CLONE_CHECK_NOTE.to_owned());
+    let note: Option<String> = match frozen.command {
+        RunCommand::Clone => Some(CLONE_CHECK_NOTE.to_owned()),
+        _ => None,
+    };
     let (transaction, permissions) =
         decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
     commit(transaction).await?;

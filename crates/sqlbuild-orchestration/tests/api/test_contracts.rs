@@ -88,6 +88,8 @@ mod test_external_sessions;
 mod test_group_freezes;
 #[path = "test_ingestion_turns.rs"]
 mod test_ingestion_turns;
+#[path = "test_job_plans.rs"]
+mod test_job_plans;
 #[path = "test_location_health.rs"]
 mod test_location_health;
 #[path = "test_location_health_feed.rs"]

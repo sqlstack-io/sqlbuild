@@ -6,8 +6,8 @@ use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    GroupRootFailure, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
-    RunOutcome, RunTrigger,
+    GroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
+    RunNodeFailure, RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
@@ -629,34 +629,6 @@ pub struct LocationWorkRequest {
     pub target: String,
     pub reason: String,
     pub work: LocationWork,
-}
-
-/// A person's command or job run to plan on the location: a command is frozen like an ad-hoc run, a job like its launch.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanRequest {
-    pub request_id: Uuid,
-    /// The command to plan; empty when `job` names a job run instead.
-    #[serde(default)]
-    pub command: Vec<String>,
-    /// Plan again instead of returning the plan the location kept for the same request.
-    pub fresh: bool,
-    /// A job's run to plan, frozen as launching the job freezes it, so the plan previews what the launch starts.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub job: Option<PlanJob>,
-}
-
-/// The job run a plan previews: the job and what a launch of it narrows it to.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanJob {
-    pub job_key: String,
-    /// Narrow the job with `sqb build` selectors, as a launch does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub select: Vec<String>,
-    /// Leave nodes out of the job with `sqb build` selectors, as a launch does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub exclude: Vec<String>,
 }
 
 /// A person asks a location for one named read-only operation, such as a connection test.

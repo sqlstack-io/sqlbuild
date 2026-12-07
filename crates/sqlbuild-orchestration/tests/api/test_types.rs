@@ -602,6 +602,8 @@ pub(crate) struct JobPlanTestCase {
     pub(crate) backend: Backend,
     /// The job's `work`, as a published job definition holds it.
     pub(crate) work: &'static str,
+    /// The nodes the published job selects, as JSON: a clone copies them, a janitor selects none.
+    pub(crate) selection: &'static str,
     pub(crate) expected_command: crate::runs::models::RunCommand,
     /// The command's flags the plan and the launch both freeze, as JSON.
     pub(crate) expected_settings: &'static str,
