@@ -66,15 +66,6 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      - name: Publish created release
-        if: steps.release.outputs.release_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
-        run: |
-          gh workflow run publish.yml --repo "${GITHUB_REPOSITORY}" --ref main \
-            -f "tag=${RELEASE_TAG}"
-
       # Pull requests the merge queue held for a release attempt go back once none is under way:
       # here after the release merges with no new release pull request to check, and in the checks
       # job below when its checks fail.
@@ -411,3 +402,22 @@ jobs:
             exit 0
           fi
           gh pr merge "${RELEASE_PR}" --repo "${GITHUB_REPOSITORY}" --auto --squash
+
+  # Publishing follows the release itself, not Release Please's report of it: an API error after
+  # the release is made would otherwise skip publishing, and a re-run would skip it again. This job
+  # runs even when the release job fails.
+  publish:
+    needs: release-please
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/publish_release.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Publish the release if nothing has
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYPI_PACKAGE: sqlbuild
+        run: .github/scripts/publish_release.sh
