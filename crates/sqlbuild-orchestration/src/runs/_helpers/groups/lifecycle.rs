@@ -403,22 +403,43 @@ pub(crate) async fn latest_member_nodes(
     Ok((transaction, latest_attempts(rows)?))
 }
 
-/// The group run's own nodes as its members ran them, in one read: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
+/// The group run's own nodes as its members ran them: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
 pub(crate) async fn group_node_rows(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<String, (RunNodeRecord, bool)>), ControlError> {
-    let (transaction, rows) = query(transaction,
-        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-         WHERE (r.parent_run_id=$1 OR r.run_id=$1) AND n.kind='node' ORDER BY r.run_id, n.node_key",
-        vec![Parameter::Id(parent_id)]).await?;
-    let mut own: Vec<RunNodeRecord> = Vec::new();
-    let mut members: Vec<Row> = Vec::new();
+    let (transaction, mut groups) = groups_node_rows(transaction, &[parent_id]).await?;
+    Ok((transaction, groups.remove(&parent_id).unwrap_or_default()))
+}
+
+/// `group_node_rows` for each of these group runs, in one read whatever their number.
+async fn groups_node_rows(
+    transaction: ControlTransaction,
+    parent_ids: &[Uuid],
+) -> Result<
+    (
+        ControlTransaction,
+        BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>>,
+    ),
+    ControlError,
+> {
+    let placeholders: Vec<String> = (1..=parent_ids.len())
+        .map(|index| format!("${index}"))
+        .collect();
+    let placeholders = placeholders.join(", ");
+    let (transaction, rows) = query(transaction, &format!(
+        "SELECT n.*, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
+         FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind='node' ORDER BY r.run_id, n.node_key"),
+        parent_ids.iter().copied().map(Parameter::Id).collect()).await?;
+    let mut own: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();
+    let mut members: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
     for row in rows {
-        if stored_id(&row["run_id"])? == parent_id {
-            own.push(decode_row(row)?);
+        let group_id = stored_id(&row["group_run_id"])?;
+        if stored_id(&row["run_id"])? == group_id {
+            own.entry(group_id).or_default().push(decode_row(row)?);
         } else {
-            members.push(row);
+            members.entry(group_id).or_default().push(row);
         }
     }
     let rank = |status: &str| match status {
@@ -430,35 +451,51 @@ pub(crate) async fn group_node_rows(
         "running" => 1,
         _ => 0,
     };
-    let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
-    for node in latest_attempts(members)?.into_values() {
-        if ran
-            .get(&node.node_key)
-            .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
-        {
-            ran.insert(node.node_key.clone(), node);
+    let mut groups: BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>> = BTreeMap::new();
+    for (group_id, own) in own {
+        let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
+        for node in latest_attempts(members.remove(&group_id).unwrap_or_default())?.into_values() {
+            if ran
+                .get(&node.node_key)
+                .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
+            {
+                ran.insert(node.node_key.clone(), node);
+            }
         }
+        let nodes = own
+            .into_iter()
+            .map(|node| match ran.remove(&node.node_key) {
+                Some(member) => (node.node_key, (member, true)),
+                None => (node.node_key.clone(), (node, false)),
+            })
+            .collect();
+        groups.insert(group_id, nodes);
     }
-    let nodes: BTreeMap<String, (RunNodeRecord, bool)> = own
-        .into_iter()
-        .map(|node| match ran.remove(&node.node_key) {
-            Some(member) => (node.node_key, (member, true)),
-            None => (node.node_key.clone(), (node, false)),
-        })
-        .collect();
-    Ok((transaction, nodes))
+    Ok((transaction, groups))
 }
 
-/// Each started group's node counts as `finish_group` will store them, in one statement per started group.
+/// Each started group's node counts as `finish_group` will store them, in one statement for every started group listed.
 pub(crate) async fn live_group_counts(
-    mut transaction: ControlTransaction,
+    transaction: ControlTransaction,
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
-    for run in runs.iter_mut().filter(|run| {
-        run.kind == RunKind::Group && run.status != RunStatus::Queued && !run.status.is_terminal()
-    }) {
-        let nodes;
-        (transaction, nodes) = group_node_rows(transaction, run.run_id).await?;
+    let started: Vec<Uuid> = runs
+        .iter()
+        .filter(|run| {
+            run.kind == RunKind::Group
+                && run.status != RunStatus::Queued
+                && !run.status.is_terminal()
+        })
+        .map(|run| run.run_id)
+        .collect();
+    if started.is_empty() {
+        return Ok(transaction);
+    }
+    let (transaction, mut groups) = groups_node_rows(transaction, &started).await?;
+    for run in runs.iter_mut() {
+        let Some(nodes) = groups.remove(&run.run_id) else {
+            continue;
+        };
         let mut counts: BTreeMap<String, i64> = BTreeMap::new();
         for (node, _) in nodes.values() {
             *counts.entry(node.status.clone()).or_default() += 1;
