@@ -79,10 +79,31 @@ def replace(pattern: re.Pattern[str], text: str, value: str, where: str) -> str:
     return updated
 
 
+def version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def pinned_version(pattern: re.Pattern[str], text: str, where: str) -> str:
+    match = pattern.search(text)
+    if match is None:
+        raise SystemExit(f"{where} has no pin matching {pattern.pattern}.")
+    return match.group(2)
+
+
 def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str]:
+    if len(SQLBABEL_PIN.findall(cargo)) != cargo.count("sqlstack-io/sqlbabel"):
+        raise SystemExit("Cargo.toml pins a SQLBabel crate in a form this script cannot move.")
     sqlclean_tags = release_tags(SQLCLEAN_REPOSITORY)
     sqlclean_version = max(sqlclean_tags)
     sqlclean_commit = sqlclean_tags[sqlclean_version]
+    current_commit: str = pinned_version(SQLCLEAN_PIN, cargo, "Cargo.toml")
+    current = [version for version, commit in sqlclean_tags.items() if commit == current_commit]
+    if current_commit != sqlclean_commit and (not current or max(current) > sqlclean_version):
+        print(
+            "Cargo.toml pins an unreleased or newer sqlclean; "
+            f"v{dotted(sqlclean_version)} would not move it."
+        )
+        return cargo, pyproject, f"unchanged with sqlclean {dotted(sqlclean_version)}"
     manifest: str = fetch(SQLCLEAN_MANIFEST.format(commit=sqlclean_commit)).decode()
     revs: set[str] = {match.group(2) for match in SQLBABEL_PIN.finditer(manifest)}
     if len(revs) != 1:
@@ -91,28 +112,35 @@ def bump_sqlbabel(cargo: str, pyproject: str) -> tuple[str, str, str]:
     versions = [
         version for version, commit in release_tags(SQLBABEL_REPOSITORY).items() if commit == rev
     ]
-    if len(versions) != 1:
+    if not versions:
         raise SystemExit(
             f"sqlclean v{dotted(sqlclean_version)} builds on {rev}, no SQLBabel release."
         )
-    version: str = dotted(versions[0])
+    version: str = dotted(max(versions))
+    pin: re.Pattern[str] = re.compile(r'("sqlbabel==)([0-9.]+)(")')
+    if version_key(version) < version_key(pinned_version(pin, pyproject, "pyproject.toml")):
+        print(f"pyproject.toml pins a newer SQLBabel; {version} would move it backwards.")
+        return cargo, pyproject, f"unchanged with sqlclean {dotted(sqlclean_version)}"
     cargo = replace(SQLBABEL_PIN, cargo, rev, "Cargo.toml")
     cargo = replace(SQLCLEAN_PIN, cargo, sqlclean_commit, "Cargo.toml")
-    pin: re.Pattern[str] = re.compile(r'("sqlbabel==)([0-9.]+)(")')
     pyproject = replace(pin, pyproject, version, "pyproject.toml")
     return cargo, pyproject, f"{version} with sqlclean {dotted(sqlclean_version)}"
 
 
 def bump_sqlload(cargo: str, pyproject: str) -> tuple[str, str, str]:
     version: str = json.loads(fetch(SQLLOAD_PYPI))["info"]["version"]
+    pin: re.Pattern[str] = re.compile(r'("sqlload-api==)([0-9.]+)(")')
+    if version_key(version) < version_key(pinned_version(pin, pyproject, "pyproject.toml")):
+        # PyPI falls back to an older version when the pinned one is yanked.
+        print(f"pyproject.toml pins a newer sqlload-api; {version} would move it backwards.")
+        return cargo, pyproject, version
     for crate in SQLLOAD_CRATES:
         # Raises on a 404: the crates follow PyPI by minutes, so the next run picks the version up.
         fetch(SQLLOAD_CRATE.format(crate=crate, version=version))
-        pin: re.Pattern[str] = re.compile(
+        crate_pin: re.Pattern[str] = re.compile(
             rf'(^{crate} = \{{ version = "=)([0-9.]+)(")', re.MULTILINE
         )
-        cargo = replace(pin, cargo, version, "Cargo.toml")
-    pin = re.compile(r'("sqlload-api==)([0-9.]+)(")')
+        cargo = replace(crate_pin, cargo, version, "Cargo.toml")
     pyproject = replace(pin, pyproject, version, "pyproject.toml")
     return cargo, pyproject, version
 

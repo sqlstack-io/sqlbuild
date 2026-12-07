@@ -62,7 +62,9 @@ jobs:
           GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
           BRANCH: ${{ matrix.branch }}
         run: |
-          number="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          # --head matches the branch name only, so a fork's pull request from it is skipped.
+          number="$(gh pr list --head "${BRANCH}" --state open --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
           echo "number=${number}" >> "${GITHUB_OUTPUT}"
           if [[ -n "${number}" ]]; then
             git checkout -B "${BRANCH}" "origin/${BRANCH}"
@@ -107,10 +109,18 @@ jobs:
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "${title}"
           if [[ -n "${NUMBER}" ]]; then
+            # Back to draft first, so a pull request already marked ready and armed to merge
+            # can't merge the new pin before anyone reads it.
+            gh pr ready --undo "${NUMBER}"
             git push origin "HEAD:${BRANCH}"
             gh pr edit "${NUMBER}" --title "${title}"
             gh pr comment "${NUMBER}" --body "Moved to ${NAME} ${VERSION}."
             exit 0
+          fi
+          if git rev-parse -q --verify "origin/${BRANCH}" > /dev/null \
+            && [[ -n "$(git rev-list "origin/main..origin/${BRANCH}")" ]]; then
+            echo "::error::${BRANCH} has commits that aren't on main, from a closed pull request. Delete the branch to let this run open a new one."
+            exit 1
           fi
           git push --force origin "HEAD:${BRANCH}"
           cat > "${RUNNER_TEMP}/body.md" <<EOF
