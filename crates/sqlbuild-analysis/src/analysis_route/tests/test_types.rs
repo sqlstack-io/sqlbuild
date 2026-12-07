@@ -387,3 +387,12 @@ pub(super) struct DialectTypeMatchTestCase {
     pub(super) listed: &'static str,
     pub(super) expected_same_type: bool,
 }
+
+pub(super) struct SqlbabelSnapshotTestCase {
+    pub(super) description: &'static str,
+    /// `dialect<TAB>type` lines, relative to the crate.
+    pub(super) types: &'static str,
+    /// The accepted output, one line per type, relative to the crate.
+    pub(super) accepted: &'static str,
+    pub(super) expected_changes: &'static [&'static str],
+}

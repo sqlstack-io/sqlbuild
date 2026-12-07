@@ -5,7 +5,9 @@
 # (default 180) pass. During one, a merge group holding a commit that would change the release
 # pull request (one Release Please lists in the changelog, or a breaking change) leaves the queue
 # unless every pull request in it was queued before the release pull request opened; those were in
-# line ahead of the release, which refreshes behind them. A held group returns to the queue once
+# line ahead of the release, which refreshes behind them. Once the release pull request is in the
+# queue itself, its own merge group takes out the releasable pull requests still queued ahead of
+# it, which would make it stale, and holds them the same way. A held group returns to the queue once
 # the attempt ends: Release Please returns it when the release merges or
 # its checks fail, and the scheduled Release Freeze workflow after a timeout. Commits Release
 # Please leaves out of the changelog keep merging. A draft release pull request starts no attempt,
@@ -14,10 +16,12 @@
 #   release_freeze.sh relevant BASE HEAD  print the commits in BASE..HEAD that change the release
 #   release_freeze.sh attempt             succeed while a release attempt is under way; exit 1
 #                                         when none is, and 2 when GitHub cannot tell
-#   release_freeze.sh hold BASE HEAD      for a merge group: fail, label its pull requests and
-#                                         cancel its other runs, when it would change the release
-#                                         under an attempt and holds a pull request queued after
-#                                         the release pull request opened
+#   release_freeze.sh hold BASE HEAD      for a merge group: fail, label its pull requests, take
+#                                         them out of the queue and cancel its other runs, when it
+#                                         would change the release under an attempt and holds a
+#                                         pull request queued after the release pull request opened;
+#                                         for the release pull request's own group, hold the
+#                                         releasable pull requests queued ahead of it
 #   release_freeze.sh requeue             once no attempt is under way, put held pull requests
 #                                         back in the merge queue
 #   release_freeze.sh dequeue HEAD        for Release Please on main at HEAD: take the release pull
@@ -125,19 +129,22 @@ queued_after() {
 }
 
 hold() {
-  local base="$1" head="$2" current changes number opened late status=0
+  local base="$1" head="$2" current changes number opened late own status=0
   current="$(attempt)" || status=$?
   if (( status == 2 )); then
     echo "::warning::Could not tell whether a release attempt is under way; not holding"
   fi
   (( status == 0 )) || return 0
-  # Empty for the release pull request's own group: anything queued with it lands after it.
+  read -r number _ opened <<< "${current}"
+  if group_pull_requests "${base}" "${head}" | grep -x "${number}" > /dev/null; then
+    hold_ahead "${number}" "${base}" "${head}"
+    return 0
+  fi
   if ! changes="$(relevant "${base}" "${head}")"; then
     echo "::warning::Could not list the commits that change the release; not holding"
     return 0
   fi
   [[ -n "${changes}" ]] || return 0
-  read -r number _ opened <<< "${current}"
   if ! late="$(queued_after "${base}" "${head}" "${opened}")"; then
     echo "::warning::Could not read when this group's pull requests were queued; holding it"
   elif [[ -z "${late}" ]]; then
@@ -156,16 +163,69 @@ hold() {
     echo "Its pull requests go back in the queue by themselves once the release merges or its"
     echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
   } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+  # The group also holds the pull requests queued ahead of its own, which their own groups let
+  # through; only its own pull request, named by its head commit, leaves the queue.
+  own="$(git log -1 --format=%s "${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)')"
   group_pull_requests "${base}" "${head}" \
     | while read -r pr; do
-      gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
-        -f "labels[]=${LABEL}" > /dev/null \
-        || echo "::warning::Could not label #${pr} ${LABEL}; it goes back in the queue by hand"
+      if gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
+        -f "labels[]=${LABEL}" > /dev/null; then
+        [[ "${pr}" != "${own}" ]] || leave_queue "${pr}"
+      else
+        echo "::warning::Could not label #${pr} ${LABEL}; it goes back in the queue by hand"
+      fi
     done
   cancel_group_runs "${head}"
   echo "::error::Held for release pull request #${number}; requeued once the release merges," \
     "its checks fail, or the hold times out"
   return 1
+}
+
+# For the release pull request's own merge group: each releasable pull request still queued ahead of
+# it would land first and make it stale, so the release could not merge until all of them had. Holds
+# them as hold does a group, labelled for requeue and out of the queue, so the release merges first.
+hold_ahead() {
+  local number="$1" base="$2" head="$3" release changes pr
+  release="$(git log --format='%H %s' "${base}..${head}" \
+    | grep -E " .*\(#${number}\)$" | head -n 1 | cut -d' ' -f1)" || true
+  if [[ -z "${release}" ]] || ! changes="$(relevant "${base}" "${release}^")"; then
+    echo "::warning::Could not list the releasable commits queued ahead of release pull request" \
+      "#${number}; they stay queued"
+    return 0
+  fi
+  while read -r pr; do
+    [[ -n "${pr}" ]] || continue
+    if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
+      -f "labels[]=${LABEL}" > /dev/null; then
+      echo "::warning::Could not label #${pr} ${LABEL}; it stays queued ahead of the release"
+      continue
+    fi
+    leave_queue "${pr}"
+    echo "Held #${pr}, queued ahead of release pull request #${number}, until the release merges" \
+      >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+  done < <({ grep -Eo '\(#[0-9]+\)$' <<< "${changes}" || true; } | tr -d '(#)' | sort -u)
+}
+
+# Takes pull request $1 out of the merge queue, rather than waiting for its failed check to: GitHub
+# drops a failed entry only once every entry ahead of it has resolved, so until then it sits in
+# front of the release. One no longer queued is left alone.
+leave_queue() {
+  local pr="$1" found id in_queue
+  # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+  if ! found="$(gh api graphql -F number="${pr}" -f owner="${GITHUB_REPOSITORY%/*}" \
+    -f name="${GITHUB_REPOSITORY#*/}" -f query='query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { id isInMergeQueue } } }' \
+    --jq '.data.repository.pullRequest | "\(.id) \(.isInMergeQueue)"')"; then
+    echo "::warning::Could not read #${pr}; it leaves the queue when its check fails"
+    return 0
+  fi
+  read -r id in_queue <<< "${found}"
+  [[ "${in_queue}" == "true" ]] || return 0
+  # shellcheck disable=SC2016 # GraphQL variables, not shell ones
+  gh api graphql -f id="${id}" \
+    -f query='mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }' \
+    > /dev/null \
+    || echo "::warning::Could not take #${pr} out of the merge queue; it leaves when its check fails"
 }
 
 # GitHub refuses to update the head of a pull request in the merge queue, so Release Please can't

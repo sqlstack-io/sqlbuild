@@ -19,7 +19,7 @@ pub(crate) const SOURCE_NODE_KIND: &str = "source";
 pub(crate) const SNAPSHOT_HIDDEN_SETTING: &str = "alias";
 
 /// Discovered collections whose items inject providers, the kind each is published as, and where it runs.
-pub(crate) const CONSUMERS: [(&str, &str, RunsIn); 7] = [
+pub(crate) const CONSUMERS: [(&str, &str, RunsIn); 8] = [
     ("loader", "loader_functions", RunsIn::SourceLoader),
     ("asset", "asset_functions", RunsIn::Itself),
     ("check", "check_functions", RunsIn::Itself),
@@ -31,7 +31,12 @@ pub(crate) const CONSUMERS: [(&str, &str, RunsIn); 7] = [
     ),
     ("event_exporter", "event_exporters", RunsIn::Itself),
     ("sink", "command_output_sinks", RunsIn::Itself),
+    ("discover", "discover_functions", RunsIn::Itself),
 ];
+
+/// Orchestration code that injects providers but has no discovered record of its usages, as the providers document publishes it.
+pub(crate) const SENSOR_CONSUMER: &str = "sensor";
+pub(crate) const CALENDAR_CONSUMER: &str = "calendar";
 
 /// Node kinds a clone copies; a clone job selecting any other kind is refused at compile.
 pub(crate) const CLONE_NODE_KINDS: [&str; 5] = ["model", "seed", "source", "udf", "table_fn"];

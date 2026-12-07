@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.313.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.312.0...v0.313.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* an error inside a node no longer stops the build; that node fails and the rest of the build runs.
+
+### Features
+
+* report the rows a load committed before it failed ([#1985](https://github.com/sqlstack-io/sqlbuild/issues/1985)) ([ca8b8c7](https://github.com/sqlstack-io/sqlbuild/commit/ca8b8c7429a50bfe7b6282402384185dc161af44))
+* **ui:** record the demo on Snowflake, with a migration, a provider and a sensor ([#2003](https://github.com/sqlstack-io/sqlbuild/issues/2003)) ([9058abb](https://github.com/sqlstack-io/sqlbuild/commit/9058abb6382533f56da73ae14b75257e2f0baef0))
+
+
+### Bug Fixes
+
+* the triggers list shows a sensor's newest tick, and providers list the sensors and calendars that use them ([#2010](https://github.com/sqlstack-io/sqlbuild/issues/2010)) ([f748fc2](https://github.com/sqlstack-io/sqlbuild/commit/f748fc2ea0de64771577e3de8c10654e904ee4c6))
+
 ## [0.312.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.311.0...v0.312.0) (2026-12-07)
 
 

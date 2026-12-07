@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
+.PHONY: accept-sqlbabel-snapshot verify verify-quick verify-pg coverage cli-preview rust-check check-config-hygiene check-native-layering check-parse-guard check-dupes-new check-native-stub check-build-features check-sqlload-release check-sqlbabel-pin check-python-boundary check-release-gate check-docs-skill check-control-client \
 	check-e2e-shards check-test-shards test-shard-core test-shard-publication test-shard-history \
 	test-e2e-duckdb test-e2e-duckdb-build-core \
 	test-e2e-duckdb-build-incremental \
@@ -439,6 +439,11 @@ compiler-baselines:
 	rm -rf tests/goldens/compiler
 	$(MAKE) compiler-differential COMPILER_DIFFERENTIAL_ARGS="$(COMPILER_DIFFERENTIAL_CI_ARGS) \
 		--require-analysis-coverage --goldens update"
+
+# Rewrites how SQLBuild reads each listed type through SQLBabel; give each changed line a reason
+# in the pull request and commit the diff.
+accept-sqlbabel-snapshot:
+	SQLBUILD_ACCEPT_SQLBABEL_SNAPSHOT=1 cargo test -p sqlbuild-analysis --lib --quiet test_sqlbabel_snapshot
 
 compiler-differential-dense:
 	env PYTHONUNBUFFERED=1 uv run python -m scripts.run_compiler_differential \

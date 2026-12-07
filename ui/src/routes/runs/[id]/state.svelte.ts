@@ -17,7 +17,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, currentNodes, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions, baseVersion } from './utils';
+import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
@@ -192,8 +192,10 @@ export function createRunDetailState(runId: string) {
 	const nodes = $derived(detail?.nodes ?? []);
 	/** A group run's nodes as they stand: each job's once, at its newest attempt; the tree and the counts read these. */
 	const current = $derived(currentNodes(detail?.children ?? [], nodes));
+	/** A group run's nodes counted once each, as the runs list counts them: the header's figures read these. */
+	const counted = $derived(detail?.children.length ? groupNodeRows(detail.children, current) : current);
 	const active = $derived(!!run && isActiveRun(run.status));
-	const progress = $derived(progressOf(current));
+	const progress = $derived(progressOf(counted));
 	const nodeGroups = $derived(groupNodes(nodes, active));
 	/** The timeline shows every node: quick filters narrow the log, through its filter text, and nothing else. */
 	const shownNodes = $derived(nodes);
@@ -409,7 +411,7 @@ export function createRunDetailState(runId: string) {
 		Object.assign(memory, { treeFilter, jobFilter, memberRun, select: selection.select, exclude: selection.exclude, tab, focus: $state.snapshot(focus), logQuery, drawer, codeLine });
 	});
 
-	const summary = $derived(summaryOf(current, checks, active));
+	const summary = $derived(summaryOf(counted, checks, active));
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
@@ -526,6 +528,10 @@ export function createRunDetailState(runId: string) {
 		},
 		get currentNodes() {
 			return current;
+		},
+		/** A group run's nodes counted once each; a single job's run's nodes as they are. */
+		get countedNodes() {
+			return counted;
 		},
 		get run() {
 			return run;

@@ -86,7 +86,7 @@
 		return shown.some((f) => f.n > 0 || f.on) || live ? shown : figs.filter((f) => f.key === done && f.n > 0);
 	}
 
-	const nodeTotal = $derived(view.currentNodes.length);
+	const nodeTotal = $derived(view.countedNodes.length);
 	/** Slots are as wide as the larger total's figures, so the jobs' and the nodes' line up. */
 	const widest = $derived(Math.max(jobTotal, nodeTotal));
 	/** The bar's parts: every figure that fills it, in the figures' order, as shares of the total. */

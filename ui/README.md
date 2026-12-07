@@ -59,11 +59,26 @@ To record it again, with `sqb` and `uv` on PATH:
 node scripts/record-demo-duckshop.mjs
 ```
 
-It builds a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (`demo/project/`),
-runs the nightly group twice on `sqb dev`, opens every page
-and records what they read. Ids and dates are renumbered, so only run timings change between two
-recordings. To review a re-record, compare it with the last one and put the output in the pull
-request:
+It builds a DuckDB copy of DuckShop with the demo's jobs, job group, sensor and provider
+(`demo/project/`) and serves it with `sqb dev`. It runs the nightly group, moves a mart with
+`sqb mv`, runs the group again so the move is migrated, and turns the sensor on. Then it opens every
+page and records what they read. Ids and dates are renumbered, so only run timings change between two
+recordings.
+
+The published demo is recorded on Snowflake, so its runs, cost and connection are a real
+warehouse's:
+
+```sh
+node scripts/record-demo-duckshop.mjs --snowflake path/to/sqlbuild_local.toml
+```
+
+The local config connects DuckShop's own Snowflake project (see
+`benchmarks/duckshop/project/sqlbuild_local.toml.example`), and the recording replaces its account,
+user, role, warehouse, database and schema with placeholders. On Snowflake the jobs build 8 nodes at
+once. A recording takes about 20 minutes of an X-Small Gen1 warehouse, about 0.4 credits. Before
+committing one, search the unpacked recording for each real name; every search should find nothing.
+
+To review a re-record, compare it with the last one and put the output in the pull request:
 
 ```sh
 git show HEAD:ui/demo/recording.json.gz > /tmp/old.json.gz

@@ -28,7 +28,9 @@ use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use crate::graph::models::ProjectSelection;
 use crate::native_host::main::compile_calendars::compile_calendars;
 use crate::native_host::main::compile_sensors::compile_sensors;
+use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
 use crate::native_host::models::CalendarRequest;
+use crate::project_snapshot::_helpers::snapshot::snapshot_providers::with_orchestration_consumers;
 use sqlbuild_python_base::orchestration_reads::main::dependency_failures::dependency_failures;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
@@ -219,6 +221,14 @@ pub(crate) fn compile_declarations(
             .filter_map(|sensor| sensor.name.as_deref())
             .collect(),
     )?;
+    if let Some(document) = input.documents.get_mut("providers") {
+        let used_by = orchestration_provider_usages(
+            py,
+            project_dir,
+            (&authored_sensors, &authored_calendars, &input.target),
+        )?;
+        with_orchestration_consumers(document, used_by);
+    }
     let format: FormatSettings =
         resolve_format_settings(project_dir).map_err(PyValueError::new_err)?;
     let mut described: Vec<(&str, String, String)> = Vec::new();

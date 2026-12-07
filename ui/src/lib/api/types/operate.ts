@@ -1352,7 +1352,10 @@ export type Trigger = {
 	/** Effective runtime state, after any override. */
 	state: TriggerState;
 	nextDueAt: Iso | null;
+	/** A schedule's newest tick. */
 	lastTick: Tick | null;
+	/** A sensor's newest tick: the call its own page lists first. */
+	lastSensorTick: SensorEvaluation | null;
 	lastRun: RunRef | null;
 	sourceFile: string | null;
 	/** Code changed since the last evaluation (sensors). */
