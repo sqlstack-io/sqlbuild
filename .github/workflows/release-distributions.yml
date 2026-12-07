@@ -5,8 +5,9 @@ run-name: >-
 
 # Release Please dispatches this for each release pull request and reports its result through the
 # required Verify status. Publish uploads these distributions once the release is tagged instead of
-# rebuilding them, but only from a successful run of this workflow whose commit has exactly the
-# release tag's tree; otherwise it builds from the tag.
+# rebuilding them, but only from a successful run of this workflow whose commit has the release
+# tag's tree, or one that differs only in paths no wheel is built from
+# (scripts/prebuilt_wheels/check_prebuilt_wheels.sh); otherwise it builds from the tag.
 on:
   workflow_dispatch:
     inputs:
