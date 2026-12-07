@@ -25,7 +25,7 @@ const nav = (page: Page) => page.locator('aside nav');
 /** The nav's entries, the current one marked with `*`, and how far it overflows its space. */
 async function readNav(page: Page): Promise<{ items: string[]; overflow: number }> {
 	return nav(page).evaluate((el) => ({
-		items: [...el.querySelectorAll('a')].map((a) => `${a.textContent?.trim().split(/\s+/)[0]}${a.getAttribute('aria-current') === 'page' ? '*' : ''}`),
+		items: [...el.querySelectorAll('a')].map((a) => `${a.textContent?.replace(/^\s*←/, '').trim().split(/\s+/)[0]}${a.getAttribute('aria-current') === 'page' ? '*' : ''}`),
 		overflow: el.scrollHeight - el.clientHeight
 	}));
 }

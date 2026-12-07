@@ -7,8 +7,6 @@
 	import { page } from '$app/state';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 
 	/** While the server can't serve pages, every entry but Status is greyed: it would only show the same outage. */
 	let { blocked = false }: { blocked?: boolean } = $props();
@@ -75,11 +73,11 @@
 	{#if inSettings}
 		<nav class="sb-nav flex min-h-0 flex-1 flex-col gap-px overflow-y-auto" aria-label="Settings">
 			<a href={to('/')} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] text-[var(--sidebar-foreground)] hover:bg-[var(--sb-hover)] hover:text-foreground" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined} data-testid="settings-back">
-				<span class="grid w-4 place-items-center opacity-80"><ArrowLeftIcon size={15} /></span>
+				<span class="grid w-4 place-items-center opacity-80" aria-hidden="true">←</span>
 				Back
 			</a>
 			<div class="text-muted-foreground px-3 pb-1 pt-4 text-[11.5px] font-medium">Settings</div>
-			{#each [...(app.client.supports('serverSettings') ? [{ label: 'General', href: '/settings', icon: SlidersIcon }] : []), ...settingsItems] as item (item.href)}
+			{#each [...(app.client.supports('serverSettings') ? [{ label: 'General', href: '/settings', icon: SettingsIcon }] : []), ...settingsItems] as item (item.href)}
 				{@const Glyph = item.icon}
 				<a href={to(item.href)} class="flex items-center gap-2.5 rounded-md px-3 py-[7px] text-[13px] {itemClass(item.href)}" class:blocked aria-disabled={blocked || undefined} tabindex={blocked ? -1 : undefined} aria-current={isActive(item.href) ? 'page' : undefined}>
 					<span class="grid w-4 place-items-center opacity-80"><Glyph size={15} /></span>
