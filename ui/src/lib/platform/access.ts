@@ -81,21 +81,21 @@ export function checkHref(query: CheckInput): string {
 	if (query.locationId) params.set('location', query.locationId);
 	if (query.subject) params.set('subject', query.subject);
 	if (query.decision) params.set('decision', query.decision);
-	return `/admin/check-access?${params}`;
+	return `/settings/check-access?${params}`;
 }
 
 export function personHref(principal: { name: string }): string {
-	return `/admin/people/${encodeURIComponent(principal.name)}`;
+	return `/settings/people/${encodeURIComponent(principal.name)}`;
 }
 
 /** Where a principal's page is: a service account's panel on People, or a person's own page. */
 export function principalHref(principal: { kind: string; name: string }): string {
-	if (principal.kind === 'service') return `/admin/people?tab=service-accounts&open=${encodeURIComponent(principal.name)}`;
+	if (principal.kind === 'service') return `/settings/people?tab=service-accounts&open=${encodeURIComponent(principal.name)}`;
 	return personHref(principal);
 }
 
 export function roleHref(name: string): string {
-	return `/admin/roles/${encodeURIComponent(name)}`;
+	return `/settings/roles/${encodeURIComponent(name)}`;
 }
 
 export function isCapability(value: string | null, all: readonly Capability[]): value is Capability {

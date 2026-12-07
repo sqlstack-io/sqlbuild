@@ -19,7 +19,7 @@ const roleOption = (page: Page, role: string) =>
 const confirmDialog = (page: Page) => page.getByTestId("confirm-dialog");
 
 async function openPeople(page: Page, search = "") {
-  await page.goto(`/admin/people?mock${search}`);
+  await page.goto(`/settings/people?mock${search}`);
   await expect(row(page, "Morgan Diaz")).toBeVisible({ timeout: 20_000 });
 }
 
@@ -76,7 +76,7 @@ test("roles that differ by location show Mixed and link to their page", async ({
     0,
   );
   await mixed.click();
-  await expect(page).toHaveURL(/\/admin\/people\/alex/);
+  await expect(page).toHaveURL(/\/settings\/people\/alex/);
 });
 
 test("behind SSO, people arrive by signing in and cannot be added", async ({
@@ -134,7 +134,7 @@ test("clicking a person opens their roles and enable/disable beside the list", a
   await expect(panel).toContainText("Jordan Lee");
   await expect(
     panel.getByRole("link", { name: /Open their page/ }),
-  ).toHaveAttribute("href", /\/admin\/people\/jordan/);
+  ).toHaveAttribute("href", /\/settings\/people\/jordan/);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
@@ -155,7 +155,7 @@ test("a person is disabled from the panel's menu after a confirmation, and a rol
   await confirmDialog(page).getByRole("button", { name: "Disable" }).click();
   await expect(row(page, "Jordan Lee")).toContainText("Disabled");
 
-  await page.goto("/admin/people/alex?mock");
+  await page.goto("/settings/people/alex?mock");
   await page.getByTestId("assignment-menu").first().click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
   await confirmDialog(page).getByRole("button", { name: "Remove" }).click();
@@ -165,11 +165,11 @@ test("a person is disabled from the panel's menu after a confirmation, and a rol
 test("a role's page shows a service account holder as one, linking to its panel", async ({
   page,
 }) => {
-  await page.goto("/admin/roles/developer?mock");
+  await page.goto("/settings/roles/developer?mock");
   const holder = page.getByRole("link", { name: "orders-deploy" });
   await expect(holder).toHaveAttribute(
     "href",
-    /\/admin\/people\?tab=service-accounts&open=orders-deploy/,
+    /\/settings\/people\?tab=service-accounts&open=orders-deploy/,
     { timeout: 20_000 },
   );
   await expect(page.getByText("service account").first()).toBeVisible();

@@ -28,7 +28,8 @@ export type NavBadge = { value: (counts: BadgeCounts) => number; tone: 'muted' |
  */
 /** `reportsCost`: shown only for locations whose adapter reports query cost. */
 export type NavItem = { label: string; href: string; icon: Component; loads: keyof ApiClient; badge?: NavBadge; requires?: readonly Capability[]; wholeTarget?: true; reportsCost?: true };
-export type NavGroup = { section: string | null; items: NavItem[]; requires?: readonly Capability[] };
+/** `settings` groups are drawn only on Settings' pages, where the sidebar swaps to Settings' own nav. */
+export type NavGroup = { section: string | null; items: NavItem[]; requires?: readonly Capability[]; settings?: true };
 
 export const NAV: readonly NavGroup[] = [
 	{ section: null, items: [{ label: 'Overview', href: '/', icon: LayoutDashboardIcon, loads: 'overview', wholeTarget: true }] },
@@ -60,12 +61,13 @@ export const NAV: readonly NavGroup[] = [
 		]
 	},
 	{
-		section: 'Admin',
+		section: 'Settings',
+		settings: true,
 		requires: ADMIN_CAPABILITIES,
 		items: [
-			{ label: 'People', href: '/admin/people', icon: UsersIcon, loads: 'listAccounts', requires: ['user.manage', 'role.assign'] },
-			{ label: 'Roles', href: '/admin/roles', icon: ShieldIcon, loads: 'listRoles', requires: ['role.assign'] },
-			{ label: 'Audit log', href: '/admin/audit', icon: ScrollTextIcon, loads: 'listAuditEntries', requires: ['audit.view'] }
+			{ label: 'People', href: '/settings/people', icon: UsersIcon, loads: 'listAccounts', requires: ['user.manage', 'role.assign'] },
+			{ label: 'Roles', href: '/settings/roles', icon: ShieldIcon, loads: 'listRoles', requires: ['role.assign'] },
+			{ label: 'Audit log', href: '/settings/audit', icon: ScrollTextIcon, loads: 'listAuditEntries', requires: ['audit.view'] }
 		]
 	}
 ];

@@ -10,10 +10,10 @@ const MAX_ROWS = 400;
 
 const PAGES = [
 	'/',
-	'/admin/audit',
-	'/admin/check-access',
-	'/admin/people',
-	'/admin/roles',
+	'/settings/audit',
+	'/settings/check-access',
+	'/settings/people',
+	'/settings/roles',
 	'/catalog',
 	'/changes',
 	'/checks',
@@ -37,7 +37,7 @@ const ITEMS = [
 	{ list: '/triggers', link: 'a[href*="/triggers/"]' },
 	{ list: '/runs', link: 'a[href*="/runs/"]' },
 	{ list: '/providers', link: 'a[href*="/providers/"]' },
-	{ list: '/admin/roles', link: 'a[href*="/admin/roles/"]' }
+	{ list: '/settings/roles', link: 'a[href*="/settings/roles/"]' }
 ];
 
 /** The mock's large job group (src/lib/api/mock/big-group.ts). */
