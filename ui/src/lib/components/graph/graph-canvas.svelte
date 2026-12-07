@@ -82,6 +82,10 @@
 		graph.viewFor = viewFor;
 		graph.setViewport = setViewport;
 	});
+	// The graph knows the view it is drawn at, so a move starts from it, on a page that binds none too.
+	$effect(() => {
+		if (graph) graph.viewport = viewport;
+	});
 	const allEdgeTypes = $derived({ bezier: CountEdge, count: CountEdge, ...edgeTypes });
 	const cards = $derived(obstacles(nodes));
 	shareObstacles(() => cards);

@@ -27,6 +27,8 @@ export const MOTION_MS = 200;
 export const MOTION_MAX_CARDS = 150;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const lerp = (a: number, b: number, e: number) => a + (b - a) * e;
+/** The same view, give or take rounding: within half a pixel and a thousandth of the zoom. */
+const sameView = (a: Viewport, b: Viewport) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < a.zoom * 1e-3;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export type GraphFlowOptions = {
@@ -73,6 +75,8 @@ export class GraphFlow {
 	#edges: Edge[] = [];
 	/** The frame a move of the cards to their new places runs in next. */
 	#motion: number | null = null;
+	/** Where a move takes the view, and whether a fit follows it, so a move cut short still ends there. */
+	#heading: { view: Viewport | null; fit: boolean } | null = null;
 
 	constructor(options: GraphFlowOptions) {
 		this.#options = options;
@@ -227,7 +231,8 @@ export class GraphFlow {
 			if (this.fitted && this.setViewport && from.length <= MOTION_MAX_CARDS && !reducedMotion()) return this.#move(from, to, edges, held);
 			this.nodes = to.map(shown);
 			this.edges = edges.map(shown);
-			this.#settle(held);
+			// The view moves with the cards, so no frame shows the new layout at the old view.
+			if (!this.#viewNow(held)) this.#settle(held);
 		};
 		worker.onerror = (event) => {
 			if (id !== this.#asked) return;
@@ -287,9 +292,13 @@ export class GraphFlow {
 			fitAfter = !view1;
 		}
 
+		this.#heading = { view: view1, fit: fitAfter };
+		// Every view the move set: one the view is not at, the person or the page moved it, and the move leaves it there.
+		const sent: Viewport[] = [view0];
 		const start = performance.now();
 		const step = (now: number) => {
-			const t = Math.min(1, (now - start) / MOTION_MS);
+			// A frame time can be before the move began: the frame started before the layout answered.
+			const t = Math.max(0, Math.min(1, (now - start) / MOTION_MS));
 			const e = easeOut(t);
 			this.nodes = this.nodes.map((n) => {
 				const [s, f] = [starts.get(n.id), ends.get(n.id)];
@@ -298,12 +307,18 @@ export class GraphFlow {
 				if (s.width !== undefined && f.width !== undefined) Object.assign(moved, { width: lerp(s.width, f.width, e), height: lerp(s.height!, f.height!, e) });
 				return moved;
 			});
-			if (view1) this.setViewport?.({ x: lerp(view0.x, view1.x, e), y: lerp(view0.y, view1.y, e), zoom: lerp(view0.zoom, view1.zoom, e) });
+			if (view1 && !sent.some((v) => sameView(v, this.viewport))) view1 = this.#heading!.view = null;
+			if (view1) {
+				const v = { x: lerp(view0.x, view1.x, e), y: lerp(view0.y, view1.y, e), zoom: lerp(view0.zoom, view1.zoom, e) };
+				sent.push(v);
+				this.setViewport?.(v);
+			}
 			if (t < 1) {
 				this.#motion = requestAnimationFrame(step);
 				return;
 			}
 			this.#motion = null;
+			this.#heading = null;
 			this.#land();
 			if (!placeAfter && !fitAfter) return;
 			// The page's own view, or a fit the flow measures, once the cards are where they end.
@@ -317,17 +332,47 @@ export class GraphFlow {
 		this.#motion = requestAnimationFrame(step);
 	}
 
-	/** Ends a move where it stands: what was fading out goes, and what was fading in is shown. */
+	/** Ends a move: what was fading out goes, what was fading in is shown, and the view goes where it was heading. */
 	#halt() {
 		if (this.#motion === null) return;
 		cancelAnimationFrame(this.#motion);
 		this.#motion = null;
+		const heading = this.#heading;
+		this.#heading = null;
 		this.#land();
+		if (heading?.view) this.setViewport?.(heading.view);
+		// A fit the move was to measure once it ended is still due, after the next layout.
+		if (heading?.fit) this.#refit = true;
 	}
 
 	#land() {
 		this.nodes = this.nodes.filter((n) => !hasClass(n, FADING)).map(plain);
 		this.edges = this.edges.filter((e) => !hasClass(e, FADING)).map(plain);
+	}
+
+	/**
+	 * The view for the cards just laid out, set in the same step as them, as `#settle` would set it once they are
+	 * drawn. False when it needs them drawn first: before the graph's first fit, or a fit of cards not yet measured.
+	 */
+	#viewNow(held: { id: string; before: { x: number; y: number }; view: Viewport } | null): boolean {
+		if (!this.fitted || !this.setViewport) return false;
+		const after = held && absolutePosition(this.nodes, held.id);
+		if (held && after) {
+			const kept = anchoredViewport(held.view, held.before, after);
+			const pane = this.pane?.();
+			this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
+			return true;
+		}
+		if (this.#options.place?.()) {
+			this.#refit = false;
+			return true;
+		}
+		if (!this.#refit && !this.#options.fitEachLayout) return true;
+		const view = this.viewFor?.(this.nodes);
+		if (!view) return false;
+		this.#refit = false;
+		this.setViewport(view);
+		return true;
 	}
 
 	/** After a layout: the clicked card stays where it was and the box it opened comes into view, or the view is placed or fitted. */

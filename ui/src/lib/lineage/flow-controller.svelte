@@ -90,8 +90,9 @@
 			rects.push({ id: n.id, x: n.position.x, y: n.position.y, width: w, height: h, box: boxes.has(n.id) });
 		}
 		if (!width || !height || !rects.length) return null;
-		if (readable) return readableView(rects, shown.length, width, height);
-		return getViewportForBounds(boundsOf(rects), width, height, floorFor(shown.length) ?? store.minZoom, 1, 0.08);
+		// Counted as a fit counts them, hidden cards too.
+		if (readable) return readableView(rects, nodes.length, width, height);
+		return getViewportForBounds(boundsOf(rects), width, height, floorFor(nodes.length) ?? store.minZoom, 1, 0.08);
 	};
 
 	fitView = (opts) => {
