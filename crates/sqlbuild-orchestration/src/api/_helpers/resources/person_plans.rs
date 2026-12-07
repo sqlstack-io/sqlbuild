@@ -14,11 +14,10 @@ use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan
 use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan_rows;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::models::{
-    LocationWorkRecord, PlanDiffQuery, PlanDiffRead, PlanRequest, PlanRows, PlanRowsQuery,
-    PlanSummaryRead,
+    LocationWorkRecord, PlanDiffQuery, PlanDiffRead, PlanRows, PlanRowsQuery, PlanSummaryRead,
 };
 use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::PersonRunRequest;
+use crate::runs::models::{PersonRunRequest, PlanRequest};
 use crate::runs::types::CommandPlanner;
 use crate::store::models::ControlStore;
 

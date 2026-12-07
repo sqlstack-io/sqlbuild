@@ -1667,10 +1667,7 @@ pub enum PersonRunRequest<'a> {
     Adhoc(&'a dyn CommandPlanner, &'a AdhocRunRequest),
     Cancel(&'a CancelRunRequest),
     /// A build command planned on the location for `(location_id, target)`; it never becomes a run.
-    Plan(
-        &'a dyn CommandPlanner,
-        (Uuid, &'a str, &'a crate::platform::models::PlanRequest),
-    ),
+    Plan(&'a dyn CommandPlanner, (Uuid, &'a str, &'a PlanRequest)),
 }
 
 /// Installation configuration: how long a finished run keeps its worker log, by age and by the number of newer finished runs in its location target, whichever comes first.
@@ -1904,4 +1901,32 @@ pub struct RunChangeBatch {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunChangeBatchReceipt {
     pub applied: Vec<bool>,
+}
+
+/// A person's command or job run to plan on the location: a command is frozen like an ad-hoc run, a job like its launch.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanRequest {
+    pub request_id: Uuid,
+    /// The command to plan; empty when `job` names a job run instead.
+    #[serde(default)]
+    pub command: Vec<String>,
+    /// Plan again instead of returning the plan the location kept for the same request.
+    pub fresh: bool,
+    /// A job's run to plan, frozen as launching the job freezes it, so the plan previews what the launch starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<PlanJob>,
+}
+
+/// The job run a plan previews: the job and what a launch of it narrows it to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanJob {
+    pub job_key: String,
+    /// Narrow the job with `sqb build` selectors, as a launch does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub select: Vec<String>,
+    /// Leave nodes out of the job with `sqb build` selectors, as a launch does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
 }

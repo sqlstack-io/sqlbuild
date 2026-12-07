@@ -6,6 +6,13 @@
 
 Online: https://sqlbuild.com/docs/concepts/orchestration/ui/
 
+## Contents
+
+- Plan builds
+- Run ad-hoc commands
+- Rerun past runs
+- Permissions for flags and job settings
+
 Preview builds against the server's synced warehouse metadata without waking a warehouse, launch
 ad-hoc `sqb` commands, and rerun failed nodes from the [Web UI](../ui.md) or control API.
 
@@ -32,6 +39,9 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   (for example `copy` or `archived`). Unlike a build's plan, it reads the live warehouse to find
   them, so it needs `run.clone` or `run.janitor` and is never reused. It changes nothing; the run
   then touches the objects its own plan names.
+- A clone or janitor job is planned with `job` (`job_key`, plus optional `select` and `exclude`)
+  instead of `command`, and the plan runs exactly what launching the job runs, including its
+  settings such as `hard_copy`. Opening such a job on the **Plan** page shows this plan.
 - Limits: `build`, `clone`, and `janitor` verbs only, 1 waiting plan per person (4 per target),
   10-minute expiry, 8 MiB max plan size.
 
@@ -57,9 +67,9 @@ People with `run.adhoc` can run `sqb` commands against the current publication f
 Allowed verbs: `build`, `test`, `audit`, `seed`, `freshness`, `load`, `clone`, and `janitor`
 (only `build`, `seed`, `load`, and `clone` acquire per-node write claims).
 
-- **`clone` and `janitor` dry runs** plan from the published version without reading the warehouse
-  and return a `note` stating what is deferred until runtime (missing origin relations for `clone`;
-  whole-target cleanup discovery for `janitor`).
+- **`clone` dry runs** plan from the published version without reading the warehouse and return a
+  `note`: relations missing from the origin show when it runs. A `janitor` dry run selects no
+  nodes; its plan lists what it would clean up.
 - **Ad-hoc janitor floor:** `--retention-days` and `--direct-state-history-versions` can keep more
   than the project's [`[janitor]`](../../cli/janitor.md) settings (or defaults), never less. To clean
   up sooner, update the project and republish.

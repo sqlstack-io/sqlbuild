@@ -109,6 +109,7 @@ pub(crate) async fn jobs_in(
             owner: job.definition_json.owner,
             overlap: job.definition_json.overlap,
             on_failure: job.definition_json.on_failure,
+            work: job.definition_json.work.run_work(),
         })
         .collect();
     Ok((transaction, jobs))

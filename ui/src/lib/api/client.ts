@@ -1,6 +1,7 @@
 import type {
 	DiscoveredSet,
 	AdhocRunCheck,
+	PlanJob,
 	PlanProgress,
 	PlanResult,
 	PlanPage,
@@ -202,9 +203,10 @@ export interface ApiClient extends PlatformApi {
 	/**
 	 * Asks the location to run `sqb plan` on a build command against the warehouse, and waits for it.
 	 * The location may answer with the plan it kept for the same command; `fresh` makes it plan again.
-	 * `onProgress` hears the location's step while the plan waits.
+	 * `onProgress` hears the location's step while the plan waits. With `job`, `command` is empty and the
+	 * job's run is planned as launching it would start it: a clone or janitor job's own plan.
 	 */
-	planBuild(scope: Scope, command: string[], options?: { fresh?: boolean; onProgress?: (progress: PlanProgress) => void }): Promise<PlanResult>;
+	planBuild(scope: Scope, command: string[], options?: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void }): Promise<PlanResult>;
 	/** One page of a large section of the plan `requestId` names, which its summary only counts. */
 	/** One page of a plan section; `name` finds rows whose name contains it, ignoring case. A group's plan names the `member` whose plan to page. */
 	planRows(scope: Scope, requestId: string, section: PlanPageSection, offset: number, limit?: number, name?: string, member?: string): Promise<PlanPage>;

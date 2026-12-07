@@ -64,6 +64,7 @@ pub async fn read_person_job(
         declared_at: job.declared_at,
         owner: job.owner,
         overlap: job.overlap,
+        work: job.work.run_work(),
         on_failure: job.on_failure,
     }))
 }

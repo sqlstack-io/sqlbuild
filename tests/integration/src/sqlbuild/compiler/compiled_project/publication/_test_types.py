@@ -1455,7 +1455,6 @@ class AdhocCloneTestCase:
     # Each permission the clone check needs, as [action, allowed].
     expected_permissions: list[list[str | bool]]
     expected_clone_note: str
-    expected_janitor_note: str
     # Each node of the ad-hoc clone run: its status and action.
     expected_nodes: dict[str, tuple[str, str | None]]
     # The run selector the clone names the scheduled run with: `run`, `failed` or `skipped`.

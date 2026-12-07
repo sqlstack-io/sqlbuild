@@ -16,10 +16,10 @@ use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome, LocationWorkPoll,
-    LocationWorkProgress, LocationWorkResult, PlanRequest,
+    LocationWorkProgress, LocationWorkResult,
 };
 use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::PersonRunRequest;
+use crate::runs::models::{PersonRunRequest, PlanRequest};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -31,6 +31,7 @@ pub(crate) fn plan_request(tokens: &[&str]) -> PlanRequest {
         request_id: Uuid::now_v7(),
         command: tokens.iter().map(|token| (*token).to_owned()).collect(),
         fresh: false,
+        job: None,
     }
 }
 
