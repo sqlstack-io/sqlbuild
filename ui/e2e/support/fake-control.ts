@@ -19,8 +19,8 @@ export type Write = { target: TargetName; path: string; body: Record<string, unk
 export type TargetState = {
 	/** Models whose definition changed since their last build: "N nodes out of date". */
 	changed: string[];
-	/** The warehouse sync: done, still going, or failed. */
-	sync: 'settled' | 'running' | 'failed';
+	/** The warehouse sync: done or still going. */
+	sync: 'settled' | 'running';
 	/** Whether the scheduler has a leader; without one, every viewer sees it stopped. */
 	schedulerLeader: boolean;
 	acks: Ack[];
@@ -36,8 +36,6 @@ export type TargetState = {
 	healthDelayMs: number;
 	/** Published jobs and groups, with the concurrency limit their runs get. */
 	jobs: FakeJob[];
-	/** A failing run-history sync: whether it reaches the warehouse and whether failed reads stopped it. */
-	failingSync: { unreachable: boolean; halted: boolean } | null;
 };
 
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. */
@@ -86,8 +84,6 @@ export type FakeGroupRun = {
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
 /** A failing sync's first failure, and its reason as the location reports it. */
-export const SYNC_FAILING_SINCE = new Date(Date.now() - 50 * 60_000).toISOString();
-export const SYNC_REASON = '250001 Could not connect to Snowflake backend after 2 attempt(s)';
 
 /** A part of the server's health report, as the server sends it. */
 export type FakeHealthPart = { component: 'server' | 'control_database' | 'scheduler' | 'location'; name: string; status: 'healthy' | 'degraded' | 'unavailable'; reason?: string; case?: string; since?: string; location_id?: string };
@@ -133,7 +129,7 @@ export class FakeControl {
 	readonly outputs: Record<string, string[]> = {};
 
 	constructor(overrides: Partial<Record<TargetName, Partial<TargetState>>> = {}) {
-		const base = (): TargetState => ({ changed: [], sync: 'settled', schedulerLeader: true, acks: [], failedRun: false, readDelayMs: 0, failReads: false, failWithdrawals: false, healthDelayMs: 0, jobs: [], failingSync: null });
+		const base = (): TargetState => ({ changed: [], sync: 'settled', schedulerLeader: true, acks: [], failedRun: false, readDelayMs: 0, failReads: false, failWithdrawals: false, healthDelayMs: 0, jobs: [] });
 		this.targets = { shop: { ...base(), ...overrides.shop }, returns: { ...base(), ...overrides.returns } };
 	}
 
@@ -252,11 +248,7 @@ export class FakeControl {
 				broken_locations: [],
 				overdue_ticks: [],
 				low_calendars: [],
-				failing_syncs: (Object.keys(LOCATIONS) as TargetName[]).flatMap((name) => {
-					const failing = this.targets[name].failingSync;
-					if (!failing) return [];
-					return [{ location_id: LOCATIONS[name], location_name: name, target: 'dev', since: SYNC_FAILING_SINCE, reason: SYNC_REASON, unreachable: failing.unreachable, halted: failing.halted, retry_at: failing.halted ? null : new Date(Date.now() + 40_000).toISOString(), retry_seconds: failing.halted ? null : 60, last_success_at: '2026-11-01T00:00:00Z' , tier: 'needs_attention'}];
-				})
+				failing_syncs: []
 			};
 			const delay = Math.max(...Object.values(this.targets).map((t) => t.readDelayMs));
 			if (delay) await later(delay);
@@ -545,38 +537,19 @@ export class FakeControl {
 
 	#health(target: TargetState) {
 		const at = new Date().toISOString();
-		if (target.failingSync) {
-			const failing = target.failingSync;
-			const report = {
-				kind: 'warehouse_sync',
-				generation: 1,
-				location: { database: null, schema: 'dev' },
-				table: 'catalog',
-				failure: 'read',
-				records_sent: 0,
-				elapsed_millis: 10,
-				error: SYNC_REASON,
-				read_failure: { kind: failing.unreachable ? 'unreachable' : 'read_error' },
-				progress: { position: 1, kinds: 2, rows: 0, elapsed_millis: 20, completed: false, halted: failing.halted },
-				failing_since: SYNC_FAILING_SINCE,
-				retry_at: failing.halted ? null : new Date(Date.now() + 40_000).toISOString(),
-				retry_seconds: failing.halted ? null : 60
-			};
-			return { state: 'healthy', ...serverSync(true, null), observations: [{ received_at: at, report: { event_id: '0190d1a0-0000-7000-8000-0000000000de', session_id: '0190d1a0-0000-7000-8000-0000000000ee', target: 'dev', health: report } }] };
-		}
 		const health = {
 			kind: 'warehouse_sync',
 			generation: 1,
 			location: { database: null, schema: 'dev' },
 			table: 'catalog',
-			failure: target.sync === 'failed' ? 'read' : null,
+			failure: null,
 			records_sent: 5,
 			elapsed_millis: 10,
 			progress: { position: target.sync === 'running' ? 1 : 2, kinds: 2, rows: 5, elapsed_millis: 20, completed: target.sync !== 'running' }
 		};
 		// The server computes the state; a sync report alone leaves the target healthy, untested as no connection check was reported.
 		const running = target.sync === 'running' ? { started_at: at, progressed_at: at, position: 1, kinds: 2, rows: 5, table: 'catalog', stalled: false } : null;
-		return { state: 'healthy', ...serverSync(target.sync === 'failed', running), observations: [{ received_at: at, report: { event_id: '0190d1a0-0000-7000-8000-0000000000dd', session_id: '0190d1a0-0000-7000-8000-0000000000ee', target: 'dev', health } }] };
+		return { state: 'healthy', ...serverSync(running), observations: [{ received_at: at, report: { event_id: '0190d1a0-0000-7000-8000-0000000000dd', session_id: '0190d1a0-0000-7000-8000-0000000000ee', target: 'dev', health } }] };
 	}
 
 	#failedRun(name: TargetName) {
@@ -592,7 +565,7 @@ export class FakeControl {
 	}
 }
 
-/** The server's verdict and sync on the health read: the sync failing, or else no connection check reported. */
-function serverSync(failing: boolean, running: object | null) {
-	return { verdict: { fact: failing ? 'sync_failing' : 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing, requested: null, running } };
+/** The server's verdict and sync on the health read: no connection check reported. */
+function serverSync(running: object | null) {
+	return { verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running } };
 }
