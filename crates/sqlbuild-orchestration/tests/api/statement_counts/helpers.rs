@@ -39,6 +39,7 @@ use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::clock_helpers::with_database_clock;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 
@@ -81,41 +82,45 @@ pub(crate) async fn production_target(
         .collect();
     request_runs(store, &queued).await;
     seed_acknowledgements(store, person, (location, target), &manual).await;
-    let mut lease = acquire_lease(store, (Uuid::now_v7(), None))
-        .await
-        .expect("elect")
-        .expect("leader");
-    let limits = BTreeMap::new();
-    let mut group_run = Uuid::nil();
-    for version in 0..GROUP_VERSIONS {
-        group_run = Uuid::now_v7();
-        input.generation += 1;
-        let changed = input.nodes.get_mut("wide_0000").expect("wide node");
-        changed.compiled_sql = Some(format!("select {version} as id"));
-        publish_snapshot(store, &input).await.expect("new version");
-        request_job_run(
-            store,
-            (person.0, None),
-            &JobRunRequest {
-                run_id: group_run,
-                location_id: location,
-                target: target.into(),
-                job_key: "nightly".into(),
-                reason: "Build the nightly group".into(),
-                priority: 0,
-                window: None,
-                full_refresh: false,
-                select: Vec::new(),
-                exclude: Vec::new(),
-            },
-        )
-        .await
-        .expect("nightly group");
-        lease = renew_lease(store, &lease).await.expect("renew");
-        advance_groups(store, &lease, (&limits, scope))
+    let group_run = with_database_clock(chrono::Utc::now(), async {
+        let mut group_run = Uuid::nil();
+        let mut lease = acquire_lease(store, (Uuid::now_v7(), None))
             .await
-            .expect("start group");
-    }
+            .expect("elect")
+            .expect("leader");
+        let limits = BTreeMap::new();
+        for version in 0..GROUP_VERSIONS {
+            group_run = Uuid::now_v7();
+            input.generation += 1;
+            let changed = input.nodes.get_mut("wide_0000").expect("wide node");
+            changed.compiled_sql = Some(format!("select {version} as id"));
+            publish_snapshot(store, &input).await.expect("new version");
+            request_job_run(
+                store,
+                (person.0, None),
+                &JobRunRequest {
+                    run_id: group_run,
+                    location_id: location,
+                    target: target.into(),
+                    job_key: "nightly".into(),
+                    reason: "Build the nightly group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("nightly group");
+            lease = renew_lease(store, &lease).await.expect("renew");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+        }
+        group_run
+    })
+    .await;
     let snooze = AttentionSnooze::parse("24h").expect("snooze");
     let first_tick = seed_ticks(store, scope).await;
     // The target's ticks since a time are every schedule's, newest first.

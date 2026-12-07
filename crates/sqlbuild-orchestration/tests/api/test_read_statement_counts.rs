@@ -7,7 +7,6 @@ use crate::api::tests::test_types::StatementCountTestCase;
 use crate::api::tests::warehouse_history_helpers::seed_target;
 use crate::credentials::models::AuditContext;
 use crate::runs::tests::helpers::rows;
-use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -44,7 +43,7 @@ fn given_a_production_sized_target_when_a_person_reads_runs_acknowledgements_the
         },
     ];
     for test_case in test_cases {
-        run(with_database_clock(chrono::Utc::now(), async {
+        run(async {
             let Some(fixture_store) = open_test_store(test_case.backend).await else {
                 return;
             };
@@ -80,6 +79,6 @@ fn given_a_production_sized_target_when_a_person_reads_runs_acknowledgements_the
                 test_case.expected_budgets
             );
             close_test_store(fixture_store).await;
-        }));
+        });
     }
 }
