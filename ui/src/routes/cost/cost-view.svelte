@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { CostSelection, CostSeriesGroup } from '$lib/api';
+	import { DEMO, type CostSelection, type CostSeriesGroup } from '$lib/api';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -92,9 +92,9 @@
 	const totals = $derived(index.totals(levelJob, level.folder));
 	const topRows = $derived(rows.reduce((n, r) => n + ('row' in r && r.depth === 0 ? 1 : 0), 0));
 
-	/** The selection a row stands for, or null for builds by hand, which have no job to select. */
+	/** The selection a row stands for, or null for builds by hand, which have no job to select, and in the demo, which selects nothing. */
 	function rowPlace(r: DrillRow): Place | null {
-		if (r.job === MANUAL || (r.kind !== 'model' && r.folder === 'other')) return null;
+		if (DEMO || r.job === MANUAL || (r.kind !== 'model' && r.folder === 'other')) return null;
 		const job = r.kind === 'job' ? r.key : r.job;
 		if (r.kind === 'model') return { base: place.base, job, folder: r.folder && r.folder !== 'other' ? r.folder : null, model: nameOf(r.key) };
 		return { base: place.base, job, folder: r.folder, model: null };
@@ -181,13 +181,14 @@
 	{#if !place.job && !place.folder && !place.base.length}<SegmentedFilter label="Group by" value={byParam} options={[{ value: 'job', label: 'Job' }, { value: 'folder', label: 'Folder' }]} onselect={(v) => nav(href(selection.select, { by: v === 'folder' ? 'folder' : null }))} />{/if}
 	{#if inJob}<SegmentedFilter label="Models" value={flat ? 'flat' : 'tree'} options={[{ value: 'tree', label: 'By folder' }, { value: 'flat', label: 'All models' }]} onselect={(v) => nav(href(selection.select, { flat: v === 'flat' ? '1' : null }))} />{/if}
 	<span class="count">{count(topRows)} {topRows === 1 ? 'row' : 'rows'}</span>
-	{#if series.failed}<span class="failed" role="alert">Daily cost failed to load: {series.failed}</span>{/if}
+	<!-- The demo's recording holds the daily cost of the rows the page opens on; a deeper row's just has no trend there. -->
+	{#if series.failed && !DEMO}<span class="failed" role="alert">Daily cost failed to load: {series.failed}</span>{/if}
 	<span class="spacer"></span>
 	<Button variant="ghost" size="sm" onclick={() => (opened = { at: levelKey, ids: new Set(index.ids(level, 2)) })}>Expand all</Button>
 	<Button variant="ghost" size="sm" disabled={!open.size} onclick={() => (opened = { at: levelKey, ids: new Set() })}>Collapse all</Button>
 </div>
 <div class="table-area">
-	<DrillTable price={read.price} {rows} name={levelName} {hrefOf} moreHref={inJob ? () => href(selection.select, { flat: '1' }) : undefined} ontoggle={toggle} selected={modelKey} {trend} onadd={add} {dayTitle} onwindow={(r) => (range = r)} onfollow={follow} empty={refused ? 'No nodes selected.' : 'No cost in this period.'} />
+	<DrillTable price={read.price} {rows} name={levelName} {hrefOf} moreHref={inJob ? () => href(selection.select, { flat: '1' }) : undefined} ontoggle={toggle} selected={modelKey} {trend} onadd={DEMO ? undefined : add} {dayTitle} onwindow={(r) => (range = r)} onfollow={follow} empty={refused ? 'No nodes selected.' : 'No cost in this period.'} />
 	{#if modelKey && modelTotal && !refused}
 		<aside class="drawer" style:width="{width}px" aria-label={place.model}>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

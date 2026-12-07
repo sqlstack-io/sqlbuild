@@ -1,6 +1,7 @@
 <script lang="ts">
 	import NetworkIcon from '@lucide/svelte/icons/network';
 	import Button from '$lib/components/ui/button/button.svelte';
+	import { DEMO } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { SELECT_PARAM, EXCLUDE_PARAM } from '$lib/selection/command';
 	import { readingText } from '$lib/selection/reading';
@@ -8,7 +9,7 @@
 	import SelectionChip from './selection-chip.svelte';
 
 	// A saved selection, such as a job's `select` and `exclude`, as the selection bar draws it, read
-	// only, with a link that opens it in Lineage.
+	// only, with a link that opens it in Lineage (not in the demo, which selects nothing).
 	let { select, exclude = '', lineage = true }: { select: string; exclude?: string; lineage?: boolean } = $props();
 
 	const chosen = $derived(parseSelection(select));
@@ -37,7 +38,7 @@
 			</span>
 		{/each}
 	{/if}
-	{#if lineage}<Button variant="link" size="inline" href={href}><NetworkIcon size={13} />Open in Lineage</Button>{/if}
+	{#if lineage && !DEMO}<Button variant="link" size="inline" href={href}><NetworkIcon size={13} />Open in Lineage</Button>{/if}
 </div>
 
 <style>

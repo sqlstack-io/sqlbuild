@@ -3,6 +3,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import { opensCheck } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -33,7 +34,7 @@
 	$effect(() => {
 		const scope = app.scope;
 		const f = open ? first : null;
-		if (!scope || !f?.statementId || f.statementId in sqlOf || !app.can('view.sql')) return;
+		if (!scope || !f?.statementId || f.statementId in sqlOf || !app.can('view.sql') || !app.client.supports('getStatementSql')) return;
 		const id = f.statementId;
 		const runId = view.statements.find((s) => s.id === id)?.runId ?? view.run?.id ?? '';
 		app.client.getStatementSql(scope, runId, id).then(
@@ -71,7 +72,7 @@
 		<div class="actions">
 			{#if st}<Button variant="outline" size="sm" aria-pressed={queryOpen.has(f.id)} onclick={() => toggleQuery(f.id)}>{queryOpen.has(f.id) ? 'Hide query' : 'Show query'}</Button>{/if}
 			<Button variant="outline" size="sm" onclick={() => view.showInLog(f.logQuery)}>Show in log</Button>
-			{#if f.checkId}<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href={to(`/checks/${f.checkId}`)}>Open the audit</a>{:else if f.kind === 'node' && f.nodeKey}<Button variant="outline" size="sm" onclick={() => view.openDrawer(f.nodeKey)}>Open the node</Button>{/if}
+			{#if f.checkId && opensCheck(f.checkId)}<a class={buttonVariants({ variant: 'outline', size: 'sm' })} href={to(`/checks/${f.checkId}`)}>Open the audit</a>{:else if f.kind === 'node' && f.nodeKey}<Button variant="outline" size="sm" onclick={() => view.openDrawer(f.nodeKey)}>Open the node</Button>{/if}
 			{#if f.message}<CopyButton value={f.message} label="Copy error" text="Copy error" showValue={false} />{/if}
 		</div>
 		{#if st && queryOpen.has(f.id)}<div class="query"><QueryPanel statement={st} onstatements={() => view.showStatement(st.id, st.nodeKey)} /></div>{/if}

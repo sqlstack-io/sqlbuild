@@ -3,7 +3,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
-	import type { CatalogNodeDetail } from '$lib/api';
+	import { opensCheck, type CatalogNodeDetail } from '$lib/api';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
@@ -94,7 +94,7 @@
 				<div class="rows">
 					{#each node.checkResults as c (c.id)}
 						{@const o = c.latest?.outcome ?? 'skipped'}
-						<a class="row" href={to(`/checks/${c.id}`)}><StatusLabel tone={checkOutcomeTone[o]} label={checkOutcomeLabel[o]} /><code>{c.name}</code><span class="muted ml-auto" title={runScopePhaseHelp[c.runScopePhase]}>{runScopePhaseLabel[c.runScopePhase]} · {c.severity}</span></a>
+						<a class="row" href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined}><StatusLabel tone={checkOutcomeTone[o]} label={checkOutcomeLabel[o]} /><code>{c.name}</code><span class="muted ml-auto" title={runScopePhaseHelp[c.runScopePhase]}>{runScopePhaseLabel[c.runScopePhase]} · {c.severity}</span></a>
 					{/each}
 				</div>
 			</section>

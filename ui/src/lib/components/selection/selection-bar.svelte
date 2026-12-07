@@ -11,6 +11,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
+	import { DEMO } from '$lib/api';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import { groupedCount, noun } from '$lib/format/plural';
@@ -22,7 +23,8 @@
 
 	// The selection bar: what `sqb build -s … --exclude …` would select, typed in SQLBuild's syntax
 	// with chips and suggestions, the live node count, Copy and Build these. The except row appears once used. `view` holds view-only filters, drawn at the end of the
-	// row in a dashed group: they narrow what is shown and never join the command.
+	// row in a dashed group: they narrow what is shown and never join the command. In the demo the bar
+	// is read-only: the recording holds no selection's answer, so every node stays in.
 	let {
 		selection,
 		names,
@@ -118,6 +120,9 @@
 <div class="selection-bar">
 	<div class="sb-row">
 		{@render leading?.()}
+		{#if DEMO}
+			<span class="sb-off" title="Selecting nodes needs a server: run sqb dev on your own project.">Selection off in this demo</span>
+		{:else}
 		<SelectionField
 			bind:value={selection.select}
 			label="Selection"
@@ -143,6 +148,7 @@
 			</div>
 		{/if}
 		{#if !showExcept}<Button variant="ghost" size="sm" onclick={() => (exceptOpen = true)} title="Leave nodes out (--exclude)"><MinusIcon />Exclude</Button>{/if}
+		{/if}
 		<span class="sb-count" class:pending={selection.evaluating} aria-live="polite">
 			{#if !selection.active}All <b>{groupedCount(total)}</b> nodes
 			{:else if problem}0 nodes
@@ -150,11 +156,11 @@
 			{:else if selection.evaluation}{@const { audits } = selection.evaluation}{@const count = selection.evaluation.count + (selection.evaluating ? 0 : selection.loadersHeld)}{#if count - audits || !audits}<b>{groupedCount(count - audits)}</b> {noun(count - audits, 'node')}{/if}{#if count - audits && audits} · {/if}{#if audits}<b>{groupedCount(audits)}</b> {noun(audits, 'audit')}{/if}
 			{:else}—{/if}
 		</span>
-		{#if offerCopy}<Button variant="outline" size="bar" disabled={blocked} onclick={copy} title={command}>{#if copied}<CheckIcon />Copied{:else}<CopyIcon />Copy as <code>sqb build -s …</code>{/if}</Button>{/if}
-		{#if build && canBuild}
+		{#if offerCopy && !DEMO}<Button variant="outline" size="bar" disabled={blocked} onclick={copy} title={command}>{#if copied}<CheckIcon />Copied{:else}<CopyIcon />Copy as <code>sqb build -s …</code>{/if}</Button>{/if}
+		{#if build && canBuild && !DEMO}
 			<GatedButton requires="run.adhoc" variant="default" disabled={blocked} reason={problem ? 'Fix the selection first' : 'Select nodes first'} hint="Open the plan for {command}" onclick={buildThese}><HammerIcon />Build these</GatedButton>
 		{/if}
-		{@render trailing?.()}
+		{#if !DEMO}{@render trailing?.()}{/if}
 		{#if view}
 			<!-- View filters sit at the end of the one row: a second band for them alone left a near-empty strip. -->
 			<div class="sb-view" title="View filters only change what is drawn. They are not part of the selection, are not copied into the command and do not change what Build these runs.">
@@ -211,6 +217,19 @@
 		.sb-row > :global(.sel-field) {
 			flex: 1 1 240px;
 		}
+	}
+	.sb-off {
+		display: flex;
+		flex: 1 1 auto;
+		align-items: center;
+		min-width: 0;
+		height: 28px;
+		padding: 0 10px;
+		border: 1px dashed var(--border);
+		border-radius: 4px;
+		color: var(--muted-foreground);
+		font-size: 12.5px;
+		white-space: nowrap;
 	}
 	.sb-lead {
 		flex: none;

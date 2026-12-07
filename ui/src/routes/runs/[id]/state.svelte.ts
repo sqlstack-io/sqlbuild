@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation';
 import { to } from '$lib/paths';
-import { type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
+import { DEMO, type MemberRetryScope, type RunEdge, type RunEvent, type RunNode, type RunNodeError } from '$lib/api';
 import { untrack } from 'svelte';
 import { followRun, followedStatements, newFollow, type RunFollow } from './api/follow';
 import { errorMessage } from '$lib/platform/labels';
@@ -361,7 +361,7 @@ export function createRunDetailState(runId: string) {
 		errorsFlush = null;
 		const scope = app.scope;
 		if (!errorsReadable || !scope) {
-			for (const n of asking) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure: 'you may not view node error text here' };
+			for (const n of asking) nodeErrors[`${n.runId}/${n.nodeKey}`] = { failure: DEMO ? 'not recorded in this demo' : 'you may not view node error text here' };
 			return;
 		}
 		const batches: RunNode[][] = [];

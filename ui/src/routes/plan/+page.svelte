@@ -20,7 +20,7 @@
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
+	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanProgress, type PlatformEvent } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -75,6 +75,10 @@
 	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing) : commandTokens(cmd), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
+	/** In the demo, the commands its recording planned; any other command has no plan to show. */
+	let demoPlans = $state<string[][] | null>(null);
+	if (DEMO) void demoPlanCommands().then((plans) => (demoPlans = plans));
+	const notInDemo = $derived(!!demoPlans && !demoPlans.some((c) => JSON.stringify(c) === JSON.stringify(request.command)));
 	const fullRefresh = $derived(parts.flags['--full-refresh'] === true);
 	/** The date range a job run reprocesses, kept in the command as its cursor-window flags. */
 	const runWindow = $derived(windowOf(parts));
@@ -417,11 +421,13 @@
 	);
 	const blockedReason = $derived(
 		!mayRun
-			? launchAction === 'job.run'
-				? "You don't have permission to run jobs in this target (job.run)"
-				: launchAction === 'run.rerun'
-					? "You don't have permission to rerun runs in this target (run.rerun)"
-					: (beyondRerun ?? "You don't have permission to start runs by hand in this target (run.adhoc)")
+			? app.refusal(
+					launchAction === 'job.run'
+						? "You don't have permission to run jobs in this target (job.run)"
+						: launchAction === 'run.rerun'
+							? "You don't have permission to rerun runs in this target (run.rerun)"
+							: (beyondRerun ?? "You don't have permission to start runs by hand in this target (run.adhoc)")
+				)
 			: !fresh
 				? undefined
 				: (check?.error ??
@@ -485,7 +491,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="px-4 pt-3 empty:hidden"><SyncingNote what="Plan previews" /></div>
 	<div class="cmd">
-		<SegmentedFilter label="Command" value={verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />
+		{#if !DEMO}<SegmentedFilter label="Command" value={verb} options={VERBS.map((v) => ({ value: v.name, label: v.name, title: v.description }))} onselect={setVerb} />{/if}
 		<div class="line">
 			<span class="faint">$</span>
 			<input
@@ -499,8 +505,9 @@
 				spellcheck="false"
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
+				readonly={DEMO}
 			/>
-			<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>
+			{#if !DEMO}<Button variant="ghost" size="sm" onclick={() => insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if acOpen && suggestions.length}
 				<div class="ac">
@@ -531,14 +538,24 @@
 		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>
 	{/if}
 
-	{#if problem}
+	{#if notInDemo}
+		<div class="not-in-demo" data-testid="plan-not-in-demo">
+			<h2>This plan is not in the demo</h2>
+			<p>The demo shows plans recorded from DuckShop. Run <code>sqb dev</code> on your own project to plan any command.</p>
+			<ul>
+				{#each demoPlans ?? [] as command (command.join(' '))}
+					<li><a class="mono" href={to(`/plan?cmd=${encodeURIComponent(['sqb', ...command].join(' '))}`)}>sqb {command.join(' ')}</a></li>
+				{/each}
+			</ul>
+		</div>
+	{:else if problem}
 		<div class="problem-bar" data-testid="adhoc-error">
 			<p>{problem}</p>
 			{#each cloneCommands(problem) as clone (clone.command)}<CopyButton value={clone.command} label="Copy clone command" text="copy clone from {clone.origin}" />{/each}
 		</div>
 	{/if}
 
-	<div class="body">
+	<div class="body" class:hidden={notInDemo}>
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px" inner="flex min-h-full flex-col">
 			{#if shown?.verb}
@@ -580,7 +597,7 @@
 				<DataTable class="static compact" embedded columns={checkColumns} rows={planChecks ?? []} key={(c) => c.id} empty="No checks in this plan.">
 					{#snippet row(c)}
 						<tr>
-							<td><a href={to(`/checks/${encodeURIComponent(c.id)}`)} class="mono">{c.name}</a></td>
+							<td><a href={opensCheck(c.id) ? to(`/checks/${encodeURIComponent(c.id)}`) : undefined} class="mono">{c.name}</a></td>
 							<td class="faint mono">{c.node ? c.node.slice(c.node.indexOf(':') + 1) : ''}{c.column ? `.${c.column}` : ''}</td>
 							<td class="faint">{c.severity}</td>
 							<td>{#if c.latest}<StatusLabel tone={checkOutcomeTone[c.latest.outcome]} label="last {checkOutcomeLabel[c.latest.outcome].toLowerCase()}" />{/if}</td>
@@ -702,7 +719,7 @@
 
 	</div>
 
-	<div class="foot">
+	<div class="foot" class:hidden={notInDemo}>
 		<div class="why">
 			{#if launchError}<span class="problem">{launchError}</span>
 			{:else if !canLaunch && failedMembers && blockedReason === memberFailure}
@@ -801,6 +818,38 @@
 		display: flex;
 		min-height: 0;
 		flex: 1;
+	}
+	.body.hidden,
+	.foot.hidden {
+		display: none;
+	}
+	.not-in-demo {
+		padding: 48px 24px;
+		text-align: center;
+	}
+	.not-in-demo h2 {
+		margin: 0 0 6px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.not-in-demo p {
+		margin: 0 0 18px;
+		color: var(--sb-text-faint);
+		font-size: 13px;
+	}
+	.not-in-demo ul {
+		display: inline-flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		text-align: left;
+	}
+	.not-in-demo a {
+		font-size: 12px;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.stage {
 		position: relative;

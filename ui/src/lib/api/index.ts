@@ -11,6 +11,7 @@ import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
 import { SYNC_SCENARIOS, syncScenario, type SyncScenario } from "./mock/sync-scenarios";
 import { replayFetch, type Recording } from "./replay";
+export { READ_ONLY_MESSAGE } from "./replay";
 import { LocalChangeBus } from "./signals";
 import { to } from "$lib/paths";
 import type { BuiltInRole } from "./types";
@@ -47,7 +48,57 @@ const LIVE: readonly NonNullable<MockOptions["connection"]>[] = [
 /** The static demo (`VITE_SQB_DEMO=1`): the server client replaying a recording served beside the app. */
 export const DEMO = import.meta.env.VITE_SQB_DEMO === "1";
 
-async function loadRecording(): Promise<Recording> {
+/** What the demo offers none of: writes no capability gates, and reads its recording holds no answer to. */
+const DEMO_OFF: ReadonlySet<keyof ApiClient> = new Set([
+  "acknowledgeRun",
+  "acknowledgeCondition",
+  "dismissSkippedEvents",
+  "cancelMatchingRuns",
+  "createPasswordAccount",
+  "evaluateSelection",
+  "getStatementSql",
+  "getNodeOutputIndex",
+  "getRunNodeErrors",
+  "getCheckEvidence",
+  "getRunCheckEvidence",
+  "getCheckSql",
+  "listRunWarehouses",
+]);
+
+let recording: Promise<Recording> | null = null;
+/** The checks whose page the demo's recording holds, by id; known once it has loaded, before any page reads. */
+let recordedChecks: ReadonlySet<string> = new Set();
+const RECORDED_CHECK = /\/targets\/[^/]+\/checks\/([^/?]+)$/;
+
+/** The demo's recording, fetched once. */
+function loadRecording(): Promise<Recording> {
+  recording ??= fetchRecording().then((r) => {
+    recordedChecks = new Set(
+      r.responses.flatMap((x) => {
+        const id = x.method === "GET" ? RECORDED_CHECK.exec(x.url)?.[1] : undefined;
+        return id ? [decodeURIComponent(id)] : [];
+      }),
+    );
+    return r;
+  });
+  return recording;
+}
+
+/** Whether a check's page opens: outside the demo always; in it only for a check its recording holds. */
+export function opensCheck(id: string): boolean {
+  return !DEMO || recordedChecks.has(id);
+}
+
+/** The commands the demo's recording planned, as the plan request sends them, such as `["build", "--select", "job:marts_job"]`. */
+export async function demoPlanCommands(): Promise<string[][]> {
+  const { responses } = await loadRecording();
+  const commands = responses
+    .filter((r) => r.method === "POST" && /\/plans$/.test(r.url))
+    .map((r) => (r.body as { command: string[] }).command);
+  return [...new Map(commands.map((c) => [JSON.stringify(c), c])).values()];
+}
+
+async function fetchRecording(): Promise<Recording> {
   const response = await fetch(to("/demo-recording.json.gz"));
   if (!response.ok)
     throw new Error(`The demo recording is missing (${response.status})`);
@@ -76,12 +127,18 @@ export function createClient(
   onUnauthorized: () => void = () => {},
   onUnavailable?: () => void,
 ): ApiClient {
-  if (DEMO)
-    return createHttpClient({
+  if (DEMO) {
+    const client = createHttpClient({
       onUnauthorized,
       fetch: replayFetch(loadRecording),
       changes: new LocalChangeBus(),
     });
+    const supports = client.supports;
+    return Object.assign(client, {
+      supports: (method: keyof ApiClient) =>
+        !DEMO_OFF.has(method) && supports(method),
+    });
+  }
   if (!search.has("mock") && import.meta.env.VITE_SQB_MOCK !== "1")
     return createHttpClient({ onUnauthorized, onUnavailable });
   const role = search.get("as");

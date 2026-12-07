@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Node } from '@xyflow/svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import type { CatalogNode } from '$lib/api';
+	import { DEMO, type CatalogNode } from '$lib/api';
 	import { cardData } from '$lib/lineage/catalog-graph';
 	import { withFolderClosed, type FolderTree } from '$lib/lineage/folder-graph';
 	import type { createSelection } from '$lib/state/selection.svelte';
@@ -42,6 +42,12 @@
 
 	/** Whether a tree folder is drawn whole because the selection holds a folder around it. */
 	const inScopeFolder = (folder: string) => scopeFolders.some((s) => folder.startsWith(`${s}/`));
+	// The demo selects nothing: a folder's row opens or closes it, and its box is hidden (`.demo`).
+	function pickFolder(folder: string, event: MouseEvent) {
+		if (DEMO) toggleTreeFolder(folder);
+		else onpick(folder, event);
+	}
+
 	function toggleTreeFolder(folder: string) {
 		open = open.has(folder) ? withFolderClosed(open, folder) : new Set([...open, folder]);
 	}
@@ -99,7 +105,7 @@
 		<span>Nodes</span>
 		<b>{browserNodes.length}</b>
 	</div>
-	<div class="browser-list sb-scroll">
+	<div class="browser-list sb-scroll" class:demo={DEMO}>
 		{#each browserRows as row (`${row.type}:${row.id}`)}
 			{#if row.type === 'folder'}
 				{@const picked = ticked(row.id)}
@@ -107,7 +113,7 @@
 					<!-- raw-button: the tree's expand control; it only opens or closes the folder -->
 					<button class="tree-chevron" onclick={() => toggleTreeFolder(row.id)} aria-expanded={row.open} aria-label="{row.open ? 'Collapse' : 'Expand'} {row.id}"><ChevronRightIcon size={13} class={row.open ? 'rotate-90' : ''} /></button>
 					<!-- raw-button: a folder's row in the tree, clickable as a whole to show that folder -->
-					<button class="tree-label" onclick={(event) => onpick(row.id, event)} title="Select only {row.id}; Ctrl/⌘-click to add it"><span>{row.label}</span><b>{row.count}</b></button>
+					<button class="tree-label" onclick={(event) => pickFolder(row.id, event)} title={DEMO ? undefined : `Select only ${row.id}; Ctrl/⌘-click to add it`}><span>{row.label}</span><b>{row.count}</b></button>
 					<input type="checkbox" class="sb-check tree-check" checked={picked} onchange={() => onpick(row.id)} aria-label="Add {row.id} to the selection" />
 				</div>
 			{:else}
@@ -272,6 +278,9 @@
 	.tree-check:checked,
 	.tree-check:focus-visible {
 		opacity: 1;
+	}
+	.demo .tree-check {
+		display: none;
 	}
 	.model-browser.pick {
 		box-shadow: inset 0 0 0 2px var(--primary);

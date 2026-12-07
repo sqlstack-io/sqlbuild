@@ -28,6 +28,10 @@
 	async function loadSql(st: RunStatement) {
 		const scope = app.scope;
 		if (!scope || sql[st.id]?.state === 'ok' || sql[st.id]?.state === 'loading') return;
+		if (!app.client.supports('getStatementSql')) {
+			sql = { ...sql, [st.id]: { state: 'ok', sql: null } };
+			return;
+		}
 		sql = { ...sql, [st.id]: { state: 'loading' } };
 		try {
 			const res = await app.client.getStatementSql(scope, st.runId, st.id);
