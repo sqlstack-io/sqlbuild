@@ -76,4 +76,23 @@ describe('TriggerChanges', () => {
 		await changes.resume('skip');
 		expect([changes.choosing?.sensors.length, changes.choiceError, changes.error]).toEqual([1, 'missing sensor.reset_cursor permission', null]);
 	});
+
+	it('reports on the page a resend that fails after its question was closed', async () => {
+		const changes = new TriggerChanges(() => {});
+		let fail: (error: Error) => void = () => {};
+		const send = (resume?: Record<string, SensorResume>) => (resume ? new Promise<void>((_, reject) => (fail = reject)) : Promise.reject(choiceNeeded('a')));
+		await changes.make({ action: 'Turn on', send });
+		const resending = changes.resume('skip');
+		changes.close();
+		fail(new ApiError('missing sensor.reset_cursor permission', 403));
+		await resending;
+		expect([changes.choosing, changes.error]).toEqual([null, 'missing sensor.reset_cursor permission']);
+	});
+
+	it('clears an earlier page error when it asks', async () => {
+		const changes = new TriggerChanges(() => {});
+		await changes.make({ action: 'Pause', send: async () => Promise.reject(new ApiError('server unavailable', 503)) });
+		changes.ask({ action: 'Turn on', send: async () => {} }, [sensor('a')]);
+		expect(changes.error).toBeNull();
+	});
 });

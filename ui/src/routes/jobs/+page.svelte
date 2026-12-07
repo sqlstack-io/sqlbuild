@@ -162,7 +162,7 @@
 											<button
 												class="sb-toggle"
 												class:on={t.state === 'running'}
-												disabled={!canToggle}
+												disabled={!canToggle || changes.busy}
 												onclick={(e) => {
 													e.stopPropagation();
 													toggle(t);

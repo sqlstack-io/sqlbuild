@@ -39,6 +39,7 @@ export class TriggerChanges {
 	ask(pending: PendingChange, sensors: WaitingSensor[]) {
 		this.choosing = { ...pending, sensors };
 		this.choiceError = null;
+		this.error = null;
 	}
 
 	/** Sends the change; a 409 asks about the sensors it names. */
@@ -60,7 +61,7 @@ export class TriggerChanges {
 				this.choiceError = `${error.sensors.map((s) => s.name).join(', ')} also missed events. Nothing changed yet.`;
 			} else if (error instanceof SensorChoiceNeeded) {
 				this.ask(pending, error.sensors);
-			} else if (resend) {
+			} else if (resend && this.choosing) {
 				this.choiceError = message;
 			} else {
 				this.error = message;
