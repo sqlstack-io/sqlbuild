@@ -424,7 +424,7 @@ fn given_a_schedule_whose_job_cannot_be_read_when_a_member_toggles_it_then_pause
             for change in [
                 TriggerChange::Pause,
                 TriggerChange::Enable { resume: None },
-                TriggerChange::ResetDefault,
+                TriggerChange::ResetDefault { resume: None },
             ] {
                 outcomes.push(member_trigger_change(store, &roles, change).await);
                 let state = rows(store, "SELECT status FROM sqb_trigger_state", vec![]).await;

@@ -5,17 +5,21 @@ use uuid::Uuid;
 
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::declarations::main::change_person_triggers::change_person_triggers;
 use crate::declarations::main::list_triggers::list_triggers;
-use crate::declarations::models::TriggerChange;
+use crate::declarations::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
-use crate::sensors::models::{PausedBacklog, SensorResume};
+use crate::sensors::models::{PausedBacklog, SensorChoiceNeeded, SensorResume};
 use crate::sensors::tests::helpers::{
-    append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot, turn_on,
+    append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot,
+    statuses, turn_on,
 };
-use crate::sensors::tests::test_types::{DeployResumeTestCase, OperatorResumeTestCase};
+use crate::sensors::tests::test_types::{
+    BatchResumeTestCase, DeployResumeTestCase, OperatorResumeTestCase,
+};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -186,19 +190,31 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
 }
 
 #[test]
-fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_and_events_from_before_its_publish_never_arrive()
+fn given_a_new_paused_or_polling_sensor_when_a_deploy_turns_it_on_or_gives_it_a_when_then_on_resume_decides_and_events_from_before_never_arrive()
  {
     let test_cases = [
         DeployResumeTestCase {
             description: "SQLite: on_resume catch up delivers the paused period once, in order",
             backend: Backend::Sqlite,
             on_resume: Some("catch_up"),
+            first_status: "paused",
+            first_when: None,
             expected_events: &[PAUSED[0], PAUSED[1], PAUSED[2], AFTER_RESUME],
         },
         DeployResumeTestCase {
             description: "PostgreSQL: without on_resume a deploy starts it from now",
             backend: Backend::Postgres,
             on_resume: None,
+            first_status: "paused",
+            first_when: None,
+            expected_events: &[AFTER_RESUME],
+        },
+        DeployResumeTestCase {
+            description: "SQLite: a running polling sensor given a `when` starts from now",
+            backend: Backend::Sqlite,
+            on_resume: None,
+            first_status: "running",
+            first_when: Some(serde_json::Value::Null),
             expected_events: &[AFTER_RESUME],
         },
     ];
@@ -215,8 +231,10 @@ fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_an
             input.generation = 2;
             let sensor =
                 &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
-            sensor["default_status"] = json!("paused");
+            let when = sensor["when"].clone();
+            sensor["default_status"] = json!(test_case.first_status);
             sensor["on_resume"] = json!(test_case.on_resume);
+            sensor["when"] = test_case.first_when.clone().unwrap_or_else(|| when.clone());
             publish_snapshot(store, &input)
                 .await
                 .expect("publish a new paused sensor");
@@ -229,8 +247,10 @@ fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_an
                 .expect("elect")
                 .expect("leader");
             append_events(store, 6..12, chrono::Utc::now()).await;
-            input.documents.get_mut("triggers").expect("triggers")["health_orders"]["default_status"] =
-                json!("running");
+            let sensor =
+                &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
+            sensor["default_status"] = json!("running");
+            sensor["when"] = when;
             input.generation += 1;
             publish_snapshot(store, &input)
                 .await
@@ -251,6 +271,114 @@ fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_an
                         .map(|event| (*event).to_owned())
                         .collect::<Vec<_>>(),
                     test_case.expected_events.len()
+                ),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_batch_turning_on_paused_sensors_when_one_in_the_middle_needs_a_choice_then_none_changes_until_it_has_one()
+ {
+    let test_cases = [
+        BatchResumeTestCase {
+            description: "PostgreSQL: enable",
+            backend: Backend::Postgres,
+            middle: TriggerChange::Enable { resume: None },
+            expected_needed: "health_orders",
+        },
+        BatchResumeTestCase {
+            description: "SQLite: reset to code",
+            backend: Backend::Sqlite,
+            middle: TriggerChange::ResetDefault { resume: None },
+            expected_needed: "health_orders",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            let triggers = input.documents.get_mut("triggers").expect("triggers");
+            let sensor = triggers["health_orders"].clone();
+            for (name, on_resume) in [("first_orders", "catch_up"), ("last_orders", "skip")] {
+                triggers[name] = sensor.clone();
+                triggers[name]["on_resume"] = json!(on_resume);
+            }
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish sensors");
+            let ids: Vec<(String, Uuid)> = ["first_orders", "health_orders", "last_orders"]
+                .iter()
+                .map(|name| (*name).to_owned())
+                .zip(
+                    list_triggers(store, roles.location_id, "development")
+                        .await
+                        .expect("triggers")
+                        .into_iter()
+                        .map(|trigger| (trigger.name, trigger.trigger_id))
+                        .collect::<std::collections::BTreeMap<_, _>>()
+                        .into_values(),
+                )
+                .collect();
+            for (_, trigger_id) in &ids {
+                change(store, *trigger_id, TriggerChange::Pause).await;
+            }
+            append_events(store, 6..12, chrono::Utc::now()).await;
+            let batch = |middle: TriggerChange| -> Vec<TriggerChangeRequest> {
+                ids.iter()
+                    .enumerate()
+                    .map(|(index, (_, trigger_id))| TriggerChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        trigger_id: *trigger_id,
+                        actor: String::new(),
+                        reason: "Feed is back".into(),
+                        change: [
+                            TriggerChange::Enable { resume: None },
+                            middle.clone(),
+                            TriggerChange::Enable { resume: None },
+                        ][index]
+                            .clone(),
+                    })
+                    .collect()
+            };
+            let administrator = (&roles.context, credentials(&roles.administrator));
+            let refused =
+                change_person_triggers(store, administrator, &batch(test_case.middle.clone()))
+                    .await
+                    .expect("batch");
+            let statuses_after_refusal = statuses(store, roles.location_id).await;
+            let chosen = TriggerChange::Enable {
+                resume: Some(SensorResume::CatchUp),
+            };
+            let applied = change_person_triggers(store, administrator, &batch(chosen))
+                .await
+                .expect("batch");
+            assert_eq!(
+                (
+                    refused,
+                    statuses_after_refusal,
+                    applied,
+                    statuses(store, roles.location_id).await
+                ),
+                (
+                    TriggerBatchOutcome::ChoiceNeeded(vec![SensorChoiceNeeded {
+                        trigger_id: ids[1].1,
+                        name: test_case.expected_needed.into(),
+                        events: 3,
+                        more: false,
+                    }]),
+                    vec!["paused"; 3],
+                    TriggerBatchOutcome::Applied(vec![true; 3]),
+                    vec!["running"; 3],
                 ),
                 "{}",
                 test_case.description

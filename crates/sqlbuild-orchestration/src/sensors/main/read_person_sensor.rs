@@ -70,8 +70,13 @@ pub async fn read_person_sensor(
         vec![Parameter::Id(trigger_id), limit],
     )
     .await?;
-    let (transaction, (failing, paused)) =
-        sensor_condition(transaction, (location_id, target), (trigger_id, &sensor)).await?;
+    let (transaction, (failing, paused)) = sensor_condition(
+        transaction,
+        (location_id, target),
+        (trigger_id, &sensor),
+        (credentials, default_role),
+    )
+    .await?;
     commit(transaction).await?;
     let run_requests: Vec<PersonSensorRunRequest> = requests
         .into_iter()

@@ -333,3 +333,5 @@ pub(crate) const SET_CURSOR_CHANGE: &str = "set_cursor";
 pub(crate) const SKIP_EVENT_CHANGE: &str = "skip_event";
 
 pub(crate) const ENABLE_CHANGE: &str = "enable";
+
+pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";

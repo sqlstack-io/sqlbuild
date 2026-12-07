@@ -40,6 +40,7 @@ use crate::api::_helpers::resources::{
     person_operations::retry_member,
     person_operations::cancel_member,
     person_operations::change_trigger,
+    person_operations::change_triggers,
     person_operations::recent_runs,
     person_operations::acknowledge,
     person_operations::acknowledgements,
@@ -401,6 +402,19 @@ pub(crate) enum ReadResource {
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct MutationResponse {
     pub applied: bool,
+}
+
+/// Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerBatchResponse {
+    pub applied: Vec<bool>,
+}
+
+/// A trigger batch that changed nothing, because these sensors would turn on with missed events and neither a `resume` nor an `on_resume`.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerChoiceNeededBody {
+    pub error: String,
+    pub sensors: Vec<crate::sensors::models::SensorChoiceNeeded>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
