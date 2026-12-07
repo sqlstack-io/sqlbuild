@@ -30,8 +30,8 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
  * recording, and are kept.
  */
 const IDS = /(?<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})|(?<build>\d{8}T\d{6}Z_[0-9a-f]{12})|(?<hex>(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f]))|(?<observation>(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f]))/g;
-/** The 64-digit fields that hold made-up ids rather than content hashes. */
-const OBSERVATION_IDS = /"(?:source_event_id|check_result_id)":"([0-9a-f]{64})"/g;
+/** The 64-digit fields that hold made-up ids rather than content hashes, such as a migration's event_id. */
+const OBSERVATION_IDS = /"(?:source_event_id|check_result_id|event_id)":"([0-9a-f]{64})"/g;
 /** How each kind of id is written once renumbered. */
 const RENUMBERED = {
 	// The counter leads, since the UI labels a run by its id's first 8 characters.
@@ -40,7 +40,8 @@ const RENUMBERED = {
 	hex: (n) => n.padStart(32, '0'),
 	observation: (n) => n.padStart(64, '0')
 };
-const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
+// Written with Z or, as a migration's expiry is, with a +00:00 offset.
+const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)/g;
 /** Where every recording is made, the day after DuckShop's data; the replay moves it to the visitor's now. */
 const ENDS_AT = Date.parse('2026-04-01T12:00:00Z');
 /** Times this close before the recording was made belong to the session; older ones, such as DuckShop's order dates, are data. */
@@ -72,7 +73,13 @@ function normalise(responses, madeAt) {
 
 	// Session times move with the moment the pages were read, so nothing that happened reads as
 	// still to come; schedules and expiries after it move with it.
-	const moved = (text) => text.replace(ISO, (iso) => (Date.parse(iso) > madeAt - SESSION ? new Date(Date.parse(iso) - madeAt + ENDS_AT).toISOString() : iso));
+	const shift = (ms) => (ms > madeAt - SESSION ? ms - madeAt + ENDS_AT : ms);
+	// An archived relation's name carries the moment it was archived, such as `_sqb_archive__20261206t185719z__...`.
+	const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '').toLowerCase();
+	const moved = (text) =>
+		text
+			.replace(ISO, (iso) => (shift(Date.parse(iso)) === Date.parse(iso) ? iso : new Date(shift(Date.parse(iso))).toISOString()))
+			.replace(/(_sqb_archive__)(\d{4})(\d{2})(\d{2})t(\d{2})(\d{2})(\d{2})z/g, (all, prefix, y, mo, d, h, mi, se) => prefix + stamp(shift(Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`))));
 
 	// Ids renumbered in the order they first appear, reading the entries in an order that does not
 	// depend on the ids or timings themselves: lists before the items they name. Inside each answer
@@ -128,6 +135,25 @@ const withoutObservations = (text) => {
 	const { observations, ...read } = JSON.parse(text);
 	return JSON.stringify(read);
 };
+/**
+ * Maintenance lists, which the server orders by time and then by event id, a hash: entries written
+ * at the same moment, such as a migration's archive and its old-name view, come in either order.
+ */
+const sameMomentAsSet = (text) => {
+	if (!text.startsWith('{"migrations":')) return text;
+	const read = JSON.parse(text);
+	// Each run of entries with the same created_at is sorted; the runs keep the server's order.
+	const settled = (list) => {
+		const runs = [];
+		for (const entry of list) {
+			const last = runs.at(-1);
+			if (last && last.at === entry.created_at) last.entries.push(comparable(JSON.stringify(entry)));
+			else runs.push({ at: entry.created_at, entries: [comparable(JSON.stringify(entry))] });
+		}
+		return runs.flatMap((run) => run.entries.sort());
+	};
+	return JSON.stringify(Object.fromEntries(Object.entries(read).map(([key, value]) => [key, Array.isArray(value) ? settled(value) : value])));
+};
 /** A table's size history, which the background warehouse sync samples at its own pace: each distinct sample once. */
 const distinctSamples = (text) => {
 	if (!text.startsWith('{"records":')) return text;
@@ -144,6 +170,7 @@ const RENUMBERED_IDS = /\d{8}-0000-4000-8000-000000000000|20260401T120000Z_\d{12
 const comparable = (text) =>
 	text
 		.replace(ISO, '<time>')
+		.replace(/(_sqb_archive__)\d{8}t\d{6}z/g, '$1<time>')
 		.replace(RENUMBERED_IDS, '<id>')
 		.replace(COUNTERS, '"$1":<n>')
 		.replace(/"progress":\{[^}]*\}/g, '"progress":<n>')
@@ -165,7 +192,7 @@ if (process.argv[2] === '--compare') {
 		const groups = new Map();
 		for (const r of [...responses.filter((r) => !audit.includes(r) && !emptyPoll(r)), whole]) {
 			const key = comparable(`${r.method} ${r.url} ${JSON.stringify(r.body ?? null)}`);
-			groups.set(key, [...(groups.get(key) ?? []), comparable(distinctSamples(eventsAsSet(withoutObservations(r.text))))].sort());
+			groups.set(key, [...(groups.get(key) ?? []), comparable(sameMomentAsSet(distinctSamples(eventsAsSet(withoutObservations(r.text)))))].sort());
 		}
 		return groups;
 	});
