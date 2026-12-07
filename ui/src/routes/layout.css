@@ -373,6 +373,18 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* A warning under a cell's value, with an icon: it wraps instead of clipping, since the whole warning matters. */
+.sb-list .cell-desc.cell-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+	color: var(--sb-warning);
+	white-space: normal;
+}
+.sb-list .cell-desc.cell-warning > svg {
+	flex-shrink: 0;
+	margin-top: 0.3em;
+}
 .sb-list .link {
 	color: var(--primary);
 }

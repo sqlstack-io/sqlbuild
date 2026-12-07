@@ -2768,9 +2768,9 @@ EVENT_FILES: dict[str, str] = {
         "SELECT s.event_id, s.event_at\n"
         'FROM __ref("stg_events") AS s\n'
     ),
-    "sql/models/marts/event_payloads.sql": (
-        "MODEL (description 'Event payloads.');\n\n"
-        "SELECT s.event_id, OBJECT_CONSTRUCT('at', s.event_at) AS payload\n"
+    "sql/models/marts/event_times.sql": (
+        "MODEL (description 'When each event was seen, with its zone.');\n\n"
+        "SELECT s.event_id, s.event_at::TIMESTAMP_TZ AS seen_at\n"
         'FROM __ref("stg_events") AS s\n'
     ),
     "tests/unit/test_events_window.sql": (
@@ -2804,15 +2804,14 @@ EVENT_FILES: dict[str, str] = {
         ")\n"
         "SELECT 1\n"
     ),
-    "tests/unit/test_event_payloads.sql": (
+    "tests/unit/test_event_times.sql": (
         "TEST();\n\nWITH\n"
         "__source__raw_events AS (\n"
         "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
         "),\n"
         "__expected__stg_events AS (SELECT 1 AS event_id),\n"
-        "__expected__event_payloads AS (\n"
-        "  SELECT 1 AS event_id,\n"
-        "    OBJECT_CONSTRUCT('at', '2026-01-01 10:00:00'::TIMESTAMP_NTZ) AS payload\n"
+        "__expected__event_times AS (\n"
+        "  SELECT 1 AS event_id, '2026-01-01'::DATE AS seen_at\n"
         ")\n"
         "SELECT 1\n"
     ),

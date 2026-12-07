@@ -30,7 +30,7 @@
 			</li>
 		{/each}
 	</ul>
-	<a class="all" href={to(`/admin/audit?actor=${encodeURIComponent(actor)}`)}>All their activity →</a>
+	<a class="all" href={to(`/settings/audit?actor=${encodeURIComponent(actor)}`)}>All their activity →</a>
 {:else if entries.data}
 	<p class="muted">Nothing recorded yet.</p>
 {:else if entries.error}

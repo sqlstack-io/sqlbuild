@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    ProjectRoleReadTestCase,
     ProjectRoleRunTestCase,
     ProjectRolesTestCase,
 )
@@ -20,6 +21,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
     person_login,
+    person_read,
     person_request,
     provision_person,
     request_person_run,
@@ -173,3 +175,63 @@ def test_given_a_job_loading_an_intermediate_loader_when_a_role_runs_it_then_the
         }
         session: tuple[str, str] = person_login(api, person["name"])
         assert request_person_run(api, session, request) == test_case.expected_response
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProjectRoleReadTestCase(
+            description="a role over every node reads the run list of a target with loaders",
+            role="target_viewer",
+            expected_runs=[],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_role_over_every_node_when_a_target_has_loaders_then_it_covers_target_wide_reads(
+    test_case: ProjectRoleReadTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files={
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\n'
+                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                '[targets.development]\nschema = "main"\n'
+            ),
+            "roles.toml": Path(
+                "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_roles.toml"
+            ).read_text(),
+        }
+        | INTERMEDIATE_LOADER_FILES,
+    )
+    with snapshot_api(
+        tmp_path / "control",
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as api:
+        published: subprocess.CompletedProcess[str] = publish_generation(project, api, 1)
+        assert published.returncode == 0, published.stderr
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        person: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-principal", "orders-viewer"
+        )
+        assert person_request(
+            api,
+            "/api/admin/roles",
+            body={
+                "principal_id": person["principal_id"],
+                "role": test_case.role,
+                "location_id": api.location_id,
+                "target": "development",
+            },
+            session=person_login(api, admin["name"]),
+        ) == {"applied": True}
+        runs: Any = person_read(
+            api,
+            f"/api/control/locations/{api.location_id}/targets/development/runs",
+            session=person_login(api, person["name"]),
+        )
+        assert runs == test_case.expected_runs

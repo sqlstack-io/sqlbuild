@@ -10,8 +10,7 @@
 
 <span class="chip {assignment.source}" title={hint ?? 'Given in this UI; can be removed here'}>
 	{#if hint}<LockIcon size={10} />{/if}
-	{sourceChip(assignment)}
-	{#if assignment.source === 'policy' && assignment.definedIn}<code>{assignment.definedIn}</code>{/if}
+	<span class="text">{sourceChip(assignment)}{#if assignment.source === 'policy' && assignment.definedIn}{' '}<code>{assignment.definedIn}</code>{/if}</span>
 </span>
 
 <style>
@@ -25,6 +24,16 @@
 		color: var(--muted-foreground);
 		font-size: 11.5px;
 		white-space: nowrap;
+		/* A chip never spills into the next column: in a narrow one it is cut short, and its title says it all. */
+		max-width: 100%;
+	}
+	.chip :global(svg) {
+		flex-shrink: 0;
+	}
+	.text {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.chip.manual {
 		color: var(--foreground);

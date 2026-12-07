@@ -842,6 +842,13 @@ class ProjectRoleRunTestCase:
     expected_response: tuple[int, Any]
 
 
+@dataclass(frozen=True)
+class ProjectRoleReadTestCase:
+    description: str
+    role: str
+    expected_runs: list[Any]
+
+
 @dataclass(frozen=True, kw_only=True)
 class ChangedJobTestCase(WorkerExecutionTestCase):
     description: str

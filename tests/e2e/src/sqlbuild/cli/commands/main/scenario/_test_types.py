@@ -314,6 +314,16 @@ class EscapedQuoteScenarioTestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeConversionScenarioTestCase:
+    """An offline Snowflake project whose scenario needs a SQLBabel conversion to run locally."""
+
+    description: str
+    project_files: dict[str, str]
+    scenario_name: str
+    expected_stdout_fragment: str
+
+
+@dataclass(frozen=True)
 class LambdaScenarioTestCase:
     """A Snowflake scenario whose model uses an arrow lambda, run in DuckDB."""
 

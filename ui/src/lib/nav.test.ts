@@ -27,9 +27,9 @@ describe('visibleNav', () => {
 
 	it('shows each admin page only for its own capabilities', () => {
 		const client = serving('listAccounts', 'listRoles', 'listAuditEntries');
-		expect(labels(client, ['audit.view'])).toEqual([['Admin', ['Audit log']]]);
-		expect(labels(client, ['user.manage'])).toEqual([['Admin', ['People']]]);
-		expect(labels(client, ['role.assign'])).toEqual([['Admin', ['People', 'Roles']]]);
+		expect(labels(client, ['audit.view'])).toEqual([['Settings', ['Audit log']]]);
+		expect(labels(client, ['user.manage'])).toEqual([['Settings', ['People']]]);
+		expect(labels(client, ['role.assign'])).toEqual([['Settings', ['People', 'Roles']]]);
 	});
 });
 
@@ -59,7 +59,7 @@ describe('pageAvailable', () => {
 
 describe('pageLabel', () => {
 	it('names the page by its navigation entry, a known page outside it, or This page', () => {
-		expect(['/', '/runs', '/runs/0190d1a0', '/admin/audit', '/plan', '/status', '/nowhere'].map(pageLabel)).toEqual([
+		expect(['/', '/runs', '/runs/0190d1a0', '/settings/audit', '/plan', '/status', '/nowhere'].map(pageLabel)).toEqual([
 			'Overview',
 			'Runs',
 			'Runs',

@@ -19,7 +19,7 @@ const roleOption = (page: Page, role: string) =>
 const confirmDialog = (page: Page) => page.getByTestId("confirm-dialog");
 
 async function openPeople(page: Page, search = "") {
-  await page.goto(`/admin/people?mock${search}`);
+  await page.goto(`/settings/people?mock${search}`);
   await expect(row(page, "Morgan Diaz")).toBeVisible({ timeout: 20_000 });
 }
 
@@ -76,7 +76,7 @@ test("roles that differ by location show Mixed and link to their page", async ({
     0,
   );
   await mixed.click();
-  await expect(page).toHaveURL(/\/admin\/people\/alex/);
+  await expect(page).toHaveURL(/\/settings\/people\/alex/);
 });
 
 test("behind SSO, people arrive by signing in and cannot be added", async ({
@@ -134,7 +134,7 @@ test("clicking a person opens their roles and enable/disable beside the list", a
   await expect(panel).toContainText("Jordan Lee");
   await expect(
     panel.getByRole("link", { name: /Open their page/ }),
-  ).toHaveAttribute("href", /\/admin\/people\/jordan/);
+  ).toHaveAttribute("href", /\/settings\/people\/jordan/);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
@@ -155,7 +155,7 @@ test("a person is disabled from the panel's menu after a confirmation, and a rol
   await confirmDialog(page).getByRole("button", { name: "Disable" }).click();
   await expect(row(page, "Jordan Lee")).toContainText("Disabled");
 
-  await page.goto("/admin/people/alex?mock");
+  await page.goto("/settings/people/alex?mock");
   await page.getByTestId("assignment-menu").first().click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
   await confirmDialog(page).getByRole("button", { name: "Remove" }).click();
@@ -165,12 +165,70 @@ test("a person is disabled from the panel's menu after a confirmation, and a rol
 test("a role's page shows a service account holder as one, linking to its panel", async ({
   page,
 }) => {
-  await page.goto("/admin/roles/developer?mock");
+  await page.goto("/settings/roles/developer?mock");
   const holder = page.getByRole("link", { name: "orders-deploy" });
   await expect(holder).toHaveAttribute(
     "href",
-    /\/admin\/people\?tab=service-accounts&open=orders-deploy/,
+    /\/settings\/people\?tab=service-accounts&open=orders-deploy/,
     { timeout: 20_000 },
   );
   await expect(page.getByText("service account").first()).toBeVisible();
+});
+
+test("a warning under a role is shown whole, with its icon, and the roles table fits, on a person's page and panel at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const measure = async () => {
+    const warning = page.locator(".cell-desc", { hasText: "Your last admin role" }).first();
+    await expect(warning).toContainText("removing it locks you out of administration");
+    return warning.evaluate((el) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      icon: el.querySelector("svg")?.getBoundingClientRect().width ?? 0,
+      color: getComputedStyle(el).color,
+    }));
+  };
+  const warningColor = async () =>
+    page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--sb-warning)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+
+  await page.goto("/settings/people/demo?mock");
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+  // The roles table fits beside Details, so the note in its last column isn't scrolled out of view.
+  await expect(page.locator(".assignments .locked", { hasText: "Default role" })).toBeVisible();
+  expect(
+    await page.locator(".assignments .sb-table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+
+  await openPeople(page);
+  await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();
+  await expect(page.getByTestId("person-panel")).toBeVisible();
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+});
+
+test("source chips stay inside their column with a person's panel open at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPeople(page);
+  await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();
+  await expect(page.getByTestId("person-panel")).toBeVisible();
+  const chip = row(page, "CI deploys").locator(".chip", { hasText: "Server config" });
+  await expect(chip).toBeVisible();
+  // Every chip in the From column ends inside its cell, and a cut-short chip still names its source in full.
+  const spills = await page.locator("tbody td:has(.chip)").evaluateAll((cells) =>
+    cells.flatMap((td) =>
+      [...td.querySelectorAll(".chip")]
+        .map((c) => Math.round(c.getBoundingClientRect().right - td.getBoundingClientRect().right))
+        .filter((past) => past > 0),
+    ),
+  );
+  expect(spills).toEqual([]);
+  await expect(chip).toHaveAttribute("title", /sqb-server\.toml:61/);
 });
