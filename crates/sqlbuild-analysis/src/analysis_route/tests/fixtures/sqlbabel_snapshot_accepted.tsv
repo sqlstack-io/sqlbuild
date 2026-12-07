@@ -1,0 +1,840 @@
+bigquery	ARRAY< FLOAT64(10,2) >	ARRAY<FLOAT64(10,2)> other (parsed)	gap: Syntax error at or near '('
+bigquery	ARRAY< TIMESTAMP_NTZ(0)>	ARRAY<TIMESTAMPNTZ> other (parsed)	ok
+bigquery	ARRAY<DECIMAL(10,2)>	ARRAY<NUMERIC(10,2)> other (parsed)	ok
+bigquery	ARRAY<INT64>	ARRAY<INT64> other (parsed)	ok
+bigquery	ARRAY<INT>	ARRAY<INT64> other (parsed)	ok
+bigquery	ARRAY<RANGE<DATE>>	ARRAY<RANGE<DATE>> other (parsed)	ok
+bigquery	ARRAY<TIMESTAMP WITH TIME ZONE >	ARRAY<TIMESTAMP> other (parsed)	gap: Syntax error at or near 'WITH'
+bigquery	ARRAY<TIMESTAMPTZ >	ARRAY<TIMESTAMP> other (parsed)	ok
+bigquery	BIGDECIMAL( 38 , 0 )	NUMERIC(38,0) decimal (parsed)	ok
+bigquery	BIGDECIMAL(10,2)	NUMERIC(10,2) decimal (parsed)	ok
+bigquery	BIGDECIMAL(40, 5)	NUMERIC(40,5) decimal (parsed)	ok
+bigquery	BIGINT	INT64 integer (parsed)	ok
+bigquery	BIGINT(10)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	BIGNUMERIC	BIGNUMERIC decimal (parsed)	ok
+bigquery	BIGNUMERIC(40)	BIGNUMERIC(40) decimal (parsed)	ok
+bigquery	BIGNUMERIC(40, 5)	BIGNUMERIC(40,5) decimal (parsed)	ok
+bigquery	BIGNUMERIC(MAX)	BIGNUMERIC decimal (parsed)	ok
+bigquery	BIGNUMERIC(MAX, 10)	BIGNUMERIC(10) decimal (parsed)	ok
+bigquery	BLOB	BYTES other (parsed)	ok
+bigquery	BOOL	BOOLEAN boolean (parsed)	ok
+bigquery	BOOLEAN	BOOLEAN boolean (parsed)	ok
+bigquery	BOOLEAN(10)	BOOL boolean (text fallback)	gap: Syntax error at or near '('
+bigquery	BYTES(MAX)	BYTES(MAX) other (parsed)	ok
+bigquery	CHAR	CHAR string (parsed)	ok
+bigquery	CHAR(10)	CHAR(10) string (parsed)	ok
+bigquery	CHARACTER	CHAR string (parsed)	ok
+bigquery	CHARACTER VARYING(10)	STRING(10) string (parsed)	gap: Syntax error at or near 'VARYING'
+bigquery	CHARACTER(10)	CHAR(10) string (parsed)	ok
+bigquery	DATE(10)	DATE date (text fallback)	gap: Syntax error at or near '('
+bigquery	DATETIME	DATETIME datetime (parsed)	ok
+bigquery	DATETIME(0)	DATETIME datetime (parsed)	gap: Syntax error at or near '('
+bigquery	DATETIME(10)	DATETIME datetime (parsed)	gap: Syntax error at or near '('
+bigquery	DECIMAL( 38 , 0 )	NUMERIC(38,0) decimal (parsed)	ok
+bigquery	DECIMAL(10, 2)	NUMERIC(10,2) decimal (parsed)	ok
+bigquery	DECIMAL(10,2)[]	ARRAY<NUMERIC(10,2)> other (parsed)	gap: Syntax error at or near '['
+bigquery	DOUBLE	FLOAT64 float (parsed)	ok
+bigquery	DOUBLE PRECISION	FLOAT64 float (parsed)	gap: Syntax error at or near 'PRECISION'
+bigquery	DOUBLE PRECISION(10)	FLOAT64(10) float (parsed)	gap: Syntax error at or near 'PRECISION'
+bigquery	DOUBLE(10)	FLOAT64(10) float (parsed)	ok
+bigquery	FLOAT	FLOAT64 float (parsed)	ok
+bigquery	FLOAT(10)	FLOAT64(10) float (parsed)	ok
+bigquery	FLOAT64	FLOAT64 float (parsed)	ok
+bigquery	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	gap: Syntax error at or near '('
+bigquery	FLOAT64(10)	FLOAT64 float (parsed)	gap: Syntax error at or near '('
+bigquery	FLOAT64(10, 2)	FLOAT64 float (parsed)	gap: Syntax error at or near '('
+bigquery	FLOAT64(10,2) []	ARRAY<FLOAT64(10,2)> other (parsed)	gap: Syntax error at or near '('
+bigquery	FLOAT64(MAX)	FLOAT64 float (parsed)	gap: Syntax error at or near '('
+bigquery	GEOGRAPHY	GEOGRAPHY other (parsed)	ok
+bigquery	GEOGRAPHY(10)	GEOGRAPHY other (parsed)	gap: Syntax error at or near '('
+bigquery	INT	INT64 integer (parsed)	ok
+bigquery	INT(10)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	INT64	INT64 integer (parsed)	ok
+bigquery	INT64( 38 , 0 )	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	INT64(10)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	INT64(10,2)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	INT64(MAX)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	INTERVAL	INTERVAL other (parsed)	ok
+bigquery	INT[]	ARRAY<INT64> other (parsed)	gap: Syntax error at or near '['
+bigquery	JSON	JSON other (parsed)	ok
+bigquery	LONG	INT64 integer (parsed)	B218
+bigquery	LONG(10)	INT64 integer (parsed)	B218
+bigquery	MONEY	MONEY other (parsed)	B218
+bigquery	NUMBER	NUMERIC decimal (parsed)	ok
+bigquery	NUMBER(10)	NUMERIC(10) decimal (parsed)	ok
+bigquery	NUMBER(10,2)	NUMERIC(10,2) decimal (parsed)	ok
+bigquery	NUMERIC	NUMERIC decimal (parsed)	ok
+bigquery	NUMERIC( 38 , 0 )	NUMERIC(38,0) decimal (parsed)	ok
+bigquery	NUMERIC(10)	NUMERIC(10) decimal (parsed)	ok
+bigquery	NUMERIC(10,2)	NUMERIC(10,2) decimal (parsed)	ok
+bigquery	RANGE<DATE>	RANGE<DATE> other (parsed)	ok
+bigquery	RANGE<DATETIME>	RANGE<DATETIME> other (parsed)	ok
+bigquery	RANGE<INT64>	RANGE<INT64> other (parsed)	B218
+bigquery	RANGE<TIMESTAMP>	RANGE<TIMESTAMP> other (parsed)	ok
+bigquery	REAL	FLOAT64 float (parsed)	ok
+bigquery	REAL(10)	FLOAT64(10) float (parsed)	ok
+bigquery	SMALLINT	INT64 integer (parsed)	ok
+bigquery	SMALLINT(10)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	SMALLINT(10) []	ARRAY<INT64> other (parsed)	gap: Syntax error at or near '('
+bigquery	STRING	STRING string (parsed)	ok
+bigquery	STRING(MAX)	STRING string (parsed)	ok
+bigquery	STRUCT(a INT)	STRUCT<AINT64> other (parsed)	gap: incomplete complex type definition
+bigquery	STRUCT(a INTEGER(10) )	STRUCT<AINT64> other (parsed)	gap: incomplete complex type definition
+bigquery	STRUCT<r RANGE<DATE>>	STRUCT<RRANGE<DATE>> other (parsed)	ok
+bigquery	TEXT	STRING string (parsed)	ok
+bigquery	TEXT(10)	STRING(10) string (parsed)	ok
+bigquery	TIMESTAMP	TIMESTAMP timestamp (parsed)	ok
+bigquery	TIMESTAMP WITH TIME ZONE	TIMESTAMP timestamp (parsed)	gap: Syntax error at or near 'WITH'
+bigquery	TIMESTAMP(0)	TIMESTAMP timestamp (parsed)	gap: Syntax error at or near '('
+bigquery	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMPNTZ(0) []	ARRAY<TIMESTAMPNTZ> other (parsed)	gap: Syntax error at or near '['
+bigquery	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMPTZ	TIMESTAMP timestamp (parsed)	ok
+bigquery	TIMESTAMPTZ(10)	TIMESTAMP timestamp (parsed)	ok
+bigquery	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+bigquery	TIMESTAMP_TZ	TIMESTAMP timestamp (parsed)	ok
+bigquery	TIMESTAMP_TZ(0)	TIMESTAMP timestamp (parsed)	ok
+bigquery	TIMESTAMP_TZ(10)	TIMESTAMP timestamp (parsed)	ok
+bigquery	VARCHAR	STRING string (parsed)	ok
+bigquery	VARCHAR(10)	STRING(10) string (parsed)	ok
+bigquery	VARCHAR(MAX)	STRING string (parsed)	ok
+bigquery	bigdecimal	NUMERIC decimal (parsed)	ok
+bigquery	bigdecimal(10)	NUMERIC(10) decimal (parsed)	ok
+bigquery	bool(10)	BOOL boolean (text fallback)	gap: Syntax error at or near '('
+bigquery	bytes	BYTES other (parsed)	ok
+bigquery	character varying	STRING string (parsed)	gap: Syntax error at or near 'varying'
+bigquery	date	DATE date (parsed)	ok
+bigquery	decimal	NUMERIC decimal (parsed)	ok
+bigquery	decimal(10)	NUMERIC(10) decimal (parsed)	ok
+bigquery	integer	INT64 integer (parsed)	ok
+bigquery	integer(10)	INT64 integer (parsed)	gap: Syntax error at or near '('
+bigquery	number( 38 , 0 )	NUMERIC(38,0) decimal (parsed)	ok
+bigquery	string(10)	STRING(10) string (parsed)	ok
+bigquery	timestamp(10)	TIMESTAMP timestamp (parsed)	gap: Syntax error at or near '('
+bigquery	timestamptz(0)	TIMESTAMP timestamp (parsed)	ok
+clickhouse	BIGINT	NULLABLE(INT64) integer (parsed)	ok
+clickhouse	BIGINT(10)	NULLABLE(INT64) integer (parsed)	ok
+clickhouse	BLOB	NULLABLE(STRING) other (parsed)	ok
+clickhouse	BOOL(10)	BOOL boolean (text fallback)	ok
+clickhouse	BOOLEAN	BOOL boolean (parsed)	ok
+clickhouse	Bool	BOOL boolean (parsed)	ok
+clickhouse	CHAR	STRING string (parsed)	ok
+clickhouse	CHAR(10)	STRING string (parsed)	ok
+clickhouse	CHAR(3)	STRING string (parsed)	ok
+clickhouse	CHARACTER	STRING string (parsed)	ok
+clickhouse	CHARACTER VARYING	STRING string (parsed)	ok
+clickhouse	CHARACTER VARYING(10)	STRING string (parsed)	ok
+clickhouse	CHARACTER(10)	STRING string (parsed)	ok
+clickhouse	DATE(10)	DATE date (text fallback)	ok
+clickhouse	DATETIME(10)	DATETIME datetime (parsed)	ok
+clickhouse	DECIMAL	DECIMAL decimal (parsed)	ok
+clickhouse	DECIMAL(10)	DECIMAL(10) decimal (parsed)	ok
+clickhouse	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+clickhouse	DECIMAL(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+clickhouse	DOUBLE	NULLABLE(FLOAT64) float (parsed)	ok
+clickhouse	DOUBLE PRECISION	NULLABLE(FLOAT64) float (parsed)	ok
+clickhouse	DOUBLE PRECISION(10)	NULLABLE(FLOAT64)(10) float (parsed)	ok
+clickhouse	DOUBLE(10)	NULLABLE(FLOAT64)(10) float (parsed)	ok
+clickhouse	Date	DATE date (parsed)	ok
+clickhouse	DateTime	DATETIME datetime (parsed)	ok
+clickhouse	DateTime('UTC')	DATETIME datetime (text fallback)	ok
+clickhouse	FLOAT	NULLABLE(FLOAT32) float (parsed)	ok
+clickhouse	FLOAT(10)	NULLABLE(FLOAT32)(10) float (parsed)	ok
+clickhouse	FLOAT64(10)	FLOAT64 float (parsed)	ok
+clickhouse	FLOAT64(10,2)	FLOAT64 float (parsed)	ok
+clickhouse	Float64	FLOAT64 float (parsed)	ok
+clickhouse	INT	NULLABLE(INT32) integer (parsed)	ok
+clickhouse	INT(10)	NULLABLE(INT32) integer (parsed)	ok
+clickhouse	INT64(10)	INT64 integer (parsed)	ok
+clickhouse	INT64(10,2)	INT64 integer (parsed)	gap: Syntax error: failed at position 29 (,)
+clickhouse	INTEGER	NULLABLE(INT32) integer (parsed)	ok
+clickhouse	INTEGER(10)	NULLABLE(INT32) integer (parsed)	ok
+clickhouse	Int64	INT64 integer (parsed)	ok
+clickhouse	LONG	LONG integer (parsed)	ok
+clickhouse	LONG(10)	LONG integer (text fallback)	ok
+clickhouse	MONEY	MONEY other (parsed)	ok
+clickhouse	NOT_A_TYPE	NOT_A_TYPE other (parsed)	ok
+clickhouse	NUMERIC	DECIMAL decimal (parsed)	ok
+clickhouse	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+clickhouse	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+clickhouse	Nullable(String)	NULLABLE(STRING) other (parsed)	ok
+clickhouse	REAL	NULLABLE(FLOAT32) float (parsed)	ok
+clickhouse	REAL(10)	NULLABLE(FLOAT32)(10) float (parsed)	ok
+clickhouse	SMALLINT	NULLABLE(INT16) integer (parsed)	ok
+clickhouse	SMALLINT(10)	NULLABLE(INT16) integer (parsed)	ok
+clickhouse	STRING(10)	STRING string (parsed)	ok
+clickhouse	String	STRING string (parsed)	ok
+clickhouse	TEXT	STRING string (parsed)	ok
+clickhouse	TIMESTAMP	DATETIME timestamp (parsed)	ok
+clickhouse	TIMESTAMP WITH TIME ZONE	DATETIME timestamp (parsed)	gap: Syntax error: failed at position 31 (WITH)
+clickhouse	TIMESTAMP WITHOUT TIME ZONE	DATETIME timestamp (parsed)	gap: Syntax error: failed at position 31 (WITHOUT)
+clickhouse	TIMESTAMP(10)	DATETIME(10) timestamp (parsed)	ok
+clickhouse	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMPTZ	DATETIME timestamp (parsed)	ok
+clickhouse	TIMESTAMPTZ(10)	DATETIME(10) timestamp (parsed)	ok
+clickhouse	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+clickhouse	TIMESTAMP_TZ	DATETIME timestamp (parsed)	ok
+clickhouse	TIMESTAMP_TZ(10)	DATETIME(10) timestamp (parsed)	ok
+clickhouse	TINYINT	NULLABLE(INT8) integer (parsed)	ok
+clickhouse	TINYINT(10)	NULLABLE(INT8) integer (parsed)	ok
+clickhouse	VARCHAR	STRING string (parsed)	ok
+clickhouse	VARCHAR(10)	STRING string (parsed)	ok
+databricks	ARRAY< FLOAT64(10,2) >	ARRAY<FLOAT64(10,2)> other (parsed)	gap: unsupported data type FLOAT64
+databricks	ARRAY< TIMESTAMP_NTZ(0)>	ARRAY<TIMESTAMPNTZ> other (parsed)	ok
+databricks	ARRAY<DECIMAL(10,2)>	ARRAY<DECIMAL(10,2)> other (parsed)	ok
+databricks	ARRAY<INT>	ARRAY<INT> other (parsed)	ok
+databricks	ARRAY<TIMESTAMP WITH TIME ZONE >	ARRAY<TIMESTAMPTZ> other (parsed)	gap: Syntax error at or near 'WITH'
+databricks	ARRAY<TIMESTAMPTZ >	ARRAY<TIMESTAMPTZ> other (parsed)	gap: unsupported data type TIMESTAMPTZ
+databricks	BIGINT	BIGINT integer (parsed)	ok
+databricks	BLOB	BINARY other (parsed)	gap: unsupported data type BLOB
+databricks	BOOL	BOOLEAN boolean (parsed)	gap: unsupported data type BOOL
+databricks	BOOLEAN	BOOLEAN boolean (parsed)	ok
+databricks	BOOLEAN(10)	BOOLEAN boolean (text fallback)	gap: Syntax error at or near '('
+databricks	CHAR	STRING string (parsed)	ok
+databricks	CHAR(10)	CHAR(10) string (parsed)	ok
+databricks	CHAR(3)	CHAR(3) string (parsed)	ok
+databricks	CHARACTER	STRING string (parsed)	ok
+databricks	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	gap: Syntax error at or near 'VARYING'
+databricks	CHARACTER(10)	CHAR(10) string (parsed)	ok
+databricks	DATE(10)	DATE date (text fallback)	gap: Syntax error at or near '('
+databricks	DATETIME	DATETIME datetime (parsed)	gap: unsupported data type DATETIME
+databricks	DATETIME(0)	DATETIME datetime (parsed)	gap: unsupported data type DATETIME
+databricks	DATETIME(10)	DATETIME datetime (parsed)	gap: unsupported data type DATETIME
+databricks	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+databricks	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+databricks	DECIMAL(10,2)[]	ARRAY<DECIMAL(10,2)> other (parsed)	gap: Syntax error at or near '['
+databricks	DOUBLE	DOUBLE float (parsed)	ok
+databricks	DOUBLE PRECISION	DOUBLE float (parsed)	gap: Syntax error at or near 'PRECISION'
+databricks	DOUBLE PRECISION(10)	DOUBLE(10) float (parsed)	gap: Syntax error at or near 'PRECISION'
+databricks	DOUBLE(10)	DOUBLE(10) float (parsed)	gap: Syntax error at or near '('
+databricks	FLOAT	FLOAT float (parsed)	ok
+databricks	FLOAT(10)	FLOAT float (parsed)	gap: Syntax error at or near '('
+databricks	FLOAT64	DOUBLE float (parsed)	gap: unsupported data type FLOAT64
+databricks	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	gap: unsupported data type FLOAT64
+databricks	FLOAT64(10)	FLOAT64 float (parsed)	gap: unsupported data type FLOAT64
+databricks	FLOAT64(10, 2)	FLOAT64 float (parsed)	gap: unsupported data type FLOAT64
+databricks	FLOAT64(10,2) []	ARRAY<FLOAT64(10,2)> other (parsed)	gap: unsupported data type FLOAT64
+databricks	FLOAT64(MAX)	FLOAT64 float (parsed)	gap: Syntax error at or near 'MAX'
+databricks	INT	INT integer (parsed)	ok
+databricks	INT(10)	INT(10) integer (parsed)	gap: Syntax error at or near '('
+databricks	INT64	BIGINT integer (parsed)	gap: unsupported data type INT64
+databricks	INT64( 38 , 0 )	INT64 integer (parsed)	gap: unsupported data type INT64
+databricks	INT64(10)	INT64 integer (parsed)	gap: unsupported data type INT64
+databricks	INT64(10,2)	INT64 integer (parsed)	gap: unsupported data type INT64
+databricks	INT64(MAX)	INT64 integer (parsed)	gap: Syntax error at or near 'MAX'
+databricks	INT[]	ARRAY<INT> other (parsed)	gap: Syntax error at or near '['
+databricks	LONG	LONG integer (parsed)	ok
+databricks	LONG(10)	LONG integer (text fallback)	gap: Syntax error at or near '('
+databricks	MONEY	MONEY other (parsed)	gap: unsupported data type MONEY
+databricks	NOT_A_TYPE	NOT_A_TYPE other (parsed)	gap: unsupported data type NOT_A_TYPE
+databricks	NUMERIC	DECIMAL decimal (parsed)	ok
+databricks	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+databricks	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+databricks	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+databricks	REAL	FLOAT float (parsed)	ok
+databricks	REAL(10)	FLOAT float (parsed)	gap: Syntax error at or near '('
+databricks	STRING	STRING string (parsed)	ok
+databricks	TEXT	STRING string (parsed)	gap: unsupported data type TEXT
+databricks	TEXT(10)	VARCHAR(10) string (parsed)	gap: unsupported data type TEXT
+databricks	TIME(0)	TIMESTAMP other (parsed)	ok
+databricks	TIME(10)	TIMESTAMP other (parsed)	ok
+databricks	TIMESTAMP	TIMESTAMP timestamp (parsed)	ok
+databricks	TIMESTAMP WITH TIME ZONE	TIMESTAMPTZ timestamp (parsed)	gap: Syntax error at or near 'WITH'
+databricks	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP timestamp (parsed)	ok
+databricks	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	gap: unsupported data type TIMESTAMPNTZ
+databricks	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	gap: unsupported data type TIMESTAMPNTZ
+databricks	TIMESTAMPNTZ(0) []	ARRAY<TIMESTAMPNTZ> other (parsed)	gap: unsupported data type TIMESTAMPNTZ
+databricks	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	gap: unsupported data type TIMESTAMPNTZ
+databricks	TIMESTAMPTZ	TIMESTAMPTZ timestamp (parsed)	gap: unsupported data type TIMESTAMPTZ
+databricks	TIMESTAMPTZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	gap: unsupported data type TIMESTAMPTZ
+databricks	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+databricks	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	gap: unsupported data type TIMESTAMP_TZ
+databricks	TIMESTAMP_TZ(0)	TIMESTAMPTZ(0) timestamp (parsed)	gap: unsupported data type TIMESTAMP_TZ
+databricks	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	gap: unsupported data type TIMESTAMP_TZ
+databricks	VARCHAR	STRING string (parsed)	ok
+databricks	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+databricks	binary	BINARY other (parsed)	ok
+databricks	character varying	STRING string (parsed)	gap: Syntax error at or near 'varying'
+databricks	date	DATE date (parsed)	ok
+databricks	decimal	DECIMAL decimal (parsed)	ok
+databricks	decimal(10)	DECIMAL(10) decimal (parsed)	ok
+databricks	integer	INT integer (parsed)	ok
+databricks	integer(10)	INT(10) integer (parsed)	gap: Syntax error at or near '('
+databricks	string(10)	VARCHAR(10) string (parsed)	gap: Syntax error at or near '('
+databricks	time	TIMESTAMP other (parsed)	ok
+databricks	timestamptz(0)	TIMESTAMPTZ(0) timestamp (parsed)	gap: unsupported data type TIMESTAMPTZ
+duckdb	ARRAY< FLOAT64(10,2) >	FLOAT64(10,2)[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	ARRAY< TIMESTAMP_NTZ(0)>	TIMESTAMPNTZ[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	ARRAY<DECIMAL(10,2)>	DECIMAL(10,2)[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	ARRAY<INT>	INT[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	ARRAY<TIMESTAMP WITH TIME ZONE >	TIMESTAMPTZ[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	ARRAY<TIMESTAMPTZ >	TIMESTAMPTZ[] other (parsed)	gap: Syntax error at or near 'ARRAY'
+duckdb	BIGINT	BIGINT integer (parsed)	ok
+duckdb	BOOL	BOOLEAN boolean (parsed)	ok
+duckdb	BOOLEAN	BOOLEAN boolean (parsed)	ok
+duckdb	BOOLEAN(10)	BOOLEAN boolean (text fallback)	gap: Syntax error at or near '('
+duckdb	CHAR	TEXT string (parsed)	ok
+duckdb	CHAR(10)	VARCHAR string (parsed)	ok
+duckdb	CHAR(3)	VARCHAR string (parsed)	ok
+duckdb	CHARACTER	TEXT string (parsed)	ok
+duckdb	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
+duckdb	CHARACTER(10)	VARCHAR string (parsed)	ok
+duckdb	DATE(10)	DATE date (text fallback)	ok
+duckdb	DATETIME	DATETIME datetime (parsed)	ok
+duckdb	DATETIME(0)	DATETIME datetime (parsed)	ok
+duckdb	DATETIME(10)	DATETIME datetime (parsed)	ok
+duckdb	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+duckdb	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+duckdb	DECIMAL(10,2)[]	DECIMAL(10,2)[] other (parsed)	ok
+duckdb	DOUBLE	DOUBLE float (parsed)	ok
+duckdb	DOUBLE PRECISION	DOUBLE float (parsed)	ok
+duckdb	DOUBLE PRECISION(10)	DOUBLE(10) float (parsed)	gap: Syntax error at or near '('
+duckdb	DOUBLE(10)	DOUBLE(10) float (parsed)	ok
+duckdb	FLOAT64	DOUBLE float (parsed)	ok
+duckdb	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	ok
+duckdb	FLOAT64(10)	FLOAT64 float (parsed)	ok
+duckdb	FLOAT64(10, 2)	FLOAT64 float (parsed)	ok
+duckdb	FLOAT64(10,2) []	FLOAT64(10,2)[] other (parsed)	ok
+duckdb	FLOAT64(MAX)	FLOAT64 float (parsed)	gap: Expected a constant as type modifier
+duckdb	INT	INT integer (parsed)	ok
+duckdb	INT(10)	INT(10) integer (parsed)	gap: Syntax error at or near '('
+duckdb	INT64	BIGINT integer (parsed)	ok
+duckdb	INT64( 38 , 0 )	INT64 integer (parsed)	ok
+duckdb	INT64(10)	INT64 integer (parsed)	ok
+duckdb	INT64(10,2)	INT64 integer (parsed)	ok
+duckdb	INT64(MAX)	INT64 integer (parsed)	gap: Expected a constant as type modifier
+duckdb	INTEGER[]	INT[] other (parsed)	ok
+duckdb	INT[]	INT[] other (parsed)	ok
+duckdb	LONG	LONG integer (parsed)	ok
+duckdb	LONG(10)	LONG integer (text fallback)	ok
+duckdb	MONEY	MONEY other (parsed)	B218
+duckdb	NOT_A_TYPE	NOT_A_TYPE other (parsed)	B218
+duckdb	NUMERIC	DECIMAL decimal (parsed)	ok
+duckdb	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+duckdb	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+duckdb	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+duckdb	STRING	TEXT string (parsed)	ok
+duckdb	TEXT	TEXT string (parsed)	ok
+duckdb	TEXT(10)	VARCHAR(10) string (parsed)	ok
+duckdb	TIMESTAMP	TIMESTAMP timestamp (parsed)	ok
+duckdb	TIMESTAMP WITH TIME ZONE	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP timestamp (parsed)	ok
+duckdb	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMPNTZ(0) []	TIMESTAMPNTZ[] other (parsed)	ok
+duckdb	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMPTZ	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	TIMESTAMPTZ(10)	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_TZ(0)	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	TIMESTAMP_TZ(10)	TIMESTAMPTZ timestamp (parsed)	ok
+duckdb	VARCHAR	TEXT string (parsed)	ok
+duckdb	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+duckdb	character varying	TEXT string (parsed)	ok
+duckdb	date	DATE date (parsed)	ok
+duckdb	decimal	DECIMAL decimal (parsed)	ok
+duckdb	decimal(10)	DECIMAL(10) decimal (parsed)	ok
+duckdb	integer	INT integer (parsed)	ok
+duckdb	integer(10)	INT(10) integer (parsed)	gap: Syntax error at or near '('
+duckdb	string(10)	VARCHAR(10) string (parsed)	ok
+duckdb	timestamptz(0)	TIMESTAMPTZ timestamp (parsed)	ok
+generic	ARRAY< FLOAT64(10,2) >	ARRAY<FLOAT64(10,2)> other (parsed)	-
+generic	ARRAY< TIMESTAMP_NTZ(0)>	ARRAY<TIMESTAMPNTZ> other (parsed)	-
+generic	ARRAY<DECIMAL(10,2)>	ARRAY<DECIMAL(10,2)> other (parsed)	-
+generic	ARRAY<INT>	ARRAY<INT> other (parsed)	-
+generic	ARRAY<TIMESTAMP WITH TIME ZONE >	ARRAY<TIMESTAMPTZ> other (parsed)	-
+generic	ARRAY<TIMESTAMPTZ >	ARRAY<TIMESTAMPTZ> other (parsed)	-
+generic	BIGINT	BIGINT integer (parsed)	-
+generic	BOOL	BOOLEAN boolean (parsed)	-
+generic	BOOLEAN	BOOLEAN boolean (parsed)	-
+generic	BOOLEAN(10)	BOOLEAN boolean (text fallback)	-
+generic	CHAR	CHAR string (parsed)	-
+generic	CHAR(10)	CHAR(10) string (parsed)	-
+generic	CHARACTER	CHAR string (parsed)	-
+generic	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	-
+generic	CHARACTER(10)	CHAR(10) string (parsed)	-
+generic	DATE(10)	DATE date (text fallback)	-
+generic	DATETIME	DATETIME datetime (parsed)	-
+generic	DATETIME(0)	DATETIME datetime (parsed)	-
+generic	DATETIME(10)	DATETIME datetime (parsed)	-
+generic	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	-
+generic	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	-
+generic	DECIMAL(10,2)[]	ARRAY<DECIMAL(10,2)> other (parsed)	-
+generic	DOUBLE	DOUBLE float (parsed)	-
+generic	DOUBLE PRECISION	DOUBLE float (parsed)	-
+generic	DOUBLE PRECISION(10)	DOUBLE(10) float (parsed)	-
+generic	DOUBLE(10)	DOUBLE(10) float (parsed)	-
+generic	FLOAT64	DOUBLE float (parsed)	-
+generic	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	-
+generic	FLOAT64(10)	FLOAT64 float (parsed)	-
+generic	FLOAT64(10, 2)	FLOAT64 float (parsed)	-
+generic	FLOAT64(10,2) []	ARRAY<FLOAT64(10,2)> other (parsed)	-
+generic	FLOAT64(MAX)	FLOAT64 float (parsed)	-
+generic	INT	INT integer (parsed)	-
+generic	INT(10)	INT(10) integer (parsed)	-
+generic	INT64	BIGINT integer (parsed)	-
+generic	INT64( 38 , 0 )	INT64 integer (parsed)	-
+generic	INT64(10)	INT64 integer (parsed)	-
+generic	INT64(10,2)	INT64 integer (parsed)	-
+generic	INT64(MAX)	INT64 integer (parsed)	-
+generic	INT[]	ARRAY<INT> other (parsed)	-
+generic	LONG	LONG integer (parsed)	-
+generic	LONG(10)	LONG integer (text fallback)	-
+generic	NUMERIC	DECIMAL decimal (parsed)	-
+generic	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	-
+generic	NUMERIC(10)	DECIMAL(10) decimal (parsed)	-
+generic	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	-
+generic	TEXT(10)	VARCHAR(10) string (parsed)	-
+generic	TIMESTAMP	TIMESTAMP timestamp (parsed)	-
+generic	TIMESTAMP WITH TIME ZONE	TIMESTAMPTZ timestamp (parsed)	-
+generic	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP timestamp (parsed)	-
+generic	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMPNTZ(0) []	ARRAY<TIMESTAMPNTZ> other (parsed)	-
+generic	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMPTZ	TIMESTAMPTZ timestamp (parsed)	-
+generic	TIMESTAMPTZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	-
+generic	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	-
+generic	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	-
+generic	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	-
+generic	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	-
+generic	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	-
+generic	TIMESTAMP_TZ(0)	TIMESTAMPTZ(0) timestamp (parsed)	-
+generic	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	-
+generic	VARCHAR	VARCHAR string (parsed)	-
+generic	VARCHAR(10)	VARCHAR(10) string (parsed)	-
+generic	VARCHAR(MAX)	VARCHAR string (parsed)	-
+generic	character varying	VARCHAR string (parsed)	-
+generic	date	DATE date (parsed)	-
+generic	decimal	DECIMAL decimal (parsed)	-
+generic	decimal(10)	DECIMAL(10) decimal (parsed)	-
+generic	integer	INT integer (parsed)	-
+generic	integer(10)	INT(10) integer (parsed)	-
+generic	string(10)	VARCHAR(10) string (parsed)	-
+generic	timestamptz(0)	TIMESTAMPTZ(0) timestamp (parsed)	-
+mssql	BIGINT	BIGINT integer (parsed)	-
+mssql	BOOL	BIT boolean (parsed)	-
+mssql	BOOLEAN	BIT boolean (parsed)	-
+mssql	CHAR	CHAR string (parsed)	-
+mssql	CHAR(10)	CHAR(10) string (parsed)	-
+mssql	CHARACTER	CHAR string (parsed)	-
+mssql	CHARACTER VARYING	VARCHAR string (parsed)	-
+mssql	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	-
+mssql	CHARACTER(10)	CHAR(10) string (parsed)	-
+mssql	DATE	DATE date (parsed)	-
+mssql	DATE(10)	DATE date (text fallback)	-
+mssql	DATETIME	DATETIME datetime (parsed)	-
+mssql	DATETIME(10)	DATETIME datetime (parsed)	-
+mssql	DECIMAL	DECIMAL decimal (parsed)	-
+mssql	DECIMAL(10)	DECIMAL(10) decimal (parsed)	-
+mssql	DECIMAL(10,2)	DECIMAL(10,2) decimal (parsed)	-
+mssql	DOUBLE	FLOAT float (parsed)	-
+mssql	DOUBLE PRECISION	FLOAT float (parsed)	-
+mssql	DOUBLE PRECISION(10)	FLOAT(10) float (parsed)	-
+mssql	DOUBLE(10)	FLOAT(10) float (parsed)	-
+mssql	FLOAT	FLOAT float (parsed)	-
+mssql	FLOAT(10)	FLOAT(10) float (parsed)	-
+mssql	FLOAT64(10)	FLOAT64 float (parsed)	-
+mssql	FLOAT64(10,2)	FLOAT64 float (parsed)	-
+mssql	INT	INTEGER integer (parsed)	-
+mssql	INT(10)	INTEGER(10) integer (parsed)	-
+mssql	INT64	BIGINT integer (parsed)	-
+mssql	INT64(10)	INT64 integer (parsed)	-
+mssql	INT64(10,2)	INT64 integer (parsed)	-
+mssql	INTEGER	INTEGER integer (parsed)	-
+mssql	INTEGER(10)	INTEGER(10) integer (parsed)	-
+mssql	LONG	LONG integer (parsed)	-
+mssql	LONG(10)	LONG integer (text fallback)	-
+mssql	NUMERIC	DECIMAL decimal (parsed)	-
+mssql	NUMERIC(10)	DECIMAL(10) decimal (parsed)	-
+mssql	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	-
+mssql	STRING	VARCHAR(MAX) string (parsed)	-
+mssql	STRING(10)	VARCHAR(10) string (parsed)	-
+mssql	TEXT	VARCHAR(MAX) string (parsed)	-
+mssql	TEXT(10)	VARCHAR(10) string (parsed)	-
+mssql	TIMESTAMP	DATETIME2 timestamp (parsed)	-
+mssql	TIMESTAMP WITH TIME ZONE	DATETIMEOFFSET timestamp (parsed)	-
+mssql	TIMESTAMP WITHOUT TIME ZONE	DATETIME2 timestamp (parsed)	-
+mssql	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	-
+mssql	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	-
+mssql	TIMESTAMPTZ	DATETIMEOFFSET timestamp (parsed)	-
+mssql	TIMESTAMPTZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	-
+mssql	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	-
+mssql	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	-
+mssql	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	-
+mssql	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	-
+mssql	TIMESTAMP_TZ	DATETIMEOFFSET timestamp (parsed)	-
+mssql	TIMESTAMP_TZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	-
+mssql	VARCHAR	VARCHAR string (parsed)	-
+mssql	VARCHAR(10)	VARCHAR(10) string (parsed)	-
+postgres	ARRAY< FLOAT64(10,2) >	FLOAT64(10,2)[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	ARRAY< TIMESTAMP_NTZ(0)>	TIMESTAMPNTZ[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	ARRAY<DECIMAL(10,2)>	DECIMAL(10,2)[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	ARRAY<INT>	INT[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	ARRAY<TIMESTAMP WITH TIME ZONE >	TIMESTAMPTZ[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	ARRAY<TIMESTAMPTZ >	TIMESTAMPTZ[] other (parsed)	gap: syntax error at or near "ARRAY"
+postgres	BIGINT	BIGINT integer (parsed)	ok
+postgres	BLOB	BYTEA other (parsed)	ok
+postgres	BOOL	BOOLEAN boolean (parsed)	ok
+postgres	BOOLEAN	BOOLEAN boolean (parsed)	ok
+postgres	BOOLEAN(10)	BOOLEAN boolean (text fallback)	gap: syntax error at or near "("
+postgres	CHAR	CHAR(1) string (parsed)	ok
+postgres	CHAR(10)	CHAR(10) string (parsed)	ok
+postgres	CHAR(3)	CHAR(3) string (parsed)	ok
+postgres	CHARACTER	CHAR(1) string (parsed)	ok
+postgres	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
+postgres	CHARACTER(10)	CHAR(10) string (parsed)	ok
+postgres	DATE(10)	DATE date (parsed)	ok
+postgres	DATETIME	DATETIME datetime (parsed)	ok
+postgres	DATETIME(0)	DATETIME datetime (parsed)	ok
+postgres	DATETIME(10)	DATETIME datetime (parsed)	ok
+postgres	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+postgres	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+postgres	DECIMAL(10,2)[]	DECIMAL(10,2)[] other (parsed)	ok
+postgres	DOUBLE	DOUBLEPRECISION float (parsed)	ok
+postgres	DOUBLE PRECISION	DOUBLEPRECISION float (parsed)	ok
+postgres	DOUBLE PRECISION(10)	DOUBLEPRECISION(10) float (parsed)	gap: syntax error at or near "("
+postgres	DOUBLE(10)	DOUBLEPRECISION(10) float (parsed)	ok
+postgres	FLOAT(10)	REAL float (parsed)	ok
+postgres	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	ok
+postgres	FLOAT64(10)	FLOAT64 float (parsed)	ok
+postgres	FLOAT64(10, 2)	FLOAT64 float (parsed)	ok
+postgres	FLOAT64(10,2) []	FLOAT64(10,2)[] other (parsed)	ok
+postgres	FLOAT64(MAX)	FLOAT64 float (parsed)	ok
+postgres	INT	INT integer (parsed)	ok
+postgres	INT(10)	INT(10) integer (parsed)	gap: syntax error at or near "("
+postgres	INT64	BIGINT integer (parsed)	ok
+postgres	INT64( 38 , 0 )	INT64 integer (parsed)	ok
+postgres	INT64(10)	INT64 integer (parsed)	ok
+postgres	INT64(10,2)	INT64 integer (parsed)	ok
+postgres	INT64(MAX)	INT64 integer (parsed)	ok
+postgres	INT[]	INT[] other (parsed)	ok
+postgres	LONG	LONG integer (parsed)	B218
+postgres	LONG(10)	LONG integer (parsed)	B218
+postgres	MONEY	MONEY other (parsed)	B218
+postgres	NOT_A_TYPE	NOT_A_TYPE other (parsed)	B218
+postgres	NUMERIC	DECIMAL decimal (parsed)	ok
+postgres	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+postgres	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+postgres	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+postgres	REAL(10)	REAL float (parsed)	gap: syntax error at or near "("
+postgres	SMALLINT	SMALLINT integer (parsed)	ok
+postgres	SMALLINT(10)	SMALLINT(10) integer (parsed)	gap: syntax error at or near "("
+postgres	STRING	TEXT string (parsed)	ok
+postgres	TEXT	TEXT string (parsed)	ok
+postgres	TEXT(10)	VARCHAR(10) string (parsed)	ok
+postgres	TIMESTAMP	TIMESTAMP timestamp (parsed)	ok
+postgres	TIMESTAMP WITH TIME ZONE	TIMESTAMPTZ timestamp (parsed)	ok
+postgres	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP timestamp (parsed)	ok
+postgres	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMPNTZ(0) []	TIMESTAMPNTZ[] other (parsed)	ok
+postgres	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMPTZ	TIMESTAMPTZ timestamp (parsed)	ok
+postgres	TIMESTAMPTZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
+postgres	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	ok
+postgres	TIMESTAMP_TZ(0)	TIMESTAMPTZ(0) timestamp (parsed)	ok
+postgres	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
+postgres	TINYINT	SMALLINT integer (parsed)	ok
+postgres	TINYINT(10)	SMALLINT(10) integer (parsed)	ok
+postgres	VARCHAR	VARCHAR string (parsed)	ok
+postgres	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+postgres	VARCHAR(MAX)	VARCHAR string (parsed)	gap: syntax error at or near "MAX"
+postgres	bytea	BYTEA other (parsed)	ok
+postgres	character varying	VARCHAR string (parsed)	ok
+postgres	date	DATE date (parsed)	ok
+postgres	decimal	DECIMAL decimal (parsed)	ok
+postgres	decimal(10)	DECIMAL(10) decimal (parsed)	ok
+postgres	integer	INT integer (parsed)	ok
+postgres	integer(10)	INT(10) integer (parsed)	gap: syntax error at or near "("
+postgres	integer[]	INT[] other (parsed)	ok
+postgres	string(10)	VARCHAR(10) string (parsed)	ok
+postgres	time	TIME other (parsed)	ok
+postgres	time without time zone	TIME other (parsed)	ok
+postgres	timestamptz(0)	TIMESTAMPTZ(0) timestamp (parsed)	ok
+snowflake	ARRAY< FLOAT64(10,2) >	ARRAY(FLOAT64(10,2)) other (parsed)	ok
+snowflake	ARRAY< TIMESTAMP_NTZ(0)>	ARRAY(TIMESTAMPNTZ) other (parsed)	ok
+snowflake	ARRAY<DECIMAL(10,2)>	ARRAY(DECIMAL(10,2)) other (parsed)	ok
+snowflake	ARRAY<INT>	ARRAY(INT) other (parsed)	ok
+snowflake	ARRAY<TIMESTAMP WITH TIME ZONE >	ARRAY(TIMESTAMPTZ) other (parsed)	ok
+snowflake	ARRAY<TIMESTAMPTZ >	ARRAY(TIMESTAMPTZ) other (parsed)	ok
+snowflake	BIGDECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	B218
+snowflake	BIGDECIMAL(10,2)	DECIMAL(10,2) decimal (parsed)	B218
+snowflake	BIGINT	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	BIGINT(10)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	BIGNUMERIC	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	BIGNUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	BIGNUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+snowflake	BOOL	BOOLEAN boolean (parsed)	ok
+snowflake	BOOLEAN	BOOLEAN boolean (parsed)	ok
+snowflake	BOOLEAN(10)	BOOLEAN boolean (text fallback)	gap: Expected RParen, got LParen ('(') near [NULL AS BOOLEAN(10))]
+snowflake	CHAR	CHAR string (parsed)	ok
+snowflake	CHAR(10)	CHAR(10) string (parsed)	ok
+snowflake	CHAR(3)	CHAR(3) string (parsed)	ok
+snowflake	CHARACTER	CHAR string (parsed)	ok
+snowflake	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
+snowflake	CHARACTER(10)	CHAR(10) string (parsed)	ok
+snowflake	DATE(10)	DATE date (text fallback)	gap: Expected RParen, got LParen ('(') near [NULL AS DATE(10))]
+snowflake	DATETIME	DATETIME datetime (parsed)	ok
+snowflake	DATETIME(0)	DATETIME datetime (parsed)	ok
+snowflake	DATETIME(10)	DATETIME datetime (parsed)	ok
+snowflake	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+snowflake	DECIMAL(10,2)[]	ARRAY(DECIMAL(10,2)) other (parsed)	ok
+snowflake	DOUBLE	DOUBLE float (parsed)	ok
+snowflake	DOUBLE PRECISION	DOUBLE float (parsed)	ok
+snowflake	DOUBLE PRECISION(10)	DOUBLE(10) float (parsed)	ok
+snowflake	DOUBLE(10)	DOUBLE(10) float (parsed)	ok
+snowflake	FLOAT	FLOAT float (parsed)	ok
+snowflake	FLOAT(10)	FLOAT(10) float (parsed)	ok
+snowflake	FLOAT64	FLOAT64 float (parsed)	ok
+snowflake	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	ok
+snowflake	FLOAT64(10)	FLOAT64 float (parsed)	ok
+snowflake	FLOAT64(10, 2)	FLOAT64 float (parsed)	ok
+snowflake	FLOAT64(10,2) []	ARRAY(FLOAT64(10,2)) other (parsed)	ok
+snowflake	FLOAT64(MAX)	FLOAT64 float (parsed)	ok
+snowflake	GEOGRAPHY	GEOGRAPHY other (parsed)	ok
+snowflake	GEOGRAPHY(10)	GEOGRAPHY other (parsed)	ok
+snowflake	INT	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT(10)	DECIMAL(38,0) decimal (parsed)	gap: Snowflake's INT and INTEGER take no precision
+snowflake	INT64	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(10)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(10,2)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT64(MAX)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	INT[]	ARRAY(INT) other (parsed)	ok
+snowflake	JSON	VARIANT other (parsed)	ok
+snowflake	LONG	DECIMAL(38,0) decimal (parsed)	B218
+snowflake	LONG(10)	DECIMAL(38,0) decimal (text fallback)	gap: Expected RParen, got LParen ('(') near [NULL AS LONG(10))]
+snowflake	MONEY	MONEY other (parsed)	B218
+snowflake	NOT_A_TYPE	NOT_A_TYPE other (parsed)	B218
+snowflake	NUMBER	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	NUMBER(10)	DECIMAL(10) decimal (parsed)	ok
+snowflake	NUMBER(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+snowflake	NUMERIC	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+snowflake	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+snowflake	REAL	FLOAT float (parsed)	ok
+snowflake	REAL(10)	FLOAT(10) float (parsed)	ok
+snowflake	SMALLINT	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	SMALLINT(10)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	STRING	VARCHAR(16777216) string (parsed)	ok
+snowflake	TEXT	VARCHAR(16777216) string (parsed)	ok
+snowflake	TEXT(10)	VARCHAR(10) string (parsed)	ok
+snowflake	TIMESTAMP	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP WITH TIME ZONE	TIMESTAMP_TZ timestamp (parsed)	ok
+snowflake	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMPNTZ	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMPNTZ(0)	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMPNTZ(0) []	ARRAY(TIMESTAMPNTZ) other (parsed)	ok
+snowflake	TIMESTAMPNTZ(10)	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMPTZ	TIMESTAMP_TZ timestamp (parsed)	ok
+snowflake	TIMESTAMPTZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
+snowflake	TIMESTAMP_LTZ	TIMESTAMP_LTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_LTZ(0)	TIMESTAMP_LTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_LTZ(10)	TIMESTAMP_LTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_LTZ(9)	TIMESTAMP_LTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_NTZ	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_NTZ(0)	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_NTZ(10)	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_NTZ(9)	TIMESTAMP_NTZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_TZ	TIMESTAMP_TZ timestamp (parsed)	ok
+snowflake	TIMESTAMP_TZ(0)	TIMESTAMPTZ(0) timestamp (parsed)	ok
+snowflake	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
+snowflake	TINYINT	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	TINYINT(10)	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	VARCHAR	VARCHAR(16777216) string (parsed)	ok
+snowflake	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+snowflake	VARCHAR(16777216)	VARCHAR(16777216) string (parsed)	ok
+snowflake	VARCHAR(MAX)	VARCHAR(16777216) string (parsed)	ok
+snowflake	bigdecimal	DECIMAL(38,0) decimal (parsed)	B218
+snowflake	bigdecimal(10)	DECIMAL(10) decimal (parsed)	B218
+snowflake	bignumeric(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+snowflake	character varying	VARCHAR(16777216) string (parsed)	ok
+snowflake	date	DATE date (parsed)	ok
+snowflake	decimal	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	decimal(10)	DECIMAL(10) decimal (parsed)	ok
+snowflake	integer	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	integer(10)	DECIMAL(38,0) decimal (parsed)	gap: Snowflake's INT and INTEGER take no precision
+snowflake	number( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+snowflake	string(10)	VARCHAR(10) string (parsed)	ok
+snowflake	timestamptz(0)	TIMESTAMPTZ(0) timestamp (parsed)	ok
+snowflake	variant	VARIANT other (parsed)	ok
+sqlite	BIGINT	BIGINT integer (parsed)	ok
+sqlite	BOOL	BOOLEAN boolean (parsed)	ok
+sqlite	BOOLEAN	BOOLEAN boolean (parsed)	ok
+sqlite	BOOLEAN(10)	BOOLEAN boolean (text fallback)	ok
+sqlite	CHAR	TEXT string (parsed)	ok
+sqlite	CHAR(10)	VARCHAR string (parsed)	ok
+sqlite	CHAR(3)	VARCHAR string (parsed)	ok
+sqlite	CHARACTER	TEXT string (parsed)	ok
+sqlite	CHARACTER VARYING	TEXT string (parsed)	ok
+sqlite	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
+sqlite	CHARACTER(10)	VARCHAR string (parsed)	ok
+sqlite	DATE	DATE date (parsed)	B104
+sqlite	DATE(10)	DATE date (text fallback)	B104
+sqlite	DATETIME	DATETIME datetime (parsed)	B104
+sqlite	DATETIME(10)	DATETIME datetime (parsed)	B104
+sqlite	DECIMAL	DECIMAL decimal (parsed)	ok
+sqlite	DECIMAL(10)	DECIMAL(10) decimal (parsed)	ok
+sqlite	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+sqlite	DECIMAL(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+sqlite	DOUBLE	REAL float (parsed)	ok
+sqlite	DOUBLE PRECISION	REAL float (parsed)	ok
+sqlite	DOUBLE PRECISION(10)	REAL(10) float (parsed)	ok
+sqlite	DOUBLE(10)	REAL(10) float (parsed)	ok
+sqlite	FLOAT64(10)	FLOAT64 float (parsed)	ok
+sqlite	FLOAT64(10,2)	FLOAT64 float (parsed)	ok
+sqlite	INT	INTEGER integer (parsed)	ok
+sqlite	INT(10)	INTEGER(10) integer (parsed)	ok
+sqlite	INT64	BIGINT integer (parsed)	ok
+sqlite	INT64(10)	INT64 integer (parsed)	ok
+sqlite	INT64(10,2)	INT64 integer (parsed)	ok
+sqlite	INTEGER	INTEGER integer (parsed)	ok
+sqlite	INTEGER(10)	INTEGER(10) integer (parsed)	ok
+sqlite	LONG	LONG integer (parsed)	ok
+sqlite	LONG(10)	LONG integer (text fallback)	ok
+sqlite	MONEY	MONEY other (parsed)	ok
+sqlite	NOT_A_TYPE	NOT_A_TYPE other (parsed)	ok
+sqlite	NUMERIC	DECIMAL decimal (parsed)	ok
+sqlite	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+sqlite	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+sqlite	REAL	REAL float (parsed)	ok
+sqlite	REAL(10)	REAL(10) float (parsed)	ok
+sqlite	SMALLINT	INTEGER integer (parsed)	ok
+sqlite	SMALLINT(10)	INTEGER integer (parsed)	ok
+sqlite	STRING(10)	VARCHAR(10) string (parsed)	ok
+sqlite	TEXT	TEXT string (parsed)	ok
+sqlite	TEXT(10)	VARCHAR(10) string (parsed)	ok
+sqlite	TIMESTAMP	TIMESTAMP timestamp (parsed)	B104
+sqlite	TIMESTAMP WITH TIME ZONE	TIMESTAMPTZ timestamp (parsed)	B104
+sqlite	TIMESTAMP WITHOUT TIME ZONE	TIMESTAMP timestamp (parsed)	B104
+sqlite	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+sqlite	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+sqlite	TIMESTAMPTZ	TIMESTAMPTZ timestamp (parsed)	B104
+sqlite	TIMESTAMPTZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	B104
+sqlite	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+sqlite	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+sqlite	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+sqlite	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+sqlite	TIMESTAMP_TZ	TIMESTAMPTZ timestamp (parsed)	ok
+sqlite	TIMESTAMP_TZ(10)	TIMESTAMPTZ(10) timestamp (parsed)	ok
+sqlite	VARCHAR	TEXT string (parsed)	ok
+sqlite	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+tsql	ARRAY< DEC( 38 , 0 ) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< FLOAT64(10,2) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP(10) >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_LTZ>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY< TIMESTAMP_NTZ(0)>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<ARRAY< CHARACTER>>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<DECIMAL(10,2)>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<INT>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMP WITH TIME ZONE >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	ARRAY<TIMESTAMPTZ >	NVARCHAR(MAX) other (parsed)	gap: Incorrect syntax near '<'.
+tsql	BIGINT	BIGINT integer (parsed)	ok
+tsql	BOOL	BIT boolean (parsed)	ok
+tsql	BOOLEAN	BIT boolean (parsed)	ok
+tsql	CHAR	CHAR string (parsed)	ok
+tsql	CHAR(10)	CHAR(10) string (parsed)	ok
+tsql	CHAR(3)	CHAR(3) string (parsed)	ok
+tsql	CHARACTER	CHAR string (parsed)	ok
+tsql	CHARACTER VARYING(10)	VARCHAR(10) string (parsed)	ok
+tsql	CHARACTER(10)	CHAR(10) string (parsed)	ok
+tsql	DATE(10)	DATE date (text fallback)	ok
+tsql	DATETIME	DATETIME datetime (parsed)	ok
+tsql	DATETIME(0)	DATETIME datetime (parsed)	ok
+tsql	DATETIME(10)	DATETIME datetime (parsed)	ok
+tsql	DECIMAL( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+tsql	DECIMAL(10, 2)	DECIMAL(10,2) decimal (parsed)	ok
+tsql	DOUBLE	FLOAT float (parsed)	gap: Incorrect syntax near 'DOUBLE'.
+tsql	DOUBLE PRECISION	FLOAT float (parsed)	ok
+tsql	DOUBLE PRECISION(10)	FLOAT(10) float (parsed)	ok
+tsql	DOUBLE(10)	FLOAT(10) float (parsed)	gap: Incorrect syntax near 'DOUBLE'.
+tsql	FLOAT	FLOAT float (parsed)	ok
+tsql	FLOAT(10)	FLOAT(10) float (parsed)	ok
+tsql	FLOAT64( 38 , 0 )	FLOAT64 float (parsed)	ok
+tsql	FLOAT64(10)	FLOAT64 float (parsed)	ok
+tsql	FLOAT64(10, 2)	FLOAT64 float (parsed)	ok
+tsql	FLOAT64(MAX)	FLOAT64 float (parsed)	ok
+tsql	INT	INTEGER integer (parsed)	ok
+tsql	INT(10)	INTEGER(10) integer (parsed)	ok
+tsql	INT64	BIGINT integer (parsed)	ok
+tsql	INT64( 38 , 0 )	INT64 integer (parsed)	ok
+tsql	INT64(10)	INT64 integer (parsed)	ok
+tsql	INT64(10,2)	INT64 integer (parsed)	ok
+tsql	INT64(MAX)	INT64 integer (parsed)	ok
+tsql	JSON	NVARCHAR(MAX) other (parsed)	ok
+tsql	LONG	LONG integer (parsed)	ok
+tsql	LONG(10)	LONG integer (text fallback)	ok
+tsql	MONEY	MONEY other (parsed)	ok
+tsql	NOT_A_TYPE	NOT_A_TYPE other (parsed)	ok
+tsql	NUMERIC	DECIMAL decimal (parsed)	ok
+tsql	NUMERIC( 38 , 0 )	DECIMAL(38,0) decimal (parsed)	ok
+tsql	NUMERIC(10)	DECIMAL(10) decimal (parsed)	ok
+tsql	NUMERIC(10,2)	DECIMAL(10,2) decimal (parsed)	ok
+tsql	STRING	VARCHAR(MAX) string (parsed)	ok
+tsql	TEXT	VARCHAR(MAX) string (parsed)	ok
+tsql	TEXT(10)	VARCHAR(10) string (parsed)	ok
+tsql	TIMESTAMP	DATETIME2 timestamp (parsed)	ok
+tsql	TIMESTAMP WITH TIME ZONE	DATETIMEOFFSET timestamp (parsed)	gap: Incorrect syntax near 'WITH'.
+tsql	TIMESTAMP WITHOUT TIME ZONE	DATETIME2 timestamp (parsed)	gap: Incorrect syntax near 'WITHOUT'.
+tsql	TIMESTAMPNTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMPNTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMPNTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMPTZ	DATETIMEOFFSET timestamp (parsed)	ok
+tsql	TIMESTAMPTZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	ok
+tsql	TIMESTAMP_LTZ	TIMESTAMPLTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_LTZ(0)	TIMESTAMPLTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_LTZ(10)	TIMESTAMPLTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_NTZ	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_NTZ(0)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_NTZ(10)	TIMESTAMPNTZ timestamp (parsed)	ok
+tsql	TIMESTAMP_TZ	DATETIMEOFFSET timestamp (parsed)	ok
+tsql	TIMESTAMP_TZ(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
+tsql	TIMESTAMP_TZ(10)	DATETIMEOFFSET(10) timestamp (parsed)	ok
+tsql	UUID	UNIQUEIDENTIFIER other (parsed)	ok
+tsql	VARCHAR	VARCHAR string (parsed)	ok
+tsql	VARCHAR(10)	VARCHAR(10) string (parsed)	ok
+tsql	VARCHAR(MAX)	VARCHAR string (parsed)	ok
+tsql	character varying	VARCHAR string (parsed)	ok
+tsql	date	DATE date (parsed)	ok
+tsql	decimal	DECIMAL decimal (parsed)	ok
+tsql	decimal(10)	DECIMAL(10) decimal (parsed)	ok
+tsql	integer	INTEGER integer (parsed)	ok
+tsql	integer(10)	INTEGER(10) integer (parsed)	ok
+tsql	ntext	VARCHAR(MAX) string (parsed)	ok
+tsql	nvarchar(max)	NVARCHAR(MAX) other (parsed)	ok
+tsql	string(10)	VARCHAR(10) string (parsed)	ok
+tsql	timestamptz(0)	DATETIMEOFFSET(0) timestamp (parsed)	ok
+tsql	uniqueidentifier	UNIQUEIDENTIFIER other (parsed)	ok
