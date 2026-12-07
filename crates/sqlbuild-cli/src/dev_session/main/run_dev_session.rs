@@ -17,7 +17,7 @@ use crate::dev_screen::models::{ScreenAction, ScreenMessage};
 use crate::dev_screen::types::DevScreenParts;
 use crate::dev_session::_helpers::child::{relay_logs, send_control};
 use crate::dev_session::_helpers::foreground::connect_in_foreground;
-use crate::dev_session::_helpers::runs::{SeenRuns, run_messages};
+use crate::dev_session::_helpers::runs::{SeenRuns, feed_runs};
 use crate::dev_session::_helpers::triggers::trigger_summary;
 use crate::dev_session::constants::{
     CANCELLED_CONNECT, LOCATION_STOPPED, RUN_PAGE, RUN_POLL, WAREHOUSE_FAILED,
@@ -42,6 +42,7 @@ pub(crate) async fn run_dev_session(
     tokio::spawn(relay_logs(BufReader::new(stderr), screen.clone()));
     let mut events = BufReader::new(stdout).lines();
     let mut runs: Option<SeenRuns> = None;
+    let mut feed_failing: bool = false;
     let mut connected: Option<bool> = None;
     let mut connecting: Option<Connecting<'_>> = None;
     let mut poll = tokio::time::interval(RUN_POLL);
@@ -100,12 +101,11 @@ pub(crate) async fn run_dev_session(
                 ScreenAction::None => {}
             },
             _ = poll.tick(), if connected.is_some() => {
-                let records = list_runs(&store, (location_id, &dev.target), RUN_PAGE).await?;
                 let messages;
-                (messages, runs) = {
-                    let (messages, seen) = run_messages(runs, &records);
-                    (messages, Some(seen))
-                };
+                (messages, (runs, feed_failing)) = feed_runs(
+                    (runs.take(), feed_failing),
+                    list_runs(&store, (location_id, &dev.target), RUN_PAGE).await,
+                );
                 for message in messages {
                     drop(screen.send(message));
                 }
