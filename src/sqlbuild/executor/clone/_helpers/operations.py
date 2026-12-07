@@ -12,6 +12,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
     resolve_relation_location_qualified_name,
 )
 from sqlbuild.adapter.type_system.main.normalize_relation_type import normalize_relation_type
+from sqlbuild.executor.build.constants import BUILD_CLONE_KIND_MISMATCH_CODE
 from sqlbuild.executor.clone.main._clone_relation_operation import clone_relation_by_names
 from sqlbuild.executor.clone.main._recreate_view_operation import recreate_view_by_names
 from sqlbuild.executor.clone.models import CloneItemResult
@@ -44,6 +45,7 @@ def clone_relation(
         return failed_result(
             CloneItemResult,
             name=destination_entry.name,
+            code=BUILD_CLONE_KIND_MISMATCH_CODE,
             reason=(
                 f"{origin_relation} is a view in the origin target, but the project builds "
                 f"{destination_entry.name} as a table; build it in the origin target first"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NODE_KINDS, kindTabOf, nodeIcon, nodeIconKey, parseKindTab } from './labels';
+import { NODE_KINDS, kindTabOf, nodeIconKey, parseKindTab } from './labels';
+import { nodeIcon } from './node-icons';
 
 describe('catalog kind tabs', () => {
 	it('puts Python nodes and functions in their own tabs', () => {

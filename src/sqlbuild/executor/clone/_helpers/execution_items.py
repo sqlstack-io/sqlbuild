@@ -24,6 +24,7 @@ from sqlbuild.executor.clone.models import CloneExecutionInput, CloneItemResult
 from sqlbuild.executor.clone.types import CloneAction, CloneStatus
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -184,7 +185,10 @@ def _with_destination_retention(
         )
     except Exception as error:
         return failed_result(
-            result, reason="destination retention reconciliation failed", error=error
+            result,
+            reason="destination retention reconciliation failed",
+            error=error,
+            code=node_error_code(error),
         )
     if not statements:
         return result

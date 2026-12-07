@@ -40,7 +40,6 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
     land_file,
     loader_file,
     managed_source,
-    query,
     run_sqb,
     write_project,
 )
@@ -689,9 +688,9 @@ def without_load_projects(original: Callable[..., Any]) -> Callable[..., Any]:
 
 def build_node_kinds_project(
     *, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> tuple[CliRun, dict[str, tuple[str, str | None]]]:
-    """Build the node-kinds project: each node's status and error message, loads' from the node
-    results the build recorded."""
+) -> tuple[CliRun, dict[str, tuple[str, str | None]], dict[str, tuple[str | None, str | None]]]:
+    """Build the node-kinds project with `--json`: each node's status and error message, and each
+    failed node's error code in the JSON and on its failed event in Recall."""
 
     project_dir: Path = write_project(
         root=tmp_path,
@@ -702,19 +701,29 @@ def build_node_kinds_project(
     land_file(root=tmp_path, name="a.csv", text="id,name\n1,a\n2,b\n")
     run: CliRun = run_sqb(project_dir=project_dir, args=("build", "--json"), capsys=capsys)
     report: dict[str, Any] = json.loads(run.stdout)
+    nodes: list[dict[str, Any]] = [*report["assets"], *report["checks"]]
     outcomes: dict[str, tuple[str, str | None]] = {
         node["name"]: (
             _CHECK_STATUSES.get(node["status"], node["status"]),
             node.get("error_message"),
         )
-        for node in [*report["assets"], *report["checks"]]
+        for node in nodes
     }
-    outcomes.update(
-        (str(name), (str(status), message))
-        for name, status, message in query(
-            project_dir=project_dir,
-            sql="SELECT node_name, status, error_message FROM dev._sqlbuild_node_results "
-            "WHERE node_type = 'load'",
-        )
+    recalled: CliRun = run_sqb(
+        project_dir=project_dir,
+        args=(
+            "recall",
+            "query",
+            "--json",
+            "--no-limit",
+            "SELECT resource_name, error_code FROM events "
+            "WHERE event_type = 'resource_attempt_failed'",
+        ),
+        capsys=capsys,
     )
-    return run, outcomes
+    recall_codes: dict[str, str | None] = dict(json.loads(recalled.stdout)["rows"])
+    json_codes: dict[str, str | None] = {node["name"]: node.get("error_code") for node in nodes}
+    codes: dict[str, tuple[str | None, str | None]] = {
+        name: (json_codes.get(name), code) for name, code in recall_codes.items()
+    }
+    return run, outcomes, codes

@@ -7,7 +7,8 @@
 	import { folderPaths, folderTree, visibleTreeRows, type FolderNode, type FolderSort, type TreeRow } from '$lib/build-area/folder-tree';
 	import { needsAttention } from '$lib/build-area/overview-panels';
 	import { statusLabel } from '$lib/build-area/node-status';
-	import { nodeIcon, nodeIconKey, shortName } from '$lib/build-area/labels';
+	import { nodeIconKey, shortName } from '$lib/build-area/labels';
+	import { nodeIcon } from '$lib/build-area/node-icons';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';

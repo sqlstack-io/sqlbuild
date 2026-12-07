@@ -33,3 +33,6 @@ pub(crate) const OUTBOX_BATCH_CHANGES: usize = 200;
 pub(crate) const OUTBOX_BATCH_WINDOW: Duration = Duration::from_millis(250);
 /// The most changes queued before a reporting thread waits for the sender.
 pub(crate) const OUTBOX_QUEUED_CHANGES: usize = 10_000;
+
+/// How much of a conflicting change's content the outbox quotes in its anomaly.
+pub(crate) const CHANGE_OPENING_CHARS: usize = 400;

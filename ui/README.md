@@ -85,6 +85,10 @@ git show HEAD:ui/demo/recording.json.gz > /tmp/old.json.gz
 node scripts/record-demo.mjs --compare /tmp/old.json.gz demo/recording.json.gz
 ```
 
+`node scripts/check-demo.mjs <demo directory>` opens every page of a built demo, and every plan
+the recording holds with each section, "Show more" page, diff and group member. It fails on a page
+that throws, shows "Couldn't load" or has no recording; CI runs it on every UI change.
+
 To record from a click-through of your own, run DuckShop under `sqb dev`, click through the pages
 with the browser saving a HAR, then ask the server for every read the pages made:
 

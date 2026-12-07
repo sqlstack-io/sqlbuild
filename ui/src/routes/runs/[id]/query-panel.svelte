@@ -111,8 +111,15 @@
 		align-items: flex-start;
 		gap: 8px;
 	}
+	/* The statement grows, then scrolls; its long lines scroll sideways rather than wrap. */
 	.sql pre {
+		min-width: 0;
+		flex: 1;
+		max-height: 40vh;
+		overflow: auto;
 		color: var(--muted-foreground);
+		white-space: pre;
+		word-break: normal;
 	}
 	.faint {
 		margin: 0;

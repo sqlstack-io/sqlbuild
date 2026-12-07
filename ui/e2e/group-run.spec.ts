@@ -308,6 +308,17 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
+// A job whose worker started but whose nodes haven't has no node work to draw: its bar runs from the worker's start.
+test("a preparing job's timeline row draws one bar from its worker's start", async ({ page }) => {
+	const { fake, run } = server(['load_orders'], 3);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const row = page.getByTestId('run-tree').locator('.line.job');
+	await expect(row.locator('.note')).toHaveText(/^preparing · .* so far$/, { timeout: 20_000 });
+	await expect(row.locator('.track .span')).toHaveCount(1);
+	await expect(row.locator('.track .gaps')).toHaveCount(0);
+});
+
 // The log is built when nodes or events change, not each second: a running node's line draws its time so far
 // itself, and keeps it current as the clock moves.
 test("a running node's log line keeps its time so far current", async ({ page }) => {
@@ -668,6 +679,34 @@ test("a group run's graph redraws a job's card as the job moves", async ({ page 
 	await expect(card('stage_orders')).toHaveText(/running/i);
 });
 
+test("a live update while a job run's graph lays out keeps the cards still waiting for their places hidden", async ({ page }) => {
+	// Every layout answers eight seconds late, so the update lands while one runs.
+	await page.route('**/layout.worker*.js', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: `const post = self.postMessage.bind(self); self.postMessage = (m) => setTimeout(() => post(m), 8000);\n${await response.text()}` });
+	});
+	const { fake, run } = server(['load_orders', 'stage_orders'], 8);
+	const member = run.members[0];
+	await fake.install(page);
+	await page.goto(`/runs/${member.id}`);
+	await page.getByRole('tab', { name: 'Graph' }).click();
+	const waiting = page.locator('.svelte-flow__node.unplaced');
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_1"]')).toBeVisible({ timeout: 20_000 });
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(0, { timeout: 20_000 });
+	// Closing a folder draws its card, hidden until the layout places it.
+	await page.getByTitle(/^Close .*part_1;/).click();
+	await expect(waiting).not.toHaveCount(0);
+	const hidden = await waiting.count();
+	// The run's first node starts, in the folder still open.
+	fake.advance(member);
+	await expect(page.locator('.svelte-flow__node[data-id="model:load_orders_0"]')).toContainText(/running/i);
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(1);
+	await expect(waiting).toHaveCount(hidden);
+	await expect(waiting.first()).toBeHidden();
+	// Then the layout places them.
+	await expect(waiting).toHaveCount(0, { timeout: 15_000 });
+});
+
 test("a live update to a group run's graph costs what the jobs it moved hold, not what the whole group holds", async ({ browser, baseURL }) => {
 	// As above, with the Graph tab open: the same five jobs move in a run of 20 jobs and in one of 40.
 	const cost = async (jobs: number) => {
@@ -818,6 +857,8 @@ test("an opened job's folder cards count its waiting nodes beside those done, an
 	await expect(boxes).toHaveCount(2);
 	// A person clicks the header by its chevron: there, not under the selected job's box, the inner box closes.
 	const heads = boxes.locator('.folder-head');
+	// Once the inner box is laid out and shown.
+	await expect(heads.last()).toBeVisible();
 	// The outer box resizes as an inner one closes; a locator click waits for the header to settle and land on it.
 	const press = async (head: Locator) => {
 		const at = (await head.boundingBox())!;
@@ -1196,4 +1237,54 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the group', { timeout: 20_000 });
 	await note.click();
 	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
+});
+
+test('a group run names the jobs a failure held back, says on each row what held it, and its +N shows them all; idle ticks stay within budget', async ({ page }) => {
+	const { fake, run } = server(Array.from({ length: 20 }, (_, i) => `job_${String(i).padStart(2, '0')}`), 150);
+	const [failed, ...held] = run.members;
+	for (const k of Object.keys(failed.nodes)) failed.nodes[k] = 'success';
+	failed.nodes['model:job_00_10'] = 'failed';
+	failed.nodes['model:job_00_11'] = 'failed';
+	failed.failed = true;
+	for (const m of held) {
+		m.blockedBy = failed.jobKey;
+		for (const k of Object.keys(m.nodes)) m.nodes[k] = 'skipped';
+	}
+	await page.clock.install();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	// The header names two of the 19 jobs held back and counts the rest; the failed job's row says nothing of being held.
+	const heldBack = page.getByTestId('held-back');
+	await expect(heldBack).toHaveText(/held back\s+job_01,\s*job_02\s*\+17/, { timeout: 30_000 });
+	const tree = page.getByTestId('run-tree');
+	const row = (job: string) => tree.getByRole('treeitem', { name: new RegExp(`^Open ${job}\\b`) }).first();
+	// The held jobs never started, so they have no bar: each says what held it beside its name.
+	const firstHeld = tree.getByRole('treeitem', { name: /^Open job_(0[1-9]|1\d)\b/ }).first();
+	await expect(firstHeld).toContainText('blocked by job_00 · job_00_10 failed (+1)');
+	const job = (await firstHeld.getByRole('button', { name: /^job_\d+$/ }).textContent())!.trim();
+	await expect(row('job_00')).not.toContainText('blocked by');
+
+	// Clock ticks on an ended run with 19 blocked rows do no pass over its 3,000 nodes or its failures.
+	const settle = await countCalls(page, fake);
+	await page.clock.pauseAt(Date.now() + 1000);
+	await page.clock.runFor(4000);
+	await settle();
+	await page.clock.runFor(5000);
+	const idle = await settle();
+	expect(idle, `calls in 5 idle ticks: ${idle}`).toBeLessThan(5 * IDLE_CALLS_PER_TICK);
+
+	// +17 shows the blocked jobs in the tree: the failed job leaves it, the held ones stay.
+	await heldBack.getByRole('button', { name: '+17' }).click();
+	await page.clock.runFor(1000);
+	await expect(row('job_00')).toHaveCount(0);
+	await expect(row(job)).toBeVisible();
+	await page.screenshot({ path: test.info().outputPath('held-back-more.png') });
+
+	// A held job's panel goes from the failure upstream, through the job's own nodes it skipped, to what that left.
+	await row(job).getByRole('button', { name: job, exact: true }).click();
+	await page.clock.runFor(1000);
+	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
+	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, new RegExp(`^${job}_0,\\s*${job}_1\\s*\\+148\\s*skipped$`), '150 nodes in this job skipped · 0 ran']);
+	await page.screenshot({ path: test.info().outputPath('held-back-panel.png') });
 });

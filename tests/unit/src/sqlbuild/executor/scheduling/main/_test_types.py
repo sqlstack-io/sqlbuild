@@ -21,3 +21,12 @@ class RefusedFailedResultTestCase:
     arguments: dict[str, Any]
     expected_error: type[Exception]
     expected_message: str
+
+
+@dataclass(frozen=True)
+class NodeErrorCodeTestCase:
+    """An exception from a node's own work, and the failure code it is recorded with."""
+
+    description: str
+    code: object
+    expected_code: str

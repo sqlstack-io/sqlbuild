@@ -8,6 +8,16 @@ type Read = (client: ApiClient, scope: Scope, match: RegExpMatchArray, search: U
 
 const started = new Map<string, { at: number; promise: Promise<unknown> }>();
 let base: ApiClient | null = null;
+let shown: string | null = null;
+
+/**
+ * Says the page already shows what the next navigation to `pathname` would read, such as a node page settling
+ * a bare name on the node's key, so that navigation starts no reads the page would not take over.
+ */
+export function alreadyShown(pathname: string): void {
+	// Written as the address bar writes it, as the navigation's load will see it.
+	shown = new URL(pathname, 'http://app').pathname;
+}
 
 /** Large arguments, such as a held node listing, are told apart by identity rather than written out. */
 const identities = new WeakMap<object, number>();
@@ -51,7 +61,9 @@ export function withPrefetch(client: ApiClient): ApiClient {
  * for the page to show.
  */
 export function prefetch(scope: Scope | null, pathname: string, search: URLSearchParams, reads: [RegExp, Read][]): void {
-	if (!browser || !base || !scope) return;
+	const settled = pathname === shown;
+	shown = null;
+	if (settled || !browser || !base || !scope) return;
 	const found = reads.map(([pattern, read]) => [pathname.match(pattern), read] as const).find(([match]) => match);
 	if (!found) return;
 	for (const [key, kept] of started) if (Date.now() - kept.at >= KEEP_MS) started.delete(key);

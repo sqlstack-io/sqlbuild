@@ -14,7 +14,6 @@
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { LABEL_MIN_ZOOM } from '$lib/lineage/fit';
 	import ColCellNode from '$lib/components/lineage/col-cell-node.svelte';
-	import { layoutGraph } from '$lib/lineage/layout';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { untrack } from 'svelte';
 
@@ -212,7 +211,7 @@
 	const activeStep = $derived(activeNode);
 
 	// Laid out and fitted whenever the chain drawn changes or a card's height settles.
-	const flow = new GraphFlow({ layout: (n, e) => layoutGraph(n, e, { rankSep: 70, nodeSep: 24 }), fitEachLayout: true, followHeights: true });
+	const flow = new GraphFlow({ layout: () => ({ kind: 'graph', rankSep: 70, nodeSep: 24 }), fitEachLayout: true, followHeights: true });
 
 	// build the chain graph when selection changes (one node per column-in-a-model)
 	let builtKey = '';

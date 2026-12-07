@@ -29,27 +29,50 @@ from tests.integration.src.sqlbuild.executor.build.helpers import (
 )
 
 # Each kind: the module and function its node runs through, the node, the nodes its failure skips,
-# and how its failure message starts. A `@loader` source with no upstream loads before the
-# scheduler starts, and its own handler names the loader phase that failed.
-_KINDS: tuple[tuple[Any, str, str, tuple[str, ...], str], ...] = (
-    (build_scheduler_module, "execute_seed", "regions", ("region_count",), "{type}: {error}"),
+# how its failure message starts, and its error code. A `@loader` source with no upstream loads
+# before the scheduler starts, and its own handler names the loader phase that failed.
+_KINDS: tuple[tuple[Any, str, str, tuple[str, ...], str, str], ...] = (
+    (
+        build_scheduler_module,
+        "execute_seed",
+        "regions",
+        ("region_count",),
+        "{type}: {error}",
+        "N001",
+    ),
     (
         load_execute_module,
         "run_on_engine",
         "landed_events",
         ("event_count",),
         "Loader write failed: {error}",
+        "N001",
     ),
-    (load_node_module, "run_load", "shop", ("order_count",), "{type}: {error}"),
-    (build_scheduler_module, "execute_function", "udf__doubled", ("doubled",), "{type}: {error}"),
+    (load_node_module, "run_load", "shop", ("order_count",), "{type}: {error}", "N001"),
+    (
+        build_scheduler_module,
+        "execute_function",
+        "udf__doubled",
+        ("doubled",),
+        "{type}: {error}",
+        "N001",
+    ),
     (
         build_scheduler_module,
         "execute_sql_test",
         "test_revenue",
         ("revenue_share",),
         "{type}: {error}",
+        "N001",
     ),
-    (build_scheduler_module, "_dispatch_model", "revenue", ("revenue_share",), "{type}: {error}"),
+    (
+        build_scheduler_module,
+        "_dispatch_model",
+        "revenue",
+        ("revenue_share",),
+        "{type}: {error}",
+        "N001",
+    ),
 )
 _ERRORS: tuple[Exception, ...] = (
     OSError("connection reset by peer"),
@@ -69,8 +92,9 @@ _ERRORS: tuple[Exception, ...] = (
             error=error,
             expected_reason=reason.format(type=type(error).__name__, error=error),
             expected_skipped=skipped,
+            expected_code=code,
         )
-        for (module, point, node, skipped, reason), error in product(_KINDS, _ERRORS)
+        for (module, point, node, skipped, reason, code), error in product(_KINDS, _ERRORS)
     ],
     ids=lambda case: case.description,
 )
@@ -88,7 +112,7 @@ def test_given_a_node_raising_when_building_then_only_it_fails_and_its_dependent
         ),
     )
 
-    run, outcomes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
+    run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
 
     assert run.exit_code == 1, run.output
     assert str(outcomes[test_case.node][1]).startswith(test_case.expected_reason), outcomes
@@ -97,13 +121,14 @@ def test_given_a_node_raising_when_building_then_only_it_fails_and_its_dependent
         **dict.fromkeys(test_case.expected_skipped, "skipped"),
         test_case.node: "failed",
     }, run.output
+    assert codes == {test_case.node: (test_case.expected_code, test_case.expected_code)}, codes
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         NodeOutcomesTestCase(
-            description="a load raising an OSError records its failed node result",
+            description="a load raising an OSError reports its failure",
             wrap=lambda: raising_in(
                 "shop", OSError("connection reset by peer"), load_node_module.run_load
             ),
@@ -139,7 +164,7 @@ def test_given_a_failing_load_when_building_then_its_outcome_and_reason_are_reco
     module, name = test_case.injection_point
     monkeypatch.setattr(module, name, test_case.wrap())
 
-    run, outcomes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
+    run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
 
     assert run.exit_code == 1, run.output
     assert {
@@ -178,13 +203,14 @@ def test_given_a_load_dropping_its_connection_when_building_then_it_fails_with_i
         dropping_load_connection_in(test_case.node, load_node_module.run_load),
     )
 
-    run, outcomes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
+    run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
 
     assert run.exit_code == 1, run.output
     assert test_case.expected_lines <= set(map(str.strip, run.output.splitlines())), run.output
     assert {name: outcome[0] for name, outcome in outcomes.items()} == {
-        **dict.fromkeys(filter(test_case.node.__ne__, NODE_KINDS_NODES), "success"),
+        **dict.fromkeys(NODE_KINDS_NODES, "success"),
         **dict.fromkeys(test_case.expected_skipped, "skipped"),
+        test_case.node: "failed",
     }, run.output
 
 
@@ -215,7 +241,7 @@ def test_given_a_node_dropping_its_connection_when_building_then_the_next_node_g
         dropping_connection_in(test_case.node, build_scheduler_module._dispatch_model),
     )
 
-    run, outcomes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
+    run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
     messages: list[str] = list(map(logging.LogRecord.getMessage, caplog.records))
 
     assert {name: outcome[0] for name, outcome in outcomes.items()} == {

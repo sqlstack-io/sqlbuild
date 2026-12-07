@@ -40,7 +40,6 @@ from sqlbuild._native import (
     WriteClaims,
     audit_resource_id,
     current_native_progress_projector,
-    error_code,
     output_node_scope,
     sql_test_resource_id,
 )
@@ -140,10 +139,11 @@ from sqlbuild.executor.scheduling.classes.recovering_connection_pool import Reco
 from sqlbuild.executor.scheduling.classes.session_warehouses import (
     SessionWarehouses,
     configured_warehouse,
+    split_configured_warehouse,
     with_session_warehouse,
 )
-from sqlbuild.executor.scheduling.constants import CONFIGURED_WAREHOUSE_KEY
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
+from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.executor.scheduling.main._run_worker import run_worker_with_completion
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed.constants import SEED_ENTRY_MISSING_CODE
@@ -201,20 +201,6 @@ def _resource_result_failed(result: object) -> bool:
     return getattr(result, "status", None) == ExecutionStatus.FAILED
 
 
-def _split_configured_warehouse(
-    connection_config: dict[str, object],
-) -> tuple[dict[str, object], tuple[bool, object]]:
-    """The connection config without the recorded build warehouse, and whether it had one."""
-
-    return (
-        {key: value for key, value in connection_config.items() if key != CONFIGURED_WAREHOUSE_KEY},
-        (
-            CONFIGURED_WAREHOUSE_KEY in connection_config,
-            connection_config.get(CONFIGURED_WAREHOUSE_KEY),
-        ),
-    )
-
-
 class BuildScheduler:
     """DAG-aware scheduler that dispatches nodes as their dependencies complete."""
 
@@ -242,7 +228,7 @@ class BuildScheduler:
             entry.model_name: entry for entry in plan.table_type_entries
         }
         self._adapter: BaseAdapter = adapter
-        self._connection_config, self._configured_warehouse = _split_configured_warehouse(
+        self._connection_config, self._configured_warehouse = split_configured_warehouse(
             connection_config
         )
         self._connections: tuple[Any, ...] = connections
@@ -251,9 +237,7 @@ class BuildScheduler:
         self._promotion_mode: TablePromotionMode = runtime.promotion_mode
         self._run_id: str = runtime.run_id
         self._runtime_dir: Path = runtime.runtime_dir
-        self._fingerprint_writes: FingerprintWrites = FingerprintWrites(
-            skips_identical=not plan.migration_entries
-        )
+        self.fingerprint_writes: FingerprintWrites = FingerprintWrites()
         self._query_change_tracking: bool = (
             True if runtime.query_change_tracking is None else runtime.query_change_tracking
         )
@@ -1261,7 +1245,7 @@ class BuildScheduler:
                         ),
                     )
             if _resource_result_failed(result):
-                lifecycle.failed(error_code=getattr(result, "error_code", None))
+                lifecycle.failed(error_code=None if result.failure is None else result.failure.code)
             elif getattr(result, "status", None) == ExecutionStatus.SKIPPED:
                 skip_mode: object = getattr(result, "skip_mode", None)
                 lifecycle.skipped(
@@ -1385,7 +1369,9 @@ class BuildScheduler:
         failure: str | None = self._switch_failure(key=key, connection=connection)
         if failure is None:
             return None
-        return failed_node_result(key=key, plan=self._plan, reason=failure)
+        return failed_node_result(
+            key=key, plan=self._plan, reason=failure, code=BUILD_WORKER_FAILED_CODE
+        )
 
     def _at_node_boundary[ResultT](
         self, *, key: CompiledObjectKey, connection: Any, work: Callable[[], ResultT]
@@ -1418,7 +1404,7 @@ class BuildScheduler:
             plan=self._plan,
             reason=node_error_reason(error),
             error=error,
-            code=error_code(error=error, fallback_code=BUILD_WORKER_FAILED_CODE),
+            code=node_error_code(error),
             phase=ExecutionPhase.EXECUTE,
         )
 
@@ -1435,7 +1421,13 @@ class BuildScheduler:
             try:
                 self._handle_completion(
                     key=key,
-                    result=failed_node_result(key=key, plan=self._plan, reason=reason, error=error),
+                    result=failed_node_result(
+                        key=key,
+                        plan=self._plan,
+                        reason=reason,
+                        error=error,
+                        code=node_error_code(error),
+                    ),
                 )
             except Exception as recording_error:  # noqa: BLE001 - the scheduler's error escapes
                 failure.add_note(f"Recording the node's failure also failed: {recording_error}")
@@ -1503,7 +1495,7 @@ class BuildScheduler:
                 run_id=self._run_id,
                 query_change_tracking=self._query_change_tracking,
                 schema_prepared=self._schema_prepared,
-                fingerprint_writes=self._fingerprint_writes,
+                fingerprint_writes=self.fingerprint_writes,
             )
         if result.status == ExecutionStatus.SUCCESS:
             result = self._with_seed_audits(key=key, result=result, connection=connection)
@@ -1727,7 +1719,7 @@ class BuildScheduler:
                             on_batch_complete=self._on_batch_complete,
                             watermark_resolver=self._watermark_resolver,
                             bound_views=bound_views,
-                            fingerprint_writes=self._fingerprint_writes,
+                            fingerprint_writes=self.fingerprint_writes,
                             dynamic_hold=self._runtime.dynamic_hold,
                             build_warehouse=self._build_warehouse,
                         ),

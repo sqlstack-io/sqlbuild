@@ -737,6 +737,10 @@ pub struct BuildExecutionResult<V> {
     pub audit_result_projection_attempted_count: i64,
     pub audit_result_projection_written_count: i64,
     pub audit_result_projection_failed_count: i64,
+    /// Models rebuilt unchanged whose fingerprint the end-of-build write could not record.
+    pub unrecorded_fingerprint_count: i64,
+    /// Why that write failed; none when it succeeded.
+    pub unrecorded_fingerprint_error: Option<String>,
     pub timings: BuildExecutionTimings,
 }
 
