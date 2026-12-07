@@ -175,7 +175,7 @@ test("a role's page shows a service account holder as one, linking to its panel"
   await expect(page.getByText("service account").first()).toBeVisible();
 });
 
-test("a warning under a role is shown whole, with its icon, on a person's page and panel at laptop width", async ({
+test("a warning under a role is shown whole, with its icon, and the roles table fits, on a person's page and panel at laptop width", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -200,6 +200,11 @@ test("a warning under a role is shown whole, with its icon, on a person's page a
 
   await page.goto("/settings/people/demo?mock");
   expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+  // The roles table fits beside Details, so the note in its last column isn't scrolled out of view.
+  await expect(page.locator(".assignments .locked", { hasText: "Default role" })).toBeVisible();
+  expect(
+    await page.locator(".assignments .sb-table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
 
   await openPeople(page);
   await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();

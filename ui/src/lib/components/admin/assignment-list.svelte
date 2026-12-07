@@ -91,12 +91,13 @@
 		await app.client.deleteRoleAssignment(a.id);
 		onchange();
 	}
+	// 780px in all, so the table fits beside a person's details at laptop width instead of scrolling its notes out of view.
 	const tableColumns: TableColumn[] = [
 		{ id: 'role', label: 'Role', minWidth: 220, truncate: false },
-		{ id: 'where', label: 'Where', width: '160px' },
-		{ id: 'from', label: 'From', width: '170px' },
-		{ id: 'since', label: 'Since', width: '140px' },
-		{ id: 'action', label: '', width: '150px', align: 'right' }
+		{ id: 'where', label: 'Where', width: '140px' },
+		{ id: 'from', label: 'From', width: '160px' },
+		{ id: 'since', label: 'Since', width: '120px' },
+		{ id: 'action', label: '', width: '120px', align: 'right', truncate: false }
 	];
 </script>
 
