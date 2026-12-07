@@ -22,6 +22,8 @@ pub(crate) const RUN_POLL: Duration = Duration::from_secs(2);
 pub(crate) const RUN_PAGE: u32 = 20;
 /// The warning title when a poll can't read the runs; `sqb dev` keeps running and polls again.
 pub(crate) const RUNS_UNREADABLE: &str = "runs unreadable";
+/// The warning title when the triggers can't be read after a publication.
+pub(crate) const TRIGGERS_UNREADABLE: &str = "triggers unreadable";
 /// The warehouse row's detail while the foreground connection runs.
 pub(crate) const CONNECTING: &str = "connecting";
 /// How long the foreground `sqb debug`'s pipes are drained after it exits.

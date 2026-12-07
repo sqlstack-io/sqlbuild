@@ -4,8 +4,11 @@ use sqlbuild_orchestration::runs::models::RunStatus;
 use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::dev_session::_helpers::runs::{feed_runs, run_messages};
+use crate::dev_session::_helpers::triggers::feed_triggers;
 use crate::dev_session::tests::helpers::{message_text, run, seen};
-use crate::dev_session::tests::test_types::{RunFeedTestCase, RunPollTestCase};
+use crate::dev_session::tests::test_types::{
+    RunFeedTestCase, RunPollTestCase, TriggerFeedTestCase,
+};
 
 #[test]
 fn given_runs_since_the_last_poll_when_read_then_each_start_and_end_is_reported_once() {
@@ -122,6 +125,42 @@ fn given_a_listing_that_fails_on_one_tick_when_the_feed_polls_then_it_warns_once
                 let (messages, state) = feed_runs(state, listed);
                 lines.push(messages.iter().map(message_text).collect::<Vec<_>>());
                 (state, lines)
+            },
+        );
+
+        assert_eq!(lines, test_case.expected_lines, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_a_trigger_read_that_fails_after_a_publication_when_the_session_reads_them_then_it_warns_once_and_the_summary_resumes()
+ {
+    let test_cases = [TriggerFeedTestCase {
+        description: "two failed reads between good ones warn once, and the next good read shows the summary again",
+        reads: vec![
+            Ok(Vec::new()),
+            Err(ControlError::Invalid("missing field `kind`".to_owned())),
+            Err(ControlError::Invalid("database is locked".to_owned())),
+            Ok(Vec::new()),
+        ],
+        expected_lines: vec![
+            vec!["Triggers(\"none\")".to_owned()],
+            vec![
+                "Child(Warning { title: \"triggers unreadable\", detail: \"invalid control-plane data: missing field `kind`; the trigger summary updates once the triggers can be read\" })"
+                    .to_owned(),
+            ],
+            Vec::new(),
+            vec!["Triggers(\"none\")".to_owned()],
+        ],
+    }];
+
+    for test_case in test_cases {
+        let (_, lines) = test_case.reads.into_iter().fold(
+            (false, Vec::new()),
+            |(failing, mut lines), listed| {
+                let (messages, failing) = feed_triggers(failing, listed);
+                lines.push(messages.iter().map(message_text).collect::<Vec<_>>());
+                (failing, lines)
             },
         );
 
