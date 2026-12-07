@@ -49,6 +49,8 @@
 		const path = appPath(page.url.pathname);
 		// Home and Settings' General page each own only their own address, not the pages under it.
 		if (href === '/' || (inSettings && href === '/settings')) return path === href;
+		// Check access is part of People: it opens from there and leads back to it.
+		if (href === '/settings/people' && path.startsWith('/settings/check-access')) return true;
 		return path === href || path.startsWith(`${href}/`);
 	}
 

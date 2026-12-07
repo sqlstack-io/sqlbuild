@@ -59,12 +59,13 @@ for (const [from, to, current] of [
 	['/admin/people/tester', '/settings/people/tester', 'People*'],
 	['/admin/roles', '/settings/roles', 'Roles*'],
 	['/admin/audit', '/settings/audit', 'Audit*'],
-	['/admin/check-access', '/settings/check-access', null]
+	['/admin/people/a%23b', '/settings/people/a%23b', 'People*'],
+	['/admin/check-access', '/settings/check-access', 'People*']
 ] as const) {
 	test(`${from} opens ${to}`, async ({ page }) => {
 		await page.goto(`${server.uiUrl}${from}`);
 		await expect(page).toHaveURL(`${server.uiUrl}${to}`);
 		await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
-		if (current) expect((await readNav(page)).items).toContain(current);
+		expect((await readNav(page)).items).toContain(current);
 	});
 }
