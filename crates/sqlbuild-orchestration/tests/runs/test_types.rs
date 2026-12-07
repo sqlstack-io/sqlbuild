@@ -1241,3 +1241,11 @@ pub(crate) struct UnreadableGroupMemberTestCase {
     pub(crate) expected_skipped_nodes: Vec<BTreeMap<&'static str, &'static str>>,
     pub(crate) expected_ended: Vec<(&'static str, &'static str, &'static str)>,
 }
+
+/// A running group member whose stored record becomes unreadable, then the group or the member itself is cancelled: whether the cancel reached the member, its status, and the group's status once the group has finished.
+pub(crate) struct UnreadableCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) cancel_group: bool,
+    pub(crate) expected_cancel: (bool, &'static str, &'static str),
+}

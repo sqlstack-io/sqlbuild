@@ -18,8 +18,8 @@ use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
-    RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
+    ChangingRun, GroupContext, GroupMember, NodeOutcome, QueueCandidate, RunChange,
+    RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
 };
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
@@ -75,12 +75,21 @@ pub(crate) async fn advance_group(
         return Ok(transaction);
     }
     if parent.state.cancel_requested_at.is_some() {
-        for child in children {
-            if !child.state.status.is_terminal() && child.state.cancel_requested_at.is_none() {
+        let open = children
+            .iter()
+            .map(|child| (child.request_json.run_id, &child.state))
+            .chain(
+                group
+                    .unreadable
+                    .iter()
+                    .map(|member| (member.run_id, &member.state)),
+            );
+        for (run_id, state) in open {
+            if !state.status.is_terminal() && state.cancel_requested_at.is_none() {
                 transaction = group_change(
                     transaction,
                     (
-                        child.request_json.run_id,
+                        run_id,
                         RunChange::CancelRequested {
                             actor: "system:group".into(),
                             reason: "parent group cancellation requested".into(),
@@ -278,10 +287,9 @@ async fn finish_group(
         .members()
         .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
         || run_verdict(&facts).0 == RunOutcome::Failed;
-    let cancelled: Vec<&GroupRun> = group
-        .children
-        .iter()
-        .filter(|child| child.state.status == RunStatus::Cancelled)
+    let cancelled: Vec<GroupMember<'_>> = group
+        .members()
+        .filter(|member| member.status == RunStatus::Cancelled)
         .collect();
     let failed = group.members().any(|member| {
         !matches!(
@@ -303,17 +311,14 @@ async fn finish_group(
     } else if bad && (failed || cancelled.is_empty()) {
         RunOutcome::Failed
     } else if bad {
-        let ids: Vec<Uuid> = cancelled
-            .iter()
-            .map(|child| child.request_json.run_id)
-            .collect();
+        let ids: Vec<Uuid> = cancelled.iter().map(|member| member.run_id).collect();
         let found;
         (transaction, found) = cancellations(transaction, &ids).await?;
         reason = cancelled
             .iter()
-            .map(|child| {
-                let job = child.request_json.job_key.as_deref().unwrap_or_default();
-                found.get(&child.request_json.run_id).map_or_else(
+            .map(|member| {
+                let job = member.job_key;
+                found.get(&member.run_id).map_or_else(
                     || format!("{job} cancelled"),
                     |cancel| format!("{job} {}", cancel.by()),
                 )
@@ -334,6 +339,12 @@ async fn finish_group(
         .children
         .iter()
         .map(|child| child.state.ignored_audit_failures)
+        .chain(
+            group
+                .unreadable
+                .iter()
+                .map(|member| member.state.ignored_audit_failures),
+        )
         .sum();
     let mut transaction = transaction;
     if ignored > 0 {
@@ -367,7 +378,7 @@ async fn finish_group(
 /// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.
 async fn failed_before_cancel(
     transaction: ControlTransaction,
-    (parent_id, cancelled): (Uuid, &[&GroupRun]),
+    (parent_id, cancelled): (Uuid, &[GroupMember<'_>]),
 ) -> Result<(ControlTransaction, bool), ControlError> {
     if cancelled.is_empty() {
         return Ok((transaction, false));
@@ -386,8 +397,10 @@ async fn failed_before_cancel(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         attempts.insert(stored_id(&row["run_id"])?, (earlier, status));
     }
-    let failed = cancelled.iter().any(|child| {
-        let mut earlier = child.request_json.rerun_of_run_id;
+    let failed = cancelled.iter().any(|member| {
+        let mut earlier = attempts
+            .remove(&member.run_id)
+            .and_then(|(before, _)| before);
         while let Some((before, status)) = earlier.and_then(|run_id| attempts.remove(&run_id)) {
             if status != RunStatus::Cancelled {
                 return status == RunStatus::Failed;
