@@ -23,9 +23,7 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::argv::models::Namespace;
-use crate::native_commands::constants::{
-    METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS, METADATA_RETRY_MAX_SECONDS,
-};
+use crate::native_commands::constants::METADATA_FAILURE_LIMIT;
 
 /// Privileged local operations require direct ownership of the control database.
 pub(crate) enum ControlAdmin {
@@ -289,6 +287,8 @@ pub(crate) struct LocationServe {
     pub(crate) recall_delivery_seconds: Option<u64>,
     /// Seconds between safety syncs of an idle location; `0` turns them off.
     pub(crate) safety_sync_seconds: u64,
+    /// Seconds before the first retry of a failed warehouse read; later retries wait twice as long.
+    pub(crate) sync_retry_seconds: u64,
     /// `sqb dev` reads events on stdout and sends control lines on stdin.
     pub(crate) dev_events: bool,
 }
@@ -425,6 +425,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) safety_seconds: u64,
     /// When an idle location syncs even though no run ended and nobody asked.
     pub(crate) safety_at: tokio::time::Instant,
+    /// Seconds before the first retry of a failed read; later retries wait twice as long.
+    pub(crate) retry_seconds: u64,
     /// Failed reads in a row that did not shrink the page; a delivered page resets it.
     pub(crate) failed_reads: u32,
     /// The failing streak, and the recovery after one.
@@ -701,10 +703,10 @@ impl LocationMetadataSync {
         };
         let seconds = if unreached {
             self.streak.unreached_reads += 1;
-            METADATA_POLL_SECONDS << (self.streak.unreached_reads - 1).min(1)
+            self.retry_seconds << (self.streak.unreached_reads - 1).min(1)
         } else if shrinks {
             *limit /= 2;
-            METADATA_POLL_SECONDS
+            self.retry_seconds
         } else {
             self.failed_reads += 1;
             if self.failed_reads >= METADATA_FAILURE_LIMIT {
@@ -715,9 +717,9 @@ impl LocationMetadataSync {
                     + std::time::Duration::from_secs(self.safety_seconds);
                 return None;
             }
-            METADATA_POLL_SECONDS << (self.failed_reads - 1).min(1)
+            self.retry_seconds << (self.failed_reads - 1).min(1)
         };
-        let wait = std::time::Duration::from_secs(seconds.min(METADATA_RETRY_MAX_SECONDS));
+        let wait = std::time::Duration::from_secs(seconds);
         self.next_at = tokio::time::Instant::now() + wait;
         Some(wait)
     }

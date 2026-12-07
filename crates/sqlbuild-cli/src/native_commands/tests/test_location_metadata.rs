@@ -3,14 +3,17 @@ use crate::native_commands::_helpers::location::execution::metadata_sync;
 use crate::native_commands::_helpers::location::execution::{
     finish_metadata_page, open_location_runtime,
 };
-use crate::native_commands::_helpers::location::execution::{
-    history_request, read_metadata_page, safety_sync_setting,
-};
+use crate::native_commands::_helpers::location::execution::{history_request, read_metadata_page};
 use crate::native_commands::_helpers::location::sync_outcomes::failed_read;
 use crate::native_commands::_helpers::location::sync_report::{
     metadata_health_of, read_failure_line, rows_text, scan_line, sync_progress,
 };
-use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_SAFETY_SYNC_SECONDS};
+use crate::native_commands::_helpers::location::sync_settings::{
+    safety_sync_setting, sync_retry_setting,
+};
+use crate::native_commands::constants::{
+    METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS, METADATA_SAFETY_SYNC_SECONDS,
+};
 use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{LocationMetadataPage, LocationServe, ReadFailure};
 use crate::native_commands::tests::helpers::{
@@ -27,7 +30,7 @@ use crate::native_commands::tests::test_types::{
 use crate::native_commands::tests::test_types::{
     MetadataBackoffTestCase, MetadataRetryTestCase, SafetyResumeTestCase, SafetySyncIdleTestCase,
     SafetySyncSettingTestCase, SkippedCountTestCase, StoppedPassTestCase, SyncCoalescingTestCase,
-    UnchangedScanTestCase,
+    SyncRetrySettingTestCase, SyncRetryWaitsTestCase, UnchangedScanTestCase,
 };
 use crate::native_commands::tests::test_types::{
     RowsTextTestCase, ScanLineTestCase, SyncProgressTestCase, WakingIdleTestCase,
@@ -677,6 +680,96 @@ fn given_safety_sync_settings_when_resolving_then_flag_beats_environment_beats_p
 }
 
 #[test]
+fn given_sync_retry_settings_when_resolving_then_environment_beats_project_and_the_default_is_thirty_seconds()
+ {
+    let test_cases = [
+        SyncRetrySettingTestCase {
+            description: "nothing set keeps thirty seconds",
+            environment: None,
+            project: None,
+            expected_seconds: Ok(30),
+        },
+        SyncRetrySettingTestCase {
+            description: "the project file sets it",
+            environment: None,
+            project: Some(2),
+            expected_seconds: Ok(2),
+        },
+        SyncRetrySettingTestCase {
+            description: "the environment overrides the project file",
+            environment: Some("1m30s"),
+            project: Some(2),
+            expected_seconds: Ok(90),
+        },
+        SyncRetrySettingTestCase {
+            description: "a blank environment value falls through to the project file",
+            environment: Some(" "),
+            project: Some(2),
+            expected_seconds: Ok(2),
+        },
+        SyncRetrySettingTestCase {
+            description: "a zero environment value is refused",
+            environment: Some("0s"),
+            project: None,
+            expected_seconds: Err(
+                "SQLBUILD_CONTROL_SYNC_RETRY_AFTER must be a duration of at least '1s' such as '30s'",
+            ),
+        },
+    ];
+    for test_case in test_cases {
+        let resolved = sync_retry_setting(test_case.environment, || {
+            Ok(ControlConfig {
+                sync_retry_after_seconds: test_case.project,
+                ..ControlConfig::default()
+            })
+        })
+        .map(|seconds| seconds.unwrap_or(METADATA_POLL_SECONDS));
+        assert_eq!(
+            resolved,
+            test_case.expected_seconds.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_retry_wait_when_reads_keep_failing_then_the_first_retry_waits_it_later_ones_twice_it_and_the_fifth_failure_stops()
+ {
+    let test_cases = [
+        SyncRetryWaitsTestCase {
+            description: "the default waits 30 s, then a minute, as before the setting",
+            retry_seconds: METADATA_POLL_SECONDS,
+            expected_waits: vec![Some(30), Some(60), Some(60), Some(60), None],
+        },
+        SyncRetryWaitsTestCase {
+            description: "one second stops the sync within seven seconds",
+            retry_seconds: 1,
+            expected_waits: vec![Some(1), Some(2), Some(2), Some(2), None],
+        },
+        SyncRetryWaitsTestCase {
+            description: "a wait longer than the default is not capped at a minute",
+            retry_seconds: 120,
+            expected_waits: vec![Some(120), Some(240), Some(240), Some(240), None],
+        },
+    ];
+    for test_case in test_cases {
+        let mut state = metadata_sync((one_location(), 1), (3600, 0));
+        state.retry_seconds = test_case.retry_seconds;
+        state.begin_sync(Utc::now());
+        let waits: Vec<Option<u64>> = (0..METADATA_FAILURE_LIMIT)
+            .map(|_| state.fail_read((false, false)).map(|wait| wait.as_secs()))
+            .collect();
+        assert_eq!(
+            (waits, state.halted),
+            (test_case.expected_waits, true),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
 fn given_a_state_history_limit_when_requesting_history_then_only_full_reads_of_builds_and_checks_carry_it()
  {
     let test_cases = [
@@ -785,6 +878,7 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             metadata_reconcile_seconds: 3600,
             recall_delivery_seconds: None,
             safety_sync_seconds: 0,
+            sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
             dev_events: false,
         };
         let mut state = metadata_sync((one_location(), 1), (3600, 0));

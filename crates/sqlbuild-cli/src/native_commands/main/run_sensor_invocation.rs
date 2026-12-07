@@ -111,6 +111,7 @@ async fn try_sensor(
         metadata_reconcile_seconds: 0,
         recall_delivery_seconds: None,
         safety_sync_seconds: 0,
+        sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
     };
     let request = json!({

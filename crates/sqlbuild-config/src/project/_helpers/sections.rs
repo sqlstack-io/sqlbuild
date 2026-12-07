@@ -33,7 +33,8 @@ use crate::project::constants::{
 };
 use crate::project::constants::{
     CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_POOL_LIMIT,
-    MIN_SYNC_INTERVAL_SECONDS, SYNC_INTERVAL_HELP, SYNC_INTERVAL_OFF,
+    MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SYNC_INTERVAL_HELP, SYNC_INTERVAL_OFF,
+    SYNC_RETRY_HELP,
 };
 use crate::project::constants::{TESTING_KEYS, TESTING_LOCAL_KEYS};
 use crate::project::errors::ConfigFailure;
@@ -639,12 +640,22 @@ pub(crate) fn sync_interval(text: &str) -> Result<u64, &'static str> {
     if SYNC_INTERVAL_OFF.contains(&text) {
         return Ok(0);
     }
+    seconds_at_least(text, (MIN_SYNC_INTERVAL_SECONDS, SYNC_INTERVAL_HELP))
+}
+
+/// A failed warehouse read's first retry wait in whole seconds, at least one; the error completes "<setting> ...".
+pub(crate) fn sync_retry(text: &str) -> Result<u64, &'static str> {
+    seconds_at_least(text, (MIN_SYNC_RETRY_SECONDS, SYNC_RETRY_HELP))
+}
+
+/// A fixed duration in whole seconds of at least `minimum`; anything else is `help`.
+fn seconds_at_least(text: &str, (minimum, help): (u64, &'static str)) -> Result<u64, &'static str> {
     let seconds: u64 = match fixed_duration_seconds(text, false) {
-        Ok(Some(seconds)) => seconds.parse().map_err(|_| SYNC_INTERVAL_HELP)?,
-        Ok(None) | Err(_) => return Err(SYNC_INTERVAL_HELP),
+        Ok(Some(seconds)) => seconds.parse().map_err(|_| help)?,
+        Ok(None) | Err(_) => return Err(help),
     };
-    if seconds < MIN_SYNC_INTERVAL_SECONDS {
-        return Err(SYNC_INTERVAL_HELP);
+    if seconds < minimum {
+        return Err(help);
     }
     Ok(seconds)
 }
@@ -721,10 +732,21 @@ pub(crate) fn load_control(
             })?,
         ),
     };
+    let sync_retry_after_seconds = match get(mapping, "sync_retry_after") {
+        None => None,
+        Some(value) => Some(
+            match value {
+                ConfigValue::String(text) => sync_retry(text),
+                _ => Err(SYNC_RETRY_HELP),
+            }
+            .map_err(|help| ConfigFailure::at(file, format!("control.sync_retry_after {help}")))?,
+        ),
+    };
     Ok(ControlConfig {
         server,
         location,
         sync_at_least_every_seconds,
+        sync_retry_after_seconds,
     })
 }
 
