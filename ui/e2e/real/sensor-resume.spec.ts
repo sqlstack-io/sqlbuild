@@ -112,8 +112,8 @@ test('a paused sensor with events waiting asks to catch up or skip, offers skip 
 	const third = server.startGroupRun('ready_job');
 	await server.until('the third ready_job run to succeed', async () => (await server.status(third)) === 'success');
 	await server.until('both sensors to handle the third event', async () => {
-		const [caught, skipped] = await Promise.all([server.sensor('catch_up_sensor'), server.sensor('skip_sensor')]);
-		return caught.evaluations.length >= 3 && skipped.evaluations.length >= 1;
+		const [caught, skipped, ...bulk] = await Promise.all(['catch_up_sensor', 'skip_sensor', ...BULK].map((name) => server.sensor(name)));
+		return caught.evaluations.length >= 3 && skipped.evaluations.length >= 1 && bulk.every((b) => b.evaluations.length >= 3);
 	});
 	const caught = (await server.sensor('catch_up_sensor')).evaluations;
 	const skipped = (await server.sensor('skip_sensor')).evaluations;
@@ -121,4 +121,9 @@ test('a paused sensor with events waiting asks to catch up or skip, offers skip 
 	expect(new Set(caught.map((e) => e.event_id)).size).toBe(3);
 	expect(skipped).toHaveLength(1);
 	expect(skipped[0].event_id).toBe(caught[0].event_id);
+	// The sensors turned on together caught up on both events too, then the third.
+	for (const name of BULK) {
+		const handled = (await server.sensor(name)).evaluations.map((e) => e.event_id);
+		expect(new Set(handled)).toEqual(new Set(caught.map((e) => e.event_id)));
+	}
 });

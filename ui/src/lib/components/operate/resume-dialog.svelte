@@ -4,7 +4,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { formatAgo } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';
-	import { backlogText } from './utils';
+	import { backlogText } from '$lib/operate/trigger-changes.svelte';
 
 	// Turning paused sensors back on while events wait: catch up on them in order, or skip them and start from now.
 	// One sensor's own on_resume comes picked; skip shows only to someone allowed to move sensors' cursors.
