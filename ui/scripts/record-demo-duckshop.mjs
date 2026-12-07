@@ -162,7 +162,7 @@ try {
 	const pages = [
 		'', 'lineage', 'lineage?node=model:fct_orders', 'catalog', ...nodes, 'checks', 'changes', 'runs', ...runs, 'jobs', ...jobs,
 		'triggers', ...triggers, 'locations', 'connections', 'providers', 'maintenance', 'cost', 'status', 'settings',
-		'admin/people', 'admin/roles', 'admin/audit', ...plans.map((cmd) => `plan?cmd=${encodeURIComponent(cmd)}`)
+		'settings/people', 'settings/roles', 'settings/audit', ...plans.map((cmd) => `plan?cmd=${encodeURIComponent(cmd)}`)
 	];
 	// A plan is ready once its summary has an outcome; leaving sooner records half a plan.
 	const planned = () =>

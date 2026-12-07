@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { attemptLabel, baseVersion, currentNodes, memberVersionTag, spanVersions, retriedMembers } from './members';
+import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -98,3 +98,26 @@ describe("a group run's current nodes", () => {
 		expect(currentNodes([at('a1', 'core', null, null, '01')], nodes)).toBe(nodes);
 	});
 });
+
+describe("a group run's nodes counted once", () => {
+	const job = (id: string) => member(id, id, null, null);
+	const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `udf:${name}`, status }) as RunNode;
+	const show = (nodes: readonly RunNode[]) => nodes.map((n) => `${n.nodeKey.slice(4)}=${n.status}`).sort();
+
+	it('counts a node two jobs build once, with the worse outcome, and a node no job reached as the group has it', () => {
+		const jobs = [job('orders'), job('finance')];
+		const nodes = [
+			// Both jobs build luhn_valid; finance's failed after orders' built it.
+			node('orders', 'luhn_valid', 'success'),
+			node('finance', 'luhn_valid', 'failed'),
+			// orders runs sku_family while finance's copy still waits: running is further on than waiting.
+			node('finance', 'sku_family', 'pending'),
+			node('orders', 'sku_family', 'running'),
+			// The group's own rows: one a job holds, which the job's row replaces, and one no job has reached.
+			node('group', 'sku_family', 'pending'),
+			node('group', 'margin', 'pending')
+		];
+		expect(show(groupNodeRows(jobs, nodes))).toEqual(['luhn_valid=failed', 'margin=pending', 'sku_family=running']);
+	});
+});
+

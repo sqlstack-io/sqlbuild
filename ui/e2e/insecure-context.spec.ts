@@ -57,7 +57,7 @@ test('a one-time secret that cannot be copied is selected, with a hint to copy i
 });
 
 test('a key shown in a modal dialog copies without navigator.clipboard, and Copy reads again after a moment', async ({ page }) => {
-	await page.goto('/admin/people?mock&tab=service-accounts&open=ci-runner');
+	await page.goto('/settings/people?mock&tab=service-accounts&open=ci-runner');
 	const panel = page.getByTestId('service-account-panel');
 	await panel.getByTestId('rotate-key').click({ timeout: 20_000 });
 	const dialog = page.getByTestId('rotate-dialog');

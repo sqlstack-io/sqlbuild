@@ -129,7 +129,7 @@
 								</DropdownMenu.Root>
 							{/if}
 						{:else if a.source === 'sso'}
-							<a class="locked" href={to(`/admin/roles?tab=sso`)} title={hint}>See SSO mapping</a>
+							<a class="locked" href={to(`/settings/roles?tab=sso`)} title={hint}>See SSO mapping</a>
 						{:else}
 							<span class="locked" title={hint}>{a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
 						{/if}

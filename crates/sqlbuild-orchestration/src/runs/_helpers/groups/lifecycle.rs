@@ -19,7 +19,7 @@ use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
-    RunNodeRecord, RunOutcome, RunStatus,
+    RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -230,29 +230,15 @@ async fn finish_group(
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
     let parent_id = parent.request_json.run_id;
-    let (mut transaction, latest) = latest_member_nodes(transaction, parent_id).await?;
-    let mut nodes: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
-    let rank = |status: &str| match status {
-        "failed" => 5,
-        "cancelled" => 4,
-        "skipped" | "not_run" => 3,
-        "warn" => 2,
-        "success" => 1,
-        _ => 0,
-    };
-    for node in latest.into_values() {
-        if nodes
-            .get(&node.node_key)
-            .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
-        {
-            nodes.insert(node.node_key.clone(), node);
-        }
-    }
+    let (mut transaction, mut groups) = group_node_rows(transaction, &[parent_id]).await?;
+    let nodes: BTreeMap<String, (RunNodeRecord, bool)> =
+        groups.remove(&parent_id).unwrap_or_default();
     let mut outcomes: BTreeSet<String> = BTreeSet::new();
     let mut facts: BTreeMap<String, (NodeOutcome, Option<String>)> = BTreeMap::new();
     for key in &parent.request_json.selection {
         let node = nodes
             .get(key)
+            .and_then(|(node, ran)| ran.then_some(node))
             .ok_or_else(|| ControlError::Invalid("group node has no child evidence".into()))?;
         outcomes.insert(node.status.clone());
         let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status))
@@ -416,6 +402,106 @@ pub(crate) async fn latest_member_nodes(
         "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
         vec![Parameter::Id(parent_id)]).await?;
+    Ok((transaction, latest_attempts(rows)?))
+}
+
+/// Each of these group runs' own nodes as its members ran them, in one read whatever their number: each node's record from the member whose latest attempt went worst with it (failed, cancelled, skipped or not run, warned, succeeded, then running), and whether a member ran it at all; a node no member reached keeps the group's own row. `finish_group` stores these rows, and the group's counts while it runs are these rows counted, so the two never disagree.
+async fn group_node_rows(
+    transaction: ControlTransaction,
+    parent_ids: &[Uuid],
+) -> Result<
+    (
+        ControlTransaction,
+        BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>>,
+    ),
+    ControlError,
+> {
+    let placeholders: Vec<String> = (1..=parent_ids.len())
+        .map(|index| format!("${index}"))
+        .collect();
+    let placeholders = placeholders.join(", ");
+    let (transaction, rows) = query(transaction, &format!(
+        "SELECT n.*, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
+         FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind='node' ORDER BY r.run_id, n.node_key"),
+        parent_ids.iter().copied().map(Parameter::Id).collect()).await?;
+    let mut own: BTreeMap<Uuid, Vec<RunNodeRecord>> = BTreeMap::new();
+    let mut members: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
+    for row in rows {
+        let group_id = stored_id(&row["group_run_id"])?;
+        if stored_id(&row["run_id"])? == group_id {
+            own.entry(group_id).or_default().push(decode_row(row)?);
+        } else {
+            members.entry(group_id).or_default().push(row);
+        }
+    }
+    let rank = |status: &str| match status {
+        "failed" => 6,
+        "cancelled" => 5,
+        "skipped" | "not_run" => 4,
+        "warn" => 3,
+        "success" => 2,
+        "running" => 1,
+        _ => 0,
+    };
+    let mut groups: BTreeMap<Uuid, BTreeMap<String, (RunNodeRecord, bool)>> = BTreeMap::new();
+    for (group_id, own) in own {
+        let mut ran: BTreeMap<String, RunNodeRecord> = BTreeMap::new();
+        for node in latest_attempts(members.remove(&group_id).unwrap_or_default())?.into_values() {
+            if ran
+                .get(&node.node_key)
+                .is_none_or(|previous| rank(&node.status) > rank(&previous.status))
+            {
+                ran.insert(node.node_key.clone(), node);
+            }
+        }
+        let nodes: BTreeMap<String, (RunNodeRecord, bool)> = own
+            .into_iter()
+            .map(|node| match ran.remove(&node.node_key) {
+                Some(member) => (node.node_key, (member, true)),
+                None => (node.node_key.clone(), (node, false)),
+            })
+            .collect();
+        groups.insert(group_id, nodes);
+    }
+    Ok((transaction, groups))
+}
+
+/// Each started group's node counts as `finish_group` will store them, in one statement for every started group listed.
+pub(crate) async fn live_group_counts(
+    transaction: ControlTransaction,
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let started: Vec<Uuid> = runs
+        .iter()
+        .filter(|run| {
+            run.kind == RunKind::Group
+                && run.status != RunStatus::Queued
+                && !run.status.is_terminal()
+        })
+        .map(|run| run.run_id)
+        .collect();
+    if started.is_empty() {
+        return Ok(transaction);
+    }
+    let (transaction, mut groups) = group_node_rows(transaction, &started).await?;
+    for run in runs.iter_mut() {
+        let Some(nodes) = groups.remove(&run.run_id) else {
+            continue;
+        };
+        let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+        for (node, _) in nodes.values() {
+            *counts.entry(node.status.clone()).or_default() += 1;
+        }
+        run.node_counts_json = counts;
+    }
+    Ok(transaction)
+}
+
+/// Each node's record from its member's latest attempt, keyed by the member's first attempt in the group run and the node.
+fn latest_attempts(
+    rows: Vec<Row>,
+) -> Result<BTreeMap<(Uuid, String), RunNodeRecord>, ControlError> {
     let mut latest: BTreeMap<(Uuid, String), (usize, RunNodeRecord)> = BTreeMap::new();
     let previous: BTreeMap<Uuid, Uuid> = rows
         .iter()
@@ -440,11 +526,10 @@ pub(crate) async fn latest_member_nodes(
             latest.insert(key, (attempt, node));
         }
     }
-    let latest: BTreeMap<(Uuid, String), RunNodeRecord> = latest
+    Ok(latest
         .into_iter()
         .map(|(key, (_, node))| (key, node))
-        .collect();
-    Ok((transaction, latest))
+        .collect())
 }
 
 /// A stored run ID column.

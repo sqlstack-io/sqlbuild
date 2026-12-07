@@ -32,7 +32,7 @@
 	<div class="max-w-[1100px]" title={canCheckOthers ? undefined : 'Checking others needs “Give roles” or “See the audit log”'}>
 		<AccessChecker principals={canCheckOthers ? (accounts.data ?? []) : []} {initial} />
 	</div>
-	<p class="back"><a href={to(`/admin/people`)}>← People</a></p>
+	<p class="back"><a href={to(`/settings/people`)}>← People</a></p>
 </PageBody>
 
 <style>
