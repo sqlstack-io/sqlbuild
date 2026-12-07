@@ -207,6 +207,6 @@ test("People, Roles and a location's page have no risky-actions filter or warnin
   await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(removed).toHaveCount(0);
   await page.goto("/locations/0d9c6a52-3f1e-4b7a-9c43-5b8e2f61a7d4?mock");
-  await expect(page.getByText("Problems").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Problems", exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(removed).toHaveCount(0);
 });

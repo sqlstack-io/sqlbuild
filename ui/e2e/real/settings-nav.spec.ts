@@ -82,6 +82,6 @@ test("People, Roles and a location's page have no risky-actions filter or warnin
 	await page.goto(`${server.uiUrl}/locations`);
 	await page.locator('tbody tr a').first().click();
 	await expect(page).toHaveURL(/\/locations\/[0-9a-f-]{36}/);
-	await expect(page.getByText('Problems').first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('heading', { name: 'Problems', exact: true })).toBeVisible({ timeout: 30_000 });
 	await expect(removed).toHaveCount(0);
 });
