@@ -376,6 +376,17 @@ def test_given_contract_type_when_casting_then_sqlite_renders_storage_form(
             expected_rows=((1, "placed"), (2, "shipped"), (3, "shipped")),
         ),
         SqliteStrategyTestCase(
+            description="delete_insert replaces a row whose key is NULL",
+            strategy="delete_insert",
+            select_columns="order_id, status",
+            setup_sql=("INSERT INTO orders VALUES (NULL, 40, 5, '2026-01-04 09:00:00', 'placed')",),
+            source_sql=(
+                "SELECT NULL AS order_id, 40 AS customer_id, 5 AS amount, "
+                "'2026-01-04 09:00:00' AS ordered_at, 'returned' AS status"
+            ),
+            expected_rows=((None, "returned"), (1, "placed"), (2, "shipped"), (3, "placed")),
+        ),
+        SqliteStrategyTestCase(
             description="cursor delete_insert replaces exactly the window",
             strategy="cursor",
             select_columns="order_id, status",
@@ -402,6 +413,7 @@ def test_given_strategy_when_writing_incrementally_then_sqlite_produces_expected
     test_case: SqliteStrategyTestCase, adapter: SqliteAdapter, connection: Any
 ) -> None:
     create_orders(adapter=adapter, connection=connection, relation="orders")
+    run_sql(adapter=adapter, connection=connection, statements=test_case.setup_sql)
 
     write_incrementally(
         adapter=adapter,

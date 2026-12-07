@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.319.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.318.0...v0.319.0) (2026-12-07)
+
+
+### Features
+
+* preview a clone or janitor job on the Plan page exactly as its run will go ([#2037](https://github.com/sqlstack-io/sqlbuild/issues/2037)) ([2ffe697](https://github.com/sqlstack-io/sqlbuild/commit/2ffe697849176e7f707cac45212e3450a2bdc228))
+* **ui:** graph cards slide to their new places when folders open and close ([#2044](https://github.com/sqlstack-io/sqlbuild/issues/2044)) ([fd1f873](https://github.com/sqlstack-io/sqlbuild/commit/fd1f8738896775b8b6828caf8a504e388f8c2fd6))
+
+
+### Bug Fixes
+
+* sqb dev keeps running when it can't read the runs for its feed ([#2043](https://github.com/sqlstack-io/sqlbuild/issues/2043)) ([06f1b9b](https://github.com/sqlstack-io/sqlbuild/commit/06f1b9b9469f3d49dc641d74436944685b3cf088))
+* **website:** keep a week of deploys' hashed assets so cached pages load ([#2047](https://github.com/sqlstack-io/sqlbuild/issues/2047)) ([0dd4e1e](https://github.com/sqlstack-io/sqlbuild/commit/0dd4e1eb7347b5c7918e03caac50e58d526c05ca))
+
 ## [0.318.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.317.0...v0.318.0) (2026-12-07)
 
 

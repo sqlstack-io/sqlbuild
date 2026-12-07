@@ -414,6 +414,14 @@ def test_given_framework_state_ddl_when_creating_then_clickhouse_accepts_every_t
             ),
         ),
         ClickHouseRewriteTestCase(
+            description="delete_insert replaces NULL-key rows in a partition no batch row writes",
+            strategy="delete_insert",
+            partition_by=_PARTITIONED,
+            initial_rows=(*INITIAL_ORDERS, (6, "", 60, "2026-02-12"), (7, "", 70, "2026-02-13")),
+            incoming_rows=((6, "", 61, "2026-03-09"), (2, "bo", 21, "2026-01-20")),
+            unique_key=("customer",),
+        ),
+        ClickHouseRewriteTestCase(
             description="merge upserts and keeps excluded columns (partitioned)",
             strategy="merge",
             partition_by=_PARTITIONED,
@@ -462,6 +470,15 @@ def test_given_framework_state_ddl_when_creating_then_clickhouse_accepts_every_t
                 (4, "di", 41, "2026-02-17"),
                 (7, "gu", 70, "2026-04-01"),
             ),
+        ),
+        ClickHouseRewriteTestCase(
+            description="keyed cursor window replaces a key holding a NULL (unpartitioned)",
+            strategy="keyed_cursor",
+            partition_by=_UNPARTITIONED,
+            initial_rows=(*INITIAL_ORDERS, (6, "", 60, "2026-03-09"), (7, "", 70, "2026-03-10")),
+            incoming_rows=((6, "", 61, "2026-01-21"),),
+            window=("2026-01-15", "2026-02-10"),
+            unique_key=("order_id", "customer"),
         ),
         ClickHouseRewriteTestCase(
             description="merge upserts and keeps excluded columns (unpartitioned)",

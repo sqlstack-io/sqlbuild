@@ -376,7 +376,7 @@ def test_given_request_error_in_freshness_batch_when_getting_metadata_then_it_is
                 "UNION ALL SELECT DISTINCT `id`, NULL, 'delete' AS __sqlbuild_op FROM "
                 "(SELECT id, status FROM `workspace`.`test`.`orders__delta`) AS __delta) "
                 "AS __source ON __source.__sqlbuild_op = 'delete' "
-                "AND __target.`ID` = __source.`ID` WHEN MATCHED THEN DELETE "
+                "AND __target.`ID` <=> __source.`ID` WHEN MATCHED THEN DELETE "
                 "WHEN NOT MATCHED AND __source.__sqlbuild_op = 'insert' THEN INSERT "
                 "(`id`, `status`) VALUES (__source.`id`, __source.`status`) "
                 "WHEN NOT MATCHED BY SOURCE AND __target.`id` >= 1 AND __target.`id` < 10 "
@@ -873,7 +873,7 @@ def test_given_databricks_schema_when_checking_existence_then_current_catalog_is
                 "SELECT DISTINCT `order_id`, NULL, 'delete' AS __sqlbuild_op FROM "
                 "(SELECT order_id, status FROM delta) AS __delta) AS __source "
                 "ON __source.__sqlbuild_op = 'delete' "
-                "AND __target.`order_id` = __source.`order_id` WHEN MATCHED THEN DELETE "
+                "AND __target.`order_id` <=> __source.`order_id` WHEN MATCHED THEN DELETE "
                 "WHEN NOT MATCHED AND __source.__sqlbuild_op = 'insert' THEN INSERT "
                 "(`order_id`, `status`) VALUES (__source.`order_id`, __source.`status`)",
             ),
