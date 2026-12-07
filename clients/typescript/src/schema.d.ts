@@ -4762,6 +4762,17 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
         } | {
+            file: string;
+            holders: string[];
+            /** @enum {string} */
+            kind: "database_file";
+        } | {
+            file: string;
+            /** @enum {string} */
+            kind: "earlier_file_run";
+            /** Format: uuid */
+            run_id?: string | null;
+        } | {
             /** Format: int32 */
             attempt: number;
             /** Format: date-time */

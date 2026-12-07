@@ -1182,3 +1182,16 @@ pub(crate) struct RunWarehousesTestCase {
         crate::snapshots::models::WarehouseOrigin,
     )],
 }
+
+pub(crate) struct DatabaseFileClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_claim_order: [u128; 4],
+}
+
+pub(crate) struct GroupDatabaseFileTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_claimed_together: usize,
+    pub(crate) expected_jobs: BTreeSet<&'static str>,
+}

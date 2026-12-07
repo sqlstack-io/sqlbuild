@@ -29,12 +29,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     PUBLISHABLE_FILES,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    DatabaseFileSpellingTestCase,
     PlainHttpWarningTestCase,
     SnapshotPublicationTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     RejectedPublicationOutput,
     current_snapshot,
+    publish_generation,
     snapshot_api,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
@@ -379,3 +381,48 @@ def test_given_a_plain_http_server_when_a_location_publishes_then_only_a_non_loo
     assert result.returncode == 0, result.stderr
     assert api.bearer not in result.stderr
     assert result.stderr.count("travels unencrypted over HTTP") == test_case.expected_warnings
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabaseFileSpellingTestCase(
+            description="a parent-folder step",
+            other_spelling="sql/../warehouse.duckdb",
+            expected_distinct_hosts=1,
+        ),
+        DatabaseFileSpellingTestCase(
+            description="a linked folder",
+            other_spelling="../alias/warehouse.duckdb",
+            expected_distinct_hosts=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_targets_spelling_one_database_file_differently_when_published_then_both_name_the_same_resolved_file(
+    test_case: DatabaseFileSpellingTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=PUBLISHABLE_FILES
+        | {
+            "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
+            + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            + f"[connections.other]\ndatabase = {json.dumps(test_case.other_spelling)}\n"
+            + '[targets.development]\nconnection = "local"\nschema = "main"\n'
+            + '[targets.staging]\nconnection = "other"\nschema = "staging"\n'
+        },
+    )
+    (tmp_path / "alias").symlink_to(project, target_is_directory=True)
+    hosts: list[str] = []
+    with snapshot_api(tmp_path / "control") as api:
+        for target in ("development", "staging"):
+            published: subprocess.CompletedProcess[str] = publish_generation(
+                project, api, 1, target
+            )
+            assert published.returncode == 0, published.stderr
+            hosts.append(current_snapshot(api, target)["documents"]["connection"]["host"])
+    assert len(set(hosts)) == test_case.expected_distinct_hosts, hosts
+    assert Path(hosts[0]).is_absolute(), hosts
+    assert Path(hosts[0]) == Path(hosts[0]).resolve(), hosts

@@ -11,6 +11,7 @@ you want:
 | More or fewer models building at once in a run | [`concurrency`](#models-at-once-in-a-run-concurrency) |
 | At most N runs on this server | [`max_workers`](#runs-at-once-on-a-server-max_workers) |
 | Two runs never writing the same tables at once | Nothing: automatic ([write claims](#runs-writing-the-same-tables-write-claims)) |
+| Runs on a local DuckDB or SQLite file never opening it at once | Nothing: automatic ([one file](#runs-on-a-local-database-file)) |
 | A job that's triggered while already running to wait, or be dropped | [`overlap = "queue"` or `"skip"`](#a-job-triggered-while-it-runs-overlap) |
 | Jobs that don't share tables but share something else (an API with a rate limit, an SSH host, a heavy warehouse) never to exceed N at once | [A pool](#jobs-sharing-something-else-pools) |
 
@@ -73,6 +74,17 @@ soon as a failure means the run will never build it. So a rerun of a failed node
 can start while the original run still builds the rest. A build that runs Python assets reading its
 models keeps every node it holds until it ends, and a build that runs Python loaders waits for every
 source it writes before it starts.
+
+## Runs on a local database file
+
+Nothing to configure. A local DuckDB or SQLite file can be open in only one process at a time, so a
+location's runs on the same file run one after another, whichever target they belong to. The other
+runs wait in the queue, and their wait names the file and, in the same target, the run using it. Runs
+of a job group's members take the file in turn. Two spellings of one path, such as a relative path
+or a symbolic link, count as the same file. Runs in another location never wait for it.
+
+If the location can't resolve the target's connection when it publishes, for example because it
+names an unset secret, its runs don't wait for the file.
 
 ## A job triggered while it runs: `overlap`
 

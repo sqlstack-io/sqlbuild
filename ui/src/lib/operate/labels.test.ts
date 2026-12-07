@@ -20,6 +20,18 @@ describe('operate labels are short facts', () => {
 		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Group run 5 not started');
 	});
 
+	it('words a local database file wait, naming a holder or an earlier run only in the same target', () => {
+		const file = '/srv/orders/warehouse.duckdb';
+		expect(text({ kind: 'database_file', file, holders: ['run-6'] })).toBe('Waiting for /srv/orders/warehouse.duckdb · run 6');
+		expect(describeWait({ kind: 'database_file', file, holders: ['run-6'] }).find((p) => p.href)?.href).toBe('/runs/run-6');
+		expect(text({ kind: 'database_file', file, holders: [] })).toBe('Waiting for /srv/orders/warehouse.duckdb · in use by another target');
+		expect(text({ kind: 'earlier_file_run', runId: 'run-7', file })).toBe('Behind run 7 · /srv/orders/warehouse.duckdb');
+		expect(text({ kind: 'earlier_file_run', runId: null, file })).toBe('Behind a run in another target · /srv/orders/warehouse.duckdb');
+		expect(waitTechnical({ kind: 'database_file', file, holders: [] })).toBe(
+			'database file /srv/orders/warehouse.duckdb open in another target; one process opens it at a time'
+		);
+	});
+
 	it('words a started run’s node waits with each holder, never naming a run elsewhere', () => {
 		const waits = [
 			{ nodeKey: 'model:orders', runId: 'run-7f3a' },

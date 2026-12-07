@@ -771,6 +771,10 @@ export type QueueWait =
 	| { kind: 'pool_full'; pool: string; holders: string[] }
 	/** An earlier queued run takes the same pool, so it goes first. */
 	| { kind: 'earlier_run'; runId: string | null; pool: string }
+	/** Runs of the location hold the local database file this run opens, which one process opens at a time; a holder in another target is not named. */
+	| { kind: 'database_file'; file: string; holders: string[] }
+	/** An earlier queued run of the location opens the same database file, so it goes first. */
+	| { kind: 'earlier_file_run'; runId: string | null; file: string }
 	| { kind: 'job_running'; runId: string }
 	/** `attempt` is set while the group retries that job: its attempt number, from 2. */
 	| { kind: 'upstream_job'; runId: string; jobKey: string; attempt: number | null }

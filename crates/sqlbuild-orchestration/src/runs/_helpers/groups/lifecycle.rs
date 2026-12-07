@@ -21,6 +21,7 @@ use crate::runs::models::{
     ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
     RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
 };
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -97,9 +98,19 @@ pub(crate) async fn advance_group(
             &parent.request_json,
             children.iter().map(|child| &child.request_json),
         );
+        let files;
+        (transaction, files) = snapshot_database_files(
+            transaction,
+            &BTreeSet::from([parent.request_json.snapshot_id]),
+        )
+        .await?;
+        let file: Option<&str> = files
+            .get(&parent.request_json.snapshot_id)
+            .map(String::as_str);
         let wanted = admission_limits(
             &parent.request_json,
             children.iter().map(|child| &child.request_json),
+            file,
         );
         let waiters;
         (transaction, waiters) = limit_waiters(transaction, eligible).await?;
@@ -112,7 +123,7 @@ pub(crate) async fn advance_group(
         }
         (transaction, _) = query(transaction, "SAVEPOINT group_claim", vec![]).await?;
         let reserved;
-        (transaction, reserved) = reserve_claims(transaction, &admission, limits).await?;
+        (transaction, reserved) = reserve_claims(transaction, &admission, limits, file).await?;
         if !reserved {
             (transaction, _) =
                 query(transaction, "ROLLBACK TO SAVEPOINT group_claim", vec![]).await?;
