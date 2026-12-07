@@ -1799,7 +1799,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	// A method is either implemented or named unavailable, never both.
 	const exclusive: Extract<keyof typeof implemented, Unavailable> extends never ? true : never = true;
 	void exclusive;
-	return Object.assign(implemented, unavailable) satisfies ApiClient;
+	return Object.assign(implemented, unavailable) satisfies Required<ApiClient>;
 }
 
 const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;
