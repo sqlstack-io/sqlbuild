@@ -104,10 +104,7 @@ pub(crate) fn expected_status(
         && facts.values().all(|fact| {
             held_back(fact) || matches!(fact.0, NodeOutcome::Success | NodeOutcome::Warn)
         });
-    blocked
-        .then_some(RunOutcome::Blocked)
-        .unwrap_or(outcome)
-        .as_str()
+    [outcome, RunOutcome::Blocked][usize::from(blocked)].as_str()
 }
 
 /// Every pair over a standalone run of customers and orders, with inventory outside it, on a fresh store of `backend`.
@@ -182,12 +179,18 @@ pub(crate) fn finish_member_pairs_on(
             let finished = finish_through_api(store, ((&api.url, true), &claim), &facts).await;
             let held_back = release_downstream(store, &group)
                 .await
-                .map(|skipped| skipped.contains_key("orders"));
-            let holds_back = holds_back_readers(&facts, "customers");
+                .get("orders")
+                .cloned();
+            let expected = holds_back_readers(&facts, "customers").then(|| {
+                facts["customers"]
+                    .1
+                    .clone()
+                    .unwrap_or_else(|| "customers".into())
+            });
             let downstream = finished.and_then(|status| {
-                (held_back == Some(holds_back))
-                    .then_some(())
-                    .ok_or_else(|| format!("{status}: marts held orders back: {held_back:?}"))
+                (held_back == expected).then_some(()).ok_or_else(|| {
+                    format!("{status}: marts held orders back by {held_back:?}, not {expected:?}")
+                })
             });
             record(&mut results, &facts, downstream);
         }
@@ -312,55 +315,52 @@ async fn execution_skips(store: &ControlStore, claim: &RunClaim) -> BTreeMap<Str
         .skipped_nodes
 }
 
-/// Advance the group and run the member it starts now, if any, to the outcome its node facts give. The nodes that member's execution held back, by their cause; `None` when no member started.
+/// Advance the group and run the member it starts now to the outcome its node facts give. The nodes that member's execution held back, by their cause.
 async fn release_downstream(
     store: &ControlStore,
     group: &MemberRetryGroup,
-) -> Option<BTreeMap<String, String>> {
+) -> BTreeMap<String, String> {
     let scope = (group.location_id, "development");
     advance_groups(store, &group.lease, (&BTreeMap::new(), scope))
         .await
         .expect("advance");
-    let mut started = claim_next_run(store, &group.lease, &BTreeMap::new(), Some(scope))
+    let claim = claim_next_run(store, &group.lease, &BTreeMap::new(), Some(scope))
         .await
-        .expect("claim");
-    let mut held_back = None;
-    while let Some(claim) = started.take() {
-        let skipped = execution_skips(store, &claim).await;
-        held_back = Some(skipped.clone());
-        let facts: BTreeMap<String, NodeFact> = claim
-            .request
-            .selection
-            .iter()
-            .map(|node| {
-                let cause = skipped.get(node).cloned();
-                let outcome = cause
-                    .as_ref()
-                    .map_or(NodeOutcome::Success, |_| NodeOutcome::Skipped);
-                (node.clone(), (outcome, cause))
-            })
-            .collect();
-        let (outcome, reason) = run_verdict(&facts);
-        report(store, &claim, RunChange::Started).await;
-        for (node, (settled, cause)) in &facts {
-            let change = cause.as_ref().map_or_else(
-                || node_finished(node, *settled),
-                |cause| skipped_because(node, cause),
-            );
-            report(store, &claim, change).await;
-        }
-        report(
-            store,
-            &claim,
-            RunChange::Finished {
-                outcome,
-                reason: reason.unwrap_or_else(|| "completed".into()),
-                exit_code: Some(0),
-            },
-        )
-        .await;
+        .expect("claim")
+        .expect("the group starts its next member");
+    let skipped = execution_skips(store, &claim).await;
+    let facts: BTreeMap<String, NodeFact> = claim
+        .request
+        .selection
+        .iter()
+        .map(|node| {
+            let cause = skipped.get(node).cloned();
+            let outcome = cause
+                .as_ref()
+                .map_or(NodeOutcome::Success, |_| NodeOutcome::Skipped);
+            (node.clone(), (outcome, cause))
+        })
+        .collect();
+    let (outcome, reason) = run_verdict(&facts);
+    report(store, &claim, RunChange::Started).await;
+    for (node, (settled, cause)) in &facts {
+        let change = cause.as_ref().map_or_else(
+            || node_finished(node, *settled),
+            |cause| skipped_because(node, cause),
+        );
+        report(store, &claim, change).await;
     }
-    held_back
+    report(
+        store,
+        &claim,
+        RunChange::Finished {
+            outcome,
+            reason: reason.unwrap_or_else(|| "completed".into()),
+            exit_code: Some(0),
+        },
+    )
+    .await;
+    skipped
 }
 
 /// The worker of `claim` reports `facts` through the API at `url`, then finishes: a finish the facts don't give is refused, saying why, and the one `run_verdict` derives is accepted and kept as `expected_status` gives it. The status kept.
@@ -421,18 +421,19 @@ async fn finish_through_api(
             exit_code: Some(0),
         })
     };
-    let wrong = [RunOutcome::Success, RunOutcome::Warn]
+    for wrong in [RunOutcome::Success, RunOutcome::Warn]
         .into_iter()
-        .find(|wrong| *wrong != outcome)
-        .expect("one of them differs");
-    let refused = worker.report_batch(&[finished(wrong)]).await;
-    matches!(
-        &refused,
-        Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason })
-            if reason == FACTS_REFUSAL
-    )
-    .then_some(())
-    .ok_or_else(|| format!("{wrong:?} is refused, saying why: {refused:?}"))?;
+        .filter(|wrong| *wrong != outcome)
+    {
+        let refused = worker.report_batch(&[finished(wrong)]).await;
+        matches!(
+            &refused,
+            Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason })
+                if reason == FACTS_REFUSAL
+        )
+        .then_some(())
+        .ok_or_else(|| format!("{wrong:?} is refused, saying why: {refused:?}"))?;
+    }
     worker
         .report_batch(&[finished(outcome)])
         .await
