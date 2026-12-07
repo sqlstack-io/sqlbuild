@@ -19,7 +19,7 @@ use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// Set each run's position and waits; `runs` are this scope's queued runs in claim order. Each group is read once, however many of its members wait.
+/// Set each run's position and waits; `runs` are this scope's queued runs in claim order. Each group is read once, however many of its members wait. A queued row that doesn't decode has no place here; its listing names it.
 pub(crate) async fn queue_states(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -30,8 +30,9 @@ pub(crate) async fn queue_states(
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.worker_instance IS NULL AND r.location_id=$1 AND r.target=$2",
         scope.clone()).await?;
-    let candidates: BTreeMap<Uuid, QueueCandidate> = decoded::<QueueCandidate>(rows)?
+    let candidates: BTreeMap<Uuid, QueueCandidate> = rows
         .into_iter()
+        .filter_map(|row| decode_row::<QueueCandidate>(row).ok())
         .map(|run| (run.request_json.run_id, run))
         .collect();
     let (transaction, rows) = query(

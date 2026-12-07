@@ -1,4 +1,7 @@
-//! Fail one run or group whose pinned snapshot can't be read, with the normal failed status and events, so scheduling carries on for everything else.
+//! Fail one run or group whose pinned snapshot or own stored record can't be read, with the normal failed status and events, so scheduling carries on for everything else.
+
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
 
 use uuid::Uuid;
 
@@ -7,18 +10,79 @@ use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
-use crate::store::constants::UNREADABLE_SNAPSHOT;
+use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::types::Row;
+
+/// Stored rows already logged as unaddressable, by their raw run ID, so each is logged once per process.
+static UNADDRESSABLE_LOGGED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 /// The run's failure, as the scheduler records it.
 fn failed() -> RunChange {
+    failed_with(UNREADABLE_SNAPSHOT.into())
+}
+
+fn failed_with(reason: String) -> RunChange {
     RunChange::Finished {
         outcome: RunOutcome::Failed,
-        reason: UNREADABLE_SNAPSHOT.into(),
+        reason,
         exit_code: None,
     }
+}
+
+/// What a row that doesn't decode says went wrong, for its marker or failure reason.
+pub(crate) fn decode_failure(error: ControlError) -> String {
+    match error {
+        ControlError::Invalid(message) => message,
+        other => other.to_string(),
+    }
+}
+
+/// The run a row that doesn't decode belongs to, read from its `run_id` alone; none, logged once, when even that can't be read, so the caller skips the row rather than stop.
+pub(crate) fn unreadable_run_id(row: &Row, detail: &str) -> Option<Uuid> {
+    let raw = row.get("run_id").cloned().unwrap_or_default();
+    if let Ok(run_id) = serde_json::from_value::<Uuid>(raw.clone()) {
+        return Some(run_id);
+    }
+    let raw = raw.to_string();
+    if UNADDRESSABLE_LOGGED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(raw.clone())
+    {
+        eprintln!(
+            "a queued run row with run ID {raw} can't be read or addressed, so the scheduler skips it: {detail}"
+        );
+    }
+    None
+}
+
+/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease, and log it; its failure ends it, so it is logged once.
+pub(crate) async fn fail_unreadable_record(
+    transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    (run_id, detail): (Uuid, &str),
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, _) = change_run_in(
+        transaction,
+        (
+            RunAuthority::Scheduler(lease),
+            &RunChangeRequest {
+                event_id: Uuid::new_v5(&run_id, b"unreadable-run-record"),
+                run_id,
+                claim_id: None,
+                change: failed_with(format!("{RUN_RECORD_UNREADABLE}: {detail}")),
+            },
+        ),
+        None,
+    )
+    .await?;
+    eprintln!(
+        "run {run_id}: its stored record can't be read, so the scheduler failed it: {detail}"
+    );
+    Ok(transaction)
 }
 
 /// End the unclaimed run `run_id` failed, in its own transaction under the scheduler's lease.

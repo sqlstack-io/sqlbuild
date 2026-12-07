@@ -9,7 +9,7 @@ use crate::runs::_helpers::groups::admission::{
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
 use crate::runs::_helpers::lifecycle::claims::{publish_claim, queued_page, reserve_claims};
-use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_run;
+use crate::runs::_helpers::lifecycle::unreadable::{fail_unreadable_record, fail_unreadable_run};
 use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
@@ -21,7 +21,7 @@ use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
 };
 
-/// Limits come from one installation configuration, never from competing per-job declarations. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
+/// Limits come from one installation configuration, never from competing per-job declarations. A queued run whose own stored record doesn't decode fails with its decode error in the claim's transaction, and the claim moves on past it. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -58,11 +58,15 @@ async fn claim_once(
     };
     let mut after: Option<QueueCandidate> = None;
     loop {
-        let page: Vec<(QueueCandidate, Option<String>)>;
-        (transaction, page) = queued_page(transaction, (after.as_ref(), dispatch, locking)).await?;
-        if page.is_empty() {
+        let (page, unreadable);
+        (transaction, (page, unreadable)) =
+            queued_page(transaction, (after.as_ref(), dispatch, locking)).await?;
+        if page.is_empty() && unreadable.is_empty() {
             commit(check_lease(transaction, lease).await?).await?;
             return Ok(None);
+        }
+        for (run_id, detail) in &unreadable {
+            transaction = fail_unreadable_record(transaction, lease, (*run_id, detail)).await?;
         }
         for (candidate, file) in page {
             let file: Option<&str> = file.as_deref();

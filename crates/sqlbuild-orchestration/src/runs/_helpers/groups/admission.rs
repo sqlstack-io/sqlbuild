@@ -68,7 +68,7 @@ pub(crate) fn admission_limits<'a>(
     limits
 }
 
-/// Queued top-level runs in dispatchable scopes, with the limits each will take.
+/// Queued top-level runs in dispatchable scopes, with the limits each will take. A run whose stored record doesn't decode waits for nothing and holds no one back: claiming fails it, and the queue view names it.
 pub(crate) async fn limit_waiters(
     transaction: ControlTransaction,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
@@ -80,9 +80,7 @@ pub(crate) async fn limit_waiters(
         vec![]).await?;
     let waiting: Vec<QueueCandidate> = rows
         .into_iter()
-        .map(decode_row)
-        .collect::<Result<Vec<QueueCandidate>, _>>()?
-        .into_iter()
+        .filter_map(|row| decode_row::<QueueCandidate>(row).ok())
         .filter(|run| run.request_json.due(now))
         .filter(|run| {
             eligible.is_none_or(|scopes| {
@@ -107,8 +105,9 @@ pub(crate) async fn limit_waiters(
     let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
     let mut children: BTreeMap<Uuid, Vec<RunRequest>> = BTreeMap::new();
     for row in rows {
-        let child: RunRequest = serde_json::from_value(row["request_json"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let Ok(child) = serde_json::from_value::<RunRequest>(row["request_json"].clone()) else {
+            continue;
+        };
         if let Some(parent) = child.parent_run_id {
             children.entry(parent).or_default().push(child);
         }
