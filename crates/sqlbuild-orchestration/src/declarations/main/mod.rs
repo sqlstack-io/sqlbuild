@@ -1,4 +1,4 @@
-pub mod change_person_trigger;
+pub mod person_trigger_changes;
 
 pub mod change_trigger;
 

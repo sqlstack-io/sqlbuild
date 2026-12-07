@@ -1673,6 +1673,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/triggers/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeTriggers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -4074,6 +4090,8 @@ export interface components {
         /** @description A paused sensor, as a person deciding how to turn it back on sees it. */
         PausedSensor: {
             backlog: components["schemas"]["PausedBacklog"];
+            /** @description Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target. */
+            can_skip: boolean;
             on_resume?: null | components["schemas"]["SensorResume"];
             /**
              * Format: date-time
@@ -5920,6 +5938,16 @@ export interface components {
             /** @description `tag:` values: the SQL resources and Python nodes with each tag. */
             tags: components["schemas"]["VocabularyEntry"][];
         };
+        /** @description A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them. */
+        SensorChoiceNeeded: {
+            /** @description Counted up to 1,000. */
+            events: number;
+            /** @description Whether counting stopped early, so there may be more; `events` can then be 0. */
+            more: boolean;
+            name: string;
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /** @description What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`. */
         SensorCondition: {
             /** @enum {string} */
@@ -6479,6 +6507,10 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description Each change of a trigger batch, in order: applied, or already made by an earlier request with the same event ID. */
+        TriggerBatchResponse: {
+            applied: boolean[];
+        };
         /** @description Operator changes are immutable facts; clearing an override restores the published code default. */
         TriggerChange: {
             /** @enum {string} */
@@ -6490,6 +6522,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "reset_default";
+            resume?: null | components["schemas"]["SensorResume"];
         } | {
             /** @enum {string} */
             kind: "set_cursor";
@@ -6502,6 +6535,11 @@ export interface components {
             event: string;
             /** @enum {string} */
             kind: "skip_event";
+        };
+        /** @description Several trigger changes made together, all or nothing. */
+        TriggerChangeBatch: {
+            /** @description Only `enable`, `pause` and `reset_default`, each on its own trigger. */
+            changes: components["schemas"]["TriggerChangeRequest"][];
         };
         TriggerChangeRecord: {
             /** Format: date-time */
@@ -6518,6 +6556,11 @@ export interface components {
             reason: string;
             /** Format: uuid */
             trigger_id: string;
+        };
+        /** @description A trigger batch that changed nothing, because these sensors would turn on with missed events and neither a `resume` nor an `on_resume`. */
+        TriggerChoiceNeededBody: {
+            error: string;
+            sensors: components["schemas"]["SensorChoiceNeeded"][];
         };
         /** @description Legacy schedule documents retain their stored shape; sensors add a distinct condition shape. */
         TriggerDeclaration: components["schemas"]["TriggerDefinition"] | components["schemas"]["SensorDefinition"];
@@ -11680,6 +11723,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    changeTriggers: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggerChangeBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerBatchResponse"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Some sensors need a choice of catching up or skipping; nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerChoiceNeededBody"];
                 };
             };
         };

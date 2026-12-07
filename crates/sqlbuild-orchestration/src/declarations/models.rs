@@ -536,7 +536,11 @@ pub enum TriggerChange {
         resume: Option<SensorResume>,
     },
     Pause,
-    ResetDefault,
+    /// Restore the published code default; when that turns a paused sensor on, `resume` applies as for `Enable`.
+    ResetDefault {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<SensorResume>,
+    },
     SetCursor {
         time: DateTime<Utc>,
     },
@@ -546,6 +550,32 @@ pub enum TriggerChange {
     SkipEvent {
         event: String,
     },
+}
+
+/// Several trigger changes made together, all or nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerChangeBatch {
+    /// Only `enable`, `pause` and `reset_default`, each on its own trigger.
+    pub changes: Vec<TriggerChangeRequest>,
+}
+
+/// What a batch of trigger changes did: each change applied or already made, in order, or nothing because some sensors need a choice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TriggerBatchOutcome {
+    Applied(Vec<bool>),
+    ChoiceNeeded(Vec<crate::sensors::models::SensorChoiceNeeded>),
+}
+
+impl TriggerChange {
+    /// What a change that turns a paused sensor on does with its missed events, when the operator chose.
+    #[must_use]
+    pub const fn resume(&self) -> Option<SensorResume> {
+        match self {
+            Self::Enable { resume } | Self::ResetDefault { resume } => *resume,
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

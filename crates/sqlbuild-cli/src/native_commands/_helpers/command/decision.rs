@@ -34,8 +34,8 @@ use crate::dispatch::models::{CommandFacts, InvocationPolicy};
 use crate::native_commands::_helpers::command::terminal::read_password;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::constants::{
-    CLEAN_COMMAND, ENABLE_CHANGE, INIT_COMMAND, RULES_COMMAND, RULES_LIST_ACTION,
-    RULES_SHOW_ACTION, SET_CURSOR_CHANGE, SKILLS_COMMAND, SKIP_EVENT_CHANGE,
+    CLEAN_COMMAND, ENABLE_CHANGE, INIT_COMMAND, RESET_DEFAULT_CHANGE, RULES_COMMAND,
+    RULES_LIST_ACTION, RULES_SHOW_ACTION, SET_CURSOR_CHANGE, SKILLS_COMMAND, SKIP_EVENT_CHANGE,
 };
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{
@@ -250,9 +250,9 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
                 (false, false) => None,
             };
             if let Some(resume) = resume {
-                if kind != ENABLE_CHANGE {
+                if kind != ENABLE_CHANGE && kind != RESET_DEFAULT_CHANGE {
                     return Err(ControlError::Invalid(
-                        "--catch-up and --skip are only valid for enable".into(),
+                        "--catch-up and --skip are only valid for enable and reset-default".into(),
                     ));
                 }
                 change["resume"] = json!(resume);

@@ -185,6 +185,18 @@ pub struct PausedBacklog {
     pub more: bool,
 }
 
+/// A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SensorChoiceNeeded {
+    pub trigger_id: Uuid,
+    pub name: String,
+    /// Counted up to 1,000.
+    pub events: usize,
+    /// Whether counting stopped early, so there may be more; `events` can then be 0.
+    pub more: bool,
+}
+
 /// A paused sensor, as a person deciding how to turn it back on sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -193,6 +205,8 @@ pub struct PausedSensor {
     /// When an operator paused it; `None` when its code pauses it.
     pub paused_at: Option<DateTime<Utc>>,
     pub on_resume: Option<SensorResume>,
+    /// Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target.
+    pub can_skip: bool,
 }
 
 /// One event a sensor's function is called with; `id` is stable across redeliveries.

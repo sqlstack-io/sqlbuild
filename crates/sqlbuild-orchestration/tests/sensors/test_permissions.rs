@@ -2,13 +2,15 @@
 
 use serde_json::json;
 
+use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{
     SUPPORT_ROLE, credentials, orders_grant, role_fixture,
 };
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
+use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::models::SensorResume;
-use crate::sensors::tests::helpers::{member_sensor_change, snapshot};
+use crate::sensors::tests::helpers::{change, member_sensor_change, snapshot};
 use crate::sensors::tests::test_types::SensorPermissionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -32,6 +34,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("missing sensor.reset_cursor permission for this target"),
                 Err("missing trigger.toggle permission for this target"),
             ],
+            expected_can_skip: None,
         },
         SensorPermissionTestCase {
             description: "PostgreSQL: toggle on the whole target pauses but neither resets, skips, nor turns it on skipping what it missed",
@@ -44,6 +47,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("missing sensor.reset_cursor permission for this target"),
                 Err("missing sensor.reset_cursor permission for this target"),
             ],
+            expected_can_skip: Some(false),
         },
         SensorPermissionTestCase {
             description: "SQLite: reset_cursor on the whole target resets and reaches the skip's own checks",
@@ -56,6 +60,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("invalid control-plane data: the sensor hasn't been called with an event yet"),
                 Err("missing trigger.toggle permission for this target"),
             ],
+            expected_can_skip: Some(false),
         },
         SensorPermissionTestCase {
             description: "PostgreSQL: both permissions on the whole target turn it on skipping what it missed",
@@ -68,6 +73,7 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                 Err("invalid control-plane data: the sensor hasn't been called with an event yet"),
                 Ok(true),
             ],
+            expected_can_skip: Some(true),
         },
     ];
     for test_case in test_cases {
@@ -111,11 +117,27 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
                     .await,
                 );
             }
+            change(store, trigger.trigger_id, TriggerChange::Pause).await;
+            let can_skip = read_person_sensor(
+                store,
+                (&roles.context, credentials(&roles.member)),
+                ((roles.location_id, "development"), (trigger.trigger_id, 10)),
+                DefaultRole::None,
+            )
+            .await
+            .ok()
+            .flatten()
+            .and_then(|sensor| sensor.paused)
+            .map(|paused| paused.can_skip);
             assert_eq!(
-                outcomes,
-                test_case
-                    .expected_outcomes
-                    .map(|expected| expected.map_err(str::to_owned)),
+                (outcomes, can_skip),
+                (
+                    test_case
+                        .expected_outcomes
+                        .map(|expected| expected.map_err(str::to_owned))
+                        .to_vec(),
+                    test_case.expected_can_skip
+                ),
                 "{}",
                 test_case.description
             );

@@ -2,17 +2,65 @@
 
 use std::collections::BTreeSet;
 
+use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::main::decisions::authorize_person::authorize_person;
+use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
-use crate::credentials::models::{Action, AuditContext, PermissionScope};
+use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::declarations::models::{JobDefinition, TriggerChange, TriggerChangeRequest};
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::models::JobRunRequest;
+use crate::sensors::models::SensorResume;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+
+/// Authorize a person's trigger change: its permission on every node of the trigger's scope, reset_cursor there too for a skip, and a reason; the change as its audit record names the actor. Writes nothing unless it denies.
+pub(crate) async fn authorize_trigger_change(
+    transaction: ControlTransaction,
+    (context, credentials): (&AuditContext, Uuid),
+    request: &TriggerChangeRequest,
+) -> Result<(ControlTransaction, (AuditContext, TriggerChangeRequest)), ControlError> {
+    let (transaction, scope) = trigger_scope(transaction, (context, credentials), request).await?;
+    let (mut transaction, mut authorized) = authorize_person(
+        transaction,
+        (context, credentials),
+        &scope,
+        DefaultRole::None,
+    )
+    .await?;
+    if request.change.resume() == Some(SensorResume::Skip) {
+        let skip = PermissionScope {
+            action: Action::SensorResetCursor,
+            ..scope
+        };
+        (transaction, authorized) = authorize_person(
+            transaction,
+            (context, credentials),
+            &skip,
+            DefaultRole::None,
+        )
+        .await?;
+    }
+    let context = authorized;
+    if request.reason.trim().is_empty() {
+        return deny(
+            transaction,
+            &context,
+            json!({"trigger_id": request.trigger_id}),
+            "trigger override requires a reason",
+        )
+        .await;
+    }
+    let request = TriggerChangeRequest {
+        actor: context.actor.clone(),
+        ..request.clone()
+    };
+    Ok((transaction, (context, request)))
+}
 
 /// A group's scope is its frozen selection's write set, which covers every child's write set.
 pub(crate) async fn trigger_scope(
@@ -21,9 +69,9 @@ pub(crate) async fn trigger_scope(
     request: &TriggerChangeRequest,
 ) -> Result<(ControlTransaction, PermissionScope), ControlError> {
     let action = match request.change {
-        TriggerChange::Enable { .. } | TriggerChange::Pause | TriggerChange::ResetDefault => {
-            Action::TriggerToggle
-        }
+        TriggerChange::Enable { .. }
+        | TriggerChange::Pause
+        | TriggerChange::ResetDefault { .. } => Action::TriggerToggle,
         TriggerChange::SetCursor { .. }
         | TriggerChange::ResetCursor
         | TriggerChange::SkipEvent { .. } => Action::SensorResetCursor,

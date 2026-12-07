@@ -140,7 +140,12 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                     .expect("paused")
                     .is_none()
             );
-            change(store, trigger.trigger_id, TriggerChange::ResetDefault).await;
+            change(
+                store,
+                trigger.trigger_id,
+                TriggerChange::ResetDefault { resume: None },
+            )
+            .await;
             tokio::time::sleep(Duration::from_secs(1)).await;
             let current = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
                 .await
@@ -200,7 +205,12 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                     reason: AbandonReason::Paused
                 }
             ));
-            change(store, trigger.trigger_id, TriggerChange::ResetDefault).await;
+            change(
+                store,
+                trigger.trigger_id,
+                TriggerChange::ResetDefault { resume: None },
+            )
+            .await;
             tokio::time::sleep(Duration::from_secs(1)).await;
             let delayed = begin_sensor_evaluation(store, &successor, (trigger.trigger_id, None))
                 .await

@@ -163,7 +163,7 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
             done: AdminDone::TriggerChanged {
                 event_id: event,
                 trigger_id: run,
-                change: TriggerChange::ResetDefault,
+                change: TriggerChange::ResetDefault { resume: None },
                 applied: true,
             },
             expected_line: Some(

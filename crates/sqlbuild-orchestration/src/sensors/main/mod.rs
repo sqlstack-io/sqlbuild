@@ -7,6 +7,7 @@ pub(crate) mod read_sensor_cursor;
 pub mod read_sensor_events;
 pub(crate) mod reset_sensor_cursor;
 pub(crate) mod resume_sensor;
+pub(crate) mod sensor_choice_needed;
 pub mod sensor_failing;
 pub mod sensor_setting_error;
 pub(crate) mod skip_sensor_event;

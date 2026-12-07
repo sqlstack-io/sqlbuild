@@ -10,7 +10,7 @@ use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::main::reset_sensor_cursor::reset_sensor_cursor;
 use crate::sensors::main::resume_sensor::resume_sensor;
 use crate::sensors::main::skip_sensor_event::skip_sensor_event;
-use crate::sensors::models::{EventScope, SensorCursor};
+use crate::sensors::models::{EventScope, SensorCursor, SensorDefinition};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{Change, ControlTransaction, Parameter};
@@ -37,7 +37,7 @@ pub(crate) async fn apply_operator_change(
                     "skip-event is for sensors; a schedule has no events".into(),
                 ));
             }
-            if matches!(request.change, TriggerChange::Enable { resume: Some(_) }) {
+            if request.change.resume().is_some() {
                 return Err(ControlError::Invalid(
                     "--catch-up and --skip are for sensors; a schedule runs its latest missed time once when it's turned on".into(),
                 ));
@@ -45,12 +45,7 @@ pub(crate) async fn apply_operator_change(
             (transaction, None)
         }
     };
-    let was_paused: bool = match &state.definition_json {
-        TriggerDeclaration::Sensor(definition) => {
-            state.status_override.unwrap_or(definition.default_status) == TriggerStatus::Paused
-        }
-        TriggerDeclaration::Schedule(_) => false,
-    };
+    let turned_on = sensor_turned_on(&state, &request.change).is_some();
     let mut before =
         json!({"status_override": state.status_override, "last_tick_for": state.last_tick_for});
     if let Some(cursor) = &cursor {
@@ -59,7 +54,7 @@ pub(crate) async fn apply_operator_change(
     match request.change {
         TriggerChange::Enable { .. } => state.status_override = Some(TriggerStatus::Running),
         TriggerChange::Pause => state.status_override = Some(TriggerStatus::Paused),
-        TriggerChange::ResetDefault => state.status_override = None,
+        TriggerChange::ResetDefault { .. } => state.status_override = None,
         TriggerChange::SetCursor { time } => state.last_tick_for = Some(time),
         TriggerChange::ResetCursor => state.last_tick_for = None,
         TriggerChange::SkipEvent { .. } => {}
@@ -90,14 +85,7 @@ pub(crate) async fn apply_operator_change(
                 _ => {}
             }
             let status = state.status_override.unwrap_or(definition.default_status);
-            if was_paused
-                && status == TriggerStatus::Running
-                && let Some(cursor) = &cursor
-            {
-                let choice = match request.change {
-                    TriggerChange::Enable { resume } => resume,
-                    _ => None,
-                };
+            if turned_on && let Some(cursor) = &cursor {
                 let scope = EventScope {
                     trigger_id: request.trigger_id,
                     location_id: state.location_id,
@@ -110,7 +98,7 @@ pub(crate) async fn apply_operator_change(
                     transaction,
                     scope,
                     (&state.name, definition, cursor),
-                    choice,
+                    request.change.resume(),
                 )
                 .await?;
                 resumed = Some(record);
@@ -139,4 +127,21 @@ pub(crate) async fn apply_operator_change(
         .changes
         .insert(Change::Trigger(request.trigger_id));
     Ok((transaction, (before, after)))
+}
+
+/// The sensor's definition when `change` turns it from paused to running; `None` for a schedule or any other change.
+pub(crate) fn sensor_turned_on<'a>(
+    state: &'a EditableTriggerState,
+    change: &TriggerChange,
+) -> Option<&'a SensorDefinition> {
+    let TriggerDeclaration::Sensor(definition) = &state.definition_json else {
+        return None;
+    };
+    let after = match change {
+        TriggerChange::Enable { .. } => TriggerStatus::Running,
+        TriggerChange::ResetDefault { .. } => definition.default_status,
+        _ => return None,
+    };
+    let before = state.status_override.unwrap_or(definition.default_status);
+    (before == TriggerStatus::Paused && after == TriggerStatus::Running).then_some(definition)
 }

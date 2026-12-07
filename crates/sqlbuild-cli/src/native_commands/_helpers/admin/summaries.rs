@@ -124,7 +124,7 @@ pub(crate) fn summary_line(done: &AdminDone) -> Option<String> {
                 "Enabled trigger {trigger_id}; it skipped any events from while it was paused"
             ),
             TriggerChange::Pause => format!("Paused trigger {trigger_id}"),
-            TriggerChange::ResetDefault => {
+            TriggerChange::ResetDefault { .. } => {
                 format!("Reset trigger {trigger_id} to its default status")
             }
             TriggerChange::SetCursor { time } => format!(

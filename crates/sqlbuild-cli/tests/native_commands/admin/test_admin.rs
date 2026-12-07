@@ -144,7 +144,7 @@ fn given_a_standalone_control_server_when_bootstrapped_by_an_operator_then_scope
                 ("skip-event", &["--event", "run:orders-1"][..], "skip-event is for sensors"),
                 ("pause", &["--event", "run:orders-1"][..], "--event is only valid for skip-event"),
                 ("enable", &["--catch-up", "--skip"][..], "choose one of --catch-up and --skip"),
-                ("pause", &["--skip"][..], "--catch-up and --skip are only valid for enable"),
+                ("pause", &["--skip"][..], "--catch-up and --skip are only valid for enable and reset-default"),
                 ("enable", &["--catch-up"][..], "--catch-up and --skip are for sensors"),
             ] {
                 let event_id = Uuid::now_v7().to_string();

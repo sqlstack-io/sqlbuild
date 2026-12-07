@@ -154,9 +154,11 @@ sqb admin change-trigger <TRIGGER_ID> enable --skip --event-id <uuid> --reason "
 
 | How it's turned on | Missed events |
 | --- | --- |
-| `enable` | `--catch-up` or `--skip` if given, else `on_resume`; with neither, it isn't turned on and the error says how many events wait |
-| **Reset to code** (`reset-default`) | `on_resume`; with none, it isn't turned on and the error says how many events wait |
+| `enable` or `reset-default` | `--catch-up` or `--skip` if given, else `on_resume`; with neither, it isn't turned on and the error says how many events wait |
 | A deploy changes `default_status` to `running` | `on_resume`, else skip |
+
+Turning several triggers on at once is all or nothing: if one sensor needs a choice, none of them
+changes, and the error lists each sensor that needs one.
 
 A sensor with no missed events turns on without a choice. One with too many waiting events to count
 needs a choice, as if it had missed some. A polling sensor has no events, so

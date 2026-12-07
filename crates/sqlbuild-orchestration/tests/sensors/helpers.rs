@@ -594,7 +594,7 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::change_person_trigger::change_person_trigger(
+    crate::declarations::main::person_trigger_changes::change_person_trigger::change_person_trigger(
         store,
         who,
         &TriggerChangeRequest {
@@ -796,5 +796,18 @@ pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
             )
         })
         .filter_map(|fact| fact.request.event.map(|event| event.id().to_owned()))
+        .collect()
+}
+
+/// Each trigger's status in the location's development target, in name order.
+pub(crate) async fn statuses(store: &ControlStore, location_id: Uuid) -> Vec<&'static str> {
+    let mut triggers =
+        crate::declarations::main::list_triggers::list_triggers(store, location_id, "development")
+            .await
+            .expect("triggers");
+    triggers.sort_by(|left, right| left.name.cmp(&right.name));
+    triggers
+        .iter()
+        .map(|trigger| trigger.status.as_str())
         .collect()
 }
