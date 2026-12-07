@@ -81,6 +81,8 @@ class CloneItems:
         """Clone or recreate one relation on a worker's own connection."""
 
         available: set[CompiledObjectKey] = set(self._available_keys)
+        if self._inputs.on_start is not None:
+            self._inputs.on_start(name=entry.name)
         return self._recorded(
             entry=entry,
             outcome=lambda: execute_clone_destination_item(

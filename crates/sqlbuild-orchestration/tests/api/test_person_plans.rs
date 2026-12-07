@@ -17,6 +17,7 @@ use crate::api::tests::test_types::{
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
+use crate::runs::models::RunCommand;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
@@ -264,6 +265,7 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                     jobs: Default::default(),
                     given: Default::default(),
                     members: Vec::new(),
+                    previews: RunCommand::Build,
                 },
             };
             assert!(

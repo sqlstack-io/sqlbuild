@@ -23,6 +23,10 @@ class CloneItemCallback(Protocol):
     def __call__(self, *, index: int, total: int, item: CloneItemResult) -> None: ...
 
 
+class CloneItemStartCallback(Protocol):
+    def __call__(self, *, name: str) -> None: ...
+
+
 class CloneFingerprintProgressCallback(Protocol):
     def __call__(
         self, *, completed: int, total: int, pending_identities: tuple[str, ...]

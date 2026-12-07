@@ -1,7 +1,7 @@
 //! `sqb janitor`: preview stale warehouse objects, confirm, and clean them up.
 
 use pyo3::IntoPyObject;
-use pyo3::exceptions::PyKeyboardInterrupt;
+use pyo3::exceptions::{PyKeyboardInterrupt, PyValueError};
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
@@ -43,7 +43,7 @@ use crate::bindings::_helpers::janitor::janitor_phases::execute_janitor_cleanup;
 use crate::bindings::_helpers::janitor::janitor_phases::output_stream;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_plan_text;
 use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
-use crate::bindings::_helpers::janitor::janitor_progress::JanitorProgressPrinter;
+use crate::bindings::_helpers::janitor::janitor_progress::{JanitorProgressPrinter, plan_nodes};
 use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
@@ -255,6 +255,9 @@ fn apply(
     ),
 ) -> PyResult<i32> {
     let py: Python<'_> = stream.py();
+    if let Some(worker) = worker {
+        worker.planned(py, plan_nodes(plan).into_keys().collect())?;
+    }
     let progress: Bound<'_, JanitorProgressPrinter> = Bound::new(
         py,
         JanitorProgressPrinter::new(stream, style, (plan.clone(), worker.cloned()))?,
@@ -429,6 +432,52 @@ pub(crate) fn run_janitor(
     let code: i32 = outcome?;
     closed?;
     Ok(code)
+}
+
+/// What one janitor request would do, planned without running it: the `--json` preview of its plan, and the run node and action of everything it would clean up, none when the plan is blocked. It reads the warehouse to plan and changes nothing; its progress goes to stderr.
+pub(crate) fn janitor_plan_document(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+) -> PyResult<serde_json::Value> {
+    let invocation: Bound<'_, PyAny> = invocation(py, request)?;
+    let janitor: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?
+        .getattr("project_config")?
+        .getattr("janitor")?;
+    if !native_field(&janitor, "enabled")?.is_truthy()? {
+        return Err(new_error(
+            py,
+            ErrorId::CliUser,
+            "the janitor is disabled for this project",
+            (None, Some("Add [janitor] enabled = true to the project's settings.")),
+        ));
+    }
+    let settings: Bound<'_, PyAny> = settings(py, request, &janitor)?;
+    let compiled: JanitorCompiled<'_> = compile_janitor_project(&invocation)?;
+    let connection: Bound<'_, PyAny> = connect_janitor_warehouse(&invocation, &compiled)?;
+    let planned: PyResult<JanitorPlanText> =
+        build_janitor_execution_plan((&invocation, &settings), &compiled, &connection)
+            .and_then(|planning| janitor_plan_text(&planning));
+    let closed: PyResult<()> = close_janitor_warehouse(&compiled, &connection);
+    let plan: JanitorPlanText = planned?;
+    closed?;
+    let mut document: serde_json::Value = serde_json::from_str(&format_janitor_json(
+        Some(&plan),
+        JanitorOutcome::Previewed,
+        None,
+        None,
+    ))
+    .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let nodes: Vec<serde_json::Value> = if plan.blocked_schemas.is_empty() {
+        plan_nodes(&plan)
+            .into_iter()
+            .map(|(node, action)| serde_json::json!({"node": node, "action": action}))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    document["command"] = "janitor".into();
+    document["nodes"] = nodes.into();
+    Ok(document)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

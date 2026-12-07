@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::PLAN_DOCUMENT_BYTES;
-use sqlbuild_orchestration::runs::models::PinnedJob;
+use sqlbuild_orchestration::runs::models::{PinnedJob, RunCommand};
 
 use std::sync::Mutex;
 
@@ -428,7 +428,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
     };
     for test_case in test_cases {
         let settings = serde_json::from_value(test_case.settings).expect("settings");
-        let argv: Result<Vec<String>, String> = plan_arguments(&options, &settings);
+        let argv: Result<Vec<String>, String> = plan_arguments(&options, (&settings, RunCommand::Build));
         assert_eq!(
             argv.is_err(),
             test_case.expected_refused,

@@ -6,6 +6,7 @@ use std::future::Future;
 use sqlbuild_orchestration::node_states::constants::MAX_FAILING_REASON_CHARS;
 use sqlbuild_orchestration::node_states::models::ChangedBuildReport;
 use sqlbuild_orchestration::platform::models::LocationWorkClient;
+use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -61,7 +62,7 @@ pub(super) async fn report_changed_build(
         (
             ((&BTreeSet::new(), &BTreeMap::new()), &[]),
             (&settings, &BTreeSet::new()),
-            false,
+            (false, RunCommand::Build),
         ),
         ((client, session_id, generation), None),
         stopped,

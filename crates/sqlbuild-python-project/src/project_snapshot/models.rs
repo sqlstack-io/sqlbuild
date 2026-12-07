@@ -258,6 +258,8 @@ pub struct WorkerBuild {
     first_failure: Mutex<Option<String>>,
     /// The `ctx.log` lines running nodes log, sent in the background as they arrive.
     logs: NodeLogSender,
+    /// A clone's or janitor's plan nodes, once reported; they replace the frozen selection as the run's nodes.
+    planned: Mutex<Option<BTreeSet<String>>>,
 }
 
 impl WorkerBuild {
@@ -287,6 +289,7 @@ impl WorkerBuild {
             progress: Mutex::default(),
             released: Mutex::default(),
             first_failure: Mutex::default(),
+            planned: Mutex::default(),
         });
         worker.get().with_owner(worker.py(), |owner| {
             start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
@@ -566,7 +569,7 @@ impl WorkerBuild {
 
     /// A skip in a build names the failed node upstream of it; a test or audit run that raised skips what it never checked, with no cause. A node finishes once: a finished node returns early, and it is recorded before it is sent, so two threads finishing it at once send one finish.
     fn complete(&self, py: Python<'_>, key: &str, completion: Completion) -> PyResult<()> {
-        if !self.execution.claim.request.selection.contains(key)
+        if !self.in_run(key)?
             || self
                 .completed
                 .lock()
@@ -673,7 +676,7 @@ impl WorkerBuild {
 
     /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
-        if self.execution.claim.request.selection.contains(key)
+        if self.in_run(key)?
             && !self
                 .completed
                 .lock()
@@ -691,7 +694,43 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// A clone or janitor item finished, with what it did; a janitor's objects join the run as it finds them, so they need not be selected.
+    /// A clone's or janitor's plan is ready: its nodes become the run's, before any of them starts.
+    pub fn planned(&self, py: Python<'_>, node_keys: BTreeSet<String>) -> PyResult<()> {
+        self.worker.bind(py).get().change(
+            py,
+            "planned",
+            RunChange::Planned {
+                node_keys: node_keys.clone(),
+            },
+        )?;
+        *self.planned.lock().map_err(|_| poisoned())? = Some(node_keys);
+        Ok(())
+    }
+
+    /// Whether `key` is one of the run's nodes: its plan's once reported, else its frozen selection's.
+    fn in_run(&self, key: &str) -> PyResult<bool> {
+        Ok(match &*self.planned.lock().map_err(|_| poisoned())? {
+            Some(planned) => planned.contains(key),
+            None => self.execution.claim.request.selection.contains(key),
+        })
+    }
+
+    /// The run's nodes: its plan's once reported, else its frozen selection.
+    fn run_nodes(&self) -> PyResult<BTreeSet<String>> {
+        Ok(self
+            .planned
+            .lock()
+            .map_err(|_| poisoned())?
+            .clone()
+            .unwrap_or_else(|| self.execution.claim.request.selection.clone()))
+    }
+
+    /// A clone or janitor item started on one of the clone's or janitor's connections; a late cancel stops the command, not the report.
+    pub fn start_action(&self, py: Python<'_>, key: &str) -> PyResult<()> {
+        self.record_start(py, key)
+    }
+
+    /// A clone or janitor item finished, with what it did; every item is one of its plan's nodes.
     pub fn finish_action(
         &self,
         py: Python<'_>,
@@ -699,10 +738,10 @@ impl WorkerBuild {
         (outcome, action): (NodeOutcome, NodeAction),
         error_message: Option<&str>,
     ) -> PyResult<()> {
-        if self.command() != RunCommand::Janitor
-            && !self.execution.claim.request.selection.contains(key)
-        {
-            return Ok(());
+        if !self.in_run(key)? {
+            return Err(PyValueError::new_err(format!(
+                "{key} finished but is not one of the run's nodes"
+            )));
         }
         if self
             .completed
@@ -1214,7 +1253,7 @@ impl WorkerBuild {
         let returned = self.returned.lock().map_err(|_| poisoned())?.is_some();
         let loads_sources = matches!(self.command(), RunCommand::Build | RunCommand::Clone);
         let source_needs_no_run = |key: &str| loads_sources && key.starts_with("source:");
-        for key in &self.execution.claim.request.selection {
+        for key in &self.run_nodes()? {
             let outcome = if cancelled {
                 NodeOutcome::Cancelled
             } else if returned && source_needs_no_run(key) {

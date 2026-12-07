@@ -59,9 +59,13 @@ pub(in crate::runs) async fn request_plan_in(
         request: frozen,
         members,
     } = frozen;
-    if frozen.command != RunCommand::Build || verb == LOAD_VERB {
+    if !matches!(
+        frozen.command,
+        RunCommand::Build | RunCommand::Clone | RunCommand::Janitor
+    ) || verb == LOAD_VERB
+    {
         return Err(ControlError::Invalid(format!(
-            "sqb plan previews builds; sqb {verb} cannot be planned"
+            "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
     }
     let (transaction, context) = if frozen.settings.contains_key(VARS_SETTING) {
@@ -131,6 +135,7 @@ pub(in crate::runs) async fn request_plan_in(
             fresh: request.fresh,
             jobs: frozen.jobs,
             members,
+            previews: frozen.command,
         },
     };
     let transaction = enqueue_location_work(

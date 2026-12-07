@@ -83,8 +83,28 @@ fn node_result(action: &str) -> PyResult<(NodeOutcome, NodeAction)> {
     })
 }
 
+impl CloneItemPrinter {
+    /// The run node of the item `name`: `<resource type>:<name>`.
+    fn node_key(&self, name: &str) -> PyResult<String> {
+        let resource_type: &String = self
+            .resource_types
+            .get(name)
+            .ok_or_else(|| PyKeyError::new_err(name.to_owned()))?;
+        Ok(format!("{resource_type}:{name}"))
+    }
+}
+
 #[pymethods]
 impl CloneItemPrinter {
+    /// A server run records the item `name` as started when a connection begins it.
+    #[pyo3(signature = (*, name))]
+    fn started(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+        match &self.worker {
+            Some(worker) => worker.start_action(py, &self.node_key(name)?),
+            None => Ok(()),
+        }
+    }
+
     #[pyo3(signature = (*, index, total, item))]
     fn __call__(
         &self,
@@ -98,10 +118,8 @@ impl CloneItemPrinter {
             self.stream.bind(py),
             &render_clone_item_line((index, total), &text, self.relation_width, self.style),
         )?;
-        let resource_type: &String = self
-            .resource_types
-            .get(&text.name)
-            .ok_or_else(|| PyKeyError::new_err(text.name.clone()))?;
+        let key: String = self.node_key(&text.name)?;
+        let resource_type: &str = key.split_once(':').map_or("", |(kind, _)| kind);
         let options: Bound<'_, PyDict> = PyDict::new(py);
         pyo3::types::PyDictMethods::set_item(&options, "item", item)?;
         pyo3::types::PyDictMethods::set_item(&options, "resource_type", resource_type)?;
@@ -111,7 +129,7 @@ impl CloneItemPrinter {
         if let Some(worker) = &self.worker {
             worker.finish_action(
                 py,
-                &format!("{resource_type}:{}", text.name),
+                &key,
                 node_result(&text.action)?,
                 text.message.as_deref(),
             )?;
