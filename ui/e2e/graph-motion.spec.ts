@@ -34,6 +34,36 @@ async function watch(page: Page, act: () => Promise<void>): Promise<{ most: numb
 	});
 }
 
+const VIEW = /translate\(([-\d.e]+)px, ?([-\d.e]+)px\) scale\(([\d.e-]+)\)/;
+/** The graph's view now: x, y and zoom. */
+const viewNow = (page: Page) => page.evaluate((re) => new RegExp(re).exec(document.querySelector<HTMLElement>('.svelte-flow__viewport')!.style.transform)!.slice(1, 4).map(Number), VIEW.source);
+
+/** The view before `act`, every view it went through as `act` runs and the graph settles, and the view it ended at. */
+async function viewsDuring(page: Page, act: () => Promise<void>): Promise<{ from: number[]; views: number[][]; to: number[] }> {
+	await page.waitForTimeout(300);
+	const from = await viewNow(page);
+	await page.evaluate((re) => {
+		const w = window as unknown as { __views: number[][] };
+		w.__views = [];
+		const viewport = document.querySelector<HTMLElement>('.svelte-flow__viewport')!;
+		new MutationObserver(() => w.__views.push(new RegExp(re).exec(viewport.style.transform)!.slice(1, 4).map(Number))).observe(viewport, { attributes: true, attributeFilter: ['style'] });
+	}, VIEW.source);
+	await act();
+	await expect(page.locator('.svelte-flow__node:is(.unplaced, .leaving, .entering)')).toHaveCount(0, { timeout: 30_000 });
+	await expect(page.locator('.graph-canvas.laying')).toHaveCount(0);
+	await page.waitForTimeout(300);
+	return { from, views: await page.evaluate(() => (window as unknown as { __views: number[][] }).__views), to: await viewNow(page) };
+}
+
+/** Every view between `from` and `to` in x, y and zoom: the view went straight there, through no other. */
+function expectBetween(views: number[][], from: number[], to: number[]) {
+	for (const v of views)
+		for (const i of [0, 1, 2]) {
+			expect(v[i]).toBeGreaterThanOrEqual(Math.min(from[i], to[i]) - 0.01);
+			expect(v[i]).toBeLessThanOrEqual(Math.max(from[i], to[i]) + 0.01);
+		}
+}
+
 async function openFolder(page: Page) {
 	await page.goto('/lineage?mock&large');
 	const card = page.locator('.svelte-flow__node-folder').first();
@@ -113,29 +143,44 @@ test.describe('a graph that fits each layout', () => {
 		await expect(card).toBeVisible({ timeout: 20_000 });
 		await expect(page.locator('.svelte-flow__node:is(.unplaced, .leaving, .entering)')).toHaveCount(0);
 		await expect(page.locator('.graph-canvas.unfitted, .graph-canvas.laying')).toHaveCount(0);
-		const VIEW = /translate\(([-\d.e]+)px, ?([-\d.e]+)px\) scale\(([\d.e-]+)\)/;
-		const viewNow = () => page.evaluate((re) => new RegExp(re).exec(document.querySelector<HTMLElement>('.svelte-flow__viewport')!.style.transform)!.slice(1, 4).map(Number), VIEW.source);
-		await page.waitForTimeout(300);
-		const from = await viewNow();
-		await page.evaluate((re) => {
-			const w = window as unknown as { __views: number[][] };
-			w.__views = [];
-			const viewport = document.querySelector<HTMLElement>('.svelte-flow__viewport')!;
-			new MutationObserver(() => w.__views.push(new RegExp(re).exec(viewport.style.transform)!.slice(1, 4).map(Number))).observe(viewport, { attributes: true, attributeFilter: ['style'] });
-		}, VIEW.source);
-		await card.click();
-		await expect(page.locator('.svelte-flow__node-folderBox').first()).toBeVisible();
-		await expect(page.locator('.svelte-flow__node:is(.unplaced, .leaving, .entering)')).toHaveCount(0, { timeout: 30_000 });
-		await page.waitForTimeout(300);
-		const to = await viewNow();
-		const views = await page.evaluate(() => (window as unknown as { __views: number[][] }).__views);
+		const { from, views, to } = await viewsDuring(page, async () => {
+			await card.click();
+			await expect(page.locator('.svelte-flow__node-folderBox').first()).toBeVisible();
+		});
 		// The view moved, through several steps, each between where it was and where it went: x, y and zoom.
 		expect(from).not.toEqual(to);
 		expect(views.length).toBeGreaterThan(2);
-		for (const v of views)
-			for (const i of [0, 1, 2]) {
-				expect(v[i]).toBeGreaterThanOrEqual(Math.min(from[i], to[i]) - 0.01);
-				expect(v[i]).toBeLessThanOrEqual(Math.max(from[i], to[i]) + 0.01);
-			}
+		expectBetween(views, from, to);
+	});
+});
+
+// Picking a node outside the selection in the side list adds its folder, which redraws and fits the graph, and
+// centres on the node once it is placed. The view slides straight to the node with the cards, never first to the
+// fit it would then jump away from.
+test.describe('a search centre during a refit', () => {
+	test.use({ reducedMotion: 'no-preference', viewport: { width: 1600, height: 900 } });
+	test('the view slides straight to the node', async ({ page }) => {
+		await page.goto('/lineage?mock');
+		await expect(page.locator('.svelte-flow__node').first()).toBeVisible({ timeout: 30_000 });
+		await expect(page.locator('.graph-canvas.unfitted, .graph-canvas.laying')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Toggle model list' }).click();
+		await page.locator('.tree-label').first().click();
+		// The selection is evaluated, then drawn: its first node outside marks the list once the graph is redrawn.
+		await page.locator('.tree-chevron[aria-expanded="false"]').last().click();
+		const name = await page.locator('.browser-row.outside').last().getAttribute('title');
+		const picked = page.locator(`.browser-row[title="${name}"]`);
+		await expect(page.locator('.svelte-flow__node:is(.unplaced, .leaving, .entering)')).toHaveCount(0, { timeout: 30_000 });
+		await expect(page.locator('.graph-canvas.laying')).toHaveCount(0);
+		const { from, views, to } = await viewsDuring(page, async () => {
+			await picked.click();
+			// Its folder joins the selection, which is evaluated and then drawn.
+			await expect(picked).not.toHaveClass(/outside/);
+		});
+		expect(from).not.toEqual(to);
+		expect(views.length).toBeGreaterThan(2);
+		expectBetween(views, from, to);
+		// The last step is the end of the slide, not a jump: a sliver of the way.
+		const [last, before] = [views.at(-1)!, views.at(-2)!];
+		expect(Math.hypot(last[0] - before[0], last[1] - before[1])).toBeLessThan(0.1 * Math.hypot(to[0] - from[0], to[1] - from[1]));
 	});
 });
