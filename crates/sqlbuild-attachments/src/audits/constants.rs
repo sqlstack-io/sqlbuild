@@ -16,8 +16,8 @@ pub(crate) const RELATION_REFERENCE_CALLS: [&str; 4] =
     ["__ref(", "__source(", "__seed(", "__dbt_ref("];
 /// Singular audits reading fewer models must also read a companion resource.
 pub(crate) const CROSS_MODEL_MINIMUM: usize = 2;
-/// The run scope Python falls back to without an instance or project value.
-pub(crate) const FALLBACK_RUN_SCOPE: &str = "delta_and_final";
+/// A singular audit's run scope unless its header names one: it runs once, against whole relations.
+pub(crate) const SINGULAR_RUN_SCOPE: &str = "final";
 /// Built-in generic audit names and SQL bodies, which project definitions override by name.
 pub const BUILTIN_AUDITS: [(&str, &str); 4] = [
     (

@@ -31,6 +31,6 @@ pub(super) struct SingularResourcesTestCase {
 pub(super) struct AuditPoliciesTestCase {
     pub(super) description: &'static str,
     pub(super) severity: (Option<&'static str>, Option<&'static str>),
-    pub(super) run_scope: (Option<&'static str>, Option<&'static str>),
+    pub(super) run_scope: Option<&'static str>,
     pub(super) expected_policies: Result<(&'static str, &'static str), &'static str>,
 }

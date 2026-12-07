@@ -152,7 +152,9 @@ WHERE p.payment_id IS NULL AND o.order_status = 'completed'
 ```
 
 If one referenced model is downstream of all others in the build, the audit gates that model;
-otherwise it runs at the end of the build. When an implicitly selected singular audit references a
+otherwise it runs at the end of the build. It runs once, after every batch of the gated model,
+against whole relations. To also audit each incremental batch, add `run_scope delta_and_final` to
+its header; `__ref` of the gated model then reads that batch's delta. When an implicitly selected singular audit references a
 relation missing from the target, it is skipped as `NOT RUN` without failing the build; selecting
 it explicitly (`audit:...`) fails planning with `S301`.
 
@@ -187,9 +189,14 @@ and before dependent models build; `error` failures block downstream models.
 
 ### Run scope
 
-`delta_and_final` (default; degrades to `final` on non-incremental models) audits each incremental
-delta (`audit (d)`) before DML and the target (`audit (f)`) afterward. `final` audits once before
-promotion.
+`delta_and_final` audits each incremental delta (`audit (d)`) before DML and the target
+(`audit (f)`) afterward; it degrades to `final` on non-incremental models. `final` audits once
+before promotion.
+
+| Audit | Default | Set by |
+|---|---|---|
+| Attached (built-in, custom generic, measurement) | `delta_and_final` | `run_scope` on the audit, then `[settings] default_audit_run_scope` |
+| Singular | `final` | `run_scope` in its `AUDIT (...)` header |
 
 ### Ignoring audit failures
 

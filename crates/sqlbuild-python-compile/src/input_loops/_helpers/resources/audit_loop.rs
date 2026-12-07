@@ -625,10 +625,7 @@ impl<'py> AuditScope<'_, 'py> {
             Some(instance) => (instance, self.settings.default_severity.as_deref()),
             None => (None, None),
         };
-        resolve_audit_policies(
-            (instance, default, label),
-            (run_scope, self.settings.default_run_scope.as_deref()),
-        )
+        resolve_audit_policies((instance, default, label), run_scope)
         .map_err(|message| compile_error(self.context.classes, &message, None))
     }
 
