@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::pin::Pin;
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -171,259 +172,68 @@ pub(crate) async fn production_target(
     );
     seed_costs(store, scope, (session_id, input.generation), &manual).await;
 
-    let mut counts = BTreeMap::new();
-    let (_, statements) = counted(acknowledge_person_run(
-        store,
-        person,
-        (
-            location,
-            target,
-            &AcknowledgementRequest {
-                event_id: Uuid::now_v7(),
-                run_id: manual[0],
-                acknowledged: false,
-            },
-        ),
-        DefaultRole::None,
-    ))
-    .await;
-    counts.insert("run acknowledgement write", statements);
-    let (_, statements) = counted(acknowledge_person_attention(
-        store,
-        person,
-        (location, target, &condition(RUNS)),
-        (DefaultRole::None, snooze),
-    ))
-    .await;
-    counts.insert("condition acknowledgement write", statements);
-    let (listed, statements) = counted(list_person_acknowledgements(
-        store,
-        person,
-        scope,
-        DefaultRole::None,
-    ))
-    .await;
-    assert_eq!(listed.expect("run acknowledgements").len(), RUNS - 1);
-    counts.insert("run acknowledgement list", statements);
-    let (listed, statements) = counted(list_person_attention_acknowledgements(
-        store,
-        person,
-        scope,
-        (DefaultRole::None, snooze),
-    ))
-    .await;
-    assert_eq!(
-        listed
-            .expect("condition acknowledgements")
-            .acknowledgements
-            .len(),
-        RUNS + 1
-    );
-    counts.insert("condition acknowledgement list", statements);
-    let (listed, statements) = counted(list_person_runs(
-        store,
-        person,
-        (location, target, RunsListing::Newest(1000, None)),
-        DefaultRole::None,
-    ))
-    .await;
-    let listed = listed.expect("newest runs");
-    assert_eq!(listed.len(), 1000);
-    assert_eq!(
-        started_groups(&listed),
-        1,
-        "the first group run holds every node's claim"
-    );
-    counts.insert("runs listing", statements);
-    let (queue, statements) = counted(list_person_runs(
-        store,
-        person,
-        (location, target, RunsListing::Queue(1000)),
-        DefaultRole::None,
-    ))
-    .await;
-    assert_eq!(queue.expect("queue").len(), 1000);
-    counts.insert("queue listing", statements);
-    let (read, statements) = counted(timeline(store, person, scope)).await;
-    counts.insert("timeline", statements);
-    assert!(
-        read.0 > RUNS,
-        "the timeline reads past the first page of runs"
-    );
-    assert_eq!(
-        (read.1, read.2, read.3),
-        (JOBS + 1, JOBS, JOBS * TICKS),
-        "jobs, schedules and ticks the timeline read"
-    );
-    let (summary, statements) = counted(read_person_cost_summary(
-        store,
-        person,
-        scope,
-        (7, DefaultRole::None),
-    ))
-    .await;
-    assert_eq!(summary.expect("cost summary").runs, RUNS as i64);
-    counts.insert("cost summary", statements);
-    // A node in every job run couldn't run for a missing secret: their messages are read together, not per run.
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(
-        transaction,
-        "UPDATE sqb_run_nodes SET status='failed', error_code=$2, started_at=NULL \
-         WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
-         AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
-        vec![Parameter::Id(group_run), Parameter::Text("D012".into())],
-    )
-    .await
-    .expect("missing secrets");
-    commit(transaction).await.expect("commit");
-    let (members, statements) = counted(list_person_node_changes(
-        store,
-        person,
-        ((location, target, group_run), None),
-        DefaultRole::None,
-    ))
-    .await;
-    let members = members.expect("group run nodes").expect("group run");
-    assert_eq!(
-        (
-            members.full,
-            members.runs.len(),
-            members
-                .runs
-                .iter()
-                .map(|run| run.nodes.len())
-                .sum::<usize>()
-        ),
-        (true, JOBS + 1, NODES * 2),
-        "the group run's own rows and its job runs' rows, each run once"
-    );
-    counts.insert("group run nodes", statements);
-    // One node in each job run changed since the version just read: only those rows come back, in as many statements.
-    let version = members.version;
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(
-        transaction,
-        "UPDATE sqb_run_nodes SET changed_storage_id=$2 \
-         WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
-         AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
-        vec![Parameter::Id(group_run), Parameter::Integer(version + 1)],
-    )
-    .await
-    .expect("node changes");
-    commit(transaction).await.expect("commit");
-    let (changes, statements) = counted(list_person_node_changes(
-        store,
-        person,
-        ((location, target, group_run), Some(version)),
-        DefaultRole::None,
-    ))
-    .await;
-    let changes = changes.expect("group run node changes").expect("group run");
-    assert_eq!(
-        (
-            changes.full,
-            changes.runs.len(),
-            changes
-                .runs
-                .iter()
-                .map(|run| run.nodes.len())
-                .sum::<usize>()
-        ),
-        (false, JOBS, JOBS),
-        "one changed row in each job run"
-    );
-    counts.insert("group run node changes", statements);
-    // The group run's page reads its family whole once; while its job runs wait in the queue, a read at that version
-    // carries the group run alone, and once every run has ended, none.
-    let (live, _) = counted(list_person_run_family(
-        store,
-        person,
-        ((location, target, group_run), None),
-        DefaultRole::None,
-    ))
-    .await;
-    let live = live.expect("live group run family").expect("group run");
-    let (waiting, _) = counted(list_person_run_family(
-        store,
-        person,
-        ((location, target, group_run), Some(live.version)),
-        DefaultRole::None,
-    ))
-    .await;
-    let waiting = waiting.expect("waiting family").expect("group run");
-    assert_eq!(
-        (
-            waiting.full,
-            waiting
-                .runs
-                .iter()
-                .map(|run| run.run_id)
-                .collect::<Vec<_>>(),
-            waiting.run_ids.len()
-        ),
-        (false, vec![group_run], JOBS + 1),
-        "a page reads queued job runs again only when they move"
-    );
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(
-        transaction,
-        "UPDATE sqb_runs SET status='success', ended_at=queued_at WHERE run_id=$1 OR parent_run_id=$1",
-        vec![Parameter::Id(group_run)],
-    )
-    .await
-    .expect("settle the group");
-    commit(transaction).await.expect("commit");
-    let (family, statements) = counted(list_person_run_family(
-        store,
-        person,
-        ((location, target, group_run), None),
-        DefaultRole::None,
-    ))
-    .await;
-    let family = family.expect("group run family").expect("group run");
-    assert_eq!(
-        (family.full, family.runs.len()),
-        (true, JOBS + 1),
-        "the group run and its job runs"
-    );
-    counts.insert("run family", statements);
-    let (settled, statements) = counted(list_person_run_family(
-        store,
-        person,
-        ((location, target, group_run), Some(family.version)),
-        DefaultRole::None,
-    ))
-    .await;
-    let settled = settled.expect("settled family").expect("group run");
-    assert_eq!(
-        (settled.full, settled.runs.len(), settled.run_ids.len()),
-        (false, 0, JOBS + 1),
-        "a settled page reads no run again"
-    );
-    counts.insert("settled run family", statements);
-    // Every node after the first job's slice reads `wide_0000`, so this selects all but that slice.
-    let (check, statements) = counted(check_adhoc_run(
-        store,
-        person,
-        &ExactKeyPlanner,
-        &AdhocCheckRequest {
-            location_id: location,
-            target: target.into(),
-            command: vec!["build".into(), "wide_0000+".into()],
-            priority: 0,
-        },
-    ))
-    .await;
-    let check = check.expect("ad-hoc check");
-    assert_eq!(
-        (check.error, check.selection.len()),
-        (None, NODES - NODES / JOBS + 1),
-        "the check resolves the selection over the whole target"
-    );
-    counts.insert("ad-hoc run check", statements);
-    // A started group run's live node counts cost the listing one statement, whether one group run started or every one
-    // did, and a listing with none started reads nothing for them.
-    let listing = || async {
+    count_reads(store, (person, scope), (manual[0], group_run, snooze)).await
+}
+
+/// Counts the store statements each read of the filled target issues.
+// Boxed by a plain function, so these reads' futures sit in their own poll frame: inline, they made the caller's frame
+// big enough that starting the group runs overflowed the 2 MiB test thread stack in debug builds.
+fn count_reads<'a>(
+    store: &'a ControlStore,
+    (person, scope): ((&'a AuditContext, Uuid), (Uuid, &'a str)),
+    (acknowledged_run, group_run, snooze): (Uuid, Uuid, AttentionSnooze),
+) -> Pin<Box<dyn Future<Output = BTreeMap<&'static str, usize>> + 'a>> {
+    let (location, target) = scope;
+    Box::pin(async move {
+        let mut counts = BTreeMap::new();
+        let (_, statements) = counted(acknowledge_person_run(
+            store,
+            person,
+            (
+                location,
+                target,
+                &AcknowledgementRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: acknowledged_run,
+                    acknowledged: false,
+                },
+            ),
+            DefaultRole::None,
+        ))
+        .await;
+        counts.insert("run acknowledgement write", statements);
+        let (_, statements) = counted(acknowledge_person_attention(
+            store,
+            person,
+            (location, target, &condition(RUNS)),
+            (DefaultRole::None, snooze),
+        ))
+        .await;
+        counts.insert("condition acknowledgement write", statements);
+        let (listed, statements) = counted(list_person_acknowledgements(
+            store,
+            person,
+            scope,
+            DefaultRole::None,
+        ))
+        .await;
+        assert_eq!(listed.expect("run acknowledgements").len(), RUNS - 1);
+        counts.insert("run acknowledgement list", statements);
+        let (listed, statements) = counted(list_person_attention_acknowledgements(
+            store,
+            person,
+            scope,
+            (DefaultRole::None, snooze),
+        ))
+        .await;
+        assert_eq!(
+            listed
+                .expect("condition acknowledgements")
+                .acknowledgements
+                .len(),
+            RUNS + 1
+        );
+        counts.insert("condition acknowledgement list", statements);
         let (listed, statements) = counted(list_person_runs(
             store,
             person,
@@ -431,35 +241,240 @@ pub(crate) async fn production_target(
             DefaultRole::None,
         ))
         .await;
-        (started_groups(&listed.expect("newest runs")), statements)
-    };
-    let set_groups = |status: &'static str| async move {
+        let listed = listed.expect("newest runs");
+        assert_eq!(listed.len(), 1000);
+        assert_eq!(
+            started_groups(&listed),
+            1,
+            "the first group run holds every node's claim"
+        );
+        counts.insert("runs listing", statements);
+        let (queue, statements) = counted(list_person_runs(
+            store,
+            person,
+            (location, target, RunsListing::Queue(1000)),
+            DefaultRole::None,
+        ))
+        .await;
+        assert_eq!(queue.expect("queue").len(), 1000);
+        counts.insert("queue listing", statements);
+        let (read, statements) = counted(timeline(store, person, scope)).await;
+        counts.insert("timeline", statements);
+        assert!(
+            read.0 > RUNS,
+            "the timeline reads past the first page of runs"
+        );
+        assert_eq!(
+            (read.1, read.2, read.3),
+            (JOBS + 1, JOBS, JOBS * TICKS),
+            "jobs, schedules and ticks the timeline read"
+        );
+        let (summary, statements) = counted(read_person_cost_summary(
+            store,
+            person,
+            scope,
+            (7, DefaultRole::None),
+        ))
+        .await;
+        assert_eq!(summary.expect("cost summary").runs, RUNS as i64);
+        counts.insert("cost summary", statements);
+        // A node in every job run couldn't run for a missing secret: their messages are read together, not per run.
         let transaction = begin(store, TransactionMode::Write).await.expect("begin");
         let (transaction, _) = query(
             transaction,
-            &format!(
-                "UPDATE sqb_runs SET status='{status}', started_at=queued_at, ended_at=NULL \
-                 WHERE kind='group' AND location_id=$1 AND target=$2"
-            ),
-            vec![Parameter::Id(location), Parameter::Text(target.into())],
+            "UPDATE sqb_run_nodes SET status='failed', error_code=$2, started_at=NULL \
+             WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
+             AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
+            vec![Parameter::Id(group_run), Parameter::Text("D012".into())],
         )
         .await
-        .expect("group runs");
+        .expect("missing secrets");
         commit(transaction).await.expect("commit");
-    };
-    set_groups("running").await;
-    let every = listing().await;
-    set_groups("success").await;
-    let none = listing().await;
-    assert_eq!(
-        (every, none),
-        (
-            (GROUP_VERSIONS, counts["runs listing"]),
-            (0, counts["runs listing"] - 1)
-        ),
-        "a listing's statements for started group runs, with every one started and with none"
-    );
-    counts
+        let (members, statements) = counted(list_person_node_changes(
+            store,
+            person,
+            ((location, target, group_run), None),
+            DefaultRole::None,
+        ))
+        .await;
+        let members = members.expect("group run nodes").expect("group run");
+        assert_eq!(
+            (
+                members.full,
+                members.runs.len(),
+                members
+                    .runs
+                    .iter()
+                    .map(|run| run.nodes.len())
+                    .sum::<usize>()
+            ),
+            (true, JOBS + 1, NODES * 2),
+            "the group run's own rows and its job runs' rows, each run once"
+        );
+        counts.insert("group run nodes", statements);
+        // One node in each job run changed since the version just read: only those rows come back, in as many statements.
+        let version = members.version;
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_run_nodes SET changed_storage_id=$2 \
+             WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1) AND kind='node' \
+             AND node_key=(SELECT MIN(m.node_key) FROM sqb_run_nodes m WHERE m.run_id=sqb_run_nodes.run_id AND m.kind='node')",
+            vec![Parameter::Id(group_run), Parameter::Integer(version + 1)],
+        )
+        .await
+        .expect("node changes");
+        commit(transaction).await.expect("commit");
+        let (changes, statements) = counted(list_person_node_changes(
+            store,
+            person,
+            ((location, target, group_run), Some(version)),
+            DefaultRole::None,
+        ))
+        .await;
+        let changes = changes.expect("group run node changes").expect("group run");
+        assert_eq!(
+            (
+                changes.full,
+                changes.runs.len(),
+                changes
+                    .runs
+                    .iter()
+                    .map(|run| run.nodes.len())
+                    .sum::<usize>()
+            ),
+            (false, JOBS, JOBS),
+            "one changed row in each job run"
+        );
+        counts.insert("group run node changes", statements);
+        // The group run's page reads its family whole once; while its job runs wait in the queue, a read at that version
+        // carries the group run alone, and once every run has ended, none.
+        let (live, _) = counted(list_person_run_family(
+            store,
+            person,
+            ((location, target, group_run), None),
+            DefaultRole::None,
+        ))
+        .await;
+        let live = live.expect("live group run family").expect("group run");
+        let (waiting, _) = counted(list_person_run_family(
+            store,
+            person,
+            ((location, target, group_run), Some(live.version)),
+            DefaultRole::None,
+        ))
+        .await;
+        let waiting = waiting.expect("waiting family").expect("group run");
+        assert_eq!(
+            (
+                waiting.full,
+                waiting
+                    .runs
+                    .iter()
+                    .map(|run| run.run_id)
+                    .collect::<Vec<_>>(),
+                waiting.run_ids.len()
+            ),
+            (false, vec![group_run], JOBS + 1),
+            "a page reads queued job runs again only when they move"
+        );
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_runs SET status='success', ended_at=queued_at WHERE run_id=$1 OR parent_run_id=$1",
+            vec![Parameter::Id(group_run)],
+        )
+        .await
+        .expect("settle the group");
+        commit(transaction).await.expect("commit");
+        let (family, statements) = counted(list_person_run_family(
+            store,
+            person,
+            ((location, target, group_run), None),
+            DefaultRole::None,
+        ))
+        .await;
+        let family = family.expect("group run family").expect("group run");
+        assert_eq!(
+            (family.full, family.runs.len()),
+            (true, JOBS + 1),
+            "the group run and its job runs"
+        );
+        counts.insert("run family", statements);
+        let (settled, statements) = counted(list_person_run_family(
+            store,
+            person,
+            ((location, target, group_run), Some(family.version)),
+            DefaultRole::None,
+        ))
+        .await;
+        let settled = settled.expect("settled family").expect("group run");
+        assert_eq!(
+            (settled.full, settled.runs.len(), settled.run_ids.len()),
+            (false, 0, JOBS + 1),
+            "a settled page reads no run again"
+        );
+        counts.insert("settled run family", statements);
+        // Every node after the first job's slice reads `wide_0000`, so this selects all but that slice.
+        let (check, statements) = counted(check_adhoc_run(
+            store,
+            person,
+            &ExactKeyPlanner,
+            &AdhocCheckRequest {
+                location_id: location,
+                target: target.into(),
+                command: vec!["build".into(), "wide_0000+".into()],
+                priority: 0,
+            },
+        ))
+        .await;
+        let check = check.expect("ad-hoc check");
+        assert_eq!(
+            (check.error, check.selection.len()),
+            (None, NODES - NODES / JOBS + 1),
+            "the check resolves the selection over the whole target"
+        );
+        counts.insert("ad-hoc run check", statements);
+        // A started group run's live node counts cost the listing one statement, whether one group run started or every one
+        // did, and a listing with none started reads nothing for them.
+        let listing = || async {
+            let (listed, statements) = counted(list_person_runs(
+                store,
+                person,
+                (location, target, RunsListing::Newest(1000, None)),
+                DefaultRole::None,
+            ))
+            .await;
+            (started_groups(&listed.expect("newest runs")), statements)
+        };
+        let set_groups = |status: &'static str| async move {
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "UPDATE sqb_runs SET status='{status}', started_at=queued_at, ended_at=NULL \
+                     WHERE kind='group' AND location_id=$1 AND target=$2"
+                ),
+                vec![Parameter::Id(location), Parameter::Text(target.into())],
+            )
+            .await
+            .expect("group runs");
+            commit(transaction).await.expect("commit");
+        };
+        set_groups("running").await;
+        let every = listing().await;
+        set_groups("success").await;
+        let none = listing().await;
+        assert_eq!(
+            (every, none),
+            (
+                (GROUP_VERSIONS, counts["runs listing"]),
+                (0, counts["runs listing"] - 1)
+            ),
+            "a listing's statements for started group runs, with every one started and with none"
+        );
+        counts
+    })
 }
 
 /// The listed group runs that started and have not ended.
