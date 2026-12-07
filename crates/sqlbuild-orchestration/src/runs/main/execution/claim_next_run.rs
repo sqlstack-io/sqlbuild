@@ -110,7 +110,7 @@ async fn claim_once(
     }
 }
 
-/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent and pools, which the version a member moves to keeps, and a member waiting for them then does no version work.
+/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
 async fn reserved_start(
     transaction: ControlTransaction,
     request: &RunRequest,

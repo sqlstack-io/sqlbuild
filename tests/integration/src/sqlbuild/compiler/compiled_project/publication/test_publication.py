@@ -417,12 +417,14 @@ def test_given_two_targets_spelling_one_database_file_differently_when_published
     (tmp_path / "alias").symlink_to(project, target_is_directory=True)
     hosts: list[str] = []
     with snapshot_api(tmp_path / "control") as api:
-        for target in ("development", "staging"):
-            published: subprocess.CompletedProcess[str] = publish_generation(
-                project, api, 1, target
-            )
-            assert published.returncode == 0, published.stderr
-            hosts.append(current_snapshot(api, target)["documents"]["connection"]["host"])
+        # Before and after a build creates the file, both targets name it the same way.
+        for generation in (1, 2):
+            for target in ("development", "staging"):
+                published: subprocess.CompletedProcess[str] = publish_generation(
+                    project, api, generation, target
+                )
+                assert published.returncode == 0, published.stderr
+                hosts.append(current_snapshot(api, target)["documents"]["connection"]["host"])
+            (project / "warehouse.duckdb").touch()
     assert len(set(hosts)) == test_case.expected_distinct_hosts, hosts
-    assert Path(hosts[0]).is_absolute(), hosts
-    assert Path(hosts[0]) == Path(hosts[0]).resolve(), hosts
+    assert hosts[0] == str((project / "warehouse.duckdb").resolve()), hosts

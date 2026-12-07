@@ -103,22 +103,26 @@ pub(super) fn add_connection(
     Ok(input)
 }
 
-/// The one spelling of a local database file the scheduler serialises runs by: absolute, with links resolved. A file not created yet is named within its resolved folder; a folder that is missing too leaves the path as configured.
+/// The one spelling of a local database file the scheduler serialises runs by: absolute, with links resolved. A file or folders not created yet are named within the nearest folder that exists, resolved; a path with no such folder stays as configured.
 fn canonical_file(file: &str) -> String {
-    let path: &Path = Path::new(file);
-    let resolved =
-        std::fs::canonicalize(path).or_else(|error| match (path.parent(), path.file_name()) {
-            (Some(folder), Some(name)) => {
-                std::fs::canonicalize(folder).map(|folder| folder.join(name))
-            }
-            _ => Err(error),
-        });
-    let Ok(resolved) = resolved else {
-        return file.to_owned();
-    };
-    let text: String = resolved.to_string_lossy().into_owned();
-    match text.strip_prefix(VERBATIM_PREFIX) {
-        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
-        _ => text,
+    let mut missing: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut current: &Path = Path::new(file);
+    loop {
+        if let Ok(folder) = std::fs::canonicalize(current) {
+            let resolved = missing
+                .iter()
+                .rev()
+                .fold(folder, |path, name| path.join(name));
+            let text: String = resolved.to_string_lossy().into_owned();
+            return match text.strip_prefix(VERBATIM_PREFIX) {
+                Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
+                _ => text,
+            };
+        }
+        let (Some(parent), Some(name)) = (current.parent(), current.file_name()) else {
+            return file.to_owned();
+        };
+        missing.push(name);
+        current = parent;
     }
 }

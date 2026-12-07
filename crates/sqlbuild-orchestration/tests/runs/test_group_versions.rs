@@ -35,6 +35,23 @@ const MEMBER_REMOVED_LOG: &[(&str, &str, &str)] = &[
         "marts_job starts on version 2, newer than the group's version 1",
     ),
 ];
+const DATABASE_FILE_CHANGED: &[(i64, &str, &str)] = &[(
+    3,
+    "database_file_changed",
+    "moves the target to another database file",
+)];
+const DATABASE_FILE_CHANGED_LOG: &[(&str, &str, &str)] = &[
+    (
+        "run_version_skipped",
+        "warning",
+        "marts_job skipped version 3, which moves the target to another database file",
+    ),
+    (
+        "run_member_newer_version",
+        "info",
+        "marts_job starts on version 2, newer than the group's version 1",
+    ),
+];
 const REWRITES_HISTORY: &[(i64, &str, &str)] =
     &[(3, "rewrites_history", "makes marts_job rewrite history")];
 const REWRITES_HISTORY_LOG: &[(&str, &str, &str)] = &[
@@ -173,6 +190,14 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
             expected_log: REWRITES_HISTORY_LOG,
         },
         SkippedVersionTestCase {
+            description: "SQLite, version 3 moves the target onto a local database file",
+            backend: Backend::Sqlite,
+            version_three: ("connection", "connection_on_file"),
+            expected_generation: 2,
+            expected_skipped: DATABASE_FILE_CHANGED,
+            expected_log: DATABASE_FILE_CHANGED_LOG,
+        },
+        SkippedVersionTestCase {
             description: "PostgreSQL, version 3 drops marts_job from the group",
             backend: Backend::Postgres,
             version_three: ("groups", "groups_without_marts"),
@@ -187,6 +212,14 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
             expected_generation: 2,
             expected_skipped: REWRITES_HISTORY,
             expected_log: REWRITES_HISTORY_LOG,
+        },
+        SkippedVersionTestCase {
+            description: "PostgreSQL, version 3 moves the target onto a local database file",
+            backend: Backend::Postgres,
+            version_three: ("connection", "connection_on_file"),
+            expected_generation: 2,
+            expected_skipped: DATABASE_FILE_CHANGED,
+            expected_log: DATABASE_FILE_CHANGED_LOG,
         },
     ];
     for test_case in test_cases {
