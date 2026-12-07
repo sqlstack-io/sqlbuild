@@ -129,7 +129,7 @@ queued_after() {
 }
 
 hold() {
-  local base="$1" head="$2" current changes number opened late status=0
+  local base="$1" head="$2" current changes number opened late own status=0
   current="$(attempt)" || status=$?
   if (( status == 2 )); then
     echo "::warning::Could not tell whether a release attempt is under way; not holding"
