@@ -79,6 +79,23 @@ test("roles that differ by location show Mixed and link to their page", async ({
   await expect(page).toHaveURL(/\/admin\/people\/alex/);
 });
 
+test("a risky-actions warning is shown whole, with its icon, at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPeople(page);
+  const warnings = page.locator("tbody .risky");
+  await expect(warnings.first()).toContainText(/and \d+ more risky actions/);
+  const boxes = await warnings.evaluateAll((els) =>
+    els.map((el) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      icon: el.querySelector("svg")?.getBoundingClientRect().width ?? 0,
+    })),
+  );
+  expect(boxes.length).toBeGreaterThan(0);
+  for (const box of boxes) expect(box).toEqual({ overflow: 0, icon: 11 });
+});
+
 test("behind SSO, people arrive by signing in and cannot be added", async ({
   page,
 }) => {

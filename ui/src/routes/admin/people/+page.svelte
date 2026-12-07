@@ -198,11 +198,17 @@
 		flex-wrap: wrap;
 		gap: 4px;
 	}
+	/* The whole warning wraps: "and N more risky actions" is the part people need. */
 	.risky {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 4px;
 		color: var(--sb-warning) !important;
+		white-space: normal;
+	}
+	.risky :global(svg) {
+		flex-shrink: 0;
+		margin-top: 0.3em;
 	}
 	.body {
 		display: flex;
