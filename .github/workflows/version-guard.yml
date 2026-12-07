@@ -79,13 +79,31 @@ jobs:
           fi
           python -m scripts.check_release_pr_current --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
+      # Takes held pull requests out of the merge queue, which the delivery app is granted.
+      - name: Create delivery token
+        id: delivery-token
+        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
+          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
       # During a release attempt, a merge group with releasable commits would make the checked
       # release pull request rebuild, so it leaves the queue until the release merges. Verify
       # repeats this check when the group's suites finish, in case an attempt started meanwhile.
+      # On the release pull request's own group it also runs when "Release PR is current" failed,
+      # to take out the releasable pull requests queued ahead of it.
       - name: Hold releasable merges during a release attempt
-        if: github.event_name == 'merge_group'
+        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          # The delivery app is not granted commit statuses or workflow runs; the workflow's token
+          # reads them and cancels the held group's runs.
+          WORKFLOW_GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}

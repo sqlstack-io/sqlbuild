@@ -153,7 +153,8 @@ elif arguments[:2] == ["api", "graphql"]:
     state["queued"][number] = max(remaining - 1, 0)
     with open(os.environ["FAKE_GH_STATE"], "w", encoding="utf-8") as handle:
         json.dump(state, handle)
-    reply = {"data": {"repository": {"pullRequest": {"isInMergeQueue": remaining > 0}}}}
+    pull_request = {"id": f"PR_{number}", "isInMergeQueue": remaining > 0}
+    reply = {"data": {"repository": {"pullRequest": pull_request}}}
 elif arguments[0] == "api" and "--method" not in arguments and path:
     route = path.group(0)
     if "/statuses" in route:

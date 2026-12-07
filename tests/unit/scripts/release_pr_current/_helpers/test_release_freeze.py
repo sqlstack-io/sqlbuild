@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.scripts.release_pr_current._helpers._test_types import (
+    AheadOfReleaseTestCase,
     DequeueTestCase,
     DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
@@ -33,6 +34,9 @@ _CANCELLED: str = r"^api --method POST repos/\S+/actions/runs/(\d+)/cancel"
 _REQUEUED: str = r"^pr merge (\d+) .*--auto --squash --match-head-commit (\S+)"
 _UNLABELLED: str = r"^pr edit (\d+) .*--remove-label release-freeze"
 _DEQUEUED: str = r"dequeuePullRequest\(input: \{id: \$id\}\)"
+_LEFT_QUEUE: str = (
+    r"^api graphql -f id=PR_(\d+) -f query=mutation\(\$id: ID!\) \{ dequeuePullRequest"
+)
 _RELEASE_PLEASE_RUN: int = 7
 _REQUEUEING_RUN: int = 8
 # Stand-ins for the held group's commit and its base, which the test reads from the history.
@@ -72,6 +76,7 @@ def test_given_a_cancelled_release_attempt_when_requeueing_then_the_held_group_r
         state=freeze_state(
             verify="pending",
             release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            queued=((1769, 1),),
             runs=tuple(
                 {"id": run_id, "event": event, "head_sha": shas[sha], "status": status}
                 for run_id, event, sha, status in test_case.group_runs
@@ -82,6 +87,8 @@ def test_given_a_cancelled_release_attempt_when_requeueing_then_the_held_group_r
     )
     assert held.returncode == 1, held.stdout + held.stderr
     assert logged(harness, _LABELLED) == ["1769"]
+    # Out of the queue at once: GitHub drops a failed entry only once those ahead of it resolve.
+    assert logged(harness, _LEFT_QUEUE) == ["1769"]
     assert tuple(logged(harness, _CANCELLED)) == test_case.expected_cancelled
 
     # The build is cancelled: its Verify stays pending, no Release Please run but the requeueing
@@ -616,3 +623,46 @@ def test_given_a_watch_that_stops_early_when_watching_a_run_then_its_own_conclus
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AheadOfReleaseTestCase(
+            description="a feat and a perf queued ahead of the release leave the queue",
+            ahead=("perf: a load streams its rows (#1985)",),
+            expected_held=("1769", "1985"),
+        ),
+        AheadOfReleaseTestCase(
+            description="a ci commit queued ahead of the release stays queued",
+            ahead=("ci: cache builds (#1780)",),
+            expected_held=("1769",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_releasable_pull_requests_queued_ahead_of_the_release_when_its_group_holds_then_they_leave_the_queue(
+    tmp_path: Path, test_case: AheadOfReleaseTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    # The release's merge group: main, then #1769's feat and the pull requests ahead, then the
+    # release, whose changelog lists none of them, so "Release PR is current" fails it.
+    base: str = history_sha(harness, "HEAD^")
+    head: str = history_sha(harness, "HEAD")
+    for message in test_case.ahead:
+        head = commit_on(harness, head, message, branch="main")
+    head = commit_on(harness, head, "chore(main): release 0.282.0 (#1775)", branch="main")
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="success",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
+            release_queued=True,
+            queued=((1769, 1), (1780, 1), (1985, 1)),
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("hold", base, head),
+    )
+    assert held.returncode == 0, held.stdout + held.stderr
+    assert tuple(sorted(logged(harness, _LABELLED))) == test_case.expected_held
+    assert tuple(sorted(logged(harness, _LEFT_QUEUE))) == test_case.expected_held
