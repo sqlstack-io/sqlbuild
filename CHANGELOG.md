@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.314.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.313.1...v0.314.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** move People, Roles and Audit log into Settings ([#2019](https://github.com/sqlstack-io/sqlbuild/issues/2019)) ([a5ff4bf](https://github.com/sqlstack-io/sqlbuild/commit/a5ff4bfbf79b2bf4ad7df45f224cc073cac7edf6))
+
+
+### Bug Fixes
+
+* a role selector that selects a loader also grants its loader node ([#2020](https://github.com/sqlstack-io/sqlbuild/issues/2020)) ([2fb0ddf](https://github.com/sqlstack-io/sqlbuild/commit/2fb0ddfe94cebf1ffa934aeb828fb5e7f3a58e2f))
+* **ui:** hold the server client to the whole client interface ([#2022](https://github.com/sqlstack-io/sqlbuild/issues/2022)) ([cc2fd65](https://github.com/sqlstack-io/sqlbuild/commit/cc2fd65f71b631f497c924e41d8e7de36ffa426f))
+* **ui:** keep a role's source chip inside its column ([#2023](https://github.com/sqlstack-io/sqlbuild/issues/2023)) ([b950bdf](https://github.com/sqlstack-io/sqlbuild/commit/b950bdfa7a578dd51e7d0383751d7b3889123406))
+
 ## [0.313.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.313.0...v0.313.1) (2026-12-07)
 
 
