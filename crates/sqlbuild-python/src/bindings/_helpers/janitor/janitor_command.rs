@@ -448,7 +448,10 @@ pub(crate) fn janitor_plan_document(
             py,
             ErrorId::CliUser,
             "the janitor is disabled for this project",
-            (None, Some("Add [janitor] enabled = true to the project's settings.")),
+            (
+                None,
+                Some("Add [janitor] enabled = true to the project's settings."),
+            ),
         ));
     }
     let settings: Bound<'_, PyAny> = settings(py, request, &janitor)?;

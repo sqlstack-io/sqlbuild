@@ -17,7 +17,6 @@ use crate::api::tests::test_types::{
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
-use crate::runs::models::RunCommand;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
@@ -37,6 +36,7 @@ use crate::platform::models::{
     LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRequest, PlanRowSection,
     PlanRowsQuery, PlanTimingStep, PlanTimings, WorkProgress,
 };
+use crate::runs::models::RunCommand;
 use crate::runs::tests::helpers::{group_snapshot, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
@@ -181,7 +181,13 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
             );
             assert!(
                 matches!(
-                    ask(store, (&context, viewer), location, &plan_request(&["janitor"])).await,
+                    ask(
+                        store,
+                        (&context, viewer),
+                        location,
+                        &plan_request(&["janitor"])
+                    )
+                    .await,
                     Err(ControlError::Denied { .. })
                 ),
                 "{description}: a janitor's plan reads the live warehouse, so it needs run.janitor",

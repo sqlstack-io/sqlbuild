@@ -529,21 +529,24 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
             let planned = test_case.planned.map(|keys| RunChange::Planned {
                 node_keys: keys.iter().map(|key| (*key).to_owned()).collect(),
             });
-            let changes = std::iter::once(RunChange::Started).chain(planned).chain(test_case.reports.iter().map(
-                |(node, outcome, action)| RunChange::NodeFinished {
-                    node_key: (*node).into(),
-                    outcome: *outcome,
-                    rows_affected: None,
-                    table_rows: None,
-                    no_change_reason: None,
-                    error_code: None,
-                    skipped_because_of: None,
-                    error_message: None,
-                    phase: None,
-                    action: Some(*action),
-                    warnings: Vec::new(),
-                },
-            ));
+            let changes = std::iter::once(RunChange::Started).chain(planned).chain(
+                test_case
+                    .reports
+                    .iter()
+                    .map(|(node, outcome, action)| RunChange::NodeFinished {
+                        node_key: (*node).into(),
+                        outcome: *outcome,
+                        rows_affected: None,
+                        table_rows: None,
+                        no_change_reason: None,
+                        error_code: None,
+                        skipped_because_of: None,
+                        error_message: None,
+                        phase: None,
+                        action: Some(*action),
+                        warnings: Vec::new(),
+                    }),
+            );
             let mut refusal: Option<String> = None;
             for change in changes {
                 let result = change_run(

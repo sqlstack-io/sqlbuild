@@ -101,8 +101,14 @@ pub(crate) fn plan_nodes(plan: &JanitorPlanText) -> BTreeMap<String, &'static st
     let (deleted, archived, deleted_archives) = if plan.direct_mode {
         (
             Vec::new(),
-            plan.archive_candidates.iter().map(|item| &item.name).collect(),
-            plan.archive_deletions.iter().map(|item| &item.name).collect(),
+            plan.archive_candidates
+                .iter()
+                .map(|item| &item.name)
+                .collect(),
+            plan.archive_deletions
+                .iter()
+                .map(|item| &item.name)
+                .collect(),
         )
     } else {
         (plan.candidates.iter().collect(), Vec::new(), Vec::new())
@@ -119,7 +125,10 @@ pub(crate) fn plan_nodes(plan: &JanitorPlanText) -> BTreeMap<String, &'static st
         actions(
             JanitorPhase::DropOldNameViews,
             "recorded",
-            plan.old_name_missing.iter().map(|view| &view.name).collect(),
+            plan.old_name_missing
+                .iter()
+                .map(|view| &view.name)
+                .collect(),
         ),
         actions(
             JanitorPhase::DropQueryArtifacts,

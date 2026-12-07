@@ -90,8 +90,10 @@ pub(crate) fn clone_plan_nodes(
     pipeline: &Bound<'_, PyAny>,
     (adapter, hard_copy): (&Bound<'_, PyAny>, bool),
 ) -> PyResult<Vec<serde_json::Value>> {
-    let zero_copy: bool =
-        !hard_copy && adapter.call_method0("supports_zero_copy_clone")?.is_truthy()?;
+    let zero_copy: bool = !hard_copy
+        && adapter
+            .call_method0("supports_zero_copy_clone")?
+            .is_truthy()?;
     let mut origins: HashMap<String, Option<String>> = HashMap::new();
     for entry in entries(pipeline, &ORIGIN_ENTRY_GROUPS)? {
         origins.insert(
