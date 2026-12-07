@@ -737,6 +737,8 @@ def delivery_updates(batch: int = 2) -> Rows:
         (first, "SH-2", "DS-O-3002", "label_created", "2026-02-28", None, "I", 20),
         (first, "SH-3", "DS-O-3003", "delivered", "2026-02-20", "2026-02-25", "I", 30),
         (first, "SH-4", "DS-O-3004", "in_transit", "2026-02-26", None, "I", 40),
+        # A shipment not yet matched to an order, updated by the second load.
+        (first, "SH-6", None, "label_created", "2026-02-28", None, "I", 60),
         # A late version older than the one already loaded must not win.
         (second, "SH-1", "DS-O-3001", "picked_up", "2026-02-27", None, "U", 11),
         # The same version delivered again.
@@ -744,6 +746,7 @@ def delivery_updates(batch: int = 2) -> Rows:
         (second, "SH-2", "DS-O-3002", "delivered", "2026-02-28", "2026-03-02", "U", 21),
         (second, "SH-4", "DS-O-3004", "in_transit", "2026-02-26", None, "D", 41),
         (second, "SH-5", "DS-O-3005", "label_created", "2026-03-01", None, "I", 50),
+        (second, "SH-6", None, "in_transit", "2026-02-28", None, "U", 61),
     ]
     loads = [first] if batch == 1 else [first, second]
     return [

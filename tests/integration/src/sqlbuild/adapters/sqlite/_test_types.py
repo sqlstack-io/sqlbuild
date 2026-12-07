@@ -50,6 +50,7 @@ class SqliteStrategyTestCase:
     source_sql: str
     select_columns: str
     expected_rows: tuple[tuple[object, ...], ...]
+    setup_sql: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

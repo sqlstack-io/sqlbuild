@@ -46,6 +46,15 @@ class SqlServerMergeTestCase:
 
 
 @dataclass(frozen=True)
+class SqlServerDeleteInsertTestCase:
+    description: str
+    initial_sql: str
+    delete_insert_sql: str
+    unique_key: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class SqlServerSeedTestCase:
     description: str
     csv_text: str
