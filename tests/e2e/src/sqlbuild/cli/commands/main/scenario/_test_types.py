@@ -315,7 +315,7 @@ class EscapedQuoteScenarioTestCase:
 
 @dataclass(frozen=True)
 class SnowflakeConversionScenarioTestCase:
-    """An offline Snowflake project whose one scenario needs a SQLBabel conversion to run locally."""
+    """An offline Snowflake project whose scenario needs a SQLBabel conversion to run locally."""
 
     description: str
     project_files: dict[str, str]
