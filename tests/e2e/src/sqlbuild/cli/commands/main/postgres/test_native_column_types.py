@@ -9,6 +9,7 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.load.helpers import (
     build_native_column_project_files,
+    rows_loader,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresNativeColumnTypesE2ETestCase,
@@ -51,7 +52,7 @@ def test_given_postgres_native_column_types_when_loading_then_the_table_has_thos
         tmp_path=tmp_path,
         project_name="native_column_types",
         repo_files=build_native_column_project_files(
-            columns=test_case.columns, rows=test_case.rows
+            columns=test_case.columns, loader=rows_loader(test_case.rows)
         ),
     )
     (project_dir / "sqlbuild_project.toml").write_text(

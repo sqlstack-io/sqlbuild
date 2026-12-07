@@ -7127,9 +7127,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.92.0"
+version = "0.92.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6f2b40ac3cd5cab5d4140fa180c38bdf05d06a15fbfd2f0ecbf922f306008de"
+checksum = "b3eb07a5ca150f394339ee80e0b30d91361a5dfd29b42e285e14eb5ddc8baad3"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7201,11 +7201,12 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.92.0"
+version = "0.92.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d96dd96cd02dea4e4cf189d8665c7c3cbf198dcd323818f3c8a34f7614da969"
+checksum = "509f728a7f2002b0c9e2e0d77c9e0a214b3f362b00da129a59313cd59a3bf854"
 dependencies = [
  "arrow-array",
+ "arrow-data",
  "arrow-pyarrow",
  "arrow-schema",
  "base64 0.22.1",
