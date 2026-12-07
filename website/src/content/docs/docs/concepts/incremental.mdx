@@ -122,7 +122,7 @@ A merge matches rows by key equality, and a NULL key never matches. A row whose 
 a NULL in any column would be inserted again on every run, so a run or microbatch batch that would
 merge such rows fails with `R014` before writing them. The message names each key column and how
 many rows hold a NULL there. A first build or a full refresh creates the table without merging and
-keeps those rows; a microbatch full refresh does so for its first batch only and merges the rest.
+keeps those rows; on a microbatch model it does so for the first batch only and merges the rest.
 Fix it by filtering out or `COALESCE`-ing the NULL keys in the model's output, or switch to
 `delete_insert`, which replaces rows whose key holds a NULL.
 
