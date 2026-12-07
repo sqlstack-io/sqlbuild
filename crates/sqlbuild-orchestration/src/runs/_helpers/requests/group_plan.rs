@@ -108,7 +108,13 @@ pub(in crate::runs) async fn frozen_plan(
     (location_id, target, request): (Uuid, &str, &PlanRequest),
 ) -> Result<(ControlTransaction, FrozenPlan), ControlError> {
     if let Some(job) = &request.job {
-        return frozen_job_plan(transaction, (context, planner), (location_id, target, request), job).await;
+        return frozen_job_plan(
+            transaction,
+            (context, planner),
+            (location_id, target, request),
+            job,
+        )
+        .await;
     }
     let (transaction, current) =
         current_publication(transaction, planner, (location_id, target)).await?;

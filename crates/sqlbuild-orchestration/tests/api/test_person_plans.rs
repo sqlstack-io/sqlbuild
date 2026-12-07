@@ -1988,9 +1988,13 @@ fn given_a_clone_or_janitor_job_when_planned_and_launched_then_the_plan_freezes_
                 select: Vec::new(),
                 exclude: Vec::new(),
             };
-            request_person_run(store, owner, PersonRunRequest::Job(&ExactKeyPlanner, &launch))
-                .await
-                .expect("launch the job");
+            request_person_run(
+                store,
+                owner,
+                PersonRunRequest::Job(&ExactKeyPlanner, &launch),
+            )
+            .await
+            .expect("launch the job");
             let stored = rows(
                 store,
                 "SELECT request_json FROM sqb_runs WHERE run_id=$1",
