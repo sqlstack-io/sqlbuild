@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -1262,10 +1262,10 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			]);
 			return triggerDetailOf(toTrigger(wire, runs, ticks[0] ?? null), wire, ticks, changes.map(toTriggerStateEvent), sensor);
 		},
-		async setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null): Promise<Trigger[]> {
+		async setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null, resume?: SensorResume): Promise<Trigger[]> {
 			for (const [done, id] of ids.entries()) {
 				try {
-					await changeTrigger(id, { kind: state === 'running' ? 'enable' : 'pause' }, reason);
+					await changeTrigger(id, state === 'running' ? { kind: 'enable', resume } : { kind: 'pause' }, reason);
 				} catch (error) {
 					if (done === 0 || !(error instanceof ApiError)) throw error;
 					throw new ApiError(`${error.message} (${done} of ${ids.length} triggers were already changed)`, error.status);
@@ -1273,8 +1273,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			}
 			return (await triggersOf(scope)).filter((t) => ids.includes(t.id));
 		},
-		async resetTriggerToDefault(scope: Scope, id: string): Promise<Trigger> {
-			await changeTrigger(id, { kind: 'reset_default' });
+		async resetTriggerToDefault(scope: Scope, id: string, resume?: SensorResume): Promise<Trigger> {
+			await changeTrigger(id, { kind: 'reset_default', resume });
 			return requireTrigger(scope, id);
 		},
 		async resetSensorCursor(scope: Scope, id: string, reason?: string | null): Promise<TriggerDetail> {

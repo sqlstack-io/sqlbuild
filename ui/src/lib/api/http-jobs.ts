@@ -191,6 +191,14 @@ export function triggerDetailOf(
 					minimumIntervalSeconds: d.minimum_interval_seconds,
 					timeoutSeconds: d.timeout_seconds,
 					failing: toSensorFailing(state?.failing),
+					paused: state?.paused
+						? {
+								backlog: state.paused.backlog,
+								pausedAt: state.paused.paused_at ?? null,
+								onResume: state.paused.on_resume ?? null,
+								canSkip: state.paused.can_skip
+							}
+						: null,
 					cursor: state?.cursor ? shownCursor(state.cursor) : null,
 					cursorUpdatedAt: state ? cursorMovedAt(state, history) : null,
 					cursorKnown: !!state,

@@ -4072,6 +4072,8 @@ export interface components {
         /** @description A paused sensor, as a person deciding how to turn it back on sees it. */
         PausedSensor: {
             backlog: components["schemas"]["PausedBacklog"];
+            /** @description Whether the reader may skip the events: turning it on and moving its cursor. */
+            can_skip: boolean;
             on_resume?: null | components["schemas"]["SensorResume"];
             /**
              * Format: date-time

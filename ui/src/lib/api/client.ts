@@ -63,6 +63,7 @@ import type {
 	Trigger,
 	TriggerDetail,
 	TriggerState,
+	SensorResume,
 	WarehouseSync
 } from './types';
 import type { ChangeSubscription } from './signals';
@@ -219,8 +220,9 @@ export interface ApiClient extends PlatformApi {
 	listTriggers(scope: Scope): Promise<Trigger[]>;
 	getTrigger(scope: Scope, id: string): Promise<TriggerDetail | null>;
 	/** One audited state fact per trigger. */
-	setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null): Promise<Trigger[]>;
-	resetTriggerToDefault(scope: Scope, id: string): Promise<Trigger>;
+	/** `resume` says what a paused sensor does with the events from while it was paused. */
+	setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null, resume?: SensorResume): Promise<Trigger[]>;
+	resetTriggerToDefault(scope: Scope, id: string, resume?: SensorResume): Promise<Trigger>;
 	resetSensorCursor(scope: Scope, id: string, reason?: string | null): Promise<TriggerDetail>;
 	/** Mark the event a sensor is stuck on delivered without calling its function; the reason is required. */
 	skipSensorEvent(scope: Scope, id: string, eventId: string, reason: string): Promise<TriggerDetail>;

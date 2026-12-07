@@ -1658,7 +1658,8 @@ export class MockOperate {
 						cursorKnown: true,
 						currentFingerprint: currentFp,
 						lastEvaluatedFingerprint: sensorFp,
-						failing: failingOf(evaluations ?? [])
+						failing: failingOf(evaluations ?? []),
+						paused: null
 					}
 				: null,
 			ticks: this.#ticksOf(def.name).map(plainTick),
