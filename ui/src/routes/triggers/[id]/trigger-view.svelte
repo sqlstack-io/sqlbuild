@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { setInUiExplanation } from '../utils';
+	import { needsResumeChoice, setInUiExplanation } from '../utils';
+	import ResumeDialog from '../resume-dialog.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import type { TriggerState } from '$lib/api';
+	import type { SensorResume, TriggerState } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -25,26 +26,46 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 
-	async function run(action: () => Promise<unknown>) {
+	async function run(action: () => Promise<unknown>): Promise<boolean> {
 		busy = true;
 		error = null;
 		try {
 			await action();
 			reason = '';
+			return true;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			return false;
 		} finally {
 			busy = false;
 			res.refresh();
 		}
 	}
+	// Turning on a paused sensor with events waiting first asks what to do with them.
+	let resuming = $state<'Turn on' | 'Reset to code' | null>(null);
+	const paused = $derived(t?.sensor?.paused ?? null);
+	const asks = $derived(needsResumeChoice(paused));
+
 	function setState(state: TriggerState) {
 		const scope = app.scope;
-		if (scope) void run(() => app.client.setTriggerStates(scope, [id], state, reason.trim() || null));
+		if (!scope) return;
+		if (state === 'running' && asks) resuming = 'Turn on';
+		else void run(() => app.client.setTriggerStates(scope, [id], state, reason.trim() || null));
 	}
 	function resetDefault() {
 		const scope = app.scope;
-		if (scope) void run(() => app.client.resetTriggerToDefault(scope, id));
+		if (!scope) return;
+		if (t?.defaultState === 'running' && asks) resuming = 'Reset to code';
+		else void run(() => app.client.resetTriggerToDefault(scope, id));
+	}
+	async function resume(choice: SensorResume) {
+		const scope = app.scope;
+		if (!scope) return;
+		const why = reason.trim() || null;
+		const done = await run(() =>
+			resuming === 'Reset to code' ? app.client.resetTriggerToDefault(scope, id, choice) : app.client.setTriggerStates(scope, [id], 'running', why, choice)
+		);
+		if (done) resuming = null;
 	}
 </script>
 
@@ -73,7 +94,22 @@
 		{/if}
 	</div>
 	{#if res.error}<div class="msg err">Couldn't load this: {res.error}</div>{:else if res.data === null}<div class="msg">No schedule or sensor <code>{id}</code> in {app.location?.name}.</div>{/if}
-	{#if error}<div class="msg err">{error}</div>{/if}
+	{#if error && !resuming}<div class="msg err">{error}</div>{/if}
+	{#if t && paused && resuming}
+		<ResumeDialog
+			open
+			name={t.name}
+			{paused}
+			action={resuming}
+			{busy}
+			{error}
+			onconfirm={resume}
+			onclose={() => {
+				resuming = null;
+				error = null;
+			}}
+		/>
+	{/if}
 
 	{#if t}
 		{#if t.warning || t.calendar?.low}

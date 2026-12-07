@@ -6492,6 +6492,7 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "reset_default";
+            resume?: null | components["schemas"]["SensorResume"];
         } | {
             /** @enum {string} */
             kind: "set_cursor";
