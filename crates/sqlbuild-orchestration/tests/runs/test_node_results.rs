@@ -13,6 +13,7 @@ use crate::runs::models::{
     NodeAction, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand,
 };
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
+use crate::runs::tests::retry_helpers::{HeldNodes, apply_node_changes, node_changes};
 use crate::runs::tests::test_types::{
     MissingSecretNodesTestCase, NodeActionsTestCase, NodeResultsTestCase,
 };
@@ -521,6 +522,10 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             };
+            // A run page opened before the worker reports, which then follows the changes.
+            let opened = node_changes(store, claim.request.run_id, None).await;
+            let mut held: HeldNodes = BTreeMap::new();
+            apply_node_changes(&mut held, &opened);
             let planned = test_case.planned.map(|keys| RunChange::Planned {
                 node_keys: keys.iter().map(|key| (*key).to_owned()).collect(),
             });
@@ -581,6 +586,25 @@ fn given_a_clone_or_janitor_run_reporting_what_it_did_when_its_nodes_are_listed_
                 .map(|(key, status, action)| ((*key).to_owned(), (*status).to_owned(), *action))
                 .collect();
             assert_eq!(nodes, expected, "{}", test_case.description);
+            apply_node_changes(
+                &mut held,
+                &node_changes(store, claim.request.run_id, Some(opened.version)).await,
+            );
+            let followed: Vec<(String, String)> = held
+                .remove(&claim.request.run_id)
+                .unwrap_or_default()
+                .into_values()
+                .map(|node| (node.node_key, node.status))
+                .collect();
+            assert_eq!(
+                followed,
+                nodes
+                    .iter()
+                    .map(|(key, status, _)| (key.clone(), status.clone()))
+                    .collect::<Vec<_>>(),
+                "{}: a page following the run's changes",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

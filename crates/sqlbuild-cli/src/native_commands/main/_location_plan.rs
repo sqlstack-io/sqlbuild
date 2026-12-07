@@ -74,6 +74,22 @@ async fn plan_one(
         Ok(input) => input,
         Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
     };
+    // A clone or janitor plans from the live warehouse, so it neither reads the synced copy nor reuses a kept plan.
+    if previews != RunCommand::Build {
+        let request = json!({"plan": {
+            "argv": argv,
+            "select": select,
+            "previews": previews,
+            "project_dir": options.project_dir,
+            "target": options.target,
+        }});
+        if let Some(pings) = pings {
+            pings.set_step(PLANNING_STEP);
+        }
+        return Ok(run_plan(runtime, request, stopped)
+            .await?
+            .map(|plan| (plan, None)));
+    }
     let planned: HeldCopy =
         match read_copy(options, (client, session_id, generation), consumption).await? {
             Ok(planned) => planned,
@@ -107,7 +123,6 @@ async fn plan_one(
         "jobs": jobs,
         "given": given,
         "upstream": upstream,
-        "previews": previews,
         "project_dir": options.project_dir,
         "target": options.target,
     }});

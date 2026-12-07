@@ -68,23 +68,37 @@ pub(in crate::runs) async fn request_plan_in(
             "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
     }
-    let (transaction, context) = if frozen.settings.contains_key(VARS_SETTING) {
+    // A clone's or janitor's plan reads the live warehouse, so it needs what launching one does.
+    let command_action = match frozen.command {
+        RunCommand::Clone => Some(Action::RunClone),
+        RunCommand::Janitor => Some(Action::RunJanitor),
+        _ => None,
+    };
+    let actions = frozen
+        .settings
+        .contains_key(VARS_SETTING)
+        .then_some(Action::RunVars)
+        .into_iter()
+        .chain(command_action);
+    let nodes: std::collections::BTreeSet<String> =
+        frozen.selection.union(&frozen.write_set).cloned().collect();
+    let mut context = context;
+    let mut transaction = transaction;
+    for action in actions {
         let scope = PermissionScope {
-            action: Action::RunVars,
+            action,
             location_id: Some(location_id),
             target: Some(target.to_owned()),
-            nodes: frozen.selection.union(&frozen.write_set).cloned().collect(),
+            nodes: nodes.clone(),
         };
-        authorize_person(
+        (transaction, context) = authorize_person(
             transaction,
             (&context, principal_id),
             &scope,
             DefaultRole::None,
         )
-        .await?
-    } else {
-        (transaction, context)
-    };
+        .await?;
+    }
     let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,

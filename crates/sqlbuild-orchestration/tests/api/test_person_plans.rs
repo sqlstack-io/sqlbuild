@@ -180,6 +180,14 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 description = test_case.description
             );
             assert!(
+                matches!(
+                    ask(store, (&context, viewer), location, &plan_request(&["janitor"])).await,
+                    Err(ControlError::Denied { .. })
+                ),
+                "{description}: a janitor's plan reads the live warehouse, so it needs run.janitor",
+                description = test_case.description
+            );
+            assert!(
                 ask(store, (&context, viewer), location, &first)
                     .await
                     .expect("viewer plans"),
