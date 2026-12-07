@@ -495,7 +495,16 @@ _CLONE_ORIGIN: WorkerExecutionTestCase = replace(
 _CLONE_COMMAND: list[str] = ["clone", "--from", "production", "--select", "orders", "order_totals"]
 _PLANNED_CLONE: dict[str, str] = {"model:orders": "copy", "model:order_totals": "copy"}
 _JANITOR_COMMAND: list[str] = ["janitor", "--retention-days", "0"]
-_PLANNED_JANITOR: dict[str, str] = {"relation:main.old_orders": "archived"}
+# The served location keeps direct-mode state, which the janitor prunes too.
+_PLANNED_JANITOR: dict[str, str] = {
+    "relation:main.old_orders": "archived",
+    "state:main._sqlbuild_consumption": "pruned",
+    "state:main._sqlbuild_fingerprints": "pruned",
+}
+# The stale table under a project that keeps nothing, so a janitor as strict as it may run.
+_STALE_ORDERS_KEPT_NO_DAYS: WorkerExecutionTestCase = replace(
+    _STALE_ORDERS, files={"sqlbuild_project.toml": _JANITOR_PROJECT + "retention_days = 0\n"}
+)
 
 
 @pytest.mark.parametrize(
@@ -519,7 +528,7 @@ _PLANNED_JANITOR: dict[str, str] = {"relation:main.old_orders": "archived"}
         ),
         CloneJanitorPlanTestCase(
             description="a janitor's plan names what it would archive and archives nothing",
-            worker=_STALE_ORDERS,
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
             command=_JANITOR_COMMAND,
             run_after_plan=False,
             expected_plan=_PLANNED_JANITOR,
@@ -527,7 +536,7 @@ _PLANNED_JANITOR: dict[str, str] = {"relation:main.old_orders": "archived"}
         ),
         CloneJanitorPlanTestCase(
             description="a janitor run archives what its plan named",
-            worker=_STALE_ORDERS,
+            worker=_STALE_ORDERS_KEPT_NO_DAYS,
             command=_JANITOR_COMMAND,
             run_after_plan=True,
             expected_plan=_PLANNED_JANITOR,
@@ -546,6 +555,7 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_c
         monkeypatch,
         test_case.worker,
         server_arguments=("--password-origin", "https://control.example.com"),
+        serve_location=True,
     ) as worker:
         wait_for_run(worker.api, worker.process, worker.log, job_key="annual_orders_job")
         admin: dict[str, Any] = provision_person(
@@ -562,7 +572,7 @@ def test_given_a_clone_or_janitor_command_when_a_person_plans_it_then_the_plan_c
         )
         assert queued[0] == 200, f"{test_case.description}: {queued}"
         work: dict[str, Any] = wait_for_location_work(
-            worker.api, request_id, worker.process, worker.log
+            worker.api, request_id, worker.process, tmp_path / "location.log"
         )
         document: dict[str, Any] = work["result_json"]["outcome"]["document"]
         ran: dict[str, tuple[str, str | None]] = {}

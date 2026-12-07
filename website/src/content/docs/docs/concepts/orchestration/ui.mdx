@@ -34,8 +34,11 @@ unsynced external sources) are marked `unknown_until_run` and resolved when the 
   parameter.
 - Identical requests reuse a cached plan for up to 10 minutes while the publication and synced copy
   are unchanged; click **Plan again** (or pass `"fresh": true`) for a fresh plan.
-- Limits: `build` verb only, 1 waiting plan per person (4 per target), 10-minute expiry, 8 MiB max
-  plan size.
+- A `clone` or `janitor` plan lists each object its run would touch, with what it would do to it
+  (for example `copy` or `archived`). Unlike a build's plan, it reads the warehouse to find them,
+  but changes nothing; the run then touches the objects its own plan names.
+- Limits: `build`, `clone`, and `janitor` verbs only, 1 waiting plan per person (4 per target),
+  10-minute expiry, 8 MiB max plan size.
 
 ## Run ad-hoc commands
 

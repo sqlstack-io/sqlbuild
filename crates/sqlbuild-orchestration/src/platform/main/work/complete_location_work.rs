@@ -117,8 +117,13 @@ fn valid_outcome(work: &LocationWork, outcome: &LocationWorkOutcome) -> bool {
         (LocationWork::Republish { .. }, LocationWorkOutcome::PublishFailed { error, .. }) => {
             !error.trim().is_empty()
         }
-        (LocationWork::Plan { members, .. }, LocationWorkOutcome::Plan { document, .. }) => {
-            plan_shaped(document, members)
+        (
+            LocationWork::Plan {
+                members, previews, ..
+            },
+            LocationWorkOutcome::Plan { document, .. },
+        ) => {
+            plan_shaped(document, members, *previews)
                 && serde_json::to_vec(document)
                     .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
         }

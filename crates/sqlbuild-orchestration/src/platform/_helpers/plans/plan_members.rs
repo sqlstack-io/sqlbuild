@@ -6,6 +6,7 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::platform::constants::{PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY};
 use crate::platform::models::PlanMember;
+use crate::runs::models::RunCommand;
 use crate::store::errors::ControlError;
 
 /// The plan `member` names in a group plan, or the plan itself when it is not one; `None` for a member the group plan lacks.
@@ -74,11 +75,16 @@ pub(crate) fn plans_mut(document: &mut Value) -> Vec<&mut Value> {
 }
 
 /// A plan or its failure report; a group's plan answers each of its members, in order, with one.
-pub(crate) fn plan_shaped(document: &Value, members: &[PlanMember]) -> bool {
+/// A build's plan lists its models, and a clone's or janitor's the nodes its run would touch.
+pub(crate) fn plan_shaped(document: &Value, members: &[PlanMember], previews: RunCommand) -> bool {
+    let listed = match previews {
+        RunCommand::Clone | RunCommand::Janitor => "nodes",
+        _ => "models",
+    };
     let plan = |document: &Value| {
         document
             .as_object()
-            .is_some_and(|plan| plan.contains_key("models") || plan.contains_key("error"))
+            .is_some_and(|plan| plan.contains_key(listed) || plan.contains_key("error"))
     };
     if members.is_empty() || document.get("error").is_some() {
         return plan(document) && document.get(PLAN_MEMBERS_KEY).is_none();
