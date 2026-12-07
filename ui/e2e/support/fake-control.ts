@@ -62,6 +62,8 @@ export type FakeMemberRun = {
 	replaced?: boolean;
 	/** The job run has ended failed. */
 	failed?: boolean;
+	/** The job run has ended blocked, held back by this job's failed run; the server lists it under that job's root failures. */
+	blockedBy?: string;
 	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
 	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 	/** Rows a running node has written so far, as the server reports them, by node key. */
@@ -364,7 +366,8 @@ export class FakeControl {
 				.filter((m) => m.failed && !m.replaced)
 				.flatMap((m) => {
 					const failed = Object.keys(m.nodes).filter((key) => m.nodes[key] === 'failed').sort();
-					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs: [], blocked_nodes: [], blocked_node_count: 0 }));
+					const blocked_jobs = live.members.filter((b) => b.blockedBy === m.jobKey).map((b) => b.jobKey);
+					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs, blocked_nodes: [], blocked_node_count: 0 }));
 				})
 				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));
 		// As the server: every node without `since` or from a version it never gave, else each run moved past `since`, whole.
@@ -379,7 +382,7 @@ export class FakeControl {
 		if (part === 'nodes') {
 			if (!('nodes' in run)) return [];
 			const at = run.nodesAt ?? Date.now();
-			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'pending' ? null : new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString(), ended_at: status === 'success' ? new Date(at).toISOString() : null, rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
 		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
@@ -449,8 +452,8 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : 'running', status_reason: null,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && run.failed ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: null,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy) ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
 		};

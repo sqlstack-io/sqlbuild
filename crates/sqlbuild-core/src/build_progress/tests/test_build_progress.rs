@@ -67,6 +67,17 @@ fn given_build_results_when_formatting_footer_then_matches_python_layout() {
             expected_text: "\nWarnings:\n\n  orders\n    audit not_null returned 2 rows\n\n\nFailures:\n\n  customers  (staging)\n    error     [E100] boom\n    delta table kept for inspection: orders__delta\n\n\nPython node failures:\n\n  asset     refresh                                            Python node failed\n\nSkipped (1):\n  1  no reason recorded: payments\n\nFailed (2):\n  ✗ customers  [E100] boom\n  ✗ refresh\n\nChecks  PASS=0  WARN=1  FAIL=0  INSUFFICIENT=0  TOTAL=1\n✗ Completed with errors  PASS=1  WARN=0  FAIL=2  SKIP=1  TOTAL=4  (1.50s)",
         },
         FooterTestCase {
+            description: "unrecorded fingerprints warn with N009 while every node passes",
+            result: BuildResultText {
+                unrecorded_fingerprints: Some("3 not recorded".to_owned()),
+                models: vec![model("orders", "success")],
+                ..BuildResultText::default()
+            },
+            python: Vec::new(),
+            use_color: false,
+            expected_text: "\nWarnings:\n\n  fingerprints\n    N009 3 not recorded\n\n✓ Completed with warnings  PASS=1  WARN=0  FAIL=0  SKIP=0  TOTAL=1  (1.50s)",
+        },
+        FooterTestCase {
             description: "a model its audit failed counts once as a node and once as a check, and both are listed",
             result: BuildResultText {
                 failed: true,

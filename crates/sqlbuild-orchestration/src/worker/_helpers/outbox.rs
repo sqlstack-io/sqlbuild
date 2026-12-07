@@ -1,15 +1,21 @@
 //! A run's ordered change queue: build threads add to it, one sender thread posts it in batches.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::AtomicBool;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::api::errors::ClientError;
 use crate::runs::models::RunChangeRequest;
-use crate::worker::constants::{OUTBOX_BATCH_CHANGES, OUTBOX_BATCH_WINDOW, OUTBOX_QUEUED_CHANGES};
+use crate::worker::constants::{
+    CHANGE_OPENING_CHARS, OUTBOX_BATCH_CHANGES, OUTBOX_BATCH_WINDOW, OUTBOX_QUEUED_CHANGES,
+};
 use crate::worker::errors::WorkerError;
 use crate::worker::main::retry_through_outage::retry_through_outage;
-use crate::worker::models::{OutboxShared, OutboxState, RunOutbox, Unsent, WorkerClient};
+use crate::worker::models::{
+    Admission, EmittedChange, OutboxShared, OutboxState, RunOutbox, Unsent, WorkerClient,
+};
 
 impl OutboxShared {
     pub(crate) fn locked(&self) -> MutexGuard<'_, OutboxState> {
@@ -36,8 +42,37 @@ impl OutboxShared {
     }
 }
 
+impl OutboxState {
+    /// How `request` enters the queue: a new event ID is recorded at the next position; the same content under a queued ID is a duplicate, and other content under it a conflict, both naming the first one's position; a conflict also carries the opening of its own content.
+    pub(crate) fn admit(&mut self, request: &RunChangeRequest) -> Admission {
+        let content: String = serde_json::to_string(&request.change).unwrap_or_default();
+        let mut hasher = DefaultHasher::new();
+        content.hash(&mut hasher);
+        let digest: u64 = hasher.finish();
+        match self.emitted.get(&request.event_id) {
+            Some(first) if first.digest == digest => Admission::Duplicate {
+                position: first.position,
+            },
+            Some(first) => Admission::Conflict {
+                position: first.position,
+                content: content.chars().take(CHANGE_OPENING_CHARS).collect(),
+            },
+            None => {
+                self.emitted.insert(
+                    request.event_id,
+                    EmittedChange {
+                        position: self.pushed + 1,
+                        digest,
+                    },
+                );
+                Admission::New
+            }
+        }
+    }
+}
+
 impl RunOutbox {
-    /// Queue `request` after every earlier change. Waits only while the queue is full; fails once sending has stopped, with why.
+    /// Queue `request` after every earlier change. Waits only while the queue is full; fails once sending has stopped, with why. The same change queued again is dropped as a retry; other content under a queued event ID fails, and the first is kept.
     pub fn push(&self, request: RunChangeRequest) -> Result<(), WorkerError> {
         drop(self.enqueue(request)?);
         self.shared.wake.notify_all();
@@ -70,6 +105,17 @@ impl RunOutbox {
         }
         if let Some(failure) = &state.failure {
             return Err(WorkerError::Unreported(failure.clone()));
+        }
+        match state.admit(&request) {
+            Admission::New => {}
+            Admission::Duplicate { position } => return Ok((state, position)),
+            Admission::Conflict { position, content } => {
+                return Err(WorkerError::ConflictingChange {
+                    event_id: request.event_id,
+                    position,
+                    content,
+                });
+            }
         }
         state.oldest.get_or_insert_with(Instant::now);
         state.queued.push_back(request);

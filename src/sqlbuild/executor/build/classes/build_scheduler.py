@@ -237,9 +237,7 @@ class BuildScheduler:
         self._promotion_mode: TablePromotionMode = runtime.promotion_mode
         self._run_id: str = runtime.run_id
         self._runtime_dir: Path = runtime.runtime_dir
-        self._fingerprint_writes: FingerprintWrites = FingerprintWrites(
-            skips_identical=not plan.migration_entries
-        )
+        self.fingerprint_writes: FingerprintWrites = FingerprintWrites()
         self._query_change_tracking: bool = (
             True if runtime.query_change_tracking is None else runtime.query_change_tracking
         )
@@ -1497,7 +1495,7 @@ class BuildScheduler:
                 run_id=self._run_id,
                 query_change_tracking=self._query_change_tracking,
                 schema_prepared=self._schema_prepared,
-                fingerprint_writes=self._fingerprint_writes,
+                fingerprint_writes=self.fingerprint_writes,
             )
         if result.status == ExecutionStatus.SUCCESS:
             result = self._with_seed_audits(key=key, result=result, connection=connection)
@@ -1721,7 +1719,7 @@ class BuildScheduler:
                             on_batch_complete=self._on_batch_complete,
                             watermark_resolver=self._watermark_resolver,
                             bound_views=bound_views,
-                            fingerprint_writes=self._fingerprint_writes,
+                            fingerprint_writes=self.fingerprint_writes,
                             dynamic_hold=self._runtime.dynamic_hold,
                             build_warehouse=self._build_warehouse,
                         ),

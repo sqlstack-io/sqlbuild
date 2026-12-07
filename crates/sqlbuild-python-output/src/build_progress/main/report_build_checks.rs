@@ -10,7 +10,7 @@ use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use crate::result_output::main::events::sql_test_identity::sql_test_identity;
 use crate::result_output::main::results::audit_check::audit_check;
 
-/// Record the outcome of every audit and SQL unit test in `executor_result`, the build's result, so check sensors and run events see them; a singular audit reports under its own `audit:<name>`, and a check the snapshot doesn't record is skipped.
+/// Record the outcome of every audit and SQL unit test in `executor_result`, the build's result, so check sensors and run events see them, once per check with the worst of its results; a singular audit reports under its own `audit:<name>`, and a check the snapshot doesn't record is skipped.
 pub fn report_build_checks(
     py: Python<'_>,
     worker: &WorkerBuild,
@@ -31,10 +31,10 @@ pub fn report_build_checks(
                 .collect::<PyResult<Vec<_>>>()?,
         );
     }
-    for audit in audits {
-        let (key, outcome) = audit_check(worker, &audit)?;
-        worker.report_attached(py, &key, outcome)?;
-    }
+    let mut checks: Vec<(String, NodeOutcome)> = audits
+        .iter()
+        .map(|audit| audit_check(worker, audit))
+        .collect::<PyResult<_>>()?;
     for test in field(executor_result, "test_results")?.try_iter()? {
         let test = test?;
         let outcome: String = field(&test, "outcome")?.str()?.extract()?;
@@ -43,7 +43,7 @@ pub fn report_build_checks(
         } else {
             NodeOutcome::Failed
         };
-        worker.report_attached(py, &sql_test_identity(&test, "test_name")?, outcome)?;
+        checks.push((sql_test_identity(&test, "test_name")?, outcome));
     }
-    Ok(())
+    worker.report_checks(py, checks)
 }
