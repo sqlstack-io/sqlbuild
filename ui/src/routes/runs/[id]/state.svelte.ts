@@ -148,7 +148,9 @@ export function createRunDetailState(runId: string) {
 	/** The runs' printed lines in time order; none where the person may not view evidence. */
 	const output = $derived(outputInTime.merge((followRes.data ?? []).map((r) => [r.id, r.lines] as const)));
 	/** Each run's log as read so far, the run first and then its job runs, for the log's parts. */
-	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines })));
+	/** What this run does to its nodes; a group's job runs are builds. */
+	const work = $derived(detailRes.data?.run.work.command ?? 'build');
+	const runLogs = $derived<RunLog[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : 'build' })));
 	/** The runs' check results, tallied as their events are read on. */
 	const tallyChecks = checkTally();
 	const checks = $derived(tallyChecks(runLogs));

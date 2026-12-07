@@ -22,6 +22,7 @@ describe('a run’s summary line', () => {
 		const tally = checkTally()([{ id: 'r', events: [check('info'), check('info'), check('warn', 'warned'), check('info', 'not-run')] }]);
 		expect(summaryOf(nodes, tally, false)).toEqual({
 			built: 3,
+			actions: new Map(),
 			incremental: 1,
 			incrementalRows: 48_000,
 			failed: 1,
@@ -35,6 +36,18 @@ describe('a run’s summary line', () => {
 			checksFailed: 0,
 			checksNotRun: 1
 		});
+	});
+
+	it('counts what a clone did to each node it finished, and not what it failed on', () => {
+		const nodes = [
+			node('model:orders', 'success', { action: 'copied' }),
+			node('model:payments', 'success', { action: 'copied' }),
+			node('model:stg_orders', 'success', { action: 'recreated_view' }),
+			node('source:raw_customers', 'warn', { action: 'missing_in_origin' }),
+			node('model:totals', 'failed', { action: 'failed' })
+		];
+		const s = summaryOf(nodes, NO_CHECKS, false);
+		expect([[...s.actions], s.warned, s.failed]).toEqual([[['copied', 2], ['recreated_view', 1], ['missing_in_origin', 1]], 1, 1]);
 	});
 
 	it('counts nodes that have not started as waiting while the run goes on, and as not run once it ended', () => {
