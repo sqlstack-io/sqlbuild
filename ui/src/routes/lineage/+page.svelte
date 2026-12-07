@@ -39,7 +39,7 @@
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
-	import type { CatalogNode } from '$lib/api';
+	import { DEMO, type CatalogNode } from '$lib/api';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
@@ -705,7 +705,7 @@
 				{#snippet actions()}
 					{#if !grouped}<Button variant="outline" size="bar" onclick={() => regroup({ grouped: true, expanded: new Set(), fit: true })}><FolderIcon size={13} />Show folders</Button>{/if}
 					{#if !staleOnly && outOfDateCount > 0 && outOfDateCount <= MAX_DRAWN}<Button variant="outline" size="bar" onclick={showOutOfDate}>Show the {groupedCount(outOfDateCount)} out of date</Button>{/if}
-					<Button variant="outline" size="bar" onclick={pickFolders}>Pick folders</Button>
+					{#if !DEMO}<Button variant="outline" size="bar" onclick={pickFolders}>Pick folders</Button>{/if}
 				{/snippet}
 			</TooManyCard>
 		{:else if selection.active && selection.keys?.size === 0}

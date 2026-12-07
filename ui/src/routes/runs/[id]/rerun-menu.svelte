@@ -44,7 +44,7 @@
 	// object, a janitor whole, which needs no menu.
 	const work = $derived(view.run?.work ?? null);
 	// These rerun through the server's rerun of the frozen request, which needs run.rerun whatever else the person holds.
-	const workBlocked = $derived(blocked ?? (app.can('run.rerun') ? null : "You don't have permission to rerun this (run.rerun)"));
+	const workBlocked = $derived(blocked ?? (app.can('run.rerun') ? null : app.refusal("You don't have permission to rerun this (run.rerun)")));
 	const cloneRows = $derived(work?.command === 'clone' ? cloneRerunRows(work.cloneFrom, detail?.rerunFromFailureNodes.length ?? 0, view.currentNodes.length) : []);
 </script>
 

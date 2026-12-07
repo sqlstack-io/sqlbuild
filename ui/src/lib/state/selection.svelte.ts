@@ -5,7 +5,7 @@
 import { browser } from '$app/environment';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import type { ApiClient, Scope, SelectionEvaluation, SelectionVocabulary } from '$lib/api';
+import { DEMO, type ApiClient, type Scope, type SelectionEvaluation, type SelectionVocabulary } from '$lib/api';
 import { holdsTerms, withTerms } from '$lib/lineage/folder-selection';
 import { readSelectionParams, writeSelectionParams, type Selection } from '$lib/selection/command';
 import { untrack } from 'svelte';
@@ -70,9 +70,10 @@ export type SelectionState = ReturnType<typeof createSelection>;
  * With `follow`, links and Back that change the URL's selection change it here too. With `within`, such
  * as a job's nodes, the selection is read inside those nodes only: its keys and count leave the rest out.
  * With `loaders`, each selected source's managed loaders are in the selection too, as its own nodes are.
+ * In the demo nothing is ever selected: the recording holds no selection's answer, so every node stays in.
  */
 export function createSelection(options: { url?: boolean; follow?: boolean; initial?: Selection; replaces?: string[]; within?: () => ReadonlySet<string> | null; loaders?: () => ReadonlyMap<string, readonly string[]> } = {}) {
-	const start = options.initial ?? (options.url ? readSelectionParams(page.url.searchParams) : { select: '', exclude: '' });
+	const start = DEMO ? { select: '', exclude: '' } : (options.initial ?? (options.url ? readSelectionParams(page.url.searchParams) : { select: '', exclude: '' }));
 	let select = $state(start.select);
 	let exclude = $state(start.exclude);
 	let evaluation = $state.raw<SelectionEvaluation | null>(null);
@@ -173,7 +174,7 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		return () => clearTimeout(timer);
 	});
 
-	if (options.follow) {
+	if (options.follow && !DEMO) {
 		// Links and Back change the URL: take the selection from it, unless it already says the same.
 		let seen = page.url.search;
 		$effect(() => {
@@ -203,19 +204,20 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 			return select;
 		},
 		set select(v: string) {
-			select = v;
+			if (!DEMO) select = v;
 		},
 		get exclude() {
 			return exclude;
 		},
 		set exclude(v: string) {
-			exclude = v;
+			if (!DEMO) exclude = v;
 		},
 		/**
 		 * Takes a link in place: the selection changes now, and the URL follows as one new history
 		 * entry, so Back goes up again. Nothing replaces that entry while it is being made.
 		 */
 		navigate(url: URL) {
+			if (DEMO) return;
 			const linked = readSelectionParams(url.searchParams);
 			const ticket = ++followed;
 			following = url.searchParams.toString();
@@ -268,6 +270,7 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		},
 		/** Adds a term to the draft, or takes it out when it is there already; a term the selection holds is left alone. */
 		toggleDraft(term: string) {
+			if (DEMO) return;
 			if (draft.includes(term)) draft = draft.filter((t) => t !== term);
 			else if (!holdsTerms(select, [term])) draft = [...draft, term];
 		},

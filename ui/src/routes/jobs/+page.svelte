@@ -148,7 +148,7 @@
 							<FittingItems items={jobTriggers} label="schedules and sensors">
 								{#snippet item(t)}
 									<span class="trigger">
-										<span title={canToggle ? (t.state === 'running' ? `Pause ${t.name}: it stops starting runs` : `Turn ${t.name} on`) : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)"}>
+										<span title={canToggle ? (t.state === 'running' ? `Pause ${t.name}: it stops starting runs` : `Turn ${t.name} on`) : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
 											<button
 												class="sb-toggle"
 												class:on={t.state === 'running'}

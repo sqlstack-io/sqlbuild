@@ -42,7 +42,8 @@
 		/** A window to zoom to, in ms since the epoch, such as an opened job's; null for the whole run. */
 		focus?: { start: number; end: number } | null;
 		/** The tick box: adds the node to the selection, or takes it out. */
-		onselect: (nodeKey: string) => void;
+		/** Ticks a node into the selection; without it the rows have no box. */
+		onselect?: (nodeKey: string) => void;
 		/** A click on the row, its name or its bar: opens the node (the drawer, and the log narrowed to it). */
 		onopen: (nodeKey: string) => void;
 		/** The node open in the drawer, marked on its row. */
@@ -262,7 +263,7 @@
 						title={n.nodeKey}
 					>
 						{#if selected.includes(n.nodeKey)}<span class="sel-bar"></span>{/if}
-						<input
+						{#if onselect}<input
 							type="checkbox"
 							class="sb-check tick"
 							checked={selected.includes(n.nodeKey)}
@@ -272,7 +273,7 @@
 							}}
 							aria-label="Select {n.nodeKey}"
 							title="Add to the selection, or take it out"
-						/>
+						/>{/if}
 						<span class="name" class:excluded={excluded.includes(n.nodeKey)}>{nodeLabel(n.nodeKey)}</span>{#if tag(n)}<span class="mtag">{tag(n)}</span>{/if}
 					</span>
 					<span class="track">

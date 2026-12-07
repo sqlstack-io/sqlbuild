@@ -364,7 +364,7 @@
 					}}>
 					{#if e.omitted && e.nodeKey}
 						<!-- The live view is capped: earlier lines are in the paged viewer, not here. -->
-						<a class="omitted" href={to(`/runs/${e.runId}/output/${e.nodeKey}`)}>+{groupedCount(e.omitted)} lines · open in viewer →</a>
+						{#if app.client.supports('getNodeOutputIndex')}<a class="omitted" href={to(`/runs/${e.runId}/output/${e.nodeKey}`)}>+{groupedCount(e.omitted)} lines · open in viewer →</a>{:else}<span class="omitted">+{groupedCount(e.omitted)} lines</span>{/if}
 					{:else if e.stream}
 						{@const lines = e.text.split('\n')}
 						<span title={e.title}>{open.has(e.id) || lines.length <= FOLD ? e.text : lines.slice(0, FOLD).join('\n')}</span>

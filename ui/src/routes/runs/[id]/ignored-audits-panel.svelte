@@ -4,7 +4,7 @@
 	import { plural } from '$lib/format/plural';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
-	import type { IgnoredAuditFailure } from '$lib/api';
+	import { opensCheck, type IgnoredAuditFailure } from '$lib/api';
 	import { ignoresAuditFailures } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
 
@@ -37,7 +37,7 @@
 					<li>
 						{#if group && f.jobKey}<span class="faint mono">{f.jobKey}</span>{/if}
 						<span class="node mono">{f.node ?? '—'}{f.column ? `.${f.column}` : ''}</span>
-						{#if f.checkId}<a href={to(`/checks/${f.checkId}`)} class="audit mono">{f.audit}</a>{:else}<span class="audit mono">{f.audit}</span>{/if}
+						{#if f.checkId && opensCheck(f.checkId)}<a href={to(`/checks/${f.checkId}`)} class="audit mono">{f.audit}</a>{:else}<span class="audit mono">{f.audit}</span>{/if}
 						{#if f.violationCount}<span class="faint">{plural(f.violationCount, 'row')} failing</span>{/if}
 						<span class="tag">ignored</span>
 					</li>
