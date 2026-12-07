@@ -1824,7 +1824,8 @@ class DatabricksAdapter(
                 ),
             )
         key_condition: str = " AND ".join(
-            f"{destination}.{self.render_identifier(key)} = __source.{self.render_identifier(key)}"
+            f"{destination}.{self.render_identifier(key)} <=> "
+            f"__source.{self.render_identifier(key)}"
             for key in unique_key
         )
         delete_sql: str = (
@@ -1940,7 +1941,7 @@ class DatabricksAdapter(
             for column in columns
         )
         key_condition: str = " AND ".join(
-            f"__target.{self.render_identifier(key)} = __source.{self.render_identifier(key)}"
+            f"__target.{self.render_identifier(key)} <=> __source.{self.render_identifier(key)}"
             for key in unique_key
         )
         window_clause: str = (

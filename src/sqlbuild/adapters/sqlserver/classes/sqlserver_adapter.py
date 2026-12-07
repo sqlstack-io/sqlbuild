@@ -2362,7 +2362,13 @@ class SqlServerAdapter(
         insert_stmts: tuple[str, ...] = self.render_append(
             destination=destination, sql=sql, columns=columns
         )
-        return (delete_sql, *insert_stmts)
+        return (
+            delete_sql,
+            self._render_null_key_delete(
+                destination=destination, source=f"({sql})", unique_key=unique_key
+            ),
+            *insert_stmts,
+        )
 
     def render_cursor_window(
         self,

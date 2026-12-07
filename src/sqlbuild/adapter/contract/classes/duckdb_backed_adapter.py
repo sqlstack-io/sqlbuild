@@ -1628,7 +1628,8 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
         key_condition: str = " AND ".join(
-            f"{destination}.{self.render_identifier(k)} = __source.{self.render_identifier(k)}"
+            f"{destination}.{self.render_identifier(k)} IS NOT DISTINCT FROM "
+            f"__source.{self.render_identifier(k)}"
             for k in unique_key
         )
         delete_sql: str = (

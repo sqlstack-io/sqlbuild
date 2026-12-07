@@ -1235,12 +1235,21 @@ class SnowflakeAdapter(
         )
         create_staged: tuple[str, ...] = self.render_create_table_as(destination=staged, sql=sql)
         delete_sql: str = f"DELETE FROM {destination} USING {staged} WHERE {key_condition}"
+        null_key_delete: str = self._render_null_key_delete(
+            destination=destination, source=staged, unique_key=unique_key
+        )
         insert_stmts: tuple[str, ...] = self.render_append(
             destination=destination,
             sql=f"SELECT * FROM {staged}",
             columns=columns,
         )
-        return (*create_staged, delete_sql, *insert_stmts, f"DROP TABLE IF EXISTS {staged}")
+        return (
+            *create_staged,
+            delete_sql,
+            null_key_delete,
+            *insert_stmts,
+            f"DROP TABLE IF EXISTS {staged}",
+        )
 
     def render_cursor_window(
         self,

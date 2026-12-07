@@ -33,6 +33,8 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.constants import (
     INTEGER_TYPE_TOKEN,
+    KEY_MATCH,
+    NULL_SAFE_KEY_MATCH,
     TYPED_OBJECT_ENTRY_PART_COUNT,
 )
 from sqlbuild.adapter.contract.exceptions import (
@@ -698,7 +700,31 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         insert_stmts: tuple[str, ...] = self.render_append(
             destination=destination, sql=sql, columns=columns
         )
-        return (delete_sql, *insert_stmts)
+        return (
+            delete_sql,
+            self._render_null_key_delete(
+                destination=destination, source=f"({sql})", unique_key=unique_key
+            ),
+            *insert_stmts,
+        )
+
+    def _render_null_key_delete(
+        self, *, destination: str, source: str, unique_key: tuple[str, ...]
+    ) -> str:
+        """Delete target rows with a NULL key part that a source row matches, NULL equal to NULL."""
+
+        keys: tuple[str, ...] = tuple(self.render_identifier(key) for key in unique_key)
+        has_null: str = " OR ".join(f"{destination}.{key} IS NULL" for key in keys)
+        matches: str = " AND ".join(
+            NULL_SAFE_KEY_MATCH.format(
+                target=f"{destination}.{key}", source=f"__null_key_source.{key}"
+            )
+            for key in keys
+        )
+        return (
+            f"DELETE FROM {destination} WHERE ({has_null}) AND EXISTS "
+            f"(SELECT 1 FROM {source} AS __null_key_source WHERE {matches})"
+        )
 
     def render_cursor_window(
         self,
@@ -1014,14 +1040,18 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         source_columns: tuple[str, ...],
         exclude_columns: tuple[str, ...],
         column_key: Callable[[str], str],
+        key_match: str = KEY_MATCH,
     ) -> tuple[str, ...]:
-        """A MERGE on the unique key; `column_key` folds column names to compare them."""
+        """A MERGE matching key columns by the `key_match` template; `column_key` folds names."""
 
         immutable_columns: frozenset[str] = frozenset(
             column_key(column) for column in (*unique_key, *exclude_columns)
         )
         join_condition: str = " AND ".join(
-            f"__target.{self.render_identifier(k)} = __source.{self.render_identifier(k)}"
+            key_match.format(
+                target=f"__target.{self.render_identifier(k)}",
+                source=f"__source.{self.render_identifier(k)}",
+            )
             for k in unique_key
         )
         update_assignments: str = ", ".join(

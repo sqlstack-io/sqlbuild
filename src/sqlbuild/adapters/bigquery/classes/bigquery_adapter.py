@@ -47,6 +47,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    NULL_SAFE_KEY_MATCH,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
@@ -1875,11 +1876,14 @@ class BigQueryAdapter(
             cursor_type=cursor_type,
         )
         if unique_key and columns is not None:
-            (merge_sql,) = self.render_merge(
+            (merge_sql,) = self._render_keyed_merge(
                 destination=self._quote_identifier_path(destination),
                 sql=sql,
                 unique_key=unique_key,
                 source_columns=columns,
+                exclude_columns=(),
+                key_match=NULL_SAFE_KEY_MATCH,
+                column_key=str.lower,
             )
             return (f"{merge_sql} WHEN NOT MATCHED BY SOURCE AND {cursor_filter} THEN DELETE",)
         if unique_key:
@@ -1909,8 +1913,10 @@ class BigQueryAdapter(
             quoted_target: str = self._quote_identifier_path(destination)
             staged: str = f"{quoted_target}__delete_insert"
             key_condition: str = " AND ".join(
-                f"{quoted_target}.{self.render_identifier(k)} = "
-                f"{staged}.{self.render_identifier(k)}"
+                NULL_SAFE_KEY_MATCH.format(
+                    target=f"{quoted_target}.{self.render_identifier(k)}",
+                    source=f"{staged}.{self.render_identifier(k)}",
+                )
                 for k in unique_key
             )
             create_staged: tuple[str, ...] = self.render_create_table_as(
@@ -1924,11 +1930,14 @@ class BigQueryAdapter(
             )
             drop_staged: tuple[str, ...] = self.render_drop(destination=staged, if_exists=True)
             return (*create_staged, delete_sql, *insert_stmts, *drop_staged)
-        return self.render_merge(
+        return self._render_keyed_merge(
             destination=destination,
             sql=sql,
             unique_key=unique_key,
             source_columns=columns,
+            exclude_columns=(),
+            key_match=NULL_SAFE_KEY_MATCH,
+            column_key=str.lower,
         )
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:

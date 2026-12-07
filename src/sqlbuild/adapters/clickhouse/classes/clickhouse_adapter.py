@@ -132,6 +132,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     MODEL_NAME_CONFIG_KEY,
     NULL_IN_ORDINARY_COLUMN_CODE,
     NULL_IN_ORDINARY_COLUMN_SERVER_CODE,
+    NULL_SAFE_IN_SETTINGS,
     NULL_TARGET_COLUMN_PATTERN,
     NULLABLE_KEY_CODE,
     NULLABLE_KEY_SETTING,
@@ -1187,6 +1188,7 @@ class ClickHouseAdapter(
             destination=destination,
             delta_insert_sql=self.render_append(destination="{delta}", sql=sql, columns=columns)[0],
             displaced_predicate=f"{key_tuple} IN (SELECT {key_tuple} FROM {{delta}})",
+            displaced_settings=NULL_SAFE_IN_SETTINGS,
         )
 
     def _window_rewrite(
@@ -1215,6 +1217,7 @@ class ClickHouseAdapter(
             destination=destination,
             delta_insert_sql=self.render_append(destination="{delta}", sql=sql, columns=columns)[0],
             displaced_predicate=displaced,
+            displaced_settings=NULL_SAFE_IN_SETTINGS if unique_key else "",
         )
 
     def _merge_rewrite(

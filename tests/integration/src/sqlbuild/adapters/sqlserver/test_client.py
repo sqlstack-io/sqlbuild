@@ -26,6 +26,7 @@ from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapt
 from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.adapters.sqlserver._test_types import (
     SqlServerBuildFlowTestCase,
+    SqlServerDeleteInsertTestCase,
     SqlServerMergeTestCase,
     SqlServerQueryTestCase,
     SqlServerRebuiltRowsTestCase,
@@ -761,3 +762,51 @@ def test_given_a_rebuilt_table_when_executing_then_sqlserver_reports_the_rows_it
     )
 
     assert result.table_rows == test_case.expected_table_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerDeleteInsertTestCase(
+            description="replaces the row whose key parts are both NULL, and only the matching rows",
+            initial_sql=(
+                "SELECT CAST(NULL AS VARCHAR(8)) AS region, CAST(NULL AS INT) AS id, 100 AS amount "
+                "UNION ALL SELECT 'us', NULL, 200 UNION ALL SELECT 'us', 1, 300"
+            ),
+            delete_insert_sql=(
+                "SELECT CAST(NULL AS VARCHAR(8)) AS region, CAST(NULL AS INT) AS id, 999 AS amount "
+                "UNION ALL SELECT 'us', 1, 301"
+            ),
+            unique_key=("region", "id"),
+            expected_rows=((None, None, 999), ("us", None, 200), ("us", 1, 301)),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_null_key_parts_when_delete_inserting_then_sqlserver_replaces_matching_rows(
+    test_case: SqlServerDeleteInsertTestCase,
+    adapter: SqlServerAdapter,
+    connection: Any,
+    sqlserver_schema: str,
+) -> None:
+    target: str = qualified_name(schema=sqlserver_schema, name="regional_orders")
+    adapter.execute(
+        connection=connection,
+        sql=f"CREATE TABLE {target} (region VARCHAR(8), id INT, amount INT)",
+    )
+    adapter.execute(connection=connection, sql=f"INSERT INTO {target} {test_case.initial_sql}")
+
+    adapter.delete_insert(
+        connection=connection,
+        destination=target,
+        sql=test_case.delete_insert_sql,
+        unique_key=test_case.unique_key,
+        statement_recorder=build_statement_recorder(),
+    )
+
+    rows: tuple[tuple[object, ...], ...] = fetch_rows(
+        adapter=adapter,
+        connection=connection,
+        sql=f"SELECT region, id, amount FROM {target} ORDER BY region, id, amount",
+    )
+    assert rows == test_case.expected_rows, test_case.description

@@ -24,6 +24,7 @@ from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.executor.run.models import ModelExecutionResult
 from tests.integration.src.sqlbuild.adapters.postgres._test_types import (
     PostgresBuildFlowTestCase,
+    PostgresDeleteInsertTestCase,
     PostgresMergeTestCase,
     PostgresQueryTestCase,
     PostgresRebuiltRowsTestCase,
@@ -184,6 +185,55 @@ def test_given_merge_sql_when_merging_then_postgres_upserts_without_constraint(
         sql=f"SELECT id, name FROM {target} ORDER BY id",
     )
     assert rows == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresDeleteInsertTestCase(
+            description="replaces the rows whose composite key has a NULL part, and only those",
+            initial_sql=(
+                "SELECT 'us' AS region, NULL::INTEGER AS id, 100 AS amount "
+                "UNION ALL SELECT 'eu', NULL, 200 UNION ALL SELECT 'us', 1, 300 "
+                "UNION ALL SELECT NULL, NULL, 400"
+            ),
+            delete_insert_sql=(
+                "SELECT 'us' AS region, NULL::INTEGER AS id, 999 AS amount "
+                "UNION ALL SELECT 'us', 1, 301"
+            ),
+            unique_key=("region", "id"),
+            expected_rows=(("eu", None, 200), ("us", 1, 301), ("us", None, 999), (None, None, 400)),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_null_key_parts_when_delete_inserting_then_postgres_replaces_matching_rows(
+    test_case: PostgresDeleteInsertTestCase,
+    adapter: PostgresAdapter,
+    connection: Any,
+    postgres_schema: str,
+) -> None:
+    target: str = qualified_name(schema=postgres_schema, name="regional_orders")
+    adapter.execute(
+        connection=connection,
+        sql=f"CREATE TABLE {target} (region VARCHAR, id INTEGER, amount INTEGER)",
+    )
+    adapter.execute(connection=connection, sql=f"INSERT INTO {target} {test_case.initial_sql}")
+
+    adapter.delete_insert(
+        connection=connection,
+        destination=target,
+        sql=test_case.delete_insert_sql,
+        unique_key=test_case.unique_key,
+        statement_recorder=build_statement_recorder(),
+    )
+
+    rows: tuple[tuple[object, ...], ...] = fetch_rows(
+        adapter=adapter,
+        connection=connection,
+        sql=f"SELECT region, id, amount FROM {target} ORDER BY region, id, amount",
+    )
+    assert rows == test_case.expected_rows, test_case.description
 
 
 @pytest.mark.parametrize(
