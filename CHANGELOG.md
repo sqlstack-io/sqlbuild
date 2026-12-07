@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.313.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.313.0...v0.313.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* a running group run counts each node once, and the runs list follows it live ([#2013](https://github.com/sqlstack-io/sqlbuild/issues/2013)) ([2512417](https://github.com/sqlstack-io/sqlbuild/commit/2512417494a476654eb75b011dedd7f84c2fe044))
+* **ci:** take held pull requests and those queued ahead of the release out of the merge queue ([#2014](https://github.com/sqlstack-io/sqlbuild/issues/2014)) ([e618601](https://github.com/sqlstack-io/sqlbuild/commit/e618601fbd508cd2388d209e23d793d0e9a9cabd))
+* **ui:** lay out a folder chain of any length ([#2016](https://github.com/sqlstack-io/sqlbuild/issues/2016)) ([a6b5a5f](https://github.com/sqlstack-io/sqlbuild/commit/a6b5a5f29ef4efb6bc28bb869b1e508d32f7c05e))
+
 ## [0.313.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.312.0...v0.313.0) (2026-12-07)
 
 
