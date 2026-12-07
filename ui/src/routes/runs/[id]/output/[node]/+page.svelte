@@ -86,10 +86,10 @@
 	let searching = $state(false);
 	let stream = $state<'all' | 'stdout' | 'stderr'>('all');
 	let scroller = $state<HTMLDivElement>();
-	const supported = $derived(!!app.client.getNodeOutputPage && !!app.client.getNodeOutputIndex);
+	const supported = $derived(!!app.client.getNodeOutputPage && !!app.client.getNodeOutputIndex && app.client.supports('getNodeOutputIndex'));
 
 	async function readIndex() {
-		if (!app.scope || !app.client.getNodeOutputIndex) return null;
+		if (!app.scope || !app.client.getNodeOutputIndex || !supported) return null;
 		index = await app.client.getNodeOutputIndex(app.scope, runId, nodeKey);
 		return index;
 	}

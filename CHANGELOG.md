@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.316.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.315.0...v0.316.0) (2026-12-07)
+
+
+### Features
+
+* plan clone and janitor runs without touching the warehouse ([#2026](https://github.com/sqlstack-io/sqlbuild/issues/2026)) ([96cb5ae](https://github.com/sqlstack-io/sqlbuild/commit/96cb5ae5ff99518378ec4a9339f3edae36beccda))
+
+
+### Bug Fixes
+
+* **ui:** remove the risky-actions warning, SSO mappings tab and location tokens panel ([#2031](https://github.com/sqlstack-io/sqlbuild/issues/2031)) ([dad92a0](https://github.com/sqlstack-io/sqlbuild/commit/dad92a0dabb6107804f5bf1880be3581a2ea7a3a))
+* **ui:** show warnings under a role whole, with their icon, and fit a person's roles table ([#2029](https://github.com/sqlstack-io/sqlbuild/issues/2029)) ([f049a63](https://github.com/sqlstack-io/sqlbuild/commit/f049a63d1601cfaa6b8b7f8530069c2f91e082dc))
+* **ui:** turn selections off in the demo and close its unrecorded reads ([#2027](https://github.com/sqlstack-io/sqlbuild/issues/2027)) ([a2a6590](https://github.com/sqlstack-io/sqlbuild/commit/a2a6590be011748cb89d86ccf071bbbdead77472))
+
 ## [0.315.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.314.0...v0.315.0) (2026-12-07)
 
 

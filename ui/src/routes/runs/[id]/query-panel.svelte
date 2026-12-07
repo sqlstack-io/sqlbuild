@@ -14,7 +14,7 @@
 	$effect(() => {
 		const id = st.id;
 		const scope = app.scope;
-		if (!scope || !st.sqlRecorded || !app.can('view.sql')) {
+		if (!scope || !st.sqlRecorded || !app.can('view.sql') || !app.client.supports('getStatementSql')) {
 			sql = { state: 'ok', sql: null };
 			return;
 		}

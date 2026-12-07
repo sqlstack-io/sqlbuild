@@ -46,14 +46,16 @@ test('copying keeps what the person had selected', async ({ page }) => {
 	expect(await page.evaluate(() => String(getSelection()))).toBe(before);
 });
 
-test('a one-time secret that cannot be copied is selected, with a hint to copy it by hand', async ({ page }) => {
+test('a key that cannot be copied is selected, with a hint to copy it by hand', async ({ page }) => {
 	await page.addInitScript(() => (document.execCommand = () => false));
-	await page.goto('/locations/0d9c6a52-3f1e-4b7a-9c43-5b8e2f61a7d4?mock');
-	await page.getByRole('button', { name: 'Create token' }).click({ timeout: 20_000 });
-	const issued = page.locator('.issued');
-	await issued.getByRole('button', { name: 'Copy' }).click();
-	await expect(issued.getByRole('alert')).toContainText('copy it with Ctrl+C');
-	expect(await page.evaluate(() => String(getSelection()))).toBe(await issued.locator('code').innerText());
+	await page.goto('/settings/people?mock&tab=service-accounts&open=ci-runner');
+	await page.getByTestId('service-account-panel').getByTestId('rotate-key').click({ timeout: 20_000 });
+	const dialog = page.getByTestId('rotate-dialog');
+	await dialog.getByRole('button', { name: 'Rotate key' }).click();
+	const reveal = dialog.getByTestId('key-reveal');
+	await reveal.getByRole('button', { name: 'Copy' }).click();
+	await expect(reveal.getByRole('alert')).toContainText('copy it with Ctrl+C');
+	expect(await page.evaluate(() => String(getSelection()))).toBe(await reveal.locator('code').innerText());
 });
 
 test('a key shown in a modal dialog copies without navigator.clipboard, and Copy reads again after a moment', async ({ page }) => {

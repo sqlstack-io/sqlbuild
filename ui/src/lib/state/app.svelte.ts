@@ -10,7 +10,9 @@ import {
 	ApiError,
 	channelMatches,
 	createClient,
+	DEMO,
 	hasCapability,
+	READ_ONLY_MESSAGE,
 	type ApiClient,
 	type Bootstrap,
 	type Capability,
@@ -29,6 +31,9 @@ const POLL_MS = 30_000;
 const NAV_COUNTS_MS = 10_000;
 /** The least time between reloads of live problems while signals that may change them stream in. */
 const PROBLEMS_MS = 5_000;
+
+/** What the demo may do: read. Every action is refused, so no button asks for an answer the recording lacks. */
+const DEMO_READS: ReadonlySet<Capability> = new Set(['view', 'view.sql', 'view.evidence', 'plan.preview', 'user.manage', 'audit.view']);
 
 /**
  * App-wide state: the bootstrap, the selected location, and the
@@ -114,7 +119,13 @@ class AppState {
 	}
 
 	can(capability: Capability): boolean {
+		if (DEMO && !DEMO_READS.has(capability)) return false;
 		return hasCapability(this.capabilities, capability);
+	}
+
+	/** Why an action can't be taken: `missing`, the permission it needs, or in the demo that it is read-only. */
+	refusal(missing: string): string {
+		return DEMO ? READ_ONLY_MESSAGE : missing;
 	}
 
 	async start(): Promise<void> {

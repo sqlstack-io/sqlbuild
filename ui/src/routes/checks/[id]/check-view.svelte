@@ -117,7 +117,8 @@
 										{:else}<span class="faint" title="The sqb run that evaluated it: {e.fingerprintRunId}">sqb run <code>{shortRunId(e.fingerprintRunId)}</code></span>{/if}
 									</td>
 									<td>
-										{#if e.evidenceCount}
+										{#if e.evidenceCount && !app.client.supports('getCheckEvidence')}<span class="faint">{e.evidenceCount}{e.evidenceTruncated ? '+' : ''} rows</span>
+										{:else if e.evidenceCount}
 											<GatedButton requires="view.evidence" size="sm" busy={evidenceBusy === e.id} onclick={() => showEvidence(e.id)}>{e.evidenceCount}{e.evidenceTruncated ? '+' : ''} rows</GatedButton>
 										{:else}<span class="faint">—</span>{/if}
 									</td>
@@ -150,6 +151,8 @@
 						{/each}
 					{:else if !app.can('view.sql')}
 						<p class="faint locked"><LockIcon size={13} /> No access (view.sql)</p>
+					{:else if !app.client.supports('getCheckSql')}
+						<p class="faint">Not in this demo.</p>
 					{:else}
 						<GatedButton requires="view.sql" size="sm" busy={sqlBusy} onclick={showSql} hint="Includes execution errors · viewing is audited">Show SQL</GatedButton>
 						{#if sqlError}<div class="msg err">{sqlError}</div>{/if}

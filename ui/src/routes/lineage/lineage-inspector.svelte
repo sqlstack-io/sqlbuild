@@ -3,7 +3,7 @@
 	import { tick } from 'svelte';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
-	import type { CatalogNode } from '$lib/api';
+	import { opensCheck, type CatalogNode } from '$lib/api';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
@@ -256,7 +256,7 @@
 			<InspectorSection title="Checks">
 				{#snippet meta()}<span>{d.checks.passing} of {d.checks.total} passing</span>{/snippet}
 				{#each d.checkResults as c (c.id)}
-					<a class="check-row" href={to(`/checks/${c.id}`)}>
+					<a class="check-row" href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined}>
 						<i style:background={checkOutcomeTone[c.latest?.outcome ?? 'skipped']}></i><code>{c.name}</code>
 						<span title={runScopePhaseHelp[c.runScopePhase]}>{runScopePhaseLabel[c.runScopePhase]}</span>
 					</a>

@@ -129,10 +129,8 @@
 									</DropdownMenu.Content>
 								</DropdownMenu.Root>
 							{/if}
-						{:else if a.source === 'sso'}
-							<a class="locked" href={to(`/settings/roles?tab=sso`)} title={hint}>See SSO mapping</a>
 						{:else}
-							<span class="locked" title={hint}>{a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
+							<span class="locked" title={hint}>{a.source === 'sso' ? 'Set by SSO' : a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
 						{/if}
 					</td>
 				</tr>
@@ -158,9 +156,6 @@
 	.locked {
 		color: var(--sb-text-faint);
 		font-size: 12px;
-	}
-	a.locked:hover {
-		color: var(--primary);
 	}
 	.add {
 		display: flex;
