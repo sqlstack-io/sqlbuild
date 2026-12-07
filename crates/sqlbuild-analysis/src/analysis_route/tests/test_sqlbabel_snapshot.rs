@@ -38,7 +38,12 @@ fn given_listed_types_when_reading_them_through_sqlbabel_then_each_line_is_the_a
         let types: String = std::fs::read_to_string(format!("{root}/{}", test_case.types))
             .map_err(|error| error.to_string())?;
         let found: Vec<String> = types.lines().map(snapshot_line).collect::<Result<_, _>>()?;
-        assert!(!found.is_empty(), "{}: {} lists no types", test_case.description, test_case.types);
+        assert!(
+            !found.is_empty(),
+            "{}: {} lists no types",
+            test_case.description,
+            test_case.types
+        );
         let path: String = format!("{root}/{}", test_case.accepted);
         // Accepting writes the found lines first, so the comparison below then finds no change.
         if std::env::var(ACCEPT_VARIABLE).as_deref() == Ok("1") {
