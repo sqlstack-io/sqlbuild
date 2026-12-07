@@ -443,10 +443,23 @@ def build_loader_waffle_shop_project_files(*, project_toml: str | None = None) -
     }
 
 
+def rows_loader(rows: str) -> str:
+    """A loader module whose `raw_events` loader returns the Python literal `rows`."""
+
+    return (
+        "from sqlbuild.loaders import loader\n\n"
+        "@loader(write_strategy='replace')\n"
+        "def raw_events(ctx):\n"
+        "    '''Test loader raw_events.'''\n"
+        f"    return {rows}\n"
+    )
+
+
 def build_native_column_project_files(
-    *, columns: tuple[tuple[str, str], ...], rows: str
+    *, columns: tuple[tuple[str, str], ...], loader: str
 ) -> dict[str, str]:
-    """A loader filling `raw_events`, whose sources file declares `columns` as `(name, type)`."""
+    """The loader module `loader`, filling `raw_events`, whose sources file declares `columns` as
+    `(name, type)`."""
 
     declared: str = "".join(
         f"      - name: {name}\n        type: {column_type}\n" for name, column_type in columns
@@ -459,14 +472,7 @@ def build_native_column_project_files(
             "    managed: true\n"
             "    columns:\n" + declared
         ),
-        node_files=node_module_files(
-            "python/nodes/loaders/raw_events.py",
-            "from sqlbuild.loaders import loader\n\n"
-            "@loader(write_strategy='replace')\n"
-            "def raw_events(ctx):\n"
-            "    '''Test loader raw_events.'''\n"
-            f"    return {rows}\n",
-        ),
+        node_files=node_module_files("python/nodes/loaders/raw_events.py", loader),
     )
 
 

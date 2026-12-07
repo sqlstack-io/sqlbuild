@@ -20,7 +20,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.317.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
-  "sqlload-api==0.92.0",
+  "sqlload-api==0.92.1",
   "sqlbabel==0.58.0",
 ]
 
@@ -69,6 +69,7 @@ dev = [
   "dbt-sqlserver>=1.9.0,<1.11",
   "jsonschema>=4.23.0",
   "maturin>=1.9,<2",
+  "polars>=1.0",
   "pre-commit>=4.3.0",
   "pytest>=8.4.2",
   "pytest-cov>=7.0.0",

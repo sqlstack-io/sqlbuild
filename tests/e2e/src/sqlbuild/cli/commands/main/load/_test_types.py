@@ -135,11 +135,11 @@ class HttpLoaderE2ETestCase:
 
 @dataclass(frozen=True)
 class NativeColumnTypesE2ETestCase:
-    """Columns declared as DuckDB types, a loader's rows, and the columns and rows it creates."""
+    """Columns declared as DuckDB types, a loader module, and the columns and rows it creates."""
 
     description: str
     columns: tuple[tuple[str, str], ...]
-    rows: str
+    loader: str
     expected_types: tuple[tuple[str, str], ...]
     expected_rows: tuple[tuple[object, ...], ...]
 
