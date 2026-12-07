@@ -9,6 +9,7 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
 use crate::declarations::models::PersonTriggerRecord;
+use crate::sensors::main::newest_ticks_in::newest_ticks_in;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::SensorFailing;
 use crate::store::errors::ControlError;
@@ -29,7 +30,12 @@ pub async fn list_person_triggers(
     )
     .await?;
     let (transaction, triggers) = triggers_in(transaction, (location_id, target)).await?;
-    let (mut transaction, ticks) = latest_ticks_in(transaction, (location_id, target)).await?;
+    let (transaction, ticks) = latest_ticks_in(transaction, (location_id, target)).await?;
+    let (mut transaction, mut newest) =
+        match triggers.iter().any(|trigger| trigger.job_key.is_none()) {
+            true => newest_ticks_in(transaction, (location_id, target)).await?,
+            false => (transaction, BTreeMap::new()),
+        };
     let mut failing: BTreeMap<Uuid, SensorFailing> = BTreeMap::new();
     for trigger in triggers.iter().filter(|trigger| trigger.job_key.is_none()) {
         let streak;
@@ -46,6 +52,7 @@ pub async fn list_person_triggers(
         .map(|trigger| {
             Ok(PersonTriggerRecord {
                 latest_tick: latest.remove(&trigger.trigger_id),
+                latest_sensor_tick: newest.remove(&trigger.trigger_id),
                 sensor_failing: failing.remove(&trigger.trigger_id),
                 upcoming: upcoming_times(&trigger.definition_json, trigger.next_due_at)?,
                 trigger,

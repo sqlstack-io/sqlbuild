@@ -4269,6 +4269,7 @@ export interface components {
         };
         /** @description A trigger as people list it, with its newest tick so a list needs no read per trigger. */
         PersonTriggerRecord: components["schemas"]["TriggerRecord"] & {
+            latest_sensor_tick?: null | components["schemas"]["PersonSensorEvaluation"];
             latest_tick?: null | components["schemas"]["TickRecord"];
             sensor_failing?: null | components["schemas"]["SensorFailing"];
             /** @description A running schedule's next due times from `next_due_at` on, at most five; empty otherwise. */

@@ -617,6 +617,66 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
             },
         ),
         SnapshotProvidersTestCase(
+            description="a discover function, a sensor and a calendar that inject a provider are its consumers",
+            files=_PROVIDER_PROJECT
+            | {
+                "python/providers/inventory.py": (
+                    "from sqlbuild.providers import Provider\n\n\n"
+                    "class InventoryApi(Provider):\n"
+                    '    """Client for the inventory service."""\n\n'
+                    "    region: str = 'eu'\n"
+                ),
+                "python/nodes/plan/nodes.py": (
+                    "from sqlbuild.discovery import Discovered, discover\n\n\n"
+                    "@discover\n"
+                    "def restock_plan(inventory_api) -> Discovered:\n"
+                    '    """Restock steps."""\n'
+                    "    return Discovered(items=[])\n"
+                ),
+                "orchestration/sensors/stock_sensor.py": (
+                    "from sqlbuild.orchestration import sensor\n"
+                    "@sensor(description='Poll stock.')\n"
+                    "def stock_sensor(ctx, inventory_api):\n"
+                    "    return None\n"
+                ),
+                "orchestration/calendars/restock_calendar.py": (
+                    "from sqlbuild.orchestration import calendar\n"
+                    "@calendar(name='restock_calendar', description='Restock times.', horizon='1d')\n"
+                    "def restock(window, inventory_api):\n"
+                    "    return []\n"
+                ),
+            },
+            environment={},
+            expected_providers={
+                "providers": [
+                    {
+                        "name": "inventory_api",
+                        "class": "python.providers.inventory.InventoryApi",
+                        "description": "Client for the inventory service.",
+                        "path": "python/providers/inventory.py",
+                        "settings": [
+                            {
+                                "name": "region",
+                                "type": "str",
+                                "required": False,
+                                "secret": False,
+                                "env": "REGION",
+                                "description": None,
+                                "missing": False,
+                                "line": 7,
+                            },
+                        ],
+                        "used_by": [
+                            {"kind": "discover", "name": "restock_plan"},
+                            {"kind": "sensor", "name": "stock_sensor"},
+                            {"kind": "calendar", "name": "restock_calendar"},
+                        ],
+                        "nodes": [],
+                    }
+                ]
+            },
+        ),
+        SnapshotProvidersTestCase(
             description="a project without providers publishes no providers document",
             files=_PROVIDER_PROJECT,
             environment={},

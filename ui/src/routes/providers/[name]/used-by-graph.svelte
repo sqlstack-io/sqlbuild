@@ -126,10 +126,11 @@
 		</div>
 	{/if}
 
-	{#if graph.others.length}
+	<!-- Beside the graph, the consumers it doesn't draw; without a graph the sentence above names them. -->
+	{#if graph.others.length && (graph.groups.length || graph.jobs.length)}
 		<p class="others">
 			Also used by
-			{#each graph.others as c, i (c.kind + c.name)}{#if i}, {/if}{consumerKindLabel[c.kind]} <code>{c.name}</code>{/each}, which run inside other nodes or outside jobs.
+			{#each graph.others as c, i (c.kind + c.name)}{#if i}, {/if}{consumerKindLabel[c.kind]} <code>{c.name}</code>{/each}, which {graph.others.length === 1 ? 'runs' : 'run'} inside other nodes or outside jobs.
 		</p>
 	{/if}
 </div>

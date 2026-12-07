@@ -13,3 +13,11 @@ description = "Run the orders build without the staging loader"
 [[roles.orders_runner.grants]]
 nodes = ["orders", "source:raw_shipments"]
 permissions = ["job.run"]
+
+# A role over every node covers the whole target, loader nodes included, so target-wide reads such as the run list are allowed.
+[roles.target_viewer]
+description = "View everything on the target"
+
+[[roles.target_viewer.grants]]
+nodes = ["*"]
+permissions = ["view"]

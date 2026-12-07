@@ -142,3 +142,24 @@ class WatchRunTestCase:
     views: tuple[str, ...]
     expected_exit_code: int
     expected_watches: int
+
+
+@dataclass(frozen=True)
+class AheadOfReleaseTestCase:
+    """The pull requests queued ahead of the release pull request in its merge group, and which
+    of them its hold labels and takes out of the queue."""
+
+    description: str
+    ahead: tuple[str, ...]
+    expected_held: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class HeldGroupTestCase:
+    """A pull request queued ahead of a held group's own, and which of them hold labels and which
+    it takes out of the queue."""
+
+    description: str
+    ahead: str
+    expected_labelled: tuple[str, ...]
+    expected_left_queue: tuple[str, ...]

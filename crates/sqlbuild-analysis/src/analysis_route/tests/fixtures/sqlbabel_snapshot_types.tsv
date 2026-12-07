@@ -1,0 +1,840 @@
+bigquery	ARRAY< FLOAT64(10,2) >
+bigquery	ARRAY< TIMESTAMP_NTZ(0)>
+bigquery	ARRAY<DECIMAL(10,2)>
+bigquery	ARRAY<INT64>
+bigquery	ARRAY<INT>
+bigquery	ARRAY<RANGE<DATE>>
+bigquery	ARRAY<TIMESTAMP WITH TIME ZONE >
+bigquery	ARRAY<TIMESTAMPTZ >
+bigquery	BIGDECIMAL( 38 , 0 )
+bigquery	BIGDECIMAL(10,2)
+bigquery	BIGDECIMAL(40, 5)
+bigquery	BIGINT
+bigquery	BIGINT(10)
+bigquery	BIGNUMERIC
+bigquery	BIGNUMERIC(40)
+bigquery	BIGNUMERIC(40, 5)
+bigquery	BIGNUMERIC(MAX)
+bigquery	BIGNUMERIC(MAX, 10)
+bigquery	BLOB
+bigquery	BOOL
+bigquery	BOOLEAN
+bigquery	BOOLEAN(10)
+bigquery	BYTES(MAX)
+bigquery	CHAR
+bigquery	CHAR(10)
+bigquery	CHARACTER
+bigquery	CHARACTER VARYING(10)
+bigquery	CHARACTER(10)
+bigquery	DATE(10)
+bigquery	DATETIME
+bigquery	DATETIME(0)
+bigquery	DATETIME(10)
+bigquery	DECIMAL( 38 , 0 )
+bigquery	DECIMAL(10, 2)
+bigquery	DECIMAL(10,2)[]
+bigquery	DOUBLE
+bigquery	DOUBLE PRECISION
+bigquery	DOUBLE PRECISION(10)
+bigquery	DOUBLE(10)
+bigquery	FLOAT
+bigquery	FLOAT(10)
+bigquery	FLOAT64
+bigquery	FLOAT64( 38 , 0 )
+bigquery	FLOAT64(10)
+bigquery	FLOAT64(10, 2)
+bigquery	FLOAT64(10,2) []
+bigquery	FLOAT64(MAX)
+bigquery	GEOGRAPHY
+bigquery	GEOGRAPHY(10)
+bigquery	INT
+bigquery	INT(10)
+bigquery	INT64
+bigquery	INT64( 38 , 0 )
+bigquery	INT64(10)
+bigquery	INT64(10,2)
+bigquery	INT64(MAX)
+bigquery	INTERVAL
+bigquery	INT[]
+bigquery	JSON
+bigquery	LONG
+bigquery	LONG(10)
+bigquery	MONEY
+bigquery	NUMBER
+bigquery	NUMBER(10)
+bigquery	NUMBER(10,2)
+bigquery	NUMERIC
+bigquery	NUMERIC( 38 , 0 )
+bigquery	NUMERIC(10)
+bigquery	NUMERIC(10,2)
+bigquery	RANGE<DATE>
+bigquery	RANGE<DATETIME>
+bigquery	RANGE<INT64>
+bigquery	RANGE<TIMESTAMP>
+bigquery	REAL
+bigquery	REAL(10)
+bigquery	SMALLINT
+bigquery	SMALLINT(10)
+bigquery	SMALLINT(10) []
+bigquery	STRING
+bigquery	STRING(MAX)
+bigquery	STRUCT(a INT)
+bigquery	STRUCT(a INTEGER(10) )
+bigquery	STRUCT<r RANGE<DATE>>
+bigquery	TEXT
+bigquery	TEXT(10)
+bigquery	TIMESTAMP
+bigquery	TIMESTAMP WITH TIME ZONE
+bigquery	TIMESTAMP(0)
+bigquery	TIMESTAMPNTZ
+bigquery	TIMESTAMPNTZ(0)
+bigquery	TIMESTAMPNTZ(0) []
+bigquery	TIMESTAMPNTZ(10)
+bigquery	TIMESTAMPTZ
+bigquery	TIMESTAMPTZ(10)
+bigquery	TIMESTAMP_LTZ
+bigquery	TIMESTAMP_LTZ(0)
+bigquery	TIMESTAMP_LTZ(10)
+bigquery	TIMESTAMP_NTZ
+bigquery	TIMESTAMP_NTZ(0)
+bigquery	TIMESTAMP_NTZ(10)
+bigquery	TIMESTAMP_TZ
+bigquery	TIMESTAMP_TZ(0)
+bigquery	TIMESTAMP_TZ(10)
+bigquery	VARCHAR
+bigquery	VARCHAR(10)
+bigquery	VARCHAR(MAX)
+bigquery	bigdecimal
+bigquery	bigdecimal(10)
+bigquery	bool(10)
+bigquery	bytes
+bigquery	character varying
+bigquery	date
+bigquery	decimal
+bigquery	decimal(10)
+bigquery	integer
+bigquery	integer(10)
+bigquery	number( 38 , 0 )
+bigquery	string(10)
+bigquery	timestamp(10)
+bigquery	timestamptz(0)
+clickhouse	BIGINT
+clickhouse	BIGINT(10)
+clickhouse	BLOB
+clickhouse	BOOL(10)
+clickhouse	BOOLEAN
+clickhouse	Bool
+clickhouse	CHAR
+clickhouse	CHAR(10)
+clickhouse	CHAR(3)
+clickhouse	CHARACTER
+clickhouse	CHARACTER VARYING
+clickhouse	CHARACTER VARYING(10)
+clickhouse	CHARACTER(10)
+clickhouse	DATE(10)
+clickhouse	DATETIME(10)
+clickhouse	DECIMAL
+clickhouse	DECIMAL(10)
+clickhouse	DECIMAL(10, 2)
+clickhouse	DECIMAL(10,2)
+clickhouse	DOUBLE
+clickhouse	DOUBLE PRECISION
+clickhouse	DOUBLE PRECISION(10)
+clickhouse	DOUBLE(10)
+clickhouse	Date
+clickhouse	DateTime
+clickhouse	DateTime('UTC')
+clickhouse	FLOAT
+clickhouse	FLOAT(10)
+clickhouse	FLOAT64(10)
+clickhouse	FLOAT64(10,2)
+clickhouse	Float64
+clickhouse	INT
+clickhouse	INT(10)
+clickhouse	INT64(10)
+clickhouse	INT64(10,2)
+clickhouse	INTEGER
+clickhouse	INTEGER(10)
+clickhouse	Int64
+clickhouse	LONG
+clickhouse	LONG(10)
+clickhouse	MONEY
+clickhouse	NOT_A_TYPE
+clickhouse	NUMERIC
+clickhouse	NUMERIC(10)
+clickhouse	NUMERIC(10,2)
+clickhouse	Nullable(String)
+clickhouse	REAL
+clickhouse	REAL(10)
+clickhouse	SMALLINT
+clickhouse	SMALLINT(10)
+clickhouse	STRING(10)
+clickhouse	String
+clickhouse	TEXT
+clickhouse	TIMESTAMP
+clickhouse	TIMESTAMP WITH TIME ZONE
+clickhouse	TIMESTAMP WITHOUT TIME ZONE
+clickhouse	TIMESTAMP(10)
+clickhouse	TIMESTAMPNTZ
+clickhouse	TIMESTAMPNTZ(10)
+clickhouse	TIMESTAMPTZ
+clickhouse	TIMESTAMPTZ(10)
+clickhouse	TIMESTAMP_LTZ
+clickhouse	TIMESTAMP_LTZ(10)
+clickhouse	TIMESTAMP_NTZ
+clickhouse	TIMESTAMP_NTZ(10)
+clickhouse	TIMESTAMP_TZ
+clickhouse	TIMESTAMP_TZ(10)
+clickhouse	TINYINT
+clickhouse	TINYINT(10)
+clickhouse	VARCHAR
+clickhouse	VARCHAR(10)
+databricks	ARRAY< FLOAT64(10,2) >
+databricks	ARRAY< TIMESTAMP_NTZ(0)>
+databricks	ARRAY<DECIMAL(10,2)>
+databricks	ARRAY<INT>
+databricks	ARRAY<TIMESTAMP WITH TIME ZONE >
+databricks	ARRAY<TIMESTAMPTZ >
+databricks	BIGINT
+databricks	BLOB
+databricks	BOOL
+databricks	BOOLEAN
+databricks	BOOLEAN(10)
+databricks	CHAR
+databricks	CHAR(10)
+databricks	CHAR(3)
+databricks	CHARACTER
+databricks	CHARACTER VARYING(10)
+databricks	CHARACTER(10)
+databricks	DATE(10)
+databricks	DATETIME
+databricks	DATETIME(0)
+databricks	DATETIME(10)
+databricks	DECIMAL( 38 , 0 )
+databricks	DECIMAL(10, 2)
+databricks	DECIMAL(10,2)[]
+databricks	DOUBLE
+databricks	DOUBLE PRECISION
+databricks	DOUBLE PRECISION(10)
+databricks	DOUBLE(10)
+databricks	FLOAT
+databricks	FLOAT(10)
+databricks	FLOAT64
+databricks	FLOAT64( 38 , 0 )
+databricks	FLOAT64(10)
+databricks	FLOAT64(10, 2)
+databricks	FLOAT64(10,2) []
+databricks	FLOAT64(MAX)
+databricks	INT
+databricks	INT(10)
+databricks	INT64
+databricks	INT64( 38 , 0 )
+databricks	INT64(10)
+databricks	INT64(10,2)
+databricks	INT64(MAX)
+databricks	INT[]
+databricks	LONG
+databricks	LONG(10)
+databricks	MONEY
+databricks	NOT_A_TYPE
+databricks	NUMERIC
+databricks	NUMERIC( 38 , 0 )
+databricks	NUMERIC(10)
+databricks	NUMERIC(10,2)
+databricks	REAL
+databricks	REAL(10)
+databricks	STRING
+databricks	TEXT
+databricks	TEXT(10)
+databricks	TIME(0)
+databricks	TIME(10)
+databricks	TIMESTAMP
+databricks	TIMESTAMP WITH TIME ZONE
+databricks	TIMESTAMP WITHOUT TIME ZONE
+databricks	TIMESTAMPNTZ
+databricks	TIMESTAMPNTZ(0)
+databricks	TIMESTAMPNTZ(0) []
+databricks	TIMESTAMPNTZ(10)
+databricks	TIMESTAMPTZ
+databricks	TIMESTAMPTZ(10)
+databricks	TIMESTAMP_LTZ
+databricks	TIMESTAMP_LTZ(0)
+databricks	TIMESTAMP_LTZ(10)
+databricks	TIMESTAMP_NTZ
+databricks	TIMESTAMP_NTZ(0)
+databricks	TIMESTAMP_NTZ(10)
+databricks	TIMESTAMP_TZ
+databricks	TIMESTAMP_TZ(0)
+databricks	TIMESTAMP_TZ(10)
+databricks	VARCHAR
+databricks	VARCHAR(10)
+databricks	binary
+databricks	character varying
+databricks	date
+databricks	decimal
+databricks	decimal(10)
+databricks	integer
+databricks	integer(10)
+databricks	string(10)
+databricks	time
+databricks	timestamptz(0)
+duckdb	ARRAY< FLOAT64(10,2) >
+duckdb	ARRAY< TIMESTAMP_NTZ(0)>
+duckdb	ARRAY<DECIMAL(10,2)>
+duckdb	ARRAY<INT>
+duckdb	ARRAY<TIMESTAMP WITH TIME ZONE >
+duckdb	ARRAY<TIMESTAMPTZ >
+duckdb	BIGINT
+duckdb	BOOL
+duckdb	BOOLEAN
+duckdb	BOOLEAN(10)
+duckdb	CHAR
+duckdb	CHAR(10)
+duckdb	CHAR(3)
+duckdb	CHARACTER
+duckdb	CHARACTER VARYING(10)
+duckdb	CHARACTER(10)
+duckdb	DATE(10)
+duckdb	DATETIME
+duckdb	DATETIME(0)
+duckdb	DATETIME(10)
+duckdb	DECIMAL( 38 , 0 )
+duckdb	DECIMAL(10, 2)
+duckdb	DECIMAL(10,2)[]
+duckdb	DOUBLE
+duckdb	DOUBLE PRECISION
+duckdb	DOUBLE PRECISION(10)
+duckdb	DOUBLE(10)
+duckdb	FLOAT64
+duckdb	FLOAT64( 38 , 0 )
+duckdb	FLOAT64(10)
+duckdb	FLOAT64(10, 2)
+duckdb	FLOAT64(10,2) []
+duckdb	FLOAT64(MAX)
+duckdb	INT
+duckdb	INT(10)
+duckdb	INT64
+duckdb	INT64( 38 , 0 )
+duckdb	INT64(10)
+duckdb	INT64(10,2)
+duckdb	INT64(MAX)
+duckdb	INTEGER[]
+duckdb	INT[]
+duckdb	LONG
+duckdb	LONG(10)
+duckdb	MONEY
+duckdb	NOT_A_TYPE
+duckdb	NUMERIC
+duckdb	NUMERIC( 38 , 0 )
+duckdb	NUMERIC(10)
+duckdb	NUMERIC(10,2)
+duckdb	STRING
+duckdb	TEXT
+duckdb	TEXT(10)
+duckdb	TIMESTAMP
+duckdb	TIMESTAMP WITH TIME ZONE
+duckdb	TIMESTAMP WITHOUT TIME ZONE
+duckdb	TIMESTAMPNTZ
+duckdb	TIMESTAMPNTZ(0)
+duckdb	TIMESTAMPNTZ(0) []
+duckdb	TIMESTAMPNTZ(10)
+duckdb	TIMESTAMPTZ
+duckdb	TIMESTAMPTZ(10)
+duckdb	TIMESTAMP_LTZ
+duckdb	TIMESTAMP_LTZ(0)
+duckdb	TIMESTAMP_LTZ(10)
+duckdb	TIMESTAMP_NTZ
+duckdb	TIMESTAMP_NTZ(0)
+duckdb	TIMESTAMP_NTZ(10)
+duckdb	TIMESTAMP_TZ
+duckdb	TIMESTAMP_TZ(0)
+duckdb	TIMESTAMP_TZ(10)
+duckdb	VARCHAR
+duckdb	VARCHAR(10)
+duckdb	character varying
+duckdb	date
+duckdb	decimal
+duckdb	decimal(10)
+duckdb	integer
+duckdb	integer(10)
+duckdb	string(10)
+duckdb	timestamptz(0)
+generic	ARRAY< FLOAT64(10,2) >
+generic	ARRAY< TIMESTAMP_NTZ(0)>
+generic	ARRAY<DECIMAL(10,2)>
+generic	ARRAY<INT>
+generic	ARRAY<TIMESTAMP WITH TIME ZONE >
+generic	ARRAY<TIMESTAMPTZ >
+generic	BIGINT
+generic	BOOL
+generic	BOOLEAN
+generic	BOOLEAN(10)
+generic	CHAR
+generic	CHAR(10)
+generic	CHARACTER
+generic	CHARACTER VARYING(10)
+generic	CHARACTER(10)
+generic	DATE(10)
+generic	DATETIME
+generic	DATETIME(0)
+generic	DATETIME(10)
+generic	DECIMAL( 38 , 0 )
+generic	DECIMAL(10, 2)
+generic	DECIMAL(10,2)[]
+generic	DOUBLE
+generic	DOUBLE PRECISION
+generic	DOUBLE PRECISION(10)
+generic	DOUBLE(10)
+generic	FLOAT64
+generic	FLOAT64( 38 , 0 )
+generic	FLOAT64(10)
+generic	FLOAT64(10, 2)
+generic	FLOAT64(10,2) []
+generic	FLOAT64(MAX)
+generic	INT
+generic	INT(10)
+generic	INT64
+generic	INT64( 38 , 0 )
+generic	INT64(10)
+generic	INT64(10,2)
+generic	INT64(MAX)
+generic	INT[]
+generic	LONG
+generic	LONG(10)
+generic	NUMERIC
+generic	NUMERIC( 38 , 0 )
+generic	NUMERIC(10)
+generic	NUMERIC(10,2)
+generic	TEXT(10)
+generic	TIMESTAMP
+generic	TIMESTAMP WITH TIME ZONE
+generic	TIMESTAMP WITHOUT TIME ZONE
+generic	TIMESTAMPNTZ
+generic	TIMESTAMPNTZ(0)
+generic	TIMESTAMPNTZ(0) []
+generic	TIMESTAMPNTZ(10)
+generic	TIMESTAMPTZ
+generic	TIMESTAMPTZ(10)
+generic	TIMESTAMP_LTZ
+generic	TIMESTAMP_LTZ(0)
+generic	TIMESTAMP_LTZ(10)
+generic	TIMESTAMP_NTZ
+generic	TIMESTAMP_NTZ(0)
+generic	TIMESTAMP_NTZ(10)
+generic	TIMESTAMP_TZ
+generic	TIMESTAMP_TZ(0)
+generic	TIMESTAMP_TZ(10)
+generic	VARCHAR
+generic	VARCHAR(10)
+generic	VARCHAR(MAX)
+generic	character varying
+generic	date
+generic	decimal
+generic	decimal(10)
+generic	integer
+generic	integer(10)
+generic	string(10)
+generic	timestamptz(0)
+mssql	BIGINT
+mssql	BOOL
+mssql	BOOLEAN
+mssql	CHAR
+mssql	CHAR(10)
+mssql	CHARACTER
+mssql	CHARACTER VARYING
+mssql	CHARACTER VARYING(10)
+mssql	CHARACTER(10)
+mssql	DATE
+mssql	DATE(10)
+mssql	DATETIME
+mssql	DATETIME(10)
+mssql	DECIMAL
+mssql	DECIMAL(10)
+mssql	DECIMAL(10,2)
+mssql	DOUBLE
+mssql	DOUBLE PRECISION
+mssql	DOUBLE PRECISION(10)
+mssql	DOUBLE(10)
+mssql	FLOAT
+mssql	FLOAT(10)
+mssql	FLOAT64(10)
+mssql	FLOAT64(10,2)
+mssql	INT
+mssql	INT(10)
+mssql	INT64
+mssql	INT64(10)
+mssql	INT64(10,2)
+mssql	INTEGER
+mssql	INTEGER(10)
+mssql	LONG
+mssql	LONG(10)
+mssql	NUMERIC
+mssql	NUMERIC(10)
+mssql	NUMERIC(10,2)
+mssql	STRING
+mssql	STRING(10)
+mssql	TEXT
+mssql	TEXT(10)
+mssql	TIMESTAMP
+mssql	TIMESTAMP WITH TIME ZONE
+mssql	TIMESTAMP WITHOUT TIME ZONE
+mssql	TIMESTAMPNTZ
+mssql	TIMESTAMPNTZ(10)
+mssql	TIMESTAMPTZ
+mssql	TIMESTAMPTZ(10)
+mssql	TIMESTAMP_LTZ
+mssql	TIMESTAMP_LTZ(10)
+mssql	TIMESTAMP_NTZ
+mssql	TIMESTAMP_NTZ(10)
+mssql	TIMESTAMP_TZ
+mssql	TIMESTAMP_TZ(10)
+mssql	VARCHAR
+mssql	VARCHAR(10)
+postgres	ARRAY< FLOAT64(10,2) >
+postgres	ARRAY< TIMESTAMP_NTZ(0)>
+postgres	ARRAY<DECIMAL(10,2)>
+postgres	ARRAY<INT>
+postgres	ARRAY<TIMESTAMP WITH TIME ZONE >
+postgres	ARRAY<TIMESTAMPTZ >
+postgres	BIGINT
+postgres	BLOB
+postgres	BOOL
+postgres	BOOLEAN
+postgres	BOOLEAN(10)
+postgres	CHAR
+postgres	CHAR(10)
+postgres	CHAR(3)
+postgres	CHARACTER
+postgres	CHARACTER VARYING(10)
+postgres	CHARACTER(10)
+postgres	DATE(10)
+postgres	DATETIME
+postgres	DATETIME(0)
+postgres	DATETIME(10)
+postgres	DECIMAL( 38 , 0 )
+postgres	DECIMAL(10, 2)
+postgres	DECIMAL(10,2)[]
+postgres	DOUBLE
+postgres	DOUBLE PRECISION
+postgres	DOUBLE PRECISION(10)
+postgres	DOUBLE(10)
+postgres	FLOAT(10)
+postgres	FLOAT64( 38 , 0 )
+postgres	FLOAT64(10)
+postgres	FLOAT64(10, 2)
+postgres	FLOAT64(10,2) []
+postgres	FLOAT64(MAX)
+postgres	INT
+postgres	INT(10)
+postgres	INT64
+postgres	INT64( 38 , 0 )
+postgres	INT64(10)
+postgres	INT64(10,2)
+postgres	INT64(MAX)
+postgres	INT[]
+postgres	LONG
+postgres	LONG(10)
+postgres	MONEY
+postgres	NOT_A_TYPE
+postgres	NUMERIC
+postgres	NUMERIC( 38 , 0 )
+postgres	NUMERIC(10)
+postgres	NUMERIC(10,2)
+postgres	REAL(10)
+postgres	SMALLINT
+postgres	SMALLINT(10)
+postgres	STRING
+postgres	TEXT
+postgres	TEXT(10)
+postgres	TIMESTAMP
+postgres	TIMESTAMP WITH TIME ZONE
+postgres	TIMESTAMP WITHOUT TIME ZONE
+postgres	TIMESTAMPNTZ
+postgres	TIMESTAMPNTZ(0)
+postgres	TIMESTAMPNTZ(0) []
+postgres	TIMESTAMPNTZ(10)
+postgres	TIMESTAMPTZ
+postgres	TIMESTAMPTZ(10)
+postgres	TIMESTAMP_LTZ
+postgres	TIMESTAMP_LTZ(0)
+postgres	TIMESTAMP_LTZ(10)
+postgres	TIMESTAMP_NTZ
+postgres	TIMESTAMP_NTZ(0)
+postgres	TIMESTAMP_NTZ(10)
+postgres	TIMESTAMP_TZ
+postgres	TIMESTAMP_TZ(0)
+postgres	TIMESTAMP_TZ(10)
+postgres	TINYINT
+postgres	TINYINT(10)
+postgres	VARCHAR
+postgres	VARCHAR(10)
+postgres	VARCHAR(MAX)
+postgres	bytea
+postgres	character varying
+postgres	date
+postgres	decimal
+postgres	decimal(10)
+postgres	integer
+postgres	integer(10)
+postgres	integer[]
+postgres	string(10)
+postgres	time
+postgres	time without time zone
+postgres	timestamptz(0)
+snowflake	ARRAY< FLOAT64(10,2) >
+snowflake	ARRAY< TIMESTAMP_NTZ(0)>
+snowflake	ARRAY<DECIMAL(10,2)>
+snowflake	ARRAY<INT>
+snowflake	ARRAY<TIMESTAMP WITH TIME ZONE >
+snowflake	ARRAY<TIMESTAMPTZ >
+snowflake	BIGDECIMAL( 38 , 0 )
+snowflake	BIGDECIMAL(10,2)
+snowflake	BIGINT
+snowflake	BIGINT(10)
+snowflake	BIGNUMERIC
+snowflake	BIGNUMERIC( 38 , 0 )
+snowflake	BIGNUMERIC(10)
+snowflake	BOOL
+snowflake	BOOLEAN
+snowflake	BOOLEAN(10)
+snowflake	CHAR
+snowflake	CHAR(10)
+snowflake	CHAR(3)
+snowflake	CHARACTER
+snowflake	CHARACTER VARYING(10)
+snowflake	CHARACTER(10)
+snowflake	DATE(10)
+snowflake	DATETIME
+snowflake	DATETIME(0)
+snowflake	DATETIME(10)
+snowflake	DECIMAL( 38 , 0 )
+snowflake	DECIMAL(10, 2)
+snowflake	DECIMAL(10,2)[]
+snowflake	DOUBLE
+snowflake	DOUBLE PRECISION
+snowflake	DOUBLE PRECISION(10)
+snowflake	DOUBLE(10)
+snowflake	FLOAT
+snowflake	FLOAT(10)
+snowflake	FLOAT64
+snowflake	FLOAT64( 38 , 0 )
+snowflake	FLOAT64(10)
+snowflake	FLOAT64(10, 2)
+snowflake	FLOAT64(10,2) []
+snowflake	FLOAT64(MAX)
+snowflake	GEOGRAPHY
+snowflake	GEOGRAPHY(10)
+snowflake	INT
+snowflake	INT(10)
+snowflake	INT64
+snowflake	INT64( 38 , 0 )
+snowflake	INT64(10)
+snowflake	INT64(10,2)
+snowflake	INT64(MAX)
+snowflake	INT[]
+snowflake	JSON
+snowflake	LONG
+snowflake	LONG(10)
+snowflake	MONEY
+snowflake	NOT_A_TYPE
+snowflake	NUMBER
+snowflake	NUMBER(10)
+snowflake	NUMBER(10,2)
+snowflake	NUMERIC
+snowflake	NUMERIC( 38 , 0 )
+snowflake	NUMERIC(10)
+snowflake	NUMERIC(10,2)
+snowflake	REAL
+snowflake	REAL(10)
+snowflake	SMALLINT
+snowflake	SMALLINT(10)
+snowflake	STRING
+snowflake	TEXT
+snowflake	TEXT(10)
+snowflake	TIMESTAMP
+snowflake	TIMESTAMP WITH TIME ZONE
+snowflake	TIMESTAMP WITHOUT TIME ZONE
+snowflake	TIMESTAMPNTZ
+snowflake	TIMESTAMPNTZ(0)
+snowflake	TIMESTAMPNTZ(0) []
+snowflake	TIMESTAMPNTZ(10)
+snowflake	TIMESTAMPTZ
+snowflake	TIMESTAMPTZ(10)
+snowflake	TIMESTAMP_LTZ
+snowflake	TIMESTAMP_LTZ(0)
+snowflake	TIMESTAMP_LTZ(10)
+snowflake	TIMESTAMP_LTZ(9)
+snowflake	TIMESTAMP_NTZ
+snowflake	TIMESTAMP_NTZ(0)
+snowflake	TIMESTAMP_NTZ(10)
+snowflake	TIMESTAMP_NTZ(9)
+snowflake	TIMESTAMP_TZ
+snowflake	TIMESTAMP_TZ(0)
+snowflake	TIMESTAMP_TZ(10)
+snowflake	TINYINT
+snowflake	TINYINT(10)
+snowflake	VARCHAR
+snowflake	VARCHAR(10)
+snowflake	VARCHAR(16777216)
+snowflake	VARCHAR(MAX)
+snowflake	bigdecimal
+snowflake	bigdecimal(10)
+snowflake	bignumeric(10, 2)
+snowflake	character varying
+snowflake	date
+snowflake	decimal
+snowflake	decimal(10)
+snowflake	integer
+snowflake	integer(10)
+snowflake	number( 38 , 0 )
+snowflake	string(10)
+snowflake	timestamptz(0)
+snowflake	variant
+sqlite	BIGINT
+sqlite	BOOL
+sqlite	BOOLEAN
+sqlite	BOOLEAN(10)
+sqlite	CHAR
+sqlite	CHAR(10)
+sqlite	CHAR(3)
+sqlite	CHARACTER
+sqlite	CHARACTER VARYING
+sqlite	CHARACTER VARYING(10)
+sqlite	CHARACTER(10)
+sqlite	DATE
+sqlite	DATE(10)
+sqlite	DATETIME
+sqlite	DATETIME(10)
+sqlite	DECIMAL
+sqlite	DECIMAL(10)
+sqlite	DECIMAL(10, 2)
+sqlite	DECIMAL(10,2)
+sqlite	DOUBLE
+sqlite	DOUBLE PRECISION
+sqlite	DOUBLE PRECISION(10)
+sqlite	DOUBLE(10)
+sqlite	FLOAT64(10)
+sqlite	FLOAT64(10,2)
+sqlite	INT
+sqlite	INT(10)
+sqlite	INT64
+sqlite	INT64(10)
+sqlite	INT64(10,2)
+sqlite	INTEGER
+sqlite	INTEGER(10)
+sqlite	LONG
+sqlite	LONG(10)
+sqlite	MONEY
+sqlite	NOT_A_TYPE
+sqlite	NUMERIC
+sqlite	NUMERIC(10)
+sqlite	NUMERIC(10,2)
+sqlite	REAL
+sqlite	REAL(10)
+sqlite	SMALLINT
+sqlite	SMALLINT(10)
+sqlite	STRING(10)
+sqlite	TEXT
+sqlite	TEXT(10)
+sqlite	TIMESTAMP
+sqlite	TIMESTAMP WITH TIME ZONE
+sqlite	TIMESTAMP WITHOUT TIME ZONE
+sqlite	TIMESTAMPNTZ
+sqlite	TIMESTAMPNTZ(10)
+sqlite	TIMESTAMPTZ
+sqlite	TIMESTAMPTZ(10)
+sqlite	TIMESTAMP_LTZ
+sqlite	TIMESTAMP_LTZ(10)
+sqlite	TIMESTAMP_NTZ
+sqlite	TIMESTAMP_NTZ(10)
+sqlite	TIMESTAMP_TZ
+sqlite	TIMESTAMP_TZ(10)
+sqlite	VARCHAR
+sqlite	VARCHAR(10)
+tsql	ARRAY< DEC( 38 , 0 ) >
+tsql	ARRAY< FLOAT64(10,2) >
+tsql	ARRAY< TIMESTAMP(10) >
+tsql	ARRAY< TIMESTAMP_LTZ>
+tsql	ARRAY< TIMESTAMP_NTZ(0)>
+tsql	ARRAY<ARRAY< CHARACTER>>
+tsql	ARRAY<DECIMAL(10,2)>
+tsql	ARRAY<INT>
+tsql	ARRAY<STRUCT(a TIMESTAMPNTZ )>
+tsql	ARRAY<TIMESTAMP WITH TIME ZONE >
+tsql	ARRAY<TIMESTAMPTZ >
+tsql	BIGINT
+tsql	BOOL
+tsql	BOOLEAN
+tsql	CHAR
+tsql	CHAR(10)
+tsql	CHAR(3)
+tsql	CHARACTER
+tsql	CHARACTER VARYING(10)
+tsql	CHARACTER(10)
+tsql	DATE(10)
+tsql	DATETIME
+tsql	DATETIME(0)
+tsql	DATETIME(10)
+tsql	DECIMAL( 38 , 0 )
+tsql	DECIMAL(10, 2)
+tsql	DOUBLE
+tsql	DOUBLE PRECISION
+tsql	DOUBLE PRECISION(10)
+tsql	DOUBLE(10)
+tsql	FLOAT
+tsql	FLOAT(10)
+tsql	FLOAT64( 38 , 0 )
+tsql	FLOAT64(10)
+tsql	FLOAT64(10, 2)
+tsql	FLOAT64(MAX)
+tsql	INT
+tsql	INT(10)
+tsql	INT64
+tsql	INT64( 38 , 0 )
+tsql	INT64(10)
+tsql	INT64(10,2)
+tsql	INT64(MAX)
+tsql	JSON
+tsql	LONG
+tsql	LONG(10)
+tsql	MONEY
+tsql	NOT_A_TYPE
+tsql	NUMERIC
+tsql	NUMERIC( 38 , 0 )
+tsql	NUMERIC(10)
+tsql	NUMERIC(10,2)
+tsql	STRING
+tsql	TEXT
+tsql	TEXT(10)
+tsql	TIMESTAMP
+tsql	TIMESTAMP WITH TIME ZONE
+tsql	TIMESTAMP WITHOUT TIME ZONE
+tsql	TIMESTAMPNTZ
+tsql	TIMESTAMPNTZ(0)
+tsql	TIMESTAMPNTZ(10)
+tsql	TIMESTAMPTZ
+tsql	TIMESTAMPTZ(10)
+tsql	TIMESTAMP_LTZ
+tsql	TIMESTAMP_LTZ(0)
+tsql	TIMESTAMP_LTZ(10)
+tsql	TIMESTAMP_NTZ
+tsql	TIMESTAMP_NTZ(0)
+tsql	TIMESTAMP_NTZ(10)
+tsql	TIMESTAMP_TZ
+tsql	TIMESTAMP_TZ(0)
+tsql	TIMESTAMP_TZ(10)
+tsql	UUID
+tsql	VARCHAR
+tsql	VARCHAR(10)
+tsql	VARCHAR(MAX)
+tsql	character varying
+tsql	date
+tsql	decimal
+tsql	decimal(10)
+tsql	integer
+tsql	integer(10)
+tsql	ntext
+tsql	nvarchar(max)
+tsql	string(10)
+tsql	timestamptz(0)
+tsql	uniqueidentifier

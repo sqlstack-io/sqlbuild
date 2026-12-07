@@ -501,7 +501,11 @@ pub struct TriggerRecord {
 pub struct PersonTriggerRecord {
     #[serde(flatten)]
     pub trigger: TriggerRecord,
+    /// A schedule's newest tick.
     pub latest_tick: Option<crate::scheduler::models::TickRecord>,
+    /// A sensor's newest tick, as its own history lists it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_sensor_tick: Option<crate::sensors::models::PersonSensorEvaluation>,
     /// A running schedule's next due times from `next_due_at` on, at most five; empty otherwise.
     pub upcoming: Vec<DateTime<Utc>>,
     /// A sensor whose latest ticks failed: since when and the event it is stuck on.

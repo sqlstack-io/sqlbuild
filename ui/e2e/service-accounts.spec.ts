@@ -9,7 +9,7 @@ const row = (page: Page, name: string) =>
 const panel = (page: Page) => page.getByTestId("service-account-panel");
 
 async function openTab(page: Page, search = "") {
-  await page.goto(`/admin/people?mock&tab=service-accounts${search}`);
+  await page.goto(`/settings/people?mock&tab=service-accounts${search}`);
   await expect(row(page, "orders-deploy")).toBeVisible({ timeout: 20_000 });
 }
 
@@ -89,12 +89,12 @@ test("adding a service account shows its first key once", async ({ page }) => {
 test("with no service accounts the tab explains them, and without permission it says why", async ({
   page,
 }) => {
-  await page.goto("/admin/people?mock&tab=service-accounts&serviceaccounts=none");
+  await page.goto("/settings/people?mock&tab=service-accounts&serviceaccounts=none");
   await expect(page.getByTestId("service-accounts-empty")).toContainText(
     "No service accounts yet",
     { timeout: 20_000 },
   );
-  await page.goto("/admin/people?mock&as=operator&tab=service-accounts");
+  await page.goto("/settings/people?mock&as=operator&tab=service-accounts");
   await expect(
     page.getByText("You don't have access to service accounts"),
   ).toBeVisible({ timeout: 20_000 });

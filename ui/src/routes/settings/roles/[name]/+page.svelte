@@ -55,7 +55,7 @@
 {:else}
 	<div class="flex min-h-0 flex-1 flex-col">
 		<div class="head">
-			<a href={to(`/admin/roles`)} class="back">← Roles</a>
+			<a href={to(`/settings/roles`)} class="back">← Roles</a>
 			<span class="title">{name}</span>
 			{#if r}
 				<RoleSourceBadge role={r} />
