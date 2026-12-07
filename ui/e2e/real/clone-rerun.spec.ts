@@ -167,12 +167,12 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 
 	// The restarted location published again, failing the first plan; the job is planned anew on the new publication.
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
-	await expect(rows).toHaveCount(2, { timeout: 60_000 });
+	await expect(rows).toHaveCount(4, { timeout: 60_000 });
 	const planned = await rows.evaluateAll((els) => els.map((el) => [el.getAttribute('data-node'), el.getAttribute('data-action')]));
-	expect(planned.map(([node]) => node).sort()).toEqual(['model:order_payments', 'model:stg_orders']);
+	expect(planned.map(([node]) => node).sort()).toEqual(['model:order_payments', 'model:order_totals', 'model:stg_orders', 'source:raw_payments']);
 	expect(planned.find(([node]) => node === 'model:stg_orders')?.[1]).toBe('recreate_view');
-	await expect(page.getByTestId('work-plan-summary')).toContainText('2 nodes from prod into dev');
-	await expect(page.getByTestId('plan-runs-job')).toHaveText('Runs the clone job clone_job: copies 2 nodes from prod');
+	await expect(page.getByTestId('work-plan-summary')).toContainText('4 nodes from prod into dev');
+	await expect(page.getByTestId('plan-runs-job')).toHaveText('Runs the clone job clone_job: copies 4 nodes from prod');
 	// No date range, full refresh or build tabs: a clone has none of them.
 	await expect(page.locator('.data')).toHaveCount(0);
 	await expect(page.locator('.summary .tabs')).toHaveCount(0);
