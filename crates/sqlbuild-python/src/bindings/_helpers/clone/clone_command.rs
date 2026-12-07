@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
+use pyo3::IntoPyObject;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
@@ -128,7 +129,7 @@ fn invocation<'py>(
 ) -> PyResult<Invocation<'py>> {
     let project_dir: Bound<'py, PyAny> = match native_field(request, "project_dir")? {
         directory if !directory.is_none() => directory,
-        _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
+        _ => std::env::current_dir()?.into_pyobject(py)?,
     };
     let use_color: bool =
         !native_field(request, "no_color")?.extract::<bool>()? && stdout_supports_color(py)?;
@@ -195,6 +196,21 @@ fn invocation<'py>(
         stream,
         worker,
     })
+}
+
+/// `work` on a connection to the destination, which is closed after it, whether or not it succeeded.
+fn connected<'py, T>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Invocation<'py>,
+    work: impl FnOnce((&Bound<'py, PyAny>, &Bound<'py, PyAny>)) -> PyResult<T>,
+) -> PyResult<T> {
+    let (config, connection) = connect(request, invocation)?;
+    let outcome: PyResult<T> = work((&config, &connection));
+    let closed: PyResult<Bound<'py, PyAny>> =
+        invocation.adapter.call_method1("close", (&connection,));
+    let value: T = outcome?;
+    closed?;
+    Ok(value)
 }
 
 /// Resolve the destination connection config and connect, returning both.
@@ -348,12 +364,9 @@ pub(crate) fn run_clone(
     worker: Option<Arc<WorkerBuild>>,
 ) -> PyResult<i32> {
     let invocation: Invocation<'_> = invocation(py, request, (worker, "stdout"))?;
-    let (config, connection) = connect(request, &invocation)?;
-    let outcome = clone(request, &invocation, (&config, &connection));
-    let closed: PyResult<Bound<'_, PyAny>> =
-        invocation.adapter.call_method1("close", (&connection,));
-    let (pipeline, result, timings) = outcome?;
-    closed?;
+    let (pipeline, result, timings) = connected(request, &invocation, |connected| {
+        clone(request, &invocation, connected)
+    })?;
     log_phase_timings(py, &timings)?;
     let elapsed: f64 = timings
         .iter()
@@ -400,18 +413,19 @@ pub(crate) fn clone_plan_document(
     request: &Bound<'_, PyAny>,
 ) -> PyResult<serde_json::Value> {
     let invocation: Invocation<'_> = invocation(py, request, (None, "stderr"))?;
-    let (config, connection) = connect(request, &invocation)?;
-    let prepared = prepare(request, &invocation, (&config, &connection));
-    let closed: PyResult<Bound<'_, PyAny>> =
-        invocation.adapter.call_method1("close", (&connection,));
-    let (pipeline, _) = prepared?;
-    closed?;
-    let hard_copy: bool = native_field(request, "hard_copy")?.is_truthy()?;
+    let (pipeline, _) = connected(request, &invocation, |connected| {
+        prepare(request, &invocation, connected)
+    })?;
+    let zero_copy: bool = !native_field(request, "hard_copy")?.is_truthy()?
+        && invocation
+            .adapter
+            .call_method0("supports_zero_copy_clone")?
+            .is_truthy()?;
     Ok(serde_json::json!({
         "command": "clone",
         "from": native_field(request, "origin_target_name")?.extract::<String>()?,
         "to": invocation.destination,
-        "nodes": clone_plan_nodes(&pipeline, (&invocation.adapter, hard_copy))?,
+        "nodes": clone_plan_nodes(&pipeline, zero_copy)?,
     }))
 }
 

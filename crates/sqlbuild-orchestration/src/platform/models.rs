@@ -590,7 +590,10 @@ pub enum LocationWork {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         members: Vec<PlanMember>,
         /// What the plan previews: a build's `sqb plan`, or what a clone or janitor would do, planned without running it.
-        #[serde(default, skip_serializing_if = "previews_build")]
+        #[serde(
+            default,
+            skip_serializing_if = "crate::runs::models::RunCommand::is_build"
+        )]
         previews: crate::runs::models::RunCommand,
     },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
@@ -598,11 +601,6 @@ pub enum LocationWork {
         /// The name of whoever asked, which the location prints with the request's reason.
         requested_by: String,
     },
-}
-
-/// Whether a plan previews a build, which its work leaves unsaid.
-fn previews_build(command: &crate::runs::models::RunCommand) -> bool {
-    *command == crate::runs::models::RunCommand::Build
 }
 
 /// One member of a planned group: its job, its stage in the group's order, its frozen nodes and the jobs they pin.

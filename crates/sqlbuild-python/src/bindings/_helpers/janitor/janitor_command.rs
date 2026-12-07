@@ -391,6 +391,15 @@ pub(crate) fn run_janitor_command(py: Python<'_>, request: &Bound<'_, PyAny>) ->
     run_janitor(py, request, None)
 }
 
+/// The project's `[janitor]` settings, from the request's discovered inputs.
+fn janitor_config<'py>(invocation: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    native_field(
+        &native_field(invocation, "discovered_inputs")?,
+        "project_config",
+    )?
+    .getattr("janitor")
+}
+
 /// Run one janitor request; a server run's `worker` records each action as a run node.
 pub(crate) fn run_janitor(
     py: Python<'_>,
@@ -402,9 +411,7 @@ pub(crate) fn run_janitor(
     let style: CliStyle = CliStyle {
         use_color: native_field(&invocation, "use_color")?.extract()?,
     };
-    let janitor: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?
-        .getattr("project_config")?
-        .getattr("janitor")?;
+    let janitor: Bound<'_, PyAny> = janitor_config(&invocation)?;
     let stream: Bound<'_, PyAny> = output_stream(&invocation)?;
     if !native_field(&janitor, "enabled")?.is_truthy()? {
         write(&stream, &janitor_disabled_text(style))?;
@@ -440,9 +447,7 @@ pub(crate) fn janitor_plan_document(
     request: &Bound<'_, PyAny>,
 ) -> PyResult<serde_json::Value> {
     let invocation: Bound<'_, PyAny> = invocation(py, request)?;
-    let janitor: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?
-        .getattr("project_config")?
-        .getattr("janitor")?;
+    let janitor: Bound<'_, PyAny> = janitor_config(&invocation)?;
     if !native_field(&janitor, "enabled")?.is_truthy()? {
         return Err(new_error(
             py,

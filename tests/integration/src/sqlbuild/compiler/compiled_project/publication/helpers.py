@@ -876,6 +876,33 @@ def wait_for_location_work(
     return result
 
 
+def plan_nodes(
+    worker: ScheduledWorker, session: tuple[str, str], command: list[str]
+) -> dict[str, str]:
+    """Each node a person's plan of `command` names, with what it would do to it."""
+    request_id: str = str(uuid4())
+    _ = person_request(
+        worker.api,
+        f"/api/control/locations/{worker.api.location_id}/targets/development/plans",
+        body={"request_id": request_id, "command": command, "fresh": True},
+        session=session,
+    )
+    work: dict[str, Any] = wait_for_location_work(
+        worker.api, request_id, worker.process, worker.log.parent / "location.log"
+    )
+    document: dict[str, Any] = work["result_json"]["outcome"]["document"]
+    return {node["node"]: node["action"] for node in document["nodes"]}
+
+
+def signed_in_admin(worker: ScheduledWorker) -> tuple[str, str]:
+    """An admin's session, once the job the location published has run."""
+    _ = wait_for_run(worker.api, worker.process, worker.log, job_key="annual_orders_job")
+    admin: dict[str, Any] = provision_person(
+        worker.log.parent / "control", "create-user", "orders-admin"
+    )
+    return person_login(worker.api, admin["name"])
+
+
 def network_address() -> str:
     """The IPv4 address other hosts reach this machine on; connecting UDP sends nothing."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:

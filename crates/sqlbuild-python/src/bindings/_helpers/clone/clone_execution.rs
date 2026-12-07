@@ -76,24 +76,22 @@ pub(crate) fn resource_types_by_name(
         .map(|entry| {
             Ok((
                 native_field(entry, "name")?.extract()?,
-                native_field(entry, "key")?
-                    .getattr("resource_type")?
-                    .str()?
-                    .extract()?,
+                resource_type(entry)?,
             ))
         })
         .collect()
 }
 
+/// A plan entry's resource type, such as `model` or `function`.
+fn resource_type(entry: &Bound<'_, PyAny>) -> PyResult<String> {
+    native_field(&native_field(entry, "key")?, "resource_type")?.extract()
+}
+
 /// What a clone would do to each relation, in the order it plans them: the run node, the action, and where it copies from and to. Whether the origin holds a relation shows only when it runs.
 pub(crate) fn clone_plan_nodes(
     pipeline: &Bound<'_, PyAny>,
-    (adapter, hard_copy): (&Bound<'_, PyAny>, bool),
+    zero_copy: bool,
 ) -> PyResult<Vec<serde_json::Value>> {
-    let zero_copy: bool = !hard_copy
-        && adapter
-            .call_method0("supports_zero_copy_clone")?
-            .is_truthy()?;
     let mut origins: HashMap<String, Option<String>> = HashMap::new();
     for entry in entries(pipeline, &ORIGIN_ENTRY_GROUPS)? {
         origins.insert(
@@ -104,10 +102,7 @@ pub(crate) fn clone_plan_nodes(
     let mut nodes: Vec<serde_json::Value> = Vec::new();
     for entry in entries(pipeline, &DESTINATION_ENTRY_GROUPS)? {
         let name: String = native_field(&entry, "name")?.extract()?;
-        let kind: String = native_field(&entry, "key")?
-            .getattr("resource_type")?
-            .str()?
-            .extract()?;
+        let kind: String = resource_type(&entry)?;
         let view: bool = kind == NODE_TYPE_MODEL
             && native_field(&native_field(&entry, "materialization_type")?, "value")?
                 .extract::<String>()?

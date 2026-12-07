@@ -78,7 +78,6 @@ pub(crate) async fn project_run_state(
             transaction = project_planned(transaction, (request.run_id, node_keys)).await?;
             let counts;
             (transaction, counts) = count_nodes(transaction, request.run_id).await?;
-            // The plan replaced the run's nodes, so a reader following changes reads them whole.
             (transaction, _) = query(
                 transaction,
                 "UPDATE sqb_runs SET node_counts_json=$1, node_set_storage_id=$3 WHERE run_id=$2",

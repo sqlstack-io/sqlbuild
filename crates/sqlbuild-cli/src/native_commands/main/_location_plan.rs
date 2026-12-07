@@ -51,7 +51,7 @@ pub(super) async fn plan_location(
     .await
 }
 
-/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
+/// One plan, of a build or of what a clone or janitor would do, with what to keep once its checks pass, an `{"error": ...}` report, or `None` when stopped first; a clone or janitor plans from the live warehouse, so never from the synced copy or a kept plan; `upstream` names the nodes earlier group members build, which a build's plan counts as built.
 async fn plan_one(
     (options, runtime): (&LocationServe, &mpsc::Sender<LocationRuntimeRequest>),
     ((selection, jobs), (settings, given), (fresh, upstream, previews)): (
@@ -74,7 +74,6 @@ async fn plan_one(
         Ok(input) => input,
         Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
     };
-    // A clone or janitor plans from the live warehouse, so it neither reads the synced copy nor reuses a kept plan.
     if previews != RunCommand::Build {
         let request = json!({"plan": {
             "argv": argv,

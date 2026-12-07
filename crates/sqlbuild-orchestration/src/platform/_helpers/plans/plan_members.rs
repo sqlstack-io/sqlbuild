@@ -74,8 +74,7 @@ pub(crate) fn plans_mut(document: &mut Value) -> Vec<&mut Value> {
     }
 }
 
-/// A plan or its failure report; a group's plan answers each of its members, in order, with one.
-/// A build's plan lists its models, and a clone's or janitor's the nodes its run would touch.
+/// A plan listing a build's models, or a clone's or janitor's nodes, or its failure; a group's plan answers each member in order.
 pub(crate) fn plan_shaped(document: &Value, members: &[PlanMember], previews: RunCommand) -> bool {
     let listed = match previews {
         RunCommand::Clone | RunCommand::Janitor => "nodes",

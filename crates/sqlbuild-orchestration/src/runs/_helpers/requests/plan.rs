@@ -20,7 +20,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Needs view on every current node, and run.vars for variables; a refused command, a silent location or a full queue queues nothing.
+/// Needs view on every current node, run.vars for variables, and for a clone or janitor, which reads the live warehouse, its launch permission; a refused command, a silent location or a full queue queues nothing.
 pub(in crate::runs) async fn request_plan_in(
     transaction: ControlTransaction,
     (context, principal_id, planner): (&AuditContext, Uuid, &dyn CommandPlanner),
@@ -68,7 +68,6 @@ pub(in crate::runs) async fn request_plan_in(
             "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
     }
-    // A clone's or janitor's plan reads the live warehouse, so it needs what launching one does.
     let command_action = match frozen.command {
         RunCommand::Clone => Some(Action::RunClone),
         RunCommand::Janitor => Some(Action::RunJanitor),
