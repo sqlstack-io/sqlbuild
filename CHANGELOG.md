@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.312.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.311.0...v0.312.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* build failure codes are now N001-N008; compile codes are unchanged.
+
+### Features
+
+* **ui:** a blocked group member says which failure held it back ([#1992](https://github.com/sqlstack-io/sqlbuild/issues/1992)) ([cd2cf04](https://github.com/sqlstack-io/sqlbuild/commit/cd2cf04ac060ffd89a7427d14a435bca536e25bc))
+
+
+### Bug Fixes
+
+* a check with a result per batch or phase finishes once, with its worst outcome ([#2002](https://github.com/sqlstack-io/sqlbuild/issues/2002)) ([3ce6720](https://github.com/sqlstack-io/sqlbuild/commit/3ce67205aa352695b9d7614885b06028e321a2a4))
+* a model rebuilt unchanged records its build, written at the end of the build ([#2006](https://github.com/sqlstack-io/sqlbuild/issues/2006)) ([9be70de](https://github.com/sqlstack-io/sqlbuild/commit/9be70de62dd1290806c450447d08afc754f714ee))
+* the bootstrap says each target's adapter, so a Snowflake target shows the Cost page against a real server ([#2007](https://github.com/sqlstack-io/sqlbuild/issues/2007)) ([5830a65](https://github.com/sqlstack-io/sqlbuild/commit/5830a65a224796c9aa0747509e72c2a50c309f86))
+* **ui:** run, group run and model pages fit a 390 px phone ([#2005](https://github.com/sqlstack-io/sqlbuild/issues/2005)) ([b5e67cf](https://github.com/sqlstack-io/sqlbuild/commit/b5e67cf5b7881087df8a436c4cf836ec8961bdf2))
+
 ## [0.311.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.310.1...v0.311.0) (2026-12-06)
 
 
