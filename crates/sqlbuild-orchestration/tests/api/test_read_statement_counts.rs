@@ -11,14 +11,15 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 /// Each read's store statements over this target; one query per run, acknowledgement, tick or cost row would add hundreds.
+// The runs listing and the timeline each read started group runs' live node counts in one statement.
 const BUDGETS: [(&str, usize); 13] = [
     ("run acknowledgement write", 10),
     ("condition acknowledgement write", 8),
     ("run acknowledgement list", 5),
     ("condition acknowledgement list", 5),
-    ("runs listing", 8),
+    ("runs listing", 9),
     ("queue listing", 32),
-    ("timeline", 30),
+    ("timeline", 31),
     ("cost summary", 5),
     ("group run nodes", 8),
     ("group run node changes", 8),
