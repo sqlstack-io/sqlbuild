@@ -284,6 +284,34 @@ _INT_MODEL_SQL: str = (
             ),
         ),
         MicrobatchSuccessTestCase(
+            description="full-refresh merge builds its first batch's NULL keys without a merge",
+            setup_sql=(
+                _TS_SOURCE_SQL,
+                "INSERT INTO main.raw_events VALUES (NULL, '2026-01-01 00:30:00', 'a'), "
+                "(2, '2026-01-01 01:30:00', 'b'), (3, '2026-01-01 02:30:00', 'c')",
+                "CREATE TABLE main.orders (id INTEGER, event_time TIMESTAMP, payload VARCHAR)",
+            ),
+            model_sql=_TS_MODEL_SQL,
+            target_schema="main",
+            target_name="orders",
+            incremental_strategy="merge",
+            unique_key=("id",),
+            cursor_column="event_time",
+            cursor_type="timestamp",
+            batch_size="1h",
+            microbatch_start="2026-01-01T00:00:00",
+            microbatch_end="2026-01-01T03:00:00",
+            is_full_refresh=True,
+            cursor_input_relations=(("main.raw_events", "event_time"),),
+            expected_row_count=3,
+            expected_query_results=(
+                (
+                    "SELECT id, payload FROM main.orders ORDER BY payload",
+                    ((None, "a"), (2, "b"), (3, "c")),
+                ),
+            ),
+        ),
+        MicrobatchSuccessTestCase(
             description="equal-bound full refresh executes and reports one limited batch",
             setup_sql=(
                 _TS_SOURCE_SQL,
@@ -1201,6 +1229,33 @@ def test_given_reconciliation_reduces_work_when_enforcing_limit_then_final_set_e
             expected_failed_phase=ExecutionPhase.SCHEMA_CHANGE,
             expected_error_fragment="on_schema_change is set to fail",
             expected_row_count=1,
+            expected_delta_retained=True,
+        ),
+        MicrobatchFailureTestCase(
+            description="merge batch with a NULL key is refused and earlier batches stay",
+            setup_sql=(
+                _TS_SOURCE_SQL,
+                "INSERT INTO main.raw_events VALUES (1, '2026-01-01 00:30:00', 'a'), "
+                "(NULL, '2026-01-01 01:30:00', 'b'), (3, '2026-01-01 02:30:00', 'c')",
+                "CREATE TABLE main.orders (id INTEGER, event_time TIMESTAMP, payload VARCHAR)",
+                "INSERT INTO main.orders VALUES (1, '2026-01-01 00:30:00', 'old_a')",
+            ),
+            model_sql=_TS_MODEL_SQL,
+            target_schema="main",
+            target_name="orders",
+            incremental_strategy="merge",
+            unique_key=("id",),
+            cursor_column="event_time",
+            cursor_type="timestamp",
+            batch_size="1h",
+            microbatch_start="2026-01-01T00:00:00",
+            microbatch_end="2026-01-01T03:00:00",
+            expected_failed_phase=ExecutionPhase.STAGING,
+            expected_error_fragment=(
+                "batch 1: model 'orders' produced 1 rows with a NULL unique_key (id in 1 rows)"
+            ),
+            expected_row_count=1,
+            expected_query_results=(("SELECT id, payload FROM main.orders", ((1, "a"),)),),
             expected_delta_retained=True,
         ),
         MicrobatchFailureTestCase(
