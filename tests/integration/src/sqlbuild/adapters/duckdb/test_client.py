@@ -687,6 +687,10 @@ def test_given_statement_recorder_when_creating_table_then_records_expected_sql(
                 "DELETE FROM recorded_delete_insert WHERE EXISTS "
                 "(SELECT 1 FROM (SELECT * FROM (VALUES (1, 'new')) AS t(id, val)) "
                 'AS __source WHERE recorded_delete_insert."id" = __source."id")',
+                'DELETE FROM recorded_delete_insert WHERE (recorded_delete_insert."id" IS NULL) '
+                "AND EXISTS (SELECT 1 FROM (SELECT * FROM (VALUES (1, 'new')) AS t(id, val)) "
+                'AS __null_key_source WHERE (recorded_delete_insert."id" = __null_key_source."id" '
+                'OR (recorded_delete_insert."id" IS NULL AND __null_key_source."id" IS NULL)))',
                 "INSERT INTO recorded_delete_insert SELECT * FROM "
                 "(VALUES (1, 'new')) AS t(id, val)",
             ),

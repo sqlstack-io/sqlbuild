@@ -698,7 +698,30 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         insert_stmts: tuple[str, ...] = self.render_append(
             destination=destination, sql=sql, columns=columns
         )
-        return (delete_sql, *insert_stmts)
+        return (
+            delete_sql,
+            self._render_null_key_delete(
+                destination=destination, source=f"({sql})", unique_key=unique_key
+            ),
+            *insert_stmts,
+        )
+
+    def _render_null_key_delete(
+        self, *, destination: str, source: str, unique_key: tuple[str, ...]
+    ) -> str:
+        """Delete target rows with a NULL key part that a source row matches, NULL equal to NULL."""
+
+        keys: tuple[str, ...] = tuple(self.render_identifier(key) for key in unique_key)
+        has_null: str = " OR ".join(f"{destination}.{key} IS NULL" for key in keys)
+        matches: str = " AND ".join(
+            f"({destination}.{key} = __null_key_source.{key} "
+            f"OR ({destination}.{key} IS NULL AND __null_key_source.{key} IS NULL))"
+            for key in keys
+        )
+        return (
+            f"DELETE FROM {destination} WHERE ({has_null}) AND EXISTS "
+            f"(SELECT 1 FROM {source} AS __null_key_source WHERE {matches})"
+        )
 
     def render_cursor_window(
         self,
@@ -996,17 +1019,40 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         source_columns: tuple[str, ...] = (),
         exclude_columns: tuple[str, ...] = (),
     ) -> tuple[str, ...]:
+        return self._render_keyed_merge(
+            destination=destination,
+            sql=sql,
+            unique_key=unique_key,
+            source_columns=source_columns,
+            exclude_columns=exclude_columns,
+            key_match="=",
+            column_key=column_name_key,
+        )
+
+    def _render_keyed_merge(
+        self,
+        *,
+        destination: str,
+        sql: str,
+        unique_key: tuple[str, ...],
+        source_columns: tuple[str, ...],
+        exclude_columns: tuple[str, ...],
+        key_match: str,
+        column_key: Callable[[str], str],
+    ) -> tuple[str, ...]:
+        """A MERGE matching keys with `key_match`; `column_key` folds names to compare them."""
+
         immutable_columns: frozenset[str] = frozenset(
-            column_name_key(column) for column in (*unique_key, *exclude_columns)
+            column_key(column) for column in (*unique_key, *exclude_columns)
         )
         join_condition: str = " AND ".join(
-            f"__target.{self.render_identifier(k)} = __source.{self.render_identifier(k)}"
+            f"__target.{self.render_identifier(k)} {key_match} __source.{self.render_identifier(k)}"
             for k in unique_key
         )
         update_assignments: str = ", ".join(
             f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
             for col in source_columns
-            if column_name_key(col) not in immutable_columns
+            if column_key(col) not in immutable_columns
         )
         insert_columns: str = ", ".join(self.render_identifier(col) for col in source_columns)
         insert_values: str = ", ".join(

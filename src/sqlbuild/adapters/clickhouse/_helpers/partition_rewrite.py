@@ -36,6 +36,7 @@ def rewrite_partitions(*, request: PartitionRewrite, executor: RewriteExecutor) 
             relation=request.destination, infix=REWRITE_STAGING_INFIX, digest=digest
         ),
         displaced_predicate=request.displaced_predicate.replace("{delta}", delta),
+        displaced_settings=request.displaced_settings,
     )
 
     def run(sql: str) -> Any:
@@ -53,7 +54,7 @@ def rewrite_partitions(*, request: PartitionRewrite, executor: RewriteExecutor) 
                 for row in run(
                     f"SELECT DISTINCT _partition_id FROM {delta} UNION DISTINCT "
                     f"SELECT DISTINCT _partition_id FROM {request.destination} "
-                    f"WHERE ifNull({tables.displaced_predicate}, 0)"
+                    f"WHERE ifNull({tables.displaced_predicate}, 0){tables.displaced_settings}"
                 ).fetchall()
             )
         )
@@ -124,7 +125,7 @@ def _insert_rewritten_rows(
     run(
         f"INSERT INTO {tables.staging} SELECT * FROM {tables.destination} "
         f"WHERE _partition_id IN ({partition_list}) "
-        f"AND NOT ifNull({tables.displaced_predicate}, 0)"
+        f"AND NOT ifNull({tables.displaced_predicate}, 0){tables.displaced_settings}"
     )
     run(f"INSERT INTO {tables.staging} SELECT * FROM {tables.delta}")
 

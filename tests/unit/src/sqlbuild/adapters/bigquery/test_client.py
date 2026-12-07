@@ -983,7 +983,7 @@ def test_given_delete_insert_cursor_when_rendering_then_bigquery_uses_merge(
             expected_statements=(
                 "MERGE INTO `example-project.dev.orders` AS __target USING "
                 "(SELECT order_id, status, updated_at FROM delta_orders) AS __source "
-                "ON __target.`order_id` = __source.`order_id` "
+                "ON __target.`order_id` IS NOT DISTINCT FROM __source.`order_id` "
                 "WHEN MATCHED THEN UPDATE SET `status` = __source.`status`, "
                 "`updated_at` = __source.`updated_at` "
                 "WHEN NOT MATCHED THEN INSERT (`order_id`, `status`, `updated_at`) "
