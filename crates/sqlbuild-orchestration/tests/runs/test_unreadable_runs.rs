@@ -111,7 +111,7 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
             description: "SQLite",
             backend: Backend::Sqlite,
             expected_queue: (vec![2, 3], vec![1]),
-            expected_claims: vec![2, 3],
+            expected_claims: vec![Some(2), Some(3), None, None],
             expected_status: "failed",
             expected_reason: "run_record_unreadable: missing field `run_id`",
         },
@@ -119,7 +119,7 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
             description: "PostgreSQL",
             backend: Backend::Postgres,
             expected_queue: (vec![2, 3], vec![1]),
-            expected_claims: vec![2, 3],
+            expected_claims: vec![Some(2), Some(3), None, None],
             expected_status: "failed",
             expected_reason: "run_record_unreadable: missing field `run_id`",
         },
@@ -161,9 +161,9 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
                 .await
                 .expect("elect")
                 .expect("leader");
-            let mut claims: Vec<u128> = Vec::new();
+            let mut claims: Vec<Option<u128>> = Vec::new();
             for _ in 0..4 {
-                claims.extend(
+                claims.push(
                     claim_next_run(store, &lease, &BTreeMap::new(), None)
                         .await
                         .expect("claim past the unreadable run")
@@ -205,7 +205,7 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
     let test_cases = [UnaddressableQueuedRunTestCase {
         description: "SQLite",
         backend: Backend::Sqlite,
-        expected_claims: vec![1, 2, 3],
+        expected_claims: vec![Some(1), Some(2), Some(3), None],
         expected_queued: vec!["not-a-run-id"],
     }];
     for test_case in test_cases {
@@ -252,9 +252,9 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
                 .await
                 .expect("elect")
                 .expect("leader");
-            let mut claims: Vec<u128> = Vec::new();
+            let mut claims: Vec<Option<u128>> = Vec::new();
             for _ in 0..4 {
-                claims.extend(
+                claims.push(
                     claim_next_run(store, &lease, &BTreeMap::new(), None)
                         .await
                         .expect("claim past the unaddressable run")

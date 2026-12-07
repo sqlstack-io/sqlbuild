@@ -60,7 +60,7 @@ pub(crate) fn unreadable_run_id(row: &Row, detail: &str) -> Option<Uuid> {
     None
 }
 
-/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it with `log_unreadable_records` once that transaction commits.
+/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it with `logged_unreadable_records` once that transaction commits.
 pub(crate) async fn fail_unreadable_record(
     transaction: ControlTransaction,
     lease: &SchedulerLease,

@@ -1215,7 +1215,8 @@ pub(crate) struct UnreadableQueuedRunTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
-    pub(crate) expected_claims: Vec<u128>,
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
     pub(crate) expected_status: &'static str,
     pub(crate) expected_reason: &'static str,
 }
@@ -1224,6 +1225,7 @@ pub(crate) struct UnreadableQueuedRunTestCase {
 pub(crate) struct UnaddressableQueuedRunTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) expected_claims: Vec<u128>,
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
     pub(crate) expected_queued: Vec<&'static str>,
 }
