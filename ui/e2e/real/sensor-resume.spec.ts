@@ -3,7 +3,7 @@ import { RealServer } from './server';
 
 // Turning a paused event sensor back on while events wait asks whether to catch up on them or skip them, on a real
 // server. Two sensors, paused in code, watch ready_job finish while two of its runs complete. A person who may turn
-// sensors on but not move their cursors (an operator) is offered only catch up. Once that person may (an admin),
+// sensors on but not move their cursors (an operator) is offered only catch up. Once that person may (a project role),
 // one sensor catches up on both events and the other skips them; a third run then reaches each exactly once. Two
 // more, turned on together from the list, are asked about once: cancelling changes neither, and catching up turns
 // both on.
@@ -31,6 +31,7 @@ test.beforeAll(async () => {
 	server.write('orchestration/sensors/catch_up_sensor.py', sensor('catch_up_sensor'));
 	server.write('orchestration/sensors/skip_sensor.py', sensor('skip_sensor'));
 	for (const name of BULK) server.write(`orchestration/sensors/${name}.py`, sensor(name));
+	server.write('roles.toml', `[roles.sensor_keeper]\ndescription = "Move sensors' cursors"\n\n[[roles.sensor_keeper.grants]]\nnodes = ["*"]\npermissions = ["trigger.toggle", "sensor.reset_cursor"]\n`);
 	await server.up();
 	await server.assignRole('colleague', 'operator');
 	for (const _ of [1, 2]) {
@@ -67,7 +68,7 @@ test('a paused sensor with events waiting asks to catch up or skip, offers skip 
 	await expect(dialog).toHaveCount(0);
 	expect((await server.sensor('skip_sensor')).paused).not.toBeNull();
 
-	await server.assignRole('colleague', 'admin');
+	await server.assignRole('colleague', 'sensor_keeper');
 
 	dialog = await open('catch_up_sensor');
 	await dialog.getByRole('radio', { name: /Catch up/ }).check();
