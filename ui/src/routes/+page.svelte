@@ -86,7 +86,7 @@
 			lastRead = { overview: marked, readId, scopeKey: scope.locationId, nodesSettled };
 			return marked;
 		});
-	}, ['runs', 'checks', 'snapshot', 'platform_events', 'triggers'], { raw: true });
+	}, ['runs', 'checks', 'snapshot', 'platform_events', 'triggers', 'warehouse_sync'], { raw: true });
 	const data = $derived(overview.data ?? null);
 	// Null data means the person may view only part of the target, so the page offers others instead.
 	// A reload keeps the previous data, so only a settled, error-free null counts.
