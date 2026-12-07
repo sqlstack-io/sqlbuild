@@ -19,8 +19,8 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
 use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
 use crate::runs::tests::test_types::{
-    AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupQueueTestCase,
-    MixedAdmissionTestCase, RunLifecycleTestCase,
+    AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
+    GroupQueueTestCase, MixedAdmissionTestCase, RunLifecycleTestCase,
 };
 use crate::store::tests::lease_helpers::extend_lease_through_test;
 use crate::store::tests::replica_helpers::second_store;
@@ -897,6 +897,129 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             );
             succeed(store, &claim).await;
             succeed(store, &blocker).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_group_on_a_local_database_file_when_claiming_then_its_members_take_the_file_in_turn_and_another_target_waits()
+ {
+    let test_cases = [
+        GroupDatabaseFileTestCase {
+            description: "SQLite group members share the database file in turn",
+            backend: Backend::Sqlite,
+            expected_claimed_together: 1,
+            expected_jobs: BTreeSet::from(["load_customers", "load_inventory"]),
+        },
+        GroupDatabaseFileTestCase {
+            description: "PostgreSQL group members share the database file in turn",
+            backend: Backend::Postgres,
+            expected_claimed_together: 1,
+            expected_jobs: BTreeSet::from(["load_customers", "load_inventory"]),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let actor = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../../benchmarks/duckshop/edge_cases/orchestration/group_database_file.json",
+            );
+            let case: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop group"))
+                    .expect("group case");
+            let mut input = snapshot(location);
+            for kind in ["jobs", "groups", "connection"] {
+                input.documents.insert(kind.into(), case[kind].clone());
+            }
+            publish_snapshot(store, &input).await.expect("publish");
+            let mut staging = snapshot(location);
+            staging.target = "staging".into();
+            staging
+                .documents
+                .insert("connection".into(), case["connection"].clone());
+            let staging = publish_snapshot(store, &staging)
+                .await
+                .expect("publish staging");
+            request_job_run(
+                store,
+                (&actor, None),
+                &JobRunRequest {
+                    run_id: Uuid::now_v7(),
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "daily".into(),
+                    reason: "Load the warehouse file once".into(),
+                    priority: 1,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("queue group");
+            let mut other = request((location, staging.snapshot_id), 9, 0, &["orders"]);
+            other.target = "staging".into();
+            queue(store, &other).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            advance_groups(
+                store,
+                &lease,
+                (&limits, RunDispatch::from(Some((location, "development")))),
+            )
+            .await
+            .expect("admit group");
+            let mut first = Vec::new();
+            for _ in 0..3 {
+                first.extend(
+                    claim_next_run(store, &lease, &limits, None)
+                        .await
+                        .expect("claim"),
+                );
+            }
+            assert_eq!(
+                first.len(),
+                test_case.expected_claimed_together,
+                "{}: one member opens the file, and the other target waits",
+                test_case.description
+            );
+            assert_eq!(
+                slot_counts(store).await,
+                BTreeMap::from([("warehouse.duckdb".to_owned(), 1)])
+            );
+            succeed(store, &first[0]).await;
+            first.extend(
+                claim_next_run(store, &lease, &limits, None)
+                    .await
+                    .expect("claim after finish"),
+            );
+            assert_eq!(
+                first
+                    .iter()
+                    .map(|claim| claim.request.job_key.as_deref().unwrap_or_default())
+                    .collect::<BTreeSet<_>>(),
+                test_case.expected_jobs,
+                "{}: the other member runs once the file is free",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

@@ -4,23 +4,58 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use serde_json::json;
+use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
-use crate::runs::_helpers::groups::admission::slot_key;
+use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
-use crate::runs::models::{NodeWait, RunClaim, RunOrigin, RunRequest};
+use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
+use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. A rerun or retry starts while another run of its job is running.
+/// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file.
+pub(crate) async fn queued_page(
+    transaction: ControlTransaction,
+    (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
+) -> Result<(ControlTransaction, Vec<(QueueCandidate, Option<String>)>), ControlError> {
+    let (transaction, rows) = query(transaction,
+            &format!("SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
+             AND r.worker_instance IS NULL \
+             AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
+             AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
+             ORDER BY r.priority DESC, r.queued_at, r.run_id LIMIT 100{locking}"),
+            vec![after.map_or(Parameter::Null(ColumnType::Integer), |value| Parameter::Integer(value.request_json.priority)),
+                Parameter::OptionalTime(after.map(|value| value.queued_at)),
+                Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
+                Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
+                Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
+    let page: Vec<QueueCandidate> = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let snapshots: BTreeSet<_> = page
+        .iter()
+        .map(|candidate| candidate.request_json.snapshot_id)
+        .collect();
+    let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
+    let page: Vec<(QueueCandidate, Option<String>)> = page
+        .into_iter()
+        .map(|candidate| {
+            let file = files.get(&candidate.request_json.snapshot_id).cloned();
+            (candidate, file)
+        })
+        .collect();
+    Ok((transaction, page))
+}
+
+/// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. The target's local database `file` is a slot of one for the whole location, which a group's members also take one at a time. A rerun or retry starts while another run of its job is running.
 pub(crate) async fn reserve_claims(
     mut transaction: ControlTransaction,
     request: &RunRequest,
     caps: &BTreeMap<String, NonZeroU32>,
+    file: Option<&str>,
 ) -> Result<(ControlTransaction, bool), ControlError> {
     if let Some(job_key) = request
         .job_key
@@ -56,11 +91,27 @@ pub(crate) async fn reserve_claims(
         for row in rows {
             let sibling: RunRequest = serde_json::from_value(row["request_json"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            siblings_hold.extend(sibling.pools.into_keys());
+            siblings_hold.extend(sibling.pools.keys().map(|pool| slot_key(&sibling, pool)));
+            siblings_hold.extend(file.map(|file| file_slot_key(sibling.location_id, file)));
         }
     }
-    for (pool, slots) in &request.pools {
-        let key = slot_key(request, pool);
+    let mut slots: Vec<(String, PoolSlots, Option<&NonZeroU32>)> = request
+        .pools
+        .iter()
+        .map(|(pool, slots)| (slot_key(request, pool), *slots, caps.get(pool)))
+        .collect();
+    slots.extend(file.map(|file| {
+        let one = NonZeroU32::MIN;
+        (
+            file_slot_key(request.location_id, file),
+            PoolSlots {
+                amount: one,
+                limit: one,
+            },
+            None,
+        )
+    }));
+    for (key, slots, cap) in slots {
         if let Some(parent_id) = request.parent_run_id {
             let inherited;
             (transaction, inherited) = query(
@@ -70,7 +121,7 @@ pub(crate) async fn reserve_claims(
             )
             .await?;
             if !inherited.is_empty() {
-                if siblings_hold.contains(pool) {
+                if siblings_hold.contains(&key) {
                     return Ok((transaction, false));
                 }
                 continue;
@@ -83,7 +134,7 @@ pub(crate) async fn reserve_claims(
             vec![Parameter::Text(key.clone())],
         )
         .await?;
-        let Some(free) = free_slots(&occupied, effective_slots(*slots, caps.get(pool))) else {
+        let Some(free) = free_slots(&occupied, effective_slots(slots, cap)) else {
             return Ok((transaction, false));
         };
         for slot in free {

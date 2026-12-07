@@ -3,14 +3,12 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use sqlbuild_recall::schema::models::ColumnType;
-
 use crate::runs::_helpers::groups::admission::{
     admission_limits, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
-use crate::runs::_helpers::lifecycle::claims::{publish_claim, reserve_claims};
+use crate::runs::_helpers::lifecycle::claims::{publish_claim, queued_page, reserve_claims};
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_run;
 use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
@@ -18,7 +16,6 @@ use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, TransactionMode,
@@ -61,24 +58,14 @@ async fn claim_once(
     };
     let mut after: Option<QueueCandidate> = None;
     loop {
-        let rows;
-        (transaction, rows) = query(transaction,
-            &format!("SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
-             AND r.worker_instance IS NULL \
-             AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
-             AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
-             ORDER BY r.priority DESC, r.queued_at, r.run_id LIMIT 100{locking}"),
-            vec![after.as_ref().map_or(Parameter::Null(ColumnType::Integer), |value| Parameter::Integer(value.request_json.priority)),
-                Parameter::OptionalTime(after.as_ref().map(|value| value.queued_at)),
-                Parameter::OptionalId(after.as_ref().map(|value| value.request_json.run_id)),
-                Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
-                Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
-        if rows.is_empty() {
+        let page: Vec<(QueueCandidate, Option<String>)>;
+        (transaction, page) = queued_page(transaction, (after.as_ref(), dispatch, locking)).await?;
+        if page.is_empty() {
             commit(check_lease(transaction, lease).await?).await?;
             return Ok(None);
         }
-        for row in rows {
-            let candidate: QueueCandidate = decode_row(row)?;
+        for (candidate, file) in page {
+            let file: Option<&str> = file.as_deref();
             if !candidate.request_json.due(transaction.now) {
                 after = Some(candidate);
                 continue;
@@ -92,14 +79,14 @@ async fn claim_once(
                 after = Some(candidate);
                 continue;
             }
-            let wanted = admission_limits(&candidate.request_json, []);
+            let wanted = admission_limits(&candidate.request_json, [], file);
             if earlier_waiter_blocks(&waiters, &candidate, &wanted) {
                 after = Some(candidate);
                 continue;
             }
             let starting;
             (transaction, starting) =
-                reserved_start(transaction, &candidate.request_json, limits).await?;
+                reserved_start(transaction, &candidate.request_json, (limits, file)).await?;
             let Some(starting) = starting else {
                 after = Some(candidate);
                 continue;
@@ -123,14 +110,14 @@ async fn claim_once(
     }
 }
 
-/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent and pools, which the version a member moves to keeps, and a member waiting for them then does no version work.
+/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
 async fn reserved_start(
     transaction: ControlTransaction,
     request: &RunRequest,
-    limits: &BTreeMap<String, NonZeroU32>,
+    (limits, file): (&BTreeMap<String, NonZeroU32>, Option<&str>),
 ) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
     let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
-    let (transaction, reserved) = reserve_claims(transaction, request, limits).await?;
+    let (transaction, reserved) = reserve_claims(transaction, request, limits, file).await?;
     if !reserved {
         let (transaction, _) =
             query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;

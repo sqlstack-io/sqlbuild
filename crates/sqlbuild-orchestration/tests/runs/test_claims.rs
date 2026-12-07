@@ -15,12 +15,12 @@ use uuid::Uuid;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::models::{QueueWait, RunQueueState};
-use crate::runs::tests::claim_helpers::{holders, succeed, waiters};
+use crate::runs::tests::claim_helpers::{holders, publish_on_file, succeed, waiters};
 use crate::runs::tests::helpers::{pool_slots, queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
 use crate::runs::tests::test_types::{
-    BacklogClaimTestCase, GroupLimitTestCase, PriorityClaimsTestCase, QueueStateTestCase,
-    ScopedClaimTestCase,
+    BacklogClaimTestCase, DatabaseFileClaimTestCase, GroupLimitTestCase, PriorityClaimsTestCase,
+    QueueStateTestCase, ScopedClaimTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::store::_helpers::statement_count::STATEMENTS;
@@ -699,6 +699,141 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                 .map(|run| (run.run_id, run.queue.expect("queue state")))
                 .collect();
             assert_eq!(actual, expected, "{}", test_case.description);
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_one_at_a_time_and_another_location_is_not_held()
+ {
+    let test_cases = [
+        DatabaseFileClaimTestCase {
+            description: "SQLite store serialises one location's runs on a file",
+            backend: Backend::Sqlite,
+            expected_claim_order: [1, 3, 2, 4],
+        },
+        DatabaseFileClaimTestCase {
+            description: "PostgreSQL store serialises one location's runs on a file",
+            backend: Backend::Postgres,
+            expected_claim_order: [1, 3, 2, 4],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let file = "/srv/orders/warehouse.duckdb";
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let other = create_location(store, "returns", "test-admin")
+                .await
+                .expect("other location");
+            let development = publish_on_file(store, (location, "development", file)).await;
+            let staging = publish_on_file(store, (location, "staging", file)).await;
+            let elsewhere = publish_on_file(store, (other, "development", file)).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let first = request((location, development), 1, 0, &["orders"]);
+            queue(store, &first).await;
+            let mut claimed = vec![
+                claim_next_run(store, &lease, &limits, None)
+                    .await
+                    .expect("claim")
+                    .expect("claimable"),
+            ];
+            let mut on_staging = request((location, staging), 2, 0, &["customers"]);
+            on_staging.target = "staging".into();
+            let other_location = request((other, elsewhere), 3, 0, &["products"]);
+            let behind = request((location, development), 4, 0, &["inventory"]);
+            for input in [&on_staging, &other_location, &behind] {
+                queue(store, input).await;
+            }
+            claimed.extend(
+                claim_next_run(store, &lease, &limits, None)
+                    .await
+                    .expect("claim elsewhere"),
+            );
+            let mut order: Vec<u128> = claimed
+                .iter()
+                .map(|claim| claim.request.run_id.as_u128())
+                .collect();
+            assert!(
+                claim_next_run(store, &lease, &limits, None)
+                    .await
+                    .expect("claim while the file is held")
+                    .is_none(),
+                "{}: no second run of the location opens the file",
+                test_case.description
+            );
+            let mut queues = Vec::new();
+            for target in ["development", "staging"] {
+                let transaction = begin(store, TransactionMode::Read).await.expect("read");
+                let (transaction, listed) =
+                    list_runs_in(transaction, (location, target), RunsListing::Queue(100))
+                        .await
+                        .expect("queue");
+                commit(transaction).await.expect("commit");
+                queues.extend(
+                    listed
+                        .into_iter()
+                        .map(|run| (run.run_id, run.queue.expect("queue state").waits)),
+                );
+            }
+            assert_eq!(
+                queues,
+                vec![
+                    (
+                        behind.run_id,
+                        vec![
+                            QueueWait::DatabaseFile {
+                                file: file.into(),
+                                holders: vec![first.run_id],
+                            },
+                            QueueWait::EarlierFileRun {
+                                run_id: None,
+                                file: file.into(),
+                            },
+                        ],
+                    ),
+                    (
+                        on_staging.run_id,
+                        vec![QueueWait::DatabaseFile {
+                            file: file.into(),
+                            holders: Vec::new(),
+                        }],
+                    ),
+                ],
+                "{}: the holder in another target is not named",
+                test_case.description
+            );
+            for _ in 0..2 {
+                let holder = claimed
+                    .iter()
+                    .find(|claim| claim.request.location_id == location)
+                    .cloned()
+                    .expect("a run of the location holds the file");
+                succeed(store, &holder).await;
+                claimed.retain(|claim| claim.request.run_id != holder.request.run_id);
+                let next = claim_next_run(store, &lease, &limits, None)
+                    .await
+                    .expect("claim after the file is free")
+                    .expect("claimable");
+                order.push(next.request.run_id.as_u128());
+                claimed.push(next);
+            }
+            assert_eq!(
+                order, test_case.expected_claim_order,
+                "{}",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

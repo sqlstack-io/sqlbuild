@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::groups::admission::{earlier_waiters, limit_waiters, slot_pool};
+use crate::runs::_helpers::groups::admission::{
+    earlier_waiters, limit_waiters, slot_file, slot_pool,
+};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::models::{
@@ -34,8 +36,9 @@ pub(crate) async fn queue_states(
         .collect();
     let (transaction, rows) = query(
         transaction,
-        "SELECT group_key AS held, run_id FROM sqb_concurrency_slots",
-        vec![],
+        "SELECT s.group_key AS held, CASE WHEN r.location_id=$1 AND r.target=$2 THEN s.run_id END AS run_id \
+         FROM sqb_concurrency_slots s LEFT JOIN sqb_runs r ON r.run_id=s.run_id",
+        scope.clone(),
     )
     .await?;
     let slots: Vec<QueueHolder> = decoded(rows)?;
@@ -117,25 +120,37 @@ fn decoded<T: serde::de::DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, Con
     rows.into_iter().map(decode_row).collect()
 }
 
-/// Each group this run takes whose slots running runs hold; slots belong to one location and target.
+/// Each limit this run takes whose slots running runs hold. A pool's slots belong to one location and target; a database file's to the location, whose holders in other targets are not named.
 fn held_limits(
     slots: &[QueueHolder],
     (run_id, limits): (Uuid, &BTreeSet<String>),
 ) -> Vec<QueueWait> {
     let mut waits: Vec<QueueWait> = Vec::new();
     for limit in limits {
+        let mut held = false;
         let mut holders: Vec<Uuid> = Vec::new();
         for slot in slots {
-            if &slot.held == limit && slot.run_id != run_id && !holders.contains(&slot.run_id) {
-                holders.push(slot.run_id);
+            if &slot.held != limit || slot.run_id == Some(run_id) {
+                continue;
+            }
+            held = true;
+            if let Some(holder) = slot.run_id.filter(|holder| !holders.contains(holder)) {
+                holders.push(holder);
             }
         }
-        if !holders.is_empty() {
-            waits.push(QueueWait::PoolFull {
+        if !held {
+            continue;
+        }
+        waits.push(match slot_file(limit) {
+            Some(file) => QueueWait::DatabaseFile {
+                file: file.to_owned(),
+                holders,
+            },
+            None => QueueWait::PoolFull {
                 pool: slot_pool(limit).to_owned(),
                 holders,
-            });
-        }
+            },
+        });
     }
     waits
 }
@@ -150,9 +165,16 @@ fn earlier_runs(
     let mut waits: Vec<QueueWait> = Vec::new();
     for (waiter, limit) in earlier_waiters(waiters, candidate, limits) {
         if ahead.insert(limit) {
-            waits.push(QueueWait::EarlierRun {
-                run_id: here.contains_key(&waiter.run_id).then_some(waiter.run_id),
-                pool: slot_pool(limit).to_owned(),
+            let run_id: Option<Uuid> = here.contains_key(&waiter.run_id).then_some(waiter.run_id);
+            waits.push(match slot_file(limit) {
+                Some(file) => QueueWait::EarlierFileRun {
+                    run_id,
+                    file: file.to_owned(),
+                },
+                None => QueueWait::EarlierRun {
+                    run_id,
+                    pool: slot_pool(limit).to_owned(),
+                },
             });
         }
     }
