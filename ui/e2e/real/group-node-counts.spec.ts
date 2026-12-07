@@ -76,7 +76,7 @@ test('a group run counts a node two of its jobs ran once, while it runs and once
 	// Both code jobs ran the function, so each of their runs holds a row for it.
 	const members = await server.members(groupRunId);
 	const codeRuns = members.filter((m) => m.job_key === 'codes_a_job' || m.job_key === 'codes_b_job').map((m) => `'${m.run_id}'`);
-	expect(server.query(`SELECT count(*) FROM sqb_run_nodes WHERE kind = 'node' AND node_key LIKE '%udf__order_code' AND run_id IN (${codeRuns.join(',')})`).trim()).toBe('2');
+	expect(server.query(`SELECT count(*) FROM sqb_run_nodes WHERE kind = 'node' AND status = 'success' AND node_key LIKE '%udf__order_code' AND run_id IN (${codeRuns.join(',')})`).trim()).toBe('2');
 
 	// Mid-run: the runs list counts 3 of 4 nodes done, and the group's page 4 nodes.
 	await page.goto(`${server.uiUrl}/runs`);
