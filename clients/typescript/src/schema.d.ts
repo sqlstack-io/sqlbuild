@@ -3273,6 +3273,8 @@ export interface components {
         /** @description One location target the person can view, with the actions allowed on at least one of its nodes. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
+            /** @description The target's adapter, such as `snowflake` or `duckdb`, from its current publication; null when it published no connection. */
+            adapter?: string | null;
             /** Format: uuid */
             location_id: string;
             name: string;
@@ -4066,7 +4068,7 @@ export interface components {
         PausedBacklog: {
             /** @description Counted up to 1,000. */
             events: number;
-            /** @description Whether more events follow than were counted. */
+            /** @description Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0. */
             more: boolean;
         };
         /** @description A paused sensor, as a person deciding how to turn it back on sees it. */

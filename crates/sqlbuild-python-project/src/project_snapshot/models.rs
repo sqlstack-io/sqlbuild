@@ -15,6 +15,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::severity;
+use crate::project_snapshot::_helpers::snapshot::snapshot_execution::worst_per_check;
 use crate::project_snapshot::_helpers::snapshot::snapshot_logs::{
     node_log_changes, sink_deliveries, upload_loss,
 };
@@ -563,16 +564,14 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// A skip in a build names the failed node upstream of it; a test or audit run that raised skips what it never checked, with no cause.
+    /// A skip in a build names the failed node upstream of it; a test or audit run that raised skips what it never checked, with no cause. A node finishes once: a finished node returns early, and it is recorded before it is sent, so two threads finishing it at once send one finish.
     fn complete(&self, py: Python<'_>, key: &str, completion: Completion) -> PyResult<()> {
-        if !self.execution.claim.request.selection.contains(key) {
-            return Ok(());
-        }
-        if self
-            .completed
-            .lock()
-            .map_err(|_| poisoned())?
-            .contains_key(key)
+        if !self.execution.claim.request.selection.contains(key)
+            || self
+                .completed
+                .lock()
+                .map_err(|_| poisoned())?
+                .contains_key(key)
         {
             return Ok(());
         }
@@ -594,6 +593,13 @@ impl WorkerBuild {
             (outcome, _) => outcome,
         };
         let skipped_because_of = upstream.filter(|_| outcome == NodeOutcome::Skipped);
+        {
+            let mut completed = self.completed.lock().map_err(|_| poisoned())?;
+            if completed.contains_key(key) {
+                return Ok(());
+            }
+            completed.insert(key.into(), (outcome, skipped_because_of.clone()));
+        }
         if outcome == NodeOutcome::Failed {
             self.first_failure
                 .lock()
@@ -630,10 +636,6 @@ impl WorkerBuild {
                 .map_err(|_| poisoned())?
                 .insert(key.into(), cause);
         }
-        self.completed
-            .lock()
-            .map_err(|_| poisoned())?
-            .insert(key.into(), (outcome, skipped_because_of));
         Ok(())
     }
 
@@ -790,6 +792,18 @@ impl WorkerBuild {
             self.check_cancelled(py)?;
         }
         self.report_attached(py, key, outcome)
+    }
+
+    /// Report each check in `checks` once, with the worst of its outcomes: a microbatch or `delta_and_final` audit has one result per batch or phase under one check, and a check is finished only once. A check is skipped or not run only if every one of its results is.
+    pub fn report_checks(
+        &self,
+        py: Python<'_>,
+        checks: Vec<(String, NodeOutcome)>,
+    ) -> PyResult<()> {
+        for (key, outcome) in worst_per_check(checks) {
+            self.report_attached(py, &key, outcome)?;
+        }
+        Ok(())
     }
 
     /// `finish_attached` without the cancellation check, for a build reporting its checks as it finishes, which a late cancel must not interrupt.
@@ -1467,7 +1481,7 @@ impl NativeOrchestrationWorker {
             ),
             exit_code: Some(exit_code),
         };
-        let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-finished");
+        let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-refused");
         owner
             .runtime
             .block_on(owner.client.report(event_id, change))
@@ -1495,7 +1509,10 @@ impl NativeOrchestrationWorker {
             RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
             _ => outbox.push(request),
         }
-        .map_err(|error| ControlServerLost::new_err(error.to_string()))
+        .map_err(|error| match error {
+            WorkerError::ConflictingChange { .. } => PyRuntimeError::new_err(error.to_string()),
+            error => ControlServerLost::new_err(error.to_string()),
+        })
     }
 
     /// Verify this retained baseline before the caller applies run settings or opens a warehouse.

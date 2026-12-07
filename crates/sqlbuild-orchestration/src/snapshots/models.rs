@@ -205,6 +205,17 @@ pub struct PublishedSnapshot {
     pub connection: Option<ConnectionDetails>,
 }
 
+/// A target with a current publication, at a location that isn't archived.
+#[derive(Debug)]
+pub(crate) struct CurrentTarget {
+    pub(crate) location_id: Uuid,
+    pub(crate) name: String,
+    pub(crate) target: String,
+    pub(crate) snapshot_id: Uuid,
+    /// The adapter its publication's connection names; none when it published no connection.
+    pub(crate) adapter: Option<String>,
+}
+
 /// A target's connection settings as its location publishes them: names only, never a secret.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ConnectionDetails {

@@ -3898,6 +3898,91 @@ def test_given_a_worker_build_when_an_audit_read_is_missing_then_the_audit_is_no
         ), worker.log.read_text()
 
 
+BATCHED_AUDITS: dict[str, dict[str, str]] = json.loads(
+    Path("benchmarks/duckshop/edge_cases/orchestration/batched_audits.json").read_text()
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CheckResultsTestCase(
+            description,
+            "SELECT 1 AS amount",
+            "SELECT amount FROM orders ORDER BY batch_id",
+            "success",
+            [(11,), (rows,)],
+            files={
+                "sql/models/order_events.sql": BATCHED_AUDITS[fixture]["order_events"],
+                "sql/models/orders.sql": BATCHED_AUDITS[fixture]["orders"],
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\ndescription = "Build orders in batches."\n'
+                    'select = "order_events orders"\n'
+                    "\n[settings]\nignore_audit_failures = true\n"
+                ),
+            },
+            expected_checks=[(key, status)],
+        )
+        for description, fixture, rows, key, status in [
+            (
+                "an audit that passes one batch and warns on the next finishes once, warned",
+                "warns_in_one_batch",
+                23,
+                "audit:accepted_values:model:orders:amount",
+                "warn",
+            ),
+            (
+                "an audit that passes every batch and warns on the final table finishes once, warned",
+                "warns_only_on_final",
+                11,
+                "audit:unique:model:orders:amount",
+                "warn",
+            ),
+            (
+                "an error audit that passes one batch and fails the next finishes once, failed",
+                "fails_a_later_batch",
+                23,
+                "audit:accepted_values:model:orders:amount",
+                "failed",
+            ),
+        ]
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_audit_with_a_result_per_batch_when_a_worker_builds_then_its_check_finishes_once_with_the_worst(
+    test_case: CheckResultsTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job"
+        )
+        with sqlite3.connect(worker.control_store) as control:
+            checks: list[tuple[str, str]] = list(
+                control.execute(
+                    "SELECT node_key, status FROM sqb_run_nodes "
+                    "WHERE run_id=? AND kind='check' ORDER BY node_key",
+                    (run["run_id"],),
+                )
+            )
+            finished: list[tuple[str]] = control.execute(
+                "SELECT payload FROM recall_events WHERE run_id=? "
+                "AND event_type='run_check_finished' ORDER BY storage_id",
+                (run["run_id"],),
+            ).fetchall()
+        changes: list[dict[str, Any]] = [json.loads(row[0])["change"]["change"] for row in finished]
+        assert (
+            run["status"],
+            checks,
+            [(change["node_key"], change["outcome"]) for change in changes],
+        ) == (
+            test_case.expected_status,
+            test_case.expected_checks,
+            test_case.expected_checks,
+        ), worker.log.read_text()
+        with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+            assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+
+
 # How long a run may take to start waiting for a node another run holds.
 HELD_NODE_SECONDS: float = 30.0
 # Ingress's loader chain behind an asset with no upstream: ingress alone writes `fetch_steps`.

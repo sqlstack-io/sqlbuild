@@ -1,0 +1,14 @@
+{
+  "warns_in_one_batch": {
+    "order_events": "MODEL (description 'Order events in two batches.', materialized table);\nSELECT 11 AS amount, 1 AS batch_id\nUNION ALL\nSELECT 23 AS amount, 3 AS batch_id\n",
+    "orders": "MODEL (\n  description 'Orders built in two integer batches, with an audit on every batch and the final table.',\n  materialized incremental,\n  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n  microbatch_strategy watermark,\n  cursor batch_id,\n  cursor_type integer,\n  cursor_start 0,\n  cursor_watermark_mode all,\n  cursor_inputs (order_events (column batch_id, roles [filter, watermark])),\n  batch_size '2',\n  batch_concurrency 1,\n  columns (\n    amount (type INTEGER, audits [accepted_values (values [11], severity warn)]),\n    batch_id (type INTEGER),\n  ),\n);\nSELECT amount, batch_id FROM __ref(\"order_events\")\nWHERE batch_id >= __cursor_start() AND batch_id < __cursor_end()\n"
+  },
+  "warns_only_on_final": {
+    "order_events": "MODEL (description 'Order events in two batches.', materialized table);\nSELECT 11 AS amount, 1 AS batch_id\nUNION ALL\nSELECT 11 AS amount, 3 AS batch_id\n",
+    "orders": "MODEL (\n  description 'Orders built in two integer batches, with an audit on every batch and the final table.',\n  materialized incremental,\n  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n  microbatch_strategy watermark,\n  cursor batch_id,\n  cursor_type integer,\n  cursor_start 0,\n  cursor_watermark_mode all,\n  cursor_inputs (order_events (column batch_id, roles [filter, watermark])),\n  batch_size '2',\n  batch_concurrency 1,\n  columns (\n    amount (type INTEGER, audits [unique (severity warn)]),\n    batch_id (type INTEGER),\n  ),\n);\nSELECT amount, batch_id FROM __ref(\"order_events\")\nWHERE batch_id >= __cursor_start() AND batch_id < __cursor_end()\n"
+  },
+  "fails_a_later_batch": {
+    "order_events": "MODEL (description 'Order events in two batches.', materialized table);\nSELECT 11 AS amount, 1 AS batch_id\nUNION ALL\nSELECT 23 AS amount, 3 AS batch_id\n",
+    "orders": "MODEL (\n  description 'Orders built in two integer batches, with an audit on every batch and the final table.',\n  materialized incremental,\n  incremental_strategy delete_insert,\n  incremental_mode microbatch,\n  microbatch_strategy watermark,\n  cursor batch_id,\n  cursor_type integer,\n  cursor_start 0,\n  cursor_watermark_mode all,\n  cursor_inputs (order_events (column batch_id, roles [filter, watermark])),\n  batch_size '2',\n  batch_concurrency 1,\n  columns (\n    amount (type INTEGER, audits [accepted_values (values [11], severity error)]),\n    batch_id (type INTEGER),\n  ),\n);\nSELECT amount, batch_id FROM __ref(\"order_events\")\nWHERE batch_id >= __cursor_start() AND batch_id < __cursor_end()\n"
+  }
+}

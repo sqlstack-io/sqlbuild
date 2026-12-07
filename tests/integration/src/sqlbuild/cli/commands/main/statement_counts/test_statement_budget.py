@@ -49,6 +49,8 @@ _FIRST_BUILD: dict[str, int] = {
 _UNCHANGED_BUILD: dict[str, int] = {
     "CATALOG DUCKDB_VIEWS": 1,
     "CATALOG PRAGMA_TABLE_INFO": 8,
+    # Every model rebuilt unchanged records its build in one write at the end of the build.
+    "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
     "DROP TABLE delta": 4,
     "DROP TABLE relation": 2,
     "DROP TABLE staging": 1,
@@ -56,6 +58,7 @@ _UNCHANGED_BUILD: dict[str, int] = {
     # rows) so a node's success supersedes executions of runs that ended (approved exception).
     "INFORMATION_SCHEMA COLUMNS": 3,
     "INFORMATION_SCHEMA TABLES": 3,
+    "INSERT _sqlbuild_fingerprints": 1,
 }
 
 

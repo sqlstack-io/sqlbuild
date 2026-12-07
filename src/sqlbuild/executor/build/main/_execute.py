@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from typing import Any
@@ -25,6 +26,7 @@ from sqlbuild.executor.build._helpers.retention import (
     reconcile_retention_after_build,
 )
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
+from sqlbuild.executor.build.constants import BUILD_FINGERPRINTS_UNRECORDED_CODE
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
     BuildCustomizations,
@@ -43,6 +45,7 @@ from sqlbuild.executor.load.main._cursor_window import refuse_unusable_windows
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.migrations.main._apply import apply_model_migrations
 from sqlbuild.executor.migrations.main._apply_columns import apply_column_migrations
+from sqlbuild.executor.run.main._held_fingerprints import write_held_fingerprints
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 
@@ -170,15 +173,30 @@ def _execute_build_plan(
     with audit_result_publication_scope(
         plan=plan, storage_database=storage_database, storage_schema=storage_schema
     ):
-        (
-            model_results,
-            seed_results,
-            function_results,
-            load_results,
-            test_results,
-            source_audit_results,
-            end_audit_results,
-        ) = scheduler.run()
+        try:
+            (
+                model_results,
+                seed_results,
+                function_results,
+                load_results,
+                test_results,
+                source_audit_results,
+                end_audit_results,
+            ) = scheduler.run()
+        finally:
+            unrecorded: tuple[int, str] | None = write_held_fingerprints(
+                fingerprint_writes=scheduler.fingerprint_writes,
+                adapter=adapter,
+                connection=scheduler_connection,
+            )
+            if unrecorded is not None:
+                logging.getLogger(__name__).warning(
+                    "%s The fingerprints of %d %s rebuilt unchanged were not recorded: %s",
+                    BUILD_FINGERPRINTS_UNRECORDED_CODE,
+                    unrecorded[0],
+                    "model" if unrecorded[0] == 1 else "models",
+                    unrecorded[1],
+                )
         all_audit_results: tuple[AuditExecutionResult, ...] = _all_audit_results(
             model_results=model_results,
             source_audit_results=source_audit_results,
@@ -208,6 +226,12 @@ def _execute_build_plan(
         audit_result_projection_written_count=projection.written_count,
         audit_result_projection_failed_count=projection.failed_count,
     )
+    if unrecorded is not None:
+        result = replace(
+            result,
+            unrecorded_fingerprint_count=unrecorded[0],
+            unrecorded_fingerprint_error=unrecorded[1],
+        )
     if result.status == BuildStatus.SUCCESS:
         _ = reconcile_retention_after_build(
             plan=plan,

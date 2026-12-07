@@ -181,7 +181,7 @@ pub enum SensorResume {
 pub struct PausedBacklog {
     /// Counted up to 1,000.
     pub events: usize,
-    /// Whether more events follow than were counted.
+    /// Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0.
     pub more: bool,
 }
 
