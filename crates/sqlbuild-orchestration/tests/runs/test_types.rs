@@ -1229,3 +1229,11 @@ pub(crate) struct UnaddressableQueuedRunTestCase {
     pub(crate) expected_claims: Vec<Option<u128>>,
     pub(crate) expected_queued: Vec<&'static str>,
 }
+
+/// A running group whose first member's stored record is unreadable, beside an unrelated ad hoc run: the runs claimed, and each run's job, status and reason once the group has finished.
+pub(crate) struct UnreadableGroupMemberTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_claimed: BTreeSet<&'static str>,
+    pub(crate) expected_ended: Vec<(&'static str, &'static str, &'static str)>,
+}

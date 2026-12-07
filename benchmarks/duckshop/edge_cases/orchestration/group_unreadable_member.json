@@ -1,0 +1,15 @@
+{
+  "description": "A daily group of three loads: build_customers depends on load_orders, and load_inventory depends on nothing. When load_orders' stored record can't be read, it fails on its own, build_customers is skipped, load_inventory and unrelated runs still run, and the group ends failed.",
+  "jobs": {
+    "load_orders": {"description": "Load orders", "selection": ["orders"]},
+    "build_customers": {"description": "Build customers from orders", "selection": ["customers"]},
+    "load_inventory": {"description": "Load inventory", "selection": ["inventory"]}
+  },
+  "groups": {
+    "daily": {
+      "description": "Daily loads",
+      "selection": ["orders", "customers", "inventory"],
+      "jobs": {"load_orders": [], "build_customers": ["load_orders"], "load_inventory": []}
+    }
+  }
+}
