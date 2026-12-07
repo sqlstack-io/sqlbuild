@@ -82,6 +82,8 @@ jobs:
       # Takes held pull requests out of the merge queue, which the delivery app is granted.
       - name: Create delivery token
         id: delivery-token
+        # Without the token, hold still labels and cancels with github.token; it must not stop merges.
+        continue-on-error: true
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         uses: actions/create-github-app-token@v2
         with:
@@ -100,7 +102,7 @@ jobs:
       - name: Hold releasable merges during a release attempt
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         env:
-          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token || github.token }}
           # The delivery app is not granted commit statuses or workflow runs; the workflow's token
           # reads them and cancels the held group's runs.
           WORKFLOW_GH_TOKEN: ${{ github.token }}

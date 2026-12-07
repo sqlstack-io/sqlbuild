@@ -152,3 +152,14 @@ class AheadOfReleaseTestCase:
     description: str
     ahead: tuple[str, ...]
     expected_held: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class HeldGroupTestCase:
+    """A pull request queued ahead of a held group's own, and which of them hold labels and which
+    it takes out of the queue."""
+
+    description: str
+    ahead: str
+    expected_labelled: tuple[str, ...]
+    expected_left_queue: tuple[str, ...]

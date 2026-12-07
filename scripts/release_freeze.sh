@@ -163,11 +163,14 @@ hold() {
     echo "Its pull requests go back in the queue by themselves once the release merges or its"
     echo "checks fail. The hold lifts ${FREEZE_MINUTES} minutes after the release checks started."
   } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
+  # The group also holds the pull requests queued ahead of its own, which their own groups let
+  # through; only its own pull request, named by its head commit, leaves the queue.
+  own="$(git log -1 --format=%s "${head}" | { grep -Eo '\(#[0-9]+\)$' || true; } | tr -d '(#)')"
   group_pull_requests "${base}" "${head}" \
     | while read -r pr; do
       if gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/labels" \
         -f "labels[]=${LABEL}" > /dev/null; then
-        leave_queue "${pr}"
+        [[ "${pr}" != "${own}" ]] || leave_queue "${pr}"
       else
         echo "::warning::Could not label #${pr} ${LABEL}; it goes back in the queue by hand"
       fi

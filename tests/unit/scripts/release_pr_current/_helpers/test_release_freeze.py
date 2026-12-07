@@ -10,6 +10,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     DraftReleaseHoldTestCase,
     FreezeSequenceTestCase,
     GroupQueueTimeTestCase,
+    HeldGroupTestCase,
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
     RefreshedReleaseTestCase,
@@ -666,3 +667,37 @@ def test_given_releasable_pull_requests_queued_ahead_of_the_release_when_its_gro
     assert held.returncode == 0, held.stdout + held.stderr
     assert tuple(sorted(logged(harness, _LABELLED))) == test_case.expected_held
     assert tuple(sorted(logged(harness, _LEFT_QUEUE))) == test_case.expected_held
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldGroupTestCase(
+            description="a ci pull request ahead of the held one stays queued",
+            ahead="ci: cache builds (#1780)",
+            expected_labelled=("1780", "1781"),
+            expected_left_queue=("1781",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_held_group_with_a_pull_request_ahead_when_holding_then_only_its_own_leaves_the_queue(
+    tmp_path: Path, test_case: HeldGroupTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    base: str = history_sha(harness, "HEAD")
+    ahead: str = commit_on(harness, base, test_case.ahead, branch="queue")
+    head: str = commit_on(harness, ahead, "feat: loads report their rows (#1781)", branch="queue")
+    held: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending",
+            release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),),
+            queued=((1780, 1), (1781, 1)),
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("hold", base, head),
+    )
+    assert held.returncode == 1, held.stdout + held.stderr
+    assert tuple(sorted(logged(harness, _LABELLED))) == test_case.expected_labelled
+    assert tuple(logged(harness, _LEFT_QUEUE)) == test_case.expected_left_queue
