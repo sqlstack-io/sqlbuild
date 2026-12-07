@@ -1,7 +1,7 @@
 // Plain one-line summaries of run events; the raw type stays available as a tooltip.
 
-import type { RunEdge, RunEvent, RunEventLevel, RunEventPhase, RunNode, RunOutputLine } from '$lib/api';
-import { describeNodeWaits, eventTone, shortRunId } from '$lib/operate/labels';
+import type { RunCommand, RunEdge, RunEvent, RunEventLevel, RunEventPhase, RunNode, RunOutputLine } from '$lib/api';
+import { describeNodeWaits, eventTone, nodeActionLabel, shortRunId } from '$lib/operate/labels';
 import { fullStamp } from './stamps';
 import { CHECK_FAILED_CODE } from './failures';
 import { checksOf, checksText, worstCheck, type CheckResult } from './checks';
@@ -348,19 +348,24 @@ export type NodeOutcomes = {
 	edges?: readonly RunEdge[];
 };
 
-/** A node line's tag: built or merged, a warned check, failed, skipped, building or not run. */
+/** What a clone or janitor run is doing to a node while it runs, where a build says `building`. */
+const DOING: Partial<Record<RunCommand, string>> = { clone: 'copying', janitor: 'cleaning up' };
+
+/** What a clone or janitor run did to a node that succeeded, in its own words (copied, archived…). */
+const doneText = (n: RunNode) => (n.action ? nodeActionLabel[n.action] : null);
+
 /**
- * A node line's tag names its build (built, merged, failed…), coloured by its worst outcome, checks
- * included; never `check`, which is for checks run on their own, as in a `sqb test` run.
+ * A node line's tag names what was done to it (built, merged, copied, archived, failed…), coloured by its worst
+ * outcome, checks included; never `check`, which is for checks run on their own, as in a `sqb test` run.
  */
-function nodeTag(n: RunNode, checks: readonly RunEvent[]): LogEntry['tag'] {
+function nodeTag(n: RunNode, checks: readonly RunEvent[], work: RunCommand): LogEntry['tag'] {
 	if (n.status === 'success' || n.status === 'warn') {
 		const warned = n.status === 'warn' || checks.some((c) => c.level !== 'info');
-		return { text: n.kind === 'incremental' ? 'merged' : 'built', tone: warned ? TAG_TONE.warn : TAG_TONE.ok };
+		return { text: doneText(n) ?? (n.kind === 'incremental' ? 'merged' : 'built'), tone: warned ? TAG_TONE.warn : TAG_TONE.ok };
 	}
 	if (n.status === 'failed') return { text: 'failed', tone: TAG_TONE.err };
 	if (n.status === 'skipped') return { text: 'skipped', tone: TAG_TONE.quiet };
-	if (n.status === 'running') return { text: 'building', tone: TAG_TONE.run };
+	if (n.status === 'running') return { text: DOING[work] ?? 'building', tone: TAG_TONE.run };
 	return { text: 'not run', tone: TAG_TONE.quiet };
 }
 
@@ -421,7 +426,7 @@ const codeOf = (n: RunNode) => (n.status === 'failed' && n.errorCode && n.errorC
  * What a node did, in words on one line: its outcome, rows, time and checks, with a warning or failed check named
  * on it. A running node's time so far is left to where the line is drawn (`LogEntry.since`).
  */
-function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string | null): string {
+function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string | null, work: RunCommand): string {
 	const took = n.startedAt && n.endedAt ? secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt)) : null;
 	const rows = rowsText(n);
 	const join = (parts: (string | null | false)[]) => parts.filter(Boolean).join(' · ');
@@ -430,6 +435,8 @@ function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string 
 		case 'warn': {
 			const warned = outcomeTone(n, results).level === 'warn';
 			if (n.noChangeReason && !warned) return join(['✓ no change', n.noChangeReason, took, checksText(results)]);
+			const done = doneText(n);
+			if (done) return join([`${warned ? '⚠' : '✓'} ${done}`, took, warningsText(n)]);
 			return join([`${warned ? '⚠' : '✓'} ${BUILT[n.kind ?? 'table'] ?? `built ${n.kind}`}`, rows, took, checksText(results), warningsText(n)]);
 		}
 		case 'failed': {
@@ -441,8 +448,9 @@ function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string 
 			return join([`✗ failed ${said}`, where]);
 		}
 		case 'skipped':
-			return join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]);
+			return join(['⊘ skipped', doneText(n) ?? skip?.replace(/^skipped: /, '') ?? null]);
 		case 'running':
+			if (DOING[work]) return `▸ ${DOING[work]}`;
 			return join([`▸ ${BUILDING[n.kind ?? 'table'] ?? `building ${n.kind}`}`, rows]);
 		case 'pending':
 			return '· waiting';
@@ -452,22 +460,22 @@ function outcomeWords(n: RunNode, results: readonly CheckResult[], skip: string 
 }
 
 /** Each node's log line, kept with what it was built from: the node's object, its events and why it was skipped. */
-const nodeLineOf = new WeakMap<RunNode, { events: number; last: RunEvent | undefined; skip: string | null; lines: LogEntry[] }>();
+const nodeLineOf = new WeakMap<RunNode, { events: number; last: RunEvent | undefined; skip: string | null; work: RunCommand; lines: LogEntry[] }>();
 
 /** A node's line, built again only when the node, its events or why it was skipped changed. */
-function cachedNodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null): LogEntry[] {
+function cachedNodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null, work: RunCommand): LogEntry[] {
 	const held = nodeLineOf.get(n);
-	if (held && held.events === evs.length && held.last === evs.at(-1) && held.skip === skip) return held.lines;
-	const lines = nodeLine(n, evs, skip);
-	nodeLineOf.set(n, { events: evs.length, last: evs.at(-1), skip, lines });
+	if (held && held.events === evs.length && held.last === evs.at(-1) && held.skip === skip && held.work === work) return held.lines;
+	const lines = nodeLine(n, evs, skip, work);
+	nodeLineOf.set(n, { events: evs.length, last: evs.at(-1), skip, work, lines });
 	return lines;
 }
 
 /** A node's one log line, or none before it starts. */
-function nodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null): LogEntry[] {
+function nodeLine(n: RunNode, evs: readonly RunEvent[], skip: string | null, work: RunCommand): LogEntry[] {
 	const at = n.startedAt ?? n.endedAt ?? evs[0]?.occurredAt;
 	if (!at || n.status === 'pending') return [];
-	return [new NodeLine(n, evs, skip, at)];
+	return [new NodeLine(n, evs, skip, at, work)];
 }
 
 /**
@@ -493,9 +501,10 @@ class NodeLine implements LogEntry {
 	readonly since?: string;
 	readonly #events: readonly RunEvent[];
 	readonly #skip: string | null;
+	readonly #work: RunCommand;
 	#words: { text: string; title: string; details: [string, string][] } | undefined;
 
-	constructor(n: RunNode, evs: readonly RunEvent[], skip: string | null, at: string) {
+	constructor(n: RunNode, evs: readonly RunEvent[], skip: string | null, at: string, work: RunCommand) {
 		const checks = evs.filter((e) => e.type === 'audit_completed');
 		this.checks = checksOf(checks);
 		const { level, tone } = outcomeTone(n, this.checks);
@@ -505,12 +514,13 @@ class NodeLine implements LogEntry {
 		this.nodeKey = n.nodeKey;
 		this.level = level;
 		this.tone = tone;
-		this.tag = nodeTag(n, checks);
+		this.tag = nodeTag(n, checks, work);
 		this.node = n;
 		this.code = codeOf(n);
 		if (n.status === 'running' && n.startedAt) this.since = n.startedAt;
 		this.#events = evs;
 		this.#skip = skip;
+		this.#work = work;
 	}
 
 	get text(): string {
@@ -542,7 +552,7 @@ class NodeLine implements LogEntry {
 			...(where ? [['Location', where] as [string, string]] : []),
 			...(n.status === 'skipped' && skip ? [['Why', skip.replace(/^skipped: /, '')] as [string, string]] : [])
 		];
-		this.#words = { text: outcomeWords(n, this.checks, skip), title: this.#events.map((e) => `${e.type}: ${e.message}`).join('\n'), details };
+		this.#words = { text: outcomeWords(n, this.checks, skip, this.#work), title: this.#events.map((e) => `${e.type}: ${e.message}`).join('\n'), details };
 		return this.#words;
 	}
 }
@@ -556,7 +566,8 @@ export function withoutAuditQueries(entries: readonly LogEntry[]): LogEntry[] {
 type OutputLine = RunOutputLine & { runId: string };
 
 /** One run's log as read so far: its events and its nodes' `ctx.log` lines in the order read, and what it printed. */
-export type RunLog = { id: string; events: readonly RunEvent[]; logs: readonly RunEvent[]; output: readonly OutputLine[] };
+/** A run's log as read so far; `work` is what the run does to its nodes, a build when absent. */
+export type RunLog = { id: string; events: readonly RunEvent[]; logs: readonly RunEvent[]; output: readonly OutputLine[]; work?: RunCommand };
 
 // Where a part's lines come from, in the order a stable sort keeps for equal times: run lines (events, then
 // `ctx.log` lines), node lines, failed queries no node took, then what was printed.
@@ -762,7 +773,7 @@ function update(part: LogPart, log: RunLog | undefined, changed: Iterable<number
 	else for (const p of new Set([...dirty, ...reskip])) skipOf(p);
 	for (const p of dirty) {
 		const n = part.nodes[p];
-		const line = n ? (cachedNodeLine(n, part.nodeEvents[p], part.skips[p])[0] ?? null) : null;
+		const line = n ? (cachedNodeLine(n, part.nodeEvents[p], part.skips[p], log?.work ?? 'build')[0] ?? null) : null;
 		const was = part.nodeLines[p];
 		if (line === was) continue;
 		if (was) out.push({ at: was.at, source: NODE_LINE, index: p });

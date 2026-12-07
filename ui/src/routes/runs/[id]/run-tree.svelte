@@ -41,6 +41,7 @@
 		origin,
 		now,
 		live,
+		done = 'built',
 		mode = 'timeline',
 		ui = $bindable(),
 		selectedKeys,
@@ -63,6 +64,8 @@
 		origin: number;
 		now: number;
 		live: boolean;
+		/** What a node that succeeded is called in the counts: `built`, or `done` for a clone or janitor run. */
+		done?: string;
 		mode?: 'timeline' | 'filter';
 		ui: TreeUi;
 		/** The node keys the selection holds; null when nothing is selected. */
@@ -248,7 +251,7 @@
 		}
 	}
 
-	const countsOf = (c: RowCounts) => countsText(c, live);
+	const countsOf = (c: RowCounts) => countsText(c, live, done);
 	/** About how wide a character of a bar's words is, in pixels. */
 	const CHAR_PX = 6.5;
 	/** A finished row's words: the clock no longer changes them, so a tick doesn't work them out again. */
