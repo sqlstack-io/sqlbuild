@@ -1,6 +1,8 @@
 //! Shared HTTP transport bounds for the server and native clients.
 
 pub const BODY_BYTES: usize = 64 * 1024 * 1024;
+/// The most of a server's refusal reason a client keeps, so a proxy's long answer can't fill a run's record.
+pub(crate) const MAX_REFUSAL_REASON_CHARS: usize = 1000;
 /// A gzip body may decompress to this many bytes; a parsed snapshot holds about 7.6 times its JSON size.
 pub(crate) const DECOMPRESSED_BODY_BYTES: usize = 320 * 1024 * 1024;
 pub(crate) const GZIP_ENCODING: &str = "gzip";

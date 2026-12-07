@@ -37,6 +37,7 @@ pub struct AuthoredSensor {
     #[pyo3(from_py_with = authored_setting)]
     pub timeout_seconds: Value,
     pub default_status: String,
+    pub on_resume: Option<String>,
     pub targets: Vec<String>,
     #[pyo3(attribute("_declared_at"))]
     pub declared_at: Option<(String, u32)>,

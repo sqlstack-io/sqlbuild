@@ -25,6 +25,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
+	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
@@ -140,18 +141,13 @@
 	/** Runs holding a pool's slots now, where the server reports them. */
 	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
 	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length)));
-	let actionError = $state<string | null>(null);
-
-	async function toggleTrigger(t: Trigger) {
+	// Turning on a paused sensor with missed events asks what to do with them first.
+	const changes = new TriggerChanges(() => triggers.refresh());
+	function toggleTrigger(trigger: Trigger) {
 		const scope = app.scope;
 		if (!scope) return;
-		actionError = null;
-		try {
-			await app.client.setTriggerStates(scope, [t.id], t.state === 'running' ? 'paused' : 'running');
-			triggers.refresh();
-		} catch (e) {
-			actionError = e instanceof Error ? e.message : String(e);
-		}
+		const state = trigger.state === 'running' ? 'paused' : 'running';
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume) });
 	}
 
 	const targetBlocked = $derived(!!def?.targets && !def.targets.includes(app.target?.name ?? ''));
@@ -182,6 +178,24 @@
 	{/if}
 </AppTopbar>
 
+{#if changes.choosing}
+	<!-- Loaded when a sensor asks, so the page doesn't carry the dialog's code. -->
+	{#await import('$lib/components/operate/resume-dialog.svelte') then { default: ResumeDialog }}
+	<ResumeDialog
+		open
+		sensors={changes.choosing.sensors}
+		canSkip={app.can('sensor.reset_cursor')}
+		action={changes.choosing.action}
+		busy={changes.busy}
+		error={changes.choiceError}
+		onconfirm={(choice) => changes.resume(choice)}
+		onclose={() => changes.close()}
+	/>
+	{:catch e}
+		<p class="px-4 py-2 text-sm text-destructive" role="alert">Couldn't open the question about missed events: {e instanceof Error ? e.message : e}. Reload the page.</p>
+	{/await}
+{/if}
+
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
@@ -193,7 +207,7 @@
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)")}>
-						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
+						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle || changes.busy} onclick={() => toggleTrigger(t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
 				</span>
 			{/each}
@@ -209,7 +223,7 @@
 	{:else if job.data === null}
 		<div class="msg">No job or group <code>{name}</code> in {app.location?.name}.</div>
 	{/if}
-	{#if actionError}<div class="msg err">{actionError}</div>{/if}
+	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
 
 	{#if def}
 		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />

@@ -37,7 +37,7 @@ pub enum WorkerError {
         silence = spoken(&WORKER_SILENCE_LIMIT)
     )]
     ControlGrace { value: String },
-    /// The run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.
+    /// The server refused a request and said why, or the run's lifecycle changes could not be delivered: the server refused them or stayed unreachable past the grace period.
     #[error("{0}")]
     Unreported(String),
     /// A change reused the event ID of a different change already queued, which the server would refuse; the first is kept and this one is not sent.

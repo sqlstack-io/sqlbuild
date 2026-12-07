@@ -113,6 +113,7 @@ class Sensor:
     minimum_interval_seconds: int = 30
     timeout_seconds: int = 60
     default_status: Literal["running", "paused"] = "running"
+    on_resume: Literal["catch_up", "skip"] | None = None
     targets: tuple[str, ...] = ()
     function: Callable[..., SensorResult] | None = field(default=None, repr=False)
     _declared_at: tuple[str, int] | None = field(default=None, init=False, repr=False)

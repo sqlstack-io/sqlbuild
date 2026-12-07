@@ -34,8 +34,8 @@ use crate::dispatch::models::{CommandFacts, InvocationPolicy};
 use crate::native_commands::_helpers::command::terminal::read_password;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::constants::{
-    CLEAN_COMMAND, INIT_COMMAND, RULES_COMMAND, RULES_LIST_ACTION, RULES_SHOW_ACTION,
-    SKILLS_COMMAND,
+    CLEAN_COMMAND, ENABLE_CHANGE, INIT_COMMAND, RESET_DEFAULT_CHANGE, RULES_COMMAND,
+    RULES_LIST_ACTION, RULES_SHOW_ACTION, SET_CURSOR_CHANGE, SKILLS_COMMAND, SKIP_EVENT_CHANGE,
 };
 use crate::native_commands::errors::PythonNeeded;
 use crate::native_commands::models::{
@@ -214,29 +214,51 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
                     reason,
                 });
             }
-            let mut change = json!({
-                "kind": text(namespace, "admin_trigger_change").unwrap_or_default().replace('-', "_"),
-            });
+            let kind = text(namespace, "admin_trigger_change")
+                .unwrap_or_default()
+                .replace('-', "_");
+            let mut change = json!({ "kind": kind });
             let cursor = text(namespace, "admin_cursor");
             if let Some(cursor) = &cursor {
+                if kind != SET_CURSOR_CHANGE {
+                    return Err(ControlError::Invalid(
+                        "--cursor is only valid for set-cursor".into(),
+                    ));
+                }
                 change["time"] = json!(cursor);
             }
             let event = text(namespace, "admin_sensor_event");
             if let Some(event) = &event {
+                if kind != SKIP_EVENT_CHANGE {
+                    return Err(ControlError::Invalid(
+                        "--event is only valid for skip-event".into(),
+                    ));
+                }
                 change["event"] = json!(event);
+            }
+            let resume = match (
+                flag(namespace, "admin_catch_up"),
+                flag(namespace, "admin_skip"),
+            ) {
+                (true, true) => {
+                    return Err(ControlError::Invalid(
+                        "choose one of --catch-up and --skip".into(),
+                    ));
+                }
+                (true, false) => Some("catch_up"),
+                (false, true) => Some("skip"),
+                (false, false) => None,
+            };
+            if let Some(resume) = resume {
+                if kind != ENABLE_CHANGE && kind != RESET_DEFAULT_CHANGE {
+                    return Err(ControlError::Invalid(
+                        "--catch-up and --skip are only valid for enable and reset-default".into(),
+                    ));
+                }
+                change["resume"] = json!(resume);
             }
             let change: TriggerChange = serde_json::from_value(change)
                 .map_err(|error| ControlError::Invalid(format!("trigger change: {error}")))?;
-            if cursor.is_some() && !matches!(change, TriggerChange::SetCursor { .. }) {
-                return Err(ControlError::Invalid(
-                    "--cursor is only valid for set-cursor".into(),
-                ));
-            }
-            if event.is_some() && !matches!(change, TriggerChange::SkipEvent { .. }) {
-                return Err(ControlError::Invalid(
-                    "--event is only valid for skip-event".into(),
-                ));
-            }
             Ok(ControlAdmin::ChangeTrigger {
                 event_id,
                 trigger_id: id,

@@ -3,6 +3,7 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use sqlbuild_orchestration::credentials::models::{BuiltinRole, ServiceAccountSummary};
 use sqlbuild_orchestration::declarations::models::TriggerChange;
+use sqlbuild_orchestration::sensors::models::SensorResume;
 
 use crate::native_commands::constants::NO_VALUE;
 use crate::native_commands::models::AdminDone;
@@ -111,9 +112,19 @@ pub(crate) fn summary_line(done: &AdminDone) -> Option<String> {
             applied: true,
             ..
         } => match change {
-            TriggerChange::Enable => format!("Enabled trigger {trigger_id}"),
+            TriggerChange::Enable { resume: None } => format!("Enabled trigger {trigger_id}"),
+            TriggerChange::Enable {
+                resume: Some(SensorResume::CatchUp),
+            } => format!(
+                "Enabled trigger {trigger_id}; it catches up on any events from while it was paused"
+            ),
+            TriggerChange::Enable {
+                resume: Some(SensorResume::Skip),
+            } => format!(
+                "Enabled trigger {trigger_id}; it skipped any events from while it was paused"
+            ),
             TriggerChange::Pause => format!("Paused trigger {trigger_id}"),
-            TriggerChange::ResetDefault => {
+            TriggerChange::ResetDefault { .. } => {
                 format!("Reset trigger {trigger_id} to its default status")
             }
             TriggerChange::SetCursor { time } => format!(

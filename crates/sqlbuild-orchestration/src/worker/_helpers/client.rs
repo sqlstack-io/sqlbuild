@@ -5,15 +5,15 @@ use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
 use crate::api::errors::ClientError;
+use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
 use crate::api::main::client_response_headers::client_response_headers;
-use crate::api::models::{ApiErrorBody, MutationResponse};
+use crate::api::models::MutationResponse;
 use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY};
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{
     OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
-use crate::worker::constants::MAX_REFUSAL_REASON_CHARS;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 
@@ -129,23 +129,10 @@ impl WorkerClient {
             .send()
             .await
             .map_err(reqwest::Error::without_url)?;
-        let status = response.status();
-        if status.is_success() {
+        if response.status().is_success() {
             return Ok(response.json().await.map_err(reqwest::Error::without_url)?);
         }
-        if !matches!(
-            status,
-            reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::CONFLICT
-        ) {
-            return Err(ClientError::Rejected(status));
-        }
-        match response.json::<ApiErrorBody>().await {
-            Ok(body) => Err(ClientError::Refused {
-                status,
-                reason: body.error.chars().take(MAX_REFUSAL_REASON_CHARS).collect(),
-            }),
-            Err(_) => Err(ClientError::Rejected(status)),
-        }
+        Err(client_refusal(response).await)
     }
 
     /// Retry the same chunks after an uncertain response; differing retries never overwrite bytes.

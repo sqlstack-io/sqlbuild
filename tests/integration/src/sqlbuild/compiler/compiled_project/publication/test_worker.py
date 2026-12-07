@@ -235,6 +235,46 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
             },
         ),
         GroupExecutionTestCase(
+            "a member whose audit has too few rows to judge completes and succeeds",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM totals",
+            "success",
+            [],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("success",)},
+            expected_totals=("success", None),
+            expected_staging_reason=_COMPLETED,
+            files={
+                "sql/models/totals.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/unjudged_totals.sql"
+                ).read_text(),
+                "sql/audits/generic/positive_amount_rate.sql": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/positive_amount_rate.sql"
+                ).read_text(),
+            },
+        ),
+        GroupExecutionTestCase(
+            "a member whose build succeeds, warns and skips itself ends warn",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "warn",
+            [(11,)],
+            expected_child_statuses={"staging_job": ("success",), "marts_job": ("warn",)},
+            expected_totals=None,
+            expected_staging_reason=_COMPLETED,
+            files={
+                "python/nodes/assets/export_staged/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/warned_export.py"
+                ).read_text(),
+                "python/nodes/assets/export_totals/asset.py": Path(
+                    "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
+                ).read_text(),
+                "orchestration/jobs/marts_job.toml": (
+                    'name = "marts_job"\ndescription = "Build marts."\n'
+                    'select = "orders export_staged export_totals"\n'
+                ),
+            },
+        ),
+        GroupExecutionTestCase(
             "a member whose asset warns ends warn",
             "SELECT 17 AS amount",
             "SELECT amount FROM orders",

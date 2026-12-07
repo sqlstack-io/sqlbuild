@@ -1447,6 +1447,21 @@ export type SensorFailing = {
 	eventSummary: string | null;
 };
 
+/** What a sensor turned back on does with the events from while it was paused. */
+export type SensorResume = 'catch_up' | 'skip';
+
+/** A paused sensor, as someone deciding how to turn it back on sees it. */
+export type PausedSensor = {
+	/** Counted up to 1,000; `more` when counting stopped first. */
+	backlog: { events: number; more: boolean };
+	/** When someone paused it; null when its code has it paused. */
+	pausedAt: Iso | null;
+	/** The sensor's own choice, used unless the person picks the other. */
+	onResume: SensorResume | null;
+	/** Whether this person may skip the events, which also needs sensor.reset_cursor. */
+	canSkip: boolean;
+};
+
 export type SensorRunRequest = {
 	runKey: string;
 	runId: string;
@@ -1492,6 +1507,8 @@ export type TriggerDetail = Trigger & {
 		lastEvaluatedFingerprint: string | null;
 		/** Present while the latest ticks fail. */
 		failing: SensorFailing | null;
+		/** Present while paused. */
+		paused: PausedSensor | null;
 	} | null;
 	ticks: Tick[];
 	evaluations: SensorEvaluation[] | null;

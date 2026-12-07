@@ -3,7 +3,6 @@
 use std::future::Future;
 use std::time::Duration;
 
-use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{
     LocationWork, LocationWorkClaim, LocationWorkClient, LocationWorkOutcome, LocationWorkResult,
     WorkProgressPings,
@@ -139,7 +138,10 @@ async fn report_republish(
                     Stream::Stderr,
                     &format!("Reporting the republish result failed: {error}\n"),
                 )]));
-                if matches!(error, ClientError::Rejected(status) if status.is_client_error()) {
+                if error
+                    .status()
+                    .is_some_and(|status| status.is_client_error())
+                {
                     return;
                 }
             }

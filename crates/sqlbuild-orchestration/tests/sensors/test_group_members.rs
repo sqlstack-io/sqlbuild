@@ -51,6 +51,38 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
             expected_after_marts: &["staging_success"],
         },
         GroupMemberSensorTestCase {
+            description: "SQLite member warns",
+            backend: Backend::Sqlite,
+            staging: (NodeOutcome::Warn, RunOutcome::Warn),
+            marts: (NodeOutcome::Success, RunOutcome::Success),
+            expected_firing: &["staging_warn"],
+            expected_after_marts: &["staging_warn"],
+        },
+        GroupMemberSensorTestCase {
+            description: "SQLite member whose only node skips itself succeeds",
+            backend: Backend::Sqlite,
+            staging: (NodeOutcome::Skipped, RunOutcome::Success),
+            marts: (NodeOutcome::Success, RunOutcome::Success),
+            expected_firing: &["staging_success"],
+            expected_after_marts: &["staging_success"],
+        },
+        GroupMemberSensorTestCase {
+            description: "PostgreSQL member warns",
+            backend: Backend::Postgres,
+            staging: (NodeOutcome::Warn, RunOutcome::Warn),
+            marts: (NodeOutcome::Success, RunOutcome::Success),
+            expected_firing: &["staging_warn"],
+            expected_after_marts: &["staging_warn"],
+        },
+        GroupMemberSensorTestCase {
+            description: "PostgreSQL member whose only node skips itself succeeds",
+            backend: Backend::Postgres,
+            staging: (NodeOutcome::Skipped, RunOutcome::Success),
+            marts: (NodeOutcome::Success, RunOutcome::Success),
+            expected_firing: &["staging_success"],
+            expected_after_marts: &["staging_success"],
+        },
+        GroupMemberSensorTestCase {
             description: "SQLite member fails and its dependent is skipped",
             backend: Backend::Sqlite,
             staging: (NodeOutcome::Failed, RunOutcome::Failed),
@@ -98,6 +130,7 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
             let mut sensors = serde_json::Map::new();
             for (name, job, kind) in [
                 ("staging_success", "staging_job", "success"),
+                ("staging_warn", "staging_job", "warn"),
                 ("staging_failed", "staging_job", "failed"),
                 ("marts_failed", "marts_job", "failed"),
                 ("group_completed", "nightly_job_group", "completed"),

@@ -155,11 +155,58 @@ pub struct SensorDefinition {
     pub timeout_seconds: NonZeroU32,
     #[serde(default)]
     pub default_status: TriggerStatus,
+    /// What a paused sensor does with the events that arrived while it was paused when it's turned on; `None` asks the operator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_resume: Option<SensorResume>,
     /// The targets the declaration is limited to; empty for every target.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub targets: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declared_at: Option<DeclaredAt>,
+}
+
+/// What a sensor turned back on does with the events from while it was paused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SensorResume {
+    /// Deliver every event from the paused period, in order.
+    CatchUp,
+    /// Start from now; events from the paused period are never delivered.
+    Skip,
+}
+
+/// The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PausedBacklog {
+    /// Counted up to 1,000.
+    pub events: usize,
+    /// Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0.
+    pub more: bool,
+}
+
+/// A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SensorChoiceNeeded {
+    pub trigger_id: Uuid,
+    pub name: String,
+    /// Counted up to 1,000.
+    pub events: usize,
+    /// Whether counting stopped early, so there may be more; `events` can then be 0.
+    pub more: bool,
+}
+
+/// A paused sensor, as a person deciding how to turn it back on sees it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PausedSensor {
+    pub backlog: PausedBacklog,
+    /// When an operator paused it; `None` when its code pauses it.
+    pub paused_at: Option<DateTime<Utc>>,
+    pub on_resume: Option<SensorResume>,
+    /// Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target.
+    pub can_skip: bool,
 }
 
 /// One event a sensor's function is called with; `id` is stable across redeliveries.
@@ -499,6 +546,8 @@ pub struct PersonSensorState {
     pub run_requests: Vec<PersonSensorRunRequest>,
     /// Present while the latest ticks fail.
     pub failing: Option<SensorFailing>,
+    /// Present while the sensor is paused: what turning it on would catch up on or skip.
+    pub paused: Option<PausedSensor>,
 }
 
 /// The event position a condition reads from, and a polling sensor's own value after secret redaction; the value needs view.evidence.
@@ -603,6 +652,8 @@ pub struct SensorTrialEvents {
 pub(crate) struct StoredSensor {
     pub(crate) definition_json: SensorDefinition,
     pub(crate) cursor_json: Option<SensorCursor>,
+    pub(crate) status: Option<TriggerStatus>,
+    pub(crate) snapshot_id: Uuid,
 }
 
 /// One recorded phase of a sensor check; its columns always read, its fact may be in an earlier release's form.

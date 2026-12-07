@@ -5,16 +5,14 @@ use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{
-    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    NodeOutcome, RetryMemberScope, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
 };
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::Parameter;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::open_outbox::open_outbox;
@@ -33,8 +31,11 @@ use crate::api::tests::test_types::{
     OlderServerReportTestCase, PreviousRunReport, PreviousServerTestCase, TestApi,
     WorkerDeadlineTestCase, WorkerRedirectTestCase,
 };
+use crate::api::tests::worker_outcomes_helpers::{
+    finish_member_pairs_on, finish_standalone_pairs_on,
+};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::tests::helpers::{queue, request, rows, snapshot};
+use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -227,7 +228,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                             }
                         )
                         .await,
-                    Err(WorkerError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                    Err(WorkerError::Unreported(reason)) if reason.starts_with("API refused the request with HTTP 400 Bad Request: ")
                 ),
                 "{}: only the server says a run's worker was lost",
                 test_case.description
@@ -938,165 +939,117 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
 }
 
 #[test]
-fn given_every_pair_of_node_facts_when_a_worker_finishes_through_the_api_then_the_server_accepts_the_outcome_the_worker_derives()
+fn given_every_pair_of_node_facts_when_a_worker_finishes_a_standalone_run_through_the_api_then_the_server_accepts_the_outcome_the_worker_derives()
  {
-    let skips = [None, Some("customers"), Some("inventory"), Some("orders")];
-    let facts: Vec<(NodeOutcome, Option<&str>)> = [
-        NodeOutcome::Success,
-        NodeOutcome::Warn,
-        NodeOutcome::Failed,
-        NodeOutcome::Cancelled,
-        NodeOutcome::NotRun,
-    ]
-    .into_iter()
-    .map(|outcome| (outcome, None))
-    .chain(skips.map(|cause| (NodeOutcome::Skipped, cause)))
-    .collect();
     let test_cases = [
         NodeFactsFinishTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_refusal: "run outcome does not match its completed node facts",
+            retry: None,
+            expected_pairs: 81,
         },
         NodeFactsFinishTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_refusal: "run outcome does not match its completed node facts",
+            retry: None,
+            expected_pairs: 81,
         },
     ];
     for test_case in test_cases {
-        run(async {
-            let Some(fixture) = open_test_store(test_case.backend).await else {
-                return;
-            };
-            let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = create_location(store, "orders", "test-admin")
-                .await
-                .expect("location");
-            let published = publish_snapshot(store, &snapshot(location))
-                .await
-                .expect("publish");
-            let lease = acquire_lease(store, (Uuid::now_v7(), None))
-                .await
-                .expect("acquire")
-                .expect("leader");
-            let api = start_api(store).await;
-            for (number, (customers, orders)) in facts
-                .iter()
-                .flat_map(|customers| facts.iter().map(move |orders| (customers, orders)))
-                .enumerate()
-            {
-                let nodes = [("customers", customers), ("orders", orders)];
-                queue(
-                    store,
-                    &request(
-                        (location, published.snapshot_id),
-                        0x7000 + number as u128,
-                        0,
-                        &["customers", "orders"],
-                    ),
-                )
-                .await;
-                let claim = claim_next_run(store, &lease, &BTreeMap::new(), None)
-                    .await
-                    .expect("claim")
-                    .expect("work");
-                let identity = (claim.request.run_id, claim.claim_id);
-                let token = issue_token(
-                    store,
-                    &AuditContext {
-                        actor: "test-admin".into(),
-                        granting_role: "admin".into(),
-                        request_id: Uuid::now_v7(),
-                        ip_address: None,
-                    },
-                    CredentialScope::Run {
-                        run_id: identity.0,
-                        claim_id: identity.1,
-                    },
-                    Utc::now() + chrono::Duration::hours(1),
-                )
-                .await
-                .expect("worker token");
-                let worker =
-                    connect_worker(&api.url, &token.bearer, identity).expect("worker client");
-                let report = |change| RunChangeRequest {
-                    event_id: Uuid::now_v7(),
-                    run_id: identity.0,
-                    claim_id: Some(identity.1),
-                    change,
-                };
-                let mut changes = vec![report(RunChange::Started)];
-                changes.extend(nodes.iter().map(|(node, (outcome, cause))| {
-                    report(RunChange::NodeFinished {
-                        node_key: (*node).into(),
-                        outcome: *outcome,
-                        rows_affected: None,
-                        table_rows: None,
-                        no_change_reason: None,
-                        error_code: None,
-                        skipped_because_of: cause.map(str::to_owned),
-                        error_message: None,
-                        phase: None,
-                        action: None,
-                        warnings: Vec::new(),
-                    })
-                }));
-                worker.report_batch(&changes).await.unwrap_or_else(|error| {
-                    panic!("{} {nodes:?}: node facts: {error}", test_case.description)
-                });
-                let (outcome, reason) = run_verdict(
-                    &nodes
-                        .iter()
-                        .map(|(node, (outcome, cause))| {
-                            ((*node).to_owned(), (*outcome, cause.map(str::to_owned)))
-                        })
-                        .collect(),
-                );
-                let finished = |outcome| {
-                    report(RunChange::Finished {
-                        outcome,
-                        reason: reason.clone().unwrap_or_else(|| "completed".into()),
-                        exit_code: Some(0),
-                    })
-                };
-                // A success when the facts give a warning or a failure, and a warning when they give a success.
-                let wrong = [RunOutcome::Success, RunOutcome::Warn]
-                    .into_iter()
-                    .find(|wrong| *wrong != outcome)
-                    .expect("one of them differs");
-                let refused = worker.report_batch(&[finished(wrong)]).await;
-                assert!(
-                    matches!(&refused, Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason })
-                        if reason == test_case.expected_refusal),
-                    "{} {nodes:?}: {wrong:?} is refused, saying why: {refused:?}",
-                    test_case.description
-                );
-                worker
-                    .report_batch(&[finished(outcome)])
-                    .await
-                    .unwrap_or_else(|error| {
-                        panic!(
-                            "{} {nodes:?}: the server refused {outcome:?}: {error}",
-                            test_case.description
-                        )
-                    });
-                let stored = rows(
-                    store,
-                    "SELECT status FROM sqb_runs WHERE run_id=$1",
-                    vec![Parameter::Id(identity.0)],
-                )
-                .await;
-                assert_eq!(
-                    stored[0]["status"].as_str(),
-                    Some(outcome.as_str()),
-                    "{} {nodes:?}",
-                    test_case.description
-                );
-            }
-            stop_api(api).await;
-            close_test_store(fixture).await;
-        });
+        let (accepted, failures) = finish_standalone_pairs_on(test_case.backend);
+
+        assert_eq!(
+            (accepted, failures),
+            (test_case.expected_pairs, Vec::<String>::new()),
+            "{}: every outcome the worker derives is accepted",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_every_pair_of_node_facts_when_a_worker_finishes_a_group_member_through_the_api_then_the_server_accepts_it_and_the_next_member_builds_only_on_what_built()
+ {
+    let test_cases = [
+        NodeFactsFinishTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            retry: None,
+            expected_pairs: 81,
+        },
+        NodeFactsFinishTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            retry: None,
+            expected_pairs: 81,
+        },
+    ];
+    for test_case in test_cases {
+        let (accepted, failures) = finish_member_pairs_on(test_case.backend, test_case.retry);
+
+        assert_eq!(
+            (accepted, failures),
+            (test_case.expected_pairs, Vec::<String>::new()),
+            "{}: every outcome the worker derives is accepted",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_member_s_unfinished_nodes_through_the_api_then_the_server_accepts_it_and_the_next_member_builds_only_on_what_built()
+ {
+    let test_cases = [
+        NodeFactsFinishTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            retry: Some(RetryMemberScope::UnfinishedNodes),
+            expected_pairs: 81,
+        },
+        NodeFactsFinishTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            retry: Some(RetryMemberScope::UnfinishedNodes),
+            expected_pairs: 81,
+        },
+    ];
+    for test_case in test_cases {
+        let (accepted, failures) = finish_member_pairs_on(test_case.backend, test_case.retry);
+
+        assert_eq!(
+            (accepted, failures),
+            (test_case.expected_pairs, Vec::<String>::new()),
+            "{}: every outcome the worker derives is accepted",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_member_through_the_api_then_the_server_accepts_it_and_the_next_member_builds_only_on_what_built()
+ {
+    let test_cases = [
+        NodeFactsFinishTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            retry: Some(RetryMemberScope::WholeJob),
+            expected_pairs: 81,
+        },
+        NodeFactsFinishTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            retry: Some(RetryMemberScope::WholeJob),
+            expected_pairs: 81,
+        },
+    ];
+    for test_case in test_cases {
+        let (accepted, failures) = finish_member_pairs_on(test_case.backend, test_case.retry);
+
+        assert_eq!(
+            (accepted, failures),
+            (test_case.expected_pairs, Vec::<String>::new()),
+            "{}: every outcome the worker derives is accepted",
+            test_case.description
+        );
     }
 }

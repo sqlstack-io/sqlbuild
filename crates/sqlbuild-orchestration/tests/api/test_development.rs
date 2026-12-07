@@ -205,7 +205,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                     trigger_id: triggers[0].trigger_id,
                     actor: context.actor.clone(),
                     reason: "Explicit development enable".into(),
-                    change: TriggerChange::Enable,
+                    change: TriggerChange::Enable { resume: None },
                 },
             )
             .await
