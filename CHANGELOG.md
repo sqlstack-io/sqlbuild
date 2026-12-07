@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.317.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.316.0...v0.317.0) (2026-12-07)
+
+
+### Features
+
+* runs that share a local database file open it one at a time ([#2030](https://github.com/sqlstack-io/sqlbuild/issues/2030)) ([c2e914d](https://github.com/sqlstack-io/sqlbuild/commit/c2e914deb0b1c591135e0674978833583b7e41fc))
+
+
+### Bug Fixes
+
+* node lists sort by byte order on a locale-collated PostgreSQL store ([#2032](https://github.com/sqlstack-io/sqlbuild/issues/2032)) ([df88df4](https://github.com/sqlstack-io/sqlbuild/commit/df88df44f226aa5c7238add2d371d56a657c8f7e))
+
 ## [0.316.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.315.0...v0.316.0) (2026-12-07)
 
 
