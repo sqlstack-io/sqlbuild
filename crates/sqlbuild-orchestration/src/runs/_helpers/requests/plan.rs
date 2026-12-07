@@ -20,7 +20,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Needs view on every current node, and run.vars for variables; a refused command, a silent location or a full queue queues nothing.
+/// Needs view on every current node, run.vars for variables, and for a clone or janitor, which reads the live warehouse, its launch permission; a refused command, a silent location or a full queue queues nothing.
 pub(in crate::runs) async fn request_plan_in(
     transaction: ControlTransaction,
     (context, principal_id, planner): (&AuditContext, Uuid, &dyn CommandPlanner),
@@ -59,28 +59,45 @@ pub(in crate::runs) async fn request_plan_in(
         request: frozen,
         members,
     } = frozen;
-    if frozen.command != RunCommand::Build || verb == LOAD_VERB {
+    if !matches!(
+        frozen.command,
+        RunCommand::Build | RunCommand::Clone | RunCommand::Janitor
+    ) || verb == LOAD_VERB
+    {
         return Err(ControlError::Invalid(format!(
-            "sqb plan previews builds; sqb {verb} cannot be planned"
+            "a plan previews a build, a clone or a janitor; sqb {verb} cannot be planned"
         )));
     }
-    let (transaction, context) = if frozen.settings.contains_key(VARS_SETTING) {
+    let command_action = match frozen.command {
+        RunCommand::Clone => Some(Action::RunClone),
+        RunCommand::Janitor => Some(Action::RunJanitor),
+        _ => None,
+    };
+    let actions = frozen
+        .settings
+        .contains_key(VARS_SETTING)
+        .then_some(Action::RunVars)
+        .into_iter()
+        .chain(command_action);
+    let nodes: std::collections::BTreeSet<String> =
+        frozen.selection.union(&frozen.write_set).cloned().collect();
+    let mut context = context;
+    let mut transaction = transaction;
+    for action in actions {
         let scope = PermissionScope {
-            action: Action::RunVars,
+            action,
             location_id: Some(location_id),
             target: Some(target.to_owned()),
-            nodes: frozen.selection.union(&frozen.write_set).cloned().collect(),
+            nodes: nodes.clone(),
         };
-        authorize_person(
+        (transaction, context) = authorize_person(
             transaction,
             (&context, principal_id),
             &scope,
             DefaultRole::None,
         )
-        .await?
-    } else {
-        (transaction, context)
-    };
+        .await?;
+    }
     let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
@@ -131,6 +148,7 @@ pub(in crate::runs) async fn request_plan_in(
             fresh: request.fresh,
             jobs: frozen.jobs,
             members,
+            previews: frozen.command,
         },
     };
     let transaction = enqueue_location_work(

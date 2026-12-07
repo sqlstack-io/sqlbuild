@@ -12,7 +12,6 @@ export function createAccountTable(kind: Account['kind']) {
 	let locationId = $state('');
 	/** Any of these sources; none means any source. */
 	let source = $state<AssignmentSource[]>([]);
-	let riskyOnly = $state(false);
 
 	const people = $derived((directory.accounts.data ?? []).filter((a) => a.kind === kind));
 	const roleNames = $derived([...new Set((directory.assignments.data ?? []).filter((a) => !a.stale).map((a) => a.role))].sort());
@@ -30,7 +29,6 @@ export function createAccountTable(kind: Account['kind']) {
 			if (role.length && !mine.some((m) => role.includes(m.role) && !m.stale)) return false;
 			if (locationId && !mine.length) return false;
 			if (source.length && !mine.some((m) => source.includes(m.source))) return false;
-			if (riskyOnly && !directory.riskyOf(p.name).length) return false;
 			return true;
 		});
 	});
@@ -71,12 +69,6 @@ export function createAccountTable(kind: Account['kind']) {
 		},
 		set source(v: AssignmentSource[]) {
 			source = v;
-		},
-		get riskyOnly() {
-			return riskyOnly;
-		},
-		set riskyOnly(v: boolean) {
-			riskyOnly = v;
 		}
 	};
 }

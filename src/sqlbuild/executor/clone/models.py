@@ -16,7 +16,12 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import LifeCycleEvent, RetentionRequest
-from sqlbuild.executor.clone.types import CloneAction, CloneItemCallback, CloneStatus
+from sqlbuild.executor.clone.types import (
+    CloneAction,
+    CloneItemCallback,
+    CloneItemStartCallback,
+    CloneStatus,
+)
 
 
 @dataclass(frozen=True)
@@ -53,6 +58,11 @@ class CloneExecutionInput:
     destination_transient_models: frozenset[str] = frozenset()
     allow_namespace_retention_decrease: bool = False
     on_item: CloneItemCallback | None = None
+    on_start: CloneItemStartCallback | None = None
+    """Called on the connection that begins an item, before it runs.
+
+    A skip decided without running the item never starts it.
+    """
     concurrency: int = 1
     """The most relations cloned at once; each runs on its own destination connection."""
     skip_stale_inputs: bool = False

@@ -91,12 +91,13 @@
 		await app.client.deleteRoleAssignment(a.id);
 		onchange();
 	}
+	// 780px in all, so the table fits beside a person's details at laptop width instead of scrolling its notes out of view.
 	const tableColumns: TableColumn[] = [
 		{ id: 'role', label: 'Role', minWidth: 220, truncate: false },
-		{ id: 'where', label: 'Where', width: '160px' },
-		{ id: 'from', label: 'From', width: '170px' },
-		{ id: 'since', label: 'Since', width: '140px' },
-		{ id: 'action', label: '', width: '150px', align: 'right' }
+		{ id: 'where', label: 'Where', width: '140px' },
+		{ id: 'from', label: 'From', width: '160px' },
+		{ id: 'since', label: 'Since', width: '120px' },
+		{ id: 'action', label: '', width: '120px', align: 'right', truncate: false }
 	];
 </script>
 
@@ -109,8 +110,8 @@
 					<td>
 						{#if role}<a class="link" href={to(roleHref(a.role))}>{a.role}</a>{:else}<span>{a.role}</span>{/if}
 						{#if role}<div class="cell-desc">{roleSummary(role)}</div>{/if}
-						{#if a.stale}<div class="cell-desc warn" title="Grants nothing">Removed from code</div>{/if}
-						{#if isOwnLastAdmin(a)}<div class="cell-desc warn"><TriangleAlertIcon size={11} /> Your last admin role: removing it locks you out of administration</div>{/if}
+						{#if a.stale}<div class="cell-desc cell-warning" title="Grants nothing">Removed from code</div>{/if}
+						{#if isOwnLastAdmin(a)}<div class="cell-desc cell-warning"><TriangleAlertIcon size={11} /> Your last admin role: removing it locks you out of administration</div>{/if}
 					</td>
 					<td class="muted">{scopeWords(a.scope.locationId, locations)}</td>
 					<td><SourceChip assignment={a} /></td>
@@ -128,10 +129,8 @@
 									</DropdownMenu.Content>
 								</DropdownMenu.Root>
 							{/if}
-						{:else if a.source === 'sso'}
-							<a class="locked" href={to(`/settings/roles?tab=sso`)} title={hint}>See SSO mapping</a>
 						{:else}
-							<span class="locked" title={hint}>{a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
+							<span class="locked" title={hint}>{a.source === 'sso' ? 'Set by SSO' : a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
 						{/if}
 					</td>
 				</tr>
@@ -154,18 +153,9 @@
 {/if}
 
 <style>
-	.warn {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--sb-warning) !important;
-	}
 	.locked {
 		color: var(--sb-text-faint);
 		font-size: 12px;
-	}
-	a.locked:hover {
-		color: var(--primary);
 	}
 	.add {
 		display: flex;

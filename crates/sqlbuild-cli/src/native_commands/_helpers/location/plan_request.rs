@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use serde_json::Value;
-use sqlbuild_orchestration::runs::models::PinnedJob;
+use sqlbuild_orchestration::runs::models::{PinnedJob, RunCommand};
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::{mpsc, oneshot};
 
@@ -20,21 +20,26 @@ use crate::native_commands::constants::{PLAN_COMMAND, PLAN_NOT_PRODUCED};
 use crate::native_commands::models::{LocationPlanRequest, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::LocationPlan;
 
-/// The `sqb plan` command line of a frozen request; its node names travel beside it.
+/// The command line a location's runtime plans a frozen request with: `sqb plan` for a build, else the clone or janitor command it previews; its node names travel beside it.
 pub(crate) fn plan_arguments(
     options: &LocationServe,
-    settings: &BTreeMap<String, Value>,
+    (settings, previews): (&BTreeMap<String, Value>, RunCommand),
 ) -> Result<Vec<String>, String> {
+    let (verb, target_flag, machine_output): (&str, &str, &[&str]) = match previews {
+        RunCommand::Clone => (previews.as_str(), "--to", &[]),
+        RunCommand::Janitor => (previews.as_str(), "--target", &["--json"]),
+        _ => (PLAN_COMMAND, "--target", &["--json"]),
+    };
     let mut argv: Vec<String> = vec![
         "--project-dir".into(),
         options.project_dir.to_string_lossy().into_owned(),
-        PLAN_COMMAND.into(),
-        "--target".into(),
+        verb.into(),
+        target_flag.into(),
         options.target.clone(),
-        "--json".into(),
-        "--no-color".into(),
     ];
-    argv.extend(accepted_settings_arguments(PLAN_COMMAND, settings)?);
+    argv.extend(machine_output.iter().map(|flag| (*flag).to_owned()));
+    argv.push("--no-color".into());
+    argv.extend(accepted_settings_arguments(verb, settings)?);
     Ok(argv)
 }
 

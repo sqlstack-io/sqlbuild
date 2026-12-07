@@ -9,6 +9,7 @@ use sqlbuild_orchestration::platform::constants::{
     GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY,
 };
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
+use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
@@ -40,7 +41,14 @@ pub(crate) async fn plan_group(
 ) -> Result<Option<(LocationPlan, Option<PlanToKeep>)>, ControlError> {
     let inputs: Vec<Result<MemberInput, String>> = members
         .iter()
-        .map(|member| member_input(options, (&member.selection, &member.jobs), settings))
+        .map(|member| {
+            member_input(
+                options,
+                (&member.selection, &member.jobs),
+                settings,
+                RunCommand::Build,
+            )
+        })
         .collect();
     let mut plans: Vec<Option<LocationPlan>> = Vec::with_capacity(members.len());
     for input in &inputs {
@@ -167,8 +175,9 @@ pub(crate) fn member_input(
     options: &LocationServe,
     (selection, jobs): PlanSelection<'_>,
     (settings, given): PlanSettings<'_>,
+    previews: RunCommand,
 ) -> Result<MemberInput, String> {
-    let argv: Vec<String> = plan_arguments(options, settings)?;
+    let argv: Vec<String> = plan_arguments(options, (settings, previews))?;
     let select: Vec<String> = selected_names(selection, jobs)?;
     let (given, consumption): (BTreeSet<String>, bool) = given_and_changes((settings, given), jobs);
     Ok(MemberInput {

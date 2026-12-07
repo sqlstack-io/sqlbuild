@@ -1297,25 +1297,15 @@ describe('planning a build', () => {
 
 describe('methods without an endpoint', () => {
 	// Wiring one of these to the server means taking it off this list, so the list here changes with it.
-	it('are exactly the access, SSO mapping and location token methods, which reject naming themselves without calling the server', async () => {
+	it('are exactly the access check methods, which reject naming themselves without calling the server', async () => {
 		const fetch = vi.fn();
 		vi.stubGlobal('fetch', fetch);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
-		const unavailable = [
-			'listAccessOverview',
-			'effectiveAccess',
-			'explainAccess',
-			'lookupDecision',
-			'listSsoMappings',
-			'listLocationTokens',
-			'createLocationToken',
-			'rotateLocationToken',
-			'revokeLocationToken'
-		] as const;
+		const unavailable = ['effectiveAccess', 'explainAccess', 'lookupDecision'] as const;
 		expect([...UNAVAILABLE].sort()).toEqual([...unavailable].sort());
 		for (const method of unavailable) expect(client.supports(method)).toBe(false);
 		expect((['listProviders', 'searchNodeOutput', 'readDiscovered'] satisfies (keyof ApiClient)[]).map((m) => client.supports(m))).toEqual([true, true, true]);
-		await expect(client.listAccessOverview()).rejects.toMatchObject({ status: 501, message: 'listAccessOverview is not available on this server yet' });
+		await expect(client.effectiveAccess('jordan')).rejects.toMatchObject({ status: 501, message: 'effectiveAccess is not available on this server yet' });
 		expect(fetch).not.toHaveBeenCalled();
 	});
 });

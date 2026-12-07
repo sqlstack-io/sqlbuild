@@ -175,6 +175,43 @@ test("a role's page shows a service account holder as one, linking to its panel"
   await expect(page.getByText("service account").first()).toBeVisible();
 });
 
+test("a warning under a role is shown whole, with its icon, and the roles table fits, on a person's page and panel at laptop width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const measure = async () => {
+    const warning = page.locator(".cell-desc", { hasText: "Your last admin role" }).first();
+    await expect(warning).toContainText("removing it locks you out of administration");
+    return warning.evaluate((el) => ({
+      overflow: el.scrollWidth - el.clientWidth,
+      icon: el.querySelector("svg")?.getBoundingClientRect().width ?? 0,
+      color: getComputedStyle(el).color,
+    }));
+  };
+  const warningColor = async () =>
+    page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--sb-warning)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+
+  await page.goto("/settings/people/demo?mock");
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+  // The roles table fits beside Details, so the note in its last column isn't scrolled out of view.
+  await expect(page.locator(".assignments .locked", { hasText: "Default role" })).toBeVisible();
+  expect(
+    await page.locator(".assignments .sb-table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0);
+
+  await openPeople(page);
+  await row(page, "Demo User").getByRole("button", { name: "Demo User", exact: true }).click();
+  await expect(page.getByTestId("person-panel")).toBeVisible();
+  expect(await measure()).toEqual({ overflow: 0, icon: 11, color: await warningColor() });
+});
+
 test("source chips stay inside their column with a person's panel open at laptop width", async ({
   page,
 }) => {
@@ -194,4 +231,19 @@ test("source chips stay inside their column with a person's panel open at laptop
   );
   expect(spills).toEqual([]);
   await expect(chip).toHaveAttribute("title", /sqb-server\.toml:61/);
+});
+
+test("People, Roles and a location's page have no risky-actions filter or warning, SSO mappings tab or access tokens", async ({
+  page,
+}) => {
+  const removed = page.getByText(/risky actions|SSO mappings|Access tokens/);
+  await openPeople(page);
+  await expect(removed).toHaveCount(0);
+  await page.goto("/settings/roles?mock");
+  await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(removed).toHaveCount(0);
+  await page.goto("/locations/0d9c6a52-3f1e-4b7a-9c43-5b8e2f61a7d4?mock");
+  await expect(page.getByRole("heading", { name: "Problems", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(removed).toHaveCount(0);
 });

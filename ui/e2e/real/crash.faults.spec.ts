@@ -189,6 +189,9 @@ test.describe('a write claim', () => {
 		const slots = (run: string) => Number(server.query(`SELECT count(*) FROM sqb_concurrency_slots WHERE run_id = '${run}'`).trim());
 		await server.until('claim_first_job to start', async () => (await server.status(first)) === 'running');
 		expect(slots(first), 'the first run holds its pool slot').toBe(1);
+		// The loader's start reaches the server through the worker's outbox; stop the worker only once it has.
+		await server.until('the server to record claim_hold started', async () =>
+			(await server.nodes(first)).find((n) => n.node_key === 'source:claim_hold')?.status === 'running');
 		server.stopWorker(first);
 		// The server sees the worker gone within a few scheduler cycles, not a timeout: the run fails, frees its
 		// slot, and its claim moves to the waiting run, with no run left waiting.

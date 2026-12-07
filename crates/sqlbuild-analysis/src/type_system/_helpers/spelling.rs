@@ -387,6 +387,11 @@ impl Speller<'_> {
                 self.write(close);
             }
             "struct" => self.struct_type(tree),
+            "range" => {
+                self.write("RANGE<");
+                self.data_type(tree.get("element_type").unwrap_or(&Value::Null), false);
+                self.write(">");
+            }
             "object" => self.field_list("OBJECT(", tree),
             "union" => self.field_list("UNION(", tree),
             "vector" => {

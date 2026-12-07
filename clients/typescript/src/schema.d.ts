@@ -3487,6 +3487,8 @@ export interface components {
             kind: "plan";
             /** @description A group's members, each planned on its own as the group's run builds it, in the group's order; empty for any other build. */
             members?: components["schemas"]["PlanMember"][];
+            /** @description What the plan previews: a build's `sqb plan`, or what a clone or janitor would do, planned without running it. */
+            previews?: components["schemas"]["RunCommand"];
             selection: string[];
             settings: Record<string, never>;
         } | {
@@ -5132,6 +5134,10 @@ export interface components {
             node_hashes: {
                 [key: string]: string;
             };
+        } | {
+            /** @enum {string} */
+            kind: "planned";
+            node_keys: string[];
         } | {
             /** @enum {string} */
             kind: "unresponsive";

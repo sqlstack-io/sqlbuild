@@ -114,16 +114,16 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
                 "test_events_window": ("pass", "local", None),
                 "test_events_window_asserted": ("pass", "local", None),
                 "test_event_ids": ("pass", "local", None),
-                "test_event_payloads": (
+                "test_event_times": (
                     "error",
                     "local",
                     "outside a rule's type conditions: node:except",
                 ),
             },
-            expected_refusals=(("node:except", "tests/unit/test_event_payloads.sql", None, True),),
+            expected_refusals=(("node:except", "tests/unit/test_event_times.sql", None, True),),
             expected_text=(
                 "SQLBuild problem: SQLBabel can't convert EXCEPT",
-                "--> tests/unit/test_event_payloads.sql\n",
+                "--> tests/unit/test_event_times.sql\n",
             ),
             unexpected_text="target/run/tests",
         ),

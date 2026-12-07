@@ -6,6 +6,7 @@ use std::time::Instant;
 
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
+use pyo3::IntoPyObject;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
@@ -23,7 +24,7 @@ use sqlbuild_core::clone_text::models::CloneItemText;
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::clone::clone_execution::{
-    destination_entry_count, execute_clone_plan, resource_types_by_name,
+    clone_plan_nodes, destination_entry_count, execute_clone_plan, resource_types_by_name,
 };
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clone_pipeline};
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
@@ -120,20 +121,20 @@ fn clone_policy(discovered: &Bound<'_, PyAny>, (target, flag): (&str, &str)) -> 
     native_field(&native_field(&config, "clone")?, flag)?.is_truthy()
 }
 
-/// Discover the project, resolve and validate the targets, and resolve the adapter.
+/// Discover the project, resolve and validate the targets, and resolve the adapter; progress goes to `sys.<stream>`.
 fn invocation<'py>(
     py: Python<'py>,
     request: &Bound<'py, PyAny>,
-    worker: Option<Arc<WorkerBuild>>,
+    (worker, stream): (Option<Arc<WorkerBuild>>, &str),
 ) -> PyResult<Invocation<'py>> {
     let project_dir: Bound<'py, PyAny> = match native_field(request, "project_dir")? {
         directory if !directory.is_none() => directory,
-        _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
+        _ => std::env::current_dir()?.into_pyobject(py)?,
     };
     let use_color: bool =
         !native_field(request, "no_color")?.extract::<bool>()? && stdout_supports_color(py)?;
     let style: CliStyle = CliStyle { use_color };
-    let stream: Bound<'py, PyAny> = py.import("sys")?.getattr("stdout")?;
+    let stream: Bound<'py, PyAny> = py.import("sys")?.getattr(stream)?;
     let progress: Bound<'py, PlanningProgressReporter> = progress_reporter(&stream, style)?;
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
@@ -195,6 +196,21 @@ fn invocation<'py>(
         stream,
         worker,
     })
+}
+
+/// `work` on a connection to the destination, which is closed after it, whether or not it succeeded.
+fn connected<'py, T>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Invocation<'py>,
+    work: impl FnOnce((&Bound<'py, PyAny>, &Bound<'py, PyAny>)) -> PyResult<T>,
+) -> PyResult<T> {
+    let (config, connection) = connect(request, invocation)?;
+    let outcome: PyResult<T> = work((&config, &connection));
+    let closed: PyResult<Bound<'py, PyAny>> =
+        invocation.adapter.call_method1("close", (&connection,));
+    let value: T = outcome?;
+    closed?;
+    Ok(value)
 }
 
 /// Resolve the destination connection config and connect, returning both.
@@ -347,13 +363,10 @@ pub(crate) fn run_clone(
     request: &Bound<'_, PyAny>,
     worker: Option<Arc<WorkerBuild>>,
 ) -> PyResult<i32> {
-    let invocation: Invocation<'_> = invocation(py, request, worker)?;
-    let (config, connection) = connect(request, &invocation)?;
-    let outcome = clone(request, &invocation, (&config, &connection));
-    let closed: PyResult<Bound<'_, PyAny>> =
-        invocation.adapter.call_method1("close", (&connection,));
-    let (pipeline, result, timings) = outcome?;
-    closed?;
+    let invocation: Invocation<'_> = invocation(py, request, (worker, "stdout"))?;
+    let (pipeline, result, timings) = connected(request, &invocation, |connected| {
+        clone(request, &invocation, connected)
+    })?;
     log_phase_timings(py, &timings)?;
     let elapsed: f64 = timings
         .iter()
@@ -392,6 +405,28 @@ pub(crate) fn run_clone(
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     Ok(clone_exit_code(&items))
+}
+
+/// What one clone request would do, planned without running it: its origin, destination and each relation it would copy or recreate. It reads the warehouse to plan and changes nothing; its progress goes to stderr.
+pub(crate) fn clone_plan_document(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+) -> PyResult<serde_json::Value> {
+    let invocation: Invocation<'_> = invocation(py, request, (None, "stderr"))?;
+    let (pipeline, _) = connected(request, &invocation, |connected| {
+        prepare(request, &invocation, connected)
+    })?;
+    let zero_copy: bool = !native_field(request, "hard_copy")?.is_truthy()?
+        && invocation
+            .adapter
+            .call_method0("supports_zero_copy_clone")?
+            .is_truthy()?;
+    Ok(serde_json::json!({
+        "command": "clone",
+        "from": native_field(request, "origin_target_name")?.extract::<String>()?,
+        "to": invocation.destination,
+        "nodes": clone_plan_nodes(&pipeline, zero_copy)?,
+    }))
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -80,6 +80,7 @@ pub(crate) fn validate_authority(
                 | RunChange::CheckStarted { .. }
                 | RunChange::CheckFinished { .. }
                 | RunChange::Compiled { .. }
+                | RunChange::Planned { .. }
                 | RunChange::ClaimsReleased { .. }
         ),
         RunAuthority::Worker { run_id, claim_id } => {
@@ -95,6 +96,7 @@ pub(crate) fn validate_authority(
                         | RunChange::CheckStarted { .. }
                         | RunChange::CheckFinished { .. }
                         | RunChange::Compiled { .. }
+                        | RunChange::Planned { .. }
                         | RunChange::Recovered
                         | RunChange::ClaimsReleased { .. }
                         | RunChange::AuditFailuresIgnored { .. }
@@ -150,6 +152,7 @@ pub(crate) fn validate_change(
         | RunChange::CheckStarted { .. }
         | RunChange::CheckFinished { .. }
         | RunChange::Compiled { .. }
+        | RunChange::Planned { .. }
         | RunChange::ClaimsReleased { .. }
         | RunChange::AuditFailuresIgnored { .. }
         | RunChange::SinkDeliveries { .. } => {

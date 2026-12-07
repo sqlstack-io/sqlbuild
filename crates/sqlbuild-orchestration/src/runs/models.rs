@@ -1172,6 +1172,10 @@ pub enum RunChange {
     Compiled {
         node_hashes: BTreeMap<String, String>,
     },
+    /// A clone's or janitor's plan is ready and these are its nodes, which become the run's: a clone's selected nodes outside its plan leave the run, and a janitor's objects join it. Sent once, before any of them starts.
+    Planned {
+        node_keys: BTreeSet<String>,
+    },
     Unresponsive,
     Recovered,
     CancelRequested {
@@ -1234,6 +1238,7 @@ impl RunChange {
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
                 | Self::Compiled { .. }
+                | Self::Planned { .. }
                 | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
@@ -1252,6 +1257,7 @@ impl RunChange {
             Self::CheckStarted { .. } => "run_check_started",
             Self::CheckFinished { .. } => "run_check_finished",
             Self::Compiled { .. } => "run_compiled",
+            Self::Planned { .. } => "run_planned",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,

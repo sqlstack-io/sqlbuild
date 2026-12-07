@@ -1,6 +1,6 @@
 //! Node lifecycle projections adjust bounded counters instead of rescanning nodes per event.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 
@@ -68,9 +68,9 @@ pub(crate) async fn project_node(
     {
         Some(previous) => (transaction, previous.to_owned()),
         None => {
-            let transaction = discovered_object(transaction, request.run_id, node).await?;
-            *counts.entry(NODE_PENDING.into()).or_default() += 1;
-            (transaction, NODE_PENDING.into())
+            return Err(ControlError::Invalid(
+                "node is not one of the run's nodes".into(),
+            ));
         }
     };
     let previous: &str = &previous;
@@ -111,11 +111,10 @@ pub(crate) async fn project_node(
     Ok(transaction)
 }
 
-/// Adds an object a janitor found as it went as a pending node; any other run reports only the nodes it froze.
-async fn discovered_object(
+/// A clone's or janitor's plan becomes the run's nodes before any starts: pending nodes outside it leave the run, and its nodes the run lacks join it, which only a janitor's may.
+pub(crate) async fn project_planned(
     transaction: ControlTransaction,
-    run_id: uuid::Uuid,
-    node: &str,
+    (run_id, node_keys): (uuid::Uuid, &BTreeSet<String>),
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, runs) = query(
         transaction,
@@ -128,17 +127,58 @@ async fn discovered_object(
     };
     let frozen: RunRequest = serde_json::from_value(run["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    if frozen.command != RunCommand::Janitor {
+    if !matches!(frozen.command, RunCommand::Clone | RunCommand::Janitor) {
+        return Err(ControlError::Invalid(
+            "only a clone or janitor run reports its plan's nodes".into(),
+        ));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT node_key, status, started_at FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    if rows.iter().any(|row| !row["started_at"].is_null()) {
+        return Err(ControlError::Invalid(
+            "a run reports its plan's nodes before any of them starts".into(),
+        ));
+    }
+    let present: BTreeSet<&str> = rows
+        .iter()
+        .filter_map(|row| row["node_key"].as_str())
+        .collect();
+    let joining: Vec<&String> = node_keys
+        .iter()
+        .filter(|key| !present.contains(key.as_str()))
+        .collect();
+    if frozen.command == RunCommand::Clone && !joining.is_empty() {
         return Err(ControlError::Invalid(
             "node is outside the frozen run selection".into(),
         ));
     }
-    let (transaction, _) = query(
-        transaction,
-        "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
-        vec![Parameter::Id(run_id), Parameter::Text(node.to_owned()), Parameter::Text(NODE_PENDING.into())],
-    )
-    .await?;
+    let mut transaction = transaction;
+    for row in &rows {
+        let (Some(key), Some(NODE_PENDING)) = (row["node_key"].as_str(), row["status"].as_str())
+        else {
+            continue;
+        };
+        if !node_keys.contains(key) {
+            (transaction, _) = query(
+                transaction,
+                "DELETE FROM sqb_run_nodes WHERE run_id=$1 AND node_key=$2 AND kind='node'",
+                vec![Parameter::Id(run_id), Parameter::Text(key.to_owned())],
+            )
+            .await?;
+        }
+    }
+    for key in joining {
+        (transaction, _) = query(
+            transaction,
+            "INSERT INTO sqb_run_nodes (run_id, node_key, status, writes, kind) VALUES ($1,$2,$3,TRUE,'node')",
+            vec![Parameter::Id(run_id), Parameter::Text(key.clone()), Parameter::Text(NODE_PENDING.into())],
+        )
+        .await?;
+    }
     Ok(transaction)
 }
 
