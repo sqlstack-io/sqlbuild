@@ -109,7 +109,7 @@
 							{@const href = nodeHref(n, app.client.supports('getCatalogNode'))}
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[n.op]}>{changeOpLabel[n.op]}</span>
-								{#if href}<a class="key" {href}>{n.key}</a>{:else}<code class:gone={n.op === 'removed'}>{n.key}</code>{/if}
+								{#if href}<a class="key" href={to(href)}>{n.key}</a>{:else}<code class:gone={n.op === 'removed'}>{n.key}</code>{/if}
 								<span class="detail">{n.detail}{#if n.compiledOnly}<span class="sb-tag ml-2">compiled only</span>{/if}</span>
 							</div>
 							{#each n.columns as col (col.name)}
@@ -131,7 +131,7 @@
 							<div class="row">
 								<span class="op" style:--tone={changeOpTone[o.op]}>{changeOpLabel[o.op]}</span>
 								<span class="faint kind">{o.kind}</span>
-								{#if href}<a class="key" {href}>{o.key}</a>{:else}<code>{o.key}</code>{/if}
+								{#if href}<a class="key" href={to(href)}>{o.key}</a>{:else}<code>{o.key}</code>{/if}
 								<span class="detail">{o.detail}</span>
 							</div>
 						{/each}
