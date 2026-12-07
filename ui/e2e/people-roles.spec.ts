@@ -232,3 +232,18 @@ test("source chips stay inside their column with a person's panel open at laptop
   expect(spills).toEqual([]);
   await expect(chip).toHaveAttribute("title", /sqb-server\.toml:61/);
 });
+
+test("People, Roles and a location's page have no risky-actions filter or warning, SSO mappings tab or access tokens", async ({
+  page,
+}) => {
+  const removed = page.getByText(/risky actions|SSO mappings|Access tokens/);
+  await openPeople(page);
+  await expect(removed).toHaveCount(0);
+  await page.goto("/settings/roles?mock");
+  await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(removed).toHaveCount(0);
+  await page.goto("/locations/0d9c6a52-3f1e-4b7a-9c43-5b8e2f61a7d4?mock");
+  await expect(page.getByRole("heading", { name: "Problems", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(removed).toHaveCount(0);
+});

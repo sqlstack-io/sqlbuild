@@ -595,18 +595,6 @@ export class MockApiClient implements ApiClient {
 	testConnection(...args: Parameters<PlatformApi['testConnection']>) {
 		return this.#platform.testConnection(...args);
 	}
-	listLocationTokens(...args: Parameters<PlatformApi['listLocationTokens']>) {
-		return this.#platform.listLocationTokens(...args);
-	}
-	createLocationToken(...args: Parameters<PlatformApi['createLocationToken']>) {
-		return this.#platform.createLocationToken(...args);
-	}
-	rotateLocationToken(...args: Parameters<PlatformApi['rotateLocationToken']>) {
-		return this.#platform.rotateLocationToken(...args);
-	}
-	revokeLocationToken(...args: Parameters<PlatformApi['revokeLocationToken']>) {
-		return this.#platform.revokeLocationToken(...args);
-	}
 	listWarehouseConnections() {
 		return this.#platform.listWarehouseConnections();
 	}
@@ -667,17 +655,11 @@ export class MockApiClient implements ApiClient {
 	getRole(...args: Parameters<PlatformApi['getRole']>) {
 		return this.#platform.getRole(...args);
 	}
-	listSsoMappings(...args: Parameters<PlatformApi['listSsoMappings']>) {
-		return this.#platform.listSsoMappings(...args);
-	}
 	lookupDecision(...args: Parameters<PlatformApi['lookupDecision']>) {
 		return this.#platform.lookupDecision(...args);
 	}
 	effectiveAccess(...args: Parameters<PlatformApi['effectiveAccess']>) {
 		return this.#platform.effectiveAccess(...args);
-	}
-	listAccessOverview(...args: Parameters<PlatformApi['listAccessOverview']>) {
-		return this.#platform.listAccessOverview(...args);
 	}
 	serverSettings(...args: Parameters<PlatformApi['serverSettings']>) {
 		return this.#platform.serverSettings(...args);

@@ -214,20 +214,6 @@ export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy
 
 // ---- tokens ----
 
-export type TokenState = 'active' | 'revoked' | 'expired';
-
-export type LocationToken = {
-	id: string;
-	locationId: string;
-	/** Non-secret prefix shown for identification. */
-	prefix: string;
-	createdAt: Iso;
-	createdBy: Principal;
-	lastUsedAt: Iso | null;
-	revokedAt: Iso | null;
-	state: TokenState;
-};
-
 /** Returned once on create or rotate; the server stores only a hash. */
 export type IssuedToken<T> = { token: T; secret: string };
 
@@ -561,17 +547,6 @@ export type RoleAssignment = {
 /** You can only give roles you hold in that scope. */
 export type RoleAssignmentRequest = { principal: string; role: string; scope: AssignmentScope };
 
-/** An SSO group mapped to a role in the server config. Read-only. */
-export type SsoMapping = {
-	group: string;
-	role: string;
-	scope: AssignmentScope;
-	definedIn: string;
-	/** Members seen when they last signed in. Zero when nobody in the group has signed in yet. */
-	membersSynced: number;
-	lastSyncedAt: Iso | null;
-};
-
 // ---- audit ----
 
 export type AuditOutcome = 'allowed' | 'denied';
@@ -671,13 +646,6 @@ export type EffectiveAccess = {
 	principal: string;
 	locationIds: string[];
 	cells: EffectiveAccessCell[];
-};
-
-/** Per-account access facts for the People and Service accounts tables. */
-export type AccessOverview = {
-	principal: string;
-	/** Actions that change data or administer access, anywhere. */
-	riskyActions: Capability[];
 };
 
 // ---- settings ----

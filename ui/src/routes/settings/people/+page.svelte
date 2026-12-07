@@ -4,7 +4,6 @@
 	import { openRow, to } from '$lib/paths';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -19,7 +18,6 @@
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { assignmentSourceLabel, personHref } from '$lib/platform/access';
 	import { accountSourceLabel } from '$lib/platform/labels';
-	import { permissionLabel } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';
 	import { createAccountTable } from '$lib/state/account-table.svelte';
 	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
@@ -121,10 +119,6 @@
 			<ChoiceFilter multiple label="Role" bind:values={people.role} options={people.roleNames.map((r) => ({ value: r, label: r }))} />
 			<ChoiceFilter label="Location" bind:value={people.locationId} options={locations.map((l) => ({ value: l.id, label: l.name }))} all="All locations" />
 			<ChoiceFilter multiple label="Source" bind:values={people.source} options={sources.map((s) => ({ value: s, label: assignmentSourceLabel[s] }))} />
-			{#if app.client.supports('listAccessOverview')}<label class="check" title="Can change warehouse data or administer access somewhere">
-				<input type="checkbox" class="sb-check" bind:checked={people.riskyOnly} />
-				Has risky actions
-			</label>{/if}
 		{/snippet}
 		{#snippet actions()}
 			{#if canAdd}<Button variant="outline" size="bar" onclick={() => ((selected = null), (adding = true))} data-testid="add-person"><UserPlusIcon size={14} /> Add person</Button>{/if}
@@ -135,7 +129,6 @@
 	<div class="body">
 	<DataTable columns={tableColumns} rows={people.shown} key={(a) => a.name} resource={d.accounts} empty={people.accounts.length ? 'No one matches these filters.' : 'No one has signed in yet.'}>
 		{#snippet row(a)}
-					{@const risky = d.riskyOf(a.name)}
 					<tr class:sb-row-off={a.disabled} class:picked={selected === a.name} onclick={(e) => open(e, a)}>
 						<td>
 							<div class="cell-name">
@@ -151,11 +144,6 @@
 								<RoleCell assignments={d.assignmentsOf(a.name)} roles={d.allRoles} locationId={people.locationId} />
 							{:else}
 								<RoleSelect account={a} assignments={d.assignmentsOf(a.name)} {defaultRole} lastAdmin={isLastAdmin(a.name, d.assignments.data ?? [], people.accounts)} {canAssign} onchange={() => d.refresh()} />
-							{/if}
-							{#if risky.length}
-								<div class="cell-desc risky" title={risky.map((r) => `${permissionLabel(r)} (${r})`).join('\n')}>
-									<TriangleAlertIcon size={11} /> Can {permissionLabel(risky[0]).toLowerCase()}{risky.length > 1 ? ` and ${risky.length - 1} more risky actions` : ''}
-								</div>
 							{/if}
 						</td>
 						<td>
@@ -185,24 +173,10 @@
 		font-family: var(--font-mono);
 		font-size: 12px;
 	}
-	.check {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		margin-left: 6px;
-		color: var(--muted-foreground);
-		font-size: 12.5px;
-	}
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
-	}
-	.risky {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		color: var(--sb-warning) !important;
 	}
 	.body {
 		display: flex;

@@ -21,8 +21,7 @@ import type {
 	PlatformEventReactionOutcome,
 	PlatformEventSeverity,
 	RelationName,
-	TestOutcome,
-	TokenState
+	TestOutcome
 } from '$lib/api';
 
 export const healthTone: Record<LocationHealth, string> = {
@@ -128,13 +127,6 @@ export function reactionHref(reaction: PlatformEventReaction): string {
 
 export const testTone: Record<TestOutcome, string> = { ok: 'var(--sb-success)', failed: 'var(--sb-error)' };
 export const testLabel: Record<TestOutcome, string> = { ok: 'Passed', failed: 'Failed' };
-
-export const tokenTone: Record<TokenState, string> = {
-	active: 'var(--sb-success)',
-	revoked: 'var(--sb-text-faint)',
-	expired: 'var(--sb-text-faint)'
-};
-export const tokenLabel: Record<TokenState, string> = { active: 'Active', revoked: 'Revoked', expired: 'Expired' };
 
 export const accountSourceLabel: Record<AccountSource, string> = {
 	oidc: 'Single sign-on',

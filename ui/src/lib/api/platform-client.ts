@@ -1,7 +1,6 @@
 import type {
 	AccessDecision,
 	AccessExplanation,
-	AccessOverview,
 	AccessQuery,
 	Account,
 	BuiltInRole,
@@ -14,7 +13,6 @@ import type {
 	ServiceAccount,
 	LocationDetail,
 	LocationSummary,
-	LocationToken,
 	MaintenanceHistory,
 	NewPasswordAccount,
 	PlatformEventQuery,
@@ -30,7 +28,6 @@ import type {
 	EffectiveAccess,
 	Scope,
 	ServerSettings,
-	SsoMapping,
 	WarehouseConnection
 } from './types';
 
@@ -58,14 +55,6 @@ export interface PlatformApi {
 	getLocation(locationId: string): Promise<LocationDetail | null>;
 	/** Runs `sqb debug`'s connection test in the location. `connection.test` */
 	testConnection(scope: Scope, connection: string): Promise<ConnectionTest>;
-	/** `location.manage` */
-	listLocationTokens(locationId: string): Promise<LocationToken[]>;
-	/** `location.manage` */
-	createLocationToken(locationId: string): Promise<IssuedToken<LocationToken>>;
-	/** Issues a new token and revokes the old one. `location.manage` */
-	rotateLocationToken(tokenId: string): Promise<IssuedToken<LocationToken>>;
-	/** `location.manage` */
-	revokeLocationToken(tokenId: string): Promise<LocationToken>;
 
 	// ---- warehouse connections and providers ----
 	/** The warehouse connection of every location target the person may list whole. */
@@ -109,8 +98,6 @@ export interface PlatformApi {
 	createRoleAssignment(request: RoleAssignmentRequest): Promise<RoleAssignment>;
 	/** Manual assignments only; SSO, policy and built-in ones follow their source. `role.assign` */
 	deleteRoleAssignment(assignmentId: string): Promise<void>;
-	/** SSO group mappings from the server config. Read-only. `role.assign` */
-	listSsoMappings(): Promise<SsoMapping[]>;
 
 	// ---- audit and access ----
 	/** `audit.view` */
@@ -121,8 +108,6 @@ export interface PlatformApi {
 	lookupDecision(decisionId: string): Promise<AccessDecision>;
 	/** Every action × location for one account. Another account requires `role.assign` or `audit.view`. */
 	effectiveAccess(principal: string): Promise<EffectiveAccess>;
-	/** Risky actions per account, for the People and Service accounts tables. `user.manage` or `role.assign` */
-	listAccessOverview(): Promise<AccessOverview[]>;
 
 	// ---- settings ----
 	serverSettings(): Promise<ServerSettings>;

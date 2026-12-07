@@ -11,7 +11,6 @@ import type {
 	ServerHealth,
 	AccessDecision,
 	AccessExplanation,
-	AccessOverview,
 	AccessQuery,
 	Account,
 	AuditEntry,
@@ -31,7 +30,6 @@ import type {
 	Location,
 	LocationDetail,
 	LocationSummary,
-	LocationToken,
 	MaintenanceHistory,
 	MigrationEvent,
 	NewPasswordAccount,
@@ -54,7 +52,6 @@ import type {
 	ServerSettings,
 	SettingField,
 	ProviderSetting,
-	SsoMapping,
 	WarehouseConnection
 } from '../types';
 
@@ -91,7 +88,6 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 	};
 }
 import {
-	ADMIN_ONLY,
 	baseGrantsOf,
 	definitionText,
 	effective,
@@ -153,12 +149,6 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		{ ...CI_ACCOUNT, kind: 'user', email: 'ci@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(200)), lastSeenAt: ago(42), disabled: false, activeSessions: 0 },
 		{ ...REPORTING, kind: 'user', email: 'reporting@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(120)), lastSeenAt: ago(300), disabled: false, activeSessions: 0 },
 		{ ...MORGAN, kind: 'user', email: 'morgan@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(12)), lastSeenAt: ago(days(2)), disabled: false, activeSessions: 0 }
-	];
-
-	const locationTokens: LocationToken[] = [
-		{ id: 'ltok-1', locationId: LOCATION_SHOP, prefix: 'sqbl_3f9a', createdAt: ago(days(30)), createdBy: DEMO_USER, lastUsedAt: ago(0.2), revokedAt: null, state: 'active' },
-		{ id: 'ltok-0', locationId: LOCATION_SHOP, prefix: 'sqbl_a210', createdAt: ago(days(210)), createdBy: DEMO_USER, lastUsedAt: ago(days(30)), revokedAt: ago(days(30)), state: 'revoked' },
-		{ id: 'ltok-2', locationId: LOCATION_MARKETING, prefix: 'sqbl_7be4', createdAt: ago(days(120)), createdBy: DEMO_USER, lastUsedAt: ago(0.5), revokedAt: null, state: 'active' }
 	];
 
 	// ---- roles ----
@@ -242,14 +232,6 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		{ id: 'asg-default-morgan', principal: MORGAN, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null, definedIn: 'sqb-server.toml:24', assignedBy: null, assignedAt: ago(days(12)), stale: false }
 	];
 
-	const ssoMappings: SsoMapping[] = [
-		{ group: 'data-platform', role: 'platform_on_call', scope: { locationId: null }, definedIn: 'sqb-server.toml:47', membersSynced: 1, lastSyncedAt: ago(1.5) },
-		{ group: 'analytics-eng', role: 'developer', scope: { locationId: LOCATION_SHOP_STAGING }, definedIn: 'sqb-server.toml:52', membersSynced: 2, lastSyncedAt: ago(25) },
-		{ group: 'finance-analysts', role: 'finance_operator', scope: { locationId: LOCATION_SHOP }, definedIn: 'sqb-server.toml:57', membersSynced: 1, lastSyncedAt: ago(190) },
-		{ group: 'support-ops', role: 'support_viewer', scope: { locationId: null }, definedIn: 'sqb-server.toml:62', membersSynced: 1, lastSyncedAt: ago(days(61)) },
-		{ group: 'warehouse-admins', role: 'admin', scope: { locationId: null }, definedIn: 'sqb-server.toml:67', membersSynced: 0, lastSyncedAt: null }
-	];
-
 	// ---- audit ----
 	let auditSeq = 0;
 	const entry = (minutesAgo: number, e: Omit<AuditEntry, 'id' | 'at' | 'ip' | 'requestId' | 'decisionId'> & { ip?: string; decisionId?: string }): AuditEntry => {
@@ -273,7 +255,6 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		entry(70, { actor: ALEX, action: 'run.adhoc', outcome: 'denied', decisionId: 'dec-8h3n5w', scope: { ...shopProd, subject: 'daily_revenue+' }, grantingRole: null, evidenceRead: false, summary: 'Denied: operator doesn’t include ad-hoc runs in waffle-shop', before: null, after: null, ip: '10.0.7.21' }),
 		entry(720, { actor: JORDAN, action: 'connection.test', outcome: 'denied', decisionId: 'dec-2p9x6r', scope: { ...shopProd, subject: 'prod' }, grantingRole: null, evidenceRead: false, summary: 'Denied: testing connections needs developer or above', before: null, after: null, ip: '10.0.9.4' }),
 		entry(days(1) + 60, { actor: SAM, action: 'view.evidence', outcome: 'denied', decisionId: 'dec-6t1v8c', scope: { ...shopProd, subject: 'dim_customers' }, grantingRole: null, evidenceRead: false, summary: 'Denied: finance_operator shows sample rows only on tag:finance,group:marts', before: null, after: null, ip: '10.0.7.33' }),
-		entry(days(2), { actor: DEMO_USER, action: 'location.manage', outcome: 'allowed', scope: { locationId: LOCATION_SHOP, subject: 'ltok-1' }, grantingRole: role, evidenceRead: false, summary: 'Rotated the location token', before: 'sqbl_a210', after: 'sqbl_3f9a' }),
 		entry(days(4), { actor: DEMO_USER, action: 'run.rewrite_history', outcome: 'denied', decisionId: 'dec-5r2w9j', scope: { ...shopProd, subject: 'daily_revenue' }, grantingRole: null, evidenceRead: false, summary: 'Denied: no role allowed a full refresh of daily_revenue at the time', before: null, after: null }),
 	];
 
@@ -579,7 +560,7 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		janitor('jan-3', 'archive', days(16), 'STAGING', 'view', 'WAFFLE_SHOP.STAGING.STG_COUPONS', 'WAFFLE_SHOP.STAGING._SQB_ARCHIVE__20261013T040000Z__STG_COUPONS', days(16), 'run-jan-6d0')
 	];
 
-	return { accounts, locationTokens, roles, assignments, ssoMappings, auditEntries, locationExtras, warehouseByLocation, providers, migrations, oldNameViews, janitorEvents };
+	return { accounts, roles, assignments, auditEntries, locationExtras, warehouseByLocation, providers, migrations, oldNameViews, janitorEvents };
 }
 
 /** How the platform-event sensor (see `platform_health_webhook` in operate.ts) handled an event. */
@@ -770,40 +751,6 @@ export class MockPlatformApi implements PlatformApi {
 		this.#connectionTests.set(`${scope.locationId}/${connection}`, result);
 		this.#audit('connection.test', { ...scope, subject: connection }, `Tested connection ${connection} (${result.outcome})`);
 		return this.#ctx.reply(result);
-	}
-
-	async listLocationTokens(locationId: string): Promise<LocationToken[]> {
-		this.#require('location.manage');
-		return this.#ctx.reply(structuredClone(this.#data.locationTokens.filter((t) => t.locationId === locationId)));
-	}
-
-	async createLocationToken(locationId: string): Promise<IssuedToken<LocationToken>> {
-		this.#require('location.manage');
-		if (!this.#ctx.locations.some((l) => l.id === locationId)) throw new ApiError('Unknown location', 404);
-		const issued = this.#issueLocationToken(locationId);
-		this.#audit('location.manage', { locationId, subject: issued.token.id }, 'Created a location token', null, issued.token.prefix);
-		return this.#ctx.reply(issued);
-	}
-
-	async rotateLocationToken(tokenId: string): Promise<IssuedToken<LocationToken>> {
-		this.#require('location.manage');
-		const old = this.#data.locationTokens.find((t) => t.id === tokenId && t.state === 'active');
-		if (!old) throw new ApiError('Token not found or not active', 404);
-		old.state = 'revoked';
-		old.revokedAt = new Date().toISOString();
-		const issued = this.#issueLocationToken(old.locationId);
-		this.#audit('location.manage', { locationId: old.locationId, subject: issued.token.id }, 'Rotated the location token', old.prefix, issued.token.prefix);
-		return this.#ctx.reply(issued);
-	}
-
-	async revokeLocationToken(tokenId: string): Promise<LocationToken> {
-		this.#require('location.manage');
-		const token = this.#data.locationTokens.find((t) => t.id === tokenId && t.state === 'active');
-		if (!token) throw new ApiError('Token not found or not active', 404);
-		token.state = 'revoked';
-		token.revokedAt = new Date().toISOString();
-		this.#audit('location.manage', { locationId: token.locationId, subject: token.id }, 'Revoked a location token', token.prefix, null);
-		return this.#ctx.reply(structuredClone(token));
 	}
 
 	// ---- connections ----
@@ -1016,11 +963,6 @@ export class MockPlatformApi implements PlatformApi {
 		return this.#ctx.reply(undefined);
 	}
 
-	async listSsoMappings(): Promise<SsoMapping[]> {
-		this.#require('role.assign');
-		return this.#ctx.reply(structuredClone(this.#data.ssoMappings));
-	}
-
 
 	// ---- service accounts ----
 
@@ -1142,17 +1084,6 @@ export class MockPlatformApi implements PlatformApi {
 		return this.#ctx.reply(effective(this.#access(), principal));
 	}
 
-	async listAccessOverview(): Promise<AccessOverview[]> {
-		if (!this.#can('user.manage') && !this.#can('role.assign')) throw new ApiError('Missing permission: user.manage', 403);
-		const data = this.#access();
-		const overview = this.#data.accounts.map((a) => {
-			const cells = effective(data, a.name).cells;
-			const risky = [...new Set(cells.filter((c) => c.coverage !== 'none').map((c) => c.action))].filter((c) => RISKY.includes(c));
-			return { principal: a.name, riskyActions: risky };
-		});
-		return this.#ctx.reply(overview);
-	}
-
 	// ---- settings ----
 
 	async serverSettings(): Promise<ServerSettings> {
@@ -1219,22 +1150,6 @@ export class MockPlatformApi implements PlatformApi {
 		}
 	}
 
-	#issueLocationToken(locationId: string): IssuedToken<LocationToken> {
-		const secret = `sqbl_${randomHex(40)}`;
-		const token: LocationToken = {
-			id: `ltok-${randomHex(6)}`,
-			locationId,
-			prefix: secret.slice(0, 9),
-			createdAt: new Date().toISOString(),
-			createdBy: this.#ctx.user,
-			lastUsedAt: null,
-			revokedAt: null,
-			state: 'active'
-		};
-		this.#data.locationTokens.unshift(token);
-		return { token: structuredClone(token), secret };
-	}
-
 	#audit(
 		action: AuditEntry['action'],
 		scope: AuditEntry['scope'],
@@ -1270,5 +1185,4 @@ export class MockPlatformApi implements PlatformApi {
 	}
 }
 
-const RISKY: readonly Capability[] = ['run.rewrite_history', 'run.adhoc', ...ADMIN_ONLY];
 
