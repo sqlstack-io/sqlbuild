@@ -45,12 +45,12 @@ fn given_bigquery_model_sql_when_probing_its_parser_then_only_sql_it_reads_whole
             }),
         },
         NativeGapTestCase {
-            description: "a scripting statement is a named gap",
-            sql: "DECLARE x INT64 DEFAULT 1",
+            description: "a statement the parser leaves unread is a named gap",
+            sql: "EXPLAIN SELECT 1",
             placeholders: &[],
             expected_gap: Some(LocatedGap {
-                construct: "declare".to_owned(),
-                message: "declare".to_owned(),
+                construct: "explain".to_owned(),
+                message: "explain".to_owned(),
                 line: 1,
                 column: 1,
                 syntax: false,

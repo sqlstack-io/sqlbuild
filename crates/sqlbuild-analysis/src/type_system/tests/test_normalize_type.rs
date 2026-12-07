@@ -83,6 +83,18 @@ fn given_type_strings_when_normalizing_then_python_normalization_is_returned() {
             expected_normalization: Ok("ARRAY<STRUCT<AINT64>> | other | - | - | - | -"),
         },
         NormalizeTypeTestCase {
+            description: "a BigQuery RANGE keeps its element type",
+            type_sql: "RANGE<TIMESTAMP>",
+            dialect: "bigquery",
+            expected_normalization: Ok("RANGE<TIMESTAMP> | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
+            description: "a RANGE nested in a STRUCT keeps its element type",
+            type_sql: "STRUCT<r RANGE<DATE>>",
+            dialect: "bigquery",
+            expected_normalization: Ok("STRUCT<RRANGE<DATE>> | other | - | - | - | -"),
+        },
+        NormalizeTypeTestCase {
             description: "a parse failure falls back to the text and reports the error",
             type_sql: "order status",
             dialect: "generic",
