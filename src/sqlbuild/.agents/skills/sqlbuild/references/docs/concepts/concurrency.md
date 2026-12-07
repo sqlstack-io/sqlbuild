@@ -92,8 +92,10 @@ source it writes before it starts.
 Nothing to configure. A local DuckDB or SQLite file can be open in only one process at a time, so a
 location's runs on the same file run one after another, whichever target they belong to. The other
 runs wait in the queue, and their wait names the file and, in the same target, the run using it. Runs
-of a job group's members take the file in turn. Two spellings of one path, such as a relative path
-or a symbolic link, count as the same file. Runs in another location never wait for it.
+of a job group's members take the file in turn, and so does a retry or rerun of a run's failed nodes:
+it starts once that run ends, not while it still builds the rest. Two spellings of one path, such as
+a relative path or a symbolic link, count as the same file. Runs in another location never wait for
+it.
 
 If the location can't resolve the target's connection when it publishes, for example because it
 names an unset secret, its runs don't wait for the file.

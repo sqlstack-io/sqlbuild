@@ -140,7 +140,7 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
     "test_case",
     [
         WorkerExecutionTestCase(
-            description="a local job retries a failed node while a slow sibling still builds",
+            description="a retry on the run's local DuckDB file is queued mid-run and starts once the run ends",
             model_sql="SELECT 11 AS amount",
             warehouse_query="SELECT count(*) FROM slow_totals",
             expected_status="failed",
@@ -150,7 +150,7 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_job_with_retry_when_a_node_fails_mid_run_then_its_retry_starts_before_the_run_ends(
+def test_given_a_job_with_retry_on_a_local_file_when_a_node_fails_mid_run_then_its_retry_is_queued_at_once_and_starts_after_the_run(
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
@@ -173,26 +173,26 @@ def test_given_a_job_with_retry_when_a_node_fails_mid_run_then_its_retry_starts_
         )
         assert source["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
-            retries: list[tuple[str, str, str, str | None]] = control.execute(
-                "SELECT run_id, selection_json, queued_at, started_at FROM sqb_runs "
+            retries: list[tuple[str, str, str]] = control.execute(
+                "SELECT run_id, selection_json, queued_at FROM sqb_runs "
                 "WHERE rerun_of_run_id=? AND requested_by='system:retry'",
                 (source["run_id"],),
             ).fetchall()
         assert len(retries) == 1, retries
-        retry_id, selection, queued_at, started_at = retries[0]
+        retry_id, selection, queued_at = retries[0]
         ended: datetime = datetime.fromisoformat(source["ended_at"])
         assert json.loads(selection) == ["model:broken_orders"]
         assert datetime.fromisoformat(queued_at) < ended, (
             f"the retry was queued at {queued_at}, after its run ended at {ended}"
         )
-        assert started_at is not None, worker.log.read_text()
-        assert datetime.fromisoformat(started_at) < ended, (
-            f"the retry started at {started_at}, after its run ended at {ended}"
-        )
         retried: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, run_id=retry_id
         )
         assert retried["status"] == "failed"
+        assert datetime.fromisoformat(retried["started_at"]) >= ended, (
+            f"the retry started at {retried['started_at']}, before its run on the same file "
+            f"ended at {ended}"
+        )
         with sqlite3.connect(worker.control_store) as control:
             assert control.execute(
                 "SELECT count(*) FROM sqb_runs WHERE requested_by='system:retry'"
