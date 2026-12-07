@@ -1,0 +1,140 @@
+name: Pin Bump
+
+# Each Wednesday, after sqlclean's Monday SQLBabel bump has had time to release, moves two pins to
+# their newest releases, each in its own pull request:
+# - SQLBabel and sqlclean together, from sqlclean's newest release and the SQLBabel it builds on;
+# - SQLLoad's crates and Python package.
+# A pin already current does nothing, and an open bump pull request gets a new commit instead of a
+# duplicate. Bump pull requests open as drafts, so nothing arms them to merge: the owner explains
+# each changed snapshot line and test expectation, then marks the pull request ready.
+
+on:
+  schedule:
+    - cron: "0 6 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pin-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump ${{ matrix.pin }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pin: sqlbabel
+            name: SQLBabel
+            branch: feat/sqlbabel-bump
+            packages: --upgrade-package sqlbabel --upgrade-package sqlbabel-cli
+            title: "feat: build on SQLBabel"
+          - pin: sqlload
+            name: SQLLoad
+            branch: feat/sqlload-bump
+            packages: --upgrade-package sqlload-api
+            title: "feat: run loads on SQLLoad"
+    steps:
+      # A pull request opened with the app's token runs CI; one opened with GITHUB_TOKEN would not.
+      - name: Create delivery token
+        id: delivery-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CHIO_DELIVERY_APP_ID }}
+          private-key: ${{ secrets.CHIO_DELIVERY_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.delivery-token.outputs.token }}
+          fetch-depth: 0
+
+      - name: Start from the open bump pull request, if any
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          BRANCH: ${{ matrix.branch }}
+        run: |
+          number="$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[0].number // empty')"
+          echo "number=${number}" >> "${GITHUB_OUTPUT}"
+          if [[ -n "${number}" ]]; then
+            git checkout -B "${BRANCH}" "origin/${BRANCH}"
+          else
+            git checkout -B "${BRANCH}" origin/main
+          fi
+
+      - name: Move the pin
+        id: pin
+        run: python3 -I .github/scripts/pin_bump.py "${{ matrix.pin }}"
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.pin.outputs.changed == 'true'
+
+      - uses: dtolnay/rust-toolchain@master
+        if: steps.pin.outputs.changed == 'true'
+        with:
+          toolchain: stable
+
+      - name: Refresh uv.lock and Cargo.lock
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          # shellcheck disable=SC2086 # PACKAGES holds several --upgrade-package arguments.
+          uv lock ${PACKAGES}
+          cargo metadata --format-version 1 > /dev/null
+
+      - name: Push and open or update the pull request
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.delivery-token.outputs.token }}
+          BRANCH: ${{ matrix.branch }}
+          NUMBER: ${{ steps.open.outputs.number }}
+          NAME: ${{ matrix.name }}
+          TITLE: ${{ matrix.title }}
+          VERSION: ${{ steps.pin.outputs.version }}
+        run: |
+          title="${TITLE} ${VERSION%% *}"
+          git add Cargo.toml Cargo.lock pyproject.toml uv.lock
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "${title}"
+          if [[ -n "${NUMBER}" ]]; then
+            git push origin "HEAD:${BRANCH}"
+            gh pr edit "${NUMBER}" --title "${title}"
+            gh pr comment "${NUMBER}" --body "Moved to ${NAME} ${VERSION}."
+            exit 0
+          fi
+          git push --force origin "HEAD:${BRANCH}"
+          cat > "${RUNNER_TEMP}/body.md" <<EOF
+          ## Why
+
+          ${NAME} ${VERSION} is the newest release. This weekly bump keeps SQLBuild close to it, so each move is small enough to review.
+
+          ## Changes
+
+          - The ${NAME} pins in Cargo.toml and pyproject.toml move to ${VERSION}, and Cargo.lock and uv.lock follow.
+          - Changed snapshot lines and test expectations, one line each with the reason: none yet. If the SQLBabel snapshot test fails, run \`make accept-sqlbabel-snapshot\`, commit the diff, and list each changed line here.
+
+          ## Verification
+
+          - CI on this pull request.
+
+          Opened as a draft by the weekly pin bump. Mark it ready once every change above has its reason.
+          EOF
+          gh pr create --draft --base main --head "${BRANCH}" --title "${title}" \
+            --body-file "${RUNNER_TEMP}/body.md"
+
+      - name: Report a current pin
+        if: steps.pin.outputs.changed != 'true'
+        env:
+          NAME: ${{ matrix.name }}
+          VERSION: ${{ steps.pin.outputs.version }}
+        run: echo "Already on ${NAME} ${VERSION}; nothing to do."
