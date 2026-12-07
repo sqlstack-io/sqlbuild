@@ -83,7 +83,6 @@ export type FakeGroupRun = {
 };
 
 const MODELS = ['orders', 'order_items', 'customers', 'payments', 'refunds'];
-/** A failing sync's first failure, and its reason as the location reports it. */
 
 /** A part of the server's health report, as the server sends it. */
 export type FakeHealthPart = { component: 'server' | 'control_database' | 'scheduler' | 'location'; name: string; status: 'healthy' | 'degraded' | 'unavailable'; reason?: string; case?: string; since?: string; location_id?: string };
