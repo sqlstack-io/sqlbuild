@@ -183,6 +183,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         )
                         .await
                         .expect("built-in metadata access")
+                        .runs
                         .is_empty()
                     );
                     let lease = acquire_lease(store, (Uuid::now_v7(), None))
@@ -358,6 +359,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         list_runs(store, (location_id, "development"), 100)
                             .await
                             .expect("queue projection")
+                            .runs
                             .len(),
                         9 + 8 * usize::from(test_case.expected_allowed)
                             + usize::from(can_rerun_adhoc),

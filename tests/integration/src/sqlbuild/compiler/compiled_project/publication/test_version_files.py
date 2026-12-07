@@ -126,7 +126,7 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
         with urlopen(request, timeout=5) as response:
-            runs: dict[str, Any] = {run["job_key"]: run for run in json.load(response)}
+            runs: dict[str, Any] = {run["job_key"]: run for run in json.load(response)["runs"]}
         log: str = worker.log.read_text()
         assert runs["staging_job"]["status"] == "success", log
         assert runs["marts_job"]["status"] == test_case.expected_marts_status, log

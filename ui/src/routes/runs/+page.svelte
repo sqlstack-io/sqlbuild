@@ -6,6 +6,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import RunTimeline from '$lib/components/timeline/run-timeline.svelte';
+	import UnreadableRuns from '$lib/components/operate/unreadable-runs.svelte';
 	import { planHref } from '$lib/run/command';
 	import { createResource } from '$lib/state/resource.svelte';
 	import BulkBar from './bulk-bar.svelte';
@@ -50,9 +51,11 @@
 {#if shown === 'timeline'}
 	<div class="timeline-page"><RunTimeline bind:query={timelineQuery} /></div>
 {:else if shown === 'queue'}
+	<UnreadableRuns runs={list.unreadable} />
 	<RunQueue entries={queue.data ?? []} resource={queue} />
 {:else}
 	<BulkBar {list} {matchingActive} />
+	<UnreadableRuns runs={list.unreadable} />
 	<RunList {list} onfilter={filterBy} {emptyText} />
 {/if}
 

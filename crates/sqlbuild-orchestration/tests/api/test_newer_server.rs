@@ -183,7 +183,8 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             let started = start_worker(&worker, &baseline).await;
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
 
             let expected_reason: Option<String> = test_case
                 .expected_unreadable

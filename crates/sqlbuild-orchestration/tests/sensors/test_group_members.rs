@@ -183,7 +183,7 @@ fn given_a_member_job_watched_by_a_sensor_when_its_group_runs_then_the_member_ou
                 "{}: {fired:?}",
                 test_case.description
             );
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|record| record.run_id == group)
@@ -522,7 +522,7 @@ fn given_a_member_the_group_skips_when_sensors_and_alerts_watch_it_then_it_is_sk
             advance_groups(store, &lease, (&limits, scope))
                 .await
                 .expect("skip marts");
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             let marts = runs
                 .iter()
                 .find(|record| record.job_key.as_deref() == Some("marts_job"))
@@ -758,7 +758,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_it_ends_then_it
                 .await
                 .expect("marts reports");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             let status_of = |job: &str| {
                 runs.iter()
                     .find(|record| record.job_key.as_deref() == Some(job))

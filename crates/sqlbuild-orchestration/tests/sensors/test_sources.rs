@@ -211,6 +211,7 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("rollback")
+                    .runs
                     .is_empty()
             );
             assert_eq!(
@@ -308,6 +309,7 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("queued requests")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}",
@@ -428,6 +430,7 @@ fn given_a_source_version_that_returns_after_a_complete_scan_prunes_history_when
                     list_runs(store, (location, "development"), 100)
                         .await
                         .expect("runs")
+                        .runs
                         .len() as u64,
                     expected.as_u64().expect("run count"),
                     "{}: {observation}",
@@ -438,6 +441,7 @@ fn given_a_source_version_that_returns_after_a_complete_scan_prunes_history_when
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("runs")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}",
@@ -595,6 +599,7 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("rollback")
+                    .runs
                     .is_empty()
             );
             let first_tick = STATEMENTS
@@ -629,6 +634,7 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
             let soon = list_runs(store, (location, "development"), 100)
                 .await
                 .expect("queued runs")
+                .runs
                 .len();
             assert!(
                 soon == final_runs - 1
@@ -642,6 +648,7 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("queued runs")
+                    .runs
                     .len(),
                 final_runs,
                 "{}: two seconds later it is, and each version starts one run",
@@ -665,6 +672,7 @@ fn given_timestamp_observations_when_age_crosses_the_boundary_then_scoped_pages_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("deduplicated requests")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}",

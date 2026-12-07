@@ -1579,7 +1579,7 @@ def wait_for_run(
         assert process.poll() is None, log.read_text()
         assert time.monotonic() < deadline, log.read_text()
         with urlopen(request, timeout=2) as response:
-            runs: list[dict[str, Any]] = json.load(response)
+            runs: list[dict[str, Any]] = json.load(response)["runs"]
             by_job: dict[str | None, dict[str, Any]] = {run["job_key"]: run for run in runs}
             by_job[None] = next(iter(runs), current)
             by_id: dict[str | None, dict[str, Any]] = {run["run_id"]: run for run in runs}

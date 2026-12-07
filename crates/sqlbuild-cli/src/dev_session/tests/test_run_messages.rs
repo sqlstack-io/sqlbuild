@@ -4,7 +4,8 @@ use sqlbuild_orchestration::runs::models::RunStatus;
 use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::dev_session::_helpers::runs::{feed_runs, run_messages};
-use crate::dev_session::tests::helpers::{message_text, run, seen};
+use crate::dev_session::models::RunFeed;
+use crate::dev_session::tests::helpers::{listing, message_text, run, seen, unreadable};
 use crate::dev_session::tests::test_types::{RunFeedTestCase, RunPollTestCase};
 
 #[test]
@@ -84,40 +85,64 @@ fn given_runs_since_the_last_poll_when_read_then_each_start_and_end_is_reported_
 }
 
 #[test]
-fn given_a_listing_that_fails_on_one_tick_when_the_feed_polls_then_it_warns_once_and_keeps_the_runs_it_saw()
+fn given_a_listing_that_fails_or_has_an_unreadable_row_when_the_feed_polls_then_it_warns_once_and_keeps_reporting()
  {
-    let test_cases = [RunFeedTestCase {
-        description: "two failed reads between good ones warn once, and the next good read still reports the run that ended meanwhile",
-        polls: vec![
-            Ok(vec![run(
-                1,
-                ("running", "manual"),
-                (Some("customers"), None),
-                (40, 2),
-            )]),
-            Err(ControlError::Invalid("missing field `kind`".to_owned())),
-            Err(ControlError::Invalid("database is locked".to_owned())),
-            Ok(vec![run(
-                1,
-                ("success", "manual"),
-                (Some("customers"), None),
-                (40, 2),
-            )]),
-        ],
-        expected_lines: vec![
-            Vec::new(),
-            vec![
-                "Child(Warning { title: \"runs unreadable\", detail: \"invalid control-plane data: missing field `kind`; run lines resume once the runs can be read\" })"
-                    .to_owned(),
+    let customers_running = || run(1, ("running", "manual"), (Some("customers"), None), (40, 2));
+    let customers_done = || run(1, ("success", "manual"), (Some("customers"), None), (40, 2));
+    let test_cases = [
+        RunFeedTestCase {
+            description: "two failed reads between good ones warn once, and the next good read still reports the run that ended meanwhile",
+            polls: vec![
+                Ok(listing(vec![customers_running()], Vec::new())),
+                Err(ControlError::Invalid("missing field `kind`".to_owned())),
+                Err(ControlError::Invalid("database is locked".to_owned())),
+                Ok(listing(vec![customers_done()], Vec::new())),
             ],
-            Vec::new(),
-            vec!["customers | succeeded \u{b7} 2 nodes | ok 40s".to_owned()],
-        ],
-    }];
+            expected_lines: vec![
+                Vec::new(),
+                vec![
+                    "Child(Warning { title: \"runs unreadable\", detail: \"invalid control-plane data: missing field `kind`; run lines resume once the runs can be read\" })"
+                        .to_owned(),
+                ],
+                Vec::new(),
+                vec!["customers | succeeded \u{b7} 2 nodes | ok 40s".to_owned()],
+            ],
+        },
+        RunFeedTestCase {
+            description: "a run whose row can't be read is named once, from the first listing on, and the readable run beside it still reports its end",
+            polls: vec![
+                Ok(listing(vec![customers_running()], vec![unreadable(7, "missing field `kind`")])),
+                Ok(listing(vec![customers_done()], vec![unreadable(7, "missing field `kind`")])),
+            ],
+            expected_lines: vec![
+                vec![
+                    "Child(Warning { title: \"run unreadable\", detail: \"run 00000000-0000-0000-0000-000000000007 queued at 2026-11-15T09:39:00+00:00: missing field `kind`\" })"
+                        .to_owned(),
+                ],
+                vec!["customers | succeeded \u{b7} 2 nodes | ok 40s".to_owned()],
+            ],
+        },
+        RunFeedTestCase {
+            description: "a run seen running, then unreadable, then repaired and ended reports only its end, never a second start",
+            polls: vec![
+                Ok(listing(vec![customers_running()], Vec::new())),
+                Ok(listing(Vec::new(), vec![unreadable(1, "missing field `kind`")])),
+                Ok(listing(vec![customers_done()], Vec::new())),
+            ],
+            expected_lines: vec![
+                Vec::new(),
+                vec![
+                    "Child(Warning { title: \"run unreadable\", detail: \"run 00000000-0000-0000-0000-000000000001 queued at 2026-11-15T09:39:00+00:00: missing field `kind`\" })"
+                        .to_owned(),
+                ],
+                vec!["customers | succeeded \u{b7} 2 nodes | ok 40s".to_owned()],
+            ],
+        },
+    ];
 
     for test_case in test_cases {
         let (_, lines) = test_case.polls.into_iter().fold(
-            ((None, false), Vec::new()),
+            (RunFeed::default(), Vec::new()),
             |(state, mut lines), listed| {
                 let (messages, state) = feed_runs(state, listed);
                 lines.push(messages.iter().map(message_text).collect::<Vec<_>>());

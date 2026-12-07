@@ -274,7 +274,8 @@ fn given_an_old_yearly_schedule_when_first_evaluated_then_latest_catch_up_ticks_
             );
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             assert_eq!(
                 runs.len(),
                 test_case.expected_ticks,

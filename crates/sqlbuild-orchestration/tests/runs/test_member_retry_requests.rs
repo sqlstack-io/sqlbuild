@@ -11,6 +11,7 @@ use crate::runs::main::execution::{
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_rerun::request_rerun;
+use crate::runs::models::RunListing;
 use crate::runs::models::{
     NodeOutcome, QueueWait, RetryMemberScope, RunChange, RunOutcome, RunStatus,
 };
@@ -96,9 +97,10 @@ fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_thei
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, RunListing { runs: queued, .. }) =
+                list_runs_in(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let staging: Vec<_> = queued
                 .iter()
@@ -198,7 +200,7 @@ fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_thei
                     .await
                     .expect("finish group");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|record| record.run_id == started.group)
@@ -800,9 +802,10 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, RunListing { runs: queued, .. }) =
+                list_runs_in(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let resumed = queued
                 .iter()
@@ -877,7 +880,7 @@ fn given_a_member_that_skipped_nodes_because_another_failed_when_a_person_retrie
                     .await
                     .expect("finish group");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|record| record.run_id == started.group)
@@ -1295,9 +1298,10 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, RunListing { runs: queued, .. }) =
+                list_runs_in(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let resumed = queued
                 .iter()
@@ -1360,7 +1364,7 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
                     .await
                     .expect("finish group");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 (
                     runs.iter()

@@ -281,7 +281,8 @@ fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membershi
             }
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             assert_eq!(
                 runs[0].status, test_case.expected_status,
                 "{}",

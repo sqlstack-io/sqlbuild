@@ -333,7 +333,8 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             ));
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("completed");
+                .expect("completed")
+                .runs;
             assert_eq!(
                 runs[0].status, test_case.expected_status,
                 "{}",
@@ -418,7 +419,8 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             );
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("cancelled run has not started");
+                .expect("cancelled run has not started")
+                .runs;
             let cancelled_run = runs
                 .iter()
                 .find(|run| run.run_id == cancelled_identity.0)
@@ -917,7 +919,8 @@ fn given_a_worker_whose_project_differs_from_the_pinned_snapshot_when_it_starts_
             let started = start_worker(&worker, &drifted).await;
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
 
             assert!(
                 matches!(started, Err(WorkerError::Verification(_))),

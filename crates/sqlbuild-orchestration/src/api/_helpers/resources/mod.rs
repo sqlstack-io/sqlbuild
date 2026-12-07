@@ -34,4 +34,5 @@ pub(crate) mod service_accounts;
 pub(crate) mod snapshots;
 pub(crate) mod trigger_reads;
 pub(crate) mod ui_assets;
+pub(crate) mod unreadable_runs;
 pub(crate) mod warehouse_metadata;

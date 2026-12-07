@@ -196,8 +196,13 @@ export type RunRow = {
 	rerunFromFailureCount: number;
 };
 
+/** A run whose stored record the server couldn't read: listings name it in its place, by its id, when it was queued and why. */
+export type UnreadableRun = { id: string; queuedAt: Iso; error: string };
+
 export type RunRowPage = {
 	rows: RunRow[];
+	/** The runs among those read for this page that the server couldn't read. */
+	unreadable: UnreadableRun[];
 	/** Pass back as `cursor` for the next page; null on the last page. */
 	nextCursor: string | null;
 };
@@ -821,6 +826,8 @@ export type Timeline = {
 	jobKeys: string[];
 	bars: TimelineBar[];
 	markers: TimelineTickMarker[];
+	/** The runs among those read for the window that the server couldn't read. */
+	unreadable: UnreadableRun[];
 };
 
 // ---- snapshot nodes (selector autocomplete) ----

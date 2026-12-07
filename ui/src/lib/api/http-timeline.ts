@@ -14,8 +14,8 @@ export type TimelineReads = {
 	ticks: Wire['TickRecord'][];
 };
 
-/** Top-level job runs overlapping the window, each running schedule's next due tick, and ticks an existing run covered. */
-export function timelineOf(reads: TimelineReads, locationId: string, window: { since: string; until: string }, now: number): Timeline {
+/** Top-level job runs overlapping the window, each running schedule's next due tick, and ticks an existing run covered; the caller adds the runs its reads couldn't read. */
+export function timelineOf(reads: TimelineReads, locationId: string, window: { since: string; until: string }, now: number): Omit<Timeline, 'unreadable'> {
 	const nowIso = new Date(now).toISOString();
 	const bars: TimelineBar[] = toRuns(reads.runs, locationId).flatMap((r) => {
 		if (r.parentRunId || !r.jobKey || !r.startedAt) return [];

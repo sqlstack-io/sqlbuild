@@ -248,10 +248,17 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                     assert_eq!(page.status().as_u16(), role_case.expected_metadata);
                     let page: Value = page.json().await.expect("metadata response");
                     assert_eq!(
-                        page.is_array(),
-                        role_case.expected_metadata == StatusCode::OK.as_u16()
+                        (
+                            page["runs"].is_array(),
+                            page["unreadable"].as_array().map(Vec::len)
+                        ),
+                        (
+                            role_case.expected_metadata == StatusCode::OK.as_u16(),
+                            (role_case.expected_metadata == StatusCode::OK.as_u16()).then_some(0)
+                        ),
+                        "an allowed read lists the runs, every row of them readable"
                     );
-                    let rows = page.as_array().into_iter().flatten();
+                    let rows = page["runs"].as_array().into_iter().flatten();
                     let mut listed_here = 0;
                     for launched in rows
                         .clone()
@@ -284,7 +291,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                     }
                     assert_eq!(
                         listed_here,
-                        launched_person_runs * usize::from(page.is_array()),
+                        launched_person_runs * usize::from(page["runs"].is_array()),
                         "every earlier person launch is listed"
                     );
                     for seeded in rows.filter(|row| row["run_id"] == json!(seed_run.run_id)) {

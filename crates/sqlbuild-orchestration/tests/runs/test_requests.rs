@@ -131,6 +131,7 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
                 list_runs(store, (location_id, "development"), 10)
                     .await
                     .expect("rolled back projection")
+                    .runs
                     .is_empty()
             );
             assert!(
@@ -250,7 +251,8 @@ fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_an
             );
             let runs = list_runs(store, (location_id, "development"), 10)
                 .await
-                .expect("queued jobs");
+                .expect("queued jobs")
+                .runs;
             assert_eq!(runs.len(), 2);
             assert_eq!(
                 runs.iter()

@@ -15,6 +15,7 @@ use crate::acknowledgements::models::{
     AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionAcknowledgements,
     RunAcknowledgement, SkippedEventDismissalRequest,
 };
+use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
 use crate::api::errors::ApiError;
 use crate::api::models::{MutationResponse, RunsQuery, ServerFacts};
 use crate::credentials::models::AuthenticatedPerson;
@@ -29,7 +30,7 @@ use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelMemberRequest, CancelRunRequest,
-    JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunRecord,
+    JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunListing,
 };
 use crate::runs::types::{CommandPlanner, RunsListing};
 use crate::store::errors::ControlError;
@@ -349,7 +350,7 @@ pub(crate) async fn change_trigger(
         ("before_run_id" = Option<Uuid>, Query),
         ("queued" = Option<bool>, Query, description = "List queued runs in claim order, each with its position and what it waits on"),
         ("node" = Option<String>, Query, description = "List only the runs that select this node key, newest first; pages with the before_* pair")),
-    responses((status = 200, body = Vec<RunRecord>, description = "Runs newest first, or the queue in claim order"),
+    responses((status = 200, body = RunListing, description = "Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read"),
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
@@ -358,7 +359,7 @@ pub(crate) async fn recent_runs(
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<RunRecord>>, ApiError> {
+) -> Result<Json<RunListing>, ApiError> {
     let limit = options.limit.unwrap_or(100);
     let newest = |before| match options.node.clone() {
         Some(node) => RunsListing::Selecting(node, limit, before),
@@ -385,7 +386,7 @@ pub(crate) async fn recent_runs(
             .into());
         }
     };
-    Ok(Json(
+    Ok(Json(logged_unreadable_runs(
         list_person_runs(
             &store,
             (&context, principal),
@@ -393,7 +394,8 @@ pub(crate) async fn recent_runs(
             default_role,
         )
         .await?,
-    ))
+        (location_id, &target),
+    )))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/catalog", operation_id = "readPersonCatalog",

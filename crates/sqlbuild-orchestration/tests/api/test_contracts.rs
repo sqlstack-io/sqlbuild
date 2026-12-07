@@ -160,6 +160,8 @@ mod test_trigger_upcoming;
 mod test_types;
 #[path = "test_ui_assets.rs"]
 mod test_ui_assets;
+#[path = "test_unreadable_run_listing.rs"]
+mod test_unreadable_run_listing;
 #[path = "test_warehouse_metadata.rs"]
 mod test_warehouse_metadata;
 #[path = "test_worker.rs"]

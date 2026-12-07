@@ -1,28 +1,69 @@
 //! Event lines for runs: one when a run starts, one when it ends.
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use sqlbuild_orchestration::dev_events::models::DevEvent;
-use sqlbuild_orchestration::runs::models::{RunOrigin, RunRecord, RunStatus};
+use sqlbuild_orchestration::runs::models::{
+    RunListing, RunOrigin, RunRecord, RunStatus, UnreadableRun,
+};
 use sqlbuild_orchestration::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::dev_screen::models::ScreenMessage;
-use crate::dev_session::constants::RUNS_UNREADABLE;
+use crate::dev_session::constants::{RUN_UNREADABLE, RUNS_UNREADABLE};
+use crate::dev_session::models::RunFeed;
+use crate::dev_session::types::SeenRuns;
 
-/// The runs seen so far and their last status.
-pub(crate) type SeenRuns = HashMap<Uuid, RunStatus>;
+/// The status last seen for each run whose row can't be read now, so a run is not reported as new once its row can be read again.
+fn last_seen(seen: Option<&SeenRuns>, unreadable: &[UnreadableRun]) -> Vec<(Uuid, RunStatus)> {
+    let Some(seen) = seen else {
+        return Vec::new();
+    };
+    unreadable
+        .iter()
+        .filter_map(|run| Some((run.run_id, *seen.get(&run.run_id)?)))
+        .collect()
+}
 
-/// One poll of the run feed: the listing's event lines, and the runs seen and whether the listing is failing after it. A failed listing keeps the runs seen and warns once until a listing succeeds again, so a read the store refuses never stops `sqb dev`.
+/// One poll of the run feed: the listing's event lines, and what the feed keeps after it. A failed listing keeps the runs seen and warns once until a listing succeeds again, and a run whose row can't be read is warned about once while the others are reported, so a read the store refuses never stops `sqb dev`.
 pub(crate) fn feed_runs(
-    (seen, failing): (Option<SeenRuns>, bool),
-    listed: Result<Vec<RunRecord>, ControlError>,
-) -> (Vec<ScreenMessage>, (Option<SeenRuns>, bool)) {
+    feed: RunFeed,
+    listed: Result<RunListing, ControlError>,
+) -> (Vec<ScreenMessage>, RunFeed) {
+    let RunFeed {
+        seen,
+        failing,
+        mut warned,
+    } = feed;
     match listed {
-        Ok(runs) => {
-            let (messages, now) = run_messages(seen, &runs);
-            (messages, (Some(now), false))
+        Ok(RunListing { runs, unreadable }) => {
+            let kept = last_seen(seen.as_ref(), &unreadable);
+            let mut messages: Vec<ScreenMessage> = unreadable
+                .into_iter()
+                .filter(|run| warned.insert(run.run_id))
+                .map(|run| {
+                    ScreenMessage::Child(DevEvent::Warning {
+                        title: RUN_UNREADABLE.to_owned(),
+                        detail: format!(
+                            "run {} queued at {}: {}",
+                            run.run_id,
+                            run.queued_at.to_rfc3339(),
+                            run.error
+                        ),
+                    })
+                })
+                .collect();
+            let (lines, mut now) = run_messages(seen, &runs);
+            now.extend(kept);
+            messages.extend(lines);
+            (
+                messages,
+                RunFeed {
+                    seen: Some(now),
+                    failing: false,
+                    warned,
+                },
+            )
         }
         Err(error) => (
             (!failing)
@@ -34,7 +75,11 @@ pub(crate) fn feed_runs(
                 })
                 .into_iter()
                 .collect(),
-            (seen, true),
+            RunFeed {
+                seen,
+                failing: true,
+                warned,
+            },
         ),
     }
 }

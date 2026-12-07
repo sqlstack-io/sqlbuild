@@ -119,6 +119,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("runs")
+                    .runs
                     .iter()
                     .find(|run| run.run_id == claim.request.run_id)
                     .expect("started run")
@@ -203,6 +204,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("live run")
+                    .runs
                     .into_iter()
                     .find(|run| run.run_id == started.run_id)
                     .expect("original run")
@@ -428,6 +430,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             let projected = list_runs(store, (location, "development"), 100)
                 .await
                 .expect("terminal projection")
+                .runs
                 .into_iter()
                 .find(|run| run.run_id == started.run_id)
                 .expect("original run");
@@ -632,6 +635,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("unchanged terminal projection")
+                    .runs
                     .into_iter()
                     .find(|run| run.run_id == started.run_id)
                     .expect("original run"),
@@ -758,6 +762,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("cancel rollback")
+                    .runs
                     .remove(0)
                     .status,
                 RunStatus::Queued
@@ -802,6 +807,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
             let projected = list_runs(store, (location, "development"), 100)
                 .await
                 .expect("cancelled projection")
+                .runs
                 .remove(0);
             assert_eq!(
                 projected.status, test_case.expected_status,

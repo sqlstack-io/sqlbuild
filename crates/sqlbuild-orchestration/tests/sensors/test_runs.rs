@@ -157,7 +157,8 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
             .await;
             let sources = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("sources");
+                .expect("sources")
+                .runs;
             let child = sources
                 .iter()
                 .find(|record| {
@@ -369,7 +370,8 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
             }
             let sources = list_runs(store, (location, "development"), 500)
                 .await
-                .expect("all source executions");
+                .expect("all source executions")
+                .runs;
             let rerun = sources
                 .iter()
                 .find(|record| record.run_id == retry.run_id)
@@ -525,7 +527,8 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
             }
             let after = list_runs(store, (location, "development"), 500)
                 .await
-                .expect("queued sensors");
+                .expect("queued sensors")
+                .runs;
             assert_eq!(
                 after.len(),
                 sources.len() + 1 + test_case.expected_runs,

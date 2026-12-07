@@ -180,7 +180,7 @@ describe('node waits', () => {
 });
 
 describe('runs past the newest window', () => {
-	const runWindow = (prefix: string, size: number) => Array.from({ length: size }, (_, i) => wire(`${prefix}${i}`));
+	const runWindow = (prefix: string, size: number) => ({ runs: Array.from({ length: size }, (_, i) => wire(`${prefix}${i}`)), unreadable: [] });
 	const ids = (page: { rows: { run: { id: string } }[] }) => page.rows.map((r) => r.run.id);
 
 	it('reads the window count after the offset', () => {

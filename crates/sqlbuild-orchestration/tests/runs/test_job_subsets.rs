@@ -155,7 +155,8 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                 });
                 let listed = list_runs(store, (location_id, "development"), 50)
                     .await
-                    .expect("runs");
+                    .expect("runs")
+                    .runs;
                 assert!(
                     listed.iter().all(|run| run.window.is_none()),
                     "a run without a backfill window lists none"
@@ -234,7 +235,8 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             .expect("rerun");
             let listed = list_runs(store, (location_id, "development"), 50)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             assert_eq!(
                 listed
                     .iter()
@@ -526,11 +528,12 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                 DefaultRole::None,
             )
             .await
-            .expect("all runs");
+            .expect("all runs")
+            .runs;
             let mut paged: Vec<Uuid> = Vec::new();
             let mut before = None;
             for _ in 0..everything.len() {
-                let page = list(before).await.expect("page");
+                let page = list(before).await.expect("page").runs;
                 paged.extend(page.iter().map(|run| run.run_id));
                 before = page.last().map(|run| (run.queued_at, run.run_id));
             }
@@ -567,7 +570,8 @@ fn given_a_finished_run_when_rerunning_named_nodes_then_only_those_rerun_for_peo
                         DefaultRole::None,
                     )
                     .await
-                    .expect("page selecting a node");
+                    .expect("page selecting a node")
+                    .runs;
                     paged.extend(page.iter().map(|run| run.run_id));
                     before = page.last().map(|run| (run.queued_at, run.run_id));
                 }

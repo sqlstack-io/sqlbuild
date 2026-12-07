@@ -155,6 +155,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                 list_runs(store, (location, "development"), 10)
                     .await
                     .expect("runs")
+                    .runs
                     .into_iter()
                     .map(|run| (run.run_id.as_u128(), run.status))
                     .collect();
@@ -375,6 +376,7 @@ fn given_runs_overlapping_in_a_cycle_when_one_fails_and_retries_then_every_run_g
                 list_runs(store, (location, "development"), 10)
                     .await
                     .expect("runs")
+                    .runs
                     .into_iter()
                     .map(|run| (names[&run.run_id.as_u128()], run.status))
                     .collect();
@@ -448,7 +450,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                     .scope(Cell::new(0), async {
                         let runs = list_runs(store, (location, "development"), 10)
                             .await
-                            .expect("runs");
+                            .expect("runs")
+                            .runs;
                         let waiting: Vec<NodeWait> = runs
                             .into_iter()
                             .find(|run| run.run_id.as_u128() == 2)
@@ -683,7 +686,8 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
             monitor_runs(store, &lease).await.expect("monitor");
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             let status = |id: u128| {
                 runs.iter()
                     .find(|run| run.run_id.as_u128() == id)

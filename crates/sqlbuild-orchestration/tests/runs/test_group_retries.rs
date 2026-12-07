@@ -14,6 +14,7 @@ use crate::runs::main::{
     execution::run_execution::run_execution, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
+use crate::runs::models::RunListing;
 use crate::runs::models::{JobRunRequest, NodeOutcome, QueueWait, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{rows, snapshot};
@@ -154,9 +155,10 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, RunListing { runs: queued, .. }) =
+                list_runs_in(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let retry = queued
                 .iter()
@@ -186,7 +188,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 "{}: the dependent waits for the retrying member instead of skipping",
                 test_case.description
             );
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|record| record.run_id == group)
@@ -269,7 +271,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                     .await
                     .expect("finish group");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|record| record.run_id == group)

@@ -94,3 +94,5 @@ mod test_start_message;
 mod test_stored_requests;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
+#[path = "test_unreadable_runs.rs"]
+mod test_unreadable_runs;

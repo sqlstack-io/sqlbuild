@@ -494,7 +494,7 @@ export class RealServer {
 		return snapshots[0]?.generation ?? 0;
 	}
 
-	runs = () => this.api<RunRecord[]>('/runs?limit=100');
+	runs = async () => (await this.api<{ runs: RunRecord[] }>('/runs?limit=100')).runs;
 	nodes = (runId: string) => this.api<NodeRecord[]>(`/runs/${runId}/nodes`);
 	/** The nodes of a run and its member runs changed since version `since`, or all of them, as a run page reads them. */
 	nodeChanges = (runId: string, since?: number | null) => this.api<RunNodeChanges>(`/runs/${runId}/node-changes${since == null ? '' : `?since=${since}`}`);

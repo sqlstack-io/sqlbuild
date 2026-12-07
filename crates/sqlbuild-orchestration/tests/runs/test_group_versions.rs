@@ -122,7 +122,7 @@ fn given_a_new_version_published_mid_group_run_when_a_later_member_starts_then_i
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
-            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs");
+            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs").runs;
             let record = |run_id: Uuid| -> &RunRecord {
                 runs.iter()
                     .find(|record| record.run_id == run_id)
@@ -247,7 +247,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 .await
                 .expect("claim marts")
                 .expect("marts ready");
-            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs");
+            let runs: Vec<RunRecord> = list_runs(store, scope, 20).await.expect("runs").runs;
             let record = |run_id: Uuid| -> &RunRecord {
                 runs.iter()
                     .find(|record| record.run_id == run_id)

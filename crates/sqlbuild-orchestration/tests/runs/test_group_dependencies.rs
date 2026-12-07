@@ -189,7 +189,7 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
                     .await
                     .expect("finish group");
             }
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             let parent = runs
                 .iter()
                 .find(|record| record.run_id == group)

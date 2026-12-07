@@ -2134,6 +2134,12 @@ reason = "Locations, workers and remote publication share this client; it warns 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/unreadable_runs.rs"
+symbols = ["logged_unreadable_runs"]
+reason = "A run row the store can't read is returned to the caller as a marker, and the server log is where an operator finds which row to repair; a page polling the listing has no other channel to an operator."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."

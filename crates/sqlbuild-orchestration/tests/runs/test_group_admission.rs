@@ -132,6 +132,7 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     list_runs(store, scope, 10)
                         .await
                         .expect("runs")
+                        .runs
                         .iter()
                         .all(|run| run.status == RunStatus::Success)
                 );
@@ -334,6 +335,7 @@ fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknow
                 list_runs(store, (served, "development"), 10)
                     .await
                     .expect("served runs")
+                    .runs
                     .iter()
                     .all(|run| run.status == test_case.expected_status),
                 "{}",
@@ -343,6 +345,7 @@ fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknow
                 list_runs(store, (unserved, "development"), 10)
                     .await
                     .expect("unserved runs")
+                    .runs
                     .iter()
                     .all(|run| run.status == RunStatus::Queued)
             );
@@ -567,7 +570,10 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                     first.expect("first scheduler advance");
                     second.expect("second scheduler advance");
                 }
-                let initial = list_runs(store, scope, 100).await.expect("initial runs");
+                let initial = list_runs(store, scope, 100)
+                    .await
+                    .expect("initial runs")
+                    .runs;
                 assert_eq!(
                     initial
                         .iter()
@@ -607,7 +613,8 @@ fn given_capacity_and_multistage_cycles_when_replicas_admit_and_resume_groups_th
                     .expect("aggregate final children");
                 let finished = list_runs(&replica, scope, 100)
                     .await
-                    .expect("finished groups");
+                    .expect("finished groups")
+                    .runs;
                 assert_eq!(finished.len(), test_case.parents.len() + child_count);
                 assert!(
                     finished.iter().all(|run| run.status == RunStatus::Success),
@@ -720,7 +727,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
             advance_groups(store, &lease, (&limits, scope))
                 .await
                 .expect("independent group admission");
-            let runs = list_runs(store, scope, 100).await.expect("runs");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             assert_eq!(
                 runs.iter()
                     .find(|run| run.run_id == older.run_id)
@@ -764,6 +771,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                 list_runs(store, scope, 100)
                     .await
                     .expect("finished")
+                    .runs
                     .iter()
                     .all(|run| run.status == RunStatus::Success)
             );

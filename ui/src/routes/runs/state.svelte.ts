@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { untrack } from 'svelte';
 import { channelMatches, isRefusal, type RunRow, type RunTabCounts } from '$lib/api';
+import type { UnreadableRun } from '$lib/api/types/operate';
 import { to } from '$lib/paths';
 import { buildHref } from '$lib/selection/command';
 import { withinRun } from './[id]/utils/rerun-rows';
@@ -33,6 +34,8 @@ export function createRunsState() {
 	const key = $derived(JSON.stringify({ ...params, view: undefined }));
 
 	let rows = $state<RunRow[]>([]);
+	/** Runs among those read for the rows shown that the server couldn't read. */
+	let unreadable = $state<UnreadableRun[]>([]);
 	let nextCursor = $state<string | null>(null);
 	let loading = $state(true);
 	/** Loading rows from the start of a filter, as opposed to refreshing the ones shown. */
@@ -72,6 +75,7 @@ export function createRunsState() {
 			});
 			if (id !== request) return;
 			rows = mode === 'more' ? [...rows, ...result.rows] : result.rows;
+			unreadable = result.unreadable;
 			nextCursor = result.nextCursor;
 			error = null;
 			updatedAt = Date.now();
@@ -83,6 +87,7 @@ export function createRunsState() {
 			if (isRefusal(e)) {
 				remembered.delete(memoryKey(scope.locationId));
 				rows = [];
+				unreadable = [];
 				nextCursor = null;
 				counts = null;
 			}
@@ -308,6 +313,9 @@ export function createRunsState() {
 			return params;
 		},
 		update,
+		get unreadable() {
+			return unreadable;
+		},
 		get rows() {
 			return rows;
 		},

@@ -319,8 +319,9 @@ export class FakeControl {
 		const reading = rest === 'attention-acknowledgements';
 		if (reading) this.reads[name].started += 1;
 		const failed = target.failReads;
+		const listed = target.failedRun ? [this.#failedRun(name)] : [];
 		const answer = rest.startsWith('runs')
-			? target.failedRun ? [this.#failedRun(name)] : []
+			? rest === 'runs' ? { runs: listed, unreadable: [] } : listed
 			: reading
 				? { snooze_seconds: 86_400, acknowledgements: target.acks.map((a) => ({ ...a, acknowledged_by: 'tester', until: new Date(Date.parse(a.acknowledged_at) + 86_400_000).toISOString() })) }
 				: null;
@@ -338,8 +339,8 @@ export class FakeControl {
 		const all = [live, ...live.members];
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
 		if (rest === 'runs') {
-			if (query.get('queued')) return [];
-			return all.map(record).reverse();
+			if (query.get('queued')) return { runs: [], unreadable: [] };
+			return { runs: all.map(record).reverse(), unreadable: [] };
 		}
 		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);
 		if (!scoped) return undefined;

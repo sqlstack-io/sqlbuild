@@ -78,7 +78,7 @@ def verify_compute_transport(api: SnapshotApi, session: tuple[str, str], run_id:
     """Real retained SQL/output are readable by the location, never by a browser cookie alone."""
     metadata: list[dict[str, Any]] = person_read(
         api, f"/api/control/locations/{api.location_id}/targets/development/runs", session=session
-    )
+    )["runs"]
     assert metadata[0]["run_id"] == run_id
     assert not ({"sql", "compiled_sql", "output", "rows", "evidence"} & metadata[0].keys())
     path: str = f"/api/locations/{api.location_id}/targets/development/runs/{run_id}"

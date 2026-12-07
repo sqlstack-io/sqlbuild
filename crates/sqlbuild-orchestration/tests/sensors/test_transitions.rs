@@ -181,6 +181,7 @@ fn given_independent_check_failures_when_nondecisive_results_arrive_then_only_ex
                 list_runs(store, (location, "development"), 1000)
                     .await
                     .expect("replayed runs")
+                    .runs
                     .iter()
                     .filter(|run| run.job_key.as_deref() == Some("inventory"))
                     .count(),

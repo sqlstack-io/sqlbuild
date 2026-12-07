@@ -126,7 +126,8 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .expect("before monitoring");
             let projection = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("before monitoring");
+                .expect("before monitoring")
+                .runs;
             let fault = TransactionFault {
                 description: "monitor projection failure rolls back the observation",
                 table: "sqb_runs",
@@ -151,7 +152,8 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             assert_eq!(
                 list_runs(store, (location, "development"), 100)
                     .await
-                    .expect("projection rollback"),
+                    .expect("projection rollback")
+                    .runs,
                 projection
             );
             age_heartbeat(store, Uuid::from_u128(2), 5).await;
@@ -163,6 +165,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             let statuses: BTreeMap<_, _> = list_runs(store, (location, "development"), 100)
                 .await
                 .expect("monitored statuses")
+                .runs
                 .into_iter()
                 .map(|record| (record.run_id, record.status))
                 .collect();
@@ -209,6 +212,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("recovered projection")
+                    .runs
                     .into_iter()
                     .find(|record| record.run_id == silent.request.run_id)
                     .expect("recovered run")

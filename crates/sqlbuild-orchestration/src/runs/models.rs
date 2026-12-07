@@ -711,6 +711,25 @@ pub struct RunFamily {
     pub runs: Vec<RunRecord>,
 }
 
+/// A run row the store holds but can't read, such as one whose stored request no longer decodes. Listings name it here rather than leave it out or fail whole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct UnreadableRun {
+    pub run_id: Uuid,
+    /// When it was queued; a page counts it with its runs when it pages on.
+    pub queued_at: DateTime<Utc>,
+    /// Why the row couldn't be read.
+    pub error: String,
+}
+
+/// A listing of runs: those it read, and a marker for each row in the same window it couldn't read.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunListing {
+    /// Newest first, or the queue in claim order.
+    pub runs: Vec<RunRecord>,
+    /// Rows of the same window that couldn't be read, in the same order; together with `runs` they hold at most the listing's limit.
+    pub unreadable: Vec<UnreadableRun>,
+}
+
 /// Recall event metadata of a run. Payloads are left out: they can carry SQL, request settings and error text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunEventRecord {

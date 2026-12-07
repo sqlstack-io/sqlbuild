@@ -923,3 +923,15 @@ pub(crate) struct GroupFreezeTestCase {
     /// Why the dry run says launching the group ad hoc is refused, in its launching permission.
     pub(crate) expected_launch_refusal: &'static str,
 }
+
+/// A location's run listing over HTTP on one backend, with run 3 of three unreadable.
+pub(crate) struct UnreadableRunListingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The IDs of the readable runs, newest first.
+    pub(crate) expected_runs: Vec<serde_json::Value>,
+    /// The marker's run ID and error.
+    pub(crate) expected_unreadable: (serde_json::Value, serde_json::Value),
+    /// The 200 body both run listings declare.
+    pub(crate) expected_schema: serde_json::Value,
+}

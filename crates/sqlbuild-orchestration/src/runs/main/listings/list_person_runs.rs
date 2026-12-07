@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
-use crate::runs::models::RunRecord;
+use crate::runs::models::RunListing;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
@@ -15,7 +15,7 @@ pub async fn list_person_runs(
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target, listing): (Uuid, &str, RunsListing),
     default_role: DefaultRole,
-) -> Result<Vec<RunRecord>, ControlError> {
+) -> Result<RunListing, ControlError> {
     let runs = listing_read(
         store,
         ((context, credentials), default_role),

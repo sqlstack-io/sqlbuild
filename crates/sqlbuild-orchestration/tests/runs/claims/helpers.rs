@@ -341,7 +341,8 @@ pub(crate) async fn member_reactions(
     }
     let runs = crate::runs::main::listings::list_runs::list_runs(store, scope, 100)
         .await
-        .expect("runs");
+        .expect("runs")
+        .runs;
     let unclaimed: Vec<&str> = ["marts_job", "inventory_job"]
         .into_iter()
         .filter(|member| !reactions.contains_key(*member))
