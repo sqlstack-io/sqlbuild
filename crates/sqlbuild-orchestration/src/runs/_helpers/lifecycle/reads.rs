@@ -190,9 +190,10 @@ pub(crate) async fn run_nodes_in(
     transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<RunNodeRecord>), ControlError> {
+    let order = transaction.byte_order("node_key");
     let (transaction, nodes) = query_records(transaction,
-        "SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
-         materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY node_key",
+        &format!("SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
+         materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' ORDER BY {order}"),
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) = with_missing_secrets(
         transaction,
@@ -261,11 +262,12 @@ pub(crate) async fn node_changes_in(
             parameters.push(Parameter::Integer(since));
             format!(" AND changed_storage_id>${}", count + 1)
         });
+        let order = transaction.byte_order("node_key");
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
              no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM sqb_run_nodes \
-             WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, node_key",
+             WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, {order}",
              Parameter::placeholders(1..=count)),
             parameters).await?;
         for row in rows {

@@ -62,11 +62,17 @@ pub(crate) async fn publish_run_failure(
             .filter_map(|row| row["count"].as_i64())
             .sum()
     };
+    let (failed_order, skipped_order) = (
+        transaction.byte_order("n.node_key"),
+        transaction.byte_order("node_key"),
+    );
     let (transaction, rows) = query(
         transaction,
-        "SELECT n.node_key, n.error_code, e.payload FROM sqb_run_nodes n \
-         LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
-         WHERE n.run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY n.node_key LIMIT $2",
+        &format!(
+            "SELECT n.node_key, n.error_code, e.payload FROM sqb_run_nodes n \
+             LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             WHERE n.run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY {failed_order} LIMIT $2"
+        ),
         vec![
             Parameter::Id(request.run_id),
             Parameter::Integer(RUN_FAILURE_NODE_LIMIT),
@@ -75,8 +81,10 @@ pub(crate) async fn publish_run_failure(
     .await?;
     let (transaction, skipped) = query(
         transaction,
-        "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
-         ORDER BY node_key LIMIT $2",
+        &format!(
+            "SELECT node_key FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' AND status='skipped' \
+             ORDER BY {skipped_order} LIMIT $2"
+        ),
         vec![
             Parameter::Id(request.run_id),
             Parameter::Integer(RUN_FAILURE_NODE_LIMIT),

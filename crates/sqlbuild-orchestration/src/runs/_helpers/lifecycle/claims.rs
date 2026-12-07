@@ -256,13 +256,14 @@ async fn reserve_nodes(
             Parameter::Id(request.location_id),
         ];
         parameters.extend(held.iter().map(|node| Parameter::Text((*node).clone())));
+        let order = transaction.byte_order("c.node_key");
         let holders;
         (transaction, holders) = query(
             transaction,
             &format!(
                 "SELECT c.node_key, CASE WHEN r.location_id=$2 THEN c.run_id END AS run_id \
                  FROM sqb_write_claims c JOIN sqb_runs r ON r.run_id=c.run_id \
-                 WHERE c.target=$1 AND c.node_key IN ({}) ORDER BY c.node_key",
+                 WHERE c.target=$1 AND c.node_key IN ({}) ORDER BY {order}",
                 Parameter::placeholders(3..=held.len() + 2)
             ),
             parameters,
