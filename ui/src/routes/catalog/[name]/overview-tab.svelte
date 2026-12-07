@@ -200,4 +200,11 @@
 	.drift-hint.behind { border-color: color-mix(in srgb, var(--sb-behind) 35%, var(--border)); }
 	.drift-hint.behind :global(svg) { color: var(--sb-behind); }
 	.drift-hint em { margin-left: auto; color: var(--primary); font-style: normal; white-space: nowrap; }
+	/* At phone width the rail goes under the main column, and the stats take two to a row. */
+	@media (max-width: 767px) {
+		.overview { grid-template-columns: minmax(0, 1fr); }
+		.overview-main { padding: 16px 16px 24px; }
+		.overview-rail { padding: 16px; border-top: 1px solid var(--border); border-left: 0; }
+		.stat-grid, .stat-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	}
 </style>

@@ -149,6 +149,8 @@ pub struct PythonNodeText {
 pub struct BuildResultText {
     pub failed: bool,
     pub warning_count: i64,
+    /// The `N009` warning of fingerprints the build could not record, when it has one.
+    pub unrecorded_fingerprints: Option<String>,
     pub models: Vec<ModelResultText>,
     pub seeds: Vec<NodeResultText>,
     pub functions: Vec<NodeResultText>,

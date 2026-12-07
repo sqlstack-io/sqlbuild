@@ -27,8 +27,8 @@ export function memberOutcomes(members: readonly Run[]): Map<string, string> {
 	return out;
 }
 
-/** A job that failed on its own account, its failed nodes, and how many other jobs it held back. */
-export type RootCause = { run: Run; failedNodes: string[]; heldBack: number; stopped: boolean };
+/** A job that failed on its own account, its failed nodes, and the other jobs it held back (their latest attempts). */
+export type RootCause = { run: Run; failedNodes: string[]; held: Run[]; stopped: boolean };
 
 /**
  * A group run's root causes, from the root failures the server lists, one per job: its latest attempt, its failed
@@ -47,9 +47,12 @@ export function rootCauses(members: readonly Run[], failures: readonly GroupRoot
 	return [...byJob]
 		.flatMap(([job, { failedNodes, held }]) => {
 			const run = latest.get(job);
-			return run ? [{ run, failedNodes, heldBack: held.size, stopped: stopped.has(run.id) }] : [];
+			// Held means blocked: the server also lists a job that failed or still runs and had a node skipped for this one,
+			// which is its own cause or not over yet. A held job with no run in the group (none read yet) can't be named.
+			const blocked = [...held].flatMap((k) => (latest.get(k)?.status === 'blocked' ? [latest.get(k)!] : []));
+			return run ? [{ run, failedNodes, held: blocked, stopped: stopped.has(run.id) }] : [];
 		})
-		.sort((a, b) => b.heldBack - a.heldBack || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
+		.sort((a, b) => b.held.length - a.held.length || (a.run.endedAt ?? '').localeCompare(b.run.endedAt ?? ''));
 }
 
 /**
@@ -65,4 +68,25 @@ export function causeLine(c: RootCause): string {
 	const why = c.stopped ? c.run.statusReason : null;
 	const failed = first ? `${nodeLabel(first)} failed${rest.length ? ` (+${rest.length})` : ''}` : c.stopped ? null : 'a check failed';
 	return [failed, why].filter(Boolean).join(': ') || 'failed';
+}
+
+/** The root failure that held a blocked job back, the first the server names, with how many more nodes failed in its job and how many more jobs held this one back; null for a job no root failure names. */
+export function heldBy(jobKey: string, failures: readonly GroupRootFailure[]): { root: GroupRootFailure; moreNodes: number; moreJobs: number } | null {
+	const by = failures.filter((f) => f.blockedJobs.includes(jobKey));
+	if (!by.length) return null;
+	const [root] = by;
+	return { root, moreNodes: Math.max(0, by.filter((f) => f.jobKey === root.jobKey && f.nodeKey).length - 1), moreJobs: new Set(by.map((f) => f.jobKey)).size - 1 };
+}
+
+/** What failed at a root: its node, with a count of the others that failed in its job. */
+export const rootFailed = (h: { root: GroupRootFailure; moreNodes: number }) => (h.root.nodeKey ? `${nodeLabel(h.root.nodeKey)} failed${h.moreNodes ? ` (+${h.moreNodes})` : ''}` : 'failed');
+
+/**
+ * Why a blocked job didn't run, for its row: the job that held it back and what failed there, from the server's root
+ * failures; a second cause is a count. Null for a job no root failure names, which says only that it was blocked.
+ */
+export function blockedBy(jobKey: string, failures: readonly GroupRootFailure[]): string | null {
+	const h = heldBy(jobKey, failures);
+	if (!h) return null;
+	return `blocked by ${h.root.jobKey} · ${rootFailed(h)}${h.moreJobs ? `, and ${h.moreJobs} more ${h.moreJobs === 1 ? 'job' : 'jobs'}` : ''}`;
 }

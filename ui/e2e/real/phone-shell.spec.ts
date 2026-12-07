@@ -2,13 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { RealServer } from './server';
 
 // The app shell at phone width on a real server: the sidebar is a drawer the page header's menu opens, and the
-// Plan, Runs, Run and Lineage pages fit the viewport, apart from what scrolls on purpose (graphs, logs, tables).
-// At desktop width the sidebar stays beside the page.
+// Plan, Runs, Run, group run, catalog model and Lineage pages fit the viewport, apart from what scrolls on purpose
+// (graphs, logs, tables). At desktop width the sidebar stays beside the page.
 
 test.describe.configure({ mode: 'serial' });
 
 let server: RealServer;
 let runId = '';
+let groupRunId = '';
 
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
@@ -29,6 +30,15 @@ async function cutOff(page: Page): Promise<string[]> {
 			for (let p = el.parentElement; p; p = p.parentElement) if (scrolls(p)) return true;
 			return false;
 		};
+		// Text its box cuts short with an ellipsis on purpose: the box ends inside the viewport, the text past it is hidden.
+		const truncated = (el: Element) => {
+			for (let p = el.parentElement; p; p = p.parentElement) {
+				const cs = getComputedStyle(p);
+				if (cs.overflowX === 'visible') continue;
+				return cs.textOverflow === 'ellipsis' && p.getBoundingClientRect().right <= width + 1;
+			}
+			return false;
+		};
 		const name = (el: Element) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${[...el.classList].slice(0, 3).map((c) => `.${c}`).join('')}`;
 		const out: string[] = [];
 		for (const el of document.querySelectorAll('body *')) {
@@ -36,15 +46,21 @@ async function cutOff(page: Page): Promise<string[]> {
 			if (r.width === 0 || r.height === 0 || r.right <= width + 1 || r.left >= width) continue;
 			if (getComputedStyle(el).visibility === 'hidden' || el.closest('dialog:not([open])')) continue;
 			if (scrolls(el) && el.scrollWidth > el.clientWidth + 1) out.push(`scroller ${name(el)} ${el.clientWidth}<${el.scrollWidth} in ${name(el.parentElement!)}`);
-			if (inScroller(el) || el.closest('.svelte-flow')) continue;
+			if (inScroller(el) || truncated(el) || el.closest('.svelte-flow')) continue;
 			out.push(`${name(el)} right=${Math.round(r.right)}`);
 		}
 		// Every control outside a scroller can be reached: its middle is on screen and not clipped or covered,
 		// and a text box keeps room to type in.
 		for (const el of document.querySelectorAll('button, a[href], input, [role="tab"]')) {
 			const r = el.getBoundingClientRect();
-			if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || inScroller(el) || el.closest('.svelte-flow, dialog')) continue;
-			const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+			if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('.svelte-flow, dialog')) continue;
+			// A tab on screen in the visible part of its row, which scrolls, must be reachable; one scrolled out of it
+			// is reached by scrolling.
+			const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+			const row = el.getAttribute('role') === 'tab' ? el.closest('[role="tablist"]')?.getBoundingClientRect() : null;
+			const shown = !!row && x >= row.left && x <= row.right && y >= 0 && y <= innerHeight;
+			if (!shown && inScroller(el)) continue;
+			const hit = document.elementFromPoint(x, y);
 			if (!hit || !(el.contains(hit) || hit.contains(el))) out.push(`hidden ${name(el)} ${el.textContent?.trim().slice(0, 20) ?? ''}`);
 			if (el instanceof HTMLInputElement && !['checkbox', 'range'].includes(el.type) && r.width < 80) out.push(`narrow ${name(el)} ${Math.round(r.width)}px`);
 		}
@@ -62,6 +78,9 @@ test('a run to look at', async ({ page }) => {
 	runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
 	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
 	expect(await server.status(runId)).toBe('success');
+	// A group run, for its page's tree and timeline: its first job fails and holds the others back.
+	groupRunId = server.startGroupRun('feeds_job_group');
+	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
 });
 
 test('at phone width the menu opens the sidebar as a drawer, and it closes every way', async ({ page }) => {
@@ -108,13 +127,19 @@ for (const [width, height] of [
 	[1024, 768],
 	[1440, 900]
 ] as const) {
-	test(`at ${width} px the Plan, Runs, Run and Lineage pages fit the viewport`, async ({ page }) => {
+	test(`at ${width} px the Plan, Runs, Run, group run, catalog model and Lineage pages fit the viewport`, async ({ page }) => {
 		test.setTimeout(180_000);
 		await page.setViewportSize({ width, height });
 		const pages: [string, string, () => Promise<void>][] = [
 			['plan', `/plan?cmd=${encodeURIComponent('sqb build --select +stg_orders')}`, () => expect(page.getByTestId('index-will-run')).toHaveText('Will run2', { timeout: 60_000 })],
 			['runs', '/runs', () => expect(page.locator(`a[href*="${runId}"]`).first()).toBeVisible({ timeout: 60_000 })],
 			['run', `/runs/${runId}`, () => expect(page.getByRole('tab', { name: /^Log/ })).toBeVisible({ timeout: 60_000 })],
+			['group-run', `/runs/${groupRunId}`, () => expect(page.getByTestId('run-tree').getByRole('treeitem').first()).toBeVisible({ timeout: 60_000 })],
+			// The page settles on the node's key, then reads it again, before it is checked.
+			['catalog-model', '/catalog/stg_orders', async () => {
+				await expect(page).toHaveURL(/\/catalog\/model:stg_orders/, { timeout: 60_000 });
+				await expect(page.getByRole('tab', { name: 'Column lineage' })).toBeAttached({ timeout: 60_000 });
+			}],
 			['lineage', '/lineage', () => expect(page.locator('.svelte-flow__node').first()).toBeVisible({ timeout: 60_000 })]
 		];
 		for (const [label, path, ready] of pages) {
@@ -124,6 +149,12 @@ for (const [width, height] of [
 			await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible({ visible: width < 768 });
 			await page.screenshot({ path: test.info().outputPath(`${label}-${width}.png`) });
 			expect(await cutOff(page), `${label} at ${width} px`).toEqual([]);
+			// The model's stats stay in their column: nothing in it is drawn past its edge, under the rail beside it.
+			if (label === 'catalog-model')
+				expect(await page.evaluate(() => {
+					const edge = document.querySelector('.overview-main')!.getBoundingClientRect().right;
+					return [...document.querySelectorAll('.overview-main *')].filter((el) => el.getBoundingClientRect().right > edge + 1).length;
+				}), `catalog model at ${width} px`).toBe(0);
 		}
 	});
 }

@@ -181,11 +181,20 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
 | `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
 
+One code is a build warning rather than a node failure. It appears under `warnings` in
+`sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:
+
+| Code | Meaning |
+|---|---|
+| `N009` | The build couldn't record the fingerprints of models it rebuilt unchanged. Their results are unaffected; they show as behind until a later build records them. |
+
 ## Fingerprints and artifacts
 
-- **Fingerprints:** Successful builds record changed version identities in `_sqlbuild_fingerprints`
-  for change detection ([Planning](../concepts/planning.md)). A fingerprint write failure fails
-  that resource with `R010` and skips dependents.
+- **Fingerprints:** Every successful build records each built resource's version identity in
+  `_sqlbuild_fingerprints` for change detection ([Planning](../concepts/planning.md)). A changed
+  model writes its row as it finishes, and a failure to write it fails the model with `R010` and
+  skips dependents. Models rebuilt unchanged are written together at the end of the build; if
+  that write fails, the build warns with `N009`.
 - **Artifacts:** Executed lifecycle SQL is written to `target/run/models/`.
 
 ### Run records

@@ -41,11 +41,34 @@ test("a sensor gets one run_failed for the group run, naming each root failure a
 		['feeds_job', 'return_feed', ['return_summary_job'], ['return_summary'], 1]
 	]);
 
-	// The page's line under the title reads the same root failures: one job, its two failed nodes, two jobs held back.
+	// The page's line under the title reads the same root failures: one job, its two failed nodes, and the two jobs it
+	// held back by name.
 	await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 	const causes = page.getByTestId('root-cause');
 	await expect(causes).toHaveCount(1, { timeout: 30_000 });
 	await expect(causes).toContainText('feeds_job');
 	await expect(causes).toContainText('refund_feed failed (+1)');
-	await expect(causes).toContainText('held back 2 jobs');
+	await expect(causes.getByTestId('held-back')).toHaveText(/held back\s+refund_summary_job,\s*return_summary_job/);
+
+	// Each held-back job's row says which job held it back and which of its nodes failed: each waits on its own feed.
+	const row = (job: string) => page.locator('[data-row]').filter({ has: page.getByRole('button', { name: job, exact: true }) });
+	await expect(row('refund_summary_job')).toContainText('blocked by feeds_job · refund_feed failed');
+	await expect(row('return_summary_job')).toContainText('blocked by feeds_job · return_feed failed');
+	await expect(row('feeds_job')).not.toContainText('blocked by');
+	await page.screenshot({ path: test.info().outputPath('blocked-rows.png') });
+
+	// A held job's panel: the failure that held it, the node of its own that skipped, and what that left of the job.
+	await row('refund_summary_job').getByRole('button', { name: 'refund_summary_job', exact: true }).click();
+	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
+	await expect(chain).toHaveText([/^feeds_job\s*·\s*refund_feed failed\s*$/, /^refund_summary\s*skipped$/, '1 node in this job skipped · 0 ran']);
+	await page.screenshot({ path: test.info().outputPath('blocked-panel.png') });
+
+	// The tree as its own column, too narrow for the sentence, says "blocked" where "N failed" goes, and why on hover.
+	await page.evaluate(() => localStorage.setItem('sqlbuild.run.treeColumn', '1'));
+	await page.reload();
+	const column = page.getByTestId('tree-column');
+	const refund = column.locator('[data-row]').filter({ hasText: 'refund_summary_job' });
+	await expect(refund.getByText('blocked', { exact: true })).toHaveAttribute('title', 'blocked by feeds_job · refund_feed failed', { timeout: 30_000 });
+	await expect(column.locator('[data-row]').filter({ hasText: 'feeds_job' }).first().getByText('blocked', { exact: true })).toHaveCount(0);
+	await page.screenshot({ path: test.info().outputPath('blocked-rows-column.png') });
 });
