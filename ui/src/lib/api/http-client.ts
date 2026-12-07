@@ -2,7 +2,7 @@ import createFetch from 'openapi-fetch';
 import { shortName } from '$lib/build-area/labels';
 import { isActiveRun } from '$lib/status';
 import type { components, paths } from '$control/schema.d.ts';
-import { ApiError, isUnsupported, type ApiClient } from './client';
+import { ApiError, isUnsupported, SensorChoiceNeeded, type ApiClient } from './client';
 import { STATEMENT_LIMIT } from './types/operate';
 import { applyNodeStates } from './node-states';
 import { applyNodeChanges, heldNodes, type HeldNodes } from './node-changes';
@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -1183,19 +1183,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			]);
 			return triggerDetailOf(toTrigger(wire, runs, ticks[0] ?? null, wire.latest_sensor_tick), wire, ticks, changes.map(toTriggerStateEvent), sensor);
 		},
-		async setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null): Promise<Trigger[]> {
-			for (const [done, id] of ids.entries()) {
-				try {
-					await changeTrigger(id, { kind: state === 'running' ? 'enable' : 'pause' }, reason);
-				} catch (error) {
-					if (done === 0 || !(error instanceof ApiError)) throw error;
-					throw new ApiError(`${error.message} (${done} of ${ids.length} triggers were already changed)`, error.status);
-				}
-			}
+		async setTriggerStates(scope: Scope, ids: string[], state: TriggerState, reason?: string | null, resume?: Record<string, SensorResume>): Promise<Trigger[]> {
+			await changeTriggers(
+				ids.map((id) => ({ id, change: state === 'running' ? { kind: 'enable', resume: resume?.[id] } : { kind: 'pause' } })),
+				reason
+			);
 			return (await triggersOf(scope)).filter((t) => ids.includes(t.id));
 		},
-		async resetTriggerToDefault(scope: Scope, id: string): Promise<Trigger> {
-			await changeTrigger(id, { kind: 'reset_default' });
+		async resetTriggerToDefault(scope: Scope, id: string, resume?: SensorResume): Promise<Trigger> {
+			await changeTriggers([{ id, change: { kind: 'reset_default', resume } }]);
 			return requireTrigger(scope, id);
 		},
 		async resetSensorCursor(scope: Scope, id: string, reason?: string | null): Promise<TriggerDetail> {
@@ -1554,6 +1550,21 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		const { error, response } = await http.POST('/api/control/triggers', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 		forgetPending();
 		if (response.status === 401) onUnauthorized();
+		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+	}
+
+	/** Records operator changes together, all or none. Paused sensors that would turn on with missed events and no choice
+	 *  of what to do with them throw `SensorChoiceNeeded`, and nothing changes. */
+	async function changeTriggers(changes: { id: string; change: Wire['TriggerChange'] }[], reason?: string | null) {
+		const why = reason?.trim() || 'Changed from the web UI';
+		const body = { changes: changes.map(({ id, change }) => ({ trigger_id: id, event_id: newRequestId(), actor: '', reason: why, change })) };
+		const { error, response } = await http.POST('/api/control/triggers/batch', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
+		forgetPending();
+		if (response.status === 401) onUnauthorized();
+		if (response.status === 409 && error && 'sensors' in error) {
+			const sensors = error.sensors.map((s) => ({ id: s.trigger_id, name: s.name, backlog: { events: s.events, more: s.more } }));
+			throw new SensorChoiceNeeded(error.error, sensors);
+		}
 		if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 	}
 

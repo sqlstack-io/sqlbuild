@@ -17,7 +17,7 @@ import type { BuiltInRole } from "./types";
 
 export type { ApiClient } from "./client";
 export type { SyncScenario } from "./mock/sync-scenarios";
-export { ApiError, isRefusal, isUnsupported } from "./client";
+export { ApiError, isRefusal, isUnsupported, SensorChoiceNeeded } from "./client";
 export * from "./types";
 export * from "./signals";
 export { mergePlanPage } from "./http-runs";

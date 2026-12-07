@@ -16,6 +16,8 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
+	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
+	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { isActiveRun, isProblemRun, runStatusLabel, runStatusTone } from '$lib/status';
 	import { jobPolicyText, overlapHelp } from '$lib/operate/labels';
@@ -27,18 +29,13 @@
 
 	const triggerById = $derived(new Map((triggers.data ?? []).map((t) => [t.id, t])));
 	const canToggle = $derived(app.can('trigger.toggle'));
-	let actionError = $state<string | null>(null);
-
-	async function toggle(trigger: Trigger) {
+	// Turning on a paused sensor with missed events asks what to do with them first.
+	const changes = new TriggerChanges(() => triggers.refresh());
+	function toggle(trigger: Trigger) {
 		const scope = app.scope;
 		if (!scope) return;
-		actionError = null;
-		try {
-			await app.client.setTriggerStates(scope, [trigger.id], trigger.state === 'running' ? 'paused' : 'running');
-			triggers.refresh();
-		} catch (e) {
-			actionError = e instanceof Error ? e.message : String(e);
-		}
+		const state = trigger.state === 'running' ? 'paused' : 'running';
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, [trigger.id], state, null, resume) });
 	}
 
 	let query = $state('');
@@ -78,6 +75,19 @@
 	<RefreshButton onclick={() => (jobs.refresh(), triggers.refresh())} />
 </AppTopbar>
 
+{#if changes.choosing}
+	<ResumeDialog
+		open
+		sensors={changes.choosing.sensors}
+		canSkip={app.can('sensor.reset_cursor')}
+		action={changes.choosing.action}
+		busy={changes.busy}
+		error={changes.choiceError}
+		onconfirm={(choice) => changes.resume(choice)}
+		onclose={() => changes.close()}
+	/>
+{/if}
+
 <ListToolbar
 	loading={jobs.data === undefined}
 	bind:query
@@ -109,7 +119,7 @@
 		/>
 	{/snippet}
 	{#snippet actions()}
-		{#if actionError}<span class="error">{actionError}</span>{/if}
+		{#if changes.error}<span class="error">{changes.error}</span>{/if}
 	{/snippet}
 </ListToolbar>
 
@@ -152,10 +162,10 @@
 											<button
 												class="sb-toggle"
 												class:on={t.state === 'running'}
-												disabled={!canToggle}
+												disabled={!canToggle || changes.busy}
 												onclick={(e) => {
 													e.stopPropagation();
-													void toggle(t);
+													toggle(t);
 												}}
 												aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 											></button>

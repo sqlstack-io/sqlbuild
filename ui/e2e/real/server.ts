@@ -502,6 +502,13 @@ export class RealServer {
 	/** A page of a run's statements with events after the cursor `after`. */
 	statements = (runId: string, after = 0, limit = 5000) => this.api<{ statement_id: string; outcome: string | null; cursor: number }[]>(`/runs/${runId}/statements?after=${after}&limit=${limit}`);
 
+	/** A sensor's state as its page reads it: whether it's paused with events waiting, and its ticks, newest first. */
+	async sensor(name: string): Promise<{ paused: { backlog: { events: number; more: boolean } } | null; evaluations: { outcome: string; event_id: string | null }[] }> {
+		const trigger = (await this.api<{ trigger_id: string; name: string }[]>('/triggers')).find((t) => t.name === name);
+		if (!trigger) throw new Error(`no published sensor ${name}`);
+		return this.api(`/triggers/${trigger.trigger_id}/sensor`);
+	}
+
 	/** A group run's job runs, every attempt, oldest first. */
 	async members(groupRunId: string): Promise<RunRecord[]> {
 		return (await this.runs()).filter((r) => r.parent_run_id === groupRunId).sort((a, b) => a.queued_at.localeCompare(b.queued_at));

@@ -23,14 +23,14 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
+	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
+	import { TriggerChanges } from '$lib/operate/trigger-changes.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks', 'runs']);
 	const canToggle = $derived(app.can('trigger.toggle'));
-	let actionError = $state<string | null>(null);
-	let busy = $state(false);
 
 	let query = $state('');
 	let type = $state<'all' | 'schedule' | 'sensor'>('all');
@@ -65,36 +65,23 @@
 		selected = allSelected ? new Set() : new Set(filtered.map((t) => t.id));
 	}
 
-	async function setStates(ids: string[], state: TriggerState, why: string | null = null) {
+	// Changes that would turn on paused sensors with missed events ask what to do with them first.
+	const changes = new TriggerChanges(() => triggers.refresh());
+	function setStates(ids: string[], state: TriggerState, why: string | null = null, done?: () => void) {
 		const scope = app.scope;
 		if (!scope || !ids.length) return;
-		actionError = null;
-		busy = true;
-		try {
-			await app.client.setTriggerStates(scope, ids, state, why);
-		} catch (error) {
-			actionError = error instanceof Error ? error.message : String(error);
-		} finally {
-			busy = false;
-			// A bulk change that fails partway has still changed the triggers before it.
-			triggers.refresh();
-		}
+		void changes.make({ action: 'Turn on', send: (resume) => app.client.setTriggerStates(scope, ids, state, why, resume), done });
 	}
-	async function bulk(state: TriggerState) {
-		await setStates([...selected], state, reason.trim() || null);
-		selected = new Set();
-		reason = '';
+	function bulk(state: TriggerState) {
+		setStates([...selected], state, reason.trim() || null, () => {
+			selected = new Set();
+			reason = '';
+		});
 	}
-	async function resetDefault(t: Trigger) {
+	function resetDefault(t: Trigger) {
 		const scope = app.scope;
 		if (!scope) return;
-		actionError = null;
-		try {
-			await app.client.resetTriggerToDefault(scope, t.id);
-			triggers.refresh();
-		} catch (error) {
-			actionError = error instanceof Error ? error.message : String(error);
-		}
+		void changes.make({ action: 'Reset to code', send: (resume) => app.client.resetTriggerToDefault(scope, t.id, resume?.[t.id]) });
 	}
 
 	const runningCount = $derived(all.filter((t) => t.state === 'running').length);
@@ -122,6 +109,19 @@
 <AppTopbar title="Triggers">
 	<RefreshButton onclick={() => triggers.refresh()} />
 </AppTopbar>
+
+{#if changes.choosing}
+	<ResumeDialog
+		open
+		sensors={changes.choosing.sensors}
+		canSkip={app.can('sensor.reset_cursor')}
+		action={changes.choosing.action}
+		busy={changes.busy}
+		error={changes.choiceError}
+		onconfirm={(choice) => changes.resume(choice)}
+		onclose={() => changes.close()}
+	/>
+{/if}
 
 <ListToolbar
 	loading={triggers.data === undefined}
@@ -166,10 +166,10 @@
 		{#if selected.size}
 			<span class="bulk">{selected.size} selected</span>
 			<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason" />
-			<Button disabled={!canToggle || busy} onclick={() => bulk('running')}>Turn on</Button>
-			<Button disabled={!canToggle || busy} onclick={() => bulk('paused')}>Pause</Button>
+			<Button disabled={!canToggle || changes.busy} onclick={() => bulk('running')}>Turn on</Button>
+			<Button disabled={!canToggle || changes.busy} onclick={() => bulk('paused')}>Pause</Button>
 		{/if}
-		{#if actionError}<span class="bulk error">{actionError}</span>{/if}
+		{#if changes.error}<span class="bulk error">{changes.error}</span>{/if}
 	{/snippet}
 </ListToolbar>
 
@@ -193,7 +193,7 @@
 									disabled={!canToggle}
 									onclick={(e) => {
 										e.stopPropagation();
-										void setStates([t.id], t.state === 'running' ? 'paused' : 'running');
+										setStates([t.id], t.state === 'running' ? 'paused' : 'running');
 									}}
 									aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 								></button>
