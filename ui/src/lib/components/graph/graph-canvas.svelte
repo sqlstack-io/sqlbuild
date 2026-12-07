@@ -72,8 +72,19 @@
 	// when the nodes change (a layout, a measure, a drop), never as the view pans or zooms.
 	$effect(() => graph?.follow());
 	onDestroy(() => graph?.stop());
+	/** The view a fit would take with the cards elsewhere, which a moving layout heads for. */
+	let viewFor = $state<(nodes: readonly Node[]) => Viewport | null>();
 	$effect(() => {
 		if (graph && element) graph.pane = () => element!.getBoundingClientRect();
+	});
+	$effect(() => {
+		if (!graph) return;
+		graph.viewFor = viewFor;
+		graph.setViewport = setViewport;
+	});
+	// The graph knows the view it is drawn at, so a move starts from it, on a page that binds none too.
+	$effect(() => {
+		if (graph) graph.viewport = viewport;
 	});
 	const allEdgeTypes = $derived({ bezier: CountEdge, count: CountEdge, ...edgeTypes });
 	const cards = $derived(obstacles(nodes));
@@ -159,7 +170,7 @@
 
 <div class="graph-canvas sb-flow" class:framed class:compact class:moving class:unfitted={!fitted && nodes.length > 0} class:laying={graph?.laying} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
 	<SvelteFlow bind:nodes bind:edges edgeTypes={allEdgeTypes} fitView={fitOnInit || undefined} elevateEdgesOnSelect={false} deleteKey={null} minZoom={0.1} proOptions={{ hideAttribution: true }} {...flow}>
-		<FlowController bind:fitView={fit} bind:fitted bind:viewport bind:setViewport {fitFloor} {readable} {minFitZoom} />
+		<FlowController bind:fitView={fit} bind:viewFor bind:fitted bind:viewport bind:setViewport {fitFloor} {readable} {minFitZoom} />
 		<!-- The dot grid lives in the viewport, so it moves and scales with the graph's layer. -->
 		<ViewportPortal target="back">
 			<div class="grid" style:transform="translate({gridArea.x}px, {gridArea.y}px)" style:width="{gridArea.width}px" style:height="{gridArea.height}px"></div>
@@ -231,6 +242,24 @@
 	   the visibility Svelte Flow sets on each card it has measured. */
 	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).unplaced) {
 		visibility: hidden !important;
+	}
+	/* While a layout moves cards to their new places, what it adds fades in where it lands and what it drops
+	   fades out where it was. */
+	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).entering) {
+		animation: sb-graph-enter 200ms ease-out both;
+	}
+	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).fading) {
+		animation: sb-graph-leave 200ms ease-out both;
+	}
+	@keyframes -global-sb-graph-enter {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes -global-sb-graph-leave {
+		to {
+			opacity: 0;
+		}
 	}
 	/* What the graph no longer has stays in sight until the new layout replaces it, but takes no pointer. */
 	.graph-canvas :global(:is(.svelte-flow__node, .svelte-flow__edge).leaving),
