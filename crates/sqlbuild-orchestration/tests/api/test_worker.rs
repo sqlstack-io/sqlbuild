@@ -227,7 +227,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                             }
                         )
                         .await,
-                    Err(WorkerError::Rejected(reqwest::StatusCode::BAD_REQUEST))
+                    Err(WorkerError::Unreported(reason)) if reason.starts_with("API refused the request with HTTP 400 Bad Request: ")
                 ),
                 "{}: only the server says a run's worker was lost",
                 test_case.description

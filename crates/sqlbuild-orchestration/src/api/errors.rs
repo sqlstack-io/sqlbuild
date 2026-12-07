@@ -30,6 +30,14 @@ pub enum ClientError {
 }
 
 impl ClientError {
+    /// The status the server answered with, whether or not it gave a reason; `None` when it never answered.
+    pub fn status(&self) -> Option<reqwest::StatusCode> {
+        match self {
+            Self::Rejected(status) | Self::Refused { status, .. } => Some(*status),
+            Self::Configuration(_) | Self::Transport(_) => None,
+        }
+    }
+
     /// Whether the server may accept the same request later: it was unreachable or busy, rather than refusing it.
     pub(crate) fn retryable(&self) -> bool {
         match self {

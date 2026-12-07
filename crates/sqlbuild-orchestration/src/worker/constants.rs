@@ -6,8 +6,6 @@ use std::time::Duration;
 pub(crate) const REFUSAL_ATTEMPTS: usize = 3;
 /// The wait between attempts.
 pub(crate) const REFUSAL_RETRY_DELAY: Duration = Duration::from_millis(200);
-/// The most of a server's refusal reason a worker keeps, so a proxy's long answer can't fill the run's record.
-pub(crate) const MAX_REFUSAL_REASON_CHARS: usize = 1000;
 /// What a server answers while its store is busy.
 pub(crate) const STORE_BUSY_STATUS: u16 = 503;
 /// Sets how long a worker keeps building and retrying while the control server is unreachable, as a duration such as `5m`; past it the worker stops with an error naming the outage.
