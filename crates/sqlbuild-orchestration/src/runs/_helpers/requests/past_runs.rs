@@ -291,14 +291,10 @@ pub(crate) fn blocked_nodes(
             .map(|job| job.selection.iter().map(String::as_str).collect())
             .unwrap_or_default();
         let dependencies = member_dependencies(group, member);
-        let upstream_failed = group.children.iter().any(|child| {
-            child
-                .request_json
-                .job_key
-                .as_deref()
-                .is_some_and(|job| dependencies.contains(job))
-                && child.state.status.is_terminal()
-                && !matches!(child.state.status, RunStatus::Success | RunStatus::Warn)
+        let upstream_failed = group.members().any(|member| {
+            dependencies.contains(member.job_key)
+                && member.status.is_terminal()
+                && !matches!(member.status, RunStatus::Success | RunStatus::Warn)
         });
         let kept: BTreeSet<String> = match policy {
             DependencyFailure::Skip if upstream_failed => own

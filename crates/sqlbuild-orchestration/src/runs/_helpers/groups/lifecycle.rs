@@ -133,10 +133,7 @@ pub(crate) async fn advance_group(
         }
         (transaction, _) = query(transaction, "RELEASE SAVEPOINT group_claim", vec![]).await?;
     }
-    if !children.is_empty()
-        && children
-            .iter()
-            .all(|child| child.state.status.is_terminal())
+    if group.members().next().is_some() && group.members().all(|member| member.status.is_terminal())
     {
         transaction = finish_group(transaction, &group, origin).await?;
     }
@@ -172,12 +169,11 @@ async fn skip_blocked_members(
         let Some(failed) = failed_upstream(group, &member_dependencies(group, name)) else {
             continue;
         };
-        let failed_job = failed.request_json.job_key.clone().unwrap_or_default();
+        let failed_job = failed.job_key;
         let cancellation;
-        (transaction, cancellation) =
-            cancellations(transaction, &[failed.request_json.run_id]).await?;
-        let reason = match cancellation.get(&failed.request_json.run_id) {
-            Some(cancel) if failed.state.status == RunStatus::Cancelled => {
+        (transaction, cancellation) = cancellations(transaction, &[failed.run_id]).await?;
+        let reason = match cancellation.get(&failed.run_id) {
+            Some(cancel) if failed.status == RunStatus::Cancelled => {
                 format!("skipped because {failed_job} was {}", cancel.by())
             }
             _ => format!("skipped because {failed_job} did not succeed"),
@@ -187,7 +183,7 @@ async fn skip_blocked_members(
         (transaction, rows) = query(transaction,
             &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
              AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
-            vec![Parameter::Id(failed.request_json.run_id)]).await?;
+            vec![Parameter::Id(failed.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
             row["skipped_because_of"]
                 .as_str()
@@ -279,18 +275,17 @@ async fn finish_group(
         .await?;
     }
     let bad = group
-        .children
-        .iter()
-        .any(|child| !matches!(child.state.status, RunStatus::Success | RunStatus::Warn))
+        .members()
+        .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
         || run_verdict(&facts).0 == RunOutcome::Failed;
     let cancelled: Vec<&GroupRun> = group
         .children
         .iter()
         .filter(|child| child.state.status == RunStatus::Cancelled)
         .collect();
-    let failed = group.children.iter().any(|child| {
+    let failed = group.members().any(|member| {
         !matches!(
-            child.state.status,
+            member.status,
             RunStatus::Success
                 | RunStatus::Warn
                 | RunStatus::Cancelled
@@ -328,9 +323,8 @@ async fn finish_group(
         RunOutcome::Cancelled
     } else if outcomes.contains("warn")
         || group
-            .children
-            .iter()
-            .any(|child| child.state.status == RunStatus::Warn)
+            .members()
+            .any(|member| member.status == RunStatus::Warn)
     {
         RunOutcome::Warn
     } else {

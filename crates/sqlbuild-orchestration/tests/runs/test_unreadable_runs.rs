@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
@@ -296,22 +297,23 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
 }
 
 #[test]
-fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and_advances_then_it_fails_as_a_member_and_other_runs_carry_on()
+fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and_advances_then_it_fails_as_a_member_under_the_groups_rules_and_other_runs_carry_on()
  {
     let test_cases = [
         UnreadableGroupMemberTestCase {
-            description: "SQLite",
+            description: "SQLite, partial by default",
             backend: Backend::Sqlite,
-            expected_claimed: BTreeSet::from(["adhoc", "load_inventory"]),
+            dependency_failure: serde_json::json!({}),
+            expected_claimed: BTreeSet::from(["adhoc", "build_customers", "load_inventory"]),
+            expected_skipped_nodes: vec![BTreeMap::from([("customers", "orders")])],
             expected_ended: vec![
-                ("adhoc", "queued", ""),
+                ("build_customers", "success", "synthetic child completed"),
                 (
-                    "build_customers",
-                    "skipped",
-                    "skipped because load_orders did not succeed",
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
                 ),
-                ("daily", "failed", ""),
-                ("load_inventory", "success", ""),
+                ("load_inventory", "success", "synthetic child completed"),
                 (
                     "load_orders",
                     "failed",
@@ -320,18 +322,69 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
             ],
         },
         UnreadableGroupMemberTestCase {
-            description: "PostgreSQL",
-            backend: Backend::Postgres,
+            description: "SQLite, skip",
+            backend: Backend::Sqlite,
+            dependency_failure: serde_json::json!({"build_customers": "skip"}),
             expected_claimed: BTreeSet::from(["adhoc", "load_inventory"]),
+            expected_skipped_nodes: Vec::new(),
             expected_ended: vec![
-                ("adhoc", "queued", ""),
                 (
                     "build_customers",
                     "skipped",
                     "skipped because load_orders did not succeed",
                 ),
-                ("daily", "failed", ""),
-                ("load_inventory", "success", ""),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+        UnreadableGroupMemberTestCase {
+            description: "PostgreSQL, partial by default",
+            backend: Backend::Postgres,
+            dependency_failure: serde_json::json!({}),
+            expected_claimed: BTreeSet::from(["adhoc", "build_customers", "load_inventory"]),
+            expected_skipped_nodes: vec![BTreeMap::from([("customers", "orders")])],
+            expected_ended: vec![
+                ("build_customers", "success", "synthetic child completed"),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+        UnreadableGroupMemberTestCase {
+            description: "PostgreSQL, skip",
+            backend: Backend::Postgres,
+            dependency_failure: serde_json::json!({"build_customers": "skip"}),
+            expected_claimed: BTreeSet::from(["adhoc", "load_inventory"]),
+            expected_skipped_nodes: Vec::new(),
+            expected_ended: vec![
+                (
+                    "build_customers",
+                    "skipped",
+                    "skipped because load_orders did not succeed",
+                ),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
                 (
                     "load_orders",
                     "failed",
@@ -363,9 +416,9 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop group"))
                     .expect("group case");
             input.documents.insert("jobs".into(), case["jobs"].clone());
-            input
-                .documents
-                .insert("groups".into(), case["groups"].clone());
+            let mut groups = case["groups"].clone();
+            groups["daily"]["dependency_failure"] = test_case.dependency_failure;
+            input.documents.insert("groups".into(), groups);
             let published = publish_snapshot(store, &input).await.expect("publish");
             let actor = AuditContext {
                 actor: "test-operator".into(),
@@ -430,6 +483,18 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
             advance_groups(store, &lease, (&limits, dispatch))
                 .await
                 .expect("advance the group past its unreadable member");
+            let mut skipped_by_dependant: Vec<BTreeMap<String, String>> = Vec::new();
+            for claim in claimed
+                .iter()
+                .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
+            {
+                let transaction = begin(store, TransactionMode::Read).await.expect("read");
+                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
+                    .await
+                    .expect("nodes build_customers skips");
+                commit(transaction).await.expect("commit");
+                skipped_by_dependant.push(skipped);
+            }
             for claim in claimed
                 .iter()
                 .filter(|claim| claim.request.job_key.is_some())
@@ -441,8 +506,8 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 .expect("finish the group");
             let ended: Vec<(String, String, String)> = rows(
                 store,
-                "SELECT COALESCE(job_key, 'adhoc') AS job, status, COALESCE(status_reason, '') AS reason \
-                 FROM sqb_runs WHERE worker_instance IS NULL OR job_key IS NOT NULL ORDER BY job",
+                "SELECT job_key AS job, status, COALESCE(status_reason, '') AS reason \
+                 FROM sqb_runs WHERE job_key IS NOT NULL ORDER BY job",
                 vec![],
             )
             .await
@@ -462,10 +527,21 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                         .iter()
                         .map(|claim| claim.request.job_key.as_deref().unwrap_or("adhoc"))
                         .collect::<BTreeSet<_>>(),
+                    skipped_by_dependant,
                     ended,
                 ),
                 (
                     test_case.expected_claimed,
+                    test_case
+                        .expected_skipped_nodes
+                        .into_iter()
+                        .map(|skipped| {
+                            skipped
+                                .into_iter()
+                                .map(|(node, cause)| (node.to_owned(), cause.to_owned()))
+                                .collect::<BTreeMap<_, _>>()
+                        })
+                        .collect::<Vec<_>>(),
                     test_case
                         .expected_ended
                         .into_iter()
@@ -476,7 +552,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                         ))
                         .collect::<Vec<_>>(),
                 ),
-                "{}: the unreadable member fails on its own, its dependant is skipped, the independent member and an unrelated run are claimed, and the group ends failed",
+                "{}: the unreadable member fails on its own, its dependant follows its policy as after any member failure, the independent member and an unrelated run are claimed, and the group ends failed",
                 test_case.description
             );
             close_test_store(fixture).await;

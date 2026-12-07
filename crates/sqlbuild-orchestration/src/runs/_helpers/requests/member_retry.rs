@@ -82,9 +82,7 @@ pub(crate) async fn member_retry_in(
         ));
     }
     let Some(member) = member else {
-        return Err(ControlError::Invalid(format!(
-            "{job} is not a member of this group run"
-        )));
+        return Err(group.no_member(job));
     };
     let latest = &member.request_json;
     let replaced = queued_retry(member);
