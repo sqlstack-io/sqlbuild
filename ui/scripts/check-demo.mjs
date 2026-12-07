@@ -4,7 +4,7 @@
 //
 // The directory is the output of demo-pages.mjs, served here at /demo. A page breaks when it throws,
 // shows a "Couldn't load" panel or the replay's "no recording of this page", or requests a demo file
-// that returns an error, such as a missing script. Each plan the recording holds is opened too, with
+// that returns an error, such as a missing script, or shows a feature the UI no longer has. Each plan the recording holds is opened too, with
 // every section, "Show more" page and diff. Every broken page is listed with its reasons.
 
 import { chromium } from '@playwright/test';
@@ -60,6 +60,9 @@ const plans = recording.responses
 	.filter((r) => r.method === 'POST' && /\/plans$/.test(r.url))
 	.map((r) => `plan?cmd=${encodeURIComponent(['sqb', ...r.body.command].join(' '))}`);
 
+/** Features the UI no longer has: People's risky-actions filter and warning, Roles' SSO mappings tab and a location's access tokens. */
+const REMOVED = /risky actions|SSO mappings|Access tokens/g;
+
 const all = ['', ...pages(directory).sort(), ...[...new Set(plans)].sort()];
 const broken = [];
 for (const path of all) {
@@ -71,6 +74,7 @@ for (const path of all) {
 	}
 	const text = await page.evaluate(() => document.body.innerText);
 	for (const match of text.match(/Couldn['’]t load[^\n]*|[^\n]*no recording of this page[^\n]*/g) ?? []) reasons.push(`shows: ${match.trim()}`);
+	for (const match of text.match(REMOVED) ?? []) reasons.push(`shows a removed feature: ${match}`);
 	if (reasons.length) broken.push({ path: path || '(overview)', reasons: [...new Set(reasons)] });
 }
 await browser.close();

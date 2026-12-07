@@ -42,15 +42,9 @@ type Wire = components['schemas'];
  * naming itself. The type checker holds every other `ApiClient` method to a real implementation below.
  */
 export const UNAVAILABLE = [
-	'listAccessOverview',
 	'effectiveAccess',
 	'explainAccess',
-	'lookupDecision',
-	'listSsoMappings',
-	'listLocationTokens',
-	'createLocationToken',
-	'rotateLocationToken',
-	'revokeLocationToken'
+	'lookupDecision'
 ] as const satisfies readonly (keyof ApiClient)[];
 type Unavailable = (typeof UNAVAILABLE)[number];
 const isUnavailable = (method: keyof ApiClient): method is Unavailable => (UNAVAILABLE as readonly string[]).includes(method);

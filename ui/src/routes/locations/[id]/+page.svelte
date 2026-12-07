@@ -15,7 +15,6 @@
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
 	import { environmentBuild, originWords, warehouseWords } from '$lib/platform/warehouses';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
-	import LocationTokens from '$lib/components/platform/location-tokens.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
 	import RepublishNow from '$lib/components/platform/republish-now.svelte';
@@ -213,11 +212,6 @@
 				</Panel>
 			</div>
 
-			{#if app.can('location.manage') && app.client.supports('listLocationTokens')}
-				<Panel title="Access tokens" help="Lets this location's processes connect to the server. Can't do anything else.">
-					<LocationTokens locationId={detail.id} />
-				</Panel>
-			{/if}
 		</PageBody>
 	{/if}
 </div>
