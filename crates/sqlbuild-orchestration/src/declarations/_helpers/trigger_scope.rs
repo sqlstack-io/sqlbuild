@@ -21,7 +21,7 @@ pub(crate) async fn trigger_scope(
     request: &TriggerChangeRequest,
 ) -> Result<(ControlTransaction, PermissionScope), ControlError> {
     let action = match request.change {
-        TriggerChange::Enable | TriggerChange::Pause | TriggerChange::ResetDefault => {
+        TriggerChange::Enable { .. } | TriggerChange::Pause | TriggerChange::ResetDefault => {
             Action::TriggerToggle
         }
         TriggerChange::SetCursor { .. }
@@ -46,8 +46,10 @@ pub(crate) async fn trigger_scope(
     let location_id: Uuid = serde_json::from_value(row["location_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let target: String = row["target"].as_str().unwrap_or_default().into();
-    let without_job: bool = matches!(request.change, TriggerChange::Enable | TriggerChange::Pause)
-        && !row["job_definition"].is_null()
+    let without_job: bool = matches!(
+        request.change,
+        TriggerChange::Enable { .. } | TriggerChange::Pause
+    ) && !row["job_definition"].is_null()
         && serde_json::from_value::<JobDefinition>(row["job_definition"].clone()).is_err();
     let Some(job_key) = row["job_key"].as_str().filter(|_| !without_job) else {
         let (transaction, nodes) = target_nodes(transaction, (location_id, &target)).await?;

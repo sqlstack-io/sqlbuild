@@ -161,3 +161,29 @@ pub(crate) struct PartialOutcomeUpgradeTestCase {
     /// Each sensor's watched kinds after the upgrade, in its snapshot document and its trigger row.
     pub(crate) expected_watched: &'static [(&'static str, &'static [RunEventKind])],
 }
+
+/// A paused sensor turned back on by an operator, with `paused_events` of the stand-in stream appended while it was paused.
+pub(crate) struct OperatorResumeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The sensor's `on_resume`.
+    pub(crate) on_resume: Option<&'static str>,
+    /// The earlier events appended before the pause; a tick on the first is still out when it's paused.
+    pub(crate) in_flight: std::ops::Range<u128>,
+    pub(crate) paused_events: std::ops::Range<u128>,
+    pub(crate) resume: Option<crate::sensors::models::SensorResume>,
+    /// The refusal to turn it on, up to the time it was paused, when it's refused.
+    pub(crate) expected_refusal: Option<&'static str>,
+    /// The events the sensor is called with after it's turned on, in order; each starts one run.
+    pub(crate) expected_events: &'static [&'static str],
+}
+
+/// A sensor first published paused, then turned on by a deployment, with events from before its publish and from while it was paused.
+pub(crate) struct DeployResumeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The sensor's `on_resume`.
+    pub(crate) on_resume: Option<&'static str>,
+    /// The events the sensor is called with, in order; each starts one run.
+    pub(crate) expected_events: &'static [&'static str],
+}

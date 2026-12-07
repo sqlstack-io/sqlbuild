@@ -2,7 +2,7 @@
 
 use crate::declarations::models::Definitions;
 use crate::sensors::constants::SOURCE_NODE_KIND;
-use crate::sensors::main::sensor_timeout_error::sensor_timeout_error;
+use crate::sensors::main::sensor_setting_error::sensor_setting_error;
 use crate::sensors::models::{SensorCondition, SensorDefinition};
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
@@ -12,7 +12,7 @@ pub(crate) fn validate_sensors(
     input: &SnapshotInput,
 ) -> Result<(), ControlError> {
     for (name, sensor) in &definitions.sensors {
-        if let Some(error) = sensor_timeout_error(name, sensor) {
+        if let Some(error) = sensor_setting_error(name, sensor) {
             return Err(ControlError::Invalid(error));
         }
         let valid_condition = sensor

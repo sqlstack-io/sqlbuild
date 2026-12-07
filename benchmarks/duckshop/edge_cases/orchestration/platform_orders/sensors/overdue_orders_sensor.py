@@ -8,6 +8,7 @@ from sqlbuild.orchestration import PlatformEventKind, RunRequest, platform_event
     when=platform_event(kinds=[PlatformEventKind.TICK_OVERDUE]),
     minimum_interval_seconds=7,
     default_status="paused",
+    on_resume="catch_up",
     targets=("development",),
 )
 def overdue_orders_sensor(ctx):

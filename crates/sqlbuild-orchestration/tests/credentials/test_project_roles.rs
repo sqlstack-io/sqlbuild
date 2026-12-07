@@ -423,7 +423,7 @@ fn given_a_schedule_whose_job_cannot_be_read_when_a_member_toggles_it_then_pause
             let mut statuses: Vec<String> = Vec::new();
             for change in [
                 TriggerChange::Pause,
-                TriggerChange::Enable,
+                TriggerChange::Enable { resume: None },
                 TriggerChange::ResetDefault,
             ] {
                 outcomes.push(member_trigger_change(store, &roles, change).await);
@@ -485,8 +485,12 @@ fn given_trigger_overrides_when_a_member_reads_their_history_then_only_full_view
                 ),
             )
             .await;
-            administrator_trigger_change(store, &roles, (TriggerChange::Enable, "Rotation done"))
-                .await;
+            administrator_trigger_change(
+                store,
+                &roles,
+                (TriggerChange::Enable { resume: None }, "Rotation done"),
+            )
+            .await;
             assert_eq!(
                 member_trigger_changes(store, &roles, trigger_id)
                     .await
@@ -524,7 +528,7 @@ fn given_trigger_overrides_when_a_member_reads_their_history_then_only_full_view
                     .collect::<Vec<_>>(),
                 [
                     (
-                        TriggerChange::Enable,
+                        TriggerChange::Enable { resume: None },
                         test_case.expected_after.ok(),
                         "Rotation done"
                     ),

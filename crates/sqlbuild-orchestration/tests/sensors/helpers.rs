@@ -19,6 +19,7 @@ use crate::scheduler::models::SchedulerLease;
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
+    SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
 use crate::store::main::append_control_event::append_control_event;
@@ -758,4 +759,42 @@ pub(crate) async fn webhook_kinds(store: &ControlStore) -> (Vec<String>, usize) 
     server.abort();
     let kinds: Vec<String> = posted.lock().expect("receiver").clone();
     (kinds, left)
+}
+
+/// Turn the trigger on as an operator, with `resume` when given.
+pub(crate) async fn turn_on(
+    store: &ControlStore,
+    trigger_id: Uuid,
+    resume: Option<SensorResume>,
+) -> Result<bool, crate::store::errors::ControlError> {
+    let event_id = Uuid::now_v7();
+    let context = AuditContext {
+        actor: "test-admin".into(),
+        granting_role: "admin".into(),
+        request_id: event_id,
+        ip_address: None,
+    };
+    let request = TriggerChangeRequest {
+        event_id,
+        trigger_id,
+        actor: context.actor.clone(),
+        reason: "Feed is back".into(),
+        change: TriggerChange::Enable { resume },
+    };
+    change_trigger(store, &context, &request).await
+}
+
+/// The events of the sensor's completed ticks, in the order they completed.
+pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
+    evaluations(store)
+        .await
+        .into_iter()
+        .filter(|fact| {
+            matches!(
+                fact.outcome,
+                crate::sensors::models::SensorEvaluationOutcome::Completed { .. }
+            )
+        })
+        .filter_map(|fact| fact.request.event.map(|event| event.id().to_owned()))
+        .collect()
 }

@@ -141,12 +141,15 @@ fn given_a_standalone_control_server_when_bootstrapped_by_an_operator_then_scope
                 assert_eq!(triggers[0].last_tick_for.map(|value| value.to_rfc3339()).as_deref(), case.expected_cursor, "{}", case.description);
             }
             for (change, extra, expected) in [
-                ("skip-event", ["--event", "run:orders-1"], "skip-event is for sensors"),
-                ("pause", ["--event", "run:orders-1"], "--event is only valid for skip-event"),
+                ("skip-event", &["--event", "run:orders-1"][..], "skip-event is for sensors"),
+                ("pause", &["--event", "run:orders-1"][..], "--event is only valid for skip-event"),
+                ("enable", &["--catch-up", "--skip"][..], "choose one of --catch-up and --skip"),
+                ("pause", &["--skip"][..], "--catch-up and --skip are only valid for enable"),
+                ("enable", &["--catch-up"][..], "--catch-up and --skip are for sensors"),
             ] {
                 let event_id = Uuid::now_v7().to_string();
                 let mut arguments = vec!["change-trigger", &trigger_id, change, "--event-id", &event_id, "--reason", "Skip a stuck event"];
-                arguments.extend_from_slice(&extra);
+                arguments.extend_from_slice(extra);
                 let refused = invoke_admin(&control, &arguments);
                 assert!(!refused.status.success(), "{change} is refused");
                 assert!(String::from_utf8_lossy(&refused.stderr).contains(expected), "{change}: {}", String::from_utf8_lossy(&refused.stderr));

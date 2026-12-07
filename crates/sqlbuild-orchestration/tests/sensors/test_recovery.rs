@@ -51,6 +51,8 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 .await
                 .expect("location");
             let mut input = snapshot(location);
+            input.documents.get_mut("triggers").expect("triggers")["health_orders"]["on_resume"] =
+                serde_json::json!("catch_up");
             publish_snapshot(store, &input)
                 .await
                 .expect("publish sensor");

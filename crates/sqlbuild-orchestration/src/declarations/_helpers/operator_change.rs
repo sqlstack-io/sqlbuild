@@ -39,7 +39,7 @@ pub(crate) async fn change_trigger_in(
     }
     let (transaction, rows) = query(
         transaction,
-        "SELECT t.definition_json, t.snapshot_id, s.started_at, s.last_tick_for, s.status_override \
+        "SELECT t.definition_json, t.name, t.location_id, t.target, t.snapshot_id, s.started_at, s.last_tick_for, s.status_override \
          FROM sqb_triggers t JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id \
          WHERE t.trigger_id=$1 AND t.removed_in_snapshot_id IS NULL",
         vec![Parameter::Id(request.trigger_id)],

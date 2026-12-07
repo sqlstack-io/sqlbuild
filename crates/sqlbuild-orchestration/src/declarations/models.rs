@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::runs::models::RunCommand;
-use crate::sensors::models::SensorDefinition;
+use crate::sensors::models::{SensorDefinition, SensorResume};
 use crate::store::errors::ControlError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -530,7 +530,11 @@ pub struct PersonTriggerChange {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TriggerChange {
-    Enable,
+    /// Turn the trigger on; for a sensor with events from while it was paused, `resume` says what to do with them, overriding its `on_resume`.
+    Enable {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<SensorResume>,
+    },
     Pause,
     ResetDefault,
     SetCursor {
@@ -564,6 +568,9 @@ pub struct TriggerChangeRecord {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct EditableTriggerState {
     pub(crate) definition_json: TriggerDeclaration,
+    pub(crate) name: String,
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
     pub(crate) snapshot_id: uuid::Uuid,
     pub(crate) started_at: DateTime<Utc>,
     pub(crate) last_tick_for: Option<DateTime<Utc>>,

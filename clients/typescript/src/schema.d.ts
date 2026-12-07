@@ -4062,6 +4062,23 @@ export interface components {
             /** @description Each run by the ID as given; empty when `error` is set. */
             runs: components["schemas"]["BTreeMap"];
         };
+        /** @description The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on. */
+        PausedBacklog: {
+            /** @description Counted up to 1,000. */
+            events: number;
+            /** @description Whether more events follow than were counted. */
+            more: boolean;
+        };
+        /** @description A paused sensor, as a person deciding how to turn it back on sees it. */
+        PausedSensor: {
+            backlog: components["schemas"]["PausedBacklog"];
+            on_resume?: null | components["schemas"]["SensorResume"];
+            /**
+             * Format: date-time
+             * @description When an operator paused it; `None` when its code pauses it.
+             */
+            paused_at?: string | null;
+        };
         /** @description The person's name, the actions allowed server-wide, and the location targets they can view. */
         PersonAccess: {
             actions: components["schemas"]["Action"][];
@@ -4184,6 +4201,7 @@ export interface components {
             /** @description Newest first. */
             evaluations: components["schemas"]["PersonSensorEvaluation"][];
             failing?: null | components["schemas"]["SensorFailing"];
+            paused?: null | components["schemas"]["PausedSensor"];
             /** @description Runs the sensor requested, by run key, newest first. */
             run_requests: components["schemas"]["PersonSensorRunRequest"][];
         };
@@ -5942,6 +5960,7 @@ export interface components {
             function: string;
             /** Format: int32 */
             minimum_interval_seconds: number;
+            on_resume?: null | components["schemas"]["SensorResume"];
             /** @description The targets the declaration is limited to; empty for every target. */
             targets?: string[];
             /**
@@ -6070,6 +6089,11 @@ export interface components {
             /** @enum {string} */
             status: "timed_out";
         };
+        /**
+         * @description What a sensor turned back on does with the events from while it was paused.
+         * @enum {string}
+         */
+        SensorResume: "catch_up" | "skip";
         /** @description A published sensor and the events a trial chose for it, newest first. */
         SensorTrialEvents: {
             events: components["schemas"]["SensorEvent"][];
@@ -6457,6 +6481,7 @@ export interface components {
         TriggerChange: {
             /** @enum {string} */
             kind: "enable";
+            resume?: null | components["schemas"]["SensorResume"];
         } | {
             /** @enum {string} */
             kind: "pause";

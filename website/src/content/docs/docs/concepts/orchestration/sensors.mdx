@@ -116,6 +116,7 @@ def partner_files_sensor(ctx: SensorContext[None], partner_files):
 | `minimum_interval_seconds` | `30` | Poll interval, and retry delay after a failed event tick |
 | `timeout_seconds` | `60` | Maximum duration of one tick (up to `600`) |
 | `default_status` | `running` | `paused` publishes the sensor disabled |
+| `on_resume` | Ask | `catch_up` or `skip`: what turning the paused sensor on does with the events it missed; needs `when` |
 | `targets` | All targets | Targets where the sensor runs |
 
 Keep sensor functions short: a code location executes one sensor tick at a time, and long work
@@ -135,6 +136,29 @@ To move past an unhandleable event (requires `sensor.reset_cursor` on every node
   `sqb admin change-trigger <TRIGGER_ID> skip-event --event <event-id> --event-id <uuid> --reason "..."`.
 - Use **Start over** (`reset-cursor`) to replay every retained event from the start, including
   skipped ones.
+
+## Pausing and turning a sensor back on
+
+A new sensor starts from now: it's never called with an event from before its first publish. A
+paused sensor keeps its place, and the events that arrive while it's paused wait for it. When you
+turn it back on, choose what happens to them:
+
+- **Catch up** calls the sensor with each missed event once, in order.
+- **Skip** starts the sensor from now. It's never called with a missed event, including the event
+  of a tick that was still running when you paused it.
+
+```bash
+sqb admin change-trigger <TRIGGER_ID> enable --skip --event-id <uuid> --reason "Feed replayed by hand"
+```
+
+| How it's turned on | Missed events |
+| --- | --- |
+| **Turn on** in the UI, or `enable` | `--catch-up` or `--skip` if given, else `on_resume`; with neither, it isn't turned on and the error says how many events wait |
+| **Reset to code** (`reset-default`) | `on_resume`; with none, it isn't turned on and the error says how many events wait |
+| A deploy changes `default_status` to `running` | `on_resume`, else skip |
+
+A sensor with no missed events turns on without a choice. A polling sensor has no events, so
+`on_resume` on one fails to compile. **Start over** (`reset-cursor`) replays every retained event.
 
 ## Test a sensor locally
 

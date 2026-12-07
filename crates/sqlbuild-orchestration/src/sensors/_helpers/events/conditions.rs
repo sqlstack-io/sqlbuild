@@ -4,8 +4,10 @@ use crate::platform::main::health::record_skipped_event::record_skipped_event;
 use crate::sensors::_helpers::events::nodes::{scan_check_events, scan_node_events};
 use crate::sensors::_helpers::events::platform::scan_platform_events;
 use crate::sensors::_helpers::events::runs::scan_run_events;
-use crate::sensors::_helpers::events::sources::{next_source_event, recent_source_events};
-use crate::sensors::constants::RECENT_EVENT_PAGES;
+use crate::sensors::_helpers::events::sources::{
+    next_source_event, pending_source_events, recent_source_events,
+};
+use crate::sensors::constants::{BACKLOG_PAGES, RECENT_EVENT_PAGES};
 use crate::sensors::models::{
     Direction, EventScope, NextEvent, Scanned, SensorCondition, SensorCursor, SensorEvent,
 };
@@ -51,6 +53,38 @@ pub(crate) async fn next_event(
             },
         },
     ))
+}
+
+/// How many events after `cursor` the sensor hasn't handled, counted up to `limit`, and whether more may follow; a read stops after `BACKLOG_PAGES` pages.
+pub(crate) async fn pending_events(
+    mut transaction: ControlTransaction,
+    scope: EventScope<'_>,
+    (condition, cursor, limit): (&SensorCondition, &SensorCursor, usize),
+) -> Result<(ControlTransaction, (usize, bool)), ControlError> {
+    if matches!(
+        condition,
+        SensorCondition::SourceNewData { .. } | SensorCondition::SourceStale { .. }
+    ) {
+        return pending_source_events(transaction, scope, (condition, limit)).await;
+    }
+    let mut counted: usize = 0;
+    let mut after: i64 = cursor.event_storage_id;
+    for _ in 0..BACKLOG_PAGES {
+        let scanned: Scanned;
+        (transaction, scanned) = scan(
+            transaction,
+            scope,
+            condition,
+            (Direction::After(after), limit + 1 - counted),
+        )
+        .await?;
+        counted += scanned.events.len();
+        match scanned.last {
+            Some(last) if scanned.full && counted <= limit => after = last,
+            _ => return Ok((transaction, (counted.min(limit), counted > limit))),
+        }
+    }
+    Ok((transaction, (counted.min(limit), true)))
 }
 
 /// Up to `limit` of the newest events matching `condition`, newest first, whether or not the sensor handled them.

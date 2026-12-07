@@ -1,0 +1,261 @@
+//! A paused sensor turned back on catches up on, or skips, the events from while it was paused, exactly as chosen; a new sensor starts from now.
+
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::credentials::models::DefaultRole;
+use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::models::TriggerChange;
+use crate::runs::main::listings::list_runs::list_runs;
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
+use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::models::{PausedBacklog, SensorResume};
+use crate::sensors::tests::helpers::{
+    append_events, change, complete_starting_job, completed_events, drain_sensor, snapshot, turn_on,
+};
+use crate::sensors::tests::test_types::{DeployResumeTestCase, OperatorResumeTestCase};
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::migrate_store::migrate_store;
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_test_types::Backend;
+
+const BEFORE_PAUSE: &str = "platform:00000000-0000-0000-0000-0000000003e8";
+const PAUSED: [&str; 3] = [
+    "platform:00000000-0000-0000-0000-0000000003ee",
+    "platform:00000000-0000-0000-0000-0000000003f0",
+    "platform:00000000-0000-0000-0000-0000000003f2",
+];
+const AFTER_RESUME: &str = "platform:00000000-0000-0000-0000-0000000003f4";
+
+#[test]
+fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it_catches_up_or_skips_exactly_as_chosen()
+ {
+    let test_cases = [
+        OperatorResumeTestCase {
+            description: "SQLite: skip starts nothing from the paused period, nor from the tick still out",
+            backend: Backend::Sqlite,
+            on_resume: None,
+            in_flight: 0..1,
+            paused_events: 6..12,
+            resume: Some(SensorResume::Skip),
+            expected_refusal: None,
+            expected_events: &[],
+        },
+        OperatorResumeTestCase {
+            description: "PostgreSQL: catch up finishes the tick still out, then calls each missed event once, in order",
+            backend: Backend::Postgres,
+            on_resume: None,
+            in_flight: 0..1,
+            paused_events: 6..12,
+            resume: Some(SensorResume::CatchUp),
+            expected_refusal: None,
+            expected_events: &[BEFORE_PAUSE, PAUSED[0], PAUSED[1], PAUSED[2]],
+        },
+        OperatorResumeTestCase {
+            description: "SQLite: on_resume skip applies when the operator doesn't choose",
+            backend: Backend::Sqlite,
+            on_resume: Some("skip"),
+            in_flight: 0..0,
+            paused_events: 6..12,
+            resume: None,
+            expected_refusal: None,
+            expected_events: &[],
+        },
+        OperatorResumeTestCase {
+            description: "SQLite: the operator's catch up overrides on_resume skip",
+            backend: Backend::Sqlite,
+            on_resume: Some("skip"),
+            in_flight: 0..0,
+            paused_events: 6..12,
+            resume: Some(SensorResume::CatchUp),
+            expected_refusal: None,
+            expected_events: &PAUSED,
+        },
+        OperatorResumeTestCase {
+            description: "PostgreSQL: with neither a choice nor on_resume, turning it on is refused and names the backlog",
+            backend: Backend::Postgres,
+            on_resume: None,
+            in_flight: 0..0,
+            paused_events: 6..12,
+            resume: None,
+            expected_refusal: Some(
+                "invalid control-plane data: sensor health_orders has 3 events from while it was paused",
+            ),
+            expected_events: &[],
+        },
+        OperatorResumeTestCase {
+            description: "SQLite: with no missed events it turns on without a choice",
+            backend: Backend::Sqlite,
+            on_resume: None,
+            in_flight: 0..0,
+            paused_events: 6..6,
+            resume: None,
+            expected_refusal: None,
+            expected_events: &[],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            input.documents.get_mut("triggers").expect("triggers")["health_orders"]["on_resume"] =
+                json!(test_case.on_resume);
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish sensor");
+            let trigger = list_triggers(store, roles.location_id, "development")
+                .await
+                .expect("triggers")
+                .remove(0);
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            append_events(store, test_case.in_flight.clone(), chrono::Utc::now()).await;
+            let in_flight: Vec<_> =
+                begin_sensor_evaluation(store, &lease, (trigger.trigger_id, None))
+                    .await
+                    .expect("request")
+                    .into_iter()
+                    .collect();
+            change(store, trigger.trigger_id, TriggerChange::Pause).await;
+            append_events(store, test_case.paused_events.clone(), chrono::Utc::now()).await;
+            let paused = read_person_sensor(
+                store,
+                (&roles.context, credentials(&roles.administrator)),
+                ((roles.location_id, "development"), (trigger.trigger_id, 10)),
+                DefaultRole::None,
+            )
+            .await
+            .expect("read")
+            .expect("sensor")
+            .paused
+            .expect("paused");
+            let turned_on = turn_on(store, trigger.trigger_id, test_case.resume).await;
+
+            let refusal = turned_on.err().map(|error| error.to_string());
+            for in_flight in &in_flight {
+                complete_starting_job(store, &lease, in_flight)
+                    .await
+                    .expect("the tick still out completes or is fenced");
+            }
+            drain_sensor(store, &lease, trigger.trigger_id).await;
+            let runs = list_runs(store, (roles.location_id, "development"), 100)
+                .await
+                .expect("runs")
+                .len();
+            assert_eq!(
+                (
+                    refusal
+                        .as_deref()
+                        .and_then(|text| text.split(" (paused at ").next()),
+                    paused.backlog,
+                    paused.paused_at.is_some(),
+                    completed_events(store).await,
+                    runs
+                ),
+                (
+                    test_case.expected_refusal,
+                    PausedBacklog {
+                        events: test_case.paused_events.clone().step_by(2).count()
+                            + test_case.in_flight.clone().count(),
+                        more: false,
+                    },
+                    true,
+                    test_case
+                        .expected_events
+                        .iter()
+                        .map(|event| (*event).to_owned())
+                        .collect::<Vec<_>>(),
+                    test_case.expected_events.len()
+                ),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_new_paused_sensor_when_a_deploy_turns_it_on_then_on_resume_decides_and_events_from_before_its_publish_never_arrive()
+ {
+    let test_cases = [
+        DeployResumeTestCase {
+            description: "SQLite: on_resume catch up delivers the paused period once, in order",
+            backend: Backend::Sqlite,
+            on_resume: Some("catch_up"),
+            expected_events: &[PAUSED[0], PAUSED[1], PAUSED[2], AFTER_RESUME],
+        },
+        DeployResumeTestCase {
+            description: "PostgreSQL: without on_resume a deploy starts it from now",
+            backend: Backend::Postgres,
+            on_resume: None,
+            expected_events: &[AFTER_RESUME],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            append_events(store, 0..6, chrono::Utc::now()).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            let sensor =
+                &mut input.documents.get_mut("triggers").expect("triggers")["health_orders"];
+            sensor["default_status"] = json!("paused");
+            sensor["on_resume"] = json!(test_case.on_resume);
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish a new paused sensor");
+            let trigger = list_triggers(store, roles.location_id, "development")
+                .await
+                .expect("triggers")
+                .remove(0);
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            append_events(store, 6..12, chrono::Utc::now()).await;
+            input.documents.get_mut("triggers").expect("triggers")["health_orders"]["default_status"] =
+                json!("running");
+            input.generation += 1;
+            publish_snapshot(store, &input)
+                .await
+                .expect("deploy the sensor running");
+            drain_sensor(store, &lease, trigger.trigger_id).await;
+            append_events(store, 12..13, chrono::Utc::now()).await;
+            drain_sensor(store, &lease, trigger.trigger_id).await;
+            let runs = list_runs(store, (roles.location_id, "development"), 100)
+                .await
+                .expect("runs")
+                .len();
+            assert_eq!(
+                (completed_events(store).await, runs),
+                (
+                    test_case
+                        .expected_events
+                        .iter()
+                        .map(|event| (*event).to_owned())
+                        .collect::<Vec<_>>(),
+                    test_case.expected_events.len()
+                ),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}

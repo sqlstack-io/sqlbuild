@@ -1700,6 +1700,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "when": {"kind": "platform_event", "kinds": ["tick_overdue"]},
                     "minimum_interval_seconds": 7,
                     "default_status": "paused",
+                    "on_resume": "catch_up",
                     "targets": ["development"],
                     "declared_at": {
                         "path": "orchestration/sensors/overdue_orders_sensor.py",
@@ -2163,6 +2164,32 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             },
             expected_error=ValueError,
             expected_message="unknown variant",
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="on_resume is catch_up or skip",
+            files={
+                **edited_duckshop_orchestration(
+                    "platform_orders",
+                    "orchestration/sensors/overdue_orders_sensor.py",
+                    'on_resume="catch_up"',
+                    'on_resume="replay"',
+                )
+            },
+            expected_error=ValueError,
+            expected_message="unknown variant `replay`, expected `catch_up` or `skip`",
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a polling sensor has no missed events for on_resume",
+            files={
+                **edited_duckshop_orchestration(
+                    "custom_orders",
+                    "orchestration/sensors/poll_orders_sensor.py",
+                    "timeout_seconds=20,",
+                    'timeout_seconds=20, on_resume="skip",',
+                )
+            },
+            expected_error=ValueError,
+            expected_message="sensor poll_orders_sensor: on_resume needs a when condition",
         ),
         SnapshotDiscoveryRejectionTestCase(
             description="a job using a pool the project does not declare",

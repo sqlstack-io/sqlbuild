@@ -8,8 +8,9 @@ use crate::declarations::models::{
 };
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::main::reset_sensor_cursor::reset_sensor_cursor;
+use crate::sensors::main::resume_sensor::resume_sensor;
 use crate::sensors::main::skip_sensor_event::skip_sensor_event;
-use crate::sensors::models::SensorCursor;
+use crate::sensors::models::{EventScope, SensorCursor};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{Change, ControlTransaction, Parameter};
@@ -36,8 +37,19 @@ pub(crate) async fn apply_operator_change(
                     "skip-event is for sensors; a schedule has no events".into(),
                 ));
             }
+            if matches!(request.change, TriggerChange::Enable { resume: Some(_) }) {
+                return Err(ControlError::Invalid(
+                    "--catch-up and --skip are for sensors; a schedule runs its latest missed time once when it's turned on".into(),
+                ));
+            }
             (transaction, None)
         }
+    };
+    let was_paused: bool = match &state.definition_json {
+        TriggerDeclaration::Sensor(definition) => {
+            state.status_override.unwrap_or(definition.default_status) == TriggerStatus::Paused
+        }
+        TriggerDeclaration::Schedule(_) => false,
     };
     let mut before =
         json!({"status_override": state.status_override, "last_tick_for": state.last_tick_for});
@@ -45,7 +57,7 @@ pub(crate) async fn apply_operator_change(
         before["cursor"] = json!(cursor);
     }
     match request.change {
-        TriggerChange::Enable => state.status_override = Some(TriggerStatus::Running),
+        TriggerChange::Enable { .. } => state.status_override = Some(TriggerStatus::Running),
         TriggerChange::Pause => state.status_override = Some(TriggerStatus::Paused),
         TriggerChange::ResetDefault => state.status_override = None,
         TriggerChange::SetCursor { time } => state.last_tick_for = Some(time),
@@ -53,6 +65,7 @@ pub(crate) async fn apply_operator_change(
         TriggerChange::SkipEvent { .. } => {}
     }
     let mut moved: Option<SensorCursor> = None;
+    let mut resumed: Option<Value> = None;
     let (status, next) = match &state.definition_json {
         TriggerDeclaration::Schedule(definition) => trigger_timing(
             definition,
@@ -77,6 +90,32 @@ pub(crate) async fn apply_operator_change(
                 _ => {}
             }
             let status = state.status_override.unwrap_or(definition.default_status);
+            if was_paused
+                && status == TriggerStatus::Running
+                && let Some(cursor) = &cursor
+            {
+                let choice = match request.change {
+                    TriggerChange::Enable { resume } => resume,
+                    _ => None,
+                };
+                let scope = EventScope {
+                    trigger_id: request.trigger_id,
+                    location_id: state.location_id,
+                    target: &state.target,
+                    snapshot_id: state.snapshot_id,
+                    origin: None,
+                };
+                let (record, skipped);
+                (transaction, (record, skipped)) = resume_sensor(
+                    transaction,
+                    scope,
+                    (&state.name, definition, cursor),
+                    choice,
+                )
+                .await?;
+                resumed = Some(record);
+                moved = skipped.or(moved);
+            }
             (
                 status,
                 (status == TriggerStatus::Running).then_some(transaction.now),
@@ -86,6 +125,9 @@ pub(crate) async fn apply_operator_change(
     let mut after = json!({"status_override": state.status_override, "last_tick_for": state.last_tick_for, "reason": request.reason});
     if let Some(cursor) = cursor {
         after["cursor"] = json!(moved.unwrap_or(cursor));
+    }
+    if let Some(resumed) = resumed {
+        after["resume"] = resumed;
     }
     let (mut transaction, _) = query(transaction,
         "UPDATE sqb_trigger_state SET status=$1, status_override=$2, last_tick_for=$3, next_due_at=$4 WHERE trigger_id=$5 \
