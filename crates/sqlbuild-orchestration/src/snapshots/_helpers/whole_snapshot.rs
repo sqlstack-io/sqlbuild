@@ -28,7 +28,7 @@ pub(crate) fn slot(cache: &SnapshotNodeCache, snapshot_id: Uuid) -> Arc<OnceCell
     snapshot_cell(&cache.slots, ((), snapshot_id), SNAPSHOT_NODE_CACHE_ENTRIES)
 }
 
-/// Every node of the snapshot, decoded within `cache`'s budget: it waits until its estimate fits.
+/// Every node of the snapshot, decoded within `cache`'s budget: it waits until its estimate fits. Each page starts after the previous page's last row in the store's own key order, which under a locale collation differs from the decoded keys' byte order.
 pub(crate) async fn read_budgeted(
     cache: &SnapshotNodeCache,
     store: &ControlStore,
@@ -55,8 +55,12 @@ pub(crate) async fn read_budgeted(
     loop {
         let rows = node_page(store, snapshot_id, after.as_deref()).await?;
         let full = rows.len() == SNAPSHOT_NODE_PAGE;
+        after = rows
+            .last()
+            .and_then(|row| row.get("node_key"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
         let page = tokio::task::spawn_blocking(move || read_nodes(rows)).await??;
-        after = page.keys().next_back().cloned();
         nodes.extend(page);
         if !full || after.is_none() {
             break;

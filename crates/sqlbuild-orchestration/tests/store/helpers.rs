@@ -41,7 +41,10 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
         .expect("connect to test PostgreSQL");
     let schema = format!("sqb_test_{}", Uuid::now_v7().simple());
     // Writer advisory locks are database-wide, so schemas alone do not isolate contracts.
-    sqlx_core::query::query(&format!("CREATE DATABASE {schema} TEMPLATE template0"))
+    // The collation ignores case and punctuation first, as most servers' en_US does, so no read may rely on byte order unasked.
+    sqlx_core::query::query(&format!(
+        "CREATE DATABASE {schema} TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE 'en-US-u-ka-shifted'"
+    ))
         .execute(&admin)
         .await
         .expect("create isolated test database");

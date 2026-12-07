@@ -171,10 +171,11 @@ async fn skip_blocked_members(
             }
             _ => format!("skipped because {failed_job} did not succeed"),
         };
+        let order = transaction.byte_order("n.node_key");
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
-             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, n.node_key LIMIT 1"),
+             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
             vec![Parameter::Id(failed.request_json.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
             row["skipped_because_of"]

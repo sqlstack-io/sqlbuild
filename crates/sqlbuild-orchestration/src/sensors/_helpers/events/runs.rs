@@ -168,11 +168,14 @@ async fn run_event(
             .map_err(|error| ControlError::Invalid(format!("run end time: {error}")))?,
         None => transaction.now,
     };
+    let order = transaction.byte_order("n.node_key");
     let (transaction, rows) = query(
         transaction,
-        "SELECT DISTINCT n.node_key, n.kind FROM sqb_run_nodes n WHERE n.status='failed' \
-         AND (n.run_id=$1 OR n.run_id IN (SELECT c.run_id FROM sqb_runs c WHERE c.parent_run_id=$1)) \
-         ORDER BY n.node_key",
+        &format!(
+            "SELECT n.node_key, n.kind FROM sqb_run_nodes n WHERE n.status='failed' \
+             AND (n.run_id=$1 OR n.run_id IN (SELECT c.run_id FROM sqb_runs c WHERE c.parent_run_id=$1)) \
+             GROUP BY n.node_key, n.kind ORDER BY {order}"
+        ),
         vec![Parameter::Id(run.run_id)],
     )
     .await?;

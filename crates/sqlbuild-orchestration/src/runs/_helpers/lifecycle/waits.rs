@@ -93,11 +93,12 @@ pub(crate) async fn node_waits(
     (location_id, target): (Uuid, &str),
     runs: &mut [RunRecord],
 ) -> Result<ControlTransaction, ControlError> {
+    let order = transaction.byte_order("w.node_key");
     let (transaction, rows) = query(transaction,
-        "SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder \
+        &format!("SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder \
          FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
          JOIN sqb_write_claims c ON c.target=w.target AND c.node_key=w.node_key JOIN sqb_runs h ON h.run_id=c.run_id \
-         WHERE r.location_id=$1 AND r.target=$2 ORDER BY w.run_id, w.node_key",
+         WHERE r.location_id=$1 AND r.target=$2 ORDER BY w.run_id, {order}"),
         vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await?;
     let mut waits: BTreeMap<Uuid, Vec<NodeWait>> = BTreeMap::new();
     for row in decoded::<WaitingNode>(rows)? {

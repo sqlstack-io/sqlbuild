@@ -161,12 +161,13 @@ async fn node_summaries(
     transaction: ControlTransaction,
     run_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<NodeOutputSummary>), ControlError> {
+    let order = transaction.byte_order("node_key");
     query_records(transaction,
-        "SELECT node_key, CAST(SUM(line_count) AS BIGINT) AS line_count, \
+        &format!("SELECT node_key, CAST(SUM(line_count) AS BIGINT) AS line_count, \
          CAST(SUM(CASE WHEN stream='stdout' THEN line_count ELSE 0 END) AS BIGINT) AS stdout_lines, \
          CAST(SUM(CASE WHEN stream='stderr' THEN line_count ELSE 0 END) AS BIGINT) AS stderr_lines, \
          CAST(SUM(text_bytes) AS BIGINT) AS text_bytes FROM sqb_run_output_streams WHERE run_id=$1 \
-         GROUP BY node_key ORDER BY node_key",
+         GROUP BY node_key ORDER BY {order}"),
         vec![Parameter::Id(run_id)]).await
 }
 
