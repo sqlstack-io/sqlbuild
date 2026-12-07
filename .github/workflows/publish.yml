@@ -1,4 +1,6 @@
 name: Publish
+# release-please.yml finds a release's own run by this name ("Publish v0.52.0").
+run-name: Publish ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
