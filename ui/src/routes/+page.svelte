@@ -28,7 +28,7 @@
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { runStatusLabel } from '$lib/status';
 	import { attentionViews, type AttentionTone } from '$lib/build-area/attention';
-	import type { AttentionItem, CatalogNode, Overview } from '$lib/api';
+	import { DEMO, type AttentionItem, type CatalogNode, type Overview } from '$lib/api';
 	import { throttled } from '$lib/state/throttle';
 	import { CLEARED_REASON, acknowledgementOf, clearedWithdrawalId, judgedRead, snoozeWords, withdrawalsDue, type JudgedRead } from '$lib/build-area/attention-conditions';
 	import { nodeChangeLine, summarizeChange } from '$lib/build-area/changes';
@@ -450,7 +450,8 @@
 					<div class="groups">
 						<div class="group-row head"><span>Folder</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>
 						{#each folders.rows as g (g.group)}
-							<a class="group-row" href={to(folderCatalogHref(folderSelection.get(g.group) ?? ''))} title="Open {g.group} in the catalog">
+							<!-- The demo selects nothing, so a folder's row opens no catalog of it. -->
+							<a class="group-row" href={DEMO ? undefined : to(folderCatalogHref(folderSelection.get(g.group) ?? ''))} title={DEMO ? undefined : `Open ${g.group} in the catalog`}>
 								<span>{g.group}</span>
 								<span class="group-bar" title="{g.current} of {g.total} current">
 									<i class="fresh" style:width="{(g.current / g.total) * 100}%"></i>
@@ -602,7 +603,7 @@
 	.behind { box-shadow: inset 0 0 0 1.5px var(--sb-stale); background: color-mix(in srgb, var(--sb-stale) 25%, transparent); }
 	.groups { padding: 6px 0 8px; }
 	.group-row { display: grid; grid-template-columns: 110px minmax(80px, 1fr) 60px 64px 56px 52px; align-items: center; gap: 12px; padding: 7px 16px; font-size: 12.5px; }
-	a.group-row:hover { background: var(--sb-hover); }
+	a.group-row[href]:hover { background: var(--sb-hover); }
 	.group-row.head { color: var(--sb-text-faint); font-size: 11.5px; }
 	.group-row > span:first-child { color: var(--muted-foreground); }
 	.group-row b { color: var(--foreground); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }

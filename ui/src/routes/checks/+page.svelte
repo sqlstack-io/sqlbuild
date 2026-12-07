@@ -6,7 +6,7 @@
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Check, CheckAttachment, CheckOutcome } from '$lib/api';
+	import { opensCheck, type Check, type CheckAttachment, type CheckOutcome } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
@@ -121,12 +121,12 @@
 <DataTable class="checks" columns={tableColumns} rows={filtered} key={(c) => c.id} rowHeight={ROW_H} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 				{@const o = outcomeOf(c)}
-				<tr onclick={(e) => openRow(e, `/checks/${c.id}`)}>
+				<tr onclick={(e) => opensCheck(c.id) && openRow(e, `/checks/${c.id}`)}>
 					<td>
 						<div class="cell-name">
 							<ShieldCheckIcon size={15} strokeWidth={1.75} />
 							<div class="min-w-0">
-								<a href={to(`/checks/${c.id}`)} class="check-name" title={c.name}>{c.name}</a>
+								<a href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined} class="check-name" title={c.name}>{c.name}</a>
 								<div class="cell-desc">{kindLabel(c)}</div>
 							</div>
 						</div>

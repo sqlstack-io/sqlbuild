@@ -181,13 +181,13 @@
 				<InspectorSection title="Output">
 					{#snippet meta()}
 						<span>{groupedCount(output.reduce((sum, l) => sum + (l.omitted ?? 1), 0))} lines</span>
-						{#if output.some((l) => l.omitted)}<a class="viewer-link" href={to(`/runs/${n.runId}/output/${key}`)}>Open in viewer →</a>{/if}
+						{#if output.some((l) => l.omitted) && app.client.supports('getNodeOutputIndex')}<a class="viewer-link" href={to(`/runs/${n.runId}/output/${key}`)}>Open in viewer →</a>{/if}
 					{/snippet}
 					<div class="output">
 						{#each output.slice(-60) as l, i (i)}
 							{#if l.omitted}
 								<!-- The live view is capped: the rest is in the paged viewer. -->
-								<a class="omitted" href={to(`/runs/${n.runId}/output/${key}`)}>+{groupedCount(l.omitted)} lines · open in viewer →</a>
+								{#if app.client.supports('getNodeOutputIndex')}<a class="omitted" href={to(`/runs/${n.runId}/output/${key}`)}>+{groupedCount(l.omitted)} lines · open in viewer →</a>{:else}<span class="omitted">+{groupedCount(l.omitted)} lines</span>{/if}
 							{:else}
 								<div class:err={l.stream === 'stderr'}><span class="stream">{l.stream}</span><pre>{l.text}</pre></div>
 							{/if}

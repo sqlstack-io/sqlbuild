@@ -75,7 +75,7 @@
 			<span class="what">{c.outcome === 'not-run' ? `not run${c.reason ? ` · ${c.reason}` : ''}` : c.outcome}{#if c.count != null}{` · ${groupedCount(c.count)} ${c.noun} (${SEVERITY[c.outcome]})`}{/if}</span>
 			<span class="acts">
 				{#if c.statementId}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showSql(c)} aria-expanded={openSql.has(c.id)}>SQL {openSql.has(c.id) ? '▾' : '▸'}</Button>{/if}
-				{#if c.keptRows}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showRows(c)} aria-expanded={openRows.has(c.id)}>rows {openRows.has(c.id) ? '▾' : '▸'}</Button>{/if}
+				{#if c.keptRows && app.client.supports('getRunCheckEvidence')}<Button variant="link" size="inline" class="text-[12px]" onclick={() => showRows(c)} aria-expanded={openRows.has(c.id)}>rows {openRows.has(c.id) ? '▾' : '▸'}</Button>{/if}
 			</span>
 		</div>
 		{#if openSql.has(c.id) && st}

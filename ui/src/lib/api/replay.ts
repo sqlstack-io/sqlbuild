@@ -64,7 +64,7 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			if (!READ_POSTS.some((pattern) => pattern.test(path))) return json(403, { message: READ_ONLY_MESSAGE });
 			const body: unknown = await request.json().catch(() => null);
 			const found = responses.find((r) => r.method === request.method && r.parsed.pathname === path && withoutIds(r.body) === withoutIds(body));
-			if (!found) return json(404, { message: 'This demo has no recording of that request; try one of the suggested commands.' });
+			if (!found) return json(404, { message: 'This plan is not in the demo.' });
 			for (const [key, value] of Object.entries(body ?? {})) {
 				const recorded = (found.body as Record<string, unknown> | undefined)?.[key];
 				if (key.endsWith('_id') && typeof value === 'string' && typeof recorded === 'string') ids.set(value, recorded);

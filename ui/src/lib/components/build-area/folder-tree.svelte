@@ -3,7 +3,7 @@
 	// its subfolders' included; sorting applies within each level. An open folder lists its subfolders,
 	// then its own nodes (the first 20, then a link to the rest). Clicking anywhere on a folder's label
 	// opens or closes it, except on its name, which, like each count, opens those nodes in the catalog.
-	import type { CatalogNode } from '$lib/api';
+	import { DEMO, type CatalogNode } from '$lib/api';
 	import { folderPaths, folderTree, visibleTreeRows, type FolderNode, type FolderSort, type TreeRow } from '$lib/build-area/folder-tree';
 	import { needsAttention } from '$lib/build-area/overview-panels';
 	import { statusLabel } from '$lib/build-area/node-status';
@@ -64,7 +64,7 @@
 	function labelClick(e: MouseEvent, row: Extract<TreeRow, { kind: 'folder' }>) {
 		if (!row.expandable || e.button !== 0) return;
 		const target = e.target as Element;
-		if (target.closest('a, button')) return;
+		if (target.closest('a[href], button')) return;
 		const selection = window.getSelection();
 		if (selection && !selection.isCollapsed && (e.currentTarget as Node).contains(selection.anchorNode)) return;
 		toggle(row.folder.path);
@@ -76,7 +76,7 @@
 	const arrow = (id: string) => (sort === id ? (reverse ? ' ↑' : ' ↓') : '');
 	const href = (selection: string, status: string | null = null) => to(`/catalog?${new URLSearchParams({ select: selection, ...(status ? { status } : {}) })}`);
 	function open(e: MouseEvent, selection: string, status: string | null = null) {
-		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+		if (DEMO || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
 		e.preventDefault();
 		onopen(selection, status);
 	}
@@ -113,7 +113,8 @@
 								<span class="chev-space"></span>
 							{/if}
 							{#if r.expanded}<FolderOpenIcon size={14} class="ficon" />{:else}<FolderIcon size={14} class="ficon" />{/if}
-							<a href={href(f.selection)} onclick={(e) => open(e, f.selection)} title="Open {f.path} in the catalog" data-testid="folder-name">{f.group}</a>
+							<!-- The demo selects nothing, so its folder names and counts link to no catalog of them. -->
+							<a href={DEMO ? undefined : href(f.selection)} onclick={(e) => open(e, f.selection)} title={DEMO ? undefined : `Open ${f.path} in the catalog`} data-testid="folder-name">{f.group}</a>
 							{#if !r.expanded && f.children.length}<small>{f.children.length} subfolders</small>{/if}
 						</div>
 					</td>
@@ -127,7 +128,7 @@
 					<td class="num"><b>{f.current}/{f.total}</b></td>
 					{#each COUNTS as c (c.id)}
 						{@const n = f[c.id]}
-						<td class="num">{#if n}<a href={href(f.selection, c.id)} onclick={(e) => open(e, f.selection, c.id)} style:color={c.tone} title="Open its {n} {c.id} nodes in the catalog" data-testid="folder-count-{c.id}">{n}</a>{:else}<span class="dash">—</span>{/if}</td>
+						<td class="num">{#if n}<a href={DEMO ? undefined : href(f.selection, c.id)} onclick={(e) => open(e, f.selection, c.id)} style:color={c.tone} title={DEMO ? undefined : `Open its ${n} ${c.id} nodes in the catalog`} data-testid="folder-count-{c.id}">{n}</a>{:else}<span class="dash">—</span>{/if}</td>
 					{/each}
 				</tr>
 			{:else if r.kind === 'node'}
@@ -151,7 +152,7 @@
 				<tr class="leaf">
 					<td>
 						<div class="inner" style:padding-left="{(r.folder.depth + 1) * INDENT + 22}px">
-							<a class="more" href={href(ownSelection(r.folder))} onclick={(e) => open(e, ownSelection(r.folder))} data-testid="folder-more">{r.hidden} more in {r.folder.group} →</a>
+							<a class="more" href={DEMO ? undefined : href(ownSelection(r.folder))} onclick={(e) => open(e, ownSelection(r.folder))} data-testid="folder-more">{r.hidden} more in {r.folder.group}{DEMO ? '' : ' →'}</a>
 						</div>
 					</td>
 					<td></td>
@@ -190,7 +191,7 @@
 	.gbar { display: flex; width: 100%; height: 5px; overflow: hidden; border-radius: 3px; background: var(--inner-line); }
 	.gbar i { display: block; height: 100%; }
 	.num a { font-weight: 600; }
-	.num a:hover { text-decoration: underline; }
+	.num a[href]:hover { text-decoration: underline; }
 	.dash { color: var(--sb-text-faint); }
 	.state { font-size: 12px; }
 	.mono { font-family: var(--font-mono); font-size: 11.5px; }

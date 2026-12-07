@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { app } from '$lib/state/app.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
 
@@ -44,7 +45,7 @@
 {/each}</pre>
 	<div class="acts">
 		{#if lines.length > TAIL}<Button variant="link" size="inline" class="text-[12px]" onclick={() => (all = !all)}>{all ? 'Show the last lines' : `Show all ${lines.length} lines`}</Button>{/if}
-		<a href={to(`/runs/${runId}/output/${nodeKey}?at=error`)} title="The node's whole output, at the error line">Open in output →</a>
+		{#if app.client.supports('getNodeOutputIndex')}<a href={to(`/runs/${runId}/output/${nodeKey}?at=error`)} title="The node's whole output, at the error line">Open in output →</a>{/if}
 	</div>
 </div>
 
