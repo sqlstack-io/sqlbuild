@@ -88,9 +88,10 @@ _CREATE_SCHEMA_PATTERN: re.Pattern[str] = re.compile(
     re.IGNORECASE,
 )
 _DESCRIBE_QUERY_PATTERN: re.Pattern[str] = re.compile(
-    r"^SELECT \* FROM \(SELECT (?P<columns>.+?) FROM \S+\) AS __describe_source LIMIT 0$",
+    r"^SELECT \* FROM \(\s*SELECT (?P<columns>.+?)\s+FROM .+?\) AS __describe_source LIMIT 0$",
     re.DOTALL,
 )
+_OUTPUT_NAME_PATTERN: re.Pattern[str] = re.compile(r'("?)(?P<name>[^".\s]+)\1\s*$')
 _RUNTIME_BOUNDS_PATTERN: re.Pattern[str] = re.compile(r"^SELECT MIN\([^)]*\), MAX\([^)]*\) FROM ")
 _COPY_SOURCE_PATTERN: re.Pattern[str] = re.compile(
     r"^\s*SELECT\s+\*\s+FROM\s+" + _NAME.format(group="source") + r"\s*$", re.IGNORECASE
@@ -175,7 +176,14 @@ class SimulatedSnowflakeWarehouse(RecordingSnowflakeWarehouse):
         description: re.Match[str]
         for description in described:
             return [], tuple(
-                (column.strip().strip('"'),) for column in description.group("columns").split(",")
+                (match.group("name"),)
+                for match in filter(
+                    None,
+                    (
+                        _OUTPUT_NAME_PATTERN.search(column)
+                        for column in description.group("columns").split(",")
+                    ),
+                )
             )
         bounds: tuple[re.Match[str], ...] = tuple(
             filter(None, (_RUNTIME_BOUNDS_PATTERN.match(sql),))
