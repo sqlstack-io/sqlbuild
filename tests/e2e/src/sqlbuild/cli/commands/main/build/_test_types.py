@@ -8,6 +8,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
+# The three columns `raw_orders` declares, as the source YAML lists them.
+DECLARED_ORDER_SOURCE_COLUMNS: str = (
+    "    columns:\n"
+    "      - name: order_id\n        type: BIGINT\n"
+    "      - name: amount\n        type: DECIMAL(18,3)\n"
+    "      - name: ordered_at\n        type: TIMESTAMP\n"
+)
+
 
 @dataclass(frozen=True)
 class AuditFactoryFailureBuildE2ETestCase:
@@ -2222,6 +2230,8 @@ class DeclaredColumnOrderE2ETestCase:
     extra_source_columns: str = ""
     # The contract's columns; empty for `ordered_at, order_id, amount`.
     declared_columns: str = ""
+    # The source's declared columns as YAML; empty declares none, so compile can't name `SELECT *`.
+    source_columns: str = DECLARED_ORDER_SOURCE_COLUMNS
     expected_returncode: int = 0
     expected_output: str = ""
 

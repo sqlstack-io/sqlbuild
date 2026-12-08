@@ -19,6 +19,7 @@ import duckdb
 
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    DECLARED_ORDER_SOURCE_COLUMNS,
     BlockedAssetBuild,
     ChangedBuildStep,
     ChangedFailedBuildOutcome,
@@ -2666,6 +2667,7 @@ def declared_order_project(
     model_sql: str,
     extra_source_columns: str = "",
     declared_columns: str = "",
+    source_columns: str = DECLARED_ORDER_SOURCE_COLUMNS,
 ) -> Path:
     """A DuckDB project with one contracted `orders` model, declared out of selected order."""
 
@@ -2679,10 +2681,7 @@ def declared_order_project(
             ),
             "sql/sources/raw.yml": (
                 "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
-                "    schema: main\n    table: raw_orders\n    columns:\n"
-                "      - name: order_id\n        type: BIGINT\n"
-                "      - name: amount\n        type: DECIMAL(18,3)\n"
-                "      - name: ordered_at\n        type: TIMESTAMP\n"
+                "    schema: main\n    table: raw_orders\n" + source_columns
             ),
             "sql/models/orders.sql": declared_order_model(
                 materialization=materialization,

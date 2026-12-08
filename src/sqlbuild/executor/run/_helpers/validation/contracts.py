@@ -31,30 +31,26 @@ from sqlbuild.executor.run.constants import (
 def declared_order_sql(
     *, adapter: BaseAdapter, connection: Any, entry: ModelPlanEntry, sql: str
 ) -> str:
-    """`sql` with an enforced contract's declared columns first, in declared order and spelling."""
+    """`sql` in its contract's order and spelling; the warehouse names columns compile can't."""
 
     inferred: tuple[str, ...] | None = entry.expected_output_columns
-    if not entry.contract_enforced or entry.contract_dynamic_columns or inferred is None:
+    if not entry.contract_enforced or entry.contract_dynamic_columns:
         return sql
     declared: dict[str, str] = {
         column_name_key(column.name): _stored_name(adapter=adapter, name=column.name)
         for column in entry.contract_columns
     }
-    inferred_names_resolved: bool = adapter.sql_analysis_dialect_name != TypeDialect.SNOWFLAKE
-    stored: tuple[str, ...] = tuple(
-        name
-        if inferred_names_resolved and name in declared.values()
-        else _stored_name(adapter=adapter, name=name)
-        for name in inferred
+    stored: tuple[str, ...] = _inferred_stored_names(
+        adapter=adapter, inferred=inferred or (), declared=declared
     )
-    if _declared_renames(names=stored, declared=declared) is None:
+    if _keeps_order(names=stored, renames=_declared_renames(names=stored, declared=declared)):
         return sql
     body: str = CLOSING_SEMICOLON.sub("", sql.strip())
     produced: tuple[str, ...] = adapter.query_column_names(connection=connection, sql=f"\n{body}\n")
     renames: tuple[tuple[str, str], ...] | None = _declared_renames(
         names=produced, declared=declared
     )
-    if renames is None:
+    if renames is None or _keeps_order(names=produced, renames=renames):
         return sql
     items: list[str] = []
     for source, target in renames:
@@ -69,6 +65,20 @@ def declared_order_sql(
     )
 
 
+def _inferred_stored_names(
+    *, adapter: BaseAdapter, inferred: tuple[str, ...], declared: dict[str, str]
+) -> tuple[str, ...]:
+    """The names the warehouse stores for compile's inferred output names."""
+
+    inferred_names_resolved: bool = adapter.sql_analysis_dialect_name != TypeDialect.SNOWFLAKE
+    return tuple(
+        name
+        if inferred_names_resolved and name in declared.values()
+        else _stored_name(adapter=adapter, name=name)
+        for name in inferred
+    )
+
+
 def _stored_name(*, adapter: BaseAdapter, name: str) -> str:
     """The column name the adapter's warehouse stores for `name` as a model writes it."""
 
@@ -80,17 +90,36 @@ def _stored_name(*, adapter: BaseAdapter, name: str) -> str:
 def _declared_renames(
     *, names: tuple[str, ...], declared: dict[str, str]
 ) -> tuple[tuple[str, str], ...] | None:
-    """Each of `names` with the name it takes, declared ones first; None when nothing changes."""
+    """`names` with the names they take, declared first; None unless each declared occurs once."""
 
     by_key: dict[str, str] = {column_name_key(name): name for name in names}
     if len(by_key) != len(names) or not all(key in by_key for key in declared):
         return None
-    renames: tuple[tuple[str, str], ...] = tuple(
-        (by_key[key], target) for key, target in declared.items()
-    ) + tuple((name, name) for name in names if column_name_key(name) not in declared)
-    if renames == tuple((name, name) for name in names):
-        return None
-    return renames
+    return tuple((by_key[key], target) for key, target in declared.items()) + tuple(
+        (name, name) for name in names if column_name_key(name) not in declared
+    )
+
+
+def require_declared_columns(*, entry: ModelPlanEntry, names: tuple[str, ...]) -> None:
+    """Fail with K008, naming the model, unless `names` hold every declared column."""
+
+    present: set[str] = {column_name_key(name) for name in names}
+    missing_names: tuple[str, ...] = tuple(
+        column.name
+        for column in entry.contract_columns
+        if column_name_key(column.name) not in present
+    )
+    if missing_names:
+        raise ExecutorInputError(
+            f"model '{entry.name}' runtime contract missing columns: {', '.join(missing_names)}",
+            code=RUNTIME_CONTRACT_MISSING_COLUMN_CODE,
+        )
+
+
+def _keeps_order(*, names: tuple[str, ...], renames: tuple[tuple[str, str], ...] | None) -> bool:
+    """Whether `renames` leave `names` as they are: same order, same spelling."""
+
+    return renames == tuple((name, name) for name in names)
 
 
 def validate_runtime_contract(
@@ -114,20 +143,8 @@ def validate_runtime_contract(
     declared_by_name: dict[str, ColumnInfo] = {
         column_name_key(column.name): column for column in entry.contract_columns
     }
-    actual_by_name: dict[str, ColumnInfo] = {
-        column_name_key(column.name): column for column in actual_columns
-    }
 
-    missing_names: tuple[str, ...] = tuple(
-        column.name
-        for column in entry.contract_columns
-        if column_name_key(column.name) not in actual_by_name
-    )
-    if missing_names:
-        raise ExecutorInputError(
-            f"model '{entry.name}' runtime contract missing columns: {', '.join(missing_names)}",
-            code=RUNTIME_CONTRACT_MISSING_COLUMN_CODE,
-        )
+    require_declared_columns(entry=entry, names=tuple(column.name for column in actual_columns))
 
     extra_columns: tuple[ColumnInfo, ...] = tuple(
         column for column in actual_columns if column_name_key(column.name) not in declared_by_name

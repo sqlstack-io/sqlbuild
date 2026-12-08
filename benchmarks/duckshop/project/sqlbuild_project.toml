@@ -381,4 +381,12 @@ the edge case reads a column named level from another relation unqualified insid
 subquery on purpose.
 """
 
+[[rules.rule_ignores]]
+rules = ["SQBRCONTRACT105"]
+paths = ["sql/models/staging/edge_cases/stg_edge_supplier_notes_undeclared_order.sql"]
+reason = """
+The edge case selects every column of a source that declares none under an enforced contract on
+purpose, so compile can't name the columns and the build reads their order from the warehouse.
+"""
+
 # <<< edge-case area
