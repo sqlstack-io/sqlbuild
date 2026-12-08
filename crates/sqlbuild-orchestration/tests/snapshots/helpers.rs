@@ -467,7 +467,8 @@ fn function_snapshot(location_id: Uuid) -> SnapshotInput {
                 "model:stg_orders".into(),
                 node("model", &["udf:order_double"]),
             ),
-            ("udf:order_double".into(), node("udf", &[])),
+            ("udf:order_double".into(), node("udf", &["udf:order_round"])),
+            ("udf:order_round".into(), node("udf", &[])),
             (
                 "source:raw_orders".into(),
                 node("source", &["loader:orders_loader"]),

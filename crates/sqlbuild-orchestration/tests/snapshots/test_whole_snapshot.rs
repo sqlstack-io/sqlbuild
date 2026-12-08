@@ -110,22 +110,23 @@ fn given_a_spent_decode_budget_when_a_whole_snapshot_read_starts_then_it_waits_u
 }
 
 #[test]
-fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_sql_graph_upstream_of_it_is_walked()
+fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_functions_its_nodes_call_are_added()
  {
     let test_cases = [
         NeededFunctionsTestCase {
-            description: "a model gains the function a model it reads calls, not one its source's loader reads",
+            description: "a model gains no function a model it reads calls, nor one its source's loader reads",
             selection: &["model:orders"],
-            expected_needed: &["model:orders", "udf:order_double"],
+            expected_needed: &["model:orders"],
         },
         NeededFunctionsTestCase {
-            description: "models gain each function they call",
+            description: "models gain each function they call, with the functions those call",
             selection: &["model:customers", "model:stg_orders"],
             expected_needed: &[
                 "model:customers",
                 "model:stg_orders",
                 "table_fn:customer_lookup",
                 "udf:order_double",
+                "udf:order_round",
             ],
         },
         NeededFunctionsTestCase {
