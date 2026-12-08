@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::runs::_helpers::groups::lifecycle::latest_member_nodes;
-use crate::runs::models::{GroupRootFailure, NodeOutcome, RunNodeRecord, RunStatus};
+use crate::runs::models::{JobGroupRootFailure, NodeOutcome, RunNodeRecord, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -42,7 +42,7 @@ struct Held {
 pub(crate) async fn root_failures(
     transaction: ControlTransaction,
     parent_id: Uuid,
-) -> Result<(ControlTransaction, Vec<GroupRootFailure>), ControlError> {
+) -> Result<(ControlTransaction, Vec<JobGroupRootFailure>), ControlError> {
     let (transaction, members): (_, Vec<Member>) = query_records(
         transaction,
         "SELECT run_id, job_key, status, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1",
@@ -91,9 +91,9 @@ pub(crate) async fn root_failures(
         entry.nodes.insert(node_key.to_owned());
     }
     let limit = usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default();
-    let failures: Vec<GroupRootFailure> = roots
+    let failures: Vec<JobGroupRootFailure> = roots
         .into_iter()
-        .map(|((job_key, node_key), held)| GroupRootFailure {
+        .map(|((job_key, node_key), held)| JobGroupRootFailure {
             job_key,
             node_key,
             blocked_jobs: held.jobs.into_iter().collect(),

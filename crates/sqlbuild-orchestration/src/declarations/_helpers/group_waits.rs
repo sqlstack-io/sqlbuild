@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::constants::SEED_KEY_PREFIX;
-use crate::declarations::models::GroupCycle;
+use crate::declarations::models::JobGroupCycle;
 use crate::snapshots::models::SnapshotInput;
 
 /// The members building the first nodes `name` reaches upstream, each with the edge that makes it wait.
@@ -100,7 +100,7 @@ pub(crate) fn named_cycle(
     path: &[&str],
     reasons: &BTreeMap<(String, String), (String, String)>,
     owners: &BTreeMap<&str, BTreeSet<&str>>,
-) -> GroupCycle {
+) -> JobGroupCycle {
     let mut waits: Vec<String> = Vec::new();
     let mut shared_read: bool = false;
     for (index, job) in path.iter().enumerate() {
@@ -115,7 +115,7 @@ pub(crate) fn named_cycle(
                 .get(upstream.as_str())
                 .is_some_and(|builders| builders.len() > 1);
     }
-    GroupCycle {
+    JobGroupCycle {
         description: waits.join("; "),
         shared_read,
     }

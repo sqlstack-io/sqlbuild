@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use sqlbuild_core::text::main::glob_match::glob_match;
 
 use crate::graph::constants::{
-    INTERSECTION_SEPARATOR, JOB_KIND, JOBPATH_KIND, NAME_KIND, PATTERN_CHARACTERS,
+    INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND, PATTERN_CHARACTERS,
 };
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::models::ParsedSelector;
@@ -28,14 +28,15 @@ pub(crate) fn token_jobs(token: &str, declared: &BTreeMap<String, DeclaredRun>) 
                 })
                 .map(|(name, _)| name.clone())
                 .collect()
-        } else if kind == JOB_KIND || kind == NAME_KIND {
-            let pattern: bool = kind == JOB_KIND && value.contains(PATTERN_CHARACTERS);
+        } else if [JOB_KIND, JOB_GROUP_KIND, NAME_KIND].contains(&kind.as_str()) {
+            let pattern: bool = kind != NAME_KIND && value.contains(PATTERN_CHARACTERS);
             declared
                 .iter()
                 .filter(|(name, _)| **name == value || (pattern && glob_match(name, &value)))
                 .flat_map(|(name, run)| match run {
-                    DeclaredRun::Job { .. } => vec![name.clone()],
-                    DeclaredRun::Group { members } => members.clone(),
+                    DeclaredRun::Job { .. } if kind != JOB_GROUP_KIND => vec![name.clone()],
+                    DeclaredRun::JobGroup { members } if kind != JOB_KIND => members.clone(),
+                    _ => Vec::new(),
                 })
                 .collect()
         } else {

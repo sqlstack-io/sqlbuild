@@ -323,7 +323,7 @@ export function evaluateMockSelection(select: string, exclude: string): { keys: 
 }
 
 /** Tags, folders, sources, seeds and kinds of the mock project, with node counts. */
-export function mockVocabulary(): Omit<SelectionVocabulary, 'snapshotId' | 'jobs'> {
+export function mockVocabulary(): Omit<SelectionVocabulary, 'snapshotId' | 'jobs' | 'jobGroups'> {
 	const counted = (values: string[]): VocabularyEntry[] => {
 		const counts = new Map<string, number>();
 		for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);

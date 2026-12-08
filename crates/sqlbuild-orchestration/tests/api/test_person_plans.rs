@@ -1653,7 +1653,7 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
                 description = test_case.description
             );
 
-            let request = plan_request(&["build", "job:nightly_job_group"]);
+            let request = plan_request(&["build", "job_group:nightly_job_group"]);
             ask(store, owner, location, &request)
                 .await
                 .expect("plan group");

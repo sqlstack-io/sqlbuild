@@ -12,7 +12,7 @@ use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::_helpers::lifecycle::unreadable::readable_rows;
 use crate::runs::models::{
-    GroupContext, LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin,
+    JobGroupContext, LimitWaiter, NodeWait, QueueCandidate, QueueHolder, QueueWait, RunOrigin,
     RunQueueState, RunRecord, RunningJob, WaitingNode,
 };
 use crate::store::errors::ControlError;
@@ -48,7 +48,7 @@ pub(crate) async fn queue_states(
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
-    let mut groups: BTreeMap<Uuid, GroupContext> = BTreeMap::new();
+    let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     for (position, run) in (1..).zip(runs.iter_mut()) {
         let Some(candidate) = candidates.get(&run.run_id) else {
             continue;

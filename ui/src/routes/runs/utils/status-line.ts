@@ -39,7 +39,7 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 			return { text: `Succeeded with ${plural(run.nodeCounts.warn, 'warning')}`, tone: 'warn' };
 		case 'failed':
 			// A group run's own failure only says its jobs ended; its node counts say how.
-			if (run.failure && run.kind !== 'group') return { text: capitalised(failureWords(run.failure)), tone: 'error', title: failureDetail(run.failure) || undefined };
+			if (run.failure && run.kind !== 'job_group') return { text: capitalised(failureWords(run.failure)), tone: 'error', title: failureDetail(run.failure) || undefined };
 			return { text: outcomeCounts(run.nodeCounts) || 'Failed', tone: 'error', title: run.statusReason ?? undefined };
 		case 'cancelled':
 			return { text: run.statusReason?.startsWith('Cancelled') ? run.statusReason : 'Cancelled', tone: 'muted' };

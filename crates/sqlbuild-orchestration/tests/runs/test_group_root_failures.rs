@@ -11,7 +11,7 @@ use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{GroupRootFailure, JobRunRequest, NodeOutcome, RunOutcome};
+use crate::runs::models::{JobGroupRootFailure, JobRunRequest, NodeOutcome, RunOutcome};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{group_snapshot, json_column, rows};
 use crate::runs::tests::test_types::GroupRootFailureTestCase;
@@ -228,10 +228,10 @@ fn given_a_group_run_with_failed_members_when_it_ends_then_its_run_failed_names_
                     .expect("finish the group");
             }
 
-            let expected: Vec<GroupRootFailure> = test_case
+            let expected: Vec<JobGroupRootFailure> = test_case
                 .expected_root_failures
                 .iter()
-                .map(|(job, node, jobs, nodes)| GroupRootFailure {
+                .map(|(job, node, jobs, nodes)| JobGroupRootFailure {
                     job_key: (*job).into(),
                     node_key: Some((*node).into()),
                     blocked_jobs: jobs.iter().map(|j| (*j).into()).collect(),
@@ -248,7 +248,7 @@ fn given_a_group_run_with_failed_members_when_it_ends_then_its_run_failed_names_
                 test_case.description
             );
 
-            let alerts: Vec<(Vec<GroupRootFailure>, Option<i64>)> = rows(
+            let alerts: Vec<(Vec<JobGroupRootFailure>, Option<i64>)> = rows(
                 store,
                 "SELECT payload FROM recall_events WHERE event_type='platform_run_failed' AND run_id=$1",
                 vec![Parameter::Text(group.to_string())],

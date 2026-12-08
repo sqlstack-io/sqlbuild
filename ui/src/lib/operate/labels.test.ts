@@ -70,7 +70,7 @@ describe('concurrency in plain words', () => {
 
 	it("explains a run's node limit for a job and for a group's members", () => {
 		expect(runConcurrencyHelp('job')).toBe("At most this many of the job's nodes run together in one run.");
-		expect(runConcurrencyHelp('group')).toBe('Members without their own limit run at most this many nodes together.');
+		expect(runConcurrencyHelp('job_group')).toBe('Members without their own limit run at most this many nodes together.');
 	});
 
 	it('names what a job triggered while it runs does', () => {

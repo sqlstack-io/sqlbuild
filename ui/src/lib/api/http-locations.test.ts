@@ -15,9 +15,9 @@ describe('location health', () => {
 	});
 
 	it("reads the server's newest pool-cap warning, job by job", () => {
-		const job = { job_key: 'close_of_business', kind: 'group' as const, pool: 'warehouse_heavy', amount: 3, cap: 1, message: 'group close_of_business takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool' };
+		const job = { job_key: 'close_of_business', kind: 'job_group' as const, pool: 'warehouse_heavy', amount: 3, cap: 1, message: 'group close_of_business takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool' };
 		const capped = seen(5, { kind: 'pool_capped', generation: 2, jobs: [job] }, '00000000-0000-0000-0000-000000000000');
-		expect(poolCapWarningsOf([capped, seen(10, { kind: 'heartbeat' })])).toEqual([{ jobKey: 'close_of_business', kind: 'group', pool: 'warehouse_heavy', amount: 3, cap: 1, message: job.message }]);
+		expect(poolCapWarningsOf([capped, seen(10, { kind: 'heartbeat' })])).toEqual([{ jobKey: 'close_of_business', kind: 'job_group', pool: 'warehouse_heavy', amount: 3, cap: 1, message: job.message }]);
 		expect(poolCapWarningsOf([seen(10, { kind: 'heartbeat' })])).toEqual([]);
 	});
 

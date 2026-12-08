@@ -178,7 +178,8 @@ const VOCAB: SelectionVocabulary = {
 		{ value: 'daily', count: 2 }
 	],
 	paths: [{ value: 'models/staging', count: 9 }],
-	jobs: [],
+	jobs: [{ value: 'daily_orders_job', count: 3 }],
+	jobGroups: [{ value: 'daily_job_group', count: 7 }],
 	jobPaths: [],
 	sources: [],
 	seeds: [],
@@ -205,6 +206,11 @@ describe('suggestions', () => {
 
 	it('offers only that type’s values after a colon', () => {
 		expect(suggest('tag:fin', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['tag:finance']);
+	});
+
+	it('offers jobs after job: and job groups after job_group:, as each selector takes them', () => {
+		expect(suggest('job:daily', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['job:daily_orders_job']);
+		expect(suggest('job_group:daily', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['job_group:daily_job_group']);
 	});
 
 	it('offers audit names after audit:, as an audit selector takes them', () => {

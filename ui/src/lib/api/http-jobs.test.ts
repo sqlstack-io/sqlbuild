@@ -164,13 +164,13 @@ describe('job mapping', () => {
 		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
 		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
-		expect(toJob({ ...wire, job_key: 'nightly', kind: 'group' }, triggers, []).kind).toBe('group');
+		expect(toJob({ ...wire, job_key: 'nightly', kind: 'job_group' }, triggers, []).kind).toBe('job_group');
 	});
 
 	it("steps a group's members by what they wait for, in the server's run order rather than by name", () => {
 		const wire: W['JobDetailRecord'] = {
 			job_key: 'nightly',
-			kind: 'group',
+			kind: 'job_group',
 			work: { command: 'build', clone_from: null },
 			description: 'Everything nightly',
 			selection: [],

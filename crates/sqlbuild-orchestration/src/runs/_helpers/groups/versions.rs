@@ -9,7 +9,7 @@ use sqlbuild_core::event_export::constants::{
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::declarations::models::{Definitions, GroupDefinition};
+use crate::declarations::models::{Definitions, JobGroupDefinition};
 use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
@@ -457,7 +457,7 @@ pub(crate) async fn group_skipped_versions(
 }
 
 /// What a group's `pin_version` declares.
-fn declared_policy(group: &GroupDefinition) -> VersionPolicy {
+fn declared_policy(group: &JobGroupDefinition) -> VersionPolicy {
     if group.pin_version {
         VersionPolicy::Pinned
     } else {

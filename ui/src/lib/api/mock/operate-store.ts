@@ -655,7 +655,7 @@ export class MockOperate {
 				bars.push({
 					runId: null,
 					jobKey: t.jobKey,
-					kind: jobDef(t.jobKey)?.kind === 'group' ? 'group' : 'job',
+					kind: jobDef(t.jobKey)?.kind === 'job_group' ? 'job_group' : 'job',
 					origin: 'schedule',
 					status: 'projected',
 					triggerName: t.name,
@@ -696,8 +696,11 @@ export class MockOperate {
 
 	selectionVocabulary(scope: Scope): Promise<SelectionVocabulary> {
 		void scope;
-		const jobs = JOB_DEFS.map((j) => ({ value: j.key, count: jobNodes(j.key).length })).sort((a, b) => a.value.localeCompare(b.value));
-		return this.#ctx.reply({ snapshotId: 'mock-snapshot', jobs, ...mockVocabulary() });
+		const entries = (kind: 'job' | 'job_group') =>
+			JOB_DEFS.filter((j) => j.kind === kind)
+				.map((j) => ({ value: j.key, count: jobNodes(j.key).length }))
+				.sort((a, b) => a.value.localeCompare(b.value));
+		return this.#ctx.reply({ snapshotId: 'mock-snapshot', jobs: entries('job'), jobGroups: entries('job_group'), ...mockVocabulary() });
 	}
 
 	// ---- actions: runs ----
@@ -776,7 +779,7 @@ export class MockOperate {
 		if (rewrite) this.#need('run.rewrite_history');
 		const user = this.#ctx.user();
 		const id = this.#newId();
-		if (job.kind === 'group') {
+		if (job.kind === 'job_group') {
 			if (options.select?.length || options.exclude?.length) throw new ApiError('invalid control-plane data: a job group cannot be narrowed; narrow one of its jobs', 400);
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
 			job.members.forEach((m, i) => {
@@ -970,8 +973,8 @@ export class MockOperate {
 	}
 
 	/** Jobs and groups whose selection includes `nodeKey`. */
-	jobsCovering(nodeKey: string): { key: string; kind: 'job' | 'group'; triggerIds: string[] }[] {
-		return JOB_DEFS.filter((j) => (j.kind === 'group' ? jobNodes(j.key) : resolveJobSelection(j).nodes).includes(nodeKey)).map((j) => ({
+	jobsCovering(nodeKey: string): { key: string; kind: 'job' | 'job_group'; triggerIds: string[] }[] {
+		return JOB_DEFS.filter((j) => (j.kind === 'job_group' ? jobNodes(j.key) : resolveJobSelection(j).nodes).includes(nodeKey)).map((j) => ({
 			key: j.key,
 			kind: j.kind,
 			triggerIds: TRIGGER_DEFS.filter((t) => t.jobKey === j.key).map((t) => triggerId(t.name))
@@ -1260,7 +1263,7 @@ export class MockOperate {
 		const rec: RunRecord = {
 			run: {
 				id: spec.id,
-				kind: spec.jobKey === null ? 'adhoc' : job?.kind === 'group' ? 'group' : 'job',
+				kind: spec.jobKey === null ? 'adhoc' : job?.kind === 'job_group' ? 'job_group' : 'job',
 				origin: spec.origin,
 				status: 'queued',
 				statusReason: null,
@@ -1455,7 +1458,7 @@ export class MockOperate {
 
 	#groupMembers(key: string): JobGroupMember[] {
 		const job = jobDef(key);
-		if (!job || job.kind !== 'group') return [];
+		if (!job || job.kind !== 'job_group') return [];
 		const nodesOf = new Map(job.members.map((m) => [m, new Set(jobNodes(m))]));
 		const upstream = new Map<string, JobGroupMember['upstream']>();
 		const declared = DECLARED_WAITS[key];
@@ -1495,7 +1498,7 @@ export class MockOperate {
 			.sort((a, b) => b.run.queuedAt.localeCompare(a.run.queuedAt))[0];
 		const view = latest ? this.#view(latest, scope) : null;
 		const holders = this.#records.filter((r) => HOLDING.has(r.run.status));
-		const resolved = job.kind === 'group' ? jobNodes(key) : resolveJobSelection(job).nodes;
+		const resolved = job.kind === 'job_group' ? jobNodes(key) : resolveJobSelection(job).nodes;
 		return structuredClone({
 			...job,
 			snapshotId: 'mock-snapshot',
@@ -1688,7 +1691,7 @@ function changedDecision(selection: string[], changed: Map<string, string>): Pla
 	const selected = new Set(selection.filter((k) => isWritable(k) && ['view', 'table', 'incremental', 'seed'].includes(snapshotNode(k)?.kind ?? '')));
 	// A node belongs to jobs, not groups; a job counts as triggered when it or a group it is in has a trigger.
 	const triggered = new Set(TRIGGER_DEFS.flatMap((t) => (t.jobKey ? [t.jobKey] : [])));
-	const jobs = JOB_DEFS.filter((j) => j.kind === 'job' && (triggered.has(j.key) || JOB_DEFS.some((g) => g.kind === 'group' && triggered.has(g.key) && g.members.includes(j.key)))).map((j) => ({
+	const jobs = JOB_DEFS.filter((j) => j.kind === 'job' && (triggered.has(j.key) || JOB_DEFS.some((g) => g.kind === 'job_group' && triggered.has(g.key) && g.members.includes(j.key)))).map((j) => ({
 		key: j.key,
 		nodes: new Set(jobNodes(j.key))
 	}));

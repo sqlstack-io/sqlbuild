@@ -917,7 +917,7 @@ pub struct RunNodeErrorRead {
 
 /// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct GroupRootFailure {
+pub struct JobGroupRootFailure {
     pub job_key: String,
     /// Null when the job failed before any node, such as when its project couldn't load.
     pub node_key: Option<String>,
@@ -932,7 +932,7 @@ pub struct GroupRootFailure {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunRootCauses {
     /// The first 20 root failures.
-    pub root_failures: Vec<GroupRootFailure>,
+    pub root_failures: Vec<JobGroupRootFailure>,
     pub root_failure_count: i64,
     pub failed_node_count: i64,
     pub skipped_node_count: i64,
@@ -1520,7 +1520,7 @@ pub(crate) struct ChangingRun {
 
 /// Virtual parents and physical children use the same lifecycle evidence during group progress.
 #[derive(Debug, Deserialize)]
-pub(crate) struct GroupRun {
+pub(crate) struct JobGroupRun {
     pub(crate) request_json: RunRequest,
     pub(crate) queued_at: DateTime<Utc>,
     #[serde(flatten)]
@@ -1546,7 +1546,7 @@ pub(crate) struct UnreadableMember {
 
 /// One member of a group as the group's rules read it: its run, job, status and, for a readable member being retried, its attempt.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GroupMember<'a> {
+pub(crate) struct JobGroupMember<'a> {
     pub(crate) run_id: Uuid,
     pub(crate) job_key: &'a str,
     pub(crate) status: RunStatus,
@@ -1554,27 +1554,27 @@ pub(crate) struct GroupMember<'a> {
 }
 
 #[derive(Debug)]
-pub(crate) struct GroupContext {
-    pub(crate) parent: GroupRun,
+pub(crate) struct JobGroupContext {
+    pub(crate) parent: JobGroupRun,
     /// The members whose stored request decodes.
-    pub(crate) children: Vec<GroupRun>,
+    pub(crate) children: Vec<JobGroupRun>,
     /// The members whose stored request doesn't.
     pub(crate) unreadable: Vec<UnreadableMember>,
     pub(crate) definitions: crate::declarations::models::Definitions,
 }
 
-impl GroupContext {
+impl JobGroupContext {
     /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
-    pub(crate) fn members(&self) -> impl Iterator<Item = GroupMember<'_>> {
+    pub(crate) fn members(&self) -> impl Iterator<Item = JobGroupMember<'_>> {
         let readable = self.children.iter().filter_map(|child| {
-            Some(GroupMember {
+            Some(JobGroupMember {
                 run_id: child.request_json.run_id,
                 job_key: child.request_json.job_key.as_deref()?,
                 status: child.state.status,
                 attempt: child.request_json.member_attempt,
             })
         });
-        let unreadable = self.unreadable.iter().map(|member| GroupMember {
+        let unreadable = self.unreadable.iter().map(|member| JobGroupMember {
             run_id: member.run_id,
             job_key: &member.job_key,
             status: member.state.status,
@@ -1921,8 +1921,11 @@ pub struct SelectionVocabulary {
     pub tags: Vec<VocabularyEntry>,
     /// `path:` folders such as `models/staging`: the nodes below each, at any depth.
     pub paths: Vec<VocabularyEntry>,
-    /// `job:` names: the nodes each job or job group selects.
+    /// `job:` names: the nodes each job selects.
     pub jobs: Vec<VocabularyEntry>,
+    /// `job_group:` names: the nodes each job group's member jobs select.
+    #[serde(default)]
+    pub job_groups: Vec<VocabularyEntry>,
     /// `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth.
     pub job_paths: Vec<VocabularyEntry>,
     /// `source:` names, one node each.

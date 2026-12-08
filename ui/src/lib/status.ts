@@ -149,7 +149,7 @@ export function formatNodeCounts(counts: NodeCounts): string {
 
 export const runKindLabel: Record<RunKind, string> = {
 	job: 'Job',
-	group: 'Group',
+	job_group: 'Job group',
 	adhoc: 'Ad hoc'
 };
 
@@ -161,7 +161,7 @@ export const runOriginLabel: Record<RunOrigin, string> = {
 	backfill: 'Backfill'
 };
 
-/** One-line "what · why" label, e.g. "Group · Schedule". */
+/** One-line "what · why" label, e.g. "Job group · Schedule". */
 export function runKindOriginLabel(run: { kind: RunKind; origin: RunOrigin }): string {
 	return `${runKindLabel[run.kind]} · ${runOriginLabel[run.origin]}`;
 }

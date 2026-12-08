@@ -52,7 +52,7 @@
 		}
 		return out;
 	});
-	const isGroup = $derived(view.run?.kind === 'group');
+	const isGroup = $derived(view.run?.kind === 'job_group');
 
 	// ---- a job run: its nodes by folder ----
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
@@ -107,7 +107,7 @@
 
 	// ---- a group run: the group's lineage, coloured by this run ----
 	// The group's key alone, not the run: the run is read again whenever a member moves, the group's job only when it is published.
-	const groupKey = $derived(view.run?.kind === 'group' ? (view.run.jobKey ?? '') : null);
+	const groupKey = $derived(view.run?.kind === 'job_group' ? (view.run.jobKey ?? '') : null);
 	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	/** Each job's nodes and the file it is declared in, as the location's current version has them: the jobs read can't be scoped to the version a job ran on. */
 	const memberJobs = createResource(async (client, scope) => (groupKey !== null ? new Map((await client.listJobs(scope)).map((j) => [j.key, { nodes: j.nodes ?? null, sourceFile: j.sourceFile }])) : null), ['jobs', 'snapshot']);

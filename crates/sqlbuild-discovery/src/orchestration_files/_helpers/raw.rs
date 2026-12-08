@@ -74,7 +74,7 @@ pub(crate) struct RawJanitor {
 
 /// The group-only fields; the shared ones are read as `RawRun` from the same text.
 #[derive(Deserialize)]
-pub(crate) struct RawGroup {
+pub(crate) struct RawJobGroup {
     pub(crate) jobs: Vec<Spanned<String>>,
     #[serde(default)]
     pub(crate) pin_version: bool,

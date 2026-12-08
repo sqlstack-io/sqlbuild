@@ -75,8 +75,8 @@ from sqlbuild.orchestration import (
 )
 def root_cause_alert_sensor(ctx: SensorContext[PlatformEvent], team_chat):
     failure = ctx.event.details
-    if failure["run_kind"] != "group":
-        return SkipReason("Not a group run; its group's alert covers a member")
+    if failure["run_kind"] != "job_group":
+        return SkipReason("Not a job group run; its job group's alert covers a member")
     for root in failure["root_failures"]:
         held = ", ".join(root["blocked_jobs"]) or "nothing else"
         team_chat.post(

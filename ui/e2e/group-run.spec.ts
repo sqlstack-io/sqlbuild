@@ -26,7 +26,7 @@ const ADDED_NODES = 20 * 75;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
-		shop: { jobs: [...jobs.map((key) => ({ key, kind: 'job' as const, concurrency: null, limit: 4 })), { key: GROUP, kind: 'group', concurrency: null, limit: 4 }] }
+		shop: { jobs: [...jobs.map((key) => ({ key, kind: 'job' as const, concurrency: null, limit: 4 })), { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] }
 	});
 	return { fake, run: fake.startGroupRun(GROUP, models) };
 }

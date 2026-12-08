@@ -23,8 +23,8 @@ use crate::runs::constants::{
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
-    GroupContext, GroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin, RunRequest,
-    RunStatus,
+    JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin,
+    RunRequest, RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -178,7 +178,7 @@ pub(crate) async fn member_retry_in(
 async fn resumed_attempts(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Uuid),
-    (group, retry): (&GroupContext, &RunRequest),
+    (group, retry): (&JobGroupContext, &RunRequest),
 ) -> Result<(ControlTransaction, Vec<(RunRequest, String)>), ControlError> {
     let group_id = group.parent.request_json.run_id;
     let (mut transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
@@ -276,7 +276,7 @@ async fn resume_request(
 /// Queue the attempts `resumed_attempts` authorized, each with its group run event; hold a running member's on its run until it ends.
 async fn queue_resumed(
     mut transaction: ControlTransaction,
-    (group, retry): (&GroupContext, &RunRequest),
+    (group, retry): (&JobGroupContext, &RunRequest),
     resumed: &[(RunRequest, String)],
 ) -> Result<ControlTransaction, ControlError> {
     for (next, actor) in resumed {
@@ -463,7 +463,7 @@ pub(crate) async fn resume_held(
 }
 
 /// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces.
-fn queued_retry(member: &GroupRun) -> bool {
+fn queued_retry(member: &JobGroupRun) -> bool {
     member.state.status == RunStatus::Queued
         && member.state.worker_instance.is_none()
         && member.state.cancel_requested_at.is_none()

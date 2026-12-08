@@ -26,10 +26,12 @@ fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as
         StoredRunKindTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
+            expected_run_kind: "job_group",
         },
         StoredRunKindTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
+            expected_run_kind: "job_group",
         },
     ];
     for test_case in test_cases {
@@ -121,14 +123,27 @@ fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as
             let event = delivered
                 .iter()
                 .find(|event| event.event_id == stored)
-                .unwrap_or_else(|| panic!("{}: the stored run failure is delivered: {delivered:?}", test_case.description));
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: the stored run failure is delivered: {delivered:?}",
+                        test_case.description
+                    )
+                });
             let PlatformEvent::RunFailed(read) = &event.payload.platform else {
-                panic!("{}: a run failure: {:?}", test_case.description, event.payload.platform);
+                panic!(
+                    "{}: a run failure: {:?}",
+                    test_case.description, event.payload.platform
+                );
             };
-            assert_eq!(read.run_kind, RunKind::JobGroup, "{}", test_case.description);
+            assert_eq!(
+                read.run_kind,
+                RunKind::JobGroup,
+                "{}",
+                test_case.description
+            );
             assert_eq!(
                 serde_json::to_value(&event.payload.platform).expect("event")["run_kind"],
-                "job_group",
+                test_case.expected_run_kind,
                 "{}: it reads as a job group",
                 test_case.description
             );

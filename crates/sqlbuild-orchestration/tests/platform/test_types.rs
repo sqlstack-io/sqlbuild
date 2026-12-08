@@ -259,4 +259,5 @@ pub(crate) struct SkippedEventDismissalTestCase {
 pub(crate) struct StoredRunKindTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
+    pub(crate) expected_run_kind: &'static str,
 }

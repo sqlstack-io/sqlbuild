@@ -1,5 +1,5 @@
 use crate::graph::constants::{
-    INTERSECTION_SEPARATOR, JOB_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
+    INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
 };
 use crate::graph::models::ParsedSelector;
 
@@ -22,7 +22,14 @@ fn names_one_node(atom: &str) -> bool {
             upstream: false,
             downstream: false,
         }) => {
-            ![TAG_KIND, PATH_KIND, JOB_KIND, NODE_KIND_KIND].contains(&kind.as_str())
+            ![
+                TAG_KIND,
+                PATH_KIND,
+                JOB_KIND,
+                JOB_GROUP_KIND,
+                NODE_KIND_KIND,
+            ]
+            .contains(&kind.as_str())
                 && !crate::graph::_helpers::selectors::is_pattern(&value)
         }
         _ => false,

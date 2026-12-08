@@ -59,7 +59,7 @@ async function openPlan(page: Page, command: string): Promise<void> {
 
 test('a group whose members build on different warehouses shows each member by stage, and runs', async ({ page }) => {
 	test.setTimeout(240_000);
-	await openPlan(page, 'sqb build --select job:plan_job_group');
+	await openPlan(page, 'sqb build --select job_group:plan_job_group');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	await expect(page.getByTestId('adhoc-error')).toHaveCount(0);
 	expect(await stages(page)).toEqual([
@@ -108,7 +108,7 @@ test('a group whose members build on different warehouses shows each member by s
 
 test("a group plan's Graph view draws its members with their waits, and a member opens onto its nodes", async ({ page }) => {
 	test.setTimeout(180_000);
-	await openPlan(page, 'sqb build --select job:plan_job_group');
+	await openPlan(page, 'sqb build --select job_group:plan_job_group');
 	await page.getByText('Graph', { exact: true }).first().click();
 	await expect(page.getByTestId('group-plan-graph')).toBeVisible();
 	const card = (id: string) => page.locator(`.svelte-flow__node[data-id="${id}"]`);
@@ -124,7 +124,7 @@ test("a group plan's Graph view draws its members with their waits, and a member
 test('a member the narrowing leaves nothing of is not shown', async ({ page }) => {
 	test.setTimeout(180_000);
 	// The order count reads nothing the narrowing keeps, so its job is left out; the seed both others read stays.
-	await openPlan(page, 'sqb build --select job:plan_job_group,+plan_orders');
+	await openPlan(page, 'sqb build --select job_group:plan_job_group,+plan_orders');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	expect(await stages(page)).toEqual([['Stage 1', ['plan_orders_job', 'plan_refunds_job']]]);
 	await members(page).filter({ hasText: 'plan_orders_job' }).click();
@@ -134,7 +134,7 @@ test('a member the narrowing leaves nothing of is not shown', async ({ page }) =
 
 test("members that can't be planned say why in their place and hold Run back, naming them", async ({ page }) => {
 	test.setTimeout(180_000);
-	await openPlan(page, 'sqb build --select job:plan_flagged_job_group');
+	await openPlan(page, 'sqb build --select job_group:plan_flagged_job_group');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	expect(await stages(page)).toEqual([
 		['Stage 1', ['plan_floor_orders_job']],
@@ -177,7 +177,7 @@ test("a group plan's Checks tab lists the recorded checks of what its members bu
 	await server.until('the refunds build to end', async () => ['success', 'failed', 'cancelled'].includes((await server.status(runId)) ?? ''));
 	expect(await server.status(runId), server.tail()).toBe('success');
 
-	await openPlan(page, 'sqb build --select job:plan_job_group');
+	await openPlan(page, 'sqb build --select job_group:plan_job_group');
 	await expect(page.getByTestId('group-plan')).toBeVisible();
 	const checks = page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: /Checks/ });
 	await expect(checks).toHaveText(/Checks\s*1/);

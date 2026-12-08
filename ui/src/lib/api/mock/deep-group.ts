@@ -1,7 +1,7 @@
 // A deep job group with long job names, for the group Plan page's layout test: twelve stages, one of
 // twenty members, each member named like a generated job (35 characters and more) and declared in nested
 // folders, and one member the location couldn't plan. Turned on with `?mock&deepgroup`; plan it with
-// `sqb build --select job:deep_nightly_job_group`. Pure apart from wrapping the client it is given.
+// `sqb build --select job_group:deep_nightly_job_group`. Pure apart from wrapping the client it is given.
 
 import type { ApiClient } from '../client';
 import type { GroupPlanMember, Job, JobDetail, JobGroupMember, PlanResult, WaitReason } from '../types';

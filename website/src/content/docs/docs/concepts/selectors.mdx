@@ -94,18 +94,22 @@ The kinds are `model`, `source`, `load`, `seed`, `udf`, `table_fn`, `asset`, `lo
 like tag selectors. An unknown kind is an error that names the closest kinds, and a kind your
 project has no nodes of is an error, as an unused tag is.
 
-### Job
+### Job and job group
 
-Select the SQL and Python nodes a [job or job group](/docs/concepts/orchestration) builds. Job names are globally
-unique, so a bare name works; `job:` is the explicit form and accepts glob patterns:
+Select the SQL and Python nodes a [job or job group](/docs/concepts/orchestration) builds. Job and
+job group names are globally unique, so a bare name works. `job:` is the explicit form for a job and
+`job_group:` for a job group; both accept glob patterns:
 
 ```bash
 sqb build nightly_orders_job
 sqb build --select job:nightly_orders_job --exclude order_totals
 sqb build --select "job:nightly_orders_job,tag:finance"
+sqb build --select job_group:daily_job_group
 ```
 
 A job selects its own `select` minus its own `exclude`. A job group selects the union of its jobs.
+`job:` matches jobs only and `job_group:` job groups only. Naming a job group with `job:` is an
+`S007` error that names the `job_group:` selector to use, and the other way round.
 Naming a job also applies its settings to its nodes; see
 [Settings when a build names a job](/docs/concepts/orchestration/jobs#settings-when-a-build-names-a-job).
 A job or job group declared with `targets` is selectable only when the command's target is one of
@@ -287,7 +291,7 @@ planning with the relevant error code and suggestion:
 |------|-------|
 | `S000` | Unknown tag, or short, missing, or ambiguous run ID |
 | `S003` | Malformed path-between (`~`) selector |
-| `S007` | Unknown resource, kind, or audit name (suggests the closest match), or `loader:` on a managed source |
+| `S007` | Unknown resource, kind, job, job group or audit name (suggests the closest match or the right selector type), or `loader:` on a managed source |
 | `S009` | Path selector matches no nodes |
 | `S010` | `audit:` or run selector passed to a command that does not accept it |
 | `S012` | Path selector missing its `sql/models/` or `python/nodes/` root |

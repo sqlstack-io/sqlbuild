@@ -12,20 +12,20 @@ use crate::orchestration_files::constants::{
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, GroupDependencies, WaitFor,
+    DependencyFailure, DependencySettings, JobGroupDependencies, WaitFor,
 };
 
 /// The group's `[dependencies]`, each override naming one of `members`; defaults when absent.
 pub(crate) fn group_dependencies(
     text: &str,
     members: &BTreeSet<String>,
-) -> Result<GroupDependencies, FileError> {
+) -> Result<JobGroupDependencies, FileError> {
     let table = DeTable::parse(text).map_err(|error| toml_error(text, &error))?;
     let Some(written) = table.get_ref().get(DEPENDENCIES_KEY) else {
-        return Ok(GroupDependencies::default());
+        return Ok(JobGroupDependencies::default());
     };
     let entries = as_table(text, written, DEPENDENCIES_KEY)?;
-    let mut dependencies = GroupDependencies::default();
+    let mut dependencies = JobGroupDependencies::default();
     for (key, value) in entries {
         let name: &str = key.get_ref();
         if [WAIT_FOR_KEY, DEPENDENCY_FAILURE_KEY].contains(&name) {

@@ -30,7 +30,7 @@ pub(crate) fn evaluate(
         .map_err(|refusal| Box::new(problem(publication, (select, exclude), refusal)))
 }
 
-/// Tags, folders, jobs, sources, seeds and kinds, each with the number of nodes it selects.
+/// Tags, folders, jobs, job groups, sources, seeds and kinds, each with the number of nodes it selects.
 pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabulary {
     let mut tags: BTreeMap<String, u64> = BTreeMap::new();
     for (tag, keys) in &publication.graph.tags {
@@ -66,17 +66,18 @@ pub(crate) fn vocabulary(publication: &IndexedPublication) -> SelectionVocabular
     if functions > 0 {
         kinds.insert(FUNCTION_KIND_ALIAS.to_owned(), functions);
     }
-    let jobs: BTreeMap<String, u64> = publication
+    let (job_groups, jobs): (BTreeMap<String, u64>, BTreeMap<String, u64>) = publication
         .jobs
         .selections
         .iter()
         .map(|(name, keys)| (name.clone(), keys.len() as u64))
-        .collect();
+        .partition(|(name, _)| publication.jobs.groups.contains_key(name));
     SelectionVocabulary {
         snapshot_id: None,
         tags: entries(tags),
         paths: entries(paths),
         jobs: entries(jobs),
+        job_groups: entries(job_groups),
         job_paths: entries(job_paths(publication)),
         sources: entries(sources),
         seeds: entries(seeds),

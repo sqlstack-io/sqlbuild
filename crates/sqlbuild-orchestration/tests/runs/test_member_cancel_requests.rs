@@ -9,7 +9,9 @@ use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::{GroupRootFailure, NodeOutcome, RetryMemberScope, RunOutcome, RunStatus};
+use crate::runs::models::{
+    JobGroupRootFailure, NodeOutcome, RetryMemberScope, RunOutcome, RunStatus,
+};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::retry_helpers::{
     claim_ready, member, member_cancel, member_retry, refusal, run_record, start_group_case,
@@ -175,7 +177,7 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
             expected_group: RunStatus::Failed,
             expected_replay: Ok(false),
             expected_root_failures: ["customers", "inventory", "products"]
-                .map(|node| GroupRootFailure {
+                .map(|node| JobGroupRootFailure {
                     job_key: "staging_job".into(),
                     node_key: Some(node.into()),
                     blocked_jobs: Vec::new(),
@@ -190,7 +192,7 @@ fn given_a_failed_member_whose_retry_a_person_cancels_when_the_group_ends_then_i
             expected_group: RunStatus::Failed,
             expected_replay: Ok(false),
             expected_root_failures: ["customers", "inventory", "products"]
-                .map(|node| GroupRootFailure {
+                .map(|node| JobGroupRootFailure {
                     job_key: "staging_job".into(),
                     node_key: Some(node.into()),
                     blocked_jobs: Vec::new(),
