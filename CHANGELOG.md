@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.321.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.320.0...v0.321.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* merge refuses staged rows whose unique key holds a NULL ([#2056](https://github.com/sqlstack-io/sqlbuild/issues/2056))
+
+### Features
+
+* a catch-up tick records the schedule times it covers ([#2060](https://github.com/sqlstack-io/sqlbuild/issues/2060)) ([193b654](https://github.com/sqlstack-io/sqlbuild/commit/193b65417a2fefb50ff9df57a299622e77d17ae8))
+* set how long a location waits before retrying a failed history read ([#2053](https://github.com/sqlstack-io/sqlbuild/issues/2053)) ([8187e9f](https://github.com/sqlstack-io/sqlbuild/commit/8187e9f9abccfaa3cfc1813feddf02de232faf2a))
+
+
+### Bug Fixes
+
+* merge refuses staged rows whose unique key holds a NULL ([#2056](https://github.com/sqlstack-io/sqlbuild/issues/2056)) ([e86209e](https://github.com/sqlstack-io/sqlbuild/commit/e86209e3fd62579036c3d1cb5c012685db4b8c60))
+
 ## [0.320.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.319.1...v0.320.0) (2026-12-08)
 
 
