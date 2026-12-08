@@ -263,6 +263,34 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 test_case.description,
                 body.error
             );
+            let batch = serde_json::json!({"changes": []}).to_string();
+            let trailing = reqwest::Client::new()
+                .post(format!(
+                    "{}/api/runs/{}/events/batches",
+                    api.url, identity.0
+                ))
+                .bearer_auth(&token.bearer)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(format!("{batch} {batch}"))
+                .send()
+                .await
+                .expect("send a body with two JSON values");
+            assert_eq!(
+                trailing.status(),
+                reqwest::StatusCode::BAD_REQUEST,
+                "{}: a body with anything after its JSON value is refused",
+                test_case.description
+            );
+            assert_eq!(
+                trailing
+                    .json::<crate::api::models::ApiErrorBody>()
+                    .await
+                    .expect("structured refusal")
+                    .code,
+                Some(ApiErrorCode::MalformedBody),
+                "{}",
+                test_case.description
+            );
             assert!(
                 matches!(
                     worker

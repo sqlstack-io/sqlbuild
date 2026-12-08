@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use crate::api::constants::{GZIP_ENCODING, IDENTITY_ENCODING, JSON_MEDIA_TYPE};
 use crate::api::errors::ApiError;
 use crate::api::models::{ApiErrorCode, BoundedReader, JsonBody};
+use crate::api::types::GzipJsonDeserializer;
 
 /// A plain JSON body, refused as `request_json` refuses one; the body size limit is the route's.
 impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for JsonBody<T> {
@@ -47,12 +48,19 @@ pub(crate) fn request_json<T: DeserializeOwned>(
                 remaining: limit,
                 exceeded: false,
             };
+            let mut deserializer: GzipJsonDeserializer<'_, '_> =
+                serde_json::Deserializer::from_reader(BufReader::new(&mut reader));
             let parsed: Result<T, serde_path_to_error::Error<serde_json::Error>> =
-                serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_reader(
-                    BufReader::new(&mut reader),
-                ));
+                serde_path_to_error::deserialize(&mut deserializer);
+            let ended: Result<(), serde_json::Error> = deserializer.end();
             match parsed {
-                Ok(value) => Ok(value),
+                Ok(_) if reader.exceeded => Err(rejection(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    format!("decompressed body exceeds {limit} bytes"),
+                )),
+                Ok(value) => ended
+                    .map(|()| value)
+                    .map_err(|error| trailing_rejection(&error)),
                 Err(_) if reader.exceeded => Err(rejection(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("decompressed body exceeds {limit} bytes"),
@@ -123,10 +131,27 @@ fn encodings(headers: &HeaderMap) -> Result<Vec<String>, ApiError> {
     Ok(encodings)
 }
 
-/// `body` as JSON, refused with the field it failed at.
+/// `body` as one JSON value with nothing after it, refused with the field it failed at.
 fn parse_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
-    serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_slice(body))
-        .map_err(|error| parse_rejection(&error))
+    let mut deserializer: serde_json::Deserializer<serde_json::de::SliceRead<'_>> =
+        serde_json::Deserializer::from_slice(body);
+    let value: T = serde_path_to_error::deserialize(&mut deserializer)
+        .map_err(|error| parse_rejection(&error))?;
+    deserializer
+        .end()
+        .map_err(|error| trailing_rejection(&error))?;
+    Ok(value)
+}
+
+/// A body with more than one JSON value, which axum's extractor also refuses as malformed.
+fn trailing_rejection(error: &serde_json::Error) -> ApiError {
+    ApiError {
+        code: Some(ApiErrorCode::MalformedBody),
+        ..rejection(
+            StatusCode::BAD_REQUEST,
+            format!("Failed to parse the request body as JSON: {error}"),
+        )
+    }
 }
 
 /// The statuses axum's JSON extractor uses: malformed JSON is 400, a wrong shape is 422 naming the field.

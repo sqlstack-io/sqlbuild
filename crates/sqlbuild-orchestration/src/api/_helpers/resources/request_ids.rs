@@ -10,7 +10,7 @@ use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
 use crate::api::constants::{MAX_REFUSAL_REASON_CHARS, REQUEST_ID_HEADER, RUNS_PATH_PREFIX};
-use crate::api::models::{ApiErrorBody, ErrorCause, ErrorReply, RequestId};
+use crate::api::models::{ApiErrorBody, ApiErrorCode, ErrorCause, ErrorReply, RequestId};
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::log_read_timeout::log_read_timeout;
 use crate::health::models::ServerHealth;
@@ -81,7 +81,7 @@ fn addressed_run(read: &str) -> Option<Uuid> {
     Some(run_id)
 }
 
-/// One log line for a refused request, naming the request, what it asked, its code, field and run, and the redacted start of its reason.
+/// One log line for a refused request, naming the request, what it asked, its code, field and run, and the redacted start of its reason; a wrong-shaped body's reason can quote request values, so it is left out.
 fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, body: &ApiErrorBody) {
     let detail: String = [
         body.code.map(|code| format!("code {}", code.as_str())),
@@ -92,6 +92,13 @@ fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, body: &ApiError
     .flatten()
     .map(|part| format!(", {part}"))
     .collect();
+    if body.code == Some(ApiErrorCode::WrongShape) {
+        eprintln!(
+            "Refused {read} with HTTP {} (request {request_id}{detail}): the body doesn't have the shape this route takes",
+            status.as_u16()
+        );
+        return;
+    }
     eprintln!(
         "Refused {read} with HTTP {} (request {request_id}{detail}): {}",
         status.as_u16(),

@@ -9,7 +9,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// A failed node's error text and failure phase, both `None` once its fact was pruned.
+/// A failed node's error text and failure phase, both `None` once its fact was pruned or when this release can't read it.
 pub(in crate::runs) type NodeFailure = (Option<String>, Option<String>);
 
 /// Each node a member of group run `parent_id` failed, by key, from the latest member attempt that failed it.
@@ -28,7 +28,11 @@ pub(in crate::runs) async fn member_failures(
     let mut failures: BTreeMap<String, NodeFailure> = BTreeMap::new();
     for row in rows {
         let key: String = row["node_key"].as_str().unwrap_or_default().to_owned();
-        failures.insert(key, finished_failure(&row["payload"])?);
+        let Ok(failure) = finished_failure(&row["payload"]) else {
+            failures.insert(key, (None, None));
+            continue;
+        };
+        failures.insert(key, failure);
     }
     Ok((transaction, failures))
 }

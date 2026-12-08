@@ -10,7 +10,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// Set `reason_code` on each run that ended without succeeding. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
+/// Set `reason_code` on each run that ended without succeeding; a terminal event this release can't read leaves that run without one, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
 pub(crate) async fn reason_codes(
     mut transaction: ControlTransaction,
     runs: &mut [RunRecord],
@@ -41,12 +41,18 @@ pub(crate) async fn reason_codes(
         .await?;
         for row in rows {
             let payload: serde_json::Value = match &row["payload"] {
-                serde_json::Value::String(text) => serde_json::from_str(text)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                serde_json::Value::String(text) => {
+                    let Ok(payload) = serde_json::from_str(text) else {
+                        continue;
+                    };
+                    payload
+                }
                 other => other.clone(),
             };
-            let request: RunChangeRequest = serde_json::from_value(payload["change"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let Ok(request) = serde_json::from_value::<RunChangeRequest>(payload["change"].clone())
+            else {
+                continue;
+            };
             if let RunChange::Finished {
                 reason_code: Some(code),
                 ..

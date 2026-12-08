@@ -1918,6 +1918,7 @@ construction_required = [
 ]
 exceptions = [
     "InaccessibleReason=Wire enum that serde builds from Python scope records.",
+    "RunReasonCode::Other=Serde builds it from a reason code a newer release wrote.",
     "ScopeDiagnosticCode=Wire enum that serde builds from Python scope diagnostics.",
     "TickOutcome::Covered=The scheduler writes it as SQL text and serde reads it back.",
     "TickOutcome::Requested=The scheduler writes it as SQL text and serde reads it back.",

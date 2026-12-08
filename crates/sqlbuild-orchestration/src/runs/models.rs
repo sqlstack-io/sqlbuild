@@ -1160,6 +1160,9 @@ pub enum RunReasonCode {
     UpstreamNotSucceeded,
     /// A person, service account or the server cancelled the run.
     Cancelled,
+    /// A code from a newer release than this one.
+    #[serde(other)]
+    Other,
 }
 
 /// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
