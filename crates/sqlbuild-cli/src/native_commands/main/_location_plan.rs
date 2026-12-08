@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
 use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::store::errors::ControlError;
@@ -65,6 +65,11 @@ async fn plan_one(
     ),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<(LocationPlan, Option<PlanToKeep>)>, ControlError> {
+    let on_step = |reported: &Value| {
+        if let (Some(pings), Some(step)) = (pings, reported["step"].as_str()) {
+            pings.set_step(step);
+        }
+    };
     let MemberInput {
         argv,
         select,
@@ -85,7 +90,7 @@ async fn plan_one(
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        return Ok(run_plan(runtime, request, stopped)
+        return Ok(run_plan(runtime, request, on_step, stopped)
             .await?
             .map(|plan| (plan, None)));
     }
@@ -134,7 +139,7 @@ async fn plan_one(
     if let Some(pings) = pings {
         pings.set_step(PLANNING_STEP);
     }
-    Ok(run_plan(runtime, request, stopped)
+    Ok(run_plan(runtime, request, on_step, stopped)
         .await?
         .map(|plan| (plan, Some(keep))))
 }

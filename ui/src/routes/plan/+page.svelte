@@ -24,6 +24,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
+	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import { kindLine } from '$lib/build-area/labels';
 	import { formatAgo } from '$lib/format/time';
 	import { shortRunId } from '$lib/operate/labels';
@@ -159,6 +160,8 @@
 	let work = $state<{ key: string; plan: WorkPlan } | null>(null);
 	let workError = $state<{ key: string; message: string } | null>(null);
 	let workPlanning = $state(false);
+	/** The location's step while the job's plan waits, and how long ago it was asked for. */
+	let workProgress = $state<PlanProgress | null>(null);
 	let workFresh = false;
 	let workSeq = 0;
 	$effect(() => {
@@ -172,8 +175,13 @@
 			workPlanning = true;
 			const fresh = workFresh;
 			workFresh = false;
+			workProgress = null;
 			try {
-				const result = await app.client.planBuild(scope, [], { fresh, job: { jobKey: jobRun.job, select: narrowing.select, exclude: narrowing.exclude } });
+				const result = await app.client.planBuild(scope, [], {
+					fresh,
+					job: { jobKey: jobRun.job, select: narrowing.select, exclude: narrowing.exclude },
+					onProgress: (progress) => mine === workSeq && (workProgress = progress)
+				});
 				if (mine !== workSeq) return;
 				if (result.work) work = { key, plan: result.work };
 				else workError = { key, message: result.error ?? `The location sent no ${jobWork} plan` };
@@ -181,6 +189,7 @@
 				if (mine === workSeq) workError = { key, message: e instanceof Error ? e.message : String(e) };
 			} finally {
 				workPlanning = false;
+				workProgress = null;
 			}
 		}, 400);
 		return () => clearTimeout(timer);
@@ -478,6 +487,13 @@
 	const waiting = $derived<'check' | 'plan' | null>(
 		problem ? null : jobWork ? (workPlanning && !workShown ? 'plan' : null) : kindPending || !shown ? 'check' : shown.verb === 'build' && (planning || (wantsPlan && !planCurrent && !planError)) ? 'plan' : null
 	);
+	/** The step the location reports while the plan on screen waits. */
+	const shownProgress = $derived(jobWork ? workProgress : planProgress);
+	/** While the location still plans, Run can start the run anyway: it plans for itself when it starts, as a scheduled run does. */
+	const runsUnplanned = $derived(
+		waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
+	);
+	let confirmingRun = $state(false);
 	const blockedReason = $derived(
 		jobWork && mayRun
 			? typing
@@ -522,7 +538,7 @@
 
 	async function launch() {
 		const scope = app.scope;
-		if (!scope || !canLaunch) return;
+		if (!scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		launchError = null;
 		try {
@@ -777,8 +793,8 @@
 					<RotateCwIcon size={16} class="animate-spin" />
 					<div>
 						<div>{waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}</div>
-						{#if waiting === 'plan' && planProgress}
-							<div class="progress-step" data-testid="plan-progress">{planProgress.step ?? 'Waiting for the location'} · {planProgress.elapsedSeconds}s</div>
+						{#if waiting === 'plan' && shownProgress}
+							<div class="progress-step" data-testid="plan-progress">{shownProgress.step ?? 'Waiting for the location'} · {shownProgress.elapsedSeconds}s</div>
 						{/if}
 					</div>
 				</div>
@@ -805,8 +821,18 @@
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (cmd = withoutNodes(cmd, blockedNodes))}>Plan without {blockedNodes.length === 1 ? 'this node' : `these ${blockedNodes.length} nodes`}</Button>
 		{/if}
 		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
-		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch} reason={blockedReason} busy={launching} onclick={launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
+	{#if confirmingRun}
+		<ConfirmDialog
+			open
+			title="Run without the finished plan?"
+			body="The run works out its own plan when it starts, like a scheduled run."
+			confirm="Run anyway"
+			onconfirm={launch}
+			onclose={() => (confirmingRun = false)}
+		/>
+	{/if}
 </div>
 
 <style>

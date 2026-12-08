@@ -3,7 +3,8 @@ import { RealServer } from './server';
 
 // The Plan page on a real server: a typed selection is planned by the location, run from the page, and builds
 // what the plan said. Then a published change makes that model out of date, the Overview says so, and building
-// it from there goes through the plan again and clears it.
+// it from there goes through the plan again and clears it. While the location still plans, Run asks before it
+// starts a run that plans for itself.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -68,4 +69,34 @@ test('a published change puts the model on the Overview as out of date, and buil
 	await page.goto(server.uiUrl);
 	await expect(page.locator('.metric-strip')).toContainText('deployed', { timeout: 30_000 });
 	await expect(page.locator('section.health .issue').filter({ hasText: 'stg_orders' })).toHaveCount(0, { timeout: 60_000 });
+});
+
+test('Run while the location still plans asks first, then starts a run that plans for itself', async ({ page }) => {
+	test.setTimeout(240_000);
+	// The location's answer is held back, so the plan stays under way with the step the location last reported.
+	let pending: string | null = null;
+	await page.route(/\/plans\/[^/]+\/summary$/, async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		pending = body.outcome ? pending : JSON.stringify(body);
+		await route.fulfill({ response, body: pending ?? JSON.stringify(body) });
+	});
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select raw_orders stg_orders')}`);
+	await expect(page.getByTestId('plan-progress')).toHaveText(/^\S.* · \d+s$/, { timeout: 60_000 });
+
+	await page.getByRole('button', { name: 'Run', exact: true }).click();
+	const dialog = page.getByTestId('confirm-dialog');
+	await expect(dialog).toContainText('Run without the finished plan?');
+	await expect(dialog).toContainText('The run works out its own plan when it starts, like a scheduled run.');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByTestId('plan-loading')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Run', exact: true }).click();
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Run anyway' }).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	expect(await server.status(runId)).toBe('success');
+	expect((await server.nodes(runId)).map((n) => [n.node_key, n.status])).toContainEqual(['model:stg_orders', 'success']);
 });
