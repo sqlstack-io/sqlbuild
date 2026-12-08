@@ -22,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalog.helpers import (
     wait_for_catalog,
+    wait_for_mirrored_relations,
     wait_for_statistics,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
@@ -74,6 +75,100 @@ def test_given_real_catalog_when_reading_pages_then_columns_and_physical_types_a
     assert by_name[expected["name"]]["relation_type"] == test_case.expected_table_type
     assert hashlib.sha256((project / "warehouse.db").read_bytes()).hexdigest() == before
     assert not (project / ".sqlbuild/control.sqlite3").exists()
+
+
+def test_given_build_work_relations_and_an_unreadable_view_when_reading_catalog_then_the_page_completes(
+    tmp_path: Path,
+) -> None:
+    fixture: dict[str, Any] = json.loads(
+        Path("benchmarks/duckshop/edge_cases/orchestration/warehouse_catalog.json").read_text()
+    )
+    project: Path = tmp_path / "project"
+    adapter: Any
+    connection: Any
+    adapter, connection = open_legacy_warehouse(project, "sqlite", "path")
+    for statement in [
+        fixture["create_sql"],
+        *fixture["work_relation_sql"],
+        *fixture["unreadable_view_sql"],
+    ]:
+        _ = adapter.execute(connection=connection, sql=statement)
+    adapter.close(connection)
+    page: dict[str, Any] = warehouse_history_page(project, "catalog")
+    assert "failed" not in page, page
+    names: set[str] = {record["name"] for record in page["records"]}
+    assert fixture["record"]["name"] in names
+    assert not names & {"orders__staging", "orders__delta_0123456789ab", "open_shipments"}
+    assert not any(name.startswith("_SQB_ARCHIVE__") for name in names)
+    assert page["skipped_relations"] == [fixture["unreadable_view"]]
+    connection = adapter.connect({"path": str(project / "warehouse.db")})
+    for statement in fixture["repair_view_sql"]:
+        _ = adapter.execute(connection=connection, sql=statement)
+    adapter.close(connection)
+    repaired: dict[str, Any] = warehouse_history_page(project, "catalog")
+    assert "skipped_relations" not in repaired
+    assert "open_shipments" in {record["name"] for record in repaired["records"]}
+
+
+def test_given_served_location_when_a_view_turns_unreadable_then_its_row_stays_and_dropped_relations_leave(
+    tmp_path: Path,
+) -> None:
+    fixture: dict[str, Any] = json.loads(
+        Path("benchmarks/duckshop/edge_cases/orchestration/warehouse_catalog.json").read_text()
+    )
+    project: Path = tmp_path / "project"
+    adapter: Any
+    connection: Any
+    adapter, connection = open_legacy_warehouse(project, "sqlite", "path")
+    view_sql: list[str] = fixture["unreadable_view_sql"]
+    for statement in [fixture["create_sql"], *view_sql[:-1]]:
+        _ = adapter.execute(connection=connection, sql=statement)
+    adapter.close(connection)
+    (project / "orchestration/calendars/unexpected_calendar.py").unlink()
+    write_files(project_dir=project, files={"sql/models/orders.sql": fixture["model"]})
+    orders: dict[str, Any] = fixture["record"] | {"relation_type": "BASE TABLE"}
+    view_name: str = fixture["unreadable_view"]
+    control: Path = tmp_path / "control/.sqlbuild/control.sqlite3"
+    log: Path = tmp_path / "location.log"
+    with (
+        snapshot_api(tmp_path / "control") as api,
+        location_process(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "--project-dir",
+                str(project),
+                "location",
+                "serve",
+                "--server",
+                api.url,
+                "--location-id",
+                api.location_id,
+                "--target",
+                "development",
+            ],
+            log,
+            tmp_path / "location.stdout",
+            env=os.environ | {"SQLBUILD_LOCATION_TOKEN": api.bearer},
+        ) as location,
+    ):
+        _ = wait_for_generation(api, "development", 1, location, log)
+        view: dict[str, Any] = {
+            "state_database": None,
+            "state_schema": "main",
+            "name": view_name,
+            "relation_type": "VIEW",
+            "columns": [{"name": "shipment_id", "data_type": "INTEGER"}],
+        }
+        wait_for_mirrored_relations(
+            control, {orders["name"]: orders, view_name: view}, location, log
+        )
+        connection = adapter.connect({"path": str(project / "warehouse.db")})
+        for statement in [view_sql[-1], fixture["drop_table_sql"]]:
+            _ = adapter.execute(connection=connection, sql=statement)
+        adapter.close(connection)
+        wait_for_mirrored_relations(control, {orders["name"]: None, view_name: view}, location, log)
+        assert f"Warehouse catalog skipped main.{view_name}: no readable columns" in log.read_text()
+        assert "Warehouse metadata read (catalog) failed" not in log.read_text()
 
 
 @pytest.mark.parametrize(

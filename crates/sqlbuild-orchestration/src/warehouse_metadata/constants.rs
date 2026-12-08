@@ -9,6 +9,8 @@ pub const MAX_HISTORY_PAGE_RECORDS: usize = 2000;
 /// Encoded records one page carries before the reader ends it, far below the API body bound.
 pub const HISTORY_PAGE_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const CATALOG_MIRROR: &str = "sqb_warehouse_catalog";
+/// The table part of a catalog relation's scoped event id.
+pub(crate) const CATALOG_EVENT_TABLE: &str = "catalog";
 pub(crate) const DEFAULT_STATISTICS_RETENTION_DAYS: u16 = 90;
 /// Builds and check results a SQLite store keeps per node or check unless configured.
 pub const DEFAULT_SQLITE_STATE_HISTORY_VERSIONS: u16 = 5;

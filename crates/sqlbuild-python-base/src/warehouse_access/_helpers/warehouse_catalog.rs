@@ -1,9 +1,12 @@
 //! Bounded catalog pages use adapter inspection, never model declarations or warehouse writes.
+//!
+//! A build's own work relations are never listed, and a relation unreadable by the time its columns are read is skipped and named.
 
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
+use sqlbuild_analysis::work_relations::main::is_work_relation_name::is_work_relation_name;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     CatalogRead, WarehouseCatalogColumn, WarehouseCatalogRecord, WarehouseHistoryPage,
@@ -87,6 +90,9 @@ pub(crate) fn read_catalog(
             (item.clone(), field(&item, "name")?)
         };
         let name: String = field(&relation, "name")?.extract()?;
+        if is_work_relation_name(&name) {
+            continue;
+        }
         if request
             .after
             .as_ref()
@@ -106,6 +112,7 @@ pub(crate) fn read_catalog(
             next_after: None,
             change_token: None,
             unchanged: false,
+            skipped_relations: Vec::new(),
         });
     }
     let keys = selected.iter().map(|(_, _, key)| key);
@@ -143,20 +150,12 @@ pub(crate) fn read_catalog(
         None
     };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
+    let mut skipped_relations: Vec<String> = Vec::new();
     for (name, relation_type, key) in selected {
-        let relation_columns = columns.get_item(key)?.ok_or_else(|| {
-            PyValueError::new_err(format!(
-                "catalog relation {}{}.{name} has no readable columns (a view whose query \
-                 fails, or no privilege on a table it reads); scan incomplete",
-                request
-                    .location
-                    .database
-                    .as_ref()
-                    .map(|database| format!("{database}."))
-                    .unwrap_or_default(),
-                request.location.schema
-            ))
-        })?;
+        let Some(relation_columns) = columns.get_item(key)? else {
+            skipped_relations.push(name);
+            continue;
+        };
         let mut decoded: Vec<WarehouseCatalogColumn> = Vec::new();
         for column in relation_columns.try_iter()? {
             let column = column?;
@@ -178,5 +177,6 @@ pub(crate) fn read_catalog(
         next_after,
         change_token: None,
         unchanged: false,
+        skipped_relations,
     })
 }

@@ -13,6 +13,7 @@ from functools import partial
 from typing import Any
 
 from sqlbuild._native import (
+    DELTA_RELATION_SUFFIX,
     AlignedInterval,
     BackfillAction,
     CursorBounds,
@@ -112,7 +113,6 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
-from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BatchWindow,

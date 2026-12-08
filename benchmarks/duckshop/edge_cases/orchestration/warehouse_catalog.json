@@ -26,6 +26,19 @@
     {"state_database": null, "state_schema": "main", "name": "orders", "relation_type": "BASE TABLE", "columns": [{"name": "order_id", "data_type": "integer"}, {"name": "amount", "data_type": "numeric"}]}
   ],
   "lifecycle": ["create", "unchanged scan", "column added", "table becomes view", "drop", "empty mirror rebuild"],
+  "work_relation_sql": [
+    "CREATE TABLE orders__staging (order_id INTEGER)",
+    "CREATE TABLE \"orders__delta_0123456789ab\" (order_id INTEGER)",
+    "CREATE TABLE \"_SQB_ARCHIVE__20260115T123005Z__orders\" (order_id INTEGER)"
+  ],
+  "unreadable_view_sql": [
+    "CREATE TABLE shipments (shipment_id INTEGER)",
+    "CREATE VIEW open_shipments AS SELECT shipment_id FROM shipments",
+    "DROP TABLE shipments"
+  ],
+  "repair_view_sql": ["CREATE TABLE shipments (shipment_id INTEGER)"],
+  "unreadable_view": "open_shipments",
+  "drop_table_sql": "DROP TABLE \"orders_🧾\"",
   "read_namespaces": [
     {"database": null, "schema": "main"},
     {"database": "orders_data", "schema": "main"},

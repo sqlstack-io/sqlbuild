@@ -439,6 +439,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) scan_token: Option<String>,
     /// Whether any page of the current scan delivered records.
     pub(crate) scan_delivered: bool,
+    /// Catalog relations the current scan listed but couldn't read; the server keeps their mirrored rows.
+    pub(crate) scan_skipped: Vec<String>,
     /// The server already mirrors rows of the current scan's table, per its watermark.
     pub(crate) mirror_holds_rows: bool,
     /// One warm runtime interpreter and warehouse session serve every page of a synchronization.
@@ -627,6 +629,7 @@ impl LocationMetadataSync {
             self.limit = MAX_HISTORY_PAGE_RECORDS;
             self.scan_token = None;
             self.scan_delivered = false;
+            self.scan_skipped.clear();
         } else {
             self.applied = false;
         }

@@ -227,6 +227,35 @@ pub(crate) fn read_failure_line(state: &LocationMetadataSync, failure: &ReadFail
     )
 }
 
+/// Name the catalog relations a page skipped as unreadable; the sync goes on and reads them again next time.
+pub(crate) fn report_skipped_relations(state: &LocationMetadataSync, names: &[String]) {
+    if names.is_empty() {
+        return;
+    }
+    let location = state.location();
+    let namespace = match &location.database {
+        Some(database) => format!("{database}.{}", location.schema),
+        None => location.schema.clone(),
+    };
+    let listed: String = names
+        .iter()
+        .map(|name| format!("{namespace}.{name}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    location_warning(
+        "catalog relation skipped",
+        format!("{listed}: no readable columns; read again at the next sync"),
+    );
+    drop(write_output(&[(
+        Stream::Stderr,
+        &format!(
+            "Warehouse catalog skipped {listed}: no readable columns (a view whose query fails, \
+             a relation dropped while the sync read it, or no privilege on a table it reads). \
+             Its last catalog entry stays until the next sync reads it again.\n"
+        ),
+    )]));
+}
+
 /// Log that the sync recovered, once it `completed` after a failing streak.
 pub(crate) fn report_recovery(state: &mut LocationMetadataSync, completed: bool) {
     let Some(line) = completed

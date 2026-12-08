@@ -20,6 +20,7 @@ from urllib.parse import quote
 from sqlbuild._native import (
     MICROBATCH_END_SENTINEL,
     MICROBATCH_START_SENTINEL,
+    SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
     SqlValue,
@@ -586,12 +587,17 @@ class SqliteAdapter(
         name_filter: frozenset[str] | None = (
             None if names is None else frozenset(name.lower() for name in names)
         )
-        return {
-            name: relation_columns(connection=connection, table_name=table_name)
-            for schema, name, table_name, _ in catalog_relations(connection)
-            if (schema_filter is None or schema.lower() in schema_filter)
-            and (name_filter is None or name.lower() in name_filter)
-        }
+        columns: dict[str, tuple[ColumnInfo, ...]] = {}
+        for schema, name, table_name, _ in catalog_relations(connection):
+            if (schema_filter is None or schema.lower() in schema_filter) and (
+                name_filter is None or name.lower() in name_filter
+            ):
+                try:
+                    columns[name] = relation_columns(connection=connection, table_name=table_name)
+                except sqlite3.OperationalError:
+                    # A view whose query fails has no readable columns, as in information_schema.
+                    continue
+        return columns
 
     def get_columns_for_relations(
         self,
@@ -787,7 +793,7 @@ class SqliteAdapter(
 
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
-            relation=left, name=f"{self._relation_name(left)}__swap_staging"
+            relation=left, name=f"{self._relation_name(left)}{SWAP_STAGING_RELATION_SUFFIX}"
         )
         return (
             *self.render_rename(origin=left, destination=staging),

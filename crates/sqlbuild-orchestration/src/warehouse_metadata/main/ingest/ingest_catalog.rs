@@ -10,7 +10,7 @@ use crate::warehouse_metadata::_helpers::catalog::{project_catalog_record, valid
 use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion, next_ingestion_chunk, scoped_event_id,
 };
-use crate::warehouse_metadata::constants::CATALOG_MIRROR;
+use crate::warehouse_metadata::constants::{CATALOG_EVENT_TABLE, CATALOG_MIRROR};
 use crate::warehouse_metadata::constants::INGESTION_CHUNK_RECORDS;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseCatalogRecord, WarehouseSyncResponse,
@@ -38,7 +38,7 @@ pub async fn ingest_catalog(
             (
                 record.state_database.as_deref(),
                 &record.state_schema,
-                "catalog",
+                CATALOG_EVENT_TABLE,
             ),
             &record.name,
         )?;
