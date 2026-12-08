@@ -7,9 +7,6 @@ import { RealServer } from './server';
 // by. Each test kills the current leader outright, as a crash would, once every run has ended and the UI and
 // location are on the standby; the standby takes the lease when it runs out, and the killed server comes back as
 // the new standby. Every wait watches the control database or the server; none sleeps for a fixed time.
-//
-// Not covered: two or more schedule times falling while no server leads. Catch-up runs only the latest and
-// records nothing for the others, which is ticketed; this spec covers that case once it is recorded.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -131,6 +128,8 @@ test('a schedule time that falls while no server leads ticks once, late, and no 
 	expect(outcome).toBe('requested');
 	expect(Number(lateSeconds), 'ticked once the lease ran out, not on time').toBeGreaterThan(5);
 	expect(gapRun).not.toBe('');
+	// The only time in the gap folds nothing in.
+	expect(sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND epoch = ${after.epoch} AND missed_count IS NOT NULL`)).toBe('0');
 
 	// Every whole minute from the first tick to the last has a tick: none skipped. A time can't have two tick rows.
 	const [count, minutes] = sql(
@@ -155,6 +154,66 @@ test('a schedule time that falls while no server leads ticks once, late, and no 
 	await expect(page.locator('table').getByRole('link', { name: gapRun.slice(0, 8) })).toBeVisible({ timeout: 30_000 });
 	await page.getByRole('button', { name: /Reset to code/ }).click();
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
+});
+
+test('several schedule times that fall while no server leads tick once, recording how many it covers', async ({ page }) => {
+	test.setTimeout(480_000);
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: 'tick_job' });
+	await row.getByRole('link', { name: 'tick_job' }).first().click();
+	await page.getByLabel('Reason for the change').fill('Scheduler outage test');
+	await page.getByRole('button', { name: 'Turn on' }).click();
+	await expect(page.locator('.head .sb-status')).toHaveText('on');
+
+	const trigger = sql(`SELECT trigger_id FROM sqb_triggers WHERE name = 'tick_job' AND removed_in_snapshot_id IS NULL`);
+	const newest = () => sql(`SELECT max(scheduled_for) FROM sqb_ticks WHERE trigger_id = '${trigger}'`);
+	const before = newest();
+	await server.until('the leader to tick the schedule', async () => newest() !== before, 150_000);
+
+	// Both servers are down from early in a minute, after its tick, until three more whole minutes have passed.
+	let minute = '';
+	const { after } = await server.killLeader(
+		async () => {
+			await server.until(
+				'early in a minute, after its on-time tick, with no run active',
+				async () => {
+					const second = Number(sql(`SELECT extract(second FROM now())`));
+					const ticked =
+						sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for = date_trunc('minute', now()) AND missed_count IS NULL`) === '1';
+					return second >= 10 && second < 40 && ticked && (await server.runs()).every((r) => ended(r.status));
+				},
+				120_000
+			);
+			minute = sql(`SELECT date_trunc('minute', now())`);
+		},
+		() => server.until('three whole minutes to pass with no server', async () => sql(`SELECT now() >= '${minute}'::timestamptz + interval '3 minutes 5 seconds'`) === 't', 240_000)
+	);
+
+	// The new leader's first tick is for the latest time due, and records every time since the last tick before the outage.
+	await server.until('the new leader to tick', async () => sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND epoch = ${after.epoch}`) !== '0', 120_000);
+	const [scheduled, outcome, count, first, last, caughtRun] = sql(
+		`SELECT to_char(scheduled_for AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'), outcome, missed_count, ` +
+			`to_char(first_missed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'), to_char(last_missed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'), run_id ` +
+			`FROM sqb_ticks WHERE trigger_id = '${trigger}' AND epoch = ${after.epoch} ORDER BY scheduled_for LIMIT 1`
+	).split('|');
+	const at = (minutes: number) => sql(`SELECT to_char(('${minute}'::timestamptz + interval '${minutes} minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI')`);
+	const covers = Number(sql(`SELECT extract(epoch FROM '${scheduled}'::timestamp - '${at(0)}'::timestamp)::int / 60`));
+	expect(covers, 'at least three times fell in the outage').toBeGreaterThanOrEqual(3);
+	expect([outcome, Number(count), first, last]).toEqual(['requested', covers, at(1), at(covers - 1)]);
+	expect(caughtRun).not.toBe('');
+	// Nothing was recorded for the times it covers, so no time ticks twice, and the ticks either side are on time.
+	expect(sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for > '${minute}' AND scheduled_for < '${scheduled}'`)).toBe('0');
+	expect(sql(`SELECT missed_count IS NULL FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for = '${minute}'`)).toBe('t');
+	await server.until('the next time to tick on time', async () => sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for > '${scheduled}'`) !== '0', 120_000);
+	expect(sql(`SELECT string_agg((missed_count IS NULL)::text, ',') FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for > '${scheduled}'`)).not.toContain('false');
+
+	// The tick log says what the late run stands for.
+	await page.reload();
+	const caught = page.locator('table tr').filter({ has: page.getByRole('link', { name: caughtRun.slice(0, 8) }) });
+	await expect(caught).toContainText(`${covers} missed times`, { timeout: 30_000 });
+	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await expect(page.locator('.head .sb-status')).toHaveText('paused');
+	await server.until('the scheduled runs to end', async () => (await server.runs()).every((r) => ended(r.status)), 180_000);
 });
 
 test('a sensor delivers each failure once across the handover', async ({ page }) => {

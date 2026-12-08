@@ -10,7 +10,7 @@ use crate::scheduler::tests::contracts::ticks::helpers::{
     publish_calendar, run_scheduler_until, step_cycles,
 };
 use crate::scheduler::tests::contracts::ticks::test_types::{
-    ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase,
+    ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase, TickedTime,
 };
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::clock_helpers::with_database_clock;
@@ -44,9 +44,9 @@ const ON_TIME_THEN_FAILOVER: &[ClockCycleStep] = &[
         at_seconds: 4,
         expected_leader: true,
         expected_ticks: 1,
-        expected_wait: Duration::from_secs(4),
+        expected_wait: Duration::from_secs(3),
     },
-    // The leader stops without releasing its lease, renewed at +4 for 30 s, while +8 and +9 fall due.
+    // The leader stops without releasing its lease, renewed at +4 for 30 s, while +7, +8 and +9 fall due.
     ClockCycleStep {
         holder: 1,
         at_seconds: 10,
@@ -61,7 +61,7 @@ const ON_TIME_THEN_FAILOVER: &[ClockCycleStep] = &[
         expected_ticks: 0,
         expected_wait: Duration::from_secs(5),
     },
-    // The standby takes over once the lease lapses and ticks only the latest overdue time.
+    // The standby takes over once the lease lapses and ticks only the latest overdue time, recording the two before it.
     ClockCycleStep {
         holder: 1,
         at_seconds: 35,
@@ -110,30 +110,30 @@ fn given_a_set_database_clock_when_times_fall_due_then_each_cycle_ticks_the_late
         SchedulerClockTestCase {
             description: "SQLite on-time ticks then standby catch-up",
             backend: Backend::Sqlite,
-            calendar: &[2, 3, 4, 8, 9],
+            calendar: &[2, 3, 4, 7, 8, 9],
             steps: ON_TIME_THEN_FAILOVER,
-            expected_ticked: &[2, 3, 4, 9],
+            expected_ticked: &[(2, None), (3, None), (4, None), (9, Some((3, 7, 8)))],
         },
         SchedulerClockTestCase {
             description: "PostgreSQL on-time ticks then standby catch-up",
             backend: Backend::Postgres,
-            calendar: &[2, 3, 4, 8, 9],
+            calendar: &[2, 3, 4, 7, 8, 9],
             steps: ON_TIME_THEN_FAILOVER,
-            expected_ticked: &[2, 3, 4, 9],
+            expected_ticked: &[(2, None), (3, None), (4, None), (9, Some((3, 7, 8)))],
         },
         SchedulerClockTestCase {
             description: "SQLite late cycle folds overdue times",
             backend: Backend::Sqlite,
             calendar: &[2, 3, 4],
             steps: LATE_CYCLE,
-            expected_ticked: &[3, 4],
+            expected_ticked: &[(3, Some((2, 2, 2))), (4, None)],
         },
         SchedulerClockTestCase {
             description: "PostgreSQL late cycle folds overdue times",
             backend: Backend::Postgres,
             calendar: &[2, 3, 4],
             steps: LATE_CYCLE,
-            expected_ticked: &[3, 4],
+            expected_ticked: &[(3, Some((2, 2, 2))), (4, None)],
         },
     ];
     for test_case in test_cases {
@@ -156,9 +156,26 @@ fn given_a_set_database_clock_when_times_fall_due_then_each_cycle_ticks_the_late
                 list_ticks(store, trigger_id, 100).await.expect("ticks")
             })
             .await;
-            let mut ticked: Vec<i64> = ticks
+            let seconds = |time: chrono::DateTime<Utc>| (time - base).num_seconds();
+            let mut ticked: Vec<TickedTime> = ticks
                 .iter()
-                .map(|tick| (tick.scheduled_for - base).num_seconds())
+                .map(|tick| {
+                    assert_eq!(
+                        [
+                            tick.first_missed_at.is_some(),
+                            tick.last_missed_at.is_some()
+                        ],
+                        [tick.missed_count.is_some(); 2],
+                        "{}: the missed fields are set together or not at all",
+                        test_case.description
+                    );
+                    let missed = tick
+                        .missed_count
+                        .zip(tick.first_missed_at)
+                        .zip(tick.last_missed_at)
+                        .map(|((count, first), last)| (count, seconds(first), seconds(last)));
+                    (seconds(tick.scheduled_for), missed)
+                })
                 .collect();
             ticked.sort_unstable();
             assert_eq!(

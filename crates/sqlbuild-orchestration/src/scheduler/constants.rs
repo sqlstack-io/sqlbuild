@@ -6,6 +6,8 @@ pub const RENEW_INTERVAL_SECONDS: u64 = 5;
 pub const LEASE_TTL_SECONDS: i64 = 30;
 /// Bound a calendar declaration, including due times carried over a republish.
 pub const MAX_TICKS_PER_BATCH: usize = 10_000;
+/// The most due times a cron catch-up tick counts one by one; a tick that covers more records one past this.
+pub const MISSED_COUNT_LIMIT: usize = 100_000;
 /// Covered and skipped ticks older than this are deleted.
 pub(crate) const TICK_RETENTION_DAYS: i64 = 30;
 pub(crate) const TICK_RETENTION_BATCH: usize = 100;

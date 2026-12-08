@@ -55,7 +55,8 @@ export function toTick(wire: Wire['TickRecord']): Tick {
 		activeRunId: wire.active_run_id ?? null,
 		reason: null,
 		lateBySeconds: Math.max(0, Math.round((Date.parse(wire.evaluated_at) - Date.parse(wire.scheduled_for)) / 1000)),
-		catchUp: false
+		catchUp: wire.missed_count != null,
+		missed: wire.missed_count != null && wire.first_missed_at && wire.last_missed_at ? { count: wire.missed_count, firstAt: wire.first_missed_at, lastAt: wire.last_missed_at } : null
 	};
 }
 

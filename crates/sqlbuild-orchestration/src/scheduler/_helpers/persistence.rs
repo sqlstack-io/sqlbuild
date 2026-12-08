@@ -7,6 +7,7 @@ use crate::scheduler::models::{DueTrigger, SchedulerLease, TickDecision, TickPla
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{Change, ControlTransaction, Parameter};
+use sqlbuild_recall::schema::models::ColumnType;
 
 pub(crate) async fn persist_ticks(
     transaction: ControlTransaction,
@@ -26,10 +27,14 @@ pub(crate) async fn persist_ticks(
         };
         let inserted;
         (transaction, inserted) = query(transaction,
-            "INSERT INTO sqb_ticks (tick_id, trigger_id, scheduled_for, evaluated_at, epoch, outcome, run_id, covered_by_run_id, active_run_id) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (trigger_id, scheduled_for) DO NOTHING RETURNING tick_id",
+            "INSERT INTO sqb_ticks (tick_id, trigger_id, scheduled_for, evaluated_at, epoch, outcome, run_id, covered_by_run_id, active_run_id, \
+             missed_count, first_missed_at, last_missed_at) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (trigger_id, scheduled_for) DO NOTHING RETURNING tick_id",
             vec![Parameter::Id(action.tick_id), Parameter::Id(trigger.trigger_id), Parameter::Time(action.scheduled_for), Parameter::Time(now), Parameter::Integer(lease.epoch),
-                Parameter::Text(outcome.into()), Parameter::OptionalId(run), Parameter::OptionalId(covered), Parameter::OptionalId(active)]).await?;
+                Parameter::Text(outcome.into()), Parameter::OptionalId(run), Parameter::OptionalId(covered), Parameter::OptionalId(active),
+                action.missed.map_or(Parameter::Null(ColumnType::Integer), |missed| Parameter::Integer(missed.count)),
+                Parameter::OptionalTime(action.missed.map(|missed| missed.first)),
+                Parameter::OptionalTime(action.missed.map(|missed| missed.last))]).await?;
         if !inserted.is_empty() {
             transaction
                 .changes

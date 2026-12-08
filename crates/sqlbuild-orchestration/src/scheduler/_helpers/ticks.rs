@@ -36,5 +36,6 @@ pub(crate) fn action(
         tick_id,
         scheduled_for,
         decision,
+        missed: None,
     }
 }

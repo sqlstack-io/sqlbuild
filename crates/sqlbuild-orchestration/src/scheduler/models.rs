@@ -118,6 +118,17 @@ pub struct TickAction {
     pub tick_id: Uuid,
     pub scheduled_for: DateTime<Utc>,
     pub decision: TickDecision,
+    /// The earlier due times this tick folded into its one decision, after a gap with no scheduler; none when it is on time.
+    pub missed: Option<MissedTimes>,
+}
+
+/// The due times a catch-up tick covers: how many, its own included, and the first and last of those before its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissedTimes {
+    /// At least 2; one more than `MISSED_COUNT_LIMIT` when it covers more than that.
+    pub count: i64,
+    pub first: DateTime<Utc>,
+    pub last: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -163,6 +174,15 @@ pub struct TickRecord {
     pub run_id: Option<Uuid>,
     pub covered_by_run_id: Option<Uuid>,
     pub active_run_id: Option<Uuid>,
+    /// After a gap with no scheduler, how many due times this tick covers, its own included (100,001 above 100,000); null when on time.
+    #[serde(default)]
+    pub missed_count: Option<i64>,
+    /// The first due time it covers before its own; null with `missed_count`.
+    #[serde(default)]
+    pub first_missed_at: Option<DateTime<Utc>>,
+    /// The last due time it covers before its own; null with `missed_count`.
+    #[serde(default)]
+    pub last_missed_at: Option<DateTime<Utc>>,
 }
 
 /// Which due triggers a scheduler drain evaluates.

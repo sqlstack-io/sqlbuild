@@ -309,10 +309,11 @@ export class RealServer {
 	/**
 	 * Kills the scheduler's leader outright, as a crash would, and returns the lease before and after the standby
 	 * takes it over. First every run ends, since a worker reports to the server that launched it, and the location,
-	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. The
-	 * killed server then starts again as the new standby.
+	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. With
+	 * `whileNoneLeads`, the standby is stopped before the kill and started again once it resolves, so no server leads
+	 * for as long as it takes. The killed server then starts again as the new standby.
 	 */
-	async killLeader(beforeKill?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
+	async killLeader(beforeKill?: () => Promise<void>, whileNoneLeads?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
 		const standby = this.standby;
 		if (!standby) throw new Error('killLeader needs addStandby first');
 		await this.until('every run to end', async () => (await this.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)));
@@ -330,7 +331,12 @@ export class RealServer {
 		const before = this.lease();
 		if (!before) throw new Error('no server holds the scheduler lease to kill');
 
+		if (whileNoneLeads) await this.stop(standby.child);
 		await this.kill(this.serverChild!);
+		if (whileNoneLeads) {
+			await whileNoneLeads();
+			await this.startStandby();
+		}
 		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
 		const after = this.lease()!;
 
