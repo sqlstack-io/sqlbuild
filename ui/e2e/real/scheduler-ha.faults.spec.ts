@@ -175,10 +175,11 @@ test('several schedule times that fall while no server leads tick once, recordin
 	const { after } = await server.killLeader(
 		async () => {
 			await server.until(
-				'early in a minute, after its tick, with no run active',
+				'early in a minute, after its on-time tick, with no run active',
 				async () => {
 					const second = Number(sql(`SELECT extract(second FROM now())`));
-					const ticked = sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for = date_trunc('minute', now())`) === '1';
+					const ticked =
+						sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND scheduled_for = date_trunc('minute', now()) AND missed_count IS NULL`) === '1';
 					return second >= 10 && second < 40 && ticked && (await server.runs()).every((r) => ended(r.status));
 				},
 				120_000
