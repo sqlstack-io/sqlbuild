@@ -91,6 +91,7 @@ def test_given_two_memory_projects_in_one_process_when_one_builds_then_the_other
             description="connection with no database",
             connection_toml="",
             expected_fragments=(
+                "A701",
                 "the DuckDB connection has no `database`",
                 "Set `database` to a file path, or `:memory:` for a throwaway database.",
             ),
