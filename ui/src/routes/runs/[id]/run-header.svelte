@@ -49,7 +49,7 @@
 				: run.work.command === 'janitor'
 					? { text: 'janitor', title: `Cleans up what ${run.target} no longer builds` }
 					: null,
-			run.parentRunId ? { text: `in group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the group run this job ran in' } : null,
+			run.parentRunId ? { text: `in job group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the job group run this job ran in' } : null,
 			run.triggerId
 				? { text: `${runOriginLabel[run.origin].toLowerCase()}${run.triggerName ? `: ${run.triggerName}` : ''}`, href: `/triggers/${run.triggerId}`, title: 'Open what started this run' }
 				: run.rerunOfRunId

@@ -711,7 +711,7 @@ export class MockOperate {
 		const group = this.#require(groupRunId);
 		if (!isActive(group.run.status)) throw new ApiError('group run has ended; start a new run instead', 400);
 		const attempts = this.#children(group).filter((c) => c.run.jobKey === jobKey);
-		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this group run`, 400);
+		if (!attempts.length) throw new ApiError(`${jobKey} is not a member of this job group run`, 400);
 		const latest = attempts.reduce((a, b) => ((b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a));
 		if (isActive(latest.run.status)) throw new ApiError(`${jobKey} is still queued or running`, 400);
 		const nodes = retry === 'whole_job' ? latest.script.nodes : this.#nodesOf(latest, Date.now()).filter((n) => n.status !== 'success' && n.status !== 'warn').map((n) => n.nodeKey);

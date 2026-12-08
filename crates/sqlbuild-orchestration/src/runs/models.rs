@@ -1587,10 +1587,10 @@ impl JobGroupContext {
     pub(crate) fn no_member(&self, job: &str) -> crate::store::errors::ControlError {
         let message = if self.unreadable.iter().any(|member| member.job_key == job) {
             format!(
-                "{job}'s stored run record can't be read, so this group run can't retry or cancel it; start a new run instead"
+                "{job}'s stored run record can't be read, so this job group run can't retry or cancel it; start a new run instead"
             )
         } else {
-            format!("{job} is not a member of this group run")
+            format!("{job} is not a member of this job group run")
         };
         crate::store::errors::ControlError::Invalid(message)
     }

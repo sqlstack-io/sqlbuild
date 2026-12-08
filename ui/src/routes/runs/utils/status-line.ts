@@ -44,8 +44,8 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 		case 'cancelled':
 			return { text: run.statusReason?.startsWith('Cancelled') ? run.statusReason : 'Cancelled', tone: 'muted' };
 		case 'blocked':
-			return { text: outcomeCounts(run.nodeCounts) || 'Blocked', tone: 'muted', title: run.statusReason ?? 'A node in another job of its group did not succeed' };
+			return { text: outcomeCounts(run.nodeCounts) || 'Blocked', tone: 'muted', title: run.statusReason ?? 'A node in another job of its job group did not succeed' };
 		case 'skipped':
-			return { text: run.statusReason ? run.statusReason.charAt(0).toUpperCase() + run.statusReason.slice(1) : 'Skipped', tone: 'muted', title: 'Its group did not run it because a job it depends on failed' };
+			return { text: run.statusReason ? run.statusReason.charAt(0).toUpperCase() + run.statusReason.slice(1) : 'Skipped', tone: 'muted', title: 'Its job group did not run it because a job it depends on failed' };
 	}
 }

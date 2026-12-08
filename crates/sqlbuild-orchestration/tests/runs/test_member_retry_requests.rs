@@ -342,7 +342,7 @@ fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_
     let expected_refusals = [
         "invalid control-plane data: staging_job is still queued or running",
         "invalid control-plane data: marts_job is still queued or running",
-        "invalid control-plane data: inventory_job is not a member of this group run",
+        "invalid control-plane data: inventory_job is not a member of this job group run",
         "control-plane operation denied: missing run.rerun permission for this target",
         "invalid control-plane data: staging_job has no unfinished nodes; retry the whole job instead",
         "invalid control-plane data: group run has ended; start a new run instead",

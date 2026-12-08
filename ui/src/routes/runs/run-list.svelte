@@ -76,7 +76,7 @@
 							{/if}
 						</div>
 						{#if d.child || (list.params.children && r.parentRunId)}
-							<div class="cell-desc">in group <a href={to(`/runs/${r.parentRunId}`)}>{shortRunId(r.parentRunId ?? '')}</a></div>
+							<div class="cell-desc">in job group <a href={to(`/runs/${r.parentRunId}`)}>{shortRunId(r.parentRunId ?? '')}</a></div>
 						{/if}
 					</td>
 					<td class="what">

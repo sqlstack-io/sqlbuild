@@ -497,7 +497,7 @@ pub(crate) fn run_location<'py>(
                 write_stderr(
                     py,
                     &format!(
-                        "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                        "Snapshot {} was published, but its file copy could not be kept, so a job group member that starts on it after a newer version fails: {error}\n",
                         record.snapshot_id
                     ),
                 )?;

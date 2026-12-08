@@ -510,7 +510,7 @@ async fn first_attempt(
     )
     .await?;
     let first = rows.into_iter().next().ok_or_else(|| {
-        ControlError::Invalid(format!("{job_key} has no first attempt in this group run"))
+        ControlError::Invalid(format!("{job_key} has no first attempt in this job group run"))
     })?;
     let first: RunRequest = serde_json::from_value(first["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;

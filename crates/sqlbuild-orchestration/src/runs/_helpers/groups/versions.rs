@@ -166,7 +166,7 @@ async fn version_fit(
     let Some(group) = definitions.groups.get(group_key) else {
         return Ok((
             transaction,
-            Fit::Skipped("group_removed", format!("removes the group {group_key}")),
+            Fit::Skipped("group_removed", format!("removes the job group {group_key}")),
         ));
     };
     let Some(job) = definitions

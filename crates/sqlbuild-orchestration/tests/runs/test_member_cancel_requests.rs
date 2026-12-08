@@ -37,7 +37,7 @@ fn given_a_running_group_when_a_person_cancels_a_queued_member_then_it_ends_canc
     let expected_refusals = [
         "control-plane operation denied: missing run.cancel permission for this target",
         "invalid control-plane data: member cancel needs a reason",
-        "invalid control-plane data: inventory_job is not a member of this group run",
+        "invalid control-plane data: inventory_job is not a member of this job group run",
     ];
     let expected_ended_refusal = "invalid control-plane data: marts_job already ended cancelled; only a queued or running member can be cancelled";
     let expected_group = (

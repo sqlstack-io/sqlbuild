@@ -182,7 +182,7 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 		case 'upstream_job':
 			return [{ text: 'After ' }, { text: wait.jobKey || shortRunId(wait.runId), href: `/runs/${wait.runId}` }, ...(wait.attempt ? [{ text: ' · retrying' }] : [])];
 		case 'group_parent':
-			return [{ text: 'Group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
+			return [{ text: 'Job group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
 		case 'retry_delay':
 			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
 	}

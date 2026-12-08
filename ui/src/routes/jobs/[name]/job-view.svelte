@@ -221,7 +221,7 @@
 	{#if job.error}
 		<div class="msg err">Couldn't load this job: {job.error}</div>
 	{:else if job.data === null}
-		<div class="msg">No job or group <code>{name}</code> in {app.location?.name}.</div>
+		<div class="msg">No job or job group <code>{name}</code> in {app.location?.name}.</div>
 	{/if}
 	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
 
@@ -239,7 +239,7 @@
 			<div class="flex min-h-0 flex-1">
 				<div class="canvas">
 					{#if def.kind === 'job_group' && !def.groupMembers?.length}
-						<p class="faint graph-wait">{def.groupMembers ? 'This group has no member jobs.' : "The server doesn't report this group's member jobs."}</p>
+						<p class="faint graph-wait">{def.groupMembers ? 'This job group has no member jobs.' : "The server doesn't report this job group's member jobs."}</p>
 					{:else if def.kind === 'job_group' && !memberJobs.data}
 						<!-- Members are drawn once the jobs list says where each is declared, so the graph opens by folder rather than redrawing. -->
 						<div class="graph-wait">{#if memberJobs.error}<p class="msg err">Couldn't load the member jobs: {memberJobs.error}</p>{:else}<Loading />{/if}</div>
@@ -368,7 +368,7 @@
 								{#if def.owner}<div><dt>Owner</dt><dd>{def.owner}</dd></div>{/if}
 								{#if def.sourceFile}<div><dt>Defined in</dt><dd class="path"><PathTail path={def.sourceFile} /></dd></div>{/if}
 								{#if def.memberOf?.length}
-									<div><dt>In groups</dt><dd>{#each def.memberOf as g, i (g)}{i ? ', ' : ''}<a href={to(`/jobs/${g}`)}>{g}</a>{/each}</dd></div>
+									<div><dt>In job groups</dt><dd>{#each def.memberOf as g, i (g)}{i ? ', ' : ''}<a href={to(`/jobs/${g}`)}>{g}</a>{/each}</dd></div>
 								{/if}
 							</dl>
 						</InspectorSection>
@@ -431,7 +431,7 @@
 					<tr onclick={(e) => openRow(e, `/runs/${r.id}`)}>
 						<td><i class="dot" style:background={runStatusTone[r.status]}></i>{runStatusLabel[r.status]}</td>
 						<td><a href={to(`/runs/${r.id}`)} class="mono" title={r.id}>{shortRunId(r.id)}</a>{#if r.narrowing}<span class="part" title="Ran part of the job: sqb build {narrowingText(r.narrowing)}">part</span>{/if}</td>
-						<td class="faint">{runOriginLabel[r.origin]}{r.parentRunId ? ` in group run ${shortRunId(r.parentRunId)}` : r.triggerName ? ` · ${r.triggerName}` : ''}</td>
+						<td class="faint">{runOriginLabel[r.origin]}{r.parentRunId ? ` in job group run ${shortRunId(r.parentRunId)}` : r.triggerName ? ` · ${r.triggerName}` : ''}</td>
 						<td class="faint">{formatNodeCounts(r.nodeCounts)}</td>
 						<td class="faint">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</td>
 						<td class="faint" title={formatStamp(r.queuedAt)}>{formatAgo(r.startedAt ?? r.queuedAt, app.now)}</td>

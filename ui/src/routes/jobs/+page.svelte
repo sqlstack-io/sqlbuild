@@ -95,7 +95,7 @@
 <ListToolbar
 	loading={jobs.data === undefined}
 	bind:query
-	placeholder="Search jobs and groups"
+	placeholder="Search jobs and job groups"
 	total="{filtered.length} of {all.length}"
 	counts={[
 		{ tone: 'var(--sb-success)', count: scheduledCount, label: 'start automatically' },

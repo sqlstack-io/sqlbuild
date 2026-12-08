@@ -1952,7 +1952,7 @@ pub(crate) async fn compile_next_generation(
             drop(write_output(&[(
                 Stream::Stderr,
                 &format!(
-                    "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                    "Snapshot {} was published, but its file copy could not be kept, so a job group member that starts on it after a newer version fails: {error}\n",
                     loaded.snapshot_id
                 ),
             )]));

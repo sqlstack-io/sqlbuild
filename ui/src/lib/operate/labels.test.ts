@@ -17,7 +17,7 @@ describe('operate labels are short facts', () => {
 		expect(text({ kind: 'earlier_run', runId: 'run-2', pool: 'warehouse_heavy' } as QueueWait)).toBe('Behind run 2 · warehouse_heavy pool');
 		expect(text({ kind: 'job_running', runId: 'run-3' } as QueueWait)).toBe('Job running · run 3');
 		expect(text({ kind: 'upstream_job', runId: 'run-4', jobKey: 'orders', attempt: null } as QueueWait)).toBe('After orders');
-		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Group run 5 not started');
+		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Job group run 5 not started');
 	});
 
 	it('words a local database file wait, naming a holder or an earlier run only in the same target', () => {

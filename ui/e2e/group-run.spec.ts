@@ -1230,13 +1230,13 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await expect(note).toHaveClass(/\bwarn\b/);
 
 	run.skippedVersions = [
-		{ generation: 3, job_key: 'load_orders', reason_code: 'group_removed', message: 'removes the group nightly' },
-		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the group nightly' }
+		{ generation: 3, job_key: 'load_orders', reason_code: 'group_removed', message: 'removes the job group nightly' },
+		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the job group nightly' }
 	];
 	await page.reload();
-	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the group', { timeout: 20_000 });
+	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the job group', { timeout: 20_000 });
 	await note.click();
-	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
+	await expect(page.getByText('Not used: removes the job group nightly')).toHaveCount(1);
 });
 
 test('a group run names the jobs a failure held back, says on each row what held it, and its +N shows them all; idle ticks stay within budget', async ({ page }) => {
