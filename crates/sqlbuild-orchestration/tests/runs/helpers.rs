@@ -857,3 +857,77 @@ pub(crate) fn run_numbers(listing: &RunListing) -> (Vec<u128>, Vec<u128>) {
             .collect(),
     )
 }
+
+/// A published `daily` group of three loads, from DuckShop's `group_unreadable_member` case, with `dependency_failure` as its members' policies (customers reads orders), queued and admitted: its location, snapshot and the scheduler's lease.
+pub(crate) async fn started_daily_group(
+    store: &ControlStore,
+    dependency_failure: Value,
+) -> (Uuid, Uuid, SchedulerLease) {
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("location");
+    let mut input = snapshot(location);
+    input
+        .nodes
+        .get_mut("customers")
+        .expect("customers")
+        .definition["deps"] = json!(["orders"]);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/group_unreadable_member.json");
+    let case: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("DuckShop group"))
+        .expect("group case");
+    input.documents.insert("jobs".into(), case["jobs"].clone());
+    let mut groups = case["groups"].clone();
+    groups["daily"]["dependency_failure"] = dependency_failure;
+    input.documents.insert("groups".into(), groups);
+    let published = publish_snapshot(store, &input).await.expect("publish");
+    let actor = AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    request_job_run(
+        store,
+        (&actor, None),
+        &JobRunRequest {
+            run_id: Uuid::now_v7(),
+            location_id: location,
+            target: "development".into(),
+            job_key: "daily".into(),
+            reason: "Load the warehouse once".into(),
+            priority: 1,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("queue group");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    advance_groups(
+        store,
+        &lease,
+        (&BTreeMap::new(), Some((location, "development"))),
+    )
+    .await
+    .expect("admit group");
+    (location, published.snapshot_id, lease)
+}
+
+/// Replace the stored request of the group member running `job` with one no release reads.
+pub(crate) async fn make_unreadable(store: &ControlStore, job: &str) {
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_runs SET request_json='{}' WHERE job_key=$1 AND parent_run_id IS NOT NULL",
+        vec![Parameter::Text(job.into())],
+    )
+    .await
+    .expect("store a request no release reads");
+    commit(transaction).await.expect("commit");
+}

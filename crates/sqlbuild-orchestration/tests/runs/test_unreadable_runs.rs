@@ -1,18 +1,28 @@
 //! A run row the store can't read is named by a marker in its listing window; the rows beside it still list and page, and a queued one fails on its own instead of stopping admission.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::constants::RUN_TERMINATED_EVENT;
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::RunReasonCode;
+use crate::runs::models::{
+    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome,
+    RunReasonCode,
+};
+use crate::runs::tests::claim_helpers::{finish, succeed};
 use crate::runs::tests::helpers::{
-    json_column, listed, request, request_runs, rows, run_numbers, snapshot,
+    json_column, listed, make_unreadable, request, request_runs, rows, run_numbers, snapshot,
+    started_daily_group,
 };
 use crate::runs::tests::test_types::{
-    UnaddressableQueuedRunTestCase, UnreadableQueuedRunTestCase, UnreadableRunTestCase,
+    UnaddressableQueuedRunTestCase, UnreadableCancelTestCase, UnreadableGroupMemberTestCase,
+    UnreadableQueuedRunTestCase, UnreadableRunTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -304,6 +314,355 @@ fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then
                         .collect::<Vec<_>>(),
                 ),
                 "{}: the scheduler skips the row it can't address, leaves it as it is, and admits the others",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and_advances_then_it_fails_as_a_member_under_the_groups_rules_and_other_runs_carry_on()
+ {
+    let test_cases = [
+        UnreadableGroupMemberTestCase {
+            description: "SQLite, partial by default",
+            backend: Backend::Sqlite,
+            dependency_failure: serde_json::json!({}),
+            expected_claimed: BTreeSet::from(["adhoc", "build_customers", "load_inventory"]),
+            expected_skipped_nodes: vec![BTreeMap::from([("customers", "orders")])],
+            expected_ended: vec![
+                ("build_customers", "success", "synthetic child completed"),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+        UnreadableGroupMemberTestCase {
+            description: "SQLite, skip",
+            backend: Backend::Sqlite,
+            dependency_failure: serde_json::json!({"build_customers": "skip"}),
+            expected_claimed: BTreeSet::from(["adhoc", "load_inventory"]),
+            expected_skipped_nodes: Vec::new(),
+            expected_ended: vec![
+                (
+                    "build_customers",
+                    "skipped",
+                    "skipped because load_orders did not succeed",
+                ),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+        UnreadableGroupMemberTestCase {
+            description: "PostgreSQL, partial by default",
+            backend: Backend::Postgres,
+            dependency_failure: serde_json::json!({}),
+            expected_claimed: BTreeSet::from(["adhoc", "build_customers", "load_inventory"]),
+            expected_skipped_nodes: vec![BTreeMap::from([("customers", "orders")])],
+            expected_ended: vec![
+                ("build_customers", "success", "synthetic child completed"),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+        UnreadableGroupMemberTestCase {
+            description: "PostgreSQL, skip",
+            backend: Backend::Postgres,
+            dependency_failure: serde_json::json!({"build_customers": "skip"}),
+            expected_claimed: BTreeSet::from(["adhoc", "load_inventory"]),
+            expected_skipped_nodes: Vec::new(),
+            expected_ended: vec![
+                (
+                    "build_customers",
+                    "skipped",
+                    "skipped because load_orders did not succeed",
+                ),
+                (
+                    "daily",
+                    "failed",
+                    "all group children have durable terminal outcomes",
+                ),
+                ("load_inventory", "success", "synthetic child completed"),
+                (
+                    "load_orders",
+                    "failed",
+                    "run_record_unreadable: missing field `run_id`",
+                ),
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let (location, snapshot_id, lease) =
+                started_daily_group(store, test_case.dependency_failure).await;
+            let limits = BTreeMap::new();
+            let dispatch = RunDispatch::from(Some((location, "development")));
+            make_unreadable(store, "load_orders").await;
+            request_runs(
+                store,
+                &[request((location, snapshot_id), 99, 0, &["products"])],
+            )
+            .await;
+            let mut claimed: Vec<RunClaim> = Vec::new();
+            for _ in 0..4 {
+                claimed.extend(
+                    claim_next_run(store, &lease, &limits, dispatch)
+                        .await
+                        .expect("claim while the group has an unreadable member"),
+                );
+            }
+            advance_groups(store, &lease, (&limits, dispatch))
+                .await
+                .expect("advance the group past its unreadable member");
+            let mut skipped_by_dependant: Vec<BTreeMap<String, String>> = Vec::new();
+            for claim in claimed
+                .iter()
+                .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
+            {
+                let transaction = begin(store, TransactionMode::Read).await.expect("read");
+                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
+                    .await
+                    .expect("nodes build_customers skips");
+                commit(transaction).await.expect("commit");
+                skipped_by_dependant.push(skipped);
+            }
+            for claim in claimed
+                .iter()
+                .filter(|claim| claim.request.job_key.is_some())
+            {
+                succeed(store, claim).await;
+            }
+            advance_groups(store, &lease, (&limits, dispatch))
+                .await
+                .expect("finish the group");
+            let ended: Vec<(String, String, String)> = rows(
+                store,
+                "SELECT job_key AS job, status, COALESCE(status_reason, '') AS reason \
+                 FROM sqb_runs WHERE job_key IS NOT NULL ORDER BY job",
+                vec![],
+            )
+            .await
+            .into_iter()
+            .map(|row| {
+                (
+                    row["job"].as_str().unwrap_or_default().to_owned(),
+                    row["status"].as_str().unwrap_or_default().to_owned(),
+                    row["reason"].as_str().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+
+            assert_eq!(
+                (
+                    claimed
+                        .iter()
+                        .map(|claim| claim.request.job_key.as_deref().unwrap_or("adhoc"))
+                        .collect::<BTreeSet<_>>(),
+                    skipped_by_dependant,
+                    ended,
+                ),
+                (
+                    test_case.expected_claimed,
+                    test_case
+                        .expected_skipped_nodes
+                        .into_iter()
+                        .map(|skipped| {
+                            skipped
+                                .into_iter()
+                                .map(|(node, cause)| (node.to_owned(), cause.to_owned()))
+                                .collect::<BTreeMap<_, _>>()
+                        })
+                        .collect::<Vec<_>>(),
+                    test_case
+                        .expected_ended
+                        .into_iter()
+                        .map(|(job, status, reason)| (
+                            job.to_owned(),
+                            status.to_owned(),
+                            reason.to_owned()
+                        ))
+                        .collect::<Vec<_>>(),
+                ),
+                "{}: the unreadable member fails on its own, its dependant follows its policy as after any member failure, the independent member and an unrelated run are claimed, and the group ends failed",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_running_member_whose_record_becomes_unreadable_when_it_or_its_group_is_cancelled_then_the_cancel_reaches_it_and_the_group_ends_cancelled()
+ {
+    let test_cases = [
+        UnreadableCancelTestCase {
+            description: "SQLite, the member is cancelled",
+            backend: Backend::Sqlite,
+            cancel_group: false,
+            expected_cancel: (true, "cancelled", "cancelled"),
+        },
+        UnreadableCancelTestCase {
+            description: "SQLite, the group is cancelled",
+            backend: Backend::Sqlite,
+            cancel_group: true,
+            expected_cancel: (true, "cancelled", "cancelled"),
+        },
+        UnreadableCancelTestCase {
+            description: "PostgreSQL, the group is cancelled",
+            backend: Backend::Postgres,
+            cancel_group: true,
+            expected_cancel: (true, "cancelled", "cancelled"),
+        },
+        UnreadableCancelTestCase {
+            description: "PostgreSQL, the member is cancelled",
+            backend: Backend::Postgres,
+            cancel_group: false,
+            expected_cancel: (true, "cancelled", "cancelled"),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let (location, _, lease) = started_daily_group(store, serde_json::json!({})).await;
+            let limits = BTreeMap::new();
+            let dispatch = RunDispatch::from(Some((location, "development")));
+            let mut claimed: Vec<RunClaim> = Vec::new();
+            for _ in 0..2 {
+                claimed.extend(
+                    claim_next_run(store, &lease, &limits, dispatch)
+                        .await
+                        .expect("claim the independent members"),
+                );
+            }
+            let orders = claimed
+                .iter()
+                .find(|claim| claim.request.job_key.as_deref() == Some("load_orders"))
+                .expect("load_orders claimed")
+                .clone();
+            let cancelled = [
+                (orders.request.run_id, !test_case.cancel_group),
+                (
+                    orders.request.parent_run_id.expect("group"),
+                    test_case.cancel_group,
+                ),
+            ]
+            .into_iter()
+            .filter_map(|(run_id, chosen)| chosen.then_some(run_id));
+            make_unreadable(store, "load_orders").await;
+            let operator = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "operator".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            for run_id in cancelled {
+                change_run(
+                    store,
+                    RunAuthority::Operator(&operator),
+                    &RunChangeRequest {
+                        event_id: Uuid::now_v7(),
+                        run_id,
+                        claim_id: None,
+                        change: RunChange::CancelRequested {
+                            actor: "test-operator".into(),
+                            reason: "Stop the orders load".into(),
+                        },
+                    },
+                )
+                .await
+                .expect("request the cancel");
+            }
+            advance_groups(store, &lease, (&limits, dispatch))
+                .await
+                .expect("pass the group's cancel to its members");
+            let requested = !rows(
+                store,
+                "SELECT 1 AS requested FROM sqb_runs WHERE run_id=$1 AND cancel_requested_at IS NOT NULL",
+                vec![Parameter::Id(orders.request.run_id)],
+            )
+            .await
+            .is_empty();
+            let outcomes = BTreeMap::from([(
+                orders.request.run_id,
+                (NodeOutcome::Cancelled, RunOutcome::Cancelled),
+            )]);
+            for claim in &claimed {
+                finish(
+                    store,
+                    claim,
+                    outcomes
+                        .get(&claim.request.run_id)
+                        .copied()
+                        .unwrap_or((NodeOutcome::Success, RunOutcome::Success)),
+                )
+                .await;
+            }
+            advance_groups(store, &lease, (&limits, dispatch))
+                .await
+                .expect("advance the group past load_orders");
+            let rest = claim_next_run(store, &lease, &limits, dispatch)
+                .await
+                .expect("claim what the group still runs");
+            for claim in rest.iter() {
+                succeed(store, claim).await;
+            }
+            advance_groups(store, &lease, (&limits, dispatch))
+                .await
+                .expect("finish the group");
+            let status = |job: &'static str| {
+                rows(
+                    store,
+                    "SELECT status FROM sqb_runs WHERE job_key=$1 ORDER BY queued_at DESC LIMIT 1",
+                    vec![Parameter::Text(job.into())],
+                )
+            };
+            let (orders_status, group_status) =
+                (status("load_orders").await, status("daily").await);
+
+            assert_eq!(
+                (
+                    requested,
+                    orders_status[0]["status"].as_str().unwrap_or_default(),
+                    group_status[0]["status"].as_str().unwrap_or_default(),
+                ),
+                test_case.expected_cancel,
+                "{}: the cancel reaches the member whose record can't be read, and the group ends cancelled, not failed",
                 test_case.description
             );
             close_test_store(fixture).await;

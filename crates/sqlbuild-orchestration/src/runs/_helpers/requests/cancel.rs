@@ -90,9 +90,7 @@ pub(crate) async fn cancel_member_in(
         return Err(ControlError::Invalid("member cancel needs a reason".into()));
     }
     let Some(member) = member else {
-        return Err(ControlError::Invalid(format!(
-            "{job} is not a member of this group run"
-        )));
+        return Err(group.no_member(job));
     };
     let (transaction, replayed) = query(
         transaction,
