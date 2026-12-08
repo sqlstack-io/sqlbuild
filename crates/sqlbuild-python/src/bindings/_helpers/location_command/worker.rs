@@ -1,6 +1,7 @@
 //! Execute only the API's frozen request after compiling and verifying the unmodified baseline.
 
 use sqlbuild_core::process_environment::constants::ENV_FILE_ERROR_VARIABLE;
+use sqlbuild_core::process_environment::main::env_file_read_line::env_file_read_line;
 use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
 use sqlbuild_python_compile::provider_check::main::key_secret_blocks::key_secret_blocks;
 use sqlbuild_python_compile::provider_check::main::missing_secret_failures::missing_secret_failures;
@@ -175,15 +176,17 @@ fn command_request<'py>(
         ));
     }
     let mut request = Invocation::new(&args)?.value(route.arguments[0].source)?;
-    if command == RunCommand::Build {
-        request = replaced(
+    request = match command {
+        RunCommand::Build => replaced(
             &request,
             &[
                 ("discovered_inputs", discovered.clone()),
                 ("compiled_project", compiled.clone()),
             ],
-        )?;
-    }
+        )?,
+        RunCommand::Clone => replaced(&request, &[("discovered_inputs", discovered.clone())])?,
+        _ => request,
+    };
     let given: BTreeSet<String> = settings.keys().cloned().collect();
     let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
         job,
@@ -322,6 +325,9 @@ pub(super) fn execute_worker<'py>(
 ) -> PyResult<i32> {
     let discovered = project.discovered.clone();
     write_stderr(py, "Verifying frozen run inputs...\n")?;
+    if let Some(line) = env_file_read_line() {
+        write_stderr(py, &line)?;
+    }
     let owner = Bound::new(
         py,
         NativeOrchestrationWorker::start(

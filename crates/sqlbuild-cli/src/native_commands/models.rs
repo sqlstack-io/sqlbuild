@@ -378,6 +378,8 @@ pub(crate) struct LocationCompiler {
     pub(crate) stdin: tokio::process::ChildStdin,
     pub(crate) stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
     pub(crate) python_sources: Vec<PathStamp>,
+    /// The environment the interpreter started with, the env file marker aside, sorted.
+    pub(crate) environment: Vec<(std::ffi::OsString, std::ffi::OsString)>,
     /// What this interpreter's sinks had delivered at its last check.
     pub(crate) sinks: SinkTally,
 }

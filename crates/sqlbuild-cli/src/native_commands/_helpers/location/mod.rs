@@ -16,6 +16,7 @@ pub(crate) mod execution;
 pub(crate) mod group_plan;
 pub(crate) mod health;
 pub(crate) mod held_copy;
+pub(crate) mod history_read;
 pub(crate) mod lookup_failure;
 pub(crate) mod plan_document;
 pub(crate) mod plan_request;

@@ -31,12 +31,14 @@ fn given_an_overlay_when_reading_the_environment_then_it_sets_unsets_and_carries
             target: Some("dev".into()),
             path: Some("/work/shop/.env".into()),
             loaded: true,
-            names: vec![name.into()],
-            overridden: vec!["HOME".into()],
+            modified: Some("2026-12-08T12:00:00Z".into()),
+            names: vec![name.into(), "HOME".into()],
+            differing: vec!["HOME".into()],
         };
         install_environment_overlay(EnvironmentOverlay {
             set: vec![
                 (OsString::from(name), OsString::from(value)),
+                (OsString::from("HOME"), OsString::from("/from/file")),
                 (
                     OsString::from(ENV_FILE_MARKER_VARIABLE),
                     OsString::from(marker_json(&marker)),
@@ -79,6 +81,15 @@ fn given_an_overlay_when_reading_the_environment_then_it_sets_unsets_and_carries
                 .iter()
                 .all(|(listed, _)| listed != name && listed != ENV_FILE_MARKER_VARIABLE),
             "{}: children start without the file's variables or its marker",
+            test_case.description
+        );
+        assert_eq!(
+            for_children
+                .iter()
+                .find(|(listed, _)| listed == "HOME")
+                .map(|(_, home)| home.clone()),
+            std::env::var_os("HOME"),
+            "{}: a variable the file replaced goes back to the inherited value for children",
             test_case.description
         );
         assert_eq!(environment_var_os(name), None, "{}", test_case.description);

@@ -104,14 +104,18 @@ BUILD: tuple[str, ...] = (
             expected_region="from-file",
         ),
         EnvFileE2ETestCase(
-            description="a variable already in the environment wins over the file",
+            description="the file wins over a variable already in the environment, naming it",
             project_toml="",
             files={".env": (ENV_FILE, PRIVATE)},
             command=BUILD,
             env={REGION_VARIABLE: "from-environment"},
             expected_exit_code=0,
-            expected_output_fragments=("Completed successfully",),
-            expected_region="from-environment",
+            expected_output_fragments=(
+                "Completed successfully",
+                f"{REGION_VARIABLE}: env_file value used; the environment's differs",
+            ),
+            expected_region="from-file",
+            unexpected_output_fragments=("from-environment", TOKEN_VALUE),
         ),
         EnvFileE2ETestCase(
             description="the selected target's env_file replaces the project default",
@@ -173,7 +177,7 @@ BUILD: tuple[str, ...] = (
             env={},
             expected_exit_code=0,
             expected_output_fragments=(
-                "/.env [OK loaded, 2 variables]\n",
+                "/.env [OK loaded, 2 variables, modified ",
                 f"  settings_api: {TOKEN_VARIABLE} [OK set from env file]\n",
             ),
             expected_region="",
@@ -182,7 +186,7 @@ BUILD: tuple[str, ...] = (
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_project_env_file_when_running_commands_then_providers_read_it_and_the_environment_wins(
+def test_given_a_project_env_file_when_running_commands_then_providers_read_it_over_the_environment(
     test_case: EnvFileE2ETestCase,
     tmp_path: Path,
 ) -> None:

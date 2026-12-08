@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.327.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.326.0...v0.327.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** name the run holding a node's write claim on its timeline row ([#2080](https://github.com/sqlstack-io/sqlbuild/issues/2080)) ([939bbd2](https://github.com/sqlstack-io/sqlbuild/commit/939bbd2c1dd434ee0f1cd81ac78d9e48ccb8aa90))
+
+
+### Bug Fixes
+
+* create a contracted table in declared order when compile can't name its columns ([#2079](https://github.com/sqlstack-io/sqlbuild/issues/2079)) ([9366776](https://github.com/sqlstack-io/sqlbuild/commit/9366776b07b0318b9e10bea259b244fda31c4382))
+
 ## [0.326.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.325.0...v0.326.0) (2026-12-08)
 
 

@@ -308,6 +308,23 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
+// A node held back by another run's write claim names that run and its job; a node only waiting to start says so.
+test("a node waiting for another run's write claim names the holder on its timeline row", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 2);
+	const [holder, waiter] = run.members;
+	const [claimed, free] = Object.keys(waiter.nodes);
+	holder.nodes[Object.keys(holder.nodes)[0]] = 'running';
+	waiter.waitingFor = [{ node_key: claimed, run_id: holder.id }];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open stage_orders' }).click({ timeout: 20_000 });
+	const note = tree.locator(`[data-row$="${claimed}"] .note`);
+	await expect(note).toHaveText(`waiting for the claim, held by run ${holder.id.slice(0, 8)} (load_orders)`);
+	await expect(note.getByRole('link')).toHaveAttribute('href', `/runs/${holder.id}`);
+	await expect(tree.locator(`[data-row$="${free}"] .note`)).toHaveText('ready · waiting to start');
+});
+
 // A job whose worker started but whose nodes haven't has no node work to draw: its bar runs from the worker's start.
 test("a preparing job's timeline row draws one bar from its worker's start", async ({ page }) => {
 	const { fake, run } = server(['load_orders'], 3);

@@ -36,3 +36,6 @@ pub(crate) const MODEL_RESOURCE_TYPE: &str = "model";
 pub(crate) const VIEW_MATERIALIZATION: &str = "view";
 /// The `language` of a Python function.
 pub(crate) const PYTHON_FUNCTION_LANGUAGE: &str = "python";
+
+/// The clone phase that plans entries from the compiled projects.
+pub const PLANNING_PHASE: &str = "planning";
