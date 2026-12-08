@@ -115,7 +115,7 @@ fn given_selectors_when_resolving_then_keys_match_python() {
             description: "tag:daily,sql/models/mart/items",
             select: &["tag:daily,sql/models/mart/items"],
             exclude: &[],
-            expected_keys: &[("model", "order_items"), ("udf", "tax")],
+            expected_keys: &[("model", "order_items")],
         },
         SelectorTestCase {
             description: "orders customers",

@@ -52,18 +52,35 @@ pub(crate) fn resolve(
     let excluded: Keys = tokens(graph, exclude)?;
     let scoped: Keys = selected.difference(&excluded).cloned().collect();
     Ok(build_resources(graph, &scoped, BuildResources::SELECTION)
-        .into_iter()
+        .difference(&excluded)
+        .cloned()
         .collect())
 }
 
-/// Python's `expand_required_build_resources`: functions and seeds a selected scope needs; one walk from every selected key reaches the union of their upstream closures.
+/// Python's `expand_required_build_resources`: the functions a selected scope calls, with the functions those call, and the seeds anywhere upstream of it.
 pub(crate) fn build_resources(
     graph: &ProjectGraph,
     selected: &Keys,
     include: BuildResources,
 ) -> Keys {
     let mut expanded: Keys = selected.clone();
-    if include.upstream_functions || include.upstream_seeds {
+    if include.upstream_functions {
+        let called = selected
+            .iter()
+            .flat_map(|key| graph.edges(key, Direction::Upstream))
+            .filter(|upstream| is_function(upstream));
+        let mut reached: HashSet<&ObjectKey> = called.clone().collect();
+        let Ok(()) = breadth_first_reach(called, None, &mut reached, |current| {
+            Ok::<_, Infallible>(
+                graph
+                    .edges(current, Direction::Upstream)
+                    .iter()
+                    .filter(|upstream| is_function(upstream)),
+            )
+        });
+        expanded.extend(reached.into_iter().cloned());
+    }
+    if include.upstream_seeds {
         let mut reached: HashSet<&ObjectKey> = HashSet::new();
         let Ok(()) = breadth_first_reach(selected, None, &mut reached, |current| {
             Ok::<_, Infallible>(graph.edges(current, Direction::Upstream))
@@ -71,10 +88,7 @@ pub(crate) fn build_resources(
         expanded.extend(
             reached
                 .into_iter()
-                .filter(|upstream| {
-                    (include.upstream_functions && is_function(upstream))
-                        || (include.upstream_seeds && upstream.0 == SEED_RESOURCE)
-                })
+                .filter(|upstream| upstream.0 == SEED_RESOURCE)
                 .cloned(),
         );
     }

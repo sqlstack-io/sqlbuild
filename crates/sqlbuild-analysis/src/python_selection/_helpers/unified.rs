@@ -78,7 +78,7 @@ pub(crate) fn run_selection(
         &sql_keys(&selected),
         BuildResources::SELECTION,
     ));
-    selected.extend(required);
+    selected.extend(required.difference(&excluded).cloned());
     let is_check =
         |atom: &Atom| matches!(atom, Atom::Python(name) if context.nodes.is_kind(name, CHECK_KIND));
     let checks: Vec<&str> = selected
@@ -204,12 +204,19 @@ pub(crate) fn node_selection(
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
-    let selected: Atoms = named_atoms(context, select, exclude)?;
+    let excluded: Atoms = excluded(context, exclude)?;
+    let selected: Atoms = groups(context, select)?
+        .difference(&excluded)
+        .cloned()
+        .collect();
     let sql: Vec<ObjectKey> = build_resources(
         context.sql.graph,
         &sql_keys(&selected),
         BuildResources::SELECTION,
-    );
+    )
+    .into_iter()
+    .filter(|key| !excluded.contains(&Atom::Sql(key.clone())))
+    .collect();
     Ok(selection(context, sql, &selected))
 }
 
