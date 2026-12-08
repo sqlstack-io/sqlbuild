@@ -41,7 +41,7 @@ export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 export type RunNodeChanges = components['schemas']['RunNodeChanges'];
 
-/** Below every OS's ephemeral range, so an outgoing connection can't take a port while its server is down. */
+/** Below every OS's default ephemeral range, so an outgoing connection can't take a port while its server is down. */
 const PORTS = { from: 20_000, to: 30_000 };
 
 const bindable = (port: number) =>
