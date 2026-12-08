@@ -7,7 +7,11 @@ from pathlib import Path
 import pytest
 
 from sqlbuild._native import run_cli as main
-from tests.integration.src.sqlbuild.cli.commands.main._test_types import CalledFunctionsTestCase
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    CalledFunctionsTestCase,
+    ConnectionFunctionsTestCase,
+)
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_project_files
 
 
@@ -92,6 +96,101 @@ def test_given_called_functions_when_building_then_only_selected_nodes_functions
         earlier_exit: int = main(["--project-dir", str(tmp_path), "--no-color", *earlier])
         assert earlier_exit == 0, "".join(capsys.readouterr())
     _ = capsys.readouterr()
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command_args])
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code == test_case.expected_exit_code, captured
+    assert {fragment: fragment in captured for fragment in test_case.expected_present} == (
+        dict.fromkeys(test_case.expected_present, True)
+    ), captured
+    assert {fragment: fragment in captured for fragment in test_case.expected_absent} == (
+        dict.fromkeys(test_case.expected_absent, False)
+    ), captured
+
+
+_PYTHON_FUNCTION_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/functions/python/is_paid.py": (
+        "from sqlbuild.functions import udf\n\n\n"
+        '@udf(arguments={"status": "STRING"}, returns="BOOLEAN", runtime_version="3.11")\n'
+        "def main(status: str | None) -> bool:\n"
+        '    """Whether an order is paid."""\n'
+        '    return status == "paid"\n'
+    ),
+    "sql/models/paid_view.sql": (
+        "MODEL (description 'Paid flags.', materialized view);\n"
+        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
+    ),
+    "sql/models/paid_report.sql": (
+        "MODEL (description 'Paid report.', materialized table);\n"
+        'SELECT paid FROM __ref("paid_view")\n'
+    ),
+    "sql/models/paid_direct.sql": (
+        "MODEL (description 'Paid directly.', materialized table);\n"
+        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ConnectionFunctionsTestCase(
+            description="a Python function an unselected view calls is registered for the build",
+            persists_python_functions=False,
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--select", "paid_report"),
+            expected_exit_code=0,
+            expected_present=("Completed successfully",),
+            expected_absent=("N010", "does not exist"),
+        ),
+        ConnectionFunctionsTestCase(
+            description="an excluded Python function a selected model calls is still registered",
+            persists_python_functions=False,
+            earlier_builds=(),
+            command_args=("build", "--select", "paid_direct", "--exclude", "kind:udf"),
+            expected_exit_code=0,
+            expected_present=("Completed successfully",),
+            expected_absent=("N010", "does not exist"),
+        ),
+        ConnectionFunctionsTestCase(
+            description="the plan lists a registered Python function, not as a warning",
+            persists_python_functions=False,
+            earlier_builds=(),
+            command_args=("plan", "--select", "paid_direct", "--exclude", "kind:udf"),
+            expected_exit_code=0,
+            expected_present=("Registered for this connection", "is_paid"),
+            expected_absent=("Changed functions", "warning"),
+        ),
+        ConnectionFunctionsTestCase(
+            description="an adapter that persists Python functions neither creates nor registers it",
+            persists_python_functions=True,
+            earlier_builds=(),
+            command_args=("plan", "--select", "paid_direct", "--exclude", "kind:udf"),
+            expected_exit_code=0,
+            expected_present=("paid_direct",),
+            expected_absent=("is_paid", "Registered for this connection"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_connection_scoped_python_function_when_building_then_it_is_registered_not_created(
+    test_case: ConnectionFunctionsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_project_files(project_dir=tmp_path, files=_PYTHON_FUNCTION_FILES)
+    for earlier in test_case.earlier_builds:
+        earlier_exit: int = main(["--project-dir", str(tmp_path), "--no-color", *earlier])
+        assert earlier_exit == 0, "".join(capsys.readouterr())
+    _ = capsys.readouterr()
+    monkeypatch.setattr(
+        DuckDbAdapter,
+        "persists_python_functions",
+        lambda self: test_case.persists_python_functions,
+    )
 
     exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command_args])
     captured: str = "".join(capsys.readouterr())

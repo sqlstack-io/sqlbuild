@@ -118,6 +118,7 @@ from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildNodeResu
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.functions.main.register_python_function import register_python_function
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
@@ -322,7 +323,10 @@ class BuildScheduler:
 
         self._completion_queue: queue.Queue[NodeCompletion] = queue.Queue()
         self._connection_recovery: ConnectionRecovery = ConnectionRecovery(
-            adapter=adapter, connect=lambda: adapter.connect(dict(connection_config))
+            adapter=adapter,
+            connect=lambda: self._with_connection_functions(
+                adapter.connect(dict(connection_config))
+            ),
         )
         self._connection_pool: queue.Queue[Any] = RecoveringConnectionPool(
             recovery=self._connection_recovery
@@ -437,7 +441,23 @@ class BuildScheduler:
     def _init_connection_pool(self) -> None:
         connection: Any
         for connection in self._connections:
-            self._connection_pool.put(connection)
+            self._connection_pool.put(self._with_connection_functions(connection))
+
+    def _with_connection_functions(self, connection: Any) -> Any:
+        """`connection` with the Python functions the adapter keeps per connection registered."""
+
+        entry: FunctionPlanEntry
+        for entry in self._plan.connection_functions:
+            result: FunctionExecutionResult = register_python_function(
+                adapter=self._adapter, connection=connection, function_entry=entry
+            )
+            if result.status != ExecutionStatus.SUCCESS:
+                _DEBUG_LOGGER.warning(
+                    "Python function %s could not be registered for this connection: %s",
+                    entry.name,
+                    result.error_message,
+                )
+        return connection
 
     def _compute_in_degrees(self) -> None:
         key: CompiledObjectKey

@@ -194,7 +194,14 @@ function that only an unselected upstream model calls belongs to that model's bu
 
 `exclude`, on the command line or in a job, applies after called functions are added, so
 `exclude = "kind:udf"` keeps every scalar UDF out of the build. A selected model that calls an
-excluded function runs against the function already in the warehouse.
+excluded function runs against the function already in the warehouse; when the function isn't
+there, the model fails with `N010` naming it.
+
+DuckDB, MotherDuck and SQLite keep Python functions on each connection rather than in the
+warehouse. There a build registers every Python function its selected nodes call, directly or
+through an unselected view, on each of its connections, even when `exclude` matches the function.
+The registration creates nothing in the warehouse and takes no claim, and the plan lists those
+functions under **Registered for this connection**.
 
 ## Change propagation
 

@@ -14,6 +14,7 @@ use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
+use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
     CHANGED_KEY, CONCURRENCY_JOBS_KEY, FULL_REFRESH_JOBS_KEY, IGNORE_AUDIT_FAILURES_JOBS_KEY,
@@ -108,6 +109,10 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
                 .into_any(),
             ),
             ("audits_not_run", audits_not_run_json(py, &plan)?),
+            (
+                "connection_functions",
+                PyList::new(py, connection_function_names(&plan)?)?.into_any(),
+            ),
             ("providers", providers_json(&plan, &python_entries)?),
             (
                 "warnings",

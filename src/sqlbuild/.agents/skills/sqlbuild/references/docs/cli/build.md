@@ -180,6 +180,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N006` | An incremental model planned as a first build already exists, so it was left unchanged. |
 | `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
 | `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
+| `N010` | The model directly calls a function the build excludes, and the function doesn't exist in the warehouse. Build the function first. |
 
 One code is a build warning rather than a node failure. It appears under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:

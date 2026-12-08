@@ -758,6 +758,19 @@ pub(crate) fn not_run_audit_lines(report: &PlanTextReport) -> Vec<String> {
     )
 }
 
+/// `Registered for this connection (N)`: Python functions the adapter keeps per connection, which the build registers on each without creating or claiming them.
+pub(crate) fn connection_function_lines(report: &PlanTextReport) -> Vec<String> {
+    if report.connection_functions.is_empty() {
+        return Vec::new();
+    }
+    section_lines(
+        "Registered for this connection",
+        &report.connection_functions,
+        &report.display,
+        |function| vec![format!("  {function}")],
+    )
+}
+
 /// `Full refresh (N)` with one count row per materialization label, most common first.
 pub(crate) fn full_refresh_count_lines(active: &[&ModelPlanText]) -> Vec<String> {
     let mut counts: Vec<(&str, usize)> = Vec::new();

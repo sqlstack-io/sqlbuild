@@ -22,7 +22,9 @@ def missing_unbuilt_functions(
 ) -> tuple[CompiledRelationLocation, ...]:
     """Where each excluded function `key` calls directly would be, when it isn't there."""
 
-    built: frozenset[CompiledObjectKey] = frozenset(entry.key for entry in plan.function_entries)
+    built: frozenset[CompiledObjectKey] = frozenset(
+        entry.key for entry in (*plan.function_entries, *plan.connection_functions)
+    )
     unbuilt: list[CompiledRelationLocation] = [
         location
         for dependency in plan.upstream_deps.get(key, ())

@@ -1523,6 +1523,19 @@ class CalledFunctionsTestCase:
 
 
 @dataclass(frozen=True)
+class ConnectionFunctionsTestCase:
+    """One command on a project whose Python function the adapter keeps per connection, or not."""
+
+    description: str
+    persists_python_functions: bool
+    earlier_builds: tuple[tuple[str, ...], ...]
+    command_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class JobSettingsBuildTestCase:
     description: str
     build_args: tuple[str, ...]

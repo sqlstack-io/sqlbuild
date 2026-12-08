@@ -614,6 +614,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,
         audits_not_run: audits_not_run(&plan)?,
+        connection_functions: connection_function_names(&plan)?,
     })
 }
 
@@ -625,4 +626,14 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
         .collect();
     not_run.sort();
     Ok(not_run)
+}
+
+/// The names of the Python functions the build registers on each connection, sorted.
+pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for entry in native_field(plan, "connection_functions")?.try_iter()? {
+        names.push(native_field(&entry?, "name")?.extract()?);
+    }
+    names.sort();
+    Ok(names)
 }
