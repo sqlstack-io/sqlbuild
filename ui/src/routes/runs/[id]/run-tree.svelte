@@ -18,6 +18,7 @@
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
 	import { nodeActionLabel, nodeWaitTechnical, shortRunId } from '$lib/operate/labels';
+	import { to } from '$lib/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -436,7 +437,7 @@
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const holder = claims.get(r.id) ?? null}
-										<span class="note waiting" title={nodeWaitTechnical([{ nodeKey: r.node!.nodeKey, runId: holder }])}>waiting for the claim, held by {#if holder}<a href="/runs/{holder}">run {shortRunId(holder)}</a>{#if jobNames.get(holder)}{` (${jobNames.get(holder)})`}{/if}{:else}a run elsewhere{/if}</span>
+										<span class="note waiting" title={nodeWaitTechnical([{ nodeKey: r.node!.nodeKey, runId: holder }])}>waiting for the claim, held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if jobNames.get(holder)}{` (${jobNames.get(holder)})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
 									{:else if r.kind !== 'node'}
