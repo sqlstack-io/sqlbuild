@@ -57,16 +57,19 @@ pub struct SkippedVersion {
 #[serde(rename_all = "snake_case")]
 pub enum RunKind {
     Job,
-    Group,
+    /// Stored runs and events written before the rename say `group`, which still reads.
+    #[serde(rename = "job_group", alias = "group")]
+    JobGroup,
     Adhoc,
 }
 
 impl RunKind {
+    /// The value the control store's `kind` column holds; a job group's is `group`.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Job => "job",
-            Self::Group => "group",
+            Self::JobGroup => "group",
             Self::Adhoc => "adhoc",
         }
     }
@@ -313,7 +316,7 @@ pub struct RerunRequest {
 pub struct RetryMemberRequest {
     /// A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
     pub run_id: Uuid,
-    pub group_run_id: Uuid,
+    pub job_group_run_id: Uuid,
     pub job_key: String,
     pub scope: RetryMemberScope,
     pub reason: String,
@@ -343,7 +346,7 @@ pub struct CancelRunRequest {
 #[serde(deny_unknown_fields)]
 pub struct CancelMemberRequest {
     pub event_id: Uuid,
-    pub group_run_id: Uuid,
+    pub job_group_run_id: Uuid,
     pub job_key: String,
     pub reason: String,
 }
@@ -1015,7 +1018,7 @@ pub struct RunClaim {
     pub request: RunRequest,
     /// The job key of the group this run is a member of; recovery listings leave it unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_key: Option<String>,
+    pub job_group_key: Option<String>,
 }
 
 /// Workers compile locally and compare against this immutable snapshot, not the current deploy.

@@ -335,7 +335,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 vec![PlatformEvent::VersionSkipped {
                     location_id: location,
                     target: "development".into(),
-                    group_run_id: group,
+                    job_group_run_id: group,
                     run_id: marts.request.run_id,
                     job_key: "marts_job".into(),
                     skipped_generation: *skipped_generation,

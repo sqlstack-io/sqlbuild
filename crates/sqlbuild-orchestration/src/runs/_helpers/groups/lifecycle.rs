@@ -508,7 +508,7 @@ pub(crate) async fn live_group_counts(
     let started: Vec<Uuid> = runs
         .iter()
         .filter(|run| {
-            run.kind == RunKind::Group
+            run.kind == RunKind::JobGroup
                 && run.status != RunStatus::Queued
                 && !run.status.is_terminal()
         })

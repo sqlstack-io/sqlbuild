@@ -681,7 +681,7 @@ fn given_a_group_run_that_reruns_an_earlier_one_when_a_person_retries_a_member_w
 
             let request = RetryMemberRequest {
                 run_id: Uuid::now_v7(),
-                group_run_id: rerun,
+                job_group_run_id: rerun,
                 job_key: "staging_job".into(),
                 scope: RetryMemberScope::WholeJob,
                 reason: "Retried from the web UI".into(),

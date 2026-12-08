@@ -40,7 +40,7 @@ pub(crate) async fn member_retry_in(
     let (transaction, rows) = query(
         transaction,
         "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
-        vec![Parameter::Id(request.group_run_id)],
+        vec![Parameter::Id(request.job_group_run_id)],
     )
     .await?;
     if rows.is_empty() {
@@ -53,7 +53,7 @@ pub(crate) async fn member_retry_in(
         .await?;
         return Err(ControlError::Invalid("group run was not found".into()));
     }
-    let (transaction, group) = load_group(transaction, request.group_run_id).await?;
+    let (transaction, group) = load_group(transaction, request.job_group_run_id).await?;
     let job = &request.job_key;
     let member = group
         .children
@@ -137,7 +137,7 @@ pub(crate) async fn member_retry_in(
     let (transaction, _) = append_run_event(
         transaction,
         (
-            request.group_run_id,
+            request.job_group_run_id,
             Uuid::new_v5(&request.run_id, MEMBER_RETRYING_EVENT.as_bytes()),
         ),
         MEMBER_RETRYING_EVENT,
@@ -166,7 +166,7 @@ pub(crate) async fn member_retry_in(
         ),
         (
             json!({"location_id": frozen.location_id, "target": frozen.target, "job_key": job, "run_id": request.run_id}),
-            json!({"group_run_id": request.group_run_id, "source_run_id": latest.run_id}),
+            json!({"group_run_id": request.job_group_run_id, "source_run_id": latest.run_id}),
             json!({"request": request, "frozen": frozen, "resumed": resumed.iter().map(|(next, _)| next.run_id).collect::<Vec<_>>()}),
         ),
     )
@@ -478,7 +478,7 @@ async fn retried_nodes(
     let (transaction, source) = match request.scope {
         RetryMemberScope::UnfinishedNodes => (transaction, latest.clone()),
         RetryMemberScope::WholeJob => {
-            first_attempt(transaction, (request.group_run_id, &request.job_key)).await?
+            first_attempt(transaction, (request.job_group_run_id, &request.job_key)).await?
         }
     };
     let (transaction, selection) = match request.scope {

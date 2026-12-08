@@ -203,7 +203,7 @@ async fn frozen_job_plan(
     };
     let (transaction, frozen) =
         frozen_job_request(transaction, (context, Some(planner)), &launch).await?;
-    if frozen.kind == RunKind::Group {
+    if frozen.kind == RunKind::JobGroup {
         return Err(ControlError::Invalid(format!(
             "{} is a job group; plan it with `sqb build --select job:{}`, which plans each member as the group's run builds it",
             job.job_key, job.job_key

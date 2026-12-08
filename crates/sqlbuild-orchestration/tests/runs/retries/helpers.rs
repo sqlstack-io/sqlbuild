@@ -204,7 +204,7 @@ pub(crate) fn member_retry(
 ) -> crate::runs::models::RetryMemberRequest {
     crate::runs::models::RetryMemberRequest {
         run_id: Uuid::now_v7(),
-        group_run_id: group.group,
+        job_group_run_id: group.group,
         job_key: job_key.into(),
         scope,
         reason: "Retried from the web UI".into(),
@@ -367,7 +367,7 @@ pub(crate) fn member_cancel(
 ) -> CancelMemberRequest {
     CancelMemberRequest {
         event_id: Uuid::now_v7(),
-        group_run_id: group.group,
+        job_group_run_id: group.group,
         job_key: job_key.into(),
         reason: reason.into(),
     }

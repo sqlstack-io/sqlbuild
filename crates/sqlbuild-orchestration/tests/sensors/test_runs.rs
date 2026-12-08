@@ -388,7 +388,7 @@ fn given_terminal_jobs_and_groups_when_selectors_retry_then_outcomes_scope_and_r
                     rerun.requester_name.as_deref(),
                 ),
                 (
-                    RunKind::Group,
+                    RunKind::JobGroup,
                     RunOrigin::Rerun,
                     Some(retry.source_run_id),
                     10,

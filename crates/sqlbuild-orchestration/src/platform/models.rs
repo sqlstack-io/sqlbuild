@@ -921,7 +921,9 @@ pub enum PlatformEvent {
     VersionSkipped {
         location_id: Uuid,
         target: String,
-        group_run_id: Uuid,
+        /// Stored events written before the rename say `group_run_id`, which still reads.
+        #[serde(alias = "group_run_id")]
+        job_group_run_id: Uuid,
         /// The member's run that first passed over the version.
         run_id: Uuid,
         job_key: String,

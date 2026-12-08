@@ -255,3 +255,8 @@ pub(crate) struct SkippedEventDismissalTestCase {
     /// The stored type of the skipped event the problem names.
     pub(crate) expected_type: &'static str,
 }
+
+pub(crate) struct StoredRunKindTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}

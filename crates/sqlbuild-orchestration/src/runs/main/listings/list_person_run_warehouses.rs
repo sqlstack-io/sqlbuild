@@ -45,7 +45,7 @@ pub async fn list_person_run_warehouses(
         rows.first()
             .ok_or_else(|| ControlError::Schema(format!("run {run_id} is missing")))?,
     )?;
-    let (transaction, requests) = if run.kind == RunKind::Group {
+    let (transaction, requests) = if run.kind == RunKind::JobGroup {
         let (transaction, members) = query(
             transaction,
             &format!(
