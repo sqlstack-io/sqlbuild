@@ -167,7 +167,8 @@ fn given_a_successful_run_with_a_failed_check_and_a_warned_audit_when_a_check_se
             assert_eq!(keys, expected, "{}", test_case.description);
             let runs = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             assert!(
                 runs.iter()
                     .any(|run| run.run_id == source && run.status == RunStatus::Success),

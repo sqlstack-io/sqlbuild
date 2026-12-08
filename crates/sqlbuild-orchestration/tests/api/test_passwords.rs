@@ -251,10 +251,7 @@ fn given_password_http_sessions_when_changed_or_revoked_then_cookie_and_csrf_bou
                     .expect("live server-owned default role");
                 assert_eq!(response.status(), expected_status);
                 assert_eq!(
-                    response
-                        .json::<Value>()
-                        .await
-                        .expect("metadata response")
+                    response.json::<Value>().await.expect("metadata response")["runs"]
                         .as_array()
                         .map(Vec::len),
                     (expected_status == StatusCode::OK).then_some(0),

@@ -105,6 +105,7 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                         list_runs(store, (location, "development"), 1000)
                             .await
                             .expect("rolled back runs")
+                            .runs
                             .is_empty(),
                         "{table}"
                     );
@@ -158,7 +159,8 @@ fn given_paged_platform_events_when_sensor_publication_fails_then_retry_is_atomi
                 );
                 let runs = list_runs(store, (location, "development"), 1000)
                     .await
-                    .expect("queued runs");
+                    .expect("queued runs")
+                    .runs;
                 assert_eq!(
                     runs.len(),
                     test_case.expected_runs,
@@ -292,6 +294,7 @@ fn given_a_skip_overlap_job_with_an_active_run_when_a_sensor_matches_then_it_rec
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("runs")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}",

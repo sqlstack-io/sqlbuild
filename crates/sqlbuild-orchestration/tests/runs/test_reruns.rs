@@ -208,6 +208,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 list_runs(store, scope, 20)
                     .await
                     .expect("list completed source")
+                    .runs
                     .iter()
                     .find(|run| run.run_id == source_id)
                     .expect("source exists")
@@ -238,6 +239,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 list_runs(store, scope, 20)
                     .await
                     .expect("list rolled-back runs")
+                    .runs
                     .len(),
                 4,
                 "audit failure rolls back parent and all children"
@@ -308,7 +310,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     "{}",
                     execution.description
                 );
-                let runs = list_runs(store, scope, 20).await.expect("list reruns");
+                let runs = list_runs(store, scope, 20).await.expect("list reruns").runs;
                 assert!(
                     runs.iter()
                         .filter(|run| {
@@ -363,7 +365,8 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                     .expect("finish rerun");
                 let listed = list_runs(store, scope, 20)
                     .await
-                    .expect("list finished reruns");
+                    .expect("list finished reruns")
+                    .runs;
                 let finished = listed
                     .iter()
                     .find(|run| run.run_id == request.run_id)

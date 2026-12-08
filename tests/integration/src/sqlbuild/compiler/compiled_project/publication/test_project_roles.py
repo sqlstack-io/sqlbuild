@@ -234,4 +234,4 @@ def test_given_a_role_over_every_node_when_a_target_has_loaders_then_it_covers_t
             f"/api/control/locations/{api.location_id}/targets/development/runs",
             session=person_login(api, person["name"]),
         )
-        assert runs == test_case.expected_runs
+        assert runs == {"runs": test_case.expected_runs, "unreadable": []}

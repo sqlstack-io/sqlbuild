@@ -70,7 +70,8 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 .expect("requested and queued facts");
             let projected = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("queued projection");
+                .expect("queued projection")
+                .runs;
             for (table, operation) in [
                 ("sqb_write_claims", "INSERT"),
                 ("sqb_concurrency_slots", "INSERT"),
@@ -101,7 +102,8 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 assert_eq!(
                     list_runs(store, (location, "development"), 100)
                         .await
-                        .expect("rolled back claim projection"),
+                        .expect("rolled back claim projection")
+                        .runs,
                     projected
                 );
             }

@@ -1,10 +1,10 @@
 //! Table rows for the `sqb dev` foreground session.
 
 use sqlbuild_orchestration::declarations::models::TriggerRecord;
-use sqlbuild_orchestration::runs::models::RunRecord;
+use sqlbuild_orchestration::runs::models::{RunListing, RunRecord};
 use sqlbuild_orchestration::store::errors::ControlError;
 
-use crate::dev_session::_helpers::runs::SeenRuns;
+use crate::dev_session::types::SeenRuns;
 
 /// A `sqb debug --json` report and the adapter and warehouse state read from it.
 pub(super) struct OutcomeTestCase {
@@ -25,7 +25,7 @@ pub(super) struct SplitTestCase {
 /// Polls of the run feed, each listing its runs or failing, and the lines each poll prints.
 pub(super) struct RunFeedTestCase {
     pub(super) description: &'static str,
-    pub(super) polls: Vec<Result<Vec<RunRecord>, ControlError>>,
+    pub(super) polls: Vec<Result<RunListing, ControlError>>,
     pub(super) expected_lines: Vec<Vec<String>>,
 }
 

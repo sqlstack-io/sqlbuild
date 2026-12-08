@@ -13,8 +13,8 @@ use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::runs::models::{
-    RunEdgeRecord, RunFamily, RunKind, RunNodeChanges, RunNodeRecord, RunNodesRecord, RunRecord,
-    RunStatus,
+    RunEdgeRecord, RunFamily, RunKind, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord,
+    RunRecord, RunStatus, UnreadableRun,
 };
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -23,13 +23,14 @@ use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
 
-/// Newest first after an optional cursor, optionally only the runs with a row for one node (queueing writes one per selected node), or the queue in claim order with each run's queue state.
+/// Newest first after an optional cursor, optionally only the runs with a row for one node (queueing writes one per selected node), or the queue in claim order with each run's queue state. A row that can't be read is named by a marker rather than left out or failing the listing.
 pub(crate) async fn list_runs_in(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     listing: RunsListing,
-) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
+) -> Result<(ControlTransaction, RunListing), ControlError> {
     let (limit, before, node) = match &listing {
         RunsListing::Newest(limit, before) => (*limit, *before, None),
         RunsListing::Selecting(node, limit, before) => (*limit, *before, Some(node.clone())),
@@ -57,9 +58,11 @@ pub(crate) async fn list_runs_in(
             format!("{selecting}{after}ORDER BY r.queued_at DESC, r.run_id DESC")
         }
     };
-    let (transaction, runs) = runs_where(transaction, &filter, parameters).await?;
+    let (transaction, (runs, unreadable)) = runs_where(transaction, &filter, parameters).await?;
     let queue = matches!(listing, RunsListing::Queue(_));
-    describe_runs(transaction, (location_id, target), runs, queue).await
+    let (transaction, runs) =
+        describe_runs(transaction, (location_id, target), runs, queue).await?;
+    Ok((transaction, RunListing { runs, unreadable }))
 }
 
 /// A run and the runs its page shows beside it, changed since `since`; `None` when the run is not in this location and target. The family is read whole, a few rows, and only the runs the answer brings are described: each run whose version moved past `since`, and each group run or claimed run not ended. Those change while under way without an event that moves their version (heartbeats, waits another run clears, what members tell their group); a run still waiting in the queue, or ended, changes only by its own events. A `since` newer than the family's version gets every run, marked full.
@@ -80,7 +83,11 @@ pub(crate) async fn run_family_in(
          UNION SELECT parent_run_id FROM sqb_runs WHERE run_id=$4 \
          UNION SELECT rerun_of_run_id FROM sqb_runs WHERE run_id=$4) \
          ORDER BY r.queued_at DESC, r.run_id DESC";
-    let (mut transaction, mut runs) = runs_where(transaction, filter, parameters).await?;
+    let (mut transaction, (mut runs, unreadable)) =
+        runs_where(transaction, filter, parameters).await?;
+    if let Some(run) = unreadable.into_iter().next() {
+        return Err(ControlError::Invalid(run.error));
+    }
     if !runs.iter().any(|run| run.run_id == run_id) {
         return Ok((transaction, None));
     }
@@ -145,13 +152,13 @@ async fn claimed_runs(
     Ok((transaction, claimed?))
 }
 
-/// The runs `filter` keeps, after the location and target in `$1` and `$2` and at most `$3` of them.
+/// The runs `filter` keeps, after the location and target in `$1` and `$2` and at most `$3` of them, each decoded on its own: the rows that decode, and a marker for each that doesn't, in the order the filter sets.
 async fn runs_where(
     transaction: ControlTransaction,
     filter: &str,
     parameters: Vec<Parameter>,
-) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
-    query_records(transaction, &format!(
+) -> Result<(ControlTransaction, (Vec<RunRecord>, Vec<UnreadableRun>)), ControlError> {
+    let (transaction, rows) = query(transaction, &format!(
         "SELECT r.run_id, r.location_id, r.target, r.snapshot_id, s.generation AS snapshot_generation, s.git_revision, \
          s.git_dirty, s.sqb_version, r.image_id, r.job_key, r.kind, r.origin, r.parent_run_id, r.root_run_id, \
          r.trigger_id, t.name AS trigger_name, r.tick_id, r.rerun_of_run_id, r.requested_by, p.name AS requester_name, r.priority, \
@@ -162,7 +169,37 @@ async fn runs_where(
          LEFT JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
          LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
          WHERE r.location_id=$1 AND r.target=$2 {filter} LIMIT $3"),
-        parameters).await
+        parameters).await?;
+    let mut runs: Vec<RunRecord> = Vec::with_capacity(rows.len());
+    let mut unreadable: Vec<UnreadableRun> = Vec::new();
+    for row in rows {
+        let key: Row = [("run_id", &row), ("queued_at", &row)]
+            .into_iter()
+            .map(|(column, row)| {
+                (
+                    column.to_owned(),
+                    row.get(column).cloned().unwrap_or(Value::Null),
+                )
+            })
+            .collect();
+        match decode_row::<RunRecord>(row) {
+            Ok(run) => runs.push(run),
+            Err(error) => {
+                let why: String = match &error {
+                    ControlError::Invalid(message) => message.clone(),
+                    other => other.to_string(),
+                };
+                let marker: UnreadableRun = decode_row(
+                    key.into_iter()
+                        .chain([("error".to_owned(), Value::String(why))])
+                        .collect(),
+                )
+                .map_err(|_| error)?;
+                unreadable.push(marker);
+            }
+        }
+    }
+    Ok((transaction, (runs, unreadable)))
 }
 
 /// What `runs` reads from beyond their own rows: version policies, failure causes, cancellations, and the nodes each waits on, or with `queue`, its place in the queue.

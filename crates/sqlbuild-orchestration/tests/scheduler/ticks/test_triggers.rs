@@ -336,6 +336,7 @@ fn given_a_calendar_with_unprocessed_due_times_when_refreshed_then_due_ticks_sur
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("coalesced run")
+                    .runs
                     .len(),
                 test_case.expected_runs
             );

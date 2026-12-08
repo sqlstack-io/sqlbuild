@@ -83,7 +83,8 @@ fn given_embedded_and_standalone_schedulers_when_taking_over_then_only_one_drain
                 100,
             )
             .await
-            .expect("queued run");
+            .expect("queued run")
+            .runs;
             assert_eq!(runs.len(), test_case.expected_runs);
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let mut running =

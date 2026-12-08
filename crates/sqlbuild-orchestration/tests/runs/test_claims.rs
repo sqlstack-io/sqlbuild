@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_claims::list_run_claims;
 use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::models::RunListing;
 use crate::runs::models::RunStatus;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -304,7 +305,8 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_ar
             );
             let runs = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("read atomic projections");
+                .expect("read atomic projections")
+                .runs;
             assert_eq!(
                 runs.iter()
                     .filter(|run| run.status == RunStatus::Failed)
@@ -647,7 +649,7 @@ fn given_claimed_work_here_and_elsewhere_when_listing_the_queue_then_each_run_sh
                 queue(store, input).await;
             }
             let transaction = begin(store, TransactionMode::Read).await.expect("read");
-            let (transaction, listed) = list_runs_in(
+            let (transaction, RunListing { runs: listed, .. }) = list_runs_in(
                 transaction,
                 (location, "development"),
                 RunsListing::Queue(100),
@@ -776,7 +778,7 @@ fn given_two_targets_on_one_duckdb_file_when_claiming_then_runs_take_the_file_on
             let mut queues = Vec::new();
             for target in ["development", "staging"] {
                 let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, listed) =
+                let (transaction, RunListing { runs: listed, .. }) =
                     list_runs_in(transaction, (location, target), RunsListing::Queue(100))
                         .await
                         .expect("queue");

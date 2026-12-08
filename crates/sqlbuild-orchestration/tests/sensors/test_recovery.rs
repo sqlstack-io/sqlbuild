@@ -120,6 +120,7 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("no stale runs")
+                    .runs
                     .is_empty()
             );
             change(store, trigger.trigger_id, TriggerChange::Pause).await;
@@ -232,6 +233,7 @@ fn given_a_crashed_sensor_when_leadership_or_snapshot_changes_then_stale_results
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("deduplicated runs")
+                    .runs
                     .len(),
                 test_case.expected_runs + 1,
                 "{}: the replayed first event reuses its run; the second starts one",

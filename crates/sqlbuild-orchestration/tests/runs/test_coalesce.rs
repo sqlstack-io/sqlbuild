@@ -105,6 +105,7 @@ fn given_coalescing_triggers_when_a_previous_run_has_been_claimed_then_new_ticks
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("one executing and one waiting")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}",
@@ -213,6 +214,7 @@ fn given_a_skip_overlap_job_when_a_tick_falls_due_during_its_run_then_the_tick_i
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("runs")
+                    .runs
                     .len(),
                 test_case.expected_runs,
                 "{}: a skipped tick creates no run",

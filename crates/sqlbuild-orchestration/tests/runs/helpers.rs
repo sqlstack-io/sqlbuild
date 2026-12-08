@@ -9,12 +9,15 @@ use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
+use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
+use crate::runs::models::RunListing;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, RunCommand, RunKind, RunOrigin, RunRequest,
 };
 use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPeople};
+use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use crate::store::errors::ControlError;
@@ -823,4 +826,34 @@ pub(crate) fn connection_document(build: &str) -> Value {
 /// [`connection_document`] as the connection a version published.
 pub(crate) fn published_connection(build: &str) -> ConnectionDetails {
     serde_json::from_value(connection_document(build)).expect("connection")
+}
+
+/// One listing of the development target, in its own read.
+pub(crate) async fn listed(
+    store: &ControlStore,
+    location: Uuid,
+    listing: RunsListing,
+) -> RunListing {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, listed) = list_runs_in(transaction, (location, "development"), listing)
+        .await
+        .expect("listing");
+    commit(transaction).await.expect("commit");
+    listed
+}
+
+/// The run numbers listed and the run numbers marked unreadable.
+pub(crate) fn run_numbers(listing: &RunListing) -> (Vec<u128>, Vec<u128>) {
+    (
+        listing
+            .runs
+            .iter()
+            .map(|run| run.run_id.as_u128())
+            .collect(),
+        listing
+            .unreadable
+            .iter()
+            .map(|run| run.run_id.as_u128())
+            .collect(),
+    )
 }

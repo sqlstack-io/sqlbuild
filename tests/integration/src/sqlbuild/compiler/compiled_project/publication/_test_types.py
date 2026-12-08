@@ -624,6 +624,16 @@ class DevelopmentStartupStopTestCase:
 
 
 @dataclass(frozen=True)
+class DevelopmentUnreadableRunTestCase:
+    description: str
+    # The stored request the earlier run is left with.
+    stored_request: str
+    # What the screen says once about that run.
+    expected_warning: tuple[str, ...]
+    expected_exit_code: int
+
+
+@dataclass(frozen=True)
 class DevelopmentHangUpTestCase:
     description: str
     expected_exit_code: int

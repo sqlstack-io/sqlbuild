@@ -8,12 +8,14 @@ import subprocess
 import sys
 import termios
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     PUBLISHABLE_FILES,
+    duckshop_orchestration,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     DevelopmentActiveRunStopTestCase,
@@ -25,6 +27,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     DevelopmentStartFailureTestCase,
     DevelopmentStartupStopTestCase,
     DevelopmentTerminalTestCase,
+    DevelopmentUnreadableRunTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     REGION_PROVIDER_FILES,
@@ -642,3 +645,65 @@ def test_given_a_provider_missing_secrets_when_developing_then_a_warning_names_t
     assert "worker-token" not in warned + reloaded
     assert exit_code == 128 + signal.SIGTERM, reloaded
     assert left == [], reloaded
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pseudo-terminal contract")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DevelopmentUnreadableRunTestCase(
+            "a finished run whose stored request no release reads is named once, and later runs still report",
+            "{}",
+            ("run unreadable", "missing field `kind`"),
+            128 + signal.SIGTERM,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_run_row_dev_cannot_read_when_developing_then_it_warns_once_and_keeps_running(
+    test_case: DevelopmentUnreadableRunTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=PUBLISHABLE_FILES
+        | {"sqlbuild_project.toml": DEVELOPMENT_PROJECT}
+        | duckshop_orchestration("development_orders"),
+    )
+    environment: dict[str, str] = development_environment({}, NO_PLAIN)
+    terminal, process = start_development_on_terminal(project, [], environment)
+    try:
+        _ = read_terminal_until(terminal, process, lambda shown: "\u2500 ready " in shown)
+        control, unreadable = request_development_run(project, environment)
+        _ = read_terminal_until(
+            terminal,
+            process,
+            lambda _: development_run_state(control, unreadable)[0] == "success",
+            timeout=90,
+        )
+        with closing(sqlite3.connect(control)) as store, store:
+            _ = store.execute(
+                "UPDATE sqb_runs SET request_json = ? WHERE run_id = ?",
+                (test_case.stored_request, unreadable),
+            )
+        warned: str = read_terminal_until(terminal, process, lambda shown: unreadable in shown)
+        _, later = request_development_run(project, environment)
+        warned += read_terminal_until(
+            terminal,
+            process,
+            lambda shown: (
+                development_run_state(control, later)[0] == "success" and "succeeded" in shown
+            ),
+            timeout=90,
+        )
+        process.send_signal(signal.SIGTERM)
+        exit_code: int = process.wait(timeout=15)
+    finally:
+        left: list[str] = reap_development(process, project)
+        os.close(terminal)
+
+    shown: str = " ".join(re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", warned).split())
+    assert all(part in shown for part in test_case.expected_warning), shown
+    assert shown.count(unreadable) == 1, shown
+    assert exit_code == test_case.expected_exit_code, shown
+    assert left == [], shown

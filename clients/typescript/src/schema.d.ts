@@ -5426,6 +5426,13 @@ export interface components {
         };
         /** @enum {string} */
         RunKind: "job" | "group" | "adhoc";
+        /** @description A listing of runs: those it read, and a marker for each row in the same window it couldn't read. */
+        RunListing: {
+            /** @description Newest first, or the queue in claim order. */
+            runs: components["schemas"]["RunRecord"][];
+            /** @description Rows of the same window that couldn't be read, in the same order; together with `runs` they hold at most the listing's limit. */
+            unreadable: components["schemas"]["UnreadableRun"][];
+        };
         /** @description The `sqb build` selectors one run of a job was narrowed with. */
         RunNarrowing: {
             exclude: string[];
@@ -6641,6 +6648,18 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
             target?: string | null;
+        };
+        /** @description A run row the store holds but can't read, such as one whose stored request no longer decodes. Listings name it here rather than leave it out or fail whole. */
+        UnreadableRun: {
+            /** @description Why the row couldn't be read. */
+            error: string;
+            /**
+             * Format: date-time
+             * @description When it was queued; a page counts it with its runs when it pages on.
+             */
+            queued_at: string;
+            /** Format: uuid */
+            run_id: string;
         };
         /**
          * @description Which published version a group run's members run.
@@ -9593,13 +9612,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Runs newest first, or the queue in claim order */
+            /** @description Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRecord"][];
+                    "application/json": components["schemas"]["RunListing"];
                 };
             };
             /** @description Only one of the before_* pair was given, or a cursor or node with queued */
@@ -12436,12 +12455,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Recent runs newest first, and a marker for each row among them that can't be read */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRecord"][];
+                    "application/json": components["schemas"]["RunListing"];
                 };
             };
             /** @description Invalid credential */

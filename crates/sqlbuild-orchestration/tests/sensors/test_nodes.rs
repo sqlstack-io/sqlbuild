@@ -263,6 +263,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                 list_runs(store, (location, "development"), 1000)
                     .await
                     .expect("rollback")
+                    .runs
                     .iter()
                     .all(|run| run.job_key.as_deref() != Some("inventory"))
             );
@@ -331,7 +332,8 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
             );
             let runs = list_runs(store, (location, "development"), 1000)
                 .await
-                .expect("runs");
+                .expect("runs")
+                .runs;
             assert_eq!(
                 runs.iter()
                     .filter(|run| run.job_key.as_deref() == Some("inventory"))
@@ -354,6 +356,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                 list_runs(store, (location, "development"), 1000)
                     .await
                     .expect("replayed runs")
+                    .runs
                     .iter()
                     .filter(|run| run.job_key.as_deref() == Some("inventory"))
                     .count(),

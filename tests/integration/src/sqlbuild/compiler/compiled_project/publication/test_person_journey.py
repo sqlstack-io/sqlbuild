@@ -117,7 +117,7 @@ def test_given_an_initialized_installation_when_people_run_and_reload_then_permi
         }
         with test_case.expected_metadata_access():
             assert (
-                person_read(worker.api, runs_path, session=session)[0]["run_id"]
+                person_read(worker.api, runs_path, session=session)["runs"][0]["run_id"]
                 == scheduled["run_id"]
             )
         for path, body in [
@@ -144,12 +144,9 @@ def test_given_an_initialized_installation_when_people_run_and_reload_then_permi
                 person_request(worker.api, path, body=body, session=session)
             assert rejected.value.code == 403
         with test_case.expected_metadata_access():
-            assert (
-                person_read(
-                    worker.api, runs_path.replace("development", "preview"), session=session
-                )
-                == []
-            )
+            assert person_read(
+                worker.api, runs_path.replace("development", "preview"), session=session
+            ) == {"runs": [], "unreadable": []}
         assignment["role"] = "operator"
         assert person_request(
             worker.api, "/api/admin/roles", body=assignment, session=admin_session
@@ -382,7 +379,9 @@ def test_given_person_run_controls_when_scopes_change_then_frozen_execution_and_
                 worker.api, "/api/control/runs/cancel", body=cancellation, session=session
             ) == {"applied": applied}
         runs_path: str = f"/api/control/locations/{worker.api.location_id}/targets/development/runs"
-        assert person_read(worker.api, runs_path, session=session)[0]["status"] == "cancelled"
+        assert (
+            person_read(worker.api, runs_path, session=session)["runs"][0]["status"] == "cancelled"
+        )
         assignment["revoke"] = True
         assert person_request(
             worker.api, "/api/admin/roles", body=assignment, session=admin_session

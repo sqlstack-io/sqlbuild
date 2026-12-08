@@ -233,6 +233,7 @@ pub(crate) async fn transaction_contract(backend: Backend) -> Option<(usize, usi
             list_runs(&second, (location, "development"), 100)
                 .await
                 .expect("rolled-back runs")
+                .runs
                 .is_empty(),
             "{}",
             point.description
@@ -279,7 +280,8 @@ pub(crate) async fn transaction_contract(backend: Backend) -> Option<(usize, usi
         .expect("committed ticks");
     let runs = list_runs(store, (location, "development"), 100)
         .await
-        .expect("committed run");
+        .expect("committed run")
+        .runs;
     let events = read_recall_events(store, 0, 100)
         .await
         .expect("committed events");
@@ -670,6 +672,7 @@ pub(crate) async fn fault_run(
     let runs: BTreeSet<Uuid> = list_runs(store, (location, "development"), 5_000)
         .await
         .expect("runs")
+        .runs
         .iter()
         .map(|run| run.run_id)
         .collect();

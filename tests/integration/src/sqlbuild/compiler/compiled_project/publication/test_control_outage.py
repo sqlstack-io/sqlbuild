@@ -78,7 +78,7 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
             ),
             timeout=5,
         ) as response:
-            (silent,) = json.load(response)
+            (silent,) = json.load(response)["runs"]
         assert silent["status"] in {"running", "unresponsive"}, silent
         assert datetime.fromisoformat(silent["last_heartbeat_at"]) <= relay.down_since, silent
         before: int = relay.requests["events/batches"]

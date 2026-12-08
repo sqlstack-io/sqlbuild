@@ -2,11 +2,11 @@
 
 use serde_json::{Value, json};
 use sqlbuild_core::screen_text::models::WarehouseState;
-use sqlbuild_orchestration::runs::models::{RunRecord, RunStatus};
+use sqlbuild_orchestration::runs::models::{RunListing, RunRecord, RunStatus, UnreadableRun};
 use uuid::Uuid;
 
 use crate::dev_screen::models::ScreenMessage;
-use crate::dev_session::_helpers::runs::SeenRuns;
+use crate::dev_session::types::SeenRuns;
 
 /// A `sqb debug --json` report with these configuration and connection rows.
 pub(super) fn report(configuration: Value, connection: Value) -> String {
@@ -99,4 +99,20 @@ pub(super) fn seen(runs: &[(u128, RunStatus)]) -> Option<SeenRuns> {
             .map(|(id, status)| (Uuid::from_u128(*id), *status))
             .collect(),
     )
+}
+
+/// A listing of these runs and unreadable rows.
+pub(super) fn listing(runs: Vec<RunRecord>, unreadable: Vec<UnreadableRun>) -> RunListing {
+    RunListing { runs, unreadable }
+}
+
+/// The row of run number `id`, queued a minute before the runs start, that can't be read for `error`.
+pub(super) fn unreadable(id: u128, error: &str) -> UnreadableRun {
+    UnreadableRun {
+        run_id: Uuid::from_u128(id),
+        queued_at: chrono::DateTime::parse_from_rfc3339("2026-11-15T09:39:00Z")
+            .expect("queue time")
+            .to_utc(),
+        error: error.to_owned(),
+    }
 }

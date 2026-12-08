@@ -118,7 +118,7 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
                     .find(|record| record.run_id == rerun.run_id)
                     .map(|record| record.status)
             };
-            let rerun_status = status(&list_runs(store, scope, 20).await.expect("list"));
+            let rerun_status = status(&list_runs(store, scope, 20).await.expect("list").runs);
             age_stored_requests(store).await;
             request_person_run(
                 store,
@@ -131,7 +131,7 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
             )
             .await
             .expect("cancel a stored request");
-            let cancelled = status(&list_runs(store, scope, 20).await.expect("list"));
+            let cancelled = status(&list_runs(store, scope, 20).await.expect("list").runs);
 
             assert_eq!(
                 (

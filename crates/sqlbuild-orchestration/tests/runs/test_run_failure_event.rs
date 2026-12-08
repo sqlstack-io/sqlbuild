@@ -209,7 +209,8 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
             );
             let runs = list_runs(store, (location, "development"), 10)
                 .await
-                .expect("list");
+                .expect("list")
+                .runs;
             assert_eq!(
                 runs.iter()
                     .map(|run| run.failure.clone())
@@ -270,7 +271,7 @@ fn given_a_page_of_runs_that_failed_outside_any_node_when_listed_then_each_says_
                     (runs, STATEMENTS.with(Cell::get))
                 })
                 .await;
-            let runs = runs.expect("list");
+            let runs = runs.expect("list").runs;
             assert_eq!(
                 (
                     runs.len(),

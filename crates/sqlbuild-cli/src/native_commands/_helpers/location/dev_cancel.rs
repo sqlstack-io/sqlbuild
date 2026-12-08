@@ -40,7 +40,7 @@ pub(crate) async fn cancel_active_runs(runs: &DevRuns, messages: &UnboundedSende
     let began: Instant = Instant::now();
     let active: Vec<RunRecord> =
         match list_runs(&runs.store, (runs.location_id, &runs.target), RUN_SCAN).await {
-            Ok(records) => records.into_iter().filter(executing).collect(),
+            Ok(listing) => listing.runs.into_iter().filter(executing).collect(),
             Err(error) => {
                 drop(messages.send(ScreenMessage::Log(format!(
                     "could not read the runs to cancel: {error}"

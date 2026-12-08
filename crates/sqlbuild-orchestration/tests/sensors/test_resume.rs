@@ -155,6 +155,7 @@ fn given_a_paused_sensor_with_missed_events_when_an_operator_turns_it_on_then_it
             let runs = list_runs(store, (roles.location_id, "development"), 100)
                 .await
                 .expect("runs")
+                .runs
                 .len();
             assert_eq!(
                 (
@@ -261,6 +262,7 @@ fn given_a_new_paused_or_polling_sensor_when_a_deploy_turns_it_on_or_gives_it_a_
             let runs = list_runs(store, (roles.location_id, "development"), 100)
                 .await
                 .expect("runs")
+                .runs
                 .len();
             assert_eq!(
                 (completed_events(store).await, runs),

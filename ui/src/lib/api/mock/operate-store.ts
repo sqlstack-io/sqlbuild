@@ -256,7 +256,7 @@ export class MockOperate {
 			};
 		});
 		const next = offset + limit < matching.length ? `c${offset + limit}` : null;
-		return this.#ctx.reply({ rows, nextCursor: next });
+		return this.#ctx.reply({ rows, unreadable: [], nextCursor: next });
 	}
 
 	runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
@@ -677,7 +677,7 @@ export class MockOperate {
 				reason: t.reason
 			}));
 		const jobKeys = [...new Set([...JOB_DEFS.map((j) => j.key)])];
-		return this.#ctx.reply({ now: new Date(now).toISOString(), jobKeys, bars: bars.sort((a, b) => a.start.localeCompare(b.start)), markers });
+		return this.#ctx.reply({ now: new Date(now).toISOString(), jobKeys, bars: bars.sort((a, b) => a.start.localeCompare(b.start)), markers, unreadable: [] });
 	}
 
 	listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {

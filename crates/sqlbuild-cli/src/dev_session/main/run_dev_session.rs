@@ -17,12 +17,12 @@ use crate::dev_screen::models::{ScreenAction, ScreenMessage};
 use crate::dev_screen::types::DevScreenParts;
 use crate::dev_session::_helpers::child::{relay_logs, send_control};
 use crate::dev_session::_helpers::foreground::connect_in_foreground;
-use crate::dev_session::_helpers::runs::{SeenRuns, feed_runs};
+use crate::dev_session::_helpers::runs::feed_runs;
 use crate::dev_session::_helpers::triggers::feed_triggers;
 use crate::dev_session::constants::{
     CANCELLED_CONNECT, LOCATION_STOPPED, RUN_PAGE, RUN_POLL, WAREHOUSE_FAILED,
 };
-use crate::dev_session::models::{DevProject, LocationPipes};
+use crate::dev_session::models::{DevProject, LocationPipes, RunFeed};
 use crate::dev_session::types::Connecting;
 use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::person_login::main::open_browser::open_browser;
@@ -41,8 +41,7 @@ pub(crate) async fn run_dev_session(
     } = pipes;
     tokio::spawn(relay_logs(BufReader::new(stderr), screen.clone()));
     let mut events = BufReader::new(stdout).lines();
-    let mut runs: Option<SeenRuns> = None;
-    let mut feed_failing: bool = false;
+    let mut feed: RunFeed = RunFeed::default();
     let mut triggers_failing: bool = false;
     let mut connected: Option<bool> = None;
     let mut connecting: Option<Connecting<'_>> = None;
@@ -108,8 +107,8 @@ pub(crate) async fn run_dev_session(
             },
             _ = poll.tick(), if connected.is_some() => {
                 let messages;
-                (messages, (runs, feed_failing)) = feed_runs(
-                    (runs.take(), feed_failing),
+                (messages, feed) = feed_runs(
+                    std::mem::take(&mut feed),
                     list_runs(&store, (location_id, &dev.target), RUN_PAGE).await,
                 );
                 for message in messages {

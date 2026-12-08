@@ -241,7 +241,7 @@ fn count_reads<'a>(
             DefaultRole::None,
         ))
         .await;
-        let listed = listed.expect("newest runs");
+        let listed = listed.expect("newest runs").runs;
         assert_eq!(listed.len(), 1000);
         assert_eq!(
             started_groups(&listed),
@@ -256,7 +256,7 @@ fn count_reads<'a>(
             DefaultRole::None,
         ))
         .await;
-        assert_eq!(queue.expect("queue").len(), 1000);
+        assert_eq!(queue.expect("queue").runs.len(), 1000);
         counts.insert("queue listing", statements);
         let (read, statements) = counted(timeline(store, person, scope)).await;
         counts.insert("timeline", statements);
@@ -445,7 +445,10 @@ fn count_reads<'a>(
                 DefaultRole::None,
             ))
             .await;
-            (started_groups(&listed.expect("newest runs")), statements)
+            (
+                started_groups(&listed.expect("newest runs").runs),
+                statements,
+            )
         };
         let set_groups = |status: &'static str| async move {
             let transaction = begin(store, TransactionMode::Write).await.expect("begin");
@@ -502,11 +505,12 @@ pub(crate) async fn timeline(
             DefaultRole::None,
         )
     };
-    let first = newest(None).await.expect("newest runs");
+    let first = newest(None).await.expect("newest runs").runs;
     let last = first.last().expect("a full page");
     let second = newest(Some((last.queued_at, last.run_id)))
         .await
-        .expect("older runs");
+        .expect("older runs")
+        .runs;
     assert!(second.len() < 1000, "the second page is the last");
     let jobs = list_person_jobs(
         store,

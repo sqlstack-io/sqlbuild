@@ -235,6 +235,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 list_runs(store, (location_id, "development"), 100)
                     .await
                     .expect("rejected requests do not queue")
+                    .runs
                     .is_empty()
             );
             queue(
@@ -570,7 +571,8 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             assert_eq!(
                 list_runs(store, (location_id, "development"), 100)
                     .await
-                    .expect("run projection")[0]
+                    .expect("run projection")
+                    .runs[0]
                     .status,
                 test_case.expected_status,
                 "{}",

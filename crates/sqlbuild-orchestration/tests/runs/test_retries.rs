@@ -14,6 +14,7 @@ use crate::runs::main::{
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
+use crate::runs::models::RunListing;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, QueueWait, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
     RunOrigin, RunOutcome, RunStatus,
@@ -174,9 +175,10 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
                 "a retry is not claimed before its delay"
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
-                .await
-                .expect("queue");
+            let (transaction, RunListing { runs: queued, .. }) =
+                list_runs_in(transaction, scope, RunsListing::Queue(20))
+                    .await
+                    .expect("queue");
             commit(transaction).await.expect("commit");
             let [waiting] = queued.as_slice() else {
                 panic!("one waiting retry, not {queued:?}");
@@ -202,7 +204,7 @@ fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work
             )
             .await
             .expect("cancel the pending retry");
-            let runs = list_runs(store, scope, 20).await.expect("list");
+            let runs = list_runs(store, scope, 20).await.expect("list").runs;
             let inventory: Vec<RunStatus> = runs
                 .iter()
                 .filter(|run| run.job_key.as_deref() == Some("inventory"))

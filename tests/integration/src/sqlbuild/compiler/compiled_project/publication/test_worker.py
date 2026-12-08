@@ -437,7 +437,8 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             runs: dict[str, Any] = {
                 run["job_key"]: run
                 for run in filter(
-                    lambda run: run["root_run_id"] == parent["run_id"], json.load(response)
+                    lambda run: run["root_run_id"] == parent["run_id"],
+                    json.load(response)["runs"],
                 )
             }
         assert set(runs) == {"annual_orders_job_group", *test_case.expected_child_statuses}
@@ -2099,7 +2100,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
             pytest.fail("closed worker cannot be entered")
         # Closing an interpreter-side owner is not proof of physical warehouse termination.
         with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
-            assert json.load(response)[0]["status"] == "running"
+            assert json.load(response)["runs"][0]["status"] == "running"
         with baseline.start_worker(api.url, claim.bearer, identity) as resumed:
             assert resumed.report(
                 str(uuid4()),
@@ -2126,7 +2127,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
                 ),
             )
         with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
-            result: dict[str, Any] = json.load(response)[0]
+            result: dict[str, Any] = json.load(response)["runs"][0]
         assert result["status"] == "success"
         assert result["node_counts_json"] == {"success": 1}
 
@@ -2205,7 +2206,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
         location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
         with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
-            run: dict[str, Any] = json.load(response)[0]
+            run: dict[str, Any] = json.load(response)["runs"][0]
         assert (run["status"], run["status_reason"]) == (
             "failed",
             "Couldn't run: the worker's project differs from the snapshot this run pinned "
@@ -3381,7 +3382,7 @@ def test_given_a_committed_claim_when_launch_preparation_fails_then_unstarted_wo
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
         with urlopen(request, timeout=5) as response:
-            runs: list[dict[str, Any]] = json.load(response)
+            runs: list[dict[str, Any]] = json.load(response)["runs"]
         assert len(runs) == 1
         assert runs[0]["status"] == test_case.expected_status, worker.log.read_text()
         assert runs[0]["node_counts_json"] == {"not_run": 1}
@@ -3434,7 +3435,7 @@ def test_given_a_stopped_worker_when_terminal_publication_fails_then_shutdown_re
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
         with urlopen(request, timeout=5) as response:
-            runs: list[dict[str, Any]] = json.load(response)
+            runs: list[dict[str, Any]] = json.load(response)["runs"]
         assert len(runs) == 1
         assert runs[0]["status"] == test_case.expected_status
         with sqlite3.connect(worker.control_store) as control:
@@ -3484,7 +3485,7 @@ def test_given_an_uncooperative_worker_when_scheduler_stops_then_the_fence_and_c
             headers={"Authorization": f"Bearer {worker.api.bearer}"},
         )
         with urlopen(request, timeout=5) as response:
-            runs: list[dict[str, Any]] = json.load(response)
+            runs: list[dict[str, Any]] = json.load(response)["runs"]
         assert len(runs) == 1
         assert runs[0]["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:

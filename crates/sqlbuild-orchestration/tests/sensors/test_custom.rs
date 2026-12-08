@@ -228,6 +228,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("runs")
+                    .runs
                     .is_empty(),
                 "location result alone has no queue authority"
             );
@@ -251,6 +252,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                     list_runs(store, (location, "development"), 100)
                         .await
                         .expect("rollback runs")
+                        .runs
                         .is_empty()
                 );
                 assert_eq!(
@@ -280,7 +282,8 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
             );
             let sensor_runs = list_runs(store, (location, "development"), 100)
                 .await
-                .expect("dedup runs");
+                .expect("dedup runs")
+                .runs;
             assert_eq!(
                 sensor_runs.len(),
                 test_case.expected_runs,
@@ -408,6 +411,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("still deduped")
+                    .runs
                     .len(),
                 test_case.expected_runs
             );
@@ -472,6 +476,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 list_runs(store, (location, "development"), 100)
                     .await
                     .expect("no stale queued request")
+                    .runs
                     .len(),
                 test_case.expected_runs
             );

@@ -412,7 +412,8 @@ fn given_ad_hoc_commands_when_people_check_and_launch_them_then_each_gated_flag_
             );
             let listed = list_runs(store, (location_id, "development"), 100)
                 .await
-                .expect("list runs");
+                .expect("list runs")
+                .runs;
             let typed = [run_ids[0], run_ids[position("test")]].map(|run_id| {
                 listed
                     .iter()

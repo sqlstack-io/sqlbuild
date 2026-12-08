@@ -39,6 +39,9 @@ class FakeSource {
 }
 
 const ORDERS = { locationId: '0191f0aa-orders:development' };
+
+/** The server's answer to a listing a test leaves empty: an empty page for the runs listing, an empty array for the others. */
+const emptyListing = (request: Request) => Response.json(/\/targets\/[^/]+\/runs$/.test(new URL(request.url).pathname) ? { runs: [], unreadable: [] } : []);
 const INVENTORY = { locationId: '0191f0bb-inventory:development' };
 
 function feed(stillAllowed: (scope: { locationId: string }) => Promise<boolean>) {
@@ -479,7 +482,7 @@ describe('listing requests', () => {
 			vi.fn(async (request: Request) => {
 				const path = new URL(request.url).pathname.replace('/api/control/locations/0191f0aa-orders/targets/development', '');
 				calls.push(`${request.method} ${path}`);
-				const body = request.method === 'POST' ? { applied: true } : path === '/triggers' ? triggers : [];
+				const body = request.method === 'POST' ? { applied: true } : path === '/triggers' ? triggers : path === '/runs' ? { runs: [], unreadable: [] } : [];
 				return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 			})
 		);
@@ -520,7 +523,7 @@ describe('listing requests', () => {
 				if (!launched) await olderListingHeld;
 				const path = new URL(request.url).pathname;
 				if (path.endsWith('/family')) return Response.json({ version: 1, full: true, run_ids: runs.map((r) => r.run_id), runs });
-				return Response.json(path.endsWith('/runs') ? runs : []);
+				return Response.json(path.endsWith('/runs') ? { runs, unreadable: [] } : []);
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
@@ -537,7 +540,7 @@ describe('listing requests', () => {
 			vi.fn(async (request: Request) => {
 				// Only the node-filtered listing holds the run, as when it is older than the newest window.
 				const node = new URL(request.url).searchParams.get('node');
-				return Response.json(node === 'model.orders' ? [queuedAdhocRun('0191f0ee-0000-7000-8000-000000000001')] : []);
+				return Response.json({ runs: node === 'model.orders' ? [queuedAdhocRun('0191f0ee-0000-7000-8000-000000000001')] : [], unreadable: [] });
 			})
 		);
 		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
@@ -545,6 +548,51 @@ describe('listing requests', () => {
 		expect(page.rows.map((r) => r.run.id)).toEqual(['0191f0ee-0000-7000-8000-000000000001']);
 		expect((await client.runTabCounts(ORDERS, { filter: { nodeKeys: ['model.orders'] } })).queued).toBe(1);
 		await expect(client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders', 'model.customers'] } })).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('counts the rows a window could not read toward a full window, pages on from the older of its last run and last such row, and names each', async () => {
+		const at = (minute: number) => `2026-11-13T10:${String(minute).padStart(2, '0')}:00Z`;
+		const id = (n: number) => `0191f0ee-0000-7000-8000-${String(n).padStart(12, '0')}`;
+		const runsAt = (count: number, minute: number) => Array.from({ length: count }, (_, i) => ({ ...queuedAdhocRun(id(minute * 10_000 + i)), queued_at: at(minute), status: 'success' }));
+		const marker = (n: number, queuedAt: string) => ({ run_id: id(n), queued_at: queuedAt, error: 'invalid control-plane data: missing field `kind`' });
+		const cases = [
+			{
+				description: 'the unreadable row is the oldest of a window of 999 runs and it: the next window starts after it',
+				newest: { runs: runsAt(999, 50), unreadable: [marker(1, at(40))] },
+				expectedBefore: [[at(40), id(1)]],
+				expectedUnreadable: [id(1)]
+			},
+			{
+				description: 'the unreadable row is a microsecond newer than the last run, written with a fraction: the next window starts after the run',
+				newest: { runs: runsAt(999, 50), unreadable: [marker(2, '2026-11-13T10:50:00.000001Z')] },
+				expectedBefore: [[at(50), id(500_998)]],
+				expectedUnreadable: [id(2)]
+			},
+			{
+				description: '999 runs and no unreadable row: the window is not full, so nothing older is read',
+				newest: { runs: runsAt(999, 50), unreadable: [] },
+				expectedBefore: [],
+				expectedUnreadable: []
+			}
+		];
+		for (const test of cases) {
+			const before: (string | null)[][] = [];
+			vi.stubGlobal('document', { cookie: '' });
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async (request: Request) => {
+					const query = new URL(request.url).searchParams;
+					const after = [query.get('before_queued_at'), query.get('before_run_id')];
+					before.push(after);
+					return Response.json(after[1] === null ? test.newest : { runs: runsAt(1, 30), unreadable: [] });
+				})
+			);
+			const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+
+			const page = await client.listRunRows(ORDERS, { cursor: '999+1', limit: 50 });
+
+			expect({ before: before.slice(1), unreadable: page.unreadable.map((u) => u.id) }, test.description).toEqual({ before: test.expectedBefore, unreadable: test.expectedUnreadable });
+		}
 	});
 });
 
@@ -580,7 +628,7 @@ describe('overview', () => {
 				if (path.endsWith('/node-states')) return Response.json({ snapshot_id: null, version: 1, states: {} });
 				if (path.endsWith('/platform/problems')) return Response.json({ scheduler_leader: 'server-1', scheduler_lease_expires_at: null, broken_locations: [], overdue_ticks: [] });
 				if (path.endsWith('/attention-acknowledgements')) return Response.json({ snooze_seconds: 86_400, acknowledgements: [] });
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
@@ -627,7 +675,7 @@ describe('locations', () => {
 					});
 				if (path.includes('/targets/preview/')) return Response.json({ error: 'refused' }, { status: 403 });
 				if (path.endsWith('/health')) return Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [report('s-2', 10), report('s-1', 400), report('s-2', 20)] });
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { paths, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
@@ -691,7 +739,7 @@ describe('launchJob', () => {
 					posts.push(await request.json());
 					return answer.clone();
 				}
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { posts, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
@@ -748,7 +796,7 @@ describe('getJob', () => {
 		vi.stubGlobal('document', { cookie: '' });
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async (request: Request) => (new URL(request.url).pathname.endsWith('/jobs/nightly') ? job.clone() : Response.json([])))
+			vi.fn(async (request: Request) => (new URL(request.url).pathname.endsWith('/jobs/nightly') ? job.clone() : emptyListing(request)))
 		);
 		return createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
 	}
@@ -780,7 +828,7 @@ describe('administration writes', () => {
 				}
 				if (path === '/api/admin/people') return Response.json([{ ...ada, disabled_at: state.disabled ? '2026-11-09T00:00:00Z' : null }]);
 				if (path === '/api/admin/roles') return Response.json({ assignments: state.assignments, group_roles: [] });
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { posts, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
@@ -1121,7 +1169,7 @@ describe('listPlatformEventHistory', () => {
 						before === null ? { events: [event(9, 'preview')], before: 9, unreadable: [unreadable(8, 'preview')] } : { events: [event(4, 'development')], before: null, unreadable: [unreadable(5, 'development')] }
 					);
 				}
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { scans, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
@@ -1166,7 +1214,7 @@ describe('getCatalogNode statistics', () => {
 				}
 				if (url.pathname.endsWith('/node-status')) return Response.json(null);
 				if (url.pathname.endsWith('/node-states')) return Response.json({ snapshot_id: 's', version: 1, states: {} });
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { reads, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
@@ -1210,7 +1258,7 @@ describe('listWarehouseConnections', () => {
 					health.push(path);
 					return path.includes('/targets/preview/') ? Response.json({ error: 'refused' }, { status: 403 }) : Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [] });
 				}
-				return Response.json([]);
+				return emptyListing(request);
 			})
 		);
 		return { health, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };

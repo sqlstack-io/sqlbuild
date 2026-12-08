@@ -1197,3 +1197,15 @@ pub(crate) struct GroupDatabaseFileTestCase {
     pub(crate) expected_claimed_together: usize,
     pub(crate) expected_jobs: BTreeSet<&'static str>,
 }
+
+/// Listings of four runs on one backend, run 3's row unreadable: the run numbers listed and marked, newest first unless the queue.
+pub(crate) struct UnreadableRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_newest: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_window_of_two: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
+    /// The newest run after the marker's queue time and ID.
+    pub(crate) expected_after_marker: Vec<u128>,
+    pub(crate) expected_error: &'static str,
+}

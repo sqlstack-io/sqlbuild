@@ -88,7 +88,7 @@ test("generated client preserves native scopes, replay, path encoding, SSE and b
       params: { path: { location_id, target: "preview #1" }, query: { limit: 1 } },
     });
     assert.equal(runs.response.status, 200);
-    assert.deepEqual(runs.data, []);
+    assert.deepEqual(runs.data, { runs: [], unreadable: [] });
     const changes = await client.GET("/api/locations/{location_id}/targets/{target}/changes", {
       params: { path: { location_id, target: "preview #1" } }, parseAs: "stream",
       signal: AbortSignal.timeout(3000),

@@ -23,7 +23,7 @@ import { toHealthDetails, toServerHealth } from './http-health';
 import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
-import { RUN_WINDOW, groupRunNodes, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
+import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
 import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
@@ -356,7 +356,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
-			const enough = (w: Wire['RunRecord'][][]) => w.length > parseRunCursor(query.cursor).older;
+			const enough = (w: Wire['RunListing'][]) => w.length > parseRunCursor(query.cursor).older;
 			return runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
 		},
 		async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {
@@ -372,7 +372,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			forgetPending();
 			return result;
 		},
-		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf(await newestRuns(scope, filteredNode(query)), scope.locationId, query),
+		runTabCounts: async (scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> => runTabCountsOf((await newestRuns(scope, filteredNode(query))).runs, scope.locationId, query),
 		getRun: async (scope: Scope, runId: string): Promise<Run | null> => (await findRun(scope, runId))?.run ?? null,
 		async getRunFamily(scope: Scope, runId: string): Promise<{ run: Run; children: Run[] } | null> {
 			const found = await findRun(scope, runId);
@@ -405,15 +405,15 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			return {
 				catalogNodes: nodes.length,
 				failingChecks: checks.filter((c) => c.latest && ['fail', 'error', 'warn'].includes(c.latest.outcome)).length,
-				activeRuns: toRuns(runs, scope.locationId).filter((r) => !r.parentRunId && isActiveRun(r.status)).length,
+				activeRuns: toRuns(runs.runs, scope.locationId).filter((r) => !r.parentRunId && isActiveRun(r.status)).length,
 				pausedTriggers: triggers.filter((t) => t.status === 'paused').length
 			};
 		},
 		async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {
 			// Runs back to the window's start, at most ten windows; the target's ticks since then, in one read, for covered markers.
-			const reached = (w: Wire['RunRecord'][][]) => w.length >= 10 || (w.at(-1)?.at(-1)?.queued_at ?? '') < window.since;
+			const reached = (w: Wire['RunListing'][]) => w.length >= 10 || (windowEnd(w[w.length - 1])?.queued_at ?? '') < window.since;
 			const [windows, jobs, triggers, ticks] = await Promise.all([runWindows(scope, reached), listedJobs(scope), listedTriggers(scope), targetTicksOf(scope, window.since)]);
-			return timelineOf({ runs: windows.flat(), jobs, triggers, ticks }, scope.locationId, window, Date.now());
+			return { ...timelineOf({ runs: windows.flatMap((w) => w.runs), jobs, triggers, ticks }, scope.locationId, window, Date.now()), unreadable: toUnreadableRuns(windows) };
 		},
 		async followRun(scope: Scope, runId: string, from: RunFollowFrom): Promise<RunFollowRead> {
 			const refusal = `${scope.locationId}|${runId}`;
@@ -667,7 +667,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 			}
 		},
-		listRuns: async (scope: Scope, query: RunListQuery = {}): Promise<Run[]> => runsMatching(toRuns(await listedRuns(scope), scope.locationId), query),
+		listRuns: async (scope: Scope, query: RunListQuery = {}): Promise<Run[]> => runsMatching(toRuns((await listedRuns(scope)).runs, scope.locationId), query),
 		async listJobs(scope: Scope): Promise<Job[]> {
 			const [jobs, triggers, runs] = await Promise.all([listedJobs(scope), triggersOf(scope), recentRuns(scope)]);
 			return jobs.map((job) => toJob(job, triggers, runs));
@@ -775,7 +775,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		planDiff,
 		async listSnapshotChanges(scope: Scope, query: { limit?: number } = {}): Promise<SnapshotChange[]> {
 			// Each publication's following runs show only their status, so a run's progress reads nothing again.
-			const [snapshots, runs] = await Promise.all([snapshotsRead(scope.locationId, query.limit), runStatuses(scope).then((r) => toRuns(r, scope.locationId))]);
+			const [snapshots, runs] = await Promise.all([snapshotsRead(scope.locationId, query.limit), runStatuses(scope).then((r) => toRuns(r.runs, scope.locationId))]);
 			if (!snapshots.data) throw new ApiError(errorText(snapshots.error, snapshots.response), snapshots.response.status);
 			return toSnapshotChanges(snapshots.data, runs);
 		},
@@ -1122,7 +1122,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		async overview(scope: Scope, listing?: CatalogNode[]): Promise<Overview | null> {
 			// A week of publications for the models metric; the server returns at most 100.
 			const reads = Promise.all([
-				runStatuses(scope).then((runs) => toRuns(runs, scope.locationId)),
+				runStatuses(scope).then((listing) => toRuns(listing.runs, scope.locationId)),
 				implemented.listChecks(scope),
 				listing ?? listingWithStates(scope),
 				implemented.listSnapshotChanges(scope, { limit: 100 }),
@@ -1216,7 +1216,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	/** Reads in flight by key, with when each began (`performance.now()`). */
 	const inFlight = new Map<string, { read: Promise<unknown>; startedAt: number }>();
 	/** Windows of runs older than the newest, by the run each starts after; a mutation here forgets them. */
-	const olderWindows = new Map<string, Promise<Wire['RunRecord'][]>>();
+	const olderWindows = new Map<string, Promise<Wire['RunListing']>>();
 	function forgetPending() {
 		inFlight.clear();
 		olderWindows.clear();
@@ -1498,7 +1498,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data;
 	}
 
-	const recentRuns = async (scope: Scope) => toRuns(await listedRuns(scope), scope.locationId);
+	const recentRuns = async (scope: Scope) => toRuns((await listedRuns(scope)).runs, scope.locationId);
 	/** Acknowledgements change only by a write here, which forgets them, or by someone else's, which says `runs`. */
 	const acknowledgementsOf = (scope: Scope) => keptRead(`acknowledgements ${scope.locationId}`, ['runs'], () => fetchAcknowledgementsOf(scope));
 	const attentionAcknowledgementsOf = (scope: Scope) => keptRead(`attention acknowledgements ${scope.locationId}`, ['runs'], () => fetchAttentionAcknowledgementsOf(scope));
@@ -1578,16 +1578,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return node;
 	}
 
-	/** The newest window of runs, only those that select `node` when given, then older full windows until `enough` says so. */
-	async function runWindows(scope: Scope, enough: (windows: Wire['RunRecord'][][]) => boolean, node?: string) {
+	/** The newest window of runs, only those that select `node` when given, then older full windows until `enough` says so. A window is full when its runs and the rows it couldn't read reach the page size, and the next continues after the older of its last run and last unreadable row. */
+	async function runWindows(scope: Scope, enough: (windows: Wire['RunListing'][]) => boolean, node?: string) {
 		const windows = [await newestRuns(scope, node)];
-		for (let last = windows[0]; !enough(windows) && last.length === RUN_WINDOW; windows.push(last)) {
-			last = await olderRuns(scope, last[last.length - 1], node);
+		for (let last = windows[0]; !enough(windows) && fullWindow(last); windows.push(last)) {
+			last = await olderRuns(scope, windowEnd(last)!, node);
 		}
 		return windows;
 	}
 
-	function olderRuns(scope: Scope, after: Wire['RunRecord'], node?: string) {
+	function olderRuns(scope: Scope, after: { queued_at: string; run_id: string }, node?: string) {
 		const key = `${scope.locationId}|${after.queued_at}|${after.run_id}|${node ?? ''}`;
 		const cached = olderWindows.get(key);
 		if (cached) return cached;
@@ -1615,7 +1615,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return queueEntriesOf(data, scope.locationId);
+			return queueEntriesOf(data.runs, scope.locationId);
 		});
 
 	/** The newest runs of the location, only those that select `node` when given, up to the server's cap. */

@@ -183,7 +183,7 @@ def test_given_an_ad_hoc_command_when_checked_and_launched_then_the_worker_runs_
             worker.api,
             f"/api/control/locations/{worker.api.location_id}/targets/development/runs",
             session=session,
-        )
+        )["runs"]
         assert {run["run_id"]: run["status_reason"] for run in listed}[run_id] == (
             test_case.expected_reason
         ), "the person sees why the run ended"

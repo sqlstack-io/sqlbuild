@@ -1,7 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
 
 type Wire = components['schemas'];
@@ -352,6 +352,7 @@ export function runRowPage(wires: Wire['RunRecord'][], locationId: string, query
 	const limit = query.limit ?? 50;
 	return {
 		rows: matching.slice(offset, offset + limit),
+		unreadable: [],
 		nextCursor: offset + limit < matching.length ? String(offset + limit) : null
 	};
 }
@@ -362,14 +363,34 @@ export function parseRunCursor(cursor: string | null | undefined): { offset: num
 	return { offset: Number(offset) || 0, older: Number(older) || 0 };
 }
 
+/** Whether a window of runs was full: its runs and the rows it couldn't read together reached the server's page size, so older runs may follow. */
+export const fullWindow = (window: Wire['RunListing']) => window.runs.length + window.unreadable.length === RUN_WINDOW;
+
+/** Where a window ends, for the next to continue after: the older of its last run and its last unreadable row, as the server orders them, by queue time and then id. */
+export function windowEnd({ runs, unreadable }: Wire['RunListing']): { queued_at: string; run_id: string } | undefined {
+	const tail = [runs.at(-1), unreadable.at(-1)].filter((row) => row !== undefined);
+	return tail.sort((a, b) => queuedOrder(a, b))[0];
+}
+
+/** Older first: by queue time to the nanosecond, as the server compares it, then by id. */
+function queuedOrder(a: { queued_at: string; run_id: string }, b: { queued_at: string; run_id: string }) {
+	return preciseTime(a.queued_at).localeCompare(preciseTime(b.queued_at)) || a.run_id.localeCompare(b.run_id);
+}
+
+/** A UTC time with its fraction padded to nine digits, so times compare as strings whatever precision each was written with. */
+const preciseTime = (at: string) => at.replace(/(?:\.(\d*))?Z$/, (_, fraction: string | undefined) => `.${(fraction ?? '').padEnd(9, '0')}Z`);
+
+/** The rows a listing couldn't read, as the page names them. */
+export const toUnreadableRuns = (windows: Wire['RunListing'][]): UnreadableRun[] => windows.flatMap((w) => w.unreadable.map((u) => ({ id: u.run_id, queuedAt: u.queued_at, error: u.error })));
+
 /** A page over the loaded windows, newest first; once they run out and the oldest was full, the next page loads one more window. */
-export function runRowPageOver(windows: Wire['RunRecord'][][], locationId: string, query: RunRowQuery): RunRowPage {
+export function runRowPageOver(windows: Wire['RunListing'][], locationId: string, query: RunRowQuery): RunRowPage {
 	const { offset, older } = parseRunCursor(query.cursor);
-	const page = runRowPage(windows.flat(), locationId, { ...query, cursor: String(offset) });
-	const more = windows.at(-1)?.length === RUN_WINDOW;
+	const page = runRowPage(windows.flatMap((w) => w.runs), locationId, { ...query, cursor: String(offset) });
+	const more = windows.length > 0 && fullWindow(windows[windows.length - 1]);
 	const next = page.nextCursor ?? (more ? String(offset + page.rows.length) : null);
 	const loaded = page.nextCursor ? older : older + 1;
-	return { rows: page.rows, nextCursor: next !== null && loaded ? `${next}+${loaded}` : next };
+	return { rows: page.rows, unreadable: toUnreadableRuns(windows), nextCursor: next !== null && loaded ? `${next}+${loaded}` : next };
 }
 
 export function runTabCountsOf(wires: Wire['RunRecord'][], locationId: string, query: RunRowQuery): RunTabCounts {

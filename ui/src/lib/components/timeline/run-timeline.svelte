@@ -3,6 +3,7 @@
 	import DisclosureButton from '$lib/components/disclosure-button.svelte';
 	import { plural } from '$lib/format/plural';
 	import Loading from '$lib/components/loading.svelte';
+	import UnreadableRuns from '$lib/components/operate/unreadable-runs.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { to } from '$lib/paths';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
@@ -206,6 +207,7 @@
 		</div>
 		{#if actions}<div class="tl-actions">{@render actions()}</div>{/if}
 	</div>
+	<UnreadableRuns runs={timeline.data?.unreadable ?? []} />
 
 	<div class="tl-scroll" class:sb-scroll={scroll} class:static={!scroll} style:max-height={maxHeight ? `${maxHeight}px` : undefined}>
 		<div class="tl-head">
