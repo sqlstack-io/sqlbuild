@@ -9,11 +9,10 @@ use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
 use crate::api::main::client_response_headers::client_response_headers;
 use crate::api::models::MutationResponse;
+use crate::run_output::models::OutputPublication;
 use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY, REASON_CODES_CAPABILITY};
 use crate::runs::models::HeartbeatResponse;
-use crate::runs::models::{
-    OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
-};
+use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 

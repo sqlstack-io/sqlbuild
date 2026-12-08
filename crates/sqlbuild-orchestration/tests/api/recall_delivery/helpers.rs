@@ -13,10 +13,10 @@ use sqlbuild_recall::store::models::SqliteStore;
 use uuid::Uuid;
 
 use crate::platform::models::LocationWorkClient;
-use crate::runs::models::{
-    NodeOutcome, RecallBatch, RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
-    RecallRecord, RunChange, RunOutcome,
+use crate::run_output::models::{
+    RecallBatch, RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage, RecallRecord,
 };
+use crate::runs::models::{NodeOutcome, RunChange, RunOutcome};
 use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};

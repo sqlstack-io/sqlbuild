@@ -13,6 +13,8 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::{JsonBody, MutationResponse};
 use crate::credentials::models::{CredentialScope, TokenIdentity};
+use crate::run_output::models::OutputPublication;
+use crate::run_output::models::RecallBatch;
 use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, SERVER_CAPABILITIES};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
@@ -21,8 +23,8 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, OutputPublication, RecallBatch, RunAuthority, RunChangeBatch,
-    RunChangeBatchReceipt, RunChangeRequest, RunExecution,
+    HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
+    RunExecution,
 };
 use crate::store::models::ControlStore;
 

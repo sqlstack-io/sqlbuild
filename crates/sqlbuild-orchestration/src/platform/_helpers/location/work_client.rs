@@ -10,7 +10,9 @@ use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
 };
-use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage};
+use crate::run_output::models::{
+    RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
+};
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
     WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,

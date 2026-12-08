@@ -14,8 +14,8 @@ use sqlbuild_recall::writer::models::SessionStore;
 
 use crate::api::constants::BODY_BYTES;
 use crate::api::main::client_response::client_response;
+use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::constants::RECALL_BATCH_ROWS;
-use crate::runs::models::{RecallBatch, RecallRecord};
 use crate::worker::models::WorkerClient;
 
 #[derive(Debug)]
