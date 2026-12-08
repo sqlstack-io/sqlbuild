@@ -38,7 +38,7 @@
 </script>
 
 <span class="gated" {title}>
-	<Button {variant} {size} disabled={needed.length > 0 || disabled || busy} {onclick} aria-busy={busy} aria-label={label}>
+	<Button {variant} {size} disabled={needed.length > 0 || disabled || busy} {onclick} aria-busy={busy} aria-label={needed.length ? undefined : label}>
 		{@render children()}
 	</Button>
 </span>
