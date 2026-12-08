@@ -570,8 +570,8 @@ pub(super) struct SinkReportTestCase {
 pub(super) struct CompilerRestartTestCase {
     pub(super) description: &'static str,
     pub(super) file: &'static str,
-    /// Whether another reload, such as the history reader's, installs the file before the compile's own.
-    pub(super) reloaded_first: bool,
+    /// How many other reloads, such as the history reader's, install the file before the compile's own.
+    pub(super) reloads_first: usize,
     pub(super) expected_restarted: bool,
     /// An inherited variable and the value it has afterwards.
     pub(super) expected_inherited: (&'static str, &'static str),
@@ -581,4 +581,5 @@ pub(super) struct CompilerRestartTestCase {
 pub(super) struct FreshProcessTestCase {
     pub(super) description: &'static str,
     pub(super) fresh_process_test: &'static str,
+    pub(super) expected_summary: &'static str,
 }

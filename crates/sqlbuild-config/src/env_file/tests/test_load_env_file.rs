@@ -1,8 +1,10 @@
+use std::ffi::OsString;
+
 use crate::env_file::main::load_env_file::load_env_file;
 use crate::env_file::tests::helpers::{earlier_load, project, set_pairs, with_mode};
 use crate::env_file::tests::test_types::{
-    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, PassedDownTestCase, ReloadTestCase,
-    SharedReadTestCase,
+    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, ParentLoadTestCase,
+    PassedDownReloadTestCase, ReloadTestCase, SharedReadTestCase,
 };
 use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
@@ -12,14 +14,8 @@ use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 /// Names the project directory for the test that runs in a fresh process.
 const PASSED_DOWN_PROJECT_VARIABLE: &str = "SQB_T12_PROJECT";
 
-/// A parent's load passed `SQB_T12_KEY=v1` down; the file now sets `v2`, then nothing.
-const PASSED_DOWN: PassedDownTestCase = PassedDownTestCase {
-    description: "a value a parent's load passed down is never taken for the inherited one",
-    fresh_process_test: "env_file::tests::load_env_file::given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_values_are_not_inherited",
-    passed_down: ("SQB_T12_KEY", "v1"),
-    edited_file: "SQB_T12_KEY=v2\n",
-    emptied_file: "SQB_T12_OTHER=x\n",
-};
+/// The variable a parent's load passes down in the fresh-process test.
+const PASSED_DOWN_KEY: &str = "SQB_T12_KEY";
 
 #[test]
 fn given_project_and_target_env_files_when_loading_then_the_chosen_file_fills_unset_variables() {
@@ -291,47 +287,70 @@ fn given_variables_an_earlier_load_took_when_loading_again_then_the_file_replace
 #[ignore = "runs only in the fresh process the passed-down test starts"]
 fn given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_values_are_not_inherited()
  {
-    let test_case = PASSED_DOWN;
-    let (name, _) = test_case.passed_down;
+    let test_cases = [PassedDownReloadTestCase {
+        description: "a value a parent's load passed down is never taken for the inherited one",
+        name: PASSED_DOWN_KEY,
+        emptied_file: "SQB_T12_OTHER=x\n",
+        expected_lines: &[],
+        expected_for_children: false,
+        expected_removed: true,
+        expected_value: None,
+    }];
     let project = std::path::PathBuf::from(
         std::env::var_os(PASSED_DOWN_PROJECT_VARIABLE)
             .expect("the starting test names the project"),
     );
-    for reload in ["first", "second"] {
-        let load = load_env_file(&project, None)
-            .expect(test_case.description)
-            .expect(test_case.description);
-        assert_eq!(
-            load.differing_lines(),
-            Vec::<String>::new(),
-            "{}: the {reload} reload compares with the parent's file value",
-            test_case.description
-        );
-        install_environment_overlay(load.overlay);
-    }
-    assert!(
-        !environment_without_env_file()
+    for test_case in test_cases {
+        let mut lines: Vec<Vec<String>> = Vec::new();
+        for _ in 0..2 {
+            let load = load_env_file(&project, None)
+                .expect(test_case.description)
+                .expect(test_case.description);
+            lines.push(load.differing_lines());
+            install_environment_overlay(load.overlay);
+        }
+        let for_children: bool = environment_without_env_file()
             .iter()
-            .any(|(listed, _)| listed == name),
-        "{}: children get the parent's file value as inherited",
-        test_case.description
-    );
+            .any(|(listed, _)| listed == test_case.name);
+        std::fs::write(project.join(".env"), test_case.emptied_file).expect("env file");
+        let mut after_drop: Vec<(bool, Option<OsString>)> = Vec::new();
+        for _ in 0..2 {
+            let emptied = load_env_file(&project, None)
+                .expect(test_case.description)
+                .expect(test_case.description);
+            let removed: bool = emptied
+                .overlay
+                .remove
+                .iter()
+                .any(|removed| removed == test_case.name);
+            install_environment_overlay(emptied.overlay);
+            after_drop.push((removed, environment_var_os(test_case.name)));
+        }
 
-    std::fs::write(project.join(".env"), test_case.emptied_file).expect("env file");
-    for reload in ["first", "second"] {
-        let emptied = load_env_file(&project, None)
-            .expect(test_case.description)
-            .expect(test_case.description);
-        assert!(
-            emptied.overlay.remove.iter().any(|removed| removed == name),
-            "{}: the {reload} reload after the file dropped the key keeps the parent's file value",
+        let expected_lines: Vec<String> = test_case
+            .expected_lines
+            .iter()
+            .map(|line| (*line).to_owned())
+            .collect();
+        assert_eq!(
+            lines,
+            vec![expected_lines.clone(), expected_lines],
+            "{}: each reload compares with the parent's file value",
             test_case.description
         );
-        install_environment_overlay(emptied.overlay);
         assert_eq!(
-            environment_var_os(name),
-            None,
-            "{}: the {reload} reload",
+            for_children, test_case.expected_for_children,
+            "{}: children get the parent's file value as inherited",
+            test_case.description
+        );
+        let expected_after_drop = (
+            test_case.expected_removed,
+            test_case.expected_value.map(OsString::from),
+        );
+        assert_eq!(
+            after_drop,
+            vec![expected_after_drop.clone(), expected_after_drop],
+            "{}: every reload after the file dropped the key keeps the parent's file value",
             test_case.description
         );
     }
@@ -339,9 +358,15 @@ fn given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_va
 
 #[test]
 fn given_a_parent_load_passed_down_when_reloading_then_its_values_are_never_taken_as_inherited() {
-    let test_cases = [PASSED_DOWN];
+    let test_cases = [ParentLoadTestCase {
+        description: "a value a parent's load passed down is never taken for the inherited one",
+        fresh_process_test: "env_file::tests::load_env_file::given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_values_are_not_inherited",
+        passed_down: (PASSED_DOWN_KEY, "v1"),
+        file: "SQB_T12_KEY=v2\n",
+        expected_summary: "1 passed",
+    }];
     for test_case in test_cases {
-        let directory = project("", &[(".env", test_case.edited_file)]);
+        let directory = project("", &[(".env", test_case.file)]);
         let parent = earlier_load(directory.path(), &[test_case.passed_down]);
 
         let output = std::process::Command::new(std::env::current_exe().expect("test program"))
@@ -362,7 +387,7 @@ fn given_a_parent_load_passed_down_when_reloading_then_its_values_are_never_take
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(
-            output.status.success() && printed.contains("1 passed"),
+            output.status.success() && printed.contains(test_case.expected_summary),
             "{}: {printed}",
             test_case.description
         );

@@ -65,14 +65,17 @@ pub(crate) fn overlay_with_marker(
     previous: Vec<String>,
     marker: &EnvFileMarker,
 ) -> EnvironmentOverlay {
-    let inherited: Vec<(OsString, OsString)> = environment_without_env_file();
+    let inherited: BTreeSet<OsString> = environment_without_env_file()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     let mut overlay = EnvironmentOverlay {
         set,
         remove: previous
             .into_iter()
             .filter(|name| !marker.names.contains(name))
             .map(OsString::from)
-            .filter(|name| !inherited.iter().any(|(kept, _)| kept == name))
+            .filter(|name| !inherited.contains(name))
             .collect(),
     };
     overlay.set.push((
@@ -80,6 +83,16 @@ pub(crate) fn overlay_with_marker(
         OsString::from(marker_json(marker)),
     ));
     overlay
+}
+
+/// When the file at `path` last changed, RFC 3339 in UTC; `None` when it can't be read now.
+fn modified_time(path: &Path) -> Option<String> {
+    match std::fs::metadata(path).and_then(|metadata| metadata.modified()) {
+        Ok(modified) => {
+            Some(DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Secs, true))
+        }
+        Err(_unreadable) => None,
+    }
 }
 
 /// The marker child processes inherit, so they don't load the same file again.
@@ -101,12 +114,9 @@ pub(crate) fn marker_for(
         loaded,
         modified: choice
             .path
-            .as_ref()
+            .as_deref()
             .filter(|_| loaded)
-            .and_then(|path| std::fs::metadata(path).ok()?.modified().ok())
-            .map(|modified| {
-                DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Secs, true)
-            }),
+            .and_then(modified_time),
         names: names.into_iter().collect(),
         differing: differing.into_iter().collect(),
     }

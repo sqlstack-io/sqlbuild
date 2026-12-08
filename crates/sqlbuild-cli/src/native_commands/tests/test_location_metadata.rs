@@ -1,9 +1,10 @@
 use crate::native_commands::_helpers::command::paths::location_watch;
+use crate::native_commands::_helpers::location::execution::history_request;
 use crate::native_commands::_helpers::location::execution::metadata_sync;
 use crate::native_commands::_helpers::location::execution::{
     finish_metadata_page, open_location_runtime,
 };
-use crate::native_commands::_helpers::location::execution::{history_request, read_metadata_page};
+use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::failed_read;
 use crate::native_commands::_helpers::location::sync_report::{
     metadata_health_of, read_failure_line, rows_text, scan_line, sync_progress,

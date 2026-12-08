@@ -8,10 +8,7 @@ use crate::process_environment::main::env_file_marker::env_file_marker;
 use crate::process_environment::main::environment_vars_os::environment_vars_os;
 use crate::process_environment::main::passed_down_env_file_marker::passed_down_env_file_marker;
 
-/// The effective environment without the marker or an env file's values, so a child loads the file afresh.
-///
-/// A variable this process's own load replaced goes back to the value the process inherited, so a child that
-/// loads the file again can say when the two differ; one a parent's load passed down is left out.
+/// The effective environment without the marker or an env file's values, so a child loads the file afresh; a key this process's own load replaced keeps its inherited value, one a parent's load passed down is left out.
 #[must_use]
 pub fn environment_without_env_file() -> Vec<(OsString, OsString)> {
     let mut taken: Vec<String> = env_file_marker()

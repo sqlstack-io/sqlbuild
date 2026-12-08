@@ -47,11 +47,22 @@ pub(super) struct ReloadTestCase {
     pub(super) expected_remove: &'static [&'static str],
 }
 
-/// A child process started with a parent's load of `passed_down`, whose `.env` was then edited and emptied.
-pub(super) struct PassedDownTestCase {
+/// A child process started with a parent's load of `passed_down`, whose `.env` now sets `file`.
+pub(super) struct ParentLoadTestCase {
     pub(super) description: &'static str,
     pub(super) fresh_process_test: &'static str,
     pub(super) passed_down: (&'static str, &'static str),
-    pub(super) edited_file: &'static str,
+    pub(super) file: &'static str,
+    pub(super) expected_summary: &'static str,
+}
+
+/// Two reloads in a process a parent's load passed `name` down to, then two more after the file drops it.
+pub(super) struct PassedDownReloadTestCase {
+    pub(super) description: &'static str,
+    pub(super) name: &'static str,
     pub(super) emptied_file: &'static str,
+    pub(super) expected_lines: &'static [&'static str],
+    pub(super) expected_for_children: bool,
+    pub(super) expected_removed: bool,
+    pub(super) expected_value: Option<&'static str>,
 }

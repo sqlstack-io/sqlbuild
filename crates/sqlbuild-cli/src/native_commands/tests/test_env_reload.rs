@@ -19,21 +19,21 @@ fn given_an_env_file_change_in_a_fresh_process_when_compiling_then_the_interpret
         CompilerRestartTestCase {
             description: "a rotated value another reload installed first still restarts the compiler",
             file: "SQB_T13_KEY=v2\nSQB_T13_INHERITED=from-file\n",
-            reloaded_first: true,
+            reloads_first: 1,
             expected_restarted: true,
             expected_inherited: (INHERITED_VARIABLE, "from-file"),
         },
         CompilerRestartTestCase {
             description: "an inherited key dropped from the file restarts it with the inherited value",
             file: "SQB_T13_KEY=v2\n",
-            reloaded_first: false,
+            reloads_first: 0,
             expected_restarted: true,
             expected_inherited: (INHERITED_VARIABLE, "inherited"),
         },
         CompilerRestartTestCase {
             description: "an unchanged file keeps the compiler",
             file: "SQB_T13_KEY=v2\n",
-            reloaded_first: true,
+            reloads_first: 1,
             expected_restarted: false,
             expected_inherited: (INHERITED_VARIABLE, "inherited"),
         },
@@ -51,7 +51,7 @@ fn given_an_env_file_change_in_a_fresh_process_when_compiling_then_the_interpret
         let restarted: bool = runtime.block_on(async {
             let compiler = silent_compiler();
             std::fs::write(project.join(".env"), test_case.file).expect("env file");
-            if test_case.reloaded_first {
+            for _ in 0..test_case.reloads_first {
                 reload_env_file(&options);
             }
             restarted_for_changes(&options, Some(compiler), &[])
@@ -80,6 +80,7 @@ fn given_an_env_file_change_when_compiling_then_the_interpreter_restarts_once() 
     let test_cases = [FreshProcessTestCase {
         description: "the compiler restarts whenever its environment is stale, whichever reload saw the change",
         fresh_process_test: "native_commands::tests::env_reload::given_an_env_file_change_in_a_fresh_process_when_compiling_then_the_interpreter_restarts_once",
+        expected_summary: "1 passed",
     }];
     for test_case in test_cases {
         let directory = tempfile::tempdir().expect("temporary directory");
@@ -112,7 +113,7 @@ fn given_an_env_file_change_when_compiling_then_the_interpreter_restarts_once() 
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(
-            output.status.success() && printed.contains("1 passed"),
+            output.status.success() && printed.contains(test_case.expected_summary),
             "{}: {printed}",
             test_case.description
         );
