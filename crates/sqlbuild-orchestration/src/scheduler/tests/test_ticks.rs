@@ -1,14 +1,26 @@
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+use chrono::DateTime;
+use uuid::Uuid;
+
+use crate::declarations::models::{Schedule, TriggerDefinition, TriggerStatus};
+use crate::scheduler::constants::MISSED_COUNT_LIMIT;
 use crate::scheduler::main::_plan_ticks::plan_ticks;
+use crate::scheduler::models::TickState;
 use crate::scheduler::tests::helpers::{
     covered_seconds, request_seconds, skipped_seconds, state, time,
 };
-use crate::scheduler::tests::test_types::TickTestCase;
+use crate::scheduler::tests::test_types::{CronCatchUpTestCase, TickTestCase};
+
+/// Counting years of per-minute times stops at the limit well inside one scheduler cycle.
+const MISSED_COUNT_BUDGET: Duration = Duration::from_secs(2);
 
 #[test]
 fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_ticks() {
     let test_cases = [
         TickTestCase {
-            description: "catch-up requests only the latest missed time and records nothing earlier",
+            description: "catch-up requests only the latest missed time and records the earlier ones it folds in",
             due_seconds: vec![30, 10, 20, 10, 40],
             last_second: None,
             now_second: 30,
@@ -19,6 +31,21 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: Some((3, 10, 20)),
+        },
+        TickTestCase {
+            description: "one due time evaluated late folds nothing in",
+            due_seconds: vec![10, 20, 30, 40],
+            last_second: Some(20),
+            now_second: 39,
+            active: false,
+            running: false,
+            expected_requests: vec![30],
+            expected_covered: vec![],
+            expected_skipped: vec![],
+            expected_last: Some(30),
+            expected_next: Some(40),
+            expected_missed: None,
         },
         TickTestCase {
             description: "the latest missed time is covered by the already waiting run",
@@ -32,6 +59,7 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: Some((2, 20, 20)),
         },
         TickTestCase {
             description: "a backward clock jump cannot move the durable cursor backward",
@@ -45,6 +73,7 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: None,
         },
         TickTestCase {
             description: "an on-time tick of a skip job yields to its running run",
@@ -58,6 +87,7 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![30],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: None,
         },
         TickTestCase {
             description: "a catch-up tick that collapsed missed times still queues while a skip job runs",
@@ -71,6 +101,7 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: Some((2, 20, 20)),
         },
         TickTestCase {
             description: "a waiting run covers the tick before a running run can skip it",
@@ -84,6 +115,7 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             expected_skipped: vec![],
             expected_last: Some(30),
             expected_next: Some(40),
+            expected_missed: None,
         },
     ];
     for test_case in test_cases {
@@ -105,6 +137,19 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
         assert_eq!(
             skipped_seconds(&plan),
             test_case.expected_skipped,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            plan.actions
+                .iter()
+                .find_map(|action| action.missed)
+                .map(|missed| (
+                    missed.count,
+                    missed.first.timestamp(),
+                    missed.last.timestamp()
+                )),
+            test_case.expected_missed,
             "{}",
             test_case.description
         );
@@ -141,5 +186,100 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
                 .iter()
                 .all(|before| before.tick_id != next.tick_id)
         }));
+    }
+}
+
+#[test]
+fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_counts_them_up_to_the_limit()
+ {
+    let utc = |text: &str| DateTime::parse_from_rfc3339(text).expect("time").to_utc();
+    let test_cases = [
+        CronCatchUpTestCase {
+            description: "a three-and-a-half hour gap in a per-minute schedule",
+            expression: "* * * * *",
+            last_tick_for: "2026-03-01T00:00:00Z",
+            now: "2026-03-01T03:30:20Z",
+            expected_tick: "2026-03-01T03:30:00Z",
+            expected_missed: Some((210, "2026-03-01T00:01:00Z", "2026-03-01T03:29:00Z")),
+        },
+        CronCatchUpTestCase {
+            description: "an hourly schedule evaluated four hours late",
+            expression: "0 * * * *",
+            last_tick_for: "2026-03-01T02:00:00Z",
+            now: "2026-03-01T06:10:00Z",
+            expected_tick: "2026-03-01T06:00:00Z",
+            expected_missed: Some((4, "2026-03-01T03:00:00Z", "2026-03-01T05:00:00Z")),
+        },
+        CronCatchUpTestCase {
+            description: "an hourly schedule evaluated fifty minutes late folds nothing in",
+            expression: "0 * * * *",
+            last_tick_for: "2026-03-01T02:00:00Z",
+            now: "2026-03-01T03:50:00Z",
+            expected_tick: "2026-03-01T03:00:00Z",
+            expected_missed: None,
+        },
+        CronCatchUpTestCase {
+            description: "a cursor ten years back on a per-minute schedule stops counting past the limit",
+            expression: "* * * * *",
+            last_tick_for: "2016-03-01T00:00:00Z",
+            now: "2026-03-01T00:00:30Z",
+            expected_tick: "2026-03-01T00:00:00Z",
+            expected_missed: Some((
+                MISSED_COUNT_LIMIT as i64 + 1,
+                "2016-03-01T00:01:00Z",
+                "2026-02-28T23:59:00Z",
+            )),
+        },
+    ];
+    for test_case in test_cases {
+        let trigger = TriggerDefinition {
+            description: "orders".into(),
+            job_key: "orders".into(),
+            schedule: Schedule::Cron {
+                expression: test_case.expression.into(),
+                timezone: "UTC".into(),
+            },
+            starts_at: None,
+            default_status: TriggerStatus::Running,
+            targets: BTreeSet::new(),
+            declared_at: None,
+        };
+        let state = TickState {
+            trigger_id: Uuid::from_u128(19),
+            started_at: utc("2010-01-01T00:00:00Z"),
+            last_tick_for: Some(utc(test_case.last_tick_for)),
+            waiting_run: None,
+            active_run: None,
+        };
+        let started = Instant::now();
+        let plan = plan_ticks(&trigger, &state, utc(test_case.now)).expect("plan cron");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < MISSED_COUNT_BUDGET,
+            "{}: took {elapsed:?}",
+            test_case.description
+        );
+        let [action] = plan.actions.as_slice() else {
+            panic!(
+                "{}: one tick, got {:?}",
+                test_case.description, plan.actions
+            );
+        };
+        assert_eq!(
+            action.scheduled_for,
+            utc(test_case.expected_tick),
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            action
+                .missed
+                .map(|missed| (missed.count, missed.first, missed.last)),
+            test_case
+                .expected_missed
+                .map(|(count, first, last)| (count, utc(first), utc(last))),
+            "{}",
+            test_case.description
+        );
     }
 }

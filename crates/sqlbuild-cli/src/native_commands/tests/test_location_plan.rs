@@ -424,6 +424,7 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
         metadata_reconcile_seconds: 3600,
         recall_delivery_seconds: None,
         safety_sync_seconds: 0,
+        sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
     };
     for test_case in test_cases {

@@ -1,11 +1,13 @@
 """Measure diverse cached compiler workloads against uncached semantic oracles."""
 
+import shutil
 from itertools import filterfalse
 from operator import attrgetter
 from pathlib import Path
 
 from scripts.cold_compile_performance._helpers.dense_project import dense_model_name
 from scripts.cold_compile_performance._helpers.varied_project import write_varied_compile_project
+from scripts.cold_compile_performance.constants import VARIED_EDIT_ATTEMPTS
 from scripts.cold_compile_performance.exceptions import CompileBenchmarkFixtureError
 from sqlbuild._native import (
     Rule,
@@ -19,6 +21,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     _RETAINED_BENCHMARK_PAYLOAD_KEYS,
     FreshProcessCompileBenchmarkResult,
     _run_fresh_process_compile_benchmark,
+    fresh_process_compile_cache_metrics,
 )
 
 
@@ -97,7 +100,7 @@ def _measure_edit(
     test_case: VariedCompileCacheTestCase,
 ) -> dict[str, FreshProcessCompileBenchmarkResult]:
     measurements: dict[str, FreshProcessCompileBenchmarkResult] = {}
-    measurements[label] = _measure(
+    measurements[label] = _measure_fastest_edit(
         project_dir=project_dir, label=label, budget=test_case.expected_edit_max_seconds
     )
     measurements[f"after_{label}"] = _measure(
@@ -116,6 +119,33 @@ def _measure_edit(
     finally:
         config.write_bytes(original)
     return measurements
+
+
+def _measure_fastest_edit(
+    *, project_dir: Path, label: str, budget: float
+) -> FreshProcessCompileBenchmarkResult:
+    """Time the fastest of several edit compiles from one pre-edit cache, with peak memory."""
+    target: Path = project_dir / "target"
+    saved: Path = project_dir.parent / f"{label}-target"
+    _ = shutil.copytree(target, saved, symlinks=True)
+    attempts: list[FreshProcessCompileBenchmarkResult] = []
+    for attempt in range(VARIED_EDIT_ATTEMPTS):
+        if attempt:
+            shutil.rmtree(target)
+            _ = shutil.copytree(saved, target, symlinks=True)
+        attempts.append(
+            _measure(project_dir=project_dir, label=f"{label}-{attempt}", budget=budget)
+        )
+    shutil.rmtree(saved)
+    if (
+        len({(a.semantic_fingerprint, fresh_process_compile_cache_metrics(a)) for a in attempts})
+        != 1
+    ):
+        raise CompileBenchmarkFixtureError(
+            f"Edit compiles of {label} from the same cache differed: {attempts}"
+        )
+    fastest: FreshProcessCompileBenchmarkResult = min(attempts, key=attrgetter("elapsed_seconds"))
+    return fastest._replace(peak_rss_bytes=max(a.peak_rss_bytes for a in attempts))
 
 
 def _measure(

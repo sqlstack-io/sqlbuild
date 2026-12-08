@@ -50,12 +50,15 @@ use crate::native_commands::_helpers::location::republish::settle_republish;
 use crate::native_commands::_helpers::location::sync_report::{
     metadata_health, read_timeout_seconds, rows_text, scan_line,
 };
+use crate::native_commands::_helpers::location::sync_settings::{
+    environment_text, safety_sync_setting, sync_retry_setting,
+};
 use crate::native_commands::constants::{
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_REPLY_BYTES, METADATA_SAFETY_SYNC_SECONDS,
-    METADATA_SYNC_CHECK_SECONDS, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, UNCAUGHT_EXCEPTION_STATUS,
-    UNKNOWN_COMMAND,
+    METADATA_SYNC_CHECK_SECONDS, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV,
+    UNCAUGHT_EXCEPTION_STATUS, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -91,8 +94,6 @@ use serde_json::json;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_config::project::main::load_control_config::load_control_config;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
-use sqlbuild_config::project::main::sync_interval_seconds::sync_interval_seconds;
-use sqlbuild_config::project::models::ControlConfig;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
@@ -596,6 +597,7 @@ pub(crate) fn metadata_sync(
         server_offset: chrono::Duration::zero(),
         safety_seconds,
         safety_at: Instant::now() + Duration::from_secs(safety_seconds),
+        retry_seconds: METADATA_POLL_SECONDS,
         failed_reads: 0,
         streak: SyncStreak::default(),
         halted: false,
@@ -971,30 +973,25 @@ pub(crate) fn location_options(namespace: &Namespace) -> Result<LocationServe, C
             ));
         }
     };
-    let environment = match std::env::var(SAFETY_SYNC_ENV) {
-        Ok(value) => Some(value),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(std::env::VarError::NotUnicode(_)) => {
-            return Err(ControlError::Invalid(format!(
-                "{SAFETY_SYNC_ENV} must be text"
-            )));
-        }
+    let project = || {
+        load_control_config(&project_config_paths(&project_dir)).map_err(|failure| {
+            failure.into_config_failure().map_or_else(
+                || "sqlbuild_project.toml could not be read".to_owned(),
+                |failure| failure.render(|_| "sqlbuild_project.toml".to_owned()),
+            )
+        })
     };
     let safety_sync = safety_sync_setting(
         text(namespace, "location_sync_at_least_every").as_deref(),
-        environment.as_deref(),
-        || {
-            load_control_config(&project_config_paths(&project_dir)).map_err(|failure| {
-                failure.into_config_failure().map_or_else(
-                    || "sqlbuild_project.toml could not be read".to_owned(),
-                    |failure| failure.render(|_| "sqlbuild_project.toml".to_owned()),
-                )
-            })
-        },
+        environment_text(SAFETY_SYNC_ENV)?.as_deref(),
+        project,
     )
     .map_err(ControlError::Invalid)?;
+    let sync_retry = sync_retry_setting(environment_text(SYNC_RETRY_ENV)?.as_deref(), project)
+        .map_err(ControlError::Invalid)?;
     Ok(LocationServe {
         safety_sync_seconds: safety_sync.unwrap_or(METADATA_SAFETY_SYNC_SECONDS),
+        sync_retry_seconds: sync_retry.unwrap_or(METADATA_POLL_SECONDS),
         project_dir,
         server_url: text(namespace, "location_server_url").unwrap_or_default(),
         location_id,
@@ -1669,6 +1666,7 @@ pub(crate) async fn settle_publication(
                 options.safety_sync_seconds,
             ),
         );
+        sync.retry_seconds = options.sync_retry_seconds;
         sync.dynamic_quiet_tokens = metadata
             .map(|previous| previous.dynamic_quiet_tokens)
             .unwrap_or_default();
@@ -1949,25 +1947,6 @@ pub(crate) async fn compile_next_generation(
         }
     }
     Ok(load.map(|load| (Ok((load, generation)), metadata, compiled_inputs)))
-}
-
-/// The safety sync interval from the flag, then the environment, then the project; `None` when unset.
-pub(crate) fn safety_sync_setting(
-    flag: Option<&str>,
-    environment: Option<&str>,
-    project: impl FnOnce() -> Result<ControlConfig, String>,
-) -> Result<Option<u64>, String> {
-    if let Some(text) = flag {
-        return sync_interval_seconds(text)
-            .map(Some)
-            .map_err(|help| format!("--sync-at-least-every {help}"));
-    }
-    if let Some(text) = environment.filter(|text| !text.trim().is_empty()) {
-        return sync_interval_seconds(text)
-            .map(Some)
-            .map_err(|help| format!("{SAFETY_SYNC_ENV} {help}"));
-    }
-    Ok(project()?.sync_at_least_every_seconds)
 }
 
 /// A plan document that left no diffs out, such as a failure report.

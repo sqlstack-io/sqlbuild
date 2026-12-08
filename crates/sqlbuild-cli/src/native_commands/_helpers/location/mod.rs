@@ -29,4 +29,5 @@ pub(crate) mod sensor_function;
 pub(crate) mod shutdown;
 pub(crate) mod sync_outcomes;
 pub(crate) mod sync_report;
+pub(crate) mod sync_settings;
 pub(crate) mod work;

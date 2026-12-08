@@ -67,6 +67,7 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import (
     DELTA_RELATION_SUFFIX,
+    RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
     RUN_STAGING_FAILED_CODE,
 )
@@ -197,6 +198,7 @@ def execute_incremental_entry(
             preparation=preparation,
             statement_recorder=statement_recorder,
         )
+        refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -984,6 +986,46 @@ def refuse_rows_outside_window(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
             f"these rows on purpose by filtering the model's output on {cursor_column} >= "
             f"__cursor_start() AND {cursor_column} < __cursor_end()"
+        ),
+    )
+
+
+def refuse_null_merge_keys(
+    *, context: ModelMaterializationContext, delta_qualified: str, unit: str
+) -> None:
+    """Refuse a merge whose staged rows hold a NULL in a unique key column, before any write."""
+
+    entry: ModelPlanEntry = context.entry
+    if entry.incremental_strategy != IncrementalStrategy.MERGE or not entry.unique_key:
+        return
+    adapter: Any = context.adapter
+    checks: list[str] = [
+        f"{adapter.render_identifier(column)} IS NULL" for column in entry.unique_key
+    ]
+    counts: str = ", ".join(f"COUNT(CASE WHEN {check} THEN 1 END)" for check in checks)
+    row: Any = adapter.execute(
+        connection=context.connection,
+        sql=(
+            f"SELECT COUNT(CASE WHEN {' OR '.join(checks)} THEN 1 END), {counts} "
+            f"FROM {delta_qualified}"
+        ),
+    ).fetchone()
+    refused: int = int(row[0])
+    if refused == 0:
+        return
+    found: str = "; ".join(
+        f"{column} in {int(count)} rows"
+        for column, count in zip(entry.unique_key, row[1:], strict=True)
+        if int(count)
+    )
+    raise ExecutorInputError(
+        f"model '{entry.name}' produced {refused} rows with a NULL unique_key ({found}). "
+        "A merge matches rows by key equality, which a NULL never satisfies, so every run would "
+        f"insert these rows again. {_NOTHING_WRITTEN.format(unit=unit)}",
+        code=RUN_NULL_MERGE_KEY_CODE,
+        help=(
+            "filter out or COALESCE the NULL keys in the model's output, or use "
+            "incremental_strategy delete_insert, which replaces rows whose key holds a NULL"
         ),
     )
 

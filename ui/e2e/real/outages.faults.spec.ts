@@ -90,7 +90,7 @@ test('a server that stops keeps the page, says so and picks up again once it is 
 	await expect(page.getByTestId('outage-reason')).toHaveText("Can't reach the SQLBuild server", { timeout: 45_000 });
 	await expect(page.getByTestId('server-indicator')).toContainText('Unavailable');
 
-	server.startServerAgain();
+	await server.startServerAgain();
 	await expect(outage).toHaveCount(0, { timeout: 60_000 });
 	await expect(page).toHaveURL(/\/runs$/);
 	await expect(page.locator('.app-topbar h1')).toHaveText('Runs');

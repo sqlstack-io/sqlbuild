@@ -1365,6 +1365,8 @@ export type Tick = {
 	lateBySeconds: number;
 	/** Recorded during catch-up after downtime. */
 	catchUp: boolean;
+	/** The due times a catch-up tick folded into its one decision: how many it covers, its own included, and the first and last before its own. */
+	missed: { count: number; firstAt: Iso; lastAt: Iso } | null;
 };
 
 export type Trigger = {

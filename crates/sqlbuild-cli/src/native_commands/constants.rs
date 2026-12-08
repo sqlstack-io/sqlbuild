@@ -178,8 +178,6 @@ pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
 
 /// Read timeout, and the delay before retrying a failed page of an unfinished synchronization.
 pub(crate) const METADATA_POLL_SECONDS: u64 = 30;
-/// The longest wait between attempts of a failing run-history sync, whatever failed.
-pub(crate) const METADATA_RETRY_MAX_SECONDS: u64 = 60;
 /// Fragments of connector and resolver messages for a warehouse the reader never reached, lowercase.
 pub(crate) const UNREACHED_WAREHOUSE_MESSAGES: [&str; 9] = [
     "250001",
@@ -216,6 +214,8 @@ pub(crate) const METADATA_SAFETY_SYNC_SECONDS: u64 = 1800;
 
 /// Overrides `[control] sync_at_least_every`; `--sync-at-least-every` overrides both.
 pub(crate) const SAFETY_SYNC_ENV: &str = "SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY";
+/// Overrides `[control] sync_retry_after`, the wait after a failed warehouse read.
+pub(crate) const SYNC_RETRY_ENV: &str = "SQLBUILD_CONTROL_SYNC_RETRY_AFTER";
 
 pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 

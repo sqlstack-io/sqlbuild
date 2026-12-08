@@ -78,6 +78,7 @@ sqb control sync \
 | `[control] server` | `SQLBUILD_CONTROL_SERVER` | None | HTTPS server origin |
 | `[control] location` | `SQLBUILD_CONTROL_LOCATION` | None | Location name notified by signed-in `sqb build` |
 | `[control] sync_at_least_every` | `SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY` | `"30m"` | Max time between automatic syncs (`"0"` or `"off"` disables; min `"1m"`). Ignored on Databricks, ClickHouse, and MotherDuck |
+| `[control] sync_retry_after` | `SQLBUILD_CONTROL_SYNC_RETRY_AFTER` | `"30s"` | Wait before retrying a failed warehouse read; repeated failures wait up to twice as long (min `"1s"`) |
 | — | `SQLBUILD_CONTROL_CA_CERT` | None | Extra trusted PEM CA certificate |
 
 ### Warehouse cost of an always-on location
@@ -99,6 +100,8 @@ previews, history, and costs show **Syncing warehouse history** until the first 
 - A running sync with no progress for 10 minutes is flagged **Sync stalled**.
 - Transient connection errors retry automatically without stopping the sync; 5 consecutive query or
   permission failures pause syncing until the next run, publish, or **Resume** click on Overview.
+  The first retry waits `sync_retry_after` and later ones twice that, so with the default a paused
+  sync has failed for about 3.5 minutes.
 - On Snowflake, a completed sync also resumes [dynamic models](../models/dynamic.md#when-a-build-dies)
   whose pausing build has been silent past `[dynamic] heartbeat_grace`.
 

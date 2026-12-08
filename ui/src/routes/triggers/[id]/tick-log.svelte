@@ -12,6 +12,10 @@
 	let { ticks }: { ticks: Tick[] } = $props();
 
 	const LATE_AFTER_SECONDS = 60;
+	/** The most due times the server counts for one catch-up tick; it records one more when a tick covers more. */
+	const MISSED_COUNT_LIMIT = 100_000;
+	const missedText = (m: NonNullable<Tick['missed']>) =>
+		`${m.count > MISSED_COUNT_LIMIT ? `${MISSED_COUNT_LIMIT.toLocaleString('en')}+` : m.count.toLocaleString('en')} missed times`;
 	let outcome = $state<(TickOutcome | 'late')[]>([]);
 	const isLate = (t: Tick) => t.lateBySeconds > LATE_AFTER_SECONDS || t.catchUp;
 	/** Each tick under its outcome, and under "late" too when it was. */
@@ -23,7 +27,7 @@
 	const tickColumns = $derived<TableColumn[]>([
 		{ id: 'due', label: 'Due', width: '170px' },
 		{ id: 'handled', label: 'Handled', width: '170px', title: 'When the scheduler handled it' },
-		{ id: 'what', label: 'Outcome', width: '200px' },
+		{ id: 'what', label: 'Outcome', width: '200px', truncate: false },
 		{ id: 'run', label: 'Run', minWidth: 200 },
 		{ id: 'late', label: 'Late by', width: '90px' },
 		...(showWhy ? [{ id: 'why', label: 'Why', width: '24%' }] : [])
@@ -47,7 +51,7 @@
 			<tr>
 				<td class="nowrap">{formatStamp(t.scheduledFor)}</td>
 				<td class="nowrap faint">{t.evaluatedAt ? formatStamp(t.evaluatedAt) : 'not yet'}</td>
-				<td title={tickOutcomeHelp[t.outcome]}><StatusLabel muted tone={tickOutcomeTone[t.outcome]} label={tickOutcomeText[t.outcome]} />{#if t.catchUp}<span class="sb-tag warn ml-1.5" title="Made up after the scheduler was down (catch-up)">made up</span>{/if}</td>
+				<td title={tickOutcomeHelp[t.outcome]}><StatusLabel muted tone={tickOutcomeTone[t.outcome]} label={tickOutcomeText[t.outcome]} />{#if t.missed}<span class="sb-tag warn ml-1.5" title="No tick ran for the times due from {formatStamp(t.missed.firstAt)} to {formatStamp(t.missed.lastAt)}, so this one run stands for them and its own">{missedText(t.missed)}</span>{/if}</td>
 				<td class="mono">
 					{#if t.runId}<a href={to(`/runs/${t.runId}`)} title={t.runId}>{shortRunId(t.runId)}</a>
 					{:else if t.coveredByRunId}<span class="sans" title={tickOutcomeHelp.covered}>Merged · <a href={to(`/runs/${t.coveredByRunId}`)} title={t.coveredByRunId}>{shortRunId(t.coveredByRunId)}</a></span>

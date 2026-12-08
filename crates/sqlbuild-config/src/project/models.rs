@@ -65,6 +65,8 @@ pub struct ControlConfig {
     pub location: Option<String>,
     /// Seconds between safety syncs of `sqb location serve`; `Some(0)` turns them off.
     pub sync_at_least_every_seconds: Option<u64>,
+    /// Seconds `sqb location serve` waits after a failed warehouse read before its first retry; later retries wait twice as long.
+    pub sync_retry_after_seconds: Option<u64>,
 }
 
 /// Each declared pool's limit, and its limit on each target in `[targets]`, overrides applied.

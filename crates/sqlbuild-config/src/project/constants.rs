@@ -250,7 +250,12 @@ pub(crate) const TARGET_KEYS: [&str; 32] = [
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
 ];
-pub(crate) const CONTROL_KEYS: [&str; 3] = ["location", "server", "sync_at_least_every"];
+pub(crate) const CONTROL_KEYS: [&str; 4] = [
+    "location",
+    "server",
+    "sync_at_least_every",
+    "sync_retry_after",
+];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
 pub(crate) const CHANGE_COUNTS: [&str; 2] = ["definition", "source_data"];
@@ -261,6 +266,9 @@ pub(crate) const MIN_SYNC_INTERVAL_SECONDS: u64 = 60;
 pub(crate) const SYNC_INTERVAL_OFF: [&str; 3] = ["0", "0s", "off"];
 pub(crate) const SYNC_INTERVAL_HELP: &str =
     "must be a duration of at least '1m' such as '30m', or '0' or 'off' to turn safety syncs off";
+/// Shortest wait after a failed warehouse read.
+pub(crate) const MIN_SYNC_RETRY_SECONDS: u64 = 1;
+pub(crate) const SYNC_RETRY_HELP: &str = "must be a duration of at least '1s' such as '30s'";
 pub(crate) const DYNAMIC_KEYS: [&str; 2] = ["allow_ignore_grace", "heartbeat_grace"];
 /// How long a paused dynamic model's heartbeat may be silent before another build takes over.
 pub(crate) const DEFAULT_HEARTBEAT_GRACE_SECONDS: u64 = 1_800;
