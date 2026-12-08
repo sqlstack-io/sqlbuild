@@ -493,11 +493,8 @@
 	const runsUnplanned = $derived(
 		waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
 	);
+	/** Run was pressed before the plan arrived; the question stays until it is answered, and follows the plan when it arrives. */
 	let confirmingRun = $state(false);
-	// Once the plan arrives, or the run can no longer start, the question no longer applies.
-	$effect(() => {
-		if (!runsUnplanned) confirmingRun = false;
-	});
 	const blockedReason = $derived(
 		jobWork && mayRun
 			? typing
@@ -830,9 +827,14 @@
 	{#if confirmingRun}
 		<ConfirmDialog
 			open
-			title="Run without the finished plan?"
-			body="The run works out its own plan when it starts, like a scheduled run."
-			confirm="Run anyway"
+			title={runsUnplanned ? 'Run without the finished plan?' : canLaunch ? 'The plan is ready' : "The run can't start"}
+			body={runsUnplanned
+				? 'The run works out its own plan when it starts, like a scheduled run.'
+				: canLaunch
+					? 'Run it as planned, or cancel to look at the plan first.'
+					: (blockedReason ?? problem ?? "Run can't start this plan.")}
+			confirm={runsUnplanned ? 'Run anyway' : 'Run'}
+			disabled={!runsUnplanned && !canLaunch}
 			onconfirm={launch}
 			onclose={() => (confirmingRun = false)}
 		/>

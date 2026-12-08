@@ -97,3 +97,34 @@ test('Run while the location still plans asks first, then starts a run that plan
 	expect(await server.status(runId)).toBe('success');
 	expect((await server.nodes(runId)).map((n) => [n.node_key, n.status])).toContainEqual(['model:stg_orders', 'success']);
 });
+
+test('a plan that arrives while Run asks keeps the question open, as Run of the plan', async ({ page }) => {
+	test.setTimeout(240_000);
+	// The location's answer reaches the page only once the test lets it, so the plan arrives while the question is open.
+	const answer = { held: true };
+	await page.route(/\/plans\/[^/]+\/summary$/, async (route) => {
+		const response = await route.fetch();
+		const summary = await response.json();
+		await route.fulfill({ response, body: JSON.stringify(answer.held ? { ...summary, outcome: null } : summary) });
+	});
+	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select raw_orders stg_orders')}`);
+	await expect(page.getByTestId('plan-loading')).toBeVisible({ timeout: 60_000 });
+
+	await page.getByRole('button', { name: 'Run before the plan finishes' }).click();
+	const dialog = page.getByTestId('confirm-dialog');
+	await expect(dialog).toContainText('Run without the finished plan?');
+	answer.held = false;
+	await expect(page.getByTestId('index-will-run')).toHaveText('Will run2', { timeout: 60_000 });
+	await expect(dialog).toContainText('The plan is ready');
+	await expect(dialog).toContainText('Run it as planned, or cancel to look at the plan first.');
+
+	await dialog.getByRole('button', { name: 'Run', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
+	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
+	expect(await server.status(runId)).toBe('success');
+	expect((await server.nodes(runId)).map((n) => [n.node_key, n.status]).sort()).toEqual([
+		['model:stg_orders', 'success'],
+		['source:raw_orders', 'success']
+	]);
+});
