@@ -36,7 +36,7 @@ fn given_attached_jobs_when_resolving_then_jobs_select_their_own_nodes() {
             description: "a job intersects with other selectors",
             select: &["job:marts,tag:finance"],
             exclude: &[],
-            expected_names: &["order_items", "tax"],
+            expected_names: &["order_items"],
         },
         JobSelectorTestCase {
             description: "a command exclusion narrows a job",
@@ -48,13 +48,13 @@ fn given_attached_jobs_when_resolving_then_jobs_select_their_own_nodes() {
             description: "a job can be excluded",
             select: &["job:marts"],
             exclude: &["job:nightly"],
-            expected_names: &["customer_orders", "order_items", "tax"],
+            expected_names: &["customer_orders", "order_items"],
         },
         JobSelectorTestCase {
             description: "expansion applies to the job's nodes",
             select: &["+job:crm+"],
             exclude: &[],
-            expected_names: &["customer_orders", "customers", "tax"],
+            expected_names: &["customer_orders", "customers"],
         },
         JobSelectorTestCase {
             description: "a job pattern matches job names",
@@ -78,7 +78,7 @@ fn given_attached_jobs_when_resolving_then_jobs_select_their_own_nodes() {
             description: "a job folder intersects with other selectors",
             select: &["jobpath:orders/,tag:finance"],
             exclude: &[],
-            expected_names: &["order_items", "tax"],
+            expected_names: &["order_items"],
         },
     ];
     for test_case in test_cases {

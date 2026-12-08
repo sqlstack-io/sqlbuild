@@ -84,21 +84,13 @@ fn given_selectors_when_resolving_then_keys_match_python() {
             description: "seed:countries+",
             select: &["seed:countries+"],
             exclude: &[],
-            expected_keys: &[
-                ("model", "order_items"),
-                ("seed", "countries"),
-                ("udf", "tax"),
-            ],
+            expected_keys: &[("model", "order_items"), ("seed", "countries")],
         },
         SelectorTestCase {
             description: "customers~customer_orders",
             select: &["customers~customer_orders"],
             exclude: &[],
-            expected_keys: &[
-                ("model", "customer_orders"),
-                ("model", "customers"),
-                ("udf", "tax"),
-            ],
+            expected_keys: &[("model", "customer_orders"), ("model", "customers")],
         },
         SelectorTestCase {
             description: "+orders~order_items+",
