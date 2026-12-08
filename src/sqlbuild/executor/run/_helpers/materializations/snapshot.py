@@ -60,7 +60,10 @@ from sqlbuild.executor.run._helpers.materializations.full_refresh import (
 )
 from sqlbuild.executor.run._helpers.materializations.incremental import untyped_side
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
-from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
+from sqlbuild.executor.run._helpers.validation.contracts import (
+    declared_order_sql,
+    validate_runtime_contract,
+)
 from sqlbuild.executor.run.constants import SNAPSHOT_ALL_CHECK_COLUMNS
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
@@ -173,7 +176,12 @@ def execute_snapshot_entry(  # noqa: PLR0915
                 adapter.create_table_as(
                     connection=connection,
                     destination=delta_qualified,
-                    sql=entry.resolved_sql,
+                    sql=declared_order_sql(
+                        adapter=adapter,
+                        connection=connection,
+                        entry=entry,
+                        sql=entry.resolved_sql,
+                    ),
                     config=model_output_config(entry),
                     statement_recorder=statement_recorder,
                 )

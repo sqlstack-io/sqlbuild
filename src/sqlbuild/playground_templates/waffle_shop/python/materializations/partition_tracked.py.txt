@@ -110,7 +110,15 @@ def materialize(ctx: MaterializationContext) -> MaterializationResult:
                 f"WHERE CAST({partition_col} AS DATE) >= CAST('{partition_value}' AS DATE) "
                 f"AND CAST({partition_col} AS DATE) < CAST('{next_day}' AS DATE)"
             )
-            ctx.execute_sql(f"INSERT INTO {ctx.destination} SELECT * FROM {staging}")
+            columns: str = ", ".join(
+                ctx.adapter.render_exact_identifier(column.name)
+                for column in ctx.adapter.describe_relation(
+                    connection=ctx.connection, relation=staging
+                )
+            )
+            ctx.execute_sql(
+                f"INSERT INTO {ctx.destination} ({columns}) SELECT {columns} FROM {staging}"
+            )
 
         ctx.adapter.merge(
             connection=ctx.connection,

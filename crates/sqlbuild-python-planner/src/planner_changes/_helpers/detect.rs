@@ -240,7 +240,7 @@ pub(crate) fn model_change<'py>(
     let py: Python<'py> = model.py();
     let snapshot: &Bound<'py, PyAny> = &pass.snapshot;
     let model_name: Bound<'py, PyAny> = name_object(model)?;
-    let columns_hash: String = model_declared_columns_hash(model)?;
+    let columns_hash: String = model_declared_columns_hash(model, false)?;
     let base_metadata: String = match expected_metadata_json.filter(|text| !text.is_empty()) {
         Some(text) => text,
         None => model_version_identity_metadata_json(
@@ -350,8 +350,10 @@ pub(crate) fn model_change<'py>(
     }
     let findings: Vec<SchemaFindingRow> =
         model_schema_findings(model, snapshot, &model_name, &dialect)?;
-    let declared_columns_changed: bool =
-        recorded_declared_columns_hash(recorded_metadata).is_some_and(|hash| hash != columns_hash);
+    let declared_columns_changed: bool = match recorded_declared_columns_hash(recorded_metadata) {
+        Some(hash) if hash != columns_hash => hash != model_declared_columns_hash(model, true)?,
+        _ => false,
+    };
     let facts = BackfillFacts {
         query_changed,
         functions_changed: !changes.changed_functions.is_empty(),
@@ -549,6 +551,7 @@ fn schema_findings_of<'py>(
             type_enforcement,
             inferred_schema_complete,
             case_folding: dialect_name.as_deref() == Some(CASE_FOLDING_DIALECT),
+            dialect: dialect_name.as_deref(),
         },
         (&mut types_equal, &mut single_family_type),
     )

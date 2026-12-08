@@ -103,6 +103,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
 )
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
+from sqlbuild.executor.run._helpers.validation.contracts import declared_order_sql
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
     empty_input_rebuild_error,
@@ -3107,7 +3108,12 @@ def _apply_microbatch_dml(
                 context.adapter.create_table_as(
                     connection=context.connection,
                     destination=targets.target_qualified,
-                    sql=f"SELECT * FROM {targets.delta_qualified}",
+                    sql=declared_order_sql(
+                        adapter=context.adapter,
+                        connection=context.connection,
+                        entry=context.entry,
+                        sql=f"SELECT * FROM {targets.delta_qualified}",
+                    ),
                     config={
                         "table_type": context.entry.table_type,
                         "physical_storage": context.entry.physical_storage,

@@ -111,7 +111,7 @@ WHERE ordered_at >= @@@partition_start
 
 The `config` block is passed to the Python function through `ctx.config`. Runtime-owned `@@@placeholder` values remain unresolved until materialization execution.
 
-The custom function owns staging, runtime type or contract enforcement, audit timing, promotion, and rollback. Framework final audits run after the function returns unless `MaterializationResult.audit_results` is populated. A custom materialization can call `ctx.run_audits` against a staging relation before applying changes and return those results through `MaterializationResult.audit_results`.
+The custom function owns staging, runtime type or contract enforcement, audit timing, promotion, and rollback. Copy rows between relations with an explicit column list, such as `INSERT INTO target (a, b) SELECT a, b FROM staging`, because a relation's column order can differ from the model's `SELECT`. Framework final audits run after the function returns unless `MaterializationResult.audit_results` is populated. A custom materialization can call `ctx.run_audits` against a staging relation before applying changes and return those results through `MaterializationResult.audit_results`.
 
 ## When a build fails
 
