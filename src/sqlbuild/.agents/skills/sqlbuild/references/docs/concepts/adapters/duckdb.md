@@ -6,6 +6,16 @@
 
 Online: https://sqlbuild.com/docs/concepts/adapters/duckdb/
 
+## Contents
+
+- Connection config
+- In-memory databases
+- Extensions and settings
+- Time zone
+- Attaching additional databases
+- Functions in unit tests
+- Upgrading from DuckDB 1.x
+
 DuckDB is included as a core dependency. No extra installation needed. SQLBuild requires DuckDB 2.0
 or later; see [Upgrading from DuckDB 1.x](#upgrading-from-duckdb-1x).
 
@@ -25,10 +35,25 @@ schema = "dev"
 
 | Field | Description |
 |-------|-------------|
-| `database` | Path to the DuckDB database file. Use `:memory:` for in-memory databases. |
+| `database` | Required. Path to the DuckDB database file, or `:memory:` for a throwaway in-memory database. A connection without it fails with `A701`. |
 | `extensions` | List of DuckDB extensions to install and load on connect. |
 | `settings` | Key-value pairs passed as `SET` statements on connect. |
 | `attach` | List of additional databases to attach. |
+
+## In-memory databases
+
+```toml
+[connections.local]
+database = ":memory:"
+```
+
+An in-memory database lasts as long as the `sqb` process. Every connection, concurrent worker and
+build of the same target in that process uses the same database, so models, cursors and run
+history carry over between them; another target or project gets its own. When the process exits,
+the data is gone, and the next command starts empty.
+
+Each in-memory database stays open until the process exits, so a long-running process that serves
+many projects should use database files instead.
 
 ## Extensions and settings
 
