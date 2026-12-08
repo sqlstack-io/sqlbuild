@@ -426,7 +426,12 @@ def test_given_an_ad_hoc_janitor_stricter_than_the_project_when_checked_and_laun
     assert (check["error"], check["launchable"]) == (test_case.expected_error, False), (
         f"{test_case.description}: {check}"
     )
-    assert launched == (400, {"error": test_case.expected_error}), test_case.description
+    status, refusal = launched
+    assert (status, refusal["error"], refusal["code"]) == (
+        400,
+        test_case.expected_error,
+        "invalid_request",
+    ), f"{test_case.description}: {refusal}"
     assert (archived, stale) == (test_case.expected_archived, [(1,)]), test_case.description
 
 
