@@ -717,13 +717,16 @@ class SqliteAdapter(
         delete_sql: str = (
             f"DELETE FROM {destination} WHERE ({key_list}) IN (SELECT {key_list} FROM {staged})"
         )
+        null_key_delete: str = self._render_null_key_delete(
+            destination=destination, source=staged, unique_key=unique_key
+        )
         insert_stmts: tuple[str, ...] = self.render_append(
             destination=destination,
             sql=f"SELECT * FROM {staged}",
             columns=columns,
         )
         drop_staged: tuple[str, ...] = self.render_drop(destination=staged, if_exists=True)
-        return (*create_staged, delete_sql, *insert_stmts, *drop_staged)
+        return (*create_staged, delete_sql, null_key_delete, *insert_stmts, *drop_staged)
 
     def render_cursor_window(
         self,

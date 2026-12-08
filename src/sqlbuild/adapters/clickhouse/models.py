@@ -18,6 +18,7 @@ class PartitionRewrite:
     destination: str
     delta_insert_sql: str
     displaced_predicate: str
+    displaced_settings: str = ""
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class RewriteTables:
     delta: str
     staging: str
     displaced_predicate: str
+    displaced_settings: str = ""
 
 
 @dataclass(frozen=True)

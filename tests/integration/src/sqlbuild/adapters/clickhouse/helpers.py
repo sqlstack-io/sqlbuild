@@ -25,7 +25,8 @@ from tests.integration.src.sqlbuild.adapters.clickhouse._test_types import (
 )
 
 CLICKHOUSE_IMAGE: str = "clickhouse/clickhouse-server:26.1"
-ORDERS_COLUMNS: str = "order_id Int64, customer String, amount Int64, order_date Date"
+# An empty customer in the rows below is written as NULL, so a key can hold a NULL.
+ORDERS_COLUMNS: str = "order_id Int64, customer Nullable(String), amount Int64, order_date Date"
 ORDER_COLUMN_NAMES: tuple[str, ...] = ("order_id", "customer", "amount", "order_date")
 INITIAL_ORDERS: tuple[tuple[int, str, int, str], ...] = (
     (1, "ada", 10, "2026-01-05"),
@@ -147,7 +148,7 @@ def oracle_rows(test_case: ClickHouseRewriteTestCase) -> tuple[tuple[object, ...
     )
     for table, rows in (("orders", test_case.initial_rows), ("incoming", test_case.incoming_rows)):
         for row in rows:
-            database.execute(f"INSERT INTO {table} VALUES (?, ?, ?, ?)", list(row))
+            database.execute(f"INSERT INTO {table} VALUES (?, NULLIF(?, ''), ?, ?)", list(row))
     statement: str
     for statement in _ORACLE_STATEMENTS[test_case.strategy](test_case):
         database.execute(statement)
@@ -272,7 +273,7 @@ def interrupt_running_query(
 
 
 def _row_sql(row: tuple[int, str, int, str]) -> str:
-    return f"({row[0]}, '{row[1]}', {row[2]}, '{row[3]}')"
+    return f"({row[0]}, nullIf('{row[1]}', ''), {row[2]}, '{row[3]}')"
 
 
 def _incoming_sql(rows: tuple[tuple[int, str, int, str], ...]) -> str:
@@ -284,7 +285,7 @@ def _incoming_sql(rows: tuple[tuple[int, str, int, str], ...]) -> str:
         (
             empty,
             *(
-                f"SELECT toInt64({row[0]}) AS order_id, '{row[1]}' AS customer, "
+                f"SELECT toInt64({row[0]}) AS order_id, nullIf('{row[1]}', '') AS customer, "
                 f"toInt64({row[2]}) AS amount, toDate('{row[3]}') AS order_date"
                 for row in rows
             ),
@@ -306,11 +307,19 @@ def _append_oracle(test_case: ClickHouseRewriteTestCase) -> tuple[str, ...]:
 
 
 def _delete_insert_oracle(test_case: ClickHouseRewriteTestCase) -> tuple[str, ...]:
-    keys: str = ", ".join(test_case.unique_key)
     return (
-        f"DELETE FROM orders WHERE ({keys}) IN (SELECT {keys} FROM incoming)",
+        f"DELETE FROM orders WHERE {_null_safe_key_match(test_case)}",
         "INSERT INTO orders SELECT * FROM incoming",
     )
+
+
+def _null_safe_key_match(test_case: ClickHouseRewriteTestCase) -> str:
+    """A delete_insert replaces a target row whose key equals an incoming key, NULL included."""
+
+    matches: str = " AND ".join(
+        f"orders.{key} IS NOT DISTINCT FROM incoming.{key}" for key in test_case.unique_key
+    )
+    return f"EXISTS (SELECT 1 FROM incoming WHERE {matches})"
 
 
 def _cursor_oracle(test_case: ClickHouseRewriteTestCase) -> tuple[str, ...]:
@@ -324,11 +333,10 @@ def _cursor_oracle(test_case: ClickHouseRewriteTestCase) -> tuple[str, ...]:
 
 def _keyed_cursor_oracle(test_case: ClickHouseRewriteTestCase) -> tuple[str, ...]:
     assert test_case.window is not None
-    keys: str = ", ".join(test_case.unique_key)
     return (
         f"DELETE FROM orders WHERE (order_date >= '{test_case.window[0]}' "
         f"AND order_date < '{test_case.window[1]}') "
-        f"OR ({keys}) IN (SELECT {keys} FROM incoming)",
+        f"OR {_null_safe_key_match(test_case)}",
         "INSERT INTO orders SELECT * FROM incoming",
     )
 

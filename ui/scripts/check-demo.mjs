@@ -4,7 +4,7 @@
 //
 // The directory is the output of demo-pages.mjs, served here at /demo. A page breaks when it throws,
 // shows a "Couldn't load" panel or the replay's "no recording of this page", or requests a demo file
-// that returns an error, such as a missing script, or shows a feature the UI no longer has. Each plan the recording holds is opened too, with
+// that returns an error, such as a missing script, links to a page of this site outside /demo, or shows a feature the UI no longer has. Each plan the recording holds is opened too, with
 // every section, "Show more" page and diff. Every broken page is listed with its reasons.
 
 import { chromium } from '@playwright/test';
@@ -75,6 +75,9 @@ for (const path of all) {
 	const text = await page.evaluate(() => document.body.innerText);
 	for (const match of text.match(/Couldn['’]t load[^\n]*|[^\n]*no recording of this page[^\n]*/g) ?? []) reasons.push(`shows: ${match.trim()}`);
 	for (const match of text.match(REMOVED) ?? []) reasons.push(`shows a removed feature: ${match}`);
+	// A link the app drew without its base path leaves the demo, for the site's own pages.
+	const outside = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => new URL(a.href)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/demo')).map((u) => u.pathname + u.search));
+	for (const href of outside) reasons.push(`links outside the demo: ${href}`);
 	if (reasons.length) broken.push({ path: path || '(overview)', reasons: [...new Set(reasons)] });
 }
 await browser.close();

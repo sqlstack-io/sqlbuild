@@ -24,6 +24,8 @@ pub(crate) const RUN_PAGE: u32 = 20;
 pub(crate) const RUNS_UNREADABLE: &str = "runs unreadable";
 /// The warning title for a run whose stored row can't be read; the feed names it once and lists the others.
 pub(crate) const RUN_UNREADABLE: &str = "run unreadable";
+/// The warning title when the triggers can't be read after a publication.
+pub(crate) const TRIGGERS_UNREADABLE: &str = "triggers unreadable";
 /// The warehouse row's detail while the foreground connection runs.
 pub(crate) const CONNECTING: &str = "connecting";
 /// How long the foreground `sqb debug`'s pipes are drained after it exits.

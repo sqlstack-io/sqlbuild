@@ -490,6 +490,26 @@ class ZeroCopyDuckDbAdapter(DuckDbAdapter):
             ),
         ),
         IncrementalSuccessTestCase(
+            description="delete_insert replaces a row whose key has a NULL, and only that row",
+            setup_sql=(
+                "CREATE TABLE main.orders (region VARCHAR, id INTEGER, amount INTEGER)",
+                "INSERT INTO main.orders VALUES "
+                "('us', NULL, 100), ('eu', NULL, 200), ('us', 1, 300), (NULL, NULL, 400)",
+            ),
+            model_sql="SELECT 'us' AS region, CAST(NULL AS INTEGER) AS id, 999 AS amount",
+            target_schema="main",
+            target_name="orders",
+            incremental_strategy="delete_insert",
+            unique_key=("region", "id"),
+            expected_row_count=4,
+            expected_query_results=(
+                (
+                    "SELECT region, id, amount FROM main.orders ORDER BY region, id, amount",
+                    (("eu", None, 200), ("us", 1, 300), ("us", None, 999), (None, None, 400)),
+                ),
+            ),
+        ),
+        IncrementalSuccessTestCase(
             description="sync_all_columns alters column type when adapter supports it",
             setup_sql=(
                 "CREATE TABLE main.orders (id INTEGER, val VARCHAR)",
