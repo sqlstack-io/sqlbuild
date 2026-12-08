@@ -664,6 +664,53 @@ def test_given_existing_table_when_running_incremental_then_succeeds(
             expected_has_future_cursor_safety=True,
         ),
         IncrementalFailureTestCase(
+            description="merge refuses a NULL key before widening or writing the target",
+            setup_sql=(
+                "CREATE TABLE main.orders (id INTEGER NOT NULL, name VARCHAR)",
+                "INSERT INTO main.orders VALUES (1, 'alice')",
+            ),
+            model_sql="SELECT * FROM (VALUES (1, 'ann'), (NULL, 'bob'), (NULL, 'cy')) AS t(id, name)",
+            target_schema="main",
+            target_name="orders",
+            incremental_strategy="merge",
+            unique_key=("id",),
+            expected_failed_phase=ExecutionPhase.STAGING,
+            expected_error_fragment=(
+                "model 'orders' produced 2 rows with a NULL unique_key (id in 2 rows)"
+            ),
+            expected_staging_relation="main.orders__delta",
+            expected_row_count=1,
+            expected_query_results=(
+                ("SELECT id, name FROM main.orders", ((1, "alice"),)),
+                (
+                    "SELECT is_nullable FROM information_schema.columns "
+                    "WHERE table_name = 'orders' AND column_name = 'id'",
+                    (("NO",),),
+                ),
+            ),
+        ),
+        IncrementalFailureTestCase(
+            description="merge counts a row once when several key columns are NULL",
+            setup_sql=(
+                "CREATE TABLE main.orders (id INTEGER, region VARCHAR)",
+                "INSERT INTO main.orders VALUES (1, 'eu')",
+            ),
+            model_sql=(
+                "SELECT * FROM (VALUES (1, NULL), (NULL, 'eu'), (NULL, NULL), (2, 'us')) "
+                "AS t(id, region)"
+            ),
+            target_schema="main",
+            target_name="orders",
+            incremental_strategy="merge",
+            unique_key=("id", "region"),
+            expected_failed_phase=ExecutionPhase.STAGING,
+            expected_error_fragment=(
+                "produced 3 rows with a NULL unique_key (id in 2 rows; region in 2 rows)"
+            ),
+            expected_staging_relation="main.orders__delta",
+            expected_row_count=1,
+        ),
+        IncrementalFailureTestCase(
             description="sync_all_columns fails on incompatible type change",
             setup_sql=(
                 "CREATE TABLE main.orders (id INTEGER, val VARCHAR)",
