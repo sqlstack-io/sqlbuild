@@ -140,7 +140,7 @@ pub(crate) fn open_history_session<'py>(
             .transpose()?;
         if path
             .as_deref()
-            .is_some_and(|path| path != DUCKDB_MEMORY_DATABASE)
+            .is_some_and(|path| !path.starts_with(DUCKDB_MEMORY_DATABASE))
         {
             config.set_item("read_only", true)?;
         }

@@ -2271,3 +2271,52 @@ def hide_relation_from_planning(*, monkeypatch: pytest.MonkeyPatch, name: str) -
         return tuple(compress(relations, (relation.name != name for relation in relations)))
 
     monkeypatch.setattr(InspectionCatalog, "list_relations", without_hidden)
+
+
+MEMORY_SHOP_DEV_TARGET_TOML: str = '[targets.dev]\nconnection = "local"\nschema = "memory_shop"\n'
+
+
+def write_memory_shop_project(
+    *, project_dir: Path, connection_toml: str, targets_toml: str = MEMORY_SHOP_DEV_TARGET_TOML
+) -> None:
+    """Write a DuckDB project whose incremental reads a table two others share a parent with.
+
+    `connection_toml` fills the `local` connection; `targets_toml` declares the targets.
+    """
+
+    write_files(
+        project_dir=project_dir,
+        files={
+            "sqlbuild_project.toml": (
+                'name = "memory_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+                f"[connections.local]\n{connection_toml}\n{targets_toml}"
+            ),
+            "sql/models/orders.sql": (
+                "MODEL (description 'Orders.', materialized table);\n\n"
+                "SELECT 1 AS order_id, TIMESTAMP '2026-01-02 03:00:00' AS ordered_at\n"
+            ),
+            "sql/models/order_events.sql": (
+                "MODEL (description 'Order events.', materialized table);\n\n"
+                'SELECT order_id, ordered_at FROM __ref("orders")\n'
+            ),
+            "sql/models/order_totals.sql": (
+                "MODEL (description 'Order totals.',\n"
+                "  materialized incremental,\n"
+                "  incremental_strategy merge,\n"
+                "  unique_key order_id,\n"
+                "  cursor ordered_at,\n"
+                "  cursor_type timestamp,\n"
+                "  cursor_grain day,\n"
+                ");\n\n"
+                'SELECT order_id, ordered_at FROM __ref("order_events")\n'
+            ),
+            "sql/models/order_customers.sql": (
+                "MODEL (description 'Order customers.', materialized table);\n\n"
+                'SELECT order_id FROM __ref("orders")\n'
+            ),
+            "sql/models/order_regions.sql": (
+                "MODEL (description 'Order regions.', materialized table);\n\n"
+                'SELECT order_id FROM __ref("orders")\n'
+            ),
+        },
+    )

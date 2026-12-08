@@ -10,6 +10,10 @@ pub const CONNECTION_SOURCE_KEY: &str = "source";
 pub const DBT_PROFILE_CONNECTION_SOURCE: &str = "dbt_profile";
 pub const DUCKDB_ADAPTER: &str = "duckdb";
 pub const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
+/// The name prefix of the in-memory database a configured `:memory:` resolves to, one per project in a process.
+pub const DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX: &str = ":memory:sqlbuild_";
+/// Hex digits of the project directory's hash that name its in-memory database.
+pub const DUCKDB_PROCESS_MEMORY_HASH_DIGITS: usize = 16;
 pub const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 /// Connection keys a dbt profile connection routes on rather than connects with.
 pub const DBT_PROFILE_ROUTING_KEYS: [&str; 5] =

@@ -11,20 +11,25 @@ use pyo3::prelude::{
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::constants::{
-    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS,
-    DUCKDB_MEMORY_DATABASE,
+    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
+    DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
+    DUCKDB_PROCESS_MEMORY_HASH_DIGITS,
 };
 use sqlbuild_config::command_connection::main::missing_connection_error::missing_connection_error;
 use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_key_warning;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
-use crate::bindings::_helpers::command_runtime::warehouses::{WarehouseInputs, apply_warehouse};
+use crate::bindings::_helpers::command_runtime::warehouses::{
+    WarehouseInputs, apply_warehouse, selected_target_name,
+};
 use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_profile_connection;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
+use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
@@ -128,10 +133,11 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Make a relative local database file path, and its local attachments, relative to the project directory.
+/// Anchor local database files to the project; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    inputs: WarehouseInputs<'_, 'py>,
 ) -> PyResult<()> {
     let Some(path_key) = resolved_local_database_path_key(adapter_name, project_dir)? else {
         return Ok(());
@@ -143,10 +149,55 @@ pub(crate) fn anchor_local_database_path<'py>(
     let Some(database) = config.get_item(&path_key)? else {
         return Ok(());
     };
+    if adapter_name.str()?.extract::<String>()? == DUCKDB_ADAPTER
+        && database
+            .extract::<String>()
+            .is_ok_and(|text| text == DUCKDB_MEMORY_DATABASE)
+    {
+        let digest: String = stable_identity_hash(&format!(
+            "{}\0{}",
+            state_dir.to_string_lossy(),
+            memory_connection_identity(config, inputs)?
+        ));
+        return config.set_item(
+            &path_key,
+            format!(
+                "{DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX}{}",
+                &digest[..DUCKDB_PROCESS_MEMORY_HASH_DIGITS]
+            ),
+        );
+    }
     if let Some(anchored) = anchored_file_path(&database, project_dir)? {
         config.set_item(&path_key, anchored)?;
     }
     Ok(())
+}
+
+/// What keys a `:memory:` database: the selected target's named connection, else the resolved settings, attachments included.
+fn memory_connection_identity(
+    config: &Bound<'_, PyDict>,
+    inputs: WarehouseInputs<'_, '_>,
+) -> PyResult<String> {
+    let py: Python<'_> = config.py();
+    if !inputs.discovered_inputs.is_none()
+        && let Some(target) = selected_target_name(inputs)?
+    {
+        let target_config: Bound<'_, PyAny> = resolve_target_config(
+            py,
+            &native_field(inputs.discovered_inputs, "project_config")?,
+            &native_field(inputs.discovered_inputs, "local_config")?,
+            &PyString::new(py, &target).into_any(),
+        )?;
+        if let Some(name) =
+            native_field(&target_config, "connection_name")?.extract::<Option<String>>()?
+        {
+            return Ok(format!("connection\0{name}"));
+        }
+    }
+    Ok(format!(
+        "settings\0{}",
+        sorted_dumps(config.as_any(), (",", ":"), true)?
+    ))
 }
 
 /// The file a local path names: `~` expanded, then `project_dir / path` when still relative.
@@ -159,7 +210,7 @@ fn anchored_file_path<'py>(
         return Ok(None);
     }
     let text: String = value.extract()?;
-    if text == DUCKDB_MEMORY_DATABASE {
+    if text.starts_with(DUCKDB_MEMORY_DATABASE) {
         return Ok(None);
     }
     if let Some(rest) = home_relative_rest(&text) {
@@ -236,7 +287,7 @@ pub(crate) fn local_database_files(
     if let Some(value) = config.get_item(&key)?
         && let Ok(file) = value.extract::<String>()
         && !file.is_empty()
-        && file != DUCKDB_MEMORY_DATABASE
+        && !file.starts_with(DUCKDB_MEMORY_DATABASE)
         && !file.contains(URL_SCHEME_SEPARATOR)
         && !file.starts_with(MOTHERDUCK_PATH_PREFIX)
     {
@@ -249,7 +300,7 @@ pub(crate) fn local_database_files(
             if let Ok(mapping) = entry?.cast_into::<PyDict>()
                 && let Some(value) = local_attach_file(&mapping)?
                 && let Ok(file) = value.extract::<String>()
-                && file != DUCKDB_MEMORY_DATABASE
+                && !file.starts_with(DUCKDB_MEMORY_DATABASE)
             {
                 files.push(file);
             }
@@ -316,7 +367,14 @@ fn connection_config<'py>(
     {
         warn(py, &warning)?;
     }
-    anchor_local_database_path(&config, (project_dir, adapter_name))?;
+    anchor_local_database_path(
+        &config,
+        (project_dir, adapter_name),
+        WarehouseInputs {
+            discovered_inputs,
+            selected_target,
+        },
+    )?;
     apply_warehouse(
         config.as_any(),
         (adapter_name, project_dir),

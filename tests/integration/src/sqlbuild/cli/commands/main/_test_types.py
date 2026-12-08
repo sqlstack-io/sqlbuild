@@ -1753,3 +1753,47 @@ class GroupOverlapTestCase:
     group: str
     # The lines of the D017 error, each node with its members and their selector terms.
     expected_lines: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MemoryTargetBuildsTestCase:
+    description: str
+    # Flags of each build run in turn in one process, each followed by a JSON plan.
+    builds: tuple[tuple[str, ...], ...]
+    # The plan reason of every model after each build.
+    expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class MissingDuckDbDatabaseTestCase:
+    description: str
+    # The `[connections.local]` table's body.
+    connection_toml: str
+    # Each fragment the failed build's output names.
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SeparateMemoryProjectsTestCase:
+    description: str
+    # The plan reason of every model of a second `:memory:` project after the first one builds.
+    expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class MemoryTargetsTestCase:
+    description: str
+    # The project's targets: `dev` builds, then `ci` plans in the same process.
+    targets_toml: str
+    # The plan reason of every model of `ci` after `dev` builds.
+    expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class MemoryReviewTestCase:
+    description: str
+    # The branch edit the review builds and compares.
+    edited_files: dict[str, str]
+    expected_exit_code: int
+    expected_status: str
+    expected_node_statuses: dict[str, str]

@@ -47,6 +47,7 @@ from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     ExpressionNullabilityRuleTestCase,
     GetAllColumnsTestCase,
     GetColumnsTestCase,
+    InvalidatedAttachmentTestCase,
     ListRelationsTestCase,
     LoadSeedTestCase,
     MaterializeTestCase,
@@ -67,6 +68,36 @@ from tests.integration.src.sqlbuild.adapters.duckdb._test_types import (
     ViewSwapTestCase,
 )
 from tests.integration.src.sqlbuild.adapters.duckdb.helpers import count_relation_rows
+
+# Runs alone in a child process: the file size limit and SIGXFSZ handling are process-wide.
+_INVALIDATED_ATTACHMENT_SCRIPT: str = """
+import json, resource, signal, sys
+from pathlib import Path
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+inputs = json.loads(Path(sys.argv[1]).read_text())
+side = Path(sys.argv[2])
+attach = {"path": str(side), **json.loads(sys.argv[3])}
+sql = {key: [text.format(side=sys.argv[4]) for text in value] if isinstance(value, list)
+       else value.format(side=sys.argv[4]) for key, value in inputs.items()}
+adapter = DuckDbAdapter()
+config = {"database": ":memory:sqlbuild_invalidated", "attach": [attach]}
+first = adapter.connect(config)
+for statement in sql["setup_sql"]:
+    first.execute(statement)
+first.execute(sql["grow_sql"])
+resource.setrlimit(resource.RLIMIT_FSIZE, (side.stat().st_size, resource.RLIM_INFINITY))
+try:
+    first.execute(sql["checkpoint_sql"])
+    print("checkpoint written")
+except Exception as error:
+    print("checkpoint invalidated" if "has been invalidated" in str(error) else repr(error))
+resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+adapter.close(first)
+later = adapter.connect(config)
+print(later.execute(sql["query"]).fetchall()[0][0])
+"""
 
 
 @pytest.mark.parametrize(
@@ -158,11 +189,6 @@ def test_given_expression_rule_when_querying_then_duckdb_matches_nullability_exp
     "test_case",
     [
         ConnectTestCase(
-            description="connects with default in-memory database",
-            config={},
-            expected_connects=True,
-        ),
-        ConnectTestCase(
             description="connects with explicit memory database",
             config={"database": ":memory:"},
             expected_connects=True,
@@ -252,6 +278,55 @@ def test_given_catalog_contention_when_connecting_then_temporary_locks_wait_and_
         finally:
             release.join()
         assert holder.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InvalidatedAttachmentTestCase(
+            description="an aliased attachment is attached again and reads its rows",
+            filename="side.duckdb",
+            attach_options={"alias": "side"},
+            quoted_name='"side"',
+            expected_output=["checkpoint invalidated", "220000"],
+        ),
+        InvalidatedAttachmentTestCase(
+            description="an unaliased file is named up to its first dot",
+            filename="side.v2.duckdb",
+            attach_options={},
+            quoted_name='"side"',
+            expected_output=["checkpoint invalidated", "220000"],
+        ),
+        InvalidatedAttachmentTestCase(
+            description="an unaliased name that needs quotes is detached quoted",
+            filename="my-side.duckdb",
+            attach_options={},
+            quoted_name='"my-side"',
+            expected_output=["checkpoint invalidated", "220000"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_checkpoint_invalidates_an_attachment_when_connecting_again_then_it_reads(
+    test_case: InvalidatedAttachmentTestCase, tmp_path: Path
+) -> None:
+    completed: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _INVALIDATED_ATTACHMENT_SCRIPT,
+            "benchmarks/duckshop/edge_cases/orchestration/invalidated_memory_attachment.json",
+            str(tmp_path / test_case.filename),
+            json.dumps(test_case.attach_options),
+            test_case.quoted_name,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert completed.stdout.splitlines() == test_case.expected_output, completed.stderr
 
 
 @pytest.mark.parametrize(
