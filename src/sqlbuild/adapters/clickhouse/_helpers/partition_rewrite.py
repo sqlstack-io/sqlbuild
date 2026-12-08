@@ -6,13 +6,12 @@ import hashlib
 from collections.abc import Callable
 from typing import Any
 
+from sqlbuild._native import REWRITE_DELTA_INFIX, REWRITE_STAGING_INFIX
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.constants import (
     GENERATION_COMMENT_PREFIX,
     MAX_IDENTIFIER_LENGTH,
-    REWRITE_DELTA_INFIX,
-    REWRITE_STAGING_INFIX,
 )
 from sqlbuild.adapters.clickhouse.models import PartitionRewrite, RewriteExecutor, RewriteTables
 from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (

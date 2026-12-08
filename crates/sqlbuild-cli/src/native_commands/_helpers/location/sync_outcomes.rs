@@ -31,17 +31,36 @@ pub(crate) fn retry_metadata(
     state.note_failure(chrono::Utc::now());
     state.next_at = Instant::now() + Duration::from_secs(METADATA_POLL_SECONDS);
     state.reader = None;
+    let reason: String = if refuses_shape(&error) {
+        format!(
+            "the control server is older than this location and refused its sync page; upgrade the server before its locations: {error}"
+        )
+    } else {
+        error.to_string()
+    };
     location_warning(
         "warehouse sync failed",
-        format!("retrying in {METADATA_POLL_SECONDS}s: {error}"),
+        format!("retrying in {METADATA_POLL_SECONDS}s: {reason}"),
     );
     drop(write_output(&[(
         Stream::Stderr,
         &format!(
-            "Warehouse history sync incomplete: {error}. Retaining progress and the exact pending page for retry.\n"
+            "Warehouse history sync incomplete: {reason}. Retaining progress and the exact pending page for retry.\n"
         ),
     )]));
     Ok(Some(state))
+}
+
+/// A server that can't read the page's shape, which only an older server than this location refuses.
+fn refuses_shape(error: &ClientError) -> bool {
+    matches!(
+        error,
+        ClientError::Rejected(reqwest::StatusCode::UNPROCESSABLE_ENTITY)
+            | ClientError::Refused {
+                status: reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+                ..
+            }
+    )
 }
 
 /// Report a failed read, then wait out a busy file, shrink the page, back off or stop the sync.

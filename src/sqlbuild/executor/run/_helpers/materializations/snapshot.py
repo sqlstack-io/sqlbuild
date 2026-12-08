@@ -7,6 +7,7 @@ from typing import Any
 from sqlbuild._native import (
     SNAPSHOT_DEFAULT_VALID_FROM_COLUMN,
     SNAPSHOT_DEFAULT_VALID_TO_COLUMN,
+    SNAPSHOT_DELTA_RELATION_SUFFIX,
     HistoricalInput,
     InitialValidFrom,
     ModelPlanEntry,
@@ -63,10 +64,7 @@ from sqlbuild.executor.run._helpers.validation.contracts import (
     declared_order_sql,
     validate_runtime_contract,
 )
-from sqlbuild.executor.run.constants import (
-    SNAPSHOT_ALL_CHECK_COLUMNS,
-    SNAPSHOT_DELTA_RELATION_SUFFIX,
-)
+from sqlbuild.executor.run.constants import SNAPSHOT_ALL_CHECK_COLUMNS
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
     FullRefreshRelations,

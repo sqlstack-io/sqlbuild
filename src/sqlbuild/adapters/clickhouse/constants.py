@@ -75,10 +75,6 @@ TYPE_ALIASES: dict[str, str] = {
     "Decimal256": "DECIMAL",
     "JSON": "JSON",
 }
-REWRITE_STAGING_INFIX: str = "__sqb_rw_"
-REWRITE_DELTA_INFIX: str = "__sqb_rd_"
-SNAPSHOT_WORK_INFIX: str = "__sqb_snap_work"
-SNAPSHOT_REBUILD_INFIX: str = "__sqb_snap_rebuild"
 LOW_CARDINALITY_WRAPPER: str = "LowCardinality"
 DECIMAL_ALIAS: str = "DECIMAL"
 DECIMAL_BASE_TYPE: str = "Decimal"
