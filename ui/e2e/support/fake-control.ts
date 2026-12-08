@@ -66,6 +66,8 @@ export type FakeMemberRun = {
 	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 	/** Rows a running node has written so far, as the server reports them, by node key. */
 	rowsSoFar?: Record<string, number>;
+	/** Nodes it waits to write while another run holds their write claims, as the server sends them. */
+	waitingFor?: { node_key: string; run_id: string | null }[];
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -447,7 +449,8 @@ export class FakeControl {
 			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy) ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
-			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || []
+			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],
+			waiting_for: (member && run.waitingFor) || []
 		};
 	}
 

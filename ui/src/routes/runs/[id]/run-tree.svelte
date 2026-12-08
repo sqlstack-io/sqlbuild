@@ -17,7 +17,7 @@
 	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
-	import { nodeActionLabel } from '$lib/operate/labels';
+	import { nodeActionLabel, nodeWaitTechnical, shortRunId } from '$lib/operate/labels';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -93,6 +93,11 @@
 
 	const ROW = 27;
 	const OVERSCAN = 8;
+
+	/** The scheduler's write-claim waits by node row ID: the run holding the claim, or null for a run elsewhere. */
+	const claims = $derived(new Map<string, string | null>(tree.flatMap((job) => (job.run?.waitingFor ?? []).map((w) => [`n:${job.runId}:${w.nodeKey}`, w.runId] as const))));
+	/** Each job run's job, to name a claim's holder when it is in this run. */
+	const jobNames = $derived(new Map(tree.map((job) => [job.runId, job.label])));
 
 	// ---- the name column: dragged wider or narrower, remembered per browser ----
 	const NAME_KEY = 'sqlbuild.run.treeName';
@@ -429,8 +434,11 @@
 											<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
 										{/if}
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
+									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
+										{@const holder = claims.get(r.id) ?? null}
+										<span class="note waiting" title={nodeWaitTechnical([{ nodeKey: r.node!.nodeKey, runId: holder }])}>waiting for the claim, held by {#if holder}<a href="/runs/{holder}">run {shortRunId(holder)}</a>{#if jobNames.get(holder)}{` (${jobNames.get(holder)})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
-										<span class="note waiting">ready · waiting for a free slot</span>
+										<span class="note waiting">ready · waiting to start</span>
 									{:else if r.kind !== 'node'}
 										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
@@ -699,6 +707,14 @@
 	.note.waiting {
 		left: 8px;
 		color: var(--sb-text-faint);
+	}
+	.note a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+	.note a:hover {
+		color: var(--foreground);
 	}
 	/* A version published while the run went: a quiet dashed line, and its name on the axis. Neutral, as it is
 	   news, not a state. Jobs to its right started on it or later. */
