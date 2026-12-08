@@ -10,6 +10,7 @@ import pytest
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     MemoryTargetBuildsTestCase,
     MissingDuckDbDatabaseTestCase,
+    SeparateMemoryProjectsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     run_build,
@@ -47,6 +48,40 @@ def test_given_memory_target_when_building_twice_in_one_process_then_every_conne
         plan: dict[str, object] = run_plan_json(project_dir=tmp_path, flags=(), capsys=capsys)
         models: list[dict[str, Any]] = cast(list[dict[str, Any]], plan["models"])
         assert {model["name"]: model["reason"] for model in models} == test_case.expected_reasons
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SeparateMemoryProjectsTestCase(
+            description="a second project in the process starts from an empty database",
+            expected_reasons={
+                "orders": "first_run",
+                "order_events": "first_run",
+                "order_customers": "first_run",
+                "order_regions": "first_run",
+                "order_totals": "first_run",
+            },
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_memory_projects_in_one_process_when_one_builds_then_the_other_sees_none_of_it(
+    test_case: SeparateMemoryProjectsTestCase, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    built: Path = tmp_path / "built"
+    untouched: Path = tmp_path / "untouched"
+    for project_dir in (built, untouched):
+        write_memory_shop_project(
+            project_dir=project_dir, connection_toml='database = ":memory:"\n'
+        )
+
+    exit_code, output = run_build(project_dir=built, flags=(), capsys=capsys)
+    assert exit_code == 0, output
+    plan: dict[str, object] = run_plan_json(project_dir=untouched, flags=(), capsys=capsys)
+
+    models: list[dict[str, Any]] = cast(list[dict[str, Any]], plan["models"])
+    assert {model["name"]: model["reason"] for model in models} == test_case.expected_reasons
 
 
 @pytest.mark.parametrize(

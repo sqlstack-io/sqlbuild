@@ -88,7 +88,9 @@ def test_given_active_adapter_when_macro_renders_constant_then_uses_adapter_sql(
         GroupedDeclarationCompileTestCase(
             description="grouped private macro reads grouped private constant and enum",
             project_files={
-                "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n[connection]\ndatabase = ":memory:"\n'
+                ),
                 "sql/models/orders/_sqlbuild/_constants/policy.sql": (
                     "CONSTANT (name minimum_quantity, value 2);\n"
                 ),
@@ -114,6 +116,7 @@ def test_given_active_adapter_when_macro_renders_constant_then_uses_adapter_sql(
             project_files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n[scopes]\nenforce_placement = false\n'
+                    '[connection]\ndatabase = ":memory:"\n'
                 ),
                 "sql/models/orders/_sqlbuild/macros/python/policy.py": (
                     "def minimum_quantity() -> str:\n    return '2'\n"
@@ -148,7 +151,9 @@ def test_given_grouped_declarations_when_compiling_then_scope_resolves_from_owne
         MacroTestDiscoveryIntegrationTestCase(
             description="project macro test is discovered from mirrored macro path",
             project_files={
-                "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n[connection]\ndatabase = ":memory:"\n'
+                ),
                 "sql/macros/python/orders/policy.py": "def order_policy() -> str:\n    return '2'\n",
                 "sql/models/orders/summary.sql": (
                     'MODEL (description "Order summary.");\nSELECT @py.order_policy() AS quantity'
@@ -193,6 +198,7 @@ def test_given_macro_test_in_mirrored_path_when_compiling_then_test_is_attached(
             project_files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n[scopes]\nenforce_placement = true\n'
+                    '[connection]\ndatabase = ":memory:"\n'
                 ),
                 "sql/models/orders/_sqlbuild/_constants/policy.sql": (
                     "CONSTANT (name minimum_quantity, value 2);\n"
@@ -220,6 +226,7 @@ def test_given_macro_test_in_mirrored_path_when_compiling_then_test_is_attached(
             project_files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n[scopes]\nenforce_placement = false\n'
+                    '[connection]\ndatabase = ":memory:"\n'
                 ),
                 "sql/models/orders/_sqlbuild/_macros/python/policy.py": (
                     "def order_policy() -> str:\n    return '2'\n"
@@ -252,6 +259,7 @@ def test_given_macro_test_in_mirrored_path_when_compiling_then_test_is_attached(
             project_files={
                 "sqlbuild_project.toml": (
                     'name = "orders"\nadapter = "duckdb"\n[scopes]\nenforce_placement = false\n'
+                    '[connection]\ndatabase = ":memory:"\n'
                 ),
                 "sql/models/orders/_sqlbuild/_macros/python/policy.py": (
                     "def order_policy() -> str:\n    return '2'\n"
@@ -323,6 +331,7 @@ def test_given_macro_context_declarations_when_compiling_resources_then_all_expa
         {
             "sqlbuild_project.toml": (
                 'name = "demo"\nadapter = "duckdb"\n\n[settings]\nsql_analysis = false\n'
+                '[connection]\ndatabase = ":memory:"\n'
             ),
             "sql/constants/policy.sql": "CONSTANT (name minimum_quantity, value 2);\n",
             "sql/macros/python/policy.py": (

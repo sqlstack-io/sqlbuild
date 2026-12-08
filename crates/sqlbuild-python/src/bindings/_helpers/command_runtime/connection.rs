@@ -12,11 +12,13 @@ use pyo3::types::{PyDict, PyDictMethods, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
-    DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE,
+    DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
+    DUCKDB_PROCESS_MEMORY_HASH_DIGITS,
 };
 use sqlbuild_config::command_connection::main::missing_connection_error::missing_connection_error;
 use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_key_warning;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
+use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
 use crate::bindings::_helpers::command_runtime::warehouses::{WarehouseInputs, apply_warehouse};
@@ -128,7 +130,7 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Anchor local database files to the project; DuckDB `:memory:` becomes the process's shared one.
+/// Anchor local database files to the project; DuckDB `:memory:` becomes the project's one in-memory database in the process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -148,7 +150,14 @@ pub(crate) fn anchor_local_database_path<'py>(
             .extract::<String>()
             .is_ok_and(|text| text == DUCKDB_MEMORY_DATABASE)
     {
-        return config.set_item(&path_key, DUCKDB_PROCESS_MEMORY_DATABASE);
+        let digest: String = stable_identity_hash(&state_dir.to_string_lossy());
+        return config.set_item(
+            &path_key,
+            format!(
+                "{DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX}{}",
+                &digest[..DUCKDB_PROCESS_MEMORY_HASH_DIGITS]
+            ),
+        );
     }
     if let Some(anchored) = anchored_file_path(&database, project_dir)? {
         config.set_item(&path_key, anchored)?;

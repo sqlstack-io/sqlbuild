@@ -232,7 +232,9 @@ def test_given_standalone_measurement_with_header_policy_when_compiling_then_it_
     write_repo_files(
         tmp_path,
         {
-            "sqlbuild_project.toml": 'name = "demo"\nadapter = "duckdb"\n',
+            "sqlbuild_project.toml": (
+                'name = "demo"\nadapter = "duckdb"\n[connection]\ndatabase = ":memory:"\n'
+            ),
             "sql/models/orders.sql": "MODEL (description 'Test model orders.');\nSELECT 1 AS order_id",
             "sql/models/customers.sql": "MODEL (description 'Test model customers.');\nSELECT 1 AS order_id",
             "sql/audits/singular/rate.sql": """

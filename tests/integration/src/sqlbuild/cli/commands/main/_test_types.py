@@ -1771,3 +1771,10 @@ class MissingDuckDbDatabaseTestCase:
     connection_toml: str
     # Each fragment the failed build's output names.
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SeparateMemoryProjectsTestCase:
+    description: str
+    # The plan reason of every model of a second `:memory:` project after the first one builds.
+    expected_reasons: dict[str, str]
