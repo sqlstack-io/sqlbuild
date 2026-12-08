@@ -285,6 +285,7 @@ def test_given_legacy_datetime_when_deleting_fractional_bounds_then_sqlserver_ac
         cursor_end=test_case.cursor_end,
         statement_recorder=build_statement_recorder(),
         cursor_type=CursorKind.TIMESTAMP,
+        replaces_groups=False,
     )
 
     rows: tuple[tuple[object, ...], ...] = fetch_rows(
@@ -802,6 +803,7 @@ def test_given_null_key_parts_when_delete_inserting_then_sqlserver_replaces_matc
         sql=test_case.delete_insert_sql,
         unique_key=test_case.unique_key,
         statement_recorder=build_statement_recorder(),
+        replaces_groups=False,
     )
 
     rows: tuple[tuple[object, ...], ...] = fetch_rows(

@@ -226,6 +226,7 @@ def test_given_null_key_parts_when_delete_inserting_then_postgres_replaces_match
         sql=test_case.delete_insert_sql,
         unique_key=test_case.unique_key,
         statement_recorder=build_statement_recorder(),
+        replaces_groups=False,
     )
 
     rows: tuple[tuple[object, ...], ...] = fetch_rows(

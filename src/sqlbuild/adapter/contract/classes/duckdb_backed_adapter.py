@@ -2124,7 +2124,9 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         unique_key: str | tuple[str, ...],
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
     ) -> int | None:
+        del replaces_groups
         keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
         statements: tuple[str, ...] = self.render_delete_insert(
             destination=destination, sql=sql, unique_key=keys, columns=columns
@@ -2138,7 +2140,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
                 affected = self.affected_row_count(cursor=result)
         return affected
 
-    def delete_insert_cursor(
+    def delete_insert_cursor(  # noqa: PLR0913
         self,
         *,
         connection: Any,
@@ -2149,9 +2151,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> int | None:
+        del replaces_groups
         statements: tuple[str, ...] = self.render_delete_insert_cursor(
             destination=destination,
             sql=sql,

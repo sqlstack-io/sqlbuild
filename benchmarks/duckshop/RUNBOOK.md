@@ -182,13 +182,18 @@ every token being distinct.
 `edge_delivery_status_matches_rebuild` audit fails if it differs from a rebuild from the whole log.
 `int_edge_delivery_status_replaced` copies it with a keyed cursor `delete_insert`, and its `unique`
 audit fails if a shipment's earlier row survives. `int_edge_delivery_status_order_keyed` does the
-same keyed on the order and the shipment, where one shipment has no order yet. To exercise them across loads, start without the
-tables, load the first load only, build, then load everything and build again:
+same keyed on the order and the shipment, where one shipment has no order yet.
+`int_edge_delivery_versions_order_replaced` copies every version of each touched shipment with
+`replace_key` on the order and the shipment, and its `unique` audit on `delivery_id` fails if a
+group's earlier versions survive, the group whose order is NULL included. To exercise them across
+loads, start without the tables, load the first load only, build, then load everything and build
+again:
 
 ```bash
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_status"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_status_replaced"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_status_order_keyed"
+sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.int_edge_delivery_versions_order_replaced"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_dates"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_run_dated"
 sqb query --target edge "DROP TABLE IF EXISTS <database>.<schema>.snap_edge_delivery_status_checked"
@@ -197,12 +202,14 @@ sqb load --target edge --select edge__delivery_updates --vars '{"edge_delivery_b
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
   int_edge_delivery_status_replaced int_edge_delivery_status_order_keyed \
+  int_edge_delivery_versions_order_replaced \
   snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
   snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked
 sqb load --target edge --select edge__delivery_updates
 sqb build --target edge --no-load \
   --select int_edge_delivery_update_versions int_edge_delivery_status int_edge_delivery_status_rebuilt \
   int_edge_delivery_status_replaced int_edge_delivery_status_order_keyed \
+  int_edge_delivery_versions_order_replaced \
   snap_edge_delivery_status_dates int_edge_delivery_versions_appended \
   snap_edge_delivery_status_run_dated snap_edge_delivery_status_checked
 ```
@@ -211,7 +218,8 @@ The second build plans `int_edge_delivery_status` as a `merge` over the second l
 a late older version, a redelivered version, a delete and a new shipment, and the audit passes.
 It plans `int_edge_delivery_status_replaced` and `int_edge_delivery_status_order_keyed` as a
 `delete_insert` that replaces each recomputed shipment by key, a key with a NULL order included,
-and their audits pass.
+and `int_edge_delivery_versions_order_replaced` as one that replaces each touched shipment's
+versions as a group, the group with a NULL order included. Their audits pass.
 `snap_edge_delivery_status_dates` closes each changed shipment's first version on the second
 load's day; its validity columns stay `DATE`, the type of its `updated_at`, and so does the run
 time it would stamp on a shipment that vanished.

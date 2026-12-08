@@ -60,7 +60,7 @@ Deletes the rows replaced by the new delta, then inserts the delta. Requires `cu
 | --- | --- |
 | `cursor` | Rows in the replay window |
 | `unique_key` | Rows whose unique key appears in the delta (one row per key) |
-| `replace_key` | All rows whose `replace_key` group appears in the delta (for multi-row groups like forecast versions; invalid with `unique_key`, microbatch, or BigQuery `A012`) |
+| `replace_key` | All rows whose `replace_key` group appears in the delta (for multi-row groups like forecast versions; a `NULL` key part matches `NULL`; invalid with `unique_key` or microbatch) |
 | `cursor` + `unique_key` or `replace_key` | Rows in the replay window plus rows whose key appears in the delta |
 | `incremental_mode microbatch` | Rows in each batch's window ([Microbatch execution](#microbatch-execution)) |
 

@@ -1306,7 +1306,9 @@ class PostgresAdapter(
         unique_key: str | tuple[str, ...],
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
     ) -> None:
+        del replaces_groups
         keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
         statements: tuple[str, ...] = self.render_delete_insert(
             destination=destination, sql=sql, unique_key=keys, columns=columns
@@ -1317,7 +1319,7 @@ class PostgresAdapter(
             for stmt in statements:
                 self.execute(connection=connection, sql=stmt)
 
-    def delete_insert_cursor(
+    def delete_insert_cursor(  # noqa: PLR0913
         self,
         *,
         connection: Any,
@@ -1328,9 +1330,11 @@ class PostgresAdapter(
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> None:
+        del replaces_groups
         statements: tuple[str, ...] = self.render_delete_insert_cursor(
             destination=destination,
             sql=sql,

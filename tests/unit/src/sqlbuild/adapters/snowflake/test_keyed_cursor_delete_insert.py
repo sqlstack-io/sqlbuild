@@ -61,6 +61,7 @@ def test_given_cursor_window_when_replacing_then_snowflake_commits_deletes_with_
         cursor_end="2026-01-03",
         statement_recorder=StatementRecorder(),
         unique_key=test_case.unique_key,
+        replaces_groups=False,
     )
 
     assert len(adapter.executed) == len(test_case.expected_prefixes)
@@ -103,6 +104,7 @@ def test_given_failure_after_delete_when_keyed_delete_insert_then_snowflake_roll
             sql="SELECT * FROM ANALYTICS.MARTS.ORDERS__DELTA",
             unique_key=("order_id",),
             statement_recorder=StatementRecorder(),
+            replaces_groups=False,
         )
 
     assert len(adapter.executed) == len(test_case.expected_prefixes)

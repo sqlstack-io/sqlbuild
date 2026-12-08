@@ -787,6 +787,7 @@ def test_given_statement_recorder_when_delete_inserting_then_records_expected_sq
         sql=test_case.sql,
         unique_key=test_case.unique_key or "id",
         statement_recorder=recorder,
+        replaces_groups=False,
     )
 
     actual_statements: tuple[str, ...] = tuple(event.content for event in recorder.snapshot())
@@ -1137,6 +1138,7 @@ def test_given_target_when_delete_inserting_then_matching_rows_replaced(
         sql=test_case.sql,
         unique_key=test_case.unique_key,
         statement_recorder=StatementRecorder(),
+        replaces_groups=False,
     )
     count: int = count_relation_rows(adapter=adapter, connection=connection, relation="di_target")
     updated_val: Any = connection.execute("SELECT val FROM di_target WHERE id = 1").fetchone()
@@ -1760,6 +1762,7 @@ def test_given_failing_insert_when_delete_inserting_then_original_rows_preserved
             sql=test_case.source_sql,
             unique_key=test_case.unique_key,
             statement_recorder=StatementRecorder(),
+            replaces_groups=False,
         )
 
     actual: tuple[tuple[object, ...], ...] = tuple(
@@ -1806,6 +1809,7 @@ def test_given_failing_insert_when_delete_insert_cursor_then_original_rows_prese
             cursor_start="2024-01-01",
             cursor_end="2024-01-03",
             statement_recorder=StatementRecorder(),
+            replaces_groups=False,
         )
 
     actual: tuple[tuple[object, ...], ...] = tuple(

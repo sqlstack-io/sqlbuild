@@ -149,6 +149,7 @@ from sqlbuild.adapters.bigquery.constants import (
     NOT_FOUND_ERROR_CLASS_NAME,
     NUMERIC_FRACTION_DIGITS,
     NUMERIC_INTEGER_DIGITS,
+    REPLACED_GROUPS_VARIABLE,
     SELECT_STATEMENT_TYPE,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
@@ -1901,6 +1902,72 @@ class BigQueryAdapter(
             f"WHEN NOT MATCHED BY SOURCE AND {cursor_filter} THEN DELETE",
         )
 
+    def _render_group_replacement(
+        self,
+        *,
+        destination: str,
+        sql: str,
+        replace_key: tuple[str, ...],
+        columns: tuple[str, ...],
+        also_delete: str | None = None,
+    ) -> tuple[str, ...]:
+        """One MERGE that replaces every target row of each key group in the delta.
+
+        A NULL key part matches NULL, as other adapters' delete_insert does. A single key is
+        declared as an array first, so the target scan can prune partitions on it. Several are
+        matched by joining the delta's distinct key groups, so BigQuery's own comparison decides
+        equality across numeric types; a correlated subquery isn't allowed in a MERGE condition.
+        """
+
+        destination_sql: str = self._quote_identifier_path(destination)
+        column_list: str = ", ".join(self.render_identifier(column) for column in columns)
+        window_delete: str = (
+            ""
+            if also_delete is None
+            else f" WHEN NOT MATCHED BY SOURCE AND {also_delete} THEN DELETE"
+        )
+        if len(replace_key) == 1:
+            key: str = self.render_identifier(replace_key[0])
+            groups: str = REPLACED_GROUPS_VARIABLE
+            in_group: str = (
+                f"(__target.{key} IN UNNEST({groups}.keys) "
+                f"OR (__target.{key} IS NULL AND {groups}.null_key))"
+            )
+            deleted: str = in_group if also_delete is None else f"(({also_delete}) OR {in_group})"
+            values_list: str = ", ".join(
+                f"__source.{self.render_identifier(column)}" for column in columns
+            )
+            return (
+                f"DECLARE {groups} DEFAULT (SELECT AS STRUCT "
+                f"ARRAY_AGG(DISTINCT {key} IGNORE NULLS) AS keys, "
+                f"LOGICAL_OR({key} IS NULL) AS null_key FROM ({sql}));\n"
+                f"MERGE {destination_sql} AS __target "
+                f"USING ({sql}) AS __source ON FALSE "
+                f"WHEN NOT MATCHED BY SOURCE AND {deleted} THEN DELETE "
+                f"WHEN NOT MATCHED THEN INSERT ({column_list}) VALUES ({values_list})",
+            )
+        parts: list[str] = [self.render_identifier(column) for column in replace_key]
+        group_keys: str = ", ".join(f"__key.{part} AS {part}" for part in parts)
+        row_keys: str = ", ".join(f"__row.{part}" for part in parts)
+        key_match: str = " AND ".join(
+            NULL_SAFE_KEY_MATCH.format(target=f"__target.{part}", source=f"__source.{part}")
+            for part in parts
+        )
+        row_values: str = ", ".join(
+            f"__source.__sqb_row.{self.render_identifier(column)}" for column in columns
+        )
+        return (
+            f"MERGE {destination_sql} AS __target USING ("
+            f"SELECT {group_keys}, TRUE AS __sqb_replaced, NULL AS __sqb_row "
+            f"FROM (SELECT DISTINCT {', '.join(parts)} FROM ({sql})) AS __key "
+            f"UNION ALL SELECT {row_keys}, FALSE, __row FROM ({sql}) AS __row"
+            f") AS __source ON __source.__sqb_replaced AND {key_match} "
+            f"WHEN MATCHED THEN DELETE "
+            f"WHEN NOT MATCHED BY TARGET AND NOT __source.__sqb_replaced "
+            f"THEN INSERT ({column_list}) VALUES ({row_values})"
+            f"{window_delete}",
+        )
+
     def render_delete_insert(
         self,
         *,
@@ -2589,15 +2656,22 @@ class BigQueryAdapter(
         unique_key: str | tuple[str, ...],
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
     ) -> int | None:
         keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
         if columns is None:
             columns = self.query_column_names(connection=connection, sql=sql)
-        statements: tuple[str, ...] = self.render_delete_insert(
-            destination=destination,
-            sql=sql,
-            unique_key=keys,
-            columns=columns,
+        statements: tuple[str, ...] = (
+            self._render_group_replacement(
+                destination=destination, sql=sql, replace_key=keys, columns=columns
+            )
+            if replaces_groups
+            else self.render_delete_insert(
+                destination=destination,
+                sql=sql,
+                unique_key=keys,
+                columns=columns,
+            )
         )
         statement_recorder.record_many(statements)
         affected: int | None = None
@@ -2607,7 +2681,7 @@ class BigQueryAdapter(
             affected = self.affected_row_count(cursor=result)
         return affected
 
-    def delete_insert_cursor(
+    def delete_insert_cursor(  # noqa: PLR0913
         self,
         *,
         connection: Any,
@@ -2618,20 +2692,36 @@ class BigQueryAdapter(
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> int | None:
         if columns is None:
             columns = self.query_column_names(connection=connection, sql=sql)
-        statements: tuple[str, ...] = self.render_delete_insert_cursor(
-            destination=destination,
-            sql=sql,
-            cursor_column=cursor_column,
-            cursor_start=cursor_start,
-            cursor_end=cursor_end,
-            columns=columns,
-            cursor_type=cursor_type,
-            unique_key=unique_key,
+        statements: tuple[str, ...] = (
+            self._render_group_replacement(
+                destination=destination,
+                sql=sql,
+                replace_key=unique_key,
+                columns=columns,
+                also_delete=self.render_cursor_window(
+                    column_sql=f"__target.{self.render_identifier(cursor_column)}",
+                    cursor_start=cursor_start,
+                    cursor_end=cursor_end,
+                    cursor_type=cursor_type,
+                ),
+            )
+            if replaces_groups and unique_key
+            else self.render_delete_insert_cursor(
+                destination=destination,
+                sql=sql,
+                cursor_column=cursor_column,
+                cursor_start=cursor_start,
+                cursor_end=cursor_end,
+                columns=columns,
+                cursor_type=cursor_type,
+                unique_key=unique_key,
+            )
         )
         statement_recorder.record_many(statements)
         affected: int | None = None

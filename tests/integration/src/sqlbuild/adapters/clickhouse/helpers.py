@@ -201,6 +201,7 @@ def write_cursor_delta(
         unique_key=("order_id",),
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
+        replaces_groups=False,
     )
 
 
@@ -234,6 +235,7 @@ def run_concurrent_cursor_windows(
                 cursor_end=end.isoformat(),
                 statement_recorder=StatementRecorder(),
                 cursor_type="timestamp",
+                replaces_groups=False,
             )
         except BaseException as error:
             errors.append(error)
@@ -386,6 +388,7 @@ def _write_delete_insert(
         unique_key=test_case.unique_key,
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
+        replaces_groups=False,
     )
 
 
@@ -408,6 +411,7 @@ def _write_cursor(
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
         cursor_type="timestamp",
+        replaces_groups=False,
     )
 
 
@@ -431,6 +435,7 @@ def _write_keyed_cursor(
         statement_recorder=StatementRecorder(),
         cursor_type="timestamp",
         unique_key=test_case.unique_key,
+        replaces_groups=False,
     )
 
 

@@ -186,6 +186,7 @@ def _delete_insert(adapter: SqliteAdapter, connection: Any, sql: str) -> None:
         sql=sql,
         unique_key=("order_id",),
         statement_recorder=recorder(),
+        replaces_groups=False,
     )
 
 
@@ -199,6 +200,7 @@ def _cursor_window(adapter: SqliteAdapter, connection: Any, sql: str) -> None:
         cursor_end="2026-01-03 00:00:00",
         cursor_type="timestamp",
         statement_recorder=recorder(),
+        replaces_groups=False,
     )
 
 
@@ -213,6 +215,7 @@ def _keyed_cursor_window(adapter: SqliteAdapter, connection: Any, sql: str) -> N
         cursor_type="timestamp",
         statement_recorder=recorder(),
         unique_key=("order_id",),
+        replaces_groups=False,
     )
 
 

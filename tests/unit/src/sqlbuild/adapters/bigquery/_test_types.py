@@ -335,3 +335,20 @@ class TableLayoutReplaceTestCase:
     error_message: str
     expected_statements: tuple[str, ...]
     expected_error: str | None
+
+
+@dataclass(frozen=True)
+class BigQueryGroupReplacementTestCase:
+    description: str
+    replace_key: tuple[str, ...]
+    replaces_groups: bool
+    cursor_window: bool
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryScriptRowCountTestCase:
+    description: str
+    child_affected_rows: tuple[object | None, ...]
+    list_jobs_fails: bool
+    expected_affected_rows: int | None

@@ -1263,6 +1263,7 @@ def _execute_dml(
                 cursor_end=cursor_end,
                 columns=dml_columns,
                 statement_recorder=statement_recorder,
+                replaces_groups=bool(entry.replace_key),
                 cursor_type=entry.cursor_type,
                 unique_key=_cursor_replacement_key(entry=entry, unique_key=unique_key),
             )
@@ -1273,6 +1274,7 @@ def _execute_dml(
             unique_key=unique_key,
             columns=dml_columns,
             statement_recorder=statement_recorder,
+            replaces_groups=bool(entry.replace_key),
         )
 
     if strategy == IncrementalStrategy.MERGE:

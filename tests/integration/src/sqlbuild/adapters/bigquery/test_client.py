@@ -32,11 +32,18 @@ from sqlbuild.adapter.contract.models import (
 )
 from sqlbuild.adapter.contract.types import FunctionNullabilityRule
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.observability import (
+    EventDispatcher,
+    LifecycleEvent,
+    dispatcher_scope,
+    invocation_scope,
+)
 from tests.integration.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryBuildFlowTestCase,
     BigQueryDeleteInsertCursorTestCase,
     BigQueryExpressionNullabilityRuleTestCase,
     BigQueryFingerprintTestCase,
+    BigQueryGroupReplacementTestCase,
     BigQueryMergeTestCase,
     BigQueryQueryTestCase,
     BigQueryRowDiffSampleTestCase,
@@ -846,6 +853,7 @@ def test_given_cursor_window_when_delete_inserting_then_bigquery_uses_merge(
         cursor_end=test_case.cursor_end,
         columns=test_case.columns,
         statement_recorder=recorder,
+        replaces_groups=False,
     )
     rows: tuple[tuple[object, ...], ...] = fetch_rows(
         adapter=adapter,
@@ -929,3 +937,101 @@ def test_given_fingerprint_row_when_written_to_bigquery_then_base64_sql_round_tr
     actual_query_sql: str = fingerprint_set.fingerprints[test_case.expected_model_name].definition
     assert actual_query_sql == test_case.query_sql
     assert raw_rows == ((base64.b64encode(test_case.query_sql.encode("utf-8")).decode("ascii"),),)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryGroupReplacementTestCase(
+            description="a single replace key replaces each delta group, the NULL group included",
+            target_setup_sql=(
+                "CREATE OR REPLACE TABLE __target__ (id INT64, grp STRING, val STRING)",
+                "INSERT INTO __target__ VALUES "
+                "(1, 'a', 'old'), (2, 'a', 'old'), (3, NULL, 'old'), (4, NULL, 'old'), "
+                "(5, 'b', 'keep')",
+            ),
+            source_sql=(
+                "SELECT 10 AS id, 'a' AS grp, 'new' AS val "
+                "UNION ALL SELECT 11, CAST(NULL AS STRING), 'new'"
+            ),
+            replace_key=("grp",),
+            columns=("id", "grp", "val"),
+            expected_rows=((5, "keep"), (10, "new"), (11, "new")),
+            expected_affected_rows=6,
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a composite key with NULL, NUMERIC and FLOAT64 parts matches equal values",
+            target_setup_sql=(
+                "CREATE OR REPLACE TABLE __target__ "
+                "(id INT64, grp STRING, amount NUMERIC, weight FLOAT64, val STRING)",
+                "INSERT INTO __target__ VALUES "
+                "(1, 'a', NUMERIC '1.5', 0.1, 'old'), (2, 'a', NUMERIC '1.5', 0.1, 'old'), "
+                "(3, NULL, NUMERIC '2', 0.25, 'old'), (4, 'a', NUMERIC '1.5', 0.2, 'keep'), "
+                "(5, NULL, NUMERIC '3', 0.25, 'keep')",
+            ),
+            source_sql=(
+                "SELECT 10 AS id, 'a' AS grp, NUMERIC '1.50' AS amount, 0.1 AS weight, "
+                "'new' AS val "
+                "UNION ALL SELECT 11, CAST(NULL AS STRING), NUMERIC '2.0', 0.25, 'new'"
+            ),
+            replace_key=("grp", "amount", "weight"),
+            columns=("id", "grp", "amount", "weight", "val"),
+            expected_rows=((4, "keep"), (5, "keep"), (10, "new"), (11, "new")),
+            expected_affected_rows=5,
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a NUMERIC delta key part matches its equal FLOAT64 target value",
+            target_setup_sql=(
+                "CREATE OR REPLACE TABLE __target__ (id INT64, grp STRING, amount FLOAT64, val STRING)",
+                "INSERT INTO __target__ VALUES "
+                "(1, 'a', 2.5, 'old'), (2, 'a', 2.5, 'old'), (3, 'a', 9.0, 'keep')",
+            ),
+            source_sql="SELECT 10 AS id, 'a' AS grp, NUMERIC '2.50' AS amount, 'new' AS val",
+            replace_key=("grp", "amount"),
+            columns=("id", "grp", "amount", "val"),
+            expected_rows=((3, "keep"), (10, "new")),
+            expected_affected_rows=3,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_replace_key_when_delete_inserting_then_bigquery_replaces_whole_groups(
+    test_case: BigQueryGroupReplacementTestCase,
+    adapter: BigQueryAdapter,
+    connection: Any,
+    bigquery_project: str,
+    bigquery_dataset: str,
+) -> None:
+    target_name: str = qualified_name(
+        project=bigquery_project,
+        dataset=bigquery_dataset,
+        name="orders",
+    )
+    setup_sql: tuple[str, ...] = tuple(
+        statement.replace("__target__", target_name) for statement in test_case.target_setup_sql
+    )
+    execute_statements(adapter=adapter, connection=connection, statements=setup_sql)
+
+    events: list[LifecycleEvent] = []
+    dispatcher: EventDispatcher = EventDispatcher()
+    dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
+
+    with invocation_scope("inv-bigquery-group-replacement"), dispatcher_scope(dispatcher):
+        adapter.delete_insert(
+            connection=connection,
+            destination=target_name,
+            sql=test_case.source_sql,
+            unique_key=test_case.replace_key,
+            columns=test_case.columns,
+            statement_recorder=build_statement_recorder(),
+            replaces_groups=True,
+        )
+    rows: tuple[tuple[object, ...], ...] = fetch_rows(
+        adapter=adapter,
+        connection=connection,
+        sql=f"SELECT id, val FROM {target_name} ORDER BY id",
+    )
+
+    assert rows == test_case.expected_rows
+    assert events[-1].event_type == "statement_completed"
+    assert events[-1].payload.get("affected_rows") == test_case.expected_affected_rows

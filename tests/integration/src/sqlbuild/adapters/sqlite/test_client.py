@@ -880,6 +880,7 @@ def test_given_cursor_window_when_writing_then_sqlite_reports_inserted_rows(
         cursor_type="timestamp",
         statement_recorder=StatementRecorder(),
         unique_key=test_case.unique_key,
+        replaces_groups=False,
     )
 
     assert inserted == test_case.expected_inserted

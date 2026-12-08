@@ -1098,7 +1098,9 @@ class ClickHouseAdapter(
         unique_key: str | tuple[str, ...],
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
     ) -> int | None:
+        del replaces_groups
         keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
         return self._rewrite(
             connection=connection,
@@ -1108,7 +1110,7 @@ class ClickHouseAdapter(
             statement_recorder=statement_recorder,
         )
 
-    def delete_insert_cursor(
+    def delete_insert_cursor(  # noqa: PLR0913
         self,
         *,
         connection: Any,
@@ -1119,9 +1121,11 @@ class ClickHouseAdapter(
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> int | None:
+        del replaces_groups
         return self._rewrite(
             connection=connection,
             request=self._window_rewrite(

@@ -4,8 +4,10 @@ from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
+from google.api_core.exceptions import Forbidden
 
 from sqlbuild._native import FunctionArgument, FunctionReturnColumn, InferredNullability
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -41,6 +43,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryDmlLifecycleTestCase,
     BigQueryExecutionErrorTestCase,
     BigQueryExpressionInferenceProfileTestCase,
+    BigQueryGroupReplacementTestCase,
     BigQueryKeyedCursorMergeTestCase,
     BigQueryLoaderDecimalRowTestCase,
     BigQueryMergeExclusionTestCase,
@@ -60,6 +63,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQuerySampleRowsTestCase,
     BigQuerySchemaDiffTestCase,
     BigQuerySchemaExistsTestCase,
+    BigQueryScriptRowCountTestCase,
     BigQueryTableFreshnessBatchTestCase,
     BigQueryTableFreshnessWildcardTestCase,
     BigQueryTimestampSnapshotApplyTestCase,
@@ -69,6 +73,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery.helpers import (
     FakeBigQueryClient,
     FakeBigQueryFailingClient,
     FakeBigQueryRows,
+    FakeBigQueryScriptClient,
     build_fake_bigquery_schema_client,
     build_row_diff_execute,
     build_sample_rows_execute,
@@ -1312,3 +1317,126 @@ def test_given_decimal_loader_value_when_rendering_rows_then_bigquery_casts_it_e
     )
 
     assert rendered_sql == test_case.expected_sql
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryGroupReplacementTestCase(
+            description="a replace key deletes every target row of each delta key, NULL included, then inserts the delta",
+            replace_key=("order_id",),
+            replaces_groups=True,
+            cursor_window=False,
+            expected_statements=(
+                "DECLARE __sqb_replace_groups DEFAULT (SELECT AS STRUCT ARRAY_AGG(DISTINCT `order_id` IGNORE NULLS) AS keys, LOGICAL_OR(`order_id` IS NULL) AS null_key FROM (SELECT order_id, status, updated_at FROM delta_orders));\nMERGE `example-project.dev.orders` AS __target USING (SELECT order_id, status, updated_at FROM delta_orders) AS __source ON FALSE WHEN NOT MATCHED BY SOURCE AND (__target.`order_id` IN UNNEST(__sqb_replace_groups.keys) OR (__target.`order_id` IS NULL AND __sqb_replace_groups.null_key)) THEN DELETE WHEN NOT MATCHED THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.`order_id`, __source.`status`, __source.`updated_at`)",
+            ),
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a composite replace key joins the delta's distinct key groups and deletes the window",
+            replace_key=("order_id", "status"),
+            replaces_groups=True,
+            cursor_window=True,
+            expected_statements=(
+                "MERGE `example-project.dev.orders` AS __target USING (SELECT __key.`order_id` AS `order_id`, __key.`status` AS `status`, TRUE AS __sqb_replaced, NULL AS __sqb_row FROM (SELECT DISTINCT `order_id`, `status` FROM (SELECT order_id, status, updated_at FROM delta_orders)) AS __key UNION ALL SELECT __row.`order_id`, __row.`status`, FALSE, __row FROM (SELECT order_id, status, updated_at FROM delta_orders) AS __row) AS __source ON __source.__sqb_replaced AND (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) AND (__target.`status` = __source.`status` OR (__target.`status` IS NULL AND __source.`status` IS NULL)) WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY TARGET AND NOT __source.__sqb_replaced THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.__sqb_row.`order_id`, __source.__sqb_row.`status`, __source.__sqb_row.`updated_at`) WHEN NOT MATCHED BY SOURCE AND __target.`updated_at` >= TIMESTAMP '2026-01-01T00:00:00' AND __target.`updated_at` < TIMESTAMP '2026-01-02T00:00:00' THEN DELETE",
+            ),
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a replace key with a cursor also deletes the rest of the window",
+            replace_key=("order_id",),
+            replaces_groups=True,
+            cursor_window=True,
+            expected_statements=(
+                "DECLARE __sqb_replace_groups DEFAULT (SELECT AS STRUCT ARRAY_AGG(DISTINCT `order_id` IGNORE NULLS) AS keys, LOGICAL_OR(`order_id` IS NULL) AS null_key FROM (SELECT order_id, status, updated_at FROM delta_orders));\nMERGE `example-project.dev.orders` AS __target USING (SELECT order_id, status, updated_at FROM delta_orders) AS __source ON FALSE WHEN NOT MATCHED BY SOURCE AND ((__target.`updated_at` >= TIMESTAMP '2026-01-01T00:00:00' AND __target.`updated_at` < TIMESTAMP '2026-01-02T00:00:00') OR (__target.`order_id` IN UNNEST(__sqb_replace_groups.keys) OR (__target.`order_id` IS NULL AND __sqb_replace_groups.null_key))) THEN DELETE WHEN NOT MATCHED THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.`order_id`, __source.`status`, __source.`updated_at`)",
+            ),
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a unique key stays one keyed merge, which refuses duplicate delta keys",
+            replace_key=("order_id",),
+            replaces_groups=False,
+            cursor_window=False,
+            expected_statements=(
+                "MERGE INTO `example-project.dev.orders` AS __target USING (SELECT order_id, status, updated_at FROM delta_orders) AS __source ON (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) WHEN MATCHED THEN UPDATE SET `status` = __source.`status`, `updated_at` = __source.`updated_at` WHEN NOT MATCHED THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.`order_id`, __source.`status`, __source.`updated_at`)",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_keyed_delta_when_bigquery_deletes_and_inserts_then_sends_expected_statements(
+    test_case: BigQueryGroupReplacementTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    client: FakeBigQueryClient = FakeBigQueryClient(statement_type="MERGE")
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+    sql: str = "SELECT order_id, status, updated_at FROM delta_orders"
+    columns: tuple[str, ...] = ("order_id", "status", "updated_at")
+
+    if test_case.cursor_window:
+        adapter.delete_insert_cursor(
+            connection=connection,
+            destination="`example-project.dev.orders`",
+            sql=sql,
+            cursor_column="updated_at",
+            cursor_start="2026-01-01T00:00:00",
+            cursor_end="2026-01-02T00:00:00",
+            columns=columns,
+            statement_recorder=StatementRecorder(),
+            replaces_groups=test_case.replaces_groups,
+            unique_key=test_case.replace_key,
+        )
+    else:
+        adapter.delete_insert(
+            connection=connection,
+            destination="`example-project.dev.orders`",
+            sql=sql,
+            unique_key=test_case.replace_key,
+            columns=columns,
+            statement_recorder=StatementRecorder(),
+            replaces_groups=test_case.replaces_groups,
+        )
+
+    assert tuple(query for query, _ in client.queries) == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryScriptRowCountTestCase(
+            description="sums the affected rows of the script's child jobs",
+            child_affected_rows=(None, 2, 3),
+            list_jobs_fails=False,
+            expected_affected_rows=5,
+        ),
+        BigQueryScriptRowCountTestCase(
+            description="omits the count when no child job reports one",
+            child_affected_rows=(None,),
+            list_jobs_fails=False,
+            expected_affected_rows=None,
+        ),
+        BigQueryScriptRowCountTestCase(
+            description="omits the count when child jobs cannot be listed",
+            child_affected_rows=(4,),
+            list_jobs_fails=True,
+            expected_affected_rows=None,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_bigquery_script_job_when_connection_executes_then_reports_child_affected_rows(
+    test_case: BigQueryScriptRowCountTestCase,
+) -> None:
+    connection: _BigQueryConnection = _BigQueryConnection(
+        client=FakeBigQueryScriptClient(
+            child_affected_rows=test_case.child_affected_rows,
+            list_jobs_error=Forbidden("jobs.list denied") if test_case.list_jobs_fails else None,
+        ),
+        location="US",
+    )
+    events: list[LifecycleEvent] = []
+    dispatcher: EventDispatcher = EventDispatcher()
+    dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
+
+    with invocation_scope("inv-bigquery-script"), dispatcher_scope(dispatcher):
+        connection.execute("DECLARE x INT64 DEFAULT 1;\nSELECT x")
+
+    assert events[-1].event_type == "statement_completed"
+    assert events[-1].payload.get("affected_rows") == test_case.expected_affected_rows

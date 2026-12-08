@@ -181,6 +181,26 @@ class FakeBigQueryClient:
         return self.dataset
 
 
+class FakeBigQueryScriptClient(FakeBigQueryClient):
+    """Client double whose jobs are scripts; `list_jobs` returns their child DML jobs."""
+
+    def __init__(
+        self, *, child_affected_rows: tuple[object | None, ...], list_jobs_error: Exception | None
+    ) -> None:
+        super().__init__(statement_type="SCRIPT")
+        self.child_affected_rows: tuple[object | None, ...] = child_affected_rows
+        self.list_jobs_error: Exception | None = list_jobs_error
+
+    def list_jobs(self, *, parent_job: object) -> list[FakeBigQueryJob]:
+        del parent_job
+        if self.list_jobs_error is not None:
+            raise self.list_jobs_error
+        return [
+            FakeBigQueryJob(self.rows, statement_type="MERGE", num_dml_affected_rows=count)
+            for count in self.child_affected_rows
+        ]
+
+
 class FakeBigQueryFailingClient(FakeBigQueryClient):
     def __init__(self, *, query_error: Exception) -> None:
         super().__init__()

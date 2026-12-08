@@ -153,12 +153,13 @@ class MaterializationMixin(ABC):
         unique_key: str | tuple[str, ...],
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
     ) -> int | None:
         """Delete matching rows then insert from a SELECT statement."""
         ...
 
     @abstractmethod
-    def delete_insert_cursor(
+    def delete_insert_cursor(  # noqa: PLR0913
         self,
         *,
         connection: Any,
@@ -169,6 +170,7 @@ class MaterializationMixin(ABC):
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        replaces_groups: bool,
         cursor_type: str | None = None,
         unique_key: tuple[str, ...] = (),
     ) -> int | None:
