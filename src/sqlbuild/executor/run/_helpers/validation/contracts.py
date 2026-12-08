@@ -144,7 +144,7 @@ def validate_runtime_contract(
         column_name_key(column.name): column for column in entry.contract_columns
     }
 
-    _ = require_declared_columns(entry=entry, names=tuple(column.name for column in actual_columns))
+    require_declared_columns(entry=entry, names=tuple(column.name for column in actual_columns))
 
     extra_columns: tuple[ColumnInfo, ...] = tuple(
         column for column in actual_columns if column_name_key(column.name) not in declared_by_name

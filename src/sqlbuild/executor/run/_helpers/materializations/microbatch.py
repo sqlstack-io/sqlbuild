@@ -3109,7 +3109,7 @@ def _apply_microbatch_dml(
                     else _count_microbatch_delta_rows(context=context, targets=targets)
                 )
                 if context.entry.contract_enforced:
-                    _ = require_declared_columns(
+                    require_declared_columns(
                         entry=context.entry, names=tuple(column.name for column in delta_columns)
                     )
                 context.adapter.create_table_as(
