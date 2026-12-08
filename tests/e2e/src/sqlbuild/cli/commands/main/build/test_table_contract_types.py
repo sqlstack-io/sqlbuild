@@ -35,6 +35,17 @@ SNAPSHOT: str = (
     "snapshot, unique_key [order_id], snapshot_strategy timestamp, updated_at ordered_at"
 )
 REORDERED: str = "order_id (type BIGINT), ordered_at (type TIMESTAMP), amount (type DECIMAL(18,3))"
+MICROBATCH: str = (
+    "incremental, incremental_strategy delete_insert, incremental_mode microbatch, "
+    "microbatch_strategy watermark, cursor_watermark_mode all, cursor ordered_at, "
+    "cursor_type timestamp, cursor_grain day, cursor_start '2026-01-01', "
+    "cursor_inputs (raw_orders (column ordered_at, roles [filter, watermark])), "
+    "batch_size 1d"
+)
+DECLARED_WITH_NOTE: str = (
+    "ordered_at (type TIMESTAMP), order_id (type BIGINT), amount (type DECIMAL(18,3)), "
+    "note (type VARCHAR)"
+)
 LISTED_SELECT: str = 'SELECT order_id, amount, ordered_at FROM __source("raw_orders")\n'
 CASE_ONLY_RESPELLED: str = (
     "ordered_at (type TIMESTAMP), Order_ID (type BIGINT), amount (type DECIMAL(18,3))"
@@ -205,6 +216,26 @@ def test_given_enforced_contract_when_building_then_listed_types_match_as_compil
             expected_output="[K009]",
         ),
         DeclaredColumnOrderE2ETestCase(
+            description="a declared column an undeclared source lacks fails a table with K008",
+            materialization="table",
+            model_sql='SELECT * FROM __source("raw_orders")\n',
+            expected_columns=(),
+            declared_columns=DECLARED_WITH_NOTE,
+            source_columns="",
+            expected_returncode=1,
+            expected_output="[K008]",
+        ),
+        DeclaredColumnOrderE2ETestCase(
+            description="a declared column an undeclared source lacks fails a microbatch with K008",
+            materialization=MICROBATCH,
+            model_sql='SELECT * FROM __source("raw_orders")\n',
+            expected_columns=(),
+            declared_columns=DECLARED_WITH_NOTE,
+            source_columns="",
+            expected_returncode=1,
+            expected_output="[K008]",
+        ),
+        DeclaredColumnOrderE2ETestCase(
             description="an incremental's first build",
             materialization="incremental, incremental_strategy merge, unique_key order_id",
             model_sql=LISTED_SELECT,
@@ -212,13 +243,7 @@ def test_given_enforced_contract_when_building_then_listed_types_match_as_compil
         ),
         DeclaredColumnOrderE2ETestCase(
             description="a microbatch's first build",
-            materialization=(
-                "incremental, incremental_strategy delete_insert, incremental_mode microbatch, "
-                "microbatch_strategy watermark, cursor_watermark_mode all, cursor ordered_at, "
-                "cursor_type timestamp, cursor_grain day, cursor_start '2026-01-01', "
-                "cursor_inputs (raw_orders (column ordered_at, roles [filter, watermark])), "
-                "batch_size 1d"
-            ),
+            materialization=MICROBATCH,
             model_sql=LISTED_SELECT,
             expected_columns=("ordered_at", "order_id", "amount"),
         ),

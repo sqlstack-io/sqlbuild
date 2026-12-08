@@ -100,6 +100,22 @@ def _declared_renames(
     )
 
 
+def require_declared_columns(*, entry: ModelPlanEntry, names: tuple[str, ...]) -> None:
+    """Fail with K008, naming the model, unless `names` hold every declared column."""
+
+    present: set[str] = {column_name_key(name) for name in names}
+    missing_names: tuple[str, ...] = tuple(
+        column.name
+        for column in entry.contract_columns
+        if column_name_key(column.name) not in present
+    )
+    if missing_names:
+        raise ExecutorInputError(
+            f"model '{entry.name}' runtime contract missing columns: {', '.join(missing_names)}",
+            code=RUNTIME_CONTRACT_MISSING_COLUMN_CODE,
+        )
+
+
 def _keeps_order(*, names: tuple[str, ...], renames: tuple[tuple[str, str], ...] | None) -> bool:
     """Whether `renames` leave `names` as they are: same order, same spelling."""
 
@@ -127,20 +143,8 @@ def validate_runtime_contract(
     declared_by_name: dict[str, ColumnInfo] = {
         column_name_key(column.name): column for column in entry.contract_columns
     }
-    actual_by_name: dict[str, ColumnInfo] = {
-        column_name_key(column.name): column for column in actual_columns
-    }
 
-    missing_names: tuple[str, ...] = tuple(
-        column.name
-        for column in entry.contract_columns
-        if column_name_key(column.name) not in actual_by_name
-    )
-    if missing_names:
-        raise ExecutorInputError(
-            f"model '{entry.name}' runtime contract missing columns: {', '.join(missing_names)}",
-            code=RUNTIME_CONTRACT_MISSING_COLUMN_CODE,
-        )
+    _ = require_declared_columns(entry=entry, names=tuple(column.name for column in actual_columns))
 
     extra_columns: tuple[ColumnInfo, ...] = tuple(
         column for column in actual_columns if column_name_key(column.name) not in declared_by_name
