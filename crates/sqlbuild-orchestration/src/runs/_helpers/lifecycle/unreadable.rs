@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::constants::UNREADABLE_SNAPSHOT;
@@ -17,6 +17,7 @@ fn failed() -> RunChange {
     RunChange::Finished {
         outcome: RunOutcome::Failed,
         reason: UNREADABLE_SNAPSHOT.into(),
+        reason_code: Some(RunReasonCode::SnapshotUnreadable),
         exit_code: None,
     }
 }

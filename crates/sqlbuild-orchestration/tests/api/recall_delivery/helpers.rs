@@ -59,6 +59,7 @@ pub(crate) async fn finish(worker: &crate::worker::models::WorkerClient) {
             RunChange::Finished {
                 outcome: RunOutcome::Success,
                 reason: "worker complete".into(),
+                reason_code: None,
                 exit_code: Some(0),
             },
         )

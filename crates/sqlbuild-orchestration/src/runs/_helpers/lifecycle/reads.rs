@@ -10,6 +10,7 @@ use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies
 use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
+use crate::runs::_helpers::lifecycle::reason_codes::reason_codes;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::runs::models::{
@@ -202,7 +203,7 @@ async fn runs_where(
     Ok((transaction, (runs, unreadable)))
 }
 
-/// What `runs` reads from beyond their own rows: version policies, failure causes, cancellations, and the nodes each waits on, or with `queue`, its place in the queue.
+/// What `runs` reads from beyond their own rows: version policies, failure causes, reason codes, cancellations, and the nodes each waits on, or with `queue`, its place in the queue.
 async fn describe_runs(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -212,6 +213,7 @@ async fn describe_runs(
     let transaction = version_policies(transaction, &mut runs).await?;
     let transaction = skipped_versions(transaction, &mut runs).await?;
     let transaction = failure_causes(transaction, &mut runs).await?;
+    let transaction = reason_codes(transaction, &mut runs).await?;
     let transaction = with_cancellations(transaction, &mut runs).await?;
     let transaction = live_group_counts(transaction, &mut runs).await?;
     let transaction = if queue {

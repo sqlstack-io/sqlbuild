@@ -202,6 +202,7 @@ async fn finish_reporting(
     changes.push(RunChange::Finished {
         outcome: run_outcome,
         reason: "synthetic child completed".into(),
+        reason_code: None,
         exit_code: Some(0),
     });
     for change in changes {

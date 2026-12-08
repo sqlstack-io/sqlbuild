@@ -26,7 +26,7 @@ use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -828,6 +828,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                     change: RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: "Stop scoped read fixture".into(),
+                        reason_code: Some(RunReasonCode::WorkerLost),
                         exit_code: Some(1),
                     },
                 },

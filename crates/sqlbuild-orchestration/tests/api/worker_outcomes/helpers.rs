@@ -276,6 +276,7 @@ async fn member_claim(
         RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: "customers failed".into(),
+            reason_code: None,
             exit_code: Some(1),
         },
     ] {
@@ -356,6 +357,7 @@ async fn release_downstream(
         RunChange::Finished {
             outcome,
             reason: reason.unwrap_or_else(|| "completed".into()),
+            reason_code: None,
             exit_code: Some(0),
         },
     )
@@ -418,6 +420,7 @@ async fn finish_through_api(
         report(RunChange::Finished {
             outcome,
             reason: reason.clone().unwrap_or_else(|| "completed".into()),
+            reason_code: None,
             exit_code: Some(0),
         })
     };

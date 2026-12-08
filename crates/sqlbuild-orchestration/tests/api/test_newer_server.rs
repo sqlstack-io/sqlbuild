@@ -15,7 +15,9 @@ use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunStatus};
+use crate::runs::models::{
+    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
+};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -213,32 +215,40 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
 }
 
 #[test]
-fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then_its_outcome_is_still_recorded()
+fn given_a_server_without_newer_report_fields_when_a_worker_reports_a_warned_node_and_a_coded_failure_then_both_outcomes_are_still_recorded()
  {
     let test_cases = [
         NodeWarningsServerTestCase {
-            description: "SQLite: a server that accepts warnings records them",
+            description: "SQLite: a server that accepts warnings and reason codes records them",
             backend: Backend::Sqlite,
             server: |real, _older| real,
-            expected_record: (true, "warn", 1),
+            expected_record: (
+                (true, true),
+                ("warn", 1),
+                (RunStatus::Failed, Some(RunReasonCode::NodeFailed)),
+            ),
         },
         NodeWarningsServerTestCase {
-            description: "SQLite: a server that predates warnings records the outcome without them",
+            description: "SQLite: a server that predates warnings and reason codes records the outcome without them",
             backend: Backend::Sqlite,
             server: |_real, older| older,
-            expected_record: (false, "warn", 0),
+            expected_record: ((false, false), ("warn", 0), (RunStatus::Failed, None)),
         },
         NodeWarningsServerTestCase {
-            description: "PostgreSQL: a server that accepts warnings records them",
+            description: "PostgreSQL: a server that accepts warnings and reason codes records them",
             backend: Backend::Postgres,
             server: |real, _older| real,
-            expected_record: (true, "warn", 1),
+            expected_record: (
+                (true, true),
+                ("warn", 1),
+                (RunStatus::Failed, Some(RunReasonCode::NodeFailed)),
+            ),
         },
         NodeWarningsServerTestCase {
-            description: "PostgreSQL: a server that predates warnings records the outcome without them",
+            description: "PostgreSQL: a server that predates warnings and reason codes records the outcome without them",
             backend: Backend::Postgres,
             server: |_real, older| older,
-            expected_record: (false, "warn", 0),
+            expected_record: ((false, false), ("warn", 0), (RunStatus::Failed, None)),
         },
     ];
     for test_case in test_cases {
@@ -320,7 +330,13 @@ fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then
                         .into(),
                 ],
             };
-            for change in [RunChange::Started, warned] {
+            let failed = RunChange::Finished {
+                outcome: RunOutcome::Failed,
+                reason: "the command exited with code 1".into(),
+                reason_code: Some(RunReasonCode::NodeFailed),
+                exit_code: Some(1),
+            };
+            for change in [RunChange::Started, warned, failed] {
                 worker
                     .report(Uuid::now_v7(), execution.reportable(change))
                     .await
@@ -329,11 +345,18 @@ fn given_a_server_without_node_warnings_when_a_worker_reports_a_warned_node_then
                     });
             }
             let nodes = list_run_nodes(store, identity.0).await.expect("run nodes");
+            let runs = list_runs(store, (location, "development"), 10)
+                .await
+                .expect("runs")
+                .runs;
             assert_eq!(
                 (
-                    execution.accepts_node_warnings,
-                    nodes[0].status.as_str(),
-                    nodes[0].warning_count
+                    (
+                        execution.accepts_node_warnings,
+                        execution.accepts_reason_codes
+                    ),
+                    (nodes[0].status.as_str(), nodes[0].warning_count),
+                    (runs[0].status, runs[0].reason_code)
                 ),
                 test_case.expected_record,
                 "{}",

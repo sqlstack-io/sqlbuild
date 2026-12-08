@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::runs::models::{RunChange, RunOutcome};
+use crate::runs::models::{RunChange, RunOutcome, RunReasonCode};
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
@@ -49,7 +49,7 @@ pub async fn start_worker(
     Ok(session)
 }
 
-/// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled.
+/// Fail the run with why the worker can't run it, such as a request it can't read or a project that differs from the pinned snapshot, retrying a busy store or a lost response with the same event; the supervisor's own exit reason only applies if this report doesn't land, or if a cancel was requested, which it records as cancelled. A server from before reason codes refuses the code, so the report goes again without it.
 async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
     if client
         .heartbeat()
@@ -59,21 +59,28 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
         return;
     }
     let event_id = Uuid::new_v5(&client.claim_id, tag);
-    let reason = match error {
-        WorkerError::Verification(ControlError::Invalid(detail)) => {
+    let (reason, reason_code) = match error {
+        WorkerError::Verification(ControlError::Invalid(detail)) => (
             format!(
                 "Couldn't run: the worker's project differs from the snapshot this run pinned ({detail}); nothing ran"
-            )
-        }
-        error => error.to_string(),
+            ),
+            RunReasonCode::RunRefused,
+        ),
+        error => (error.to_string(), RunReasonCode::WorkerStartFailed),
     };
-    let change = RunChange::Finished {
+    let finished = |reason_code: Option<RunReasonCode>| RunChange::Finished {
         outcome: RunOutcome::Failed,
-        reason,
+        reason: reason.clone(),
+        reason_code,
         exit_code: None,
     };
+    let mut change = finished(Some(reason_code));
     for attempt in 1..=REFUSAL_ATTEMPTS {
         match client.report(event_id, change.clone()).await {
+            Err(WorkerError::OlderServer) if attempt < REFUSAL_ATTEMPTS => {
+                change = finished(None);
+                continue;
+            }
             Err(WorkerError::Transport(_)) if attempt < REFUSAL_ATTEMPTS => {}
             Err(WorkerError::Rejected(status))
                 if attempt < REFUSAL_ATTEMPTS && status.as_u16() == STORE_BUSY_STATUS => {}

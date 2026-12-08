@@ -1,7 +1,9 @@
 //! Terminal facts exercise claim release through the public run lifecycle.
 
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome};
+use crate::runs::models::{
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
+};
 use crate::scheduler::models::SchedulerLease;
 use crate::store::models::ControlStore;
 use uuid::Uuid;
@@ -14,6 +16,7 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
         change: RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: "synthetic worker exit".into(),
+            reason_code: Some(RunReasonCode::WorkerLost),
             exit_code: Some(1),
         },
     };

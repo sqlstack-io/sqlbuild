@@ -11,7 +11,9 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus};
+use crate::runs::models::{
+    RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
+};
 use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, scheduler_cycle};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -112,6 +114,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                     change: RunChange::Finished {
                         outcome: RunOutcome::Failed,
                         reason: "worker failed".into(),
+                        reason_code: None,
                         exit_code: Some(1),
                     },
                 },
@@ -293,6 +296,7 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                             RunChange::Finished {
                                 outcome: RunOutcome::Failed,
                                 reason: "worker lost".into(),
+                                reason_code: Some(RunReasonCode::WorkerLost),
                                 exit_code: None,
                             },
                         ),

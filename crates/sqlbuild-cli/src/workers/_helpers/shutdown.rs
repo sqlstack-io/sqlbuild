@@ -4,7 +4,7 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
-use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome};
+use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
@@ -84,6 +84,13 @@ impl ClaimedWorker {
                             RunOutcome::Failed
                         },
                         reason,
+                        reason_code: Some(if state.cancel_requested_at.is_some() {
+                            RunReasonCode::Cancelled
+                        } else if self.child.is_none() {
+                            RunReasonCode::LaunchFailed
+                        } else {
+                            RunReasonCode::WorkerLost
+                        }),
                         exit_code: self.exit.and_then(WorkerExit::code),
                     },
                 ),

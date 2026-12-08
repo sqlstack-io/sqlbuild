@@ -59,6 +59,7 @@ use sqlbuild_orchestration::runs::models::RunCommand;
 use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
 use sqlbuild_orchestration::runs::models::RunOutcome;
+use sqlbuild_orchestration::runs::models::RunReasonCode;
 use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
@@ -1335,6 +1336,15 @@ impl WorkerBuild {
             .then(|| self.worker.bind(py).get().lost_control(py))
             .transpose()?
             .flatten();
+        let node_failed: bool = self.first_failure.lock().map_err(|_| poisoned())?.is_some();
+        let reason_code: Option<RunReasonCode> = match outcome {
+            RunOutcome::Cancelled => Some(RunReasonCode::Cancelled),
+            RunOutcome::Failed if refusal.is_some() => Some(RunReasonCode::RunRefused),
+            RunOutcome::Failed if lost.is_some() => Some(RunReasonCode::ControlLost),
+            RunOutcome::Failed if node_failed => Some(RunReasonCode::NodeFailed),
+            RunOutcome::Failed => Some(RunReasonCode::CommandFailed),
+            _ => None,
+        };
         let reason: String = match (refusal.or(lost), outcome) {
             (Some(reason), _) => reason,
             (None, RunOutcome::Failed) => self.failure_reason(exit_code)?,
@@ -1374,6 +1384,7 @@ impl WorkerBuild {
             RunChange::Finished {
                 outcome,
                 reason,
+                reason_code,
                 exit_code: Some(i64::from(returned.unwrap_or(exit_code))),
             },
         )?;
@@ -1518,12 +1529,17 @@ impl NativeOrchestrationWorker {
             reason: format!(
                 "{refusal}; the run's record stops there, and the worker's output on its host has the rest"
             ),
+            reason_code: Some(RunReasonCode::ReportsRefused),
             exit_code: Some(exit_code),
         };
         let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-refused");
         owner
             .runtime
-            .block_on(owner.client.report(event_id, change))
+            .block_on(
+                owner
+                    .client
+                    .report(event_id, owner.session.execution.reportable(change)),
+            )
             .err()
     }
 

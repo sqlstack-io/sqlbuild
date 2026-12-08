@@ -11,6 +11,7 @@ use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
@@ -19,7 +20,7 @@ use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, GroupContext, GroupRun, NodeOutcome, QueueCandidate, RunChange, RunChangeRequest,
-    RunKind, RunNodeRecord, RunOutcome, RunRecord, RunStatus,
+    RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
 };
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
@@ -224,6 +225,7 @@ async fn skip_blocked_members(
                 RunChange::Finished {
                     outcome: RunOutcome::Skipped,
                     reason,
+                    reason_code: Some(RunReasonCode::UpstreamNotSucceeded),
                     exit_code: None,
                 },
             ),
@@ -247,6 +249,8 @@ async fn finish_group(
         groups.remove(&parent_id).unwrap_or_default();
     let mut outcomes: BTreeSet<String> = BTreeSet::new();
     let mut facts: BTreeMap<String, (NodeOutcome, Option<String>)> = BTreeMap::new();
+    let mut failures;
+    (transaction, failures) = member_failures(transaction, parent_id).await?;
     for key in &parent.request_json.selection {
         let node = nodes
             .get(key)
@@ -256,6 +260,11 @@ async fn finish_group(
         let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status))
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         facts.insert(key.clone(), (outcome, node.skipped_because_of.clone()));
+        let (error_message, phase) = if outcome == NodeOutcome::Failed {
+            failures.remove(key).unwrap_or_default()
+        } else {
+            (None, None)
+        };
         transaction = group_change(
             transaction,
             (
@@ -268,8 +277,8 @@ async fn finish_group(
                     no_change_reason: node.no_change_reason.clone(),
                     error_code: node.error_code.clone(),
                     skipped_because_of: node.skipped_because_of.clone(),
-                    error_message: None,
-                    phase: None,
+                    error_message,
+                    phase,
                     action: None,
                     warnings: Vec::new(),
                 },
@@ -362,6 +371,11 @@ async fn finish_group(
             RunChange::Finished {
                 outcome,
                 reason,
+                reason_code: match outcome {
+                    RunOutcome::Failed => Some(RunReasonCode::MemberFailed),
+                    RunOutcome::Cancelled => Some(RunReasonCode::Cancelled),
+                    _ => None,
+                },
                 exit_code: None,
             },
         ),

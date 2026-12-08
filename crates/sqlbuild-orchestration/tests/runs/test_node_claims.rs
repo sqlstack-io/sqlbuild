@@ -147,6 +147,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                 RunChange::Finished {
                     outcome: RunOutcome::Success,
                     reason: "rebuilt".into(),
+                    reason_code: None,
                     exit_code: Some(0),
                 },
             )

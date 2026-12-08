@@ -11,7 +11,9 @@ use crate::runs::_helpers::lifecycle::retries::{
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
 use crate::runs::constants::WORKER_LOST_ERROR_CODE;
-use crate::runs::models::{ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{
+    ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::query::query;
@@ -177,6 +179,7 @@ pub(crate) async fn publish_change(
             change: RunChange::Finished {
                 outcome: RunOutcome::Cancelled,
                 reason: "cancelled before launch".into(),
+                reason_code: Some(RunReasonCode::Cancelled),
                 exit_code: None,
             },
         };

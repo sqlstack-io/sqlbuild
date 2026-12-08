@@ -9,7 +9,7 @@ use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
 use crate::api::main::client_response_headers::client_response_headers;
 use crate::api::models::MutationResponse;
-use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY};
+use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY, REASON_CODES_CAPABILITY};
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{
     OutputPublication, RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
@@ -78,10 +78,14 @@ impl WorkerClient {
         )
         .await?;
         let mut execution: RunExecution = read_execution(body)?;
-        execution.accepts_node_warnings = headers
-            .get_all(ACCEPTS_HEADER)
-            .iter()
-            .any(lists_node_warnings);
+        let accepts = |capability: &str| {
+            headers
+                .get_all(ACCEPTS_HEADER)
+                .iter()
+                .any(|value| lists_capability(value, capability))
+        };
+        execution.accepts_node_warnings = accepts(NODE_WARNINGS_CAPABILITY);
+        execution.accepts_reason_codes = accepts(REASON_CODES_CAPABILITY);
         if execution.claim.request.run_id != self.run_id
             || execution.claim.claim_id != self.claim_id
         {
@@ -174,10 +178,10 @@ impl WorkerClient {
     }
 }
 
-/// Whether one `x-sqlbuild-accepts` header line lists node warnings among its comma-separated capabilities.
-fn lists_node_warnings(value: &HeaderValue) -> bool {
+/// Whether one `x-sqlbuild-accepts` header line lists `capability` among its comma-separated capabilities.
+fn lists_capability(value: &HeaderValue, capability: &str) -> bool {
     value
         .as_bytes()
         .split(|byte| *byte == b',')
-        .any(|capability| capability.trim_ascii() == NODE_WARNINGS_CAPABILITY.as_bytes())
+        .any(|listed| listed.trim_ascii() == capability.as_bytes())
 }

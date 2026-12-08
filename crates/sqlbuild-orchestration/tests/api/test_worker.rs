@@ -266,6 +266,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     change: RunChange::Finished {
                         outcome: RunOutcome::Warn,
                         reason: "warehouse work completed".into(),
+                        reason_code: None,
                         exit_code: Some(0),
                     },
                 })?;
@@ -280,6 +281,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     change: RunChange::Finished {
                         outcome: RunOutcome::Success,
                         reason: "warehouse work completed".into(),
+                        reason_code: None,
                         exit_code: Some(0),
                     },
                 })?;

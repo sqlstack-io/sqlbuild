@@ -17,7 +17,7 @@ use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_ru
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
-    RunStatus,
+    RunReasonCode, RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
@@ -141,6 +141,13 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                             RunChange::Finished {
                                 outcome,
                                 reason,
+                                reason_code: Some(if outcome == RunOutcome::Cancelled {
+                                    RunReasonCode::Cancelled
+                                } else if worker.child.is_none() {
+                                    RunReasonCode::LaunchFailed
+                                } else {
+                                    RunReasonCode::WorkerLost
+                                }),
                                 exit_code: worker.exit.and_then(WorkerExit::code),
                             },
                         ),
@@ -262,7 +269,7 @@ impl Workers {
                     worker.launch_failure = Some("local_image_rejected");
                     worker.publish_launch_failure(store, lease).await?;
                     let claim = &worker.claim;
-                    publish(store, lease, claim, ("local-image-rejected", RunChange::Finished { outcome: RunOutcome::Failed, reason: "image-pinned runs require a Docker launcher, not a local interpreter".into(), exit_code: None })).await?;
+                    publish(store, lease, claim, ("local-image-rejected", RunChange::Finished { outcome: RunOutcome::Failed, reason: "image-pinned runs require a Docker launcher, not a local interpreter".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None })).await?;
                     self.active.swap_remove(index);
                     continue;
                 }
@@ -278,7 +285,7 @@ impl Workers {
                             worker.publish_launch_failure(store, lease).await?;
                             let claim = &worker.claim;
                             publish(store, lease, claim, ("docker-image-rejected", RunChange::Finished {
-                                outcome: RunOutcome::Failed, reason: "Docker worker requires a pinned image and supported launcher configuration".into(), exit_code: None,
+                                outcome: RunOutcome::Failed, reason: "Docker worker requires a pinned image and supported launcher configuration".into(), reason_code: Some(RunReasonCode::LaunchRejected), exit_code: None,
                             })).await?;
                             self.active.swap_remove(index);
                             continue;
@@ -378,6 +385,7 @@ impl Workers {
                                 RunChange::Finished {
                                     outcome: RunOutcome::Failed,
                                     reason: "local worker process could not start".into(),
+                                    reason_code: Some(RunReasonCode::LaunchFailed),
                                     exit_code: None,
                                 },
                             ),

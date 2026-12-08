@@ -288,6 +288,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "customers failed".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             ] {
@@ -490,6 +491,7 @@ fn given_an_automatic_member_retry_that_ends_before_it_starts_when_it_fails_then
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "the worker refused the run".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             )
@@ -551,6 +553,7 @@ fn given_a_person_who_may_rerun_only_a_narrowed_retry_when_they_retry_the_whole_
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "customers and inventory failed".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             ] {
@@ -973,6 +976,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "orders failed".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             ] {
@@ -1143,6 +1147,7 @@ fn given_a_member_whose_own_retry_left_a_skip_on_its_earlier_attempt_when_a_pers
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "orders failed".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             ] {
@@ -1275,6 +1280,7 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "worker finished".into(),
+                    reason_code: None,
                     exit_code: Some(0),
                 },
             )
@@ -1528,6 +1534,7 @@ fn given_a_running_member_blocked_by_two_failures_when_a_person_retries_both_the
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "worker finished".into(),
+                    reason_code: None,
                     exit_code: None,
                 },
             ] {

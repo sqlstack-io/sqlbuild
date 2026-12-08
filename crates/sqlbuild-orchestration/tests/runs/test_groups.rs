@@ -146,6 +146,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 RunChange::Finished {
                     outcome: RunOutcome::Success,
                     reason: "staging completed".into(),
+                    reason_code: None,
                     exit_code: Some(0),
                 },
             ] {
@@ -263,6 +264,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     change: RunChange::Finished {
                         outcome: RunOutcome::Cancelled,
                         reason: "worker confirmed its executor stopped".into(),
+                        reason_code: None,
                         exit_code: Some(143),
                     },
                 },

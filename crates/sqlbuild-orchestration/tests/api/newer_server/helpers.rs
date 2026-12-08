@@ -18,7 +18,7 @@ pub(crate) async fn newer_server(real: &str, edit: NewerEdit) -> TestApi {
     serve_over(real, edit, any(passthrough)).await
 }
 
-/// Serve a server over `real` that predates node warnings: its execution says nothing of them, and it refuses a report that carries them as unprocessable, as its strict reader did.
+/// Serve a server over `real` that predates node warnings and reason codes: its execution says nothing of them, and it refuses a report that carries either as unprocessable, as its strict reader did.
 pub(crate) async fn older_server(real: &str) -> TestApi {
     serve_over(real, None, any(older_passthrough)).await
 }
@@ -96,7 +96,7 @@ async fn passthrough(
     (status, response.bytes().await.expect("real API response"))
 }
 
-/// A report naming warnings refused as unprocessable, as an older server's strict reader did; any other request passed through.
+/// A report naming warnings or a reason code refused as unprocessable, as an older server's strict reader did; any other request passed through.
 async fn older_passthrough(
     state: State<Newer>,
     path: Path<(String, String)>,
@@ -104,8 +104,9 @@ async fn older_passthrough(
     headers: HeaderMap,
     body: Bytes,
 ) -> (StatusCode, Bytes) {
-    let names_warnings = body.windows(10).any(|part| part == b"\"warnings\"");
-    let forwarded = (!names_warnings).then(|| passthrough(state, path, method, headers, body));
+    let names = |field: &[u8]| body.windows(field.len()).any(|part| part == field);
+    let newer_field = names(b"\"warnings\"") || names(b"\"reason_code\"");
+    let forwarded = (!newer_field).then(|| passthrough(state, path, method, headers, body));
     OptionFuture::from(forwarded)
         .await
         .unwrap_or((StatusCode::UNPROCESSABLE_ENTITY, Bytes::new()))

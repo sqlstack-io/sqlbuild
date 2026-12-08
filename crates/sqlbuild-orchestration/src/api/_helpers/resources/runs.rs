@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::credentials::models::{CredentialScope, TokenIdentity};
-use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, NODE_WARNINGS_CAPABILITY};
+use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, SERVER_CAPABILITIES};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -27,7 +27,7 @@ use crate::runs::models::{
 use crate::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
-    responses((status = 200, body = RunExecution, headers(("x-sqlbuild-accepts" = String, description = "`node-warnings` when the server takes a node's warnings on `node_finished`"))), (status = 401, description = "Inactive claim or invalid credential"),
+    responses((status = 200, body = RunExecution, headers(("x-sqlbuild-accepts" = String, description = "Comma-separated report fields the server takes: `node-warnings` for a node's warnings on `node_finished`, `reason-codes` for a reason code on `finished`"))), (status = 401, description = "Inactive claim or invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn execution(
     State(store): State<ControlStore>,
@@ -45,7 +45,7 @@ pub(crate) async fn execution(
         })?;
     let accepts = (
         HeaderName::from_static(ACCEPTS_HEADER),
-        HeaderValue::from_static(NODE_WARNINGS_CAPABILITY),
+        HeaderValue::from_static(SERVER_CAPABILITIES),
     );
     Ok(([accepts], Json(execution)))
 }

@@ -1,0 +1,67 @@
+//! Why each run that didn't succeed ended, read from its terminal event rather than stored again.
+
+use std::collections::BTreeMap;
+
+use uuid::Uuid;
+
+use crate::runs::constants::{NODES_PER_STATEMENT, RUN_TERMINATED_EVENT};
+use crate::runs::models::{RunChange, RunChangeRequest, RunReasonCode, RunRecord, RunStatus};
+use crate::store::errors::ControlError;
+use crate::store::main::query::query;
+use crate::store::models::{ControlTransaction, Parameter};
+
+/// Set `reason_code` on each run that ended without succeeding. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
+pub(crate) async fn reason_codes(
+    mut transaction: ControlTransaction,
+    runs: &mut [RunRecord],
+) -> Result<ControlTransaction, ControlError> {
+    let ended: Vec<String> = runs
+        .iter()
+        .filter(|run| {
+            matches!(
+                run.status,
+                RunStatus::Failed | RunStatus::Cancelled | RunStatus::Skipped
+            )
+        })
+        .map(|run| format!("scheduler/{}", run.run_id))
+        .collect();
+    let mut found: BTreeMap<Uuid, RunReasonCode> = BTreeMap::new();
+    for chunk in ended.chunks(NODES_PER_STATEMENT) {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                Parameter::placeholders(2..=chunk.len() + 1)
+            ),
+            std::iter::once(Parameter::Text(RUN_TERMINATED_EVENT.into()))
+                .chain(chunk.iter().cloned().map(Parameter::Text))
+                .collect(),
+        )
+        .await?;
+        for row in rows {
+            let payload: serde_json::Value = match &row["payload"] {
+                serde_json::Value::String(text) => serde_json::from_str(text)
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                other => other.clone(),
+            };
+            let request: RunChangeRequest = serde_json::from_value(payload["change"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            if let RunChange::Finished {
+                reason_code: Some(code),
+                ..
+            } = request.change
+            {
+                found.insert(request.run_id, code);
+            }
+        }
+    }
+    for run in runs.iter_mut() {
+        run.reason_code = if run.status == RunStatus::Blocked {
+            Some(RunReasonCode::UpstreamNotSucceeded)
+        } else {
+            found.remove(&run.run_id)
+        };
+    }
+    Ok(transaction)
+}
