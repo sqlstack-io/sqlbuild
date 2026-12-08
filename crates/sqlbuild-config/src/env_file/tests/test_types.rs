@@ -46,3 +46,12 @@ pub(super) struct ReloadTestCase {
     pub(super) expected_set: &'static [(&'static str, &'static str)],
     pub(super) expected_remove: &'static [&'static str],
 }
+
+/// A child process started with a parent's load of `passed_down`, whose `.env` was then edited and emptied.
+pub(super) struct PassedDownTestCase {
+    pub(super) description: &'static str,
+    pub(super) fresh_process_test: &'static str,
+    pub(super) passed_down: (&'static str, &'static str),
+    pub(super) edited_file: &'static str,
+    pub(super) emptied_file: &'static str,
+}

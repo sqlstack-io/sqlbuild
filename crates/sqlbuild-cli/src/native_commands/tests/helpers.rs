@@ -329,6 +329,8 @@ pub(super) fn scripted_compiler(script: &str) -> crate::native_commands::models:
         stdout: tokio::io::BufReader::new(child.stdout.take().expect("interpreter output")),
         child,
         python_sources: Vec::new(),
+        environment: crate::native_commands::_helpers::location::env_reload::effective_environment(
+        ),
         sinks: crate::native_commands::models::SinkTally::default(),
     }
 }

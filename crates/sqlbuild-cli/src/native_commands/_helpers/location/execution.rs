@@ -45,7 +45,9 @@ use crate::native_commands::_helpers::location::dev_supervision::{
 use crate::native_commands::_helpers::location::development_written::development_written;
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
 use crate::native_commands::_helpers::location::env_reload::env_file_summary;
-use crate::native_commands::_helpers::location::env_reload::reload_env_file;
+use crate::native_commands::_helpers::location::env_reload::{
+    effective_environment, reload_env_file,
+};
 use crate::native_commands::_helpers::location::provider_secrets::report_provider_secrets;
 use crate::native_commands::_helpers::location::republish::settle_republish;
 use crate::native_commands::_helpers::location::sync_report::{
@@ -1337,6 +1339,7 @@ pub(crate) fn open_location_runtime(
     script: &Path,
     python_sources: Vec<sqlbuild_cache::project_snapshot::models::PathStamp>,
 ) -> Result<LocationCompiler, ControlError> {
+    let environment = effective_environment();
     let mut child = location_runtime_child(options, script)?;
     let stdin = child
         .stdin
@@ -1350,6 +1353,7 @@ pub(crate) fn open_location_runtime(
         stdin,
         stdout: BufReader::new(stdout),
         python_sources,
+        environment,
         sinks: SinkTally::default(),
     })
 }

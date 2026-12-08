@@ -7,7 +7,9 @@ use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
-use crate::native_commands::_helpers::location::env_reload::reload_env_file;
+use crate::native_commands::_helpers::location::env_reload::{
+    effective_environment, reload_env_file,
+};
 use crate::native_commands::_helpers::location::execution::stop_location_runtime;
 use crate::native_commands::models::{LocationCompiler, LocationServe};
 
@@ -17,7 +19,10 @@ pub(crate) async fn restarted_for_changes(
     mut compiler: Option<LocationCompiler>,
     python_sources: &[PathStamp],
 ) -> Result<Option<LocationCompiler>, ControlError> {
-    let env_changed: bool = reload_env_file(options);
+    reload_env_file(options);
+    let env_changed: bool = compiler
+        .as_ref()
+        .is_some_and(|compiler| compiler.environment != effective_environment());
     let python_changed: bool = compiler
         .as_ref()
         .is_some_and(|compiler| compiler.python_sources != python_sources);

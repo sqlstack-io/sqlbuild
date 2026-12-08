@@ -565,3 +565,20 @@ pub(super) struct SinkReportTestCase {
     /// Whether the interpreter is kept, and how many reports the server got.
     pub(super) expected_outcome: (bool, usize),
 }
+
+/// An env file rewritten to `file` while a location interpreter runs, and whether its next compile restarts it.
+pub(super) struct CompilerRestartTestCase {
+    pub(super) description: &'static str,
+    pub(super) file: &'static str,
+    /// Whether another reload, such as the history reader's, installs the file before the compile's own.
+    pub(super) reloaded_first: bool,
+    pub(super) expected_restarted: bool,
+    /// An inherited variable and the value it has afterwards.
+    pub(super) expected_inherited: (&'static str, &'static str),
+}
+
+/// A test that runs in a fresh process, so its process-wide environment overlay is its own.
+pub(super) struct FreshProcessTestCase {
+    pub(super) description: &'static str,
+    pub(super) fresh_process_test: &'static str,
+}

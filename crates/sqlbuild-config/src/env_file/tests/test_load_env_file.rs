@@ -1,10 +1,24 @@
 use crate::env_file::main::load_env_file::load_env_file;
 use crate::env_file::tests::helpers::{earlier_load, project, set_pairs, with_mode};
 use crate::env_file::tests::test_types::{
-    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, ReloadTestCase, SharedReadTestCase,
+    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, PassedDownTestCase, ReloadTestCase,
+    SharedReadTestCase,
 };
+use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
 use sqlbuild_core::process_environment::models::EnvironmentOverlay;
+
+/// Names the project directory for the test that runs in a fresh process.
+const PASSED_DOWN_PROJECT_VARIABLE: &str = "SQB_T12_PROJECT";
+
+/// A parent's load passed `SQB_T12_KEY=v1` down; the file now sets `v2`, then nothing.
+const PASSED_DOWN: PassedDownTestCase = PassedDownTestCase {
+    description: "a value a parent's load passed down is never taken for the inherited one",
+    fresh_process_test: "env_file::tests::load_env_file::given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_values_are_not_inherited",
+    passed_down: ("SQB_T12_KEY", "v1"),
+    edited_file: "SQB_T12_KEY=v2\n",
+    emptied_file: "SQB_T12_OTHER=x\n",
+};
 
 #[test]
 fn given_project_and_target_env_files_when_loading_then_the_chosen_file_fills_unset_variables() {
@@ -267,6 +281,80 @@ fn given_variables_an_earlier_load_took_when_loading_again_then_the_file_replace
         assert_eq!(
             removed, test_case.expected_remove,
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+#[ignore = "runs only in the fresh process the passed-down test starts"]
+fn given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_values_are_not_inherited()
+ {
+    let test_case = PASSED_DOWN;
+    let (name, _) = test_case.passed_down;
+    let project = std::path::PathBuf::from(
+        std::env::var_os(PASSED_DOWN_PROJECT_VARIABLE)
+            .expect("the starting test names the project"),
+    );
+    for reload in ["first", "second"] {
+        let load = load_env_file(&project, None)
+            .expect(test_case.description)
+            .expect(test_case.description);
+        assert_eq!(
+            load.differing_lines(),
+            Vec::<String>::new(),
+            "{}: the {reload} reload compares with the parent's file value",
+            test_case.description
+        );
+        install_environment_overlay(load.overlay);
+    }
+    assert!(
+        !environment_without_env_file()
+            .iter()
+            .any(|(listed, _)| listed == name),
+        "{}: children get the parent's file value as inherited",
+        test_case.description
+    );
+
+    std::fs::write(project.join(".env"), test_case.emptied_file).expect("env file");
+    let emptied = load_env_file(&project, None)
+        .expect(test_case.description)
+        .expect(test_case.description);
+
+    assert!(
+        emptied.overlay.remove.iter().any(|removed| removed == name),
+        "{}: a key the file dropped keeps the parent's file value",
+        test_case.description
+    );
+}
+
+#[test]
+fn given_a_parent_load_passed_down_when_reloading_then_its_values_are_never_taken_as_inherited() {
+    let test_cases = [PASSED_DOWN];
+    for test_case in test_cases {
+        let directory = project("", &[(".env", test_case.edited_file)]);
+        let parent = earlier_load(directory.path(), &[test_case.passed_down]);
+
+        let output = std::process::Command::new(std::env::current_exe().expect("test program"))
+            .args([
+                test_case.fresh_process_test,
+                "--exact",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .envs(parent.set)
+            .env(PASSED_DOWN_PROJECT_VARIABLE, directory.path())
+            .output()
+            .expect("fresh test process");
+
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            output.status.success() && printed.contains("1 passed"),
+            "{}: {printed}",
             test_case.description
         );
     }
