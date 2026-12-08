@@ -346,16 +346,16 @@ impl PlannedJobSettings {
             .find_map(|job| self.job_warehouses.get(job)?.1.applied())
     }
 
-    /// The plan with its jobs' `run_tests` over `target`'s and, unless the command line decided, audit failures; and what decided whether its tests run.
+    /// The plan with its jobs' `run_tests` over the configured one and, unless the command line decided, audit failures; and what decided whether its tests run.
     pub(crate) fn apply_to_plan<'py>(
         &self,
         plan: &Bound<'py, PyAny>,
         (cli_ignore_audit_failures, build_ignores): (&Bound<'py, PyAny>, bool),
-        target: Option<&(String, bool)>,
+        configured: Option<&(String, bool)>,
     ) -> PyResult<(Bound<'py, PyAny>, BTreeMap<String, bool>)> {
         let py: Python<'py> = plan.py();
         let (plan, sources) = decided_tests(plan, |key, scope_deps| {
-            self.decides_test(key, scope_deps, target)
+            self.decides_test(key, scope_deps, configured)
         })?;
         let plan: &Bound<'py, PyAny> = &plan;
         let mut changes: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
@@ -436,12 +436,12 @@ impl PlannedJobSettings {
         Ok((replaced(plan, &changes)?, sources))
     }
 
-    /// Whether a SQL test runs and what decided it: its models' jobs, else `target`; jobs that disagree conflict.
+    /// Whether a SQL test runs and what decided it: its models' jobs, else the configuration; jobs that disagree conflict.
     fn decides_test(
         &self,
         test: &ObjectKey,
         scope_deps: &Bound<'_, PyAny>,
-        target: Option<&(String, bool)>,
+        configured: Option<&(String, bool)>,
     ) -> PyResult<(bool, Option<String>)> {
         let mut keys: Vec<ObjectKey> = vec![test.clone()];
         for dep in scope_deps.try_iter()? {
@@ -478,7 +478,7 @@ impl PlannedJobSettings {
         }
         Ok(match seen {
             Some((job, value)) => (value != &Value::Bool(false), Some(format!("job {job}"))),
-            None => target_decision(target),
+            None => configured_decision(configured),
         })
     }
 
@@ -559,11 +559,9 @@ pub(crate) fn node_warehouses<'py>(
     Ok((nodes, python))
 }
 
-/// Whether a test runs when no job decides: the target's `run_tests`, else on by default.
-pub(crate) fn target_decision(target: Option<&(String, bool)>) -> (bool, Option<String>) {
-    target.map_or((true, None), |(name, runs)| {
-        (*runs, Some(format!("target {name}")))
-    })
+/// Whether a test runs when no job decides: the target's or the project's `run_tests`, else on by default.
+pub(crate) fn configured_decision(configured: Option<&(String, bool)>) -> (bool, Option<String>) {
+    configured.map_or((true, None), |(source, runs)| (*runs, Some(source.clone())))
 }
 
 /// The plan without the SQL tests `decide` turns off, and each deciding source with its value.

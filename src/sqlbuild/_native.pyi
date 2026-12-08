@@ -10364,7 +10364,7 @@ class CompilePipelineOptions(NativeRecord):
     concurrency: int | None
     selection_diagnostics: bool
     plan_sql_tests: bool
-    target_run_tests: tuple[str, bool] | None
+    configured_run_tests: tuple[str, bool] | None
     record_migration_fingerprints: bool
     accepts_unit_test_selectors: bool
     sql_test_selection: SqlTestSelection
@@ -10396,7 +10396,7 @@ class CompilePipelineOptions(NativeRecord):
         concurrency: int | None = ...,
         selection_diagnostics: bool = ...,
         plan_sql_tests: bool = ...,
-        target_run_tests: tuple[str, bool] | None = ...,
+        configured_run_tests: tuple[str, bool] | None = ...,
         record_migration_fingerprints: bool = ...,
         accepts_unit_test_selectors: bool = ...,
         sql_test_selection: SqlTestSelection = ...,
@@ -12271,6 +12271,7 @@ class SettingsConfig(NativeRecord):
     allow_missing_secrets: bool
     allow_warehouse_round_trips: bool
     ignore_audit_failures: bool
+    run_tests: bool | None
     record_run_host: bool
     test_run_on: str
     scenario_run_on: str
@@ -12296,6 +12297,7 @@ class SettingsConfig(NativeRecord):
         allow_missing_secrets: bool = ...,
         allow_warehouse_round_trips: bool = ...,
         ignore_audit_failures: bool = ...,
+        run_tests: bool | None = ...,
         record_run_host: bool = ...,
         test_run_on: str = ...,
         scenario_run_on: str = ...,

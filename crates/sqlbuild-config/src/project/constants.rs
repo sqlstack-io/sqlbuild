@@ -54,7 +54,7 @@ pub(crate) const ALLOW_MISSING_SECRETS_KEY: &str = "allow_missing_secrets";
 pub(crate) const SCENARIO_TIMEOUT_KEY: &str = "scenario_timeout";
 /// Whether a failing audit holds nothing back; `[settings]` and each target may set it.
 pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
-/// Whether a build runs SQL unit tests before their models; a target sets its builds' default.
+/// Whether a build runs SQL unit tests before their models; `[settings]` and each target may set it.
 pub(crate) const RUN_TESTS_KEY: &str = "run_tests";
 /// A target whose dynamic models stay paused between builds, refreshed only by builds.
 pub(crate) const PAUSE_DYNAMIC_KEY: &str = "pause_dynamic";
@@ -74,7 +74,7 @@ pub(crate) const SCENARIO_RUN_ON_KEY: &str = "scenario_run_on";
 /// The places a test or scenario may run; `auto` picks per test.
 pub(crate) const RUN_ON_CHOICES: [&str; 3] = ["auto", "local", "warehouse"];
 pub(crate) const DEFAULT_RUN_ON: &str = "auto";
-pub(crate) const SETTINGS_KEYS: [&str; 21] = [
+pub(crate) const SETTINGS_KEYS: [&str; 22] = [
     "sql_analysis",
     "require_sql_analysis",
     "query_change_tracking",
@@ -93,6 +93,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 21] = [
     "allow_missing_secrets",
     "allow_warehouse_round_trips",
     IGNORE_AUDIT_FAILURES_KEY,
+    RUN_TESTS_KEY,
     RECORD_RUN_HOST_KEY,
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,

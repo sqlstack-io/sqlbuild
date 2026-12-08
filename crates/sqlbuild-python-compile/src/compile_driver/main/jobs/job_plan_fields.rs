@@ -15,7 +15,7 @@ use sqlbuild_python_project::compiled_project::constants::{
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
 use crate::compile_driver::_helpers::jobs::job_node_settings::{
-    decided_tests, node_warehouses, target_decision,
+    configured_decision, decided_tests, node_warehouses,
 };
 use crate::compile_driver::_helpers::jobs::named_warehouses::named_warehouses_metadata;
 use crate::compile_driver::models::PlannedJobSettings;
@@ -50,7 +50,8 @@ pub fn job_plan_fields<'py>(
         )?;
         replaced(&plan_output, &[("metadata", metadata.into_any())])?
     };
-    let target: Option<(String, bool)> = native_field(options, "target_run_tests")?.extract()?;
+    let configured: Option<(String, bool)> =
+        native_field(options, "configured_run_tests")?.extract()?;
     let (plan_output, sources) = match job_settings {
         Some(job_settings) => job_settings.apply_to_plan(
             &plan_output,
@@ -58,9 +59,11 @@ pub fn job_plan_fields<'py>(
                 &native_field(options, "cli_ignore_audit_failures")?,
                 native_field(options, "ignore_audit_failures")?.is_truthy()?,
             ),
-            target.as_ref(),
+            configured.as_ref(),
         )?,
-        None => decided_tests(&plan_output, |_, _| Ok(target_decision(target.as_ref())))?,
+        None => decided_tests(&plan_output, |_, _| {
+            Ok(configured_decision(configured.as_ref()))
+        })?,
     };
     let plan_output: Bound<'py, PyAny> = with_run_tests_sources(
         plan_output,
@@ -98,7 +101,7 @@ pub fn job_plan_fields<'py>(
     ))
 }
 
-/// The plan with what decided whether its SQL tests run: `--no-tests`, a job or the target.
+/// The plan with what decided whether its SQL tests run: `--no-tests`, a job, the target or the project.
 fn with_run_tests_sources<'py>(
     plan_output: Bound<'py, PyAny>,
     mut sources: BTreeMap<String, bool>,

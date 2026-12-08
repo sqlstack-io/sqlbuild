@@ -110,7 +110,7 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 
 1. Load managed sources (unless `--no-load`, which audits existing source data).
 2. Load selected seeds and run source audits.
-3. Run SQL unit tests before their target models, unless `--no-tests`, the job or the target sets `run_tests = false`. The plan's `SQL unit tests` line names what turned them on or off.
+3. Run SQL unit tests before their target models, unless `--no-tests` or `run_tests = false` in the job, the target or `[settings]` turns them off ([Skipping SQL unit tests](#skipping-sql-unit-tests)). The plan's `SQL unit tests` line names what decided.
 4. Materialize models in topological order; error-severity audits gate staging promotion.
 
 Each finished resource prints one numbered row with its tests and audits, followed by any failures,
@@ -122,6 +122,40 @@ logs, long-running nodes emit periodic progress lines.
   inspection; timed-out resources fail with `C417` and are counted under `TIMEOUT=`.
 - **Singular audits** referencing relations missing from the target show `NOT RUN` and do not fail
   the build ([Singular audits](../concepts/audits.md#singular-audits)).
+
+### Skipping SQL unit tests
+
+Set `run_tests = false` where another step already runs SQL unit tests, such as a deployed target
+whose CI runs `sqb test` on every change. To skip them in one target's builds:
+
+```toml
+[targets.prod]
+run_tests = false
+```
+
+To skip them by default and run them in one target:
+
+```toml
+[settings]
+run_tests = false
+
+[targets.dev]
+run_tests = true
+```
+
+A target without `run_tests`, including a target added later, inherits the `[settings]` value. The
+first level that sets it decides:
+
+| Level | Setting |
+| --- | --- |
+| Command line | `sqb build --no-tests` |
+| Job | `run_tests` in the job's `[settings]` ([Job settings](../concepts/orchestration/jobs.md#settings-when-a-build-names-a-job)) |
+| Target | `[targets.<name>] run_tests` |
+| Project | `[settings] run_tests` in `sqlbuild_local.toml`, then `sqlbuild_project.toml` |
+| Default | `true` |
+
+The plan's `SQL unit tests` line and the `run_tests` key in `sqb plan --json` show the value and the
+level that set it. `sqb test` always runs the tests it selects.
 
 ## Limits
 
