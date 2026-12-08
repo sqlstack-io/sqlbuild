@@ -15,6 +15,8 @@ use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_planner::planner_entries::main::plans::timed_clone_planning::timed_clone_planning;
 use sqlbuild_python_planner::planner_entries::types::PhaseTimings;
+use sqlbuild_python_planner::planner_phases::constants::COMPILING;
+use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
 
 /// The phase name of one target compile, before the target name.
 const COMPILE_PHASE_PREFIX: &str = "compile_";
@@ -140,7 +142,7 @@ pub(crate) fn timed_clone_pipeline<'py>(
         &destination_reads,
     ] {
         if environment(&compiled, target).is_err() {
-            let started = std::time::Instant::now();
+            let started = started_step(&format!("{COMPILING} for {}", target.str()?));
             compiled.push((target.clone(), compiled_environment(pipeline, target)?));
             timings.push((
                 format!("{COMPILE_PHASE_PREFIX}{}", target.str()?),

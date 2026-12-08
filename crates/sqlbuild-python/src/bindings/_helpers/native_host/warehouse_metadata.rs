@@ -390,6 +390,8 @@ fn read_page<'py>(
             next_after: None,
             change_token: None,
             unchanged: false,
+            skipped_relations: Vec::new(),
+            work_relations: Vec::new(),
         };
         return Ok((page, None));
     }
@@ -404,6 +406,8 @@ fn read_page<'py>(
             next_after: None,
             change_token,
             unchanged: true,
+            skipped_relations: Vec::new(),
+            work_relations: Vec::new(),
         };
         return Ok((page, None));
     }
@@ -698,6 +702,8 @@ fn stream_page<'py>(
         next_after,
         change_token: None,
         unchanged: false,
+        skipped_relations: Vec::new(),
+        work_relations: Vec::new(),
     };
     Ok((page, open))
 }

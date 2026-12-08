@@ -18,8 +18,11 @@ from typing import Any, ClassVar
 from urllib.parse import quote
 
 from sqlbuild._native import (
+    DELETE_INSERT_RELATION_SUFFIX,
     MICROBATCH_END_SENTINEL,
     MICROBATCH_START_SENTINEL,
+    RETYPE_RELATION_SUFFIX,
+    SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
     SqlValue,
@@ -153,6 +156,7 @@ from sqlbuild.adapters.sqlite.constants import (
     UNSUPPORTED_FEATURE_CODE,
     UNTYPED_COLUMN_TYPE,
     VERSION_TOO_OLD_CODE,
+    VIEW_RELATION_TYPE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
@@ -586,12 +590,17 @@ class SqliteAdapter(
         name_filter: frozenset[str] | None = (
             None if names is None else frozenset(name.lower() for name in names)
         )
-        return {
-            name: relation_columns(connection=connection, table_name=table_name)
-            for schema, name, table_name, _ in catalog_relations(connection)
-            if (schema_filter is None or schema.lower() in schema_filter)
-            and (name_filter is None or name.lower() in name_filter)
-        }
+        columns: dict[str, tuple[ColumnInfo, ...]] = {}
+        for schema, name, table_name, relation_type in catalog_relations(connection):
+            if (schema_filter is None or schema.lower() in schema_filter) and (
+                name_filter is None or name.lower() in name_filter
+            ):
+                try:
+                    columns[name] = relation_columns(connection=connection, table_name=table_name)
+                except sqlite3.OperationalError:
+                    if relation_type != VIEW_RELATION_TYPE:
+                        raise
+        return columns
 
     def get_columns_for_relations(
         self,
@@ -710,7 +719,8 @@ class SqliteAdapter(
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
         staged: str = self._with_replaced_relation_name(
-            relation=destination, name=f"{self._relation_name(destination)}__delete_insert"
+            relation=destination,
+            name=f"{self._relation_name(destination)}{DELETE_INSERT_RELATION_SUFFIX}",
         )
         key_list: str = ", ".join(self.render_identifier(key) for key in unique_key)
         create_staged: tuple[str, ...] = self.render_create_table_as(destination=staged, sql=sql)
@@ -787,7 +797,7 @@ class SqliteAdapter(
 
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
-            relation=left, name=f"{self._relation_name(left)}__swap_staging"
+            relation=left, name=f"{self._relation_name(left)}{SWAP_STAGING_RELATION_SUFFIX}"
         )
         return (
             *self.render_rename(origin=left, destination=staging),
@@ -1498,7 +1508,7 @@ class SqliteAdapter(
         """Rebuild the table with the new types in one transaction, keeping its indexes."""
 
         table_name: str = unquote_relation(destination)
-        rebuilt: str = quote_identifier(f"{table_name}__sqlbuild_retype")
+        rebuilt: str = quote_identifier(f"{table_name}{RETYPE_RELATION_SUFFIX}")
         new_types: dict[str, str] = {col.name.lower(): col.type for col in columns}
         current: tuple[ColumnInfo, ...] = relation_columns(
             connection=connection, table_name=table_name

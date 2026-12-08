@@ -10,15 +10,16 @@ use tokio::time::Instant;
 
 use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::location::execution::{
-    begin_after_run, finish_metadata_page, freeze_history_page, load_watermark, next_scan,
-    statistics_page,
+    begin_after_run, finish_metadata_page, load_watermark, next_scan, statistics_page,
 };
 use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::{
     deliver_metadata_page, failed_read, retry_metadata,
 };
 use crate::native_commands::_helpers::location::sync_report::report_reader_sinks;
-use crate::native_commands::_helpers::location::sync_report::{metadata_health, resumed_line};
+use crate::native_commands::_helpers::location::sync_report::{
+    freeze_reporting_left_out, metadata_health, resumed_line,
+};
 use crate::native_commands::constants::METADATA_PAGE_SECONDS;
 use crate::native_commands::models::{LocationMetadataSync, LocationServe, LocationWatch};
 
@@ -110,7 +111,7 @@ pub(crate) async fn sync_location_metadata(
             }
             return finish_metadata_page(next_scan(state), stopped.as_mut()).await;
         }
-        state = freeze_history_page(state, page, poll)?;
+        state = freeze_reporting_left_out(state, page, poll)?;
     }
     deliver_metadata_page(state, &options.target, (client, poll), (started, stopped)).await
 }

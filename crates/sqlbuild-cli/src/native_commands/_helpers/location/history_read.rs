@@ -42,6 +42,8 @@ pub(crate) async fn read_metadata_page(
             next_after: statistics.next_after.map(|id| vec![Some(id.to_string())]),
             change_token: None,
             unchanged: false,
+            skipped_relations: Vec::new(),
+            work_relations: Vec::new(),
         };
         return Ok(Some((state, Ok(page))));
     }

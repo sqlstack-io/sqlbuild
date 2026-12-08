@@ -1,5 +1,6 @@
 //! A job group's plan: every member planned in turn by one runtime call from one read of the synced copy.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
@@ -82,13 +83,16 @@ pub(crate) async fn plan_group(
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
         }
-        let on_member = |step: &Value| {
+        let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
+        let on_progress = |reported: &Value| {
+            let (current, step): (String, String) = group_step(member.take(), reported);
+            member.replace(current);
             if let Some(pings) = pings {
-                pings.set_step(&member_step(step));
+                pings.set_step(&step);
             }
         };
         let Some(planned) =
-            run_group_plan(runtime, request, (requests.len(), on_member), stopped).await?
+            run_group_plan(runtime, request, (requests.len(), on_progress), stopped).await?
         else {
             return Ok(None);
         };
@@ -160,14 +164,23 @@ fn group_plan(
     bounded_plan((json!({PLAN_MEMBERS_KEY: planned}), diffs))
 }
 
-/// The progress step of a group plan's member as the runtime starts it: "Planning member 3 of 62: orders_job".
-fn member_step(step: &Value) -> String {
-    format!(
-        "Planning member {} of {}: {}",
-        step["member"],
-        step["of"],
-        step["job"].as_str().unwrap_or_default()
-    )
+/// The member being planned after one runtime line, and the progress step the group plan reports for it: a member the line starts replaces `member`, "Planning member 3 of 62: orders_job", and each step of that member follows it after ` · `.
+pub(crate) fn group_step(member: String, reported: &Value) -> (String, String) {
+    match reported["step"].as_str() {
+        Some(step) => {
+            let shown: String = format!("{member} · {step}");
+            (member, shown)
+        }
+        None => {
+            let started: String = format!(
+                "Planning member {} of {}: {}",
+                reported["member"],
+                reported["of"],
+                reported["job"].as_str().unwrap_or_default()
+            );
+            (started.clone(), started)
+        }
+    }
 }
 
 /// What one build of `selection` plans with, or why its request is invalid.
