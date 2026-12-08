@@ -70,7 +70,7 @@ const NAMED: Record<string, string> = { tag: 'tag', job: 'job', job_group: 'job 
 /**
  * The problem in the design's words, from its structured fields: "No tag called finanse.", "No node
  * called orders.", "No folder models/x.". Without them (a selection refused as a whole) it is `sqb`'s
- * own message, and a named part `sqb` gives help for, such as a job group under `job:`, keeps its message and help.
+ * own message, and a job group named under `job:`, or a job under `job_group:`, keeps its message and the selector that takes it.
  */
 export function problemText(problem: SelectionProblem): string {
 	const r = problem.refused;
@@ -79,7 +79,7 @@ export function problemText(problem: SelectionProblem): string {
 	if (r.type === 'jobpath') return problem.code === 'S009' ? `No job folder ${r.value.replace(/\/$/, '')}.` : problem.message;
 	if (/[*?[]/.test(r.value)) return `Nothing matches ${r.type ? `${r.type}:` : ''}${r.value}.`;
 	if (r.type === null) return `No node called ${r.value}.`;
-	if (problem.help) return `${problem.message}; ${problem.help}.`;
+	if (problem.help?.startsWith('select it with ')) return `${problem.message}; ${problem.help}.`;
 	return NAMED[r.type] ? `No ${NAMED[r.type]} called ${r.value}.` : problem.message;
 }
 

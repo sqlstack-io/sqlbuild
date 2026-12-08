@@ -167,6 +167,10 @@ describe('selection outside the bar', () => {
 		expect(problemText({ ...problem, refused })).toBe(text);
 	});
 
+	it("words a typo the same way when sqb suggests a name", () => {
+		expect(problemText({ ...problem, code: 'S007', message: "unknown job name 'nighly'", help: "did you mean 'nightly'?", refused: { part: 0, type: 'job', value: 'nighly' } })).toBe('No job called nighly.');
+	});
+
 	it('keeps the message and help when a job prefix names a job group', () => {
 		const refusal = { ...problem, code: 'S007', message: "'job:daily' names a job group, and job: selects jobs only", help: "select it with 'job_group:daily'", refused: { part: 0, type: 'job', value: 'daily' } };
 		expect(problemText(refusal)).toBe("'job:daily' names a job group, and job: selects jobs only; select it with 'job_group:daily'.");

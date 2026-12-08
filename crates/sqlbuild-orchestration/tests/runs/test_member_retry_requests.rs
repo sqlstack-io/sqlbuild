@@ -17,7 +17,7 @@ use crate::runs::models::{
 };
 use crate::runs::models::{RerunRequest, RetryMemberRequest};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
-use crate::runs::tests::helpers::{json_column, rows};
+use crate::runs::tests::helpers::{json_column, respell_stored_member_retry, rows};
 use crate::runs::tests::retry_helpers::{
     claim_ready, fail_load, finish_as_executed, member_retry, messages_of, node_finished, refusal,
     report, rerun_only, retries_of, skipped_because, start_group_case, start_member_retry_group,
@@ -90,10 +90,14 @@ fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_thei
             let replayed = request_member_retry(store, admin, &request)
                 .await
                 .expect("replay");
+            respell_stored_member_retry(store, request.run_id).await;
+            let replayed_after_upgrade = request_member_retry(store, admin, &request)
+                .await
+                .expect("replay a retry stored before the job_group rename");
             assert_eq!(
-                (applied, replayed),
-                (true, false),
-                "{}: the same request queues one attempt",
+                (applied, replayed, replayed_after_upgrade),
+                (true, false, false),
+                "{}: the same request queues one attempt, also against one stored with group_run_id",
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
