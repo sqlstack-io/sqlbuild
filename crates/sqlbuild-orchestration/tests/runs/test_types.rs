@@ -1133,7 +1133,11 @@ pub(crate) struct ResumedMemberRetryTestCase {
     ),
     /// The nodes the blocked member's next attempt skips, with their causes.
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
-    pub(crate) expected_group: crate::runs::models::RunStatus,
+    /// The group's status and reason code once it ends.
+    pub(crate) expected_group: (
+        crate::runs::models::RunStatus,
+        Option<crate::runs::models::RunReasonCode>,
+    ),
 }
 
 /// A person who may retry the failed member but not a member its failure blocked.

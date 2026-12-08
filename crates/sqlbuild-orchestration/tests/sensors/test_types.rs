@@ -1,4 +1,4 @@
-use crate::runs::models::{NodeOutcome, RunOutcome, RunStatus};
+use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode, RunStatus};
 use crate::sensors::models::{RunEventKind, SensorFunctionOutcome};
 use crate::store::tests::store_test_types::Backend;
 
@@ -39,7 +39,8 @@ pub(crate) struct GroupMemberSensorTestCase {
 pub(crate) struct SkippedMemberSensorTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) expected_marts_status: RunStatus,
+    /// The marts member's status and reason code.
+    pub(crate) expected_marts_status: (RunStatus, Option<RunReasonCode>),
     /// Sensors that fire, with how many runs each requested.
     pub(crate) expected_fired: &'static [(&'static str, usize)],
 }
@@ -51,7 +52,8 @@ pub(crate) struct BlockedMemberStatusTestCase {
     pub(crate) audit: Option<NodeOutcome>,
     /// The exit code of the marts worker's own command; None when its supervisor ended the run.
     pub(crate) exit_code: Option<i64>,
-    pub(crate) expected_marts_status: RunStatus,
+    /// The marts member's status and reason code: a blocked member reads as held back upstream, and an older worker's failure keeps no code.
+    pub(crate) expected_marts_status: (RunStatus, Option<RunReasonCode>),
     /// The members whose runs raised a run failure alert, sorted.
     pub(crate) expected_alerts: &'static [&'static str],
     /// The marts member's run_blocked event as (root job, root node, failed, skipped and upstream-skipped node counts); None when it raises none.
