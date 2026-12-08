@@ -177,7 +177,7 @@ BUILD: tuple[str, ...] = (
             env={},
             expected_exit_code=0,
             expected_output_fragments=(
-                "/.env [OK loaded, 2 variables]\n",
+                "/.env [OK loaded, 2 variables, modified ",
                 f"  settings_api: {TOKEN_VARIABLE} [OK set from env file]\n",
             ),
             expected_region="",
