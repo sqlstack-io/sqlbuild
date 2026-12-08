@@ -565,3 +565,18 @@ pub(super) struct SinkReportTestCase {
     /// Whether the interpreter is kept, and how many reports the server got.
     pub(super) expected_outcome: (bool, usize),
 }
+
+/// The lines a location's interpreter writes for one plan request, and what reaches the location from them.
+pub(super) struct PlanStepsTestCase {
+    pub(super) description: &'static str,
+    pub(super) script: &'static str,
+    pub(super) expected_steps: Vec<&'static str>,
+    pub(super) expected_error: Option<&'static str>,
+}
+
+/// The lines a group plan's interpreter writes, and the step the location reports after each.
+pub(super) struct GroupStepsTestCase {
+    pub(super) description: &'static str,
+    pub(super) reported: Vec<serde_json::Value>,
+    pub(super) expected_steps: Vec<&'static str>,
+}

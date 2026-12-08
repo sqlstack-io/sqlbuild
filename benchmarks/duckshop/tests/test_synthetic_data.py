@@ -450,7 +450,7 @@ def test_given_edge_sources_when_listing_fixed_tables_then_each_has_rows_and_a_l
 @pytest.mark.parametrize("name", EDGE_MANAGED)
 def test_given_edge_rows_when_compared_to_source_yaml_then_shape_matches(name: str) -> None:
     rows = _edge_cases.TABLES[name]
-    columns = EDGE_SOURCES[name]["columns"]
+    columns = EDGE_SOURCES[_edge_cases.TYPED_LIKE.get(name, name)]["columns"]
     declared = [column["name"] for column in columns]  # type: ignore[attr-defined]
 
     assert rows, f"{name} has no rows"
@@ -485,6 +485,7 @@ def test_given_any_data_scale_when_building_edge_rows_then_they_are_fixed(scale:
         "edge__variant_values": _edge_cases.variant_values(),
         "edge__category_links": _edge_cases.category_links(),
         "edge__supplier_notes": _edge_cases.supplier_notes(),
+        "edge__supplier_notes_undeclared": _edge_cases.supplier_notes(),
     }
 
     assert {name: _digest(rows) for name, rows in rebuilt.items()} == {

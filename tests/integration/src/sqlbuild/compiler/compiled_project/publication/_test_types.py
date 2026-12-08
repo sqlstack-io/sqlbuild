@@ -752,6 +752,16 @@ class InstalledRecoveryTestCase:
 
 
 @dataclass(frozen=True)
+class CatalogWorkRelationTestCase:
+    """A warehouse holding build work relations, lookalikes and a view that turns unreadable."""
+
+    description: str
+    adapter_name: str
+    connection_key: str
+    expected_skipped_warning: str
+
+
+@dataclass(frozen=True)
 class CatalogInspectionTestCase:
     description: str
     adapter_name: str
@@ -1480,3 +1490,13 @@ class CronScheduleTestCase:
     # Each test owning a cron schedule as "<file>::<function or constant>", and each fixture with
     # one as its path below the DuckShop orchestration edge cases.
     expected_scheduled: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RuntimePlanStepsTestCase:
+    description: str
+    # The command line the location plans after `--project-dir`, and the command it previews.
+    command: list[str]
+    previews: str
+    # Each step the runtime reports, in order, before it replies with the plan.
+    expected_steps: list[str]

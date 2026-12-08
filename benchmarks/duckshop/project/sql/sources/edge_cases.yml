@@ -432,3 +432,8 @@ sources:
         nullable: false
         audits:
           - not_null
+  - name: edge__supplier_notes_undeclared
+    description: >-
+      The supplier notes again with no columns declared, so compile can't name what a SELECT * of
+      them returns and a contract downstream reads their order from the warehouse
+    managed: true

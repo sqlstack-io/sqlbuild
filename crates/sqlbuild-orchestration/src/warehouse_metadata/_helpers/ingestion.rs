@@ -8,7 +8,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::warehouse_metadata::constants::{
-    CATALOG_MIRROR, IGNORED_KEY, MAX_HISTORY_PAGE_RECORDS, MAX_HISTORY_RECORDS,
+    CATALOG_EVENT_TABLE, CATALOG_MIRROR, IGNORED_KEY, MAX_HISTORY_PAGE_RECORDS, MAX_HISTORY_RECORDS,
 };
 use crate::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, WarehouseHistoryKind, WarehouseSyncResponse,
@@ -80,7 +80,7 @@ pub(crate) async fn next_ingestion_chunk(
     .await
 }
 
-/// Delivered rows take the scan's id and catalog rows their receipt time; a complete scan deletes the rest, and a last page counts `table`'s mirror.
+/// Delivered rows take the scan's id and catalog rows their receipt time; a complete scan deletes the rest except catalog rows it skipped as unreadable, and a last page counts `table`'s mirror.
 pub(crate) async fn commit_ingestion(
     mut transaction: ControlTransaction,
     (table, location_id, target): (&str, Uuid, &str),
@@ -122,12 +122,34 @@ pub(crate) async fn commit_ingestion(
                 }
                 None => "state_database IS NULL",
             };
+            let first_kept: usize = parameters.len() + 1;
+            if table == CATALOG_MIRROR {
+                for name in &scan.skipped_relations {
+                    parameters.push(Parameter::Id(scoped_event_id(
+                        (location_id, target),
+                        (
+                            scan.location.database.as_deref(),
+                            &scan.location.schema,
+                            CATALOG_EVENT_TABLE,
+                        ),
+                        name,
+                    )?));
+                }
+            }
+            let kept: String = if parameters.len() < first_kept {
+                String::new()
+            } else {
+                format!(
+                    " AND event_id NOT IN ({})",
+                    Parameter::placeholders(first_kept..=parameters.len())
+                )
+            };
             let removed;
             (transaction, removed) = query(
                 transaction,
                 &format!(
                     "DELETE FROM {table} WHERE location_id=$1 AND target=$2 AND state_schema=$3 \
-                     AND {database} AND (scan_id IS NULL OR scan_id<>$4) RETURNING event_id"
+                     AND {database} AND (scan_id IS NULL OR scan_id<>$4){kept} RETURNING event_id"
                 ),
                 parameters,
             )

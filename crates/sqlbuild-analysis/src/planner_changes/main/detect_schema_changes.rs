@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use crate::analysis_route::main::ignores_identifier_case::ignores_identifier_case;
 use crate::planner_changes::_helpers::schema_comparer::{Comparer, FoldedColumns, folded_columns};
 use crate::planner_changes::models::{
     SchemaColumnSource, SchemaColumns, SchemaComparison, SchemaFindingRow,
@@ -11,17 +12,22 @@ use crate::planner_changes::types::SchemaChecks;
 /// Findings in Python's order: declared and inferred columns, dynamic families, then removed columns.
 pub fn detect_schema_changes<E>(
     columns: SchemaColumns,
-    comparison: SchemaComparison,
+    comparison: SchemaComparison<'_>,
     (types_equal, single_family_type): SchemaChecks<'_, E>,
 ) -> Result<Vec<SchemaFindingRow>, E> {
+    let key: fn(&str) -> String = match ignores_identifier_case(comparison.dialect) {
+        true => str::to_ascii_lowercase,
+        false => str::to_owned,
+    };
     let FoldedColumns {
         yml,
         inferred,
         warehouse,
-    } = folded_columns(columns, comparison.case_folding);
+    } = folded_columns(columns, (comparison.case_folding, comparison.dialect), key);
     let mut comparer = Comparer {
         warehouse: &warehouse,
         seen: HashSet::new(),
+        key,
         findings: Vec::new(),
         types_equal,
     };

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.326.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.325.0...v0.326.0) (2026-12-08)
+
+
+### Features
+
+* report each plan step while a location plans, and let Run start before the plan finishes ([#2074](https://github.com/sqlstack-io/sqlbuild/issues/2074)) ([0d559dd](https://github.com/sqlstack-io/sqlbuild/commit/0d559dd74bcd776a81ce6e91fce5360f18b99686))
+
+
+### Bug Fixes
+
+* the warehouse catalog sync no longer fails on build work relations or unreadable views ([#2076](https://github.com/sqlstack-io/sqlbuild/issues/2076)) ([d0985cb](https://github.com/sqlstack-io/sqlbuild/commit/d0985cba6f89bfc9ed7fe791947a7dc05281b5d4))
+
+## [0.325.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.1...v0.325.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* a newly created table with an enforced contract follows the contract's column order rather than the query's. Custom materializations that INSERT without a column list should name their columns.
+
+### Bug Fixes
+
+* create contracted tables in their declared column order ([#2069](https://github.com/sqlstack-io/sqlbuild/issues/2069)) ([46bf469](https://github.com/sqlstack-io/sqlbuild/commit/46bf46946bfca85b91fed4c908f7511b08bac58a))
+
 ## [0.324.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.0...v0.324.1) (2026-12-08)
 
 

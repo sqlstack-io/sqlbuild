@@ -23,14 +23,14 @@ pub fn validate_model_config<N: AuthoredNode>(
 ) -> Result<(), ValidationStop> {
     let config = ConfigView::new(entries, facts.model_name);
     check_references(facts, project)?;
-    check_incremental(&config, facts)?;
+    check_incremental(&config, project, facts)?;
     check_project_capability(&config, project)?;
     check_contract(&config)?;
     check_execution_limit(&config)?;
     check_model_warehouse(&config, project, facts)?;
     check_review_marker(&config)?;
     check_non_incremental(&config)?;
-    check_snapshot(&config, facts)?;
+    check_snapshot(&config, project, facts)?;
     check_dynamic(&config, project)?;
     check_custom_materialization(&config, project)?;
     check_storage_policies(&config, facts)?;

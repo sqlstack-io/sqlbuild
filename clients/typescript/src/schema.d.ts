@@ -3695,12 +3695,14 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
-        /** @description A full scan's complete page removes the namespace's rows that the scan did not deliver. */
+        /** @description A full scan's complete page removes the namespace's rows that the scan neither delivered nor skipped as unreadable. */
         MetadataScan: {
             complete: boolean;
             location: components["schemas"]["WarehouseStateLocation"];
             /** Format: uuid */
             scan_id: string;
+            /** @description Catalog relations the scan listed but couldn't read so far; a complete scan keeps their mirrored rows unchanged. */
+            skipped_relations?: string[];
         };
         /** @description Recorded coverage of one model's current relation; tracked only for concurrent microbatch models. */
         MicrobatchCoverage: {

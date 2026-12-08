@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import (
+    REPLACED_RELATION_SUFFIX,
     CompiledRelationLocation,
     ModelPlanEntry,
     PlanAction,
@@ -23,7 +24,7 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 )
 from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
 from sqlbuild.executor.run._helpers.materializations.view import execute_in_place_entry
-from sqlbuild.executor.run.constants import REPLACED_RELATION_SUFFIX, RUN_STAGING_FAILED_CODE
+from sqlbuild.executor.run.constants import RUN_STAGING_FAILED_CODE
 from sqlbuild.executor.run.models import ModelExecutionResult, ModelMaterializationContext
 
 _NO_WAREHOUSE_CODE: str = "A717"

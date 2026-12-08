@@ -76,6 +76,26 @@ def wait_for_catalog(
         time.sleep(0.05)
 
 
+def wait_for_mirrored_relations(
+    control: Path, expected: dict[str, dict[str, Any] | None], process: Popen[bytes], log: Path
+) -> None:
+    """Wait until each named relation's mirrored record is the expected one; `None` is absent."""
+    record_finished_run(control)
+    deadline: float = time.monotonic() + 45
+    observed: dict[str, dict[str, Any] | None] = {}
+    while observed != expected:
+        assert process.poll() is None, log.read_text()
+        assert time.monotonic() < deadline, (observed, expected, log.read_text())
+        with closing(sqlite3.connect(control)) as connection:
+            rows: list[tuple[str]] = connection.execute(
+                "SELECT record_json FROM sqb_warehouse_catalog"
+            ).fetchall()
+        records: list[dict[str, Any]] = [json.loads(row[0]) for row in rows]
+        mirrored: dict[str, dict[str, Any]] = {record["name"]: record for record in records}
+        observed = {name: mirrored.get(name) for name in expected}
+        time.sleep(0.05)
+
+
 def wait_for_statistics(
     control: Path, name: str, process: Popen[bytes], log: Path
 ) -> list[dict[str, Any]]:

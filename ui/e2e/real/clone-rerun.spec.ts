@@ -157,13 +157,14 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	const asked = page.waitForRequest((r) => r.method() === 'POST' && /\/plans$/.test(new URL(r.url()).pathname));
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select job:clone_job')}`);
 	await asked;
-	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
+	// Run can start the job before its plan arrives, behind a question.
+	await expect(page.getByRole('button', { name: 'Run before the plan finishes' })).toBeEnabled();
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job,order_payments');
 	server.resumeLocation();
 	const rows = page.getByTestId('work-plan-node');
 	await expect(rows).toHaveCount(1, { timeout: 60_000 });
 	await expect(rows).toHaveAttribute('data-node', 'model:order_payments');
-	await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
 
 	// The restarted location published again, failing the first plan; the job is planned anew on the new publication.
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
@@ -181,7 +182,7 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	await page.screenshot({ path: test.info().outputPath('clone-plan.png') });
 
 	const before = new Set((await server.runs()).map((r) => r.run_id));
-	await page.getByRole('button', { name: 'Run' }).click();
+	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]+$/, { timeout: 30_000 });
 	const run = (await server.runs()).find((r) => !before.has(r.run_id))!;
 	await server.until('the planned clone to end', async () => !['queued', 'launched', 'running'].includes((await server.status(run.run_id)) ?? 'queued'));

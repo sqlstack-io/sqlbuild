@@ -6,9 +6,12 @@ from typing import Any
 
 from sqlbuild._native import ScenarioExpectedExpectationPlan, build_scenario_expected_comparison_sql
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.adapter.relations.types import RelationLocation
+from sqlbuild.executor.run.constants import CLOSING_SEMICOLON
 from sqlbuild.executor.scenario._helpers.lifecycle.variant_comparison import (
     variant_compared_columns,
 )
@@ -42,7 +45,10 @@ def execute_scenario_expected_expectation(
                 adapter=adapter,
                 connection=connection,
                 location=expectation.actual_destination,
-                compared_columns=expectation.compared_columns,
+                compared_columns=expectation.compared_columns
+                or _shared_column_names(
+                    adapter=adapter, connection=connection, expectation=expectation
+                ),
             ),
         )
         cursor: Any = adapter.execute(connection=connection, sql=comparison_sql)
@@ -110,3 +116,27 @@ def execute_scenario_expected_expectation(
         ),
         error_message=error_message,
     )
+
+
+def _shared_column_names(
+    *, adapter: BaseAdapter, connection: Any, expectation: ScenarioExpectedExpectationPlan
+) -> tuple[str, ...] | None:
+    """The built relation's columns when the expected query has the same names, else None."""
+
+    location: RelationLocation = expectation.actual_destination
+    actual: tuple[str, ...] = tuple(
+        column.name
+        for column in adapter.get_columns(
+            connection=connection,
+            database=location.database,
+            schema=location.schema,
+            name=location.name,
+        )
+    )
+    expected: tuple[str, ...] = adapter.query_column_names(
+        connection=connection,
+        sql=f"\n{CLOSING_SEMICOLON.sub('', expectation.expected_sql.strip())}\n",
+    )
+    if sorted(map(column_name_key, actual)) != sorted(map(column_name_key, expected)):
+        return None
+    return tuple(adapter.render_exact_identifier(name) for name in actual)

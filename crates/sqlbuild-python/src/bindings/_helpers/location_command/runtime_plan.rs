@@ -19,7 +19,9 @@ use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{Invocation, command_facts, with_routed_request};
 use crate::bindings::_helpers::clone::clone_command::clone_plan_document;
 use crate::bindings::_helpers::janitor::janitor_command::janitor_plan_document;
-use crate::bindings::_helpers::location_command::constants::PLAN_FAILED_CODE;
+use crate::bindings::_helpers::location_command::constants::{
+    LOADING_SYNCED_STATE, PLAN_FAILED_CODE,
+};
 use crate::bindings::_helpers::location_command::types::HeldProject;
 use crate::bindings::_helpers::plan_command::plan::PlanProject;
 use crate::bindings::_helpers::plan_command::plan::location_plan;
@@ -30,6 +32,8 @@ use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text 
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
+use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
+use sqlbuild_python_planner::planner_phases::models::PlanStepListener;
 use sqlbuild_python_project::group_plan::main::within_group_plan::within_group_plan;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
@@ -56,6 +60,7 @@ fn requested_state(
     {
         return Ok(Arc::clone(&current.state));
     }
+    started_step(LOADING_SYNCED_STATE);
     let path: &str = request["copy"].as_str().unwrap_or_default();
     let text: String = std::fs::read_to_string(path)?;
     let copy: PreviewCopy = serde_json::from_str(&text)
@@ -72,12 +77,13 @@ fn requested_state(
     Ok(state)
 }
 
-/// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built.
+/// One plan request's reply: `sqb plan`'s exit code and JSON output, or for a clone or janitor the plan of what it would do, or why it failed; a group member's plan counts the request's `upstream` nodes as built. A `plan_progress` line names each step as it starts.
 pub(super) fn runtime_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
     request: &Value,
 ) -> PyResult<Value> {
+    let _steps = PlanStepListener::enter(report_step);
     let argv: Vec<String> = serde_json::from_value(request["argv"].clone())
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
@@ -174,7 +180,7 @@ fn build_plan<'py>(
     within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
-/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.
 pub(super) fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -185,16 +191,12 @@ pub(super) fn runtime_group_plan<'py>(
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
-            let progress = json!({PLAN_PROGRESS_KEY: {
+            let progress = json!({
                 "member": index + 1,
                 "of": members.len(),
                 "job": member["job"],
-            }});
-            py.detach(|| -> io::Result<()> {
-                let mut stdout = io::stdout().lock();
-                writeln!(stdout, "{progress}")?;
-                stdout.flush()
-            })?;
+            });
+            py.detach(|| write_progress(&progress))?;
             let mut planned: Value = member.clone();
             for key in shared {
                 planned[key] = request[key].clone();
@@ -209,6 +211,23 @@ pub(super) fn runtime_group_plan<'py>(
         }
         Ok(json!({"members": replies}))
     })
+}
+
+/// Tell the server which planning step has started. A server that stopped reading misses the step, and the plan's reply then fails to write and reports why; any other failure is reported as unraisable, since a step cannot fail the plan.
+fn report_step(step: &str) {
+    match write_progress(&json!({"step": step})) {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            Python::attach(|py| PyErr::from(error).write_unraisable(py, None));
+        }
+        _ => {}
+    }
+}
+
+/// Write `progress` as the runtime's `plan_progress` line, which the location reads before the plan's reply.
+fn write_progress(progress: &Value) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{}", json!({PLAN_PROGRESS_KEY: progress}))?;
+    stdout.flush()
 }
 
 /// A failed plan's `code`, `message` and `help`, as `sqb plan` prints a coded error.
