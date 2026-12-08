@@ -1,5 +1,6 @@
 use crate::planner_changes::models::{
-    Backfill, BackfillAction, NameSpan, SchemaChangeKind, SchemaColumnSource, SchemaFindingRow,
+    Backfill, BackfillAction, NameSpan, SchemaChangeKind, SchemaColumnSource, SchemaColumns,
+    SchemaFindingRow,
 };
 
 pub(super) fn backfill(action: BackfillAction, duration: Option<&str>) -> Backfill {
@@ -43,4 +44,25 @@ pub(super) fn quoted_span(query_sql: &str, name: &str) -> NameSpan {
         end: start + name.len(),
         name: name.to_owned(),
     }
+}
+
+/// `declared` as a contract column over a selected `order_id` stored as `order_id`, beside a removed `Old_Col`.
+pub(super) fn case_only_columns(declared: &str) -> SchemaColumns {
+    SchemaColumns {
+        yml: pairs(&[(declared, "BIGINT")]),
+        inferred: Some(vec![("order_id".to_owned(), Some("BIGINT".to_owned()))]),
+        warehouse: pairs(&[("order_id", "BIGINT"), ("Old_Col", "TEXT")]),
+    }
+}
+
+pub(super) fn removed_old_col() -> Vec<SchemaFindingRow> {
+    vec![finding(
+        (
+            SchemaChangeKind::ColumnRemoved,
+            "Old_Col",
+            SchemaColumnSource::Yml,
+        ),
+        None,
+        Some("TEXT"),
+    )]
 }

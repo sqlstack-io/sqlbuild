@@ -18,7 +18,9 @@ use crate::model_validation::constants::{
     REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE, REPLAY_ON_CHANGE_VALID_VALUES,
     TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, VIEW_MATERIALIZATION,
 };
-use crate::model_validation::models::{ModelValidationFacts, ValidationStop};
+use crate::model_validation::models::{
+    ModelValidationFacts, ProjectValidationFacts, ValidationStop,
+};
 use crate::model_validation::types::Check;
 use crate::types::{AuthoredNode, NodeKind};
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
@@ -107,6 +109,7 @@ impl<N: AuthoredNode> IncrementalValues<N> {
 /// Check the incremental rules for one model's layered config.
 pub(crate) fn check_incremental<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
     facts: &ModelValidationFacts<'_>,
 ) -> Check {
     let materialized = config.string("materialized")?;
@@ -127,7 +130,7 @@ pub(crate) fn check_incremental<N: AuthoredNode>(
     check_core(config, &values)?;
     check_incremental_batching(config, &values, facts)?;
     check_write_strategy(config, &values)?;
-    check_contract_columns(config, &values, facts)?;
+    check_contract_columns(config, &values, project, facts)?;
     if values.lookback.is_some() && values.cursor.is_none() {
         return Err(config.error("lookback is only valid with cursor-based incremental"));
     }
@@ -451,31 +454,37 @@ fn is_non_empty_string_list<N: AuthoredNode>(value: &N) -> bool {
 fn check_contract_columns<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     values: &IncrementalValues<N>,
+    project: &ProjectValidationFacts,
     facts: &ModelValidationFacts<'_>,
 ) -> Check {
     let Some(declared) = contract_declared_columns(config, facts) else {
         return Ok(());
     };
     if let Some(cursor) = &values.cursor {
-        require_declared(config, "cursor", std::slice::from_ref(cursor), &declared)?;
+        require_declared(
+            config,
+            "cursor",
+            std::slice::from_ref(cursor),
+            (&declared, project),
+        )?;
     }
     require_declared(
         config,
         "unique_key",
         &string_sequence(values.unique_key.as_ref()),
-        &declared,
+        (&declared, project),
     )?;
     require_declared(
         config,
         "replace_key",
         &string_sequence(values.replace_key.as_ref()),
-        &declared,
+        (&declared, project),
     )?;
     require_declared(
         config,
         "merge_exclude_columns",
         &string_sequence(values.merge_exclude_columns.as_ref()),
-        &declared,
+        (&declared, project),
     )
 }
 
@@ -508,14 +517,20 @@ pub(crate) fn contract_declared_columns<N: AuthoredNode>(
     Some(names)
 }
 
-/// Raise for the first of `names` the enforced contract does not declare.
+/// Raise for the first of `names` the enforced contract does not declare, matching names as the adapter's dialect does.
 pub(crate) fn require_declared<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     key: &str,
     names: &[String],
-    declared: &HashSet<String>,
+    (declared, project): (&HashSet<String>, &ProjectValidationFacts),
 ) -> Check {
-    match names.iter().find(|name| !declared.contains(*name)) {
+    let declares = |name: &str| {
+        declared.contains(name)
+            || declared
+                .iter()
+                .any(|column| (project.same_column_name)(project.adapter.as_deref(), column, name))
+    };
+    match names.iter().find(|name| !declares(name)) {
         Some(name) => Err(config.error(format!(
             "{key} references column '{name}' not declared in enforced contract"
         ))),

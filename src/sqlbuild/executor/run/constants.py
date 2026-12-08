@@ -1,5 +1,7 @@
 """Constants for model execution."""
 
+import re
+
 RUN_PRE_HOOK_FAILED_CODE: str = "R001"
 RUN_STAGING_FAILED_CODE: str = "R002"
 RUN_SCHEMA_CHANGE_FAILED_CODE: str = "R003"
@@ -18,6 +20,8 @@ RUN_UNKNOWN_FAILED_CODE: str = "X000"
 RUNTIME_CONTRACT_MISSING_DECLARATIONS_CODE: str = "K007"
 RUNTIME_CONTRACT_MISSING_COLUMN_CODE: str = "K008"
 RUNTIME_CONTRACT_EXTRA_COLUMN_CODE: str = "K009"
+DECLARED_ORDER_ALIAS: str = "sqlbuild_declared_order"
+CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z", re.DOTALL)
 RUNTIME_CONTRACT_TYPE_MISMATCH_CODE: str = "K010"
 
 SNAPSHOT_ALL_CHECK_COLUMNS: tuple[str, ...] = ("*",)

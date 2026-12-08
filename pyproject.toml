@@ -7,7 +7,7 @@ build-backend = "maturin"
 
 [project]
 name = "sqlbuild"
-version = "0.324.1"
+version = "0.325.0"
 description = "Typed, test-first SQL pipelines with local E2E testing"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
@@ -18,7 +18,7 @@ dependencies = [
   "packaging>=24",
   "pydantic-settings>=2,<3",
   "PyYAML>=6.0.2",
-  "sqlbuild-cli==0.324.1",  # x-release-please-version
+  "sqlbuild-cli==0.325.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
   "sqlload-api==0.92.1",
   "sqlbabel==0.58.0",

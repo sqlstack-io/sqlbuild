@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
@@ -50,6 +49,7 @@ from sqlbuild.executor.local.main._prune_local_conversion_cache import (
 )
 from sqlbuild.executor.local.main._use_local_conversion_cache import use_local_conversion_cache
 from sqlbuild.executor.local.models import LocalRefusal, LocalSeed, LocalSeedCast
+from sqlbuild.executor.run.constants import CLOSING_SEMICOLON
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scenario._helpers.execution.model_execution import execute_scenario_models
 from sqlbuild.executor.scenario._helpers.lifecycle.expectations import (
@@ -109,7 +109,6 @@ _CAST_ATTEMPTS: int = 4
 _ENFORCED_ALIAS: str = "__sqb_type_enforced"
 _CAST_TABLE_SUFFIX: str = "__sqb_cast"
 _SEED_TEXT_SUFFIX: str = "__sqb_text"
-_CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z", re.DOTALL)
 _CAST_MATERIALIZATIONS: frozenset[MaterializationType] = frozenset(
     {MaterializationType.TABLE, MaterializationType.INCREMENTAL}
 )
@@ -845,7 +844,7 @@ def _type_enforced_sql(
         offset += len(item) + len(", ")
     return (
         f"{prefix}{', '.join(projection)}\nFROM (\n"
-        f"{_CLOSING_SEMICOLON.sub('', entry.resolved_sql.strip())}\n) AS {_ENFORCED_ALIAS}",
+        f"{CLOSING_SEMICOLON.sub('', entry.resolved_sql.strip())}\n) AS {_ENFORCED_ALIAS}",
         casts,
     )
 

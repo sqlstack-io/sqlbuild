@@ -60,10 +60,12 @@ pub struct SchemaColumns {
 
 /// How a model's columns are compared.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SchemaComparison {
+pub struct SchemaComparison<'a> {
     pub type_enforcement: bool,
     pub inferred_schema_complete: bool,
     pub case_folding: bool,
+    /// The adapter's analysis dialect, which decides how declared names are stored and whether case tells names apart.
+    pub dialect: Option<&'a str>,
 }
 
 /// The parts of version-identity metadata that changed since the recorded build.

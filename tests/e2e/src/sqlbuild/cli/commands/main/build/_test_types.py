@@ -2207,3 +2207,33 @@ class NullMergeKeyBuildE2ETestCase:
     expected_second_exit_code: int
     expected_second_fragments: tuple[str, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DeclaredColumnOrderE2ETestCase:
+    """An enforced contract declaring columns in another order than the model selects them."""
+
+    description: str
+    materialization: str
+    model_sql: str
+    # The built table's columns in order; empty when the build fails before creating it.
+    expected_columns: tuple[str, ...]
+    # Columns the warehouse source has beyond its three declared ones, as `, <expr> AS <name>`.
+    extra_source_columns: str = ""
+    # The contract's columns; empty for `ordered_at, order_id, amount`.
+    declared_columns: str = ""
+    expected_returncode: int = 0
+    expected_output: str = ""
+
+
+@dataclass(frozen=True)
+class DeclaredOrderChangeE2ETestCase:
+    """A built model whose enforced contract then only reorders its declared columns."""
+
+    description: str
+    materialization: str
+    reordered_columns: str
+    # The second plan's action for the model.
+    expected_action: str
+    # The table's columns in order after the second build.
+    expected_columns: tuple[str, ...]

@@ -11,7 +11,9 @@ use crate::model_validation::constants::{
     SNAPSHOT_SCHEMA_CHANGE_POLICIES, SNAPSHOT_STRATEGIES, SQL_WILDCARD,
     TIMESTAMP_SNAPSHOT_STRATEGY,
 };
-use crate::model_validation::models::{ModelValidationFacts, ValidationStop};
+use crate::model_validation::models::{
+    ModelValidationFacts, ProjectValidationFacts, ValidationStop,
+};
 use crate::model_validation::types::Check;
 use crate::types::{AuthoredNode, NodeKind};
 
@@ -65,6 +67,7 @@ impl<N: AuthoredNode> SnapshotValues<N> {
 /// Check the snapshot rules for one model's layered config.
 pub(crate) fn check_snapshot<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
     facts: &ModelValidationFacts<'_>,
 ) -> Check {
     if config.string("materialized")?.as_deref() != Some(SNAPSHOT_MATERIALIZATION) {
@@ -82,7 +85,7 @@ pub(crate) fn check_snapshot<N: AuthoredNode>(
     {
         return Err(config.error("valid_from_column and valid_to_column must differ"));
     }
-    check_contract_columns(config, &values, facts)
+    check_contract_columns(config, &values, project, facts)
 }
 
 fn check_strategy<N: AuthoredNode>(
@@ -207,6 +210,7 @@ fn check_policies<N: AuthoredNode>(
 fn check_contract_columns<N: AuthoredNode>(
     config: &ConfigView<'_, N>,
     values: &SnapshotValues<N>,
+    project: &ProjectValidationFacts,
     facts: &ModelValidationFacts<'_>,
 ) -> Check {
     let Some(declared) = contract_declared_columns(config, facts) else {
@@ -216,14 +220,14 @@ fn check_contract_columns<N: AuthoredNode>(
         config,
         "unique_key",
         &string_sequence(values.unique_key.as_ref()),
-        &declared,
+        (&declared, project),
     )?;
     if let Some(updated_at) = &values.updated_at {
         require_declared(
             config,
             UPDATED_AT,
             std::slice::from_ref(updated_at),
-            &declared,
+            (&declared, project),
         )?;
     }
     if let Some(observed_at) = &values.observed_at {
@@ -231,7 +235,7 @@ fn check_contract_columns<N: AuthoredNode>(
             config,
             OBSERVED_AT,
             std::slice::from_ref(observed_at),
-            &declared,
+            (&declared, project),
         )?;
     }
     if values.check_columns.as_ref().is_some_and(is_wildcard_only) {
@@ -241,7 +245,7 @@ fn check_contract_columns<N: AuthoredNode>(
         config,
         "check_columns",
         &string_sequence(values.check_columns.as_ref()),
-        &declared,
+        (&declared, project),
     )
 }
 
