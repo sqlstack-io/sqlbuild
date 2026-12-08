@@ -174,8 +174,7 @@ pub struct TickRecord {
     pub run_id: Option<Uuid>,
     pub covered_by_run_id: Option<Uuid>,
     pub active_run_id: Option<Uuid>,
-    /// After a gap with no scheduler, how many due times this tick covers, its own included; null when it was on time
-    /// or the only one due. One more than 100,000 when it covers more than that.
+    /// After a gap with no scheduler, how many due times this tick covers, its own included (100,001 above 100,000); null when on time.
     #[serde(default)]
     pub missed_count: Option<i64>,
     /// The first due time it covers before its own; null with `missed_count`.

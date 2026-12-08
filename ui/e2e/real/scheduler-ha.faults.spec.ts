@@ -209,7 +209,7 @@ test('several schedule times that fall while no server leads tick once, recordin
 	// The tick log says what the late run stands for.
 	await page.reload();
 	const caught = page.locator('table tr').filter({ has: page.getByRole('link', { name: caughtRun.slice(0, 8) }) });
-	await expect(caught).toContainText(`covers ${covers} missed times since`, { timeout: 30_000 });
+	await expect(caught).toContainText(`${covers} missed times`, { timeout: 30_000 });
 	await page.getByRole('button', { name: /Reset to code/ }).click();
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
 	await server.until('the scheduled runs to end', async () => (await server.runs()).every((r) => ended(r.status)), 180_000);

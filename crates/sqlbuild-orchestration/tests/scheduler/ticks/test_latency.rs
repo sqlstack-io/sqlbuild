@@ -10,7 +10,7 @@ use crate::scheduler::tests::contracts::ticks::helpers::{
     publish_calendar, run_scheduler_until, step_cycles,
 };
 use crate::scheduler::tests::contracts::ticks::test_types::{
-    ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase,
+    ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase, TickedTime,
 };
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::clock_helpers::with_database_clock;
@@ -157,14 +157,23 @@ fn given_a_set_database_clock_when_times_fall_due_then_each_cycle_ticks_the_late
             })
             .await;
             let seconds = |time: chrono::DateTime<Utc>| (time - base).num_seconds();
-            let mut ticked: Vec<(i64, Option<(i64, i64, i64)>)> = ticks
+            let mut ticked: Vec<TickedTime> = ticks
                 .iter()
                 .map(|tick| {
-                    let missed = match (tick.missed_count, tick.first_missed_at, tick.last_missed_at) {
-                        (Some(count), Some(first), Some(last)) => Some((count, seconds(first), seconds(last))),
-                        (None, None, None) => None,
-                        other => panic!("{}: missed fields set together or not at all, got {other:?}", test_case.description),
-                    };
+                    assert_eq!(
+                        [
+                            tick.first_missed_at.is_some(),
+                            tick.last_missed_at.is_some()
+                        ],
+                        [tick.missed_count.is_some(); 2],
+                        "{}: the missed fields are set together or not at all",
+                        test_case.description
+                    );
+                    let missed = tick
+                        .missed_count
+                        .zip(tick.first_missed_at)
+                        .zip(tick.last_missed_at)
+                        .map(|((count, first), last)| (count, seconds(first), seconds(last)));
                     (seconds(tick.scheduled_for), missed)
                 })
                 .collect();

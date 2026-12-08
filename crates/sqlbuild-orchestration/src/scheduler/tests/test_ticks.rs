@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use chrono::DateTime;
 use uuid::Uuid;
 
 use crate::declarations::models::{Schedule, TriggerDefinition, TriggerStatus};
@@ -12,6 +12,9 @@ use crate::scheduler::tests::helpers::{
     covered_seconds, request_seconds, skipped_seconds, state, time,
 };
 use crate::scheduler::tests::test_types::{CronCatchUpTestCase, TickTestCase};
+
+/// Counting years of per-minute times stops at the limit well inside one scheduler cycle.
+const MISSED_COUNT_BUDGET: Duration = Duration::from_secs(2);
 
 #[test]
 fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_ticks() {
@@ -141,7 +144,11 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
             plan.actions
                 .iter()
                 .find_map(|action| action.missed)
-                .map(|missed| (missed.count, missed.first.timestamp(), missed.last.timestamp())),
+                .map(|missed| (
+                    missed.count,
+                    missed.first.timestamp(),
+                    missed.last.timestamp()
+                )),
             test_case.expected_missed,
             "{}",
             test_case.description
@@ -182,12 +189,9 @@ fn given_durable_schedule_state_when_time_advances_then_decisions_preserve_due_t
     }
 }
 
-/// Counting a catch-up's missed times steps through each one; a cursor reset years back on a per-minute schedule stops
-/// counting at the limit well inside one scheduler cycle.
-const MISSED_COUNT_BUDGET: Duration = Duration::from_secs(2);
-
 #[test]
-fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_counts_them_up_to_the_limit() {
+fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_counts_them_up_to_the_limit()
+ {
     let utc = |text: &str| DateTime::parse_from_rfc3339(text).expect("time").to_utc();
     let test_cases = [
         CronCatchUpTestCase {
@@ -220,7 +224,11 @@ fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_count
             last_tick_for: "2016-03-01T00:00:00Z",
             now: "2026-03-01T00:00:30Z",
             expected_tick: "2026-03-01T00:00:00Z",
-            expected_missed: Some((MISSED_COUNT_LIMIT as i64 + 1, "2016-03-01T00:01:00Z", "2026-02-28T23:59:00Z")),
+            expected_missed: Some((
+                MISSED_COUNT_LIMIT as i64 + 1,
+                "2016-03-01T00:01:00Z",
+                "2026-02-28T23:59:00Z",
+            )),
         },
     ];
     for test_case in test_cases {
@@ -246,13 +254,27 @@ fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_count
         let started = Instant::now();
         let plan = plan_ticks(&trigger, &state, utc(test_case.now)).expect("plan cron");
         let elapsed = started.elapsed();
-        assert!(elapsed < MISSED_COUNT_BUDGET, "{}: took {elapsed:?}", test_case.description);
+        assert!(
+            elapsed < MISSED_COUNT_BUDGET,
+            "{}: took {elapsed:?}",
+            test_case.description
+        );
         let [action] = plan.actions.as_slice() else {
-            panic!("{}: one tick, got {:?}", test_case.description, plan.actions);
+            panic!(
+                "{}: one tick, got {:?}",
+                test_case.description, plan.actions
+            );
         };
-        assert_eq!(action.scheduled_for, utc(test_case.expected_tick), "{}", test_case.description);
         assert_eq!(
-            action.missed.map(|missed| (missed.count, missed.first, missed.last)),
+            action.scheduled_for,
+            utc(test_case.expected_tick),
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            action
+                .missed
+                .map(|missed| (missed.count, missed.first, missed.last)),
             test_case
                 .expected_missed
                 .map(|(count, first, last)| (count, utc(first), utc(last))),

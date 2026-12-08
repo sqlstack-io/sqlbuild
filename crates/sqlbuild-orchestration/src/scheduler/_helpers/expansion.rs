@@ -6,8 +6,8 @@ use chrono::{DateTime, Utc};
 
 use crate::declarations::models::{Schedule, TriggerDefinition};
 use crate::scheduler::constants::MISSED_COUNT_LIMIT;
-use crate::scheduler::main::_previous_cron_time::previous_cron_time;
 use crate::scheduler::main::_next_cron_time::next_cron_time;
+use crate::scheduler::main::_previous_cron_time::previous_cron_time;
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::scheduler::main::parse_cron::parse_cron;
 use crate::scheduler::models::MissedTimes;
@@ -29,9 +29,7 @@ pub(crate) fn latest_occurrence(
     }
 }
 
-/// The due times after `after` and before `latest` that a catch-up tick at `latest` folds in, or none when
-/// `latest` is the only one due. A calendar counts its times; a cron schedule steps through each, up to
-/// `MISSED_COUNT_LIMIT`.
+/// The due times between `after` and `latest` that a catch-up tick at `latest` folds in, counted up to `MISSED_COUNT_LIMIT`; none when only `latest` is due.
 pub(crate) fn missed_times(
     trigger: &TriggerDefinition,
     after: DateTime<Utc>,
