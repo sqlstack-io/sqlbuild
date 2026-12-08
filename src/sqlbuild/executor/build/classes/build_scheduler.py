@@ -1706,7 +1706,8 @@ class BuildScheduler:
                     ModelExecutionResult,
                     self._node_error_result(key=key, connection=connection, error=error),
                 )
-        if result.status == ExecutionStatus.FAILED:
+        timed_out: bool = deadline is not None and deadline.expired
+        if result.status == ExecutionStatus.FAILED and not timed_out:
             result = self._named_unbuilt_functions(key=key, connection=connection, result=result)
         if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
