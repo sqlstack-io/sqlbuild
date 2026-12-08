@@ -1778,3 +1778,22 @@ class SeparateMemoryProjectsTestCase:
     description: str
     # The plan reason of every model of a second `:memory:` project after the first one builds.
     expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class MemoryTargetsTestCase:
+    description: str
+    # The project's targets: `dev` builds, then `ci` plans in the same process.
+    targets_toml: str
+    # The plan reason of every model of `ci` after `dev` builds.
+    expected_reasons: dict[str, str]
+
+
+@dataclass(frozen=True)
+class MemoryReviewTestCase:
+    description: str
+    # The branch edit the review builds and compares.
+    edited_files: dict[str, str]
+    expected_exit_code: int
+    expected_status: str
+    expected_node_statuses: dict[str, str]

@@ -46,6 +46,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    DUCKDB_ATTACH_TYPE,
     DUCKDB_DATABASE_KEY,
     DUCKDB_INTERNAL_ERROR_CLASS_NAME,
     DUCKDB_MEMORY_DATABASE,
@@ -1116,10 +1117,11 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             reattach_invalidated(
                 raw_connection=shared.raw_connection,
                 attach_sqls={
-                    str(entry.get("alias") or Path(str(entry["path"])).stem): (
-                        self.duckdb_build_attach_sql(entry)
-                    )
+                    _quote_duckdb_identifier(
+                        str(entry.get("alias") or Path(str(entry["path"])).name.split(".")[0])
+                    ): self.duckdb_build_attach_sql(entry)
                     for entry in config.get("attach", [])
+                    if str(entry.get("type") or DUCKDB_ATTACH_TYPE).lower() == DUCKDB_ATTACH_TYPE
                 },
             )
             return shared

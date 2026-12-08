@@ -7,10 +7,7 @@ import threading
 from functools import cache
 from typing import Any
 
-from sqlbuild.adapter.contract.constants import (
-    DUCKDB_CATALOG_PROBE_SQL,
-    DUCKDB_INVALIDATED_PATTERN,
-)
+from sqlbuild.adapter.contract.constants import DUCKDB_INVALIDATED_PATTERN
 
 _LOCK: threading.Lock = threading.Lock()
 
@@ -32,23 +29,16 @@ def process_memory_connection(database: str) -> Any:
 
 
 def reattach_invalidated(*, raw_connection: Any, attach_sqls: dict[str, str]) -> None:
-    """Re-attach each attachment a failed checkpoint invalidated, so later connections work."""
+    """Attach again each quoted attachment a failed checkpoint invalidated, so later reads work."""
 
     import duckdb
 
-    if not attach_sqls:
-        return
     with _LOCK:
-        for _ in attach_sqls:
+        for quoted_name, attach_sql in attach_sqls.items():
             try:
-                _ = raw_connection.execute(DUCKDB_CATALOG_PROBE_SQL).fetchall()
-                return
+                _ = raw_connection.execute(f"SHOW TABLES FROM {quoted_name}").fetchall()
             except duckdb.IOException as error:
-                invalidated: re.Match[str] | None = re.search(
-                    DUCKDB_INVALIDATED_PATTERN, str(error)
-                )
-                if invalidated is None or invalidated.group(1) not in attach_sqls:
+                if re.search(DUCKDB_INVALIDATED_PATTERN, str(error)) is None:
                     raise
-                _ = raw_connection.execute(f"DETACH {invalidated.group(1)}")
-                _ = raw_connection.execute(attach_sqls[invalidated.group(1)])
-        _ = raw_connection.execute(DUCKDB_CATALOG_PROBE_SQL).fetchall()
+                _ = raw_connection.execute(f"DETACH {quoted_name}")
+                _ = raw_connection.execute(attach_sql)

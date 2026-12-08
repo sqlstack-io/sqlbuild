@@ -54,6 +54,11 @@ class ContendedConnectTestCase:
 @dataclass(frozen=True)
 class InvalidatedAttachmentTestCase:
     description: str
+    filename: str
+    # Extra keys of the attach entry, beside its path.
+    attach_options: dict[str, str]
+    # How the SQL names the attached database.
+    quoted_name: str
     # What the failed checkpoint said, then what the next connection read from the attachment.
     expected_output: list[str]
 

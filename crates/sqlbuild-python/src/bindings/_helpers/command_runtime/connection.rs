@@ -29,6 +29,7 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
+use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
@@ -132,7 +133,7 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Anchor local database files to the project; DuckDB `:memory:` becomes the in-memory database of the project's target `inputs` select, one per process.
+/// Anchor local database files to the project; DuckDB `:memory:` becomes the in-memory database of the project's selected connection, one per process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -153,15 +154,10 @@ pub(crate) fn anchor_local_database_path<'py>(
             .extract::<String>()
             .is_ok_and(|text| text == DUCKDB_MEMORY_DATABASE)
     {
-        let target: Option<String> = if inputs.discovered_inputs.is_none() {
-            inputs.selected_target.extract()?
-        } else {
-            selected_target_name(inputs)?
-        };
         let digest: String = stable_identity_hash(&format!(
             "{}\0{}",
             state_dir.to_string_lossy(),
-            target.unwrap_or_default()
+            memory_connection_identity(config, inputs)?
         ));
         return config.set_item(
             &path_key,
@@ -175,6 +171,33 @@ pub(crate) fn anchor_local_database_path<'py>(
         config.set_item(&path_key, anchored)?;
     }
     Ok(())
+}
+
+/// What keys a `:memory:` database: the selected target's named connection, else the resolved settings, attachments included.
+fn memory_connection_identity(
+    config: &Bound<'_, PyDict>,
+    inputs: WarehouseInputs<'_, '_>,
+) -> PyResult<String> {
+    let py: Python<'_> = config.py();
+    if !inputs.discovered_inputs.is_none()
+        && let Some(target) = selected_target_name(inputs)?
+    {
+        let target_config: Bound<'_, PyAny> = resolve_target_config(
+            py,
+            &native_field(inputs.discovered_inputs, "project_config")?,
+            &native_field(inputs.discovered_inputs, "local_config")?,
+            &PyString::new(py, &target).into_any(),
+        )?;
+        if let Some(name) =
+            native_field(&target_config, "connection_name")?.extract::<Option<String>>()?
+        {
+            return Ok(format!("connection\0{name}"));
+        }
+    }
+    Ok(format!(
+        "settings\0{}",
+        sorted_dumps(config.as_any(), (",", ":"), true)?
+    ))
 }
 
 /// The file a local path names: `~` expanded, then `project_dir / path` when still relative.

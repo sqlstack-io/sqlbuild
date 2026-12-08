@@ -35,9 +35,11 @@ database = ":memory:"
 ```
 
 An in-memory database lasts as long as the `sqb` process. Every connection, concurrent worker and
-build of the same target in that process uses the same database, so models, cursors and run
-history carry over between them; another target or project gets its own. When the process exits,
-the data is gone, and the next command starts empty.
+build in that process that uses the same connection uses the same database, so models, cursors and
+run history carry over between them. Targets on the same `:memory:` connection share one database,
+as they would share a database file. A target on another connection, or with its own inline
+connection settings, gets its own, and so does another project. When the process exits, the data
+is gone, and the next command starts empty.
 
 Each in-memory database stays open until the process exits, so a long-running process that serves
 many projects should use database files instead.
