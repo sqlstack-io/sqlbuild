@@ -21,7 +21,8 @@ use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
 
 #[test]
-fn given_job_group_events_stored_with_the_old_spelling_when_delivered_then_they_read_with_the_new() {
+fn given_job_group_events_stored_with_the_old_spelling_when_delivered_then_they_read_with_the_new()
+{
     let test_cases = [
         StoredRunKindTestCase {
             description: "SQLite: a run failure stored with run_kind group",
@@ -130,8 +131,7 @@ fn given_job_group_events_stored_with_the_old_spelling_when_delivered_then_they_
                     )
                 });
             assert_eq!(
-                read[test_case.expected_field.0],
-                test_case.expected_field.1,
+                read[test_case.expected_field.0], test_case.expected_field.1,
                 "{}: it reads with the new spelling",
                 test_case.description
             );

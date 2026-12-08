@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -155,7 +155,8 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
 }
 
 #[test]
-fn given_a_job_group_run_stored_with_kind_group_when_the_server_advances_it_then_its_member_claims() {
+fn given_a_job_group_run_stored_with_kind_group_when_the_server_advances_it_then_its_member_claims()
+{
     let test_cases = [
         StoredJobGroupRequestTestCase {
             description: "SQLite",

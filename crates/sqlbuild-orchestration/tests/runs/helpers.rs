@@ -660,8 +660,12 @@ pub(crate) async fn respell_stored_member_retry(store: &ControlStore, run_id: Uu
     .await
     .remove(0);
     let mut authored: Value = json_column(&row["authored_json"]);
-    let request = authored["request"].as_object_mut().expect("an authored request");
-    let group_run_id = request.remove("job_group_run_id").expect("the job group run");
+    let request = authored["request"]
+        .as_object_mut()
+        .expect("an authored request");
+    let group_run_id = request
+        .remove("job_group_run_id")
+        .expect("the job group run");
     request.insert("group_run_id".into(), group_run_id);
     let transaction = begin(store, TransactionMode::Write).await.expect("write");
     let (transaction, _) = query(
