@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.323.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.323.0...v0.323.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* a failed run says why with a reason code, and a refused report names its field ([#2064](https://github.com/sqlstack-io/sqlbuild/issues/2064)) ([ec51743](https://github.com/sqlstack-io/sqlbuild/commit/ec51743132863fff0cce47e8d3713ca3468227e8))
+
 ## [0.323.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.322.0...v0.323.0) (2026-12-08)
 
 
