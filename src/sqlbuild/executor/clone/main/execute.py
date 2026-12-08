@@ -104,7 +104,10 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
         inputs=inputs, clonable_entries=clonable_entries
     )
     _ = _report_phase(
-        inputs=inputs, phase="inspected", started=inspecting, count=len(clonable_entries)
+        inputs=inputs,
+        phase="inspected",
+        started=inspecting,
+        count=len(clonable_entries) + len(inputs.dependency_locations),
     )
     available_keys: set[CompiledObjectKey] = {
         key

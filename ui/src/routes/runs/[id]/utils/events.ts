@@ -30,7 +30,8 @@ export function phaseSeconds(ms: number): string {
 
 const PHASE_TEXT: Record<string, (p: RunEventPhase) => string> = {
 	discovered: () => 'Discovered project',
-	compiled: (p) => (p.count === null ? 'Compiled project' : `Compiled project · ${plural(p.count, 'model', 'models')}`),
+	// A clone compiles once per target, named in `name`.
+	compiled: (p) => [p.name ? `Compiled project for target ${p.name}` : 'Compiled project', p.count === null ? null : plural(p.count, 'model', 'models')].filter(Boolean).join(' · '),
 	matched: () => 'Matched published snapshot',
 	discovered_set: (p) => `Used discovered set ${p.name ?? ''}${p.count === null ? '' : ` · ${plural(p.count, 'item', 'items')}`}`,
 	connected: (p) => `Connected to ${p.name ?? 'the warehouse'}`,

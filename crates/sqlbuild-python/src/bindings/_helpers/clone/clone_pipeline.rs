@@ -151,7 +151,7 @@ pub(crate) fn timed_clone_pipeline<'py>(
             publish_invocation_phase(
                 py,
                 &InvocationPhase {
-                    detail: Some(format!("target {}", target.str()?)),
+                    name: Some(target.str()?.to_string()),
                     ..phase_since(COMPILED_PHASE, started)
                 },
             )?;
