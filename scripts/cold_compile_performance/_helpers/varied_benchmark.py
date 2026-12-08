@@ -7,6 +7,7 @@ from pathlib import Path
 
 from scripts.cold_compile_performance._helpers.dense_project import dense_model_name
 from scripts.cold_compile_performance._helpers.varied_project import write_varied_compile_project
+from scripts.cold_compile_performance.constants import VARIED_EDIT_ATTEMPTS
 from scripts.cold_compile_performance.exceptions import CompileBenchmarkFixtureError
 from sqlbuild._native import (
     Rule,
@@ -22,9 +23,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     _run_fresh_process_compile_benchmark,
     fresh_process_compile_cache_metrics,
 )
-
-# Each edit compile runs this many times from the same pre-edit cache, and the fastest is timed.
-EDIT_ATTEMPTS: int = 3
 
 
 def run_varied_cache_benchmark(
@@ -126,12 +124,12 @@ def _measure_edit(
 def _measure_fastest_edit(
     *, project_dir: Path, label: str, budget: float
 ) -> FreshProcessCompileBenchmarkResult:
-    """The fastest edit compile, so one slow slice cannot fail the budget; memory is the highest."""
+    """Time the fastest of several edit compiles from one pre-edit cache, with peak memory."""
     target: Path = project_dir / "target"
     saved: Path = project_dir.parent / f"{label}-target"
     _ = shutil.copytree(target, saved, symlinks=True)
     attempts: list[FreshProcessCompileBenchmarkResult] = []
-    for attempt in range(EDIT_ATTEMPTS):
+    for attempt in range(VARIED_EDIT_ATTEMPTS):
         if attempt:
             shutil.rmtree(target)
             _ = shutil.copytree(saved, target, symlinks=True)
