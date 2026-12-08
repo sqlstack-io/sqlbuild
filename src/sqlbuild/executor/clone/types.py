@@ -27,6 +27,12 @@ class CloneItemStartCallback(Protocol):
     def __call__(self, *, name: str) -> None: ...
 
 
+class ClonePhaseCallback(Protocol):
+    """Told each preparation step the clone finished, its seconds and how much it covered."""
+
+    def __call__(self, *, phase: str, seconds: float, count: int) -> None: ...
+
+
 class CloneFingerprintProgressCallback(Protocol):
     def __call__(
         self, *, completed: int, total: int, pending_identities: tuple[str, ...]

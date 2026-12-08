@@ -175,15 +175,17 @@ fn command_request<'py>(
         ));
     }
     let mut request = Invocation::new(&args)?.value(route.arguments[0].source)?;
-    if command == RunCommand::Build {
-        request = replaced(
+    request = match command {
+        RunCommand::Build => replaced(
             &request,
             &[
                 ("discovered_inputs", discovered.clone()),
                 ("compiled_project", compiled.clone()),
             ],
-        )?;
-    }
+        )?,
+        RunCommand::Clone => replaced(&request, &[("discovered_inputs", discovered.clone())])?,
+        _ => request,
+    };
     let given: BTreeSet<String> = settings.keys().cloned().collect();
     let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
         job,

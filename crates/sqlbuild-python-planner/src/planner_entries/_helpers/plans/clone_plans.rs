@@ -4,6 +4,7 @@ use crate::planner_entries::_helpers::entries::values::native;
 use crate::planner_entries::_helpers::entries::values::planner_model;
 use crate::planner_entries::_helpers::entries::values::planner_type;
 use crate::planner_entries::_helpers::entries::values::string;
+use crate::planner_entries::constants::PLANNING_PHASE;
 use crate::planner_entries::models::ModelPlanContext;
 use crate::planner_entries::types::PhaseTimings;
 use crate::planner_identity::main::build_compiled_function_fingerprint_sql::build_compiled_function_fingerprint_sql;
@@ -29,6 +30,9 @@ use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
+use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -59,8 +63,6 @@ const VIEW_MATERIALIZATION: &str = "view";
 const GRAPH_ARGUMENTS: [&str; 4] = ["selected", "upstream", "is_clonable", "is_view"];
 /// The clone phase that reads source columns from the warehouse.
 const SOURCE_INSPECTION_PHASE: &str = "source_inspection";
-/// The clone phase that plans entries from the compiled projects.
-const PLANNING_PHASE: &str = "planning";
 
 /// Whether a model is explicitly disabled with a boolean `enabled = false`.
 fn disabled_model(model: &Bound<'_, PyAny>) -> PyResult<bool> {
@@ -615,6 +617,7 @@ pub(crate) fn timed_clone_planning<'py>(
     let inspection_started = started_step(READING_WAREHOUSE);
     let resolution = clone_resolution((&project, &plan), &destination_sources, &reads)?;
     let inspection_seconds = inspection_started.elapsed().as_secs_f64();
+    publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, inspection_started))?;
     started_step(BUILDING_ENTRIES);
     let models = clone_model_entries((&project, &plan), &dialect, &resolution)?;
     let seeds = seed_entries(&project, "key", &native_field(&plan, "selected_keys")?)?;

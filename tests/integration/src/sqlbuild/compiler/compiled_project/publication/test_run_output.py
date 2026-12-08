@@ -5,6 +5,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
@@ -417,6 +418,50 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
                 ("node", False),
             ),
             expected_planned="1 Python node",
+        ),
+        PhaseEventsTestCase(
+            "a clone job discovers the project once and reports each step before its first node",
+            "SELECT 1 AS amount",
+            "SELECT amount FROM main.orders",
+            "success",
+            [(7,)],
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n'
+                    '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                    '[targets.development]\nschema = "main"\n'
+                    "[targets.development.clone]\nallow_as_clone_destination = true\n"
+                    '[targets.production]\nschema = "prod"\n'
+                    "[targets.production.clone]\nallow_as_clone_origin = true\n"
+                ),
+            },
+            default_job_files={
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\ndescription = "Copy orders from production."\n'
+                    'select = "orders"\n\n[clone]\nfrom = "production"\n'
+                ),
+            },
+            warehouse_setup=lambda path: (
+                duckdb.connect(str(path))
+                .execute("CREATE SCHEMA prod; CREATE TABLE prod.orders AS SELECT 7 AS amount")
+                .close()
+            ),
+            expected_phases=(
+                ("discovered", True),
+                ("compiled", True),
+                ("matched", True),
+                ("connected", True),
+                ("compiled", True),
+                ("compiled", True),
+                ("inspected", True),
+                ("planned", True),
+                ("started_execution", False),
+                ("prepared_destination", True),
+                ("inspected", True),
+                ("compared_origins", True),
+                ("node", False),
+            ),
+            expected_planned="1 selected",
         ),
     ],
     ids=lambda case: case.description,

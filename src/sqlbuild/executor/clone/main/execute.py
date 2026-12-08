@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from sqlbuild._native import (
     CloneSourcePlanEntry,
     CompiledObjectKey,
@@ -56,9 +58,16 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
         *inputs.destination_model_entries,
         *inputs.destination_function_entries,
     )
+    preparing: float = time.monotonic()
     _ = prepare_clone_destination(
         inputs=inputs,
         destination_entries=destination_entries,
+    )
+    _ = _report_phase(
+        inputs=inputs,
+        phase="prepared_destination",
+        started=preparing,
+        count=len(destination_entries),
     )
 
     destination_entries_by_key: dict[
@@ -90,8 +99,12 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
         )
         is not None
     )
+    inspecting: float = time.monotonic()
     relation_lookup: RelationLookup = build_clone_relation_lookup(
         inputs=inputs, clonable_entries=clonable_entries
+    )
+    _ = _report_phase(
+        inputs=inputs, phase="inspected", started=inspecting, count=len(clonable_entries)
     )
     available_keys: set[CompiledObjectKey] = {
         key
@@ -105,16 +118,21 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
     origins_by_key: dict[
         CompiledObjectKey, CloneSourcePlanEntry | SeedPlanEntry | ModelPlanEntry
     ] = {destination.key: origin for destination, origin in clonable_entries}
-    older_tables: frozenset[str] = (
-        older_origin_tables(
+    older_tables: frozenset[str] = frozenset()
+    if inputs.skip_stale_inputs and inputs.query_change_tracking:
+        comparing: float = time.monotonic()
+        older_tables = older_origin_tables(
             origin_model_entries=inputs.origin_model_entries,
             destination_model_entries=inputs.destination_model_entries,
             adapter=inputs.adapter,
             connection=inputs.destination_connection,
         )
-        if inputs.skip_stale_inputs and inputs.query_change_tracking
-        else frozenset()
-    )
+        _ = _report_phase(
+            inputs=inputs,
+            phase="compared_origins",
+            started=comparing,
+            count=len(inputs.origin_model_entries),
+        )
     results: list[CloneItemResult] = run_clone_items(
         entries=ordered_destination_entries,
         inputs=inputs,
@@ -128,3 +146,10 @@ def _execute_clone(*, inputs: CloneExecutionInput) -> CloneExecutionResult:
         ),
     )
     return finish_clone(results=results, inputs=inputs)
+
+
+def _report_phase(*, inputs: CloneExecutionInput, phase: str, started: float, count: int) -> None:
+    """Tell `inputs.on_phase` that `phase`, begun at monotonic `started`, finished."""
+
+    if inputs.on_phase is not None:
+        inputs.on_phase(phase=phase, seconds=time.monotonic() - started, count=count)
