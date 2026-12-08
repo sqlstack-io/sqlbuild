@@ -51,7 +51,7 @@
 			<tr>
 				<td class="nowrap">{formatStamp(t.scheduledFor)}</td>
 				<td class="nowrap faint">{t.evaluatedAt ? formatStamp(t.evaluatedAt) : 'not yet'}</td>
-				<td title={tickOutcomeHelp[t.outcome]}><StatusLabel muted tone={tickOutcomeTone[t.outcome]} label={tickOutcomeText[t.outcome]} />{#if t.missed}<span class="sb-tag warn ml-1.5" title="No server ran the scheduler from {formatStamp(t.missed.firstAt)} until after {formatStamp(t.missed.lastAt)}, so this one run stands for every time due from {formatStamp(t.missed.firstAt)} to its own">{missedText(t.missed)}</span>{/if}</td>
+				<td title={tickOutcomeHelp[t.outcome]}><StatusLabel muted tone={tickOutcomeTone[t.outcome]} label={tickOutcomeText[t.outcome]} />{#if t.missed}<span class="sb-tag warn ml-1.5" title="No tick ran for the times due from {formatStamp(t.missed.firstAt)} to {formatStamp(t.missed.lastAt)}, so this one run stands for them and its own">{missedText(t.missed)}</span>{/if}</td>
 				<td class="mono">
 					{#if t.runId}<a href={to(`/runs/${t.runId}`)} title={t.runId}>{shortRunId(t.runId)}</a>
 					{:else if t.coveredByRunId}<span class="sans" title={tickOutcomeHelp.covered}>Merged · <a href={to(`/runs/${t.coveredByRunId}`)} title={t.coveredByRunId}>{shortRunId(t.coveredByRunId)}</a></span>

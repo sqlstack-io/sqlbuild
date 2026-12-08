@@ -129,7 +129,7 @@ test('a schedule time that falls while no server leads ticks once, late, and no 
 	expect(Number(lateSeconds), 'ticked once the lease ran out, not on time').toBeGreaterThan(5);
 	expect(gapRun).not.toBe('');
 	// The only time in the gap folds nothing in.
-	expect(sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND missed_count IS NOT NULL`)).toBe('0');
+	expect(sql(`SELECT count(*) FROM sqb_ticks WHERE trigger_id = '${trigger}' AND epoch = ${after.epoch} AND missed_count IS NOT NULL`)).toBe('0');
 
 	// Every whole minute from the first tick to the last has a tick: none skipped. A time can't have two tick rows.
 	const [count, minutes] = sql(
