@@ -158,11 +158,6 @@ def test_given_expression_rule_when_querying_then_duckdb_matches_nullability_exp
     "test_case",
     [
         ConnectTestCase(
-            description="connects with default in-memory database",
-            config={},
-            expected_connects=True,
-        ),
-        ConnectTestCase(
             description="connects with explicit memory database",
             config={"database": ":memory:"},
             expected_connects=True,

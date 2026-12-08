@@ -22,10 +22,21 @@ schema = "dev"
 
 | Field | Description |
 |-------|-------------|
-| `database` | Path to the DuckDB database file. Use `:memory:` for in-memory databases. |
+| `database` | Required. Path to the DuckDB database file, or `:memory:` for a throwaway in-memory database. A connection without it fails with `A701`. |
 | `extensions` | List of DuckDB extensions to install and load on connect. |
 | `settings` | Key-value pairs passed as `SET` statements on connect. |
 | `attach` | List of additional databases to attach. |
+
+## In-memory databases
+
+```toml
+[connections.local]
+database = ":memory:"
+```
+
+An in-memory database lasts as long as the `sqb` process. Every connection, concurrent worker and
+build in that process uses the same database, so models, cursors and run history carry over
+between them. When the process exits, the data is gone, and the next command starts empty.
 
 ## Extensions and settings
 

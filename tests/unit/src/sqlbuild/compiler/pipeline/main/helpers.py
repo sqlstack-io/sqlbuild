@@ -139,4 +139,4 @@ class SlowConnectionDuckDbAdapter(DuckDbAdapter):
     def connect(self, config: dict[str, Any]) -> Any:
         del config
         self._clock.advance(self._connection_seconds)
-        return super().connect({})
+        return super().connect({"database": ":memory:"})

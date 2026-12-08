@@ -263,7 +263,7 @@ def test_given_catalog_connection_when_resolving_then_only_its_own_named_layers_
     [
         NamedConnectionBehaviorTestCase(
             description="local-only connection reference",
-            expected_connection={"database": ":memory:", "custom": "kept"},
+            expected_connection={"database": ":memory:sqlbuild", "custom": "kept"},
         )
     ],
     ids=lambda case: case.description,
@@ -295,7 +295,7 @@ def test_given_local_only_named_connection_when_resolving_then_it_is_allowed(
     [
         NamedConnectionBehaviorTestCase(
             description="kind names the adapter and stays out of the driver's settings",
-            expected_connection={"database": ":memory:"},
+            expected_connection={"database": ":memory:sqlbuild"},
         )
     ],
     ids=lambda case: case.description,
@@ -604,7 +604,7 @@ def test_given_target_without_connection_when_resolving_target_then_it_fails_bef
                 targets={"dev": TargetConfig(schema="main")},
             ),
             local_config=LocalConfig(),
-            expected_connection={"database": ":memory:"},
+            expected_connection={"database": ":memory:sqlbuild"},
         ),
         ExplicitMemoryConnectionTestCase(
             description="top level in-memory connection without a target",
@@ -612,7 +612,7 @@ def test_given_target_without_connection_when_resolving_target_then_it_fails_bef
                 name="shop", adapter="duckdb", connection={"database": ":memory:"}
             ),
             local_config=LocalConfig(),
-            expected_connection={"database": ":memory:"},
+            expected_connection={"database": ":memory:sqlbuild"},
         ),
         ExplicitMemoryConnectionTestCase(
             description="local top level in-memory connection",
@@ -623,7 +623,7 @@ def test_given_target_without_connection_when_resolving_target_then_it_fails_bef
                 targets={"dev": TargetConfig(schema="main")},
             ),
             local_config=LocalConfig(connection={"database": ":memory:"}),
-            expected_connection={"database": ":memory:"},
+            expected_connection={"database": ":memory:sqlbuild"},
         ),
         ExplicitMemoryConnectionTestCase(
             description="inline target in-memory connection",
@@ -634,7 +634,7 @@ def test_given_target_without_connection_when_resolving_target_then_it_fails_bef
                 targets={"dev": TargetConfig(schema="main", connection={"database": ":memory:"})},
             ),
             local_config=LocalConfig(),
-            expected_connection={"database": ":memory:"},
+            expected_connection={"database": ":memory:sqlbuild"},
         ),
     ],
     ids=lambda case: case.description,

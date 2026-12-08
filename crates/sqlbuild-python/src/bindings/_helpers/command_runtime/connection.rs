@@ -11,8 +11,8 @@ use pyo3::prelude::{
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::command_connection::constants::{
-    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS,
-    DUCKDB_MEMORY_DATABASE,
+    CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
+    DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE,
 };
 use sqlbuild_config::command_connection::main::missing_connection_error::missing_connection_error;
 use sqlbuild_config::command_connection::main::snowflake_key_warning::snowflake_key_warning;
@@ -128,7 +128,7 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Make a relative local database file path, and its local attachments, relative to the project directory.
+/// Anchor local database files to the project; DuckDB `:memory:` becomes the process's shared one.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -143,6 +143,13 @@ pub(crate) fn anchor_local_database_path<'py>(
     let Some(database) = config.get_item(&path_key)? else {
         return Ok(());
     };
+    if adapter_name.str()?.extract::<String>()? == DUCKDB_ADAPTER
+        && database
+            .extract::<String>()
+            .is_ok_and(|text| text == DUCKDB_MEMORY_DATABASE)
+    {
+        return config.set_item(&path_key, DUCKDB_PROCESS_MEMORY_DATABASE);
+    }
     if let Some(anchored) = anchored_file_path(&database, project_dir)? {
         config.set_item(&path_key, anchored)?;
     }
@@ -159,7 +166,7 @@ fn anchored_file_path<'py>(
         return Ok(None);
     }
     let text: String = value.extract()?;
-    if text == DUCKDB_MEMORY_DATABASE {
+    if text.starts_with(DUCKDB_MEMORY_DATABASE) {
         return Ok(None);
     }
     if let Some(rest) = home_relative_rest(&text) {
@@ -236,7 +243,7 @@ pub(crate) fn local_database_files(
     if let Some(value) = config.get_item(&key)?
         && let Ok(file) = value.extract::<String>()
         && !file.is_empty()
-        && file != DUCKDB_MEMORY_DATABASE
+        && !file.starts_with(DUCKDB_MEMORY_DATABASE)
         && !file.contains(URL_SCHEME_SEPARATOR)
         && !file.starts_with(MOTHERDUCK_PATH_PREFIX)
     {
@@ -249,7 +256,7 @@ pub(crate) fn local_database_files(
             if let Ok(mapping) = entry?.cast_into::<PyDict>()
                 && let Some(value) = local_attach_file(&mapping)?
                 && let Ok(file) = value.extract::<String>()
-                && file != DUCKDB_MEMORY_DATABASE
+                && !file.starts_with(DUCKDB_MEMORY_DATABASE)
             {
                 files.push(file);
             }

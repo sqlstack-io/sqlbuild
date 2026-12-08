@@ -21,6 +21,7 @@ from sqlbuild._native import (
     SqlValue,
     render_insert_source_freshness_records_sql,
 )
+from sqlbuild.adapter.contract._helpers.process_memory_databases import process_memory_connection
 from sqlbuild.adapter.contract._helpers.seed_csv import get_seed_csv_null_values
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
@@ -42,7 +43,10 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    DUCKDB_DATABASE_KEY,
     DUCKDB_INTERNAL_ERROR_CLASS_NAME,
+    DUCKDB_MEMORY_DATABASE,
+    DUCKDB_MISSING_DATABASE_CODE,
     DUCKDB_MISSING_OBJECT_MARKER,
     DUCKDB_NOT_FOUND_ERROR_CLASS_NAMES,
     DUCKDB_STORAGE_VERSION_KEY,
@@ -1091,11 +1095,21 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         return self._quote_sql_string(value)
 
     def connect(self, config: dict[str, Any]) -> Any:
-        """Open DuckDB, waiting up to five seconds for another process's database file lock."""
+        """Open DuckDB; `:memory:x` is shared by the process, a bare `:memory:` is private."""
 
         import duckdb
 
-        database: str = str(config.get("database", ":memory:"))
+        if config.get(DUCKDB_DATABASE_KEY) is None:
+            raise AdapterUserError(
+                message="the DuckDB connection has no `database`",
+                code=DUCKDB_MISSING_DATABASE_CODE,
+                help="Set `database` to a file path, or `:memory:` for a throwaway database.",
+            )
+        database: str = str(config[DUCKDB_DATABASE_KEY])
+        if database.startswith(DUCKDB_MEMORY_DATABASE) and database != DUCKDB_MEMORY_DATABASE:
+            return self._configured_connection(
+                raw_connection=process_memory_connection(database), config=config
+            )
         deadline: float = time.monotonic() + 5
         while True:
             try:
