@@ -12,7 +12,9 @@ use crate::planner_changes::models::{
     BackfillAction, BackfillFacts, ChangeKind, NameSpan, RenameCandidate, SchemaChangeKind,
     SchemaColumnSource, SchemaColumns, SchemaComparison,
 };
-use crate::planner_changes::tests::helpers::{backfill, finding, pairs, quoted_span, types_equal};
+use crate::planner_changes::tests::helpers::{
+    backfill, case_only_columns, finding, pairs, quoted_span, removed_old_col, types_equal,
+};
 use crate::planner_changes::tests::test_types::{
     DecisionTestCase, MetadataChangesTestCase, MetadataTextTestCase, OriginTestCase,
     ReplayTestCase, SchemaTestCase,
@@ -271,6 +273,7 @@ fn given_columns_when_comparing_schema_then_findings_keep_python_order() {
                 type_enforcement: true,
                 inferred_schema_complete: false,
                 case_folding: false,
+                dialect: None,
             },
             expected_findings: vec![
                 finding(
@@ -313,6 +316,7 @@ fn given_columns_when_comparing_schema_then_findings_keep_python_order() {
                 type_enforcement: false,
                 inferred_schema_complete: true,
                 case_folding: true,
+                dialect: None,
             },
             expected_findings: vec![
                 finding(
@@ -333,6 +337,94 @@ fn given_columns_when_comparing_schema_then_findings_keep_python_order() {
                     Some("TEXT"),
                     Some("INTEGER"),
                 ),
+            ],
+        },
+        SchemaTestCase {
+            description: "DuckDB matches a declared name differing only in case and keeps other spellings",
+            columns: case_only_columns("Order_ID"),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("duckdb"),
+            },
+            expected_findings: removed_old_col(),
+        },
+        SchemaTestCase {
+            description: "BigQuery matches a declared name differing only in case",
+            columns: case_only_columns("Order_ID"),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("bigquery"),
+            },
+            expected_findings: removed_old_col(),
+        },
+        SchemaTestCase {
+            description: "Databricks matches a declared name differing only in case",
+            columns: case_only_columns("Order_ID"),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("databricks"),
+            },
+            expected_findings: removed_old_col(),
+        },
+        SchemaTestCase {
+            description: "PostgreSQL matches an unquoted declared name it folds",
+            columns: case_only_columns("Order_ID"),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("postgres"),
+            },
+            expected_findings: removed_old_col(),
+        },
+        SchemaTestCase {
+            description: "PostgreSQL keeps a quoted declared name exact",
+            columns: case_only_columns("\"Order_ID\""),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("postgres"),
+            },
+            expected_findings: vec![
+                finding(
+                    (
+                        SchemaChangeKind::ColumnAdded,
+                        "Order_ID",
+                        SchemaColumnSource::Yml,
+                    ),
+                    Some("BIGINT"),
+                    None,
+                ),
+                removed_old_col()[0].clone(),
+            ],
+        },
+        SchemaTestCase {
+            description: "ClickHouse keeps names exact",
+            columns: case_only_columns("Order_ID"),
+            comparison: SchemaComparison {
+                type_enforcement: true,
+                inferred_schema_complete: true,
+                case_folding: false,
+                dialect: Some("clickhouse"),
+            },
+            expected_findings: vec![
+                finding(
+                    (
+                        SchemaChangeKind::ColumnAdded,
+                        "Order_ID",
+                        SchemaColumnSource::Yml,
+                    ),
+                    Some("BIGINT"),
+                    None,
+                ),
+                removed_old_col()[0].clone(),
             ],
         },
     ];

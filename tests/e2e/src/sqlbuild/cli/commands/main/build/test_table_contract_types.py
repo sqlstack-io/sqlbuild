@@ -36,6 +36,9 @@ SNAPSHOT: str = (
 )
 REORDERED: str = "order_id (type BIGINT), ordered_at (type TIMESTAMP), amount (type DECIMAL(18,3))"
 LISTED_SELECT: str = 'SELECT order_id, amount, ordered_at FROM __source("raw_orders")\n'
+CASE_ONLY_RESPELLED: str = (
+    "ordered_at (type TIMESTAMP), Order_ID (type BIGINT), amount (type DECIMAL(18,3))"
+)
 
 
 @pytest.mark.parametrize(
@@ -235,6 +238,20 @@ def test_given_contract_declaring_another_order_when_creating_then_declared_colu
             expected_action="incremental_merge",
             expected_columns=("ordered_at", "order_id", "amount"),
         ),
+        DeclaredOrderChangeE2ETestCase(
+            description="a built incremental declared again with a key differing only in case",
+            materialization="incremental, incremental_strategy merge, unique_key order_id",
+            reordered_columns=CASE_ONLY_RESPELLED,
+            expected_action="incremental_merge",
+            expected_columns=("ordered_at", "order_id", "amount"),
+        ),
+        DeclaredOrderChangeE2ETestCase(
+            description="a built snapshot declared again with a key differing only in case",
+            materialization=SNAPSHOT,
+            reordered_columns=CASE_ONLY_RESPELLED,
+            expected_action="snapshot",
+            expected_columns=("ordered_at", "order_id", "amount", "valid_from", "valid_to"),
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -269,5 +286,7 @@ def test_given_built_model_when_only_declared_order_changes_then_table_is_not_re
     assert [(model["name"], model["action"]) for model in models] == [
         ("orders", test_case.expected_action)
     ]
+    assert models[0]["reason"] != "schema_changed", models[0]
+    assert not models[0].get("schema_findings"), models[0]
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
     assert built_table_columns(project_dir=project_dir) == test_case.expected_columns

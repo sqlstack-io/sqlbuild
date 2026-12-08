@@ -36,7 +36,7 @@ pub(super) struct DecisionTestCase {
 pub(super) struct SchemaTestCase {
     pub(super) description: &'static str,
     pub(super) columns: SchemaColumns,
-    pub(super) comparison: SchemaComparison,
+    pub(super) comparison: SchemaComparison<'static>,
     pub(super) expected_findings: Vec<SchemaFindingRow>,
 }
 

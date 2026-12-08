@@ -551,6 +551,7 @@ fn schema_findings_of<'py>(
             type_enforcement,
             inferred_schema_complete,
             case_folding: dialect_name.as_deref() == Some(CASE_FOLDING_DIALECT),
+            dialect: dialect_name.as_deref(),
         },
         (&mut types_equal, &mut single_family_type),
     )
