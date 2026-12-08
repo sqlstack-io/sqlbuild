@@ -107,14 +107,16 @@ A `missing_secrets` location publishes and runs jobs whose nodes have their secr
 publishes it reports the providers missing secrets, with their variables and the nodes that use
 them, and prints them in its output. Its page in the UI lists them, and the Overview shows the
 problem. A run that needs one fails those nodes with `D012` before connecting to the warehouse and
-skips the nodes that read them. Set the missing variables in its env file or in the environment it
-was started with, then restart it (under `sqb dev`, `r` is enough after editing the env file); `sqb debug` in the location lists them too. A provider the target allows to miss its
+skips the nodes that read them. Set the missing variables in its env file and republish it (under
+`sqb dev`, press `r`), or set them in the environment it was started with and restart it;
+`sqb debug` in the location lists them too. A provider the target allows to miss its
 secrets shows as a note on the location's page instead.
 
 ## Provide settings and secrets
 
 A location reads provider settings from its environment and from the project's
-[env file](../concepts/project-configuration.md#env-file), which it loads once when it starts.
+[env file](../concepts/project-configuration.md#env-file), which it reads again before each
+compile, plan preview and republish.
 For a deployment, point the target at a file outside the project:
 
 ```toml
@@ -122,9 +124,9 @@ For a deployment, point the target at a file outside the project:
 env_file = "/etc/opt/sqlbuild/sqlbuild.env"
 ```
 
-The location stops at start-up with an error naming the file when it doesn't exist. Variables
-set in the container or service environment win over the file. After changing the file, restart
-the location so its compiles and plan previews use the new values. Each
+The location stops at start-up with an error naming the file when it doesn't exist. For the keys
+the file sets, its values win over the container or service environment, so a rotated secret only
+needs a change to the file: the next compile, plan preview and run use it without a restart. Each
 [worker](server.md) reads the file when its run starts.
 
 ## Republish
