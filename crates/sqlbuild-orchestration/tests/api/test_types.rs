@@ -93,6 +93,8 @@ pub(crate) struct NewerServerTestCase {
     /// The run's status once the worker tried to start, and the part its refusal names.
     pub(crate) expected_status: RunStatus,
     pub(crate) expected_unreadable: Option<&'static str>,
+    /// Whether the server answers the worker's coded failure report busy until its last attempt, then refuses the reason code with a reason, as an older release does.
+    pub(crate) busy_then_older: bool,
 }
 
 /// Where the real API is and what a newer server sets in a worker's execution.

@@ -11,11 +11,12 @@ pub enum WorkerError {
     Transport(#[from] reqwest::Error),
     #[error("worker API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
-    /// A server only refuses the shape of a worker's own report when it is older than the worker.
+    /// A server only refuses the shape of a worker's own report when it is older than the worker; the reason it gave, if any.
     #[error(
-        "the control server is older than this worker and refused its run report; upgrade the server before its workers"
+        "the control server is older than this worker and refused its run report; upgrade the server before its workers{}",
+        .0.as_ref().map(|refusal| format!(": {refusal}")).unwrap_or_default()
     )]
-    OlderServer,
+    OlderServer(Option<String>),
     #[error("worker heartbeat could not start: {0}")]
     Heartbeat(#[from] std::io::Error),
     #[error(transparent)]
