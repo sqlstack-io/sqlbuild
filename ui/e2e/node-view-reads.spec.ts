@@ -38,7 +38,6 @@ test('signals reload the node detail at most once per read of the shared checks'
 	await openNode(page, 'mock', 'fact_orders');
 	// Start a build of the node, then come back to it in history, which keeps the in-memory mock's run going.
 	await page.getByRole('button', { name: 'Build' }).first().click();
-	await expect(page.getByTestId('plan-loading')).toBeHidden({ timeout: 20_000 });
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await page.waitForURL(/\/runs\//);
 	await page.goBack();

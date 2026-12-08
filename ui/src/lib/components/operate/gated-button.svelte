@@ -14,6 +14,7 @@
 		reason,
 		busy = false,
 		hint,
+		label,
 		onclick,
 		children
 	}: {
@@ -26,6 +27,8 @@
 		busy?: boolean;
 		/** The tooltip while the button can be used. */
 		hint?: string;
+		/** The accessible name, when it says more than the visible text. */
+		label?: string;
 		onclick?: () => void;
 		children: Snippet;
 	} = $props();
@@ -35,7 +38,7 @@
 </script>
 
 <span class="gated" {title}>
-	<Button {variant} {size} disabled={needed.length > 0 || disabled || busy} {onclick} aria-busy={busy}>
+	<Button {variant} {size} disabled={needed.length > 0 || disabled || busy} {onclick} aria-busy={busy} aria-label={label}>
 		{@render children()}
 	</Button>
 </span>

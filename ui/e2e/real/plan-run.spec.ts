@@ -81,7 +81,7 @@ test('Run while the location still plans asks first, then starts a run that plan
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select raw_orders stg_orders')}`);
 	await expect(page.getByTestId('plan-loading')).toBeVisible({ timeout: 60_000 });
 
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
+	await page.getByRole('button', { name: 'Run before the plan finishes' }).click();
 	const dialog = page.getByTestId('confirm-dialog');
 	await expect(dialog).toContainText('Run without the finished plan?');
 	await expect(dialog).toContainText('The run works out its own plan when it starts, like a scheduled run.');
@@ -89,7 +89,7 @@ test('Run while the location still plans asks first, then starts a run that plan
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByTestId('plan-loading')).toBeVisible();
 
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
+	await page.getByRole('button', { name: 'Run before the plan finishes' }).click();
 	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Run anyway' }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
 	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];

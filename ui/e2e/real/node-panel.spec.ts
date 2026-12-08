@@ -36,7 +36,6 @@ test.afterAll(async () => {
 test('a run that built the long node', async ({ page }) => {
 	test.setTimeout(180_000);
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent(`sqb build --select +${NAME}`)}`);
-	await expect(page.getByTestId('plan-loading')).toBeHidden({ timeout: 60_000 });
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 60_000 });
 	runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
