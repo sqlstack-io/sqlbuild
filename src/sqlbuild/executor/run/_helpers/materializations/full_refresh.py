@@ -6,6 +6,7 @@ import contextlib
 import hashlib
 from typing import Any
 
+from sqlbuild._native import PREVIOUS_RELATION_PREFIX, REBUILD_RELATION_PREFIX
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.types import BuiltinAdapter, RelationType
@@ -23,11 +24,9 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
 )
 
-_PREVIOUS_PREFIX: str = "__sqb_prev__"
 _TABLE_RENAME_MOVES_VIEWS: frozenset[str] = frozenset(
     {BuiltinAdapter.DUCKDB, BuiltinAdapter.MOTHERDUCK}
 )
-_REBUILD_PREFIX: str = "__sqb_rebuild__"
 _SWAP_ADAPTERS: frozenset[str] = frozenset({BuiltinAdapter.SNOWFLAKE, BuiltinAdapter.CLICKHOUSE})
 
 
@@ -43,12 +42,12 @@ def resolve_full_refresh_relations(
     identifier_limit: int = adapter.maximum_identifier_length()
     rebuild_name: str = _artifact_name(
         logical_name=target_name,
-        fixed_prefix=_REBUILD_PREFIX,
+        fixed_prefix=REBUILD_RELATION_PREFIX,
         identifier_limit=identifier_limit,
     )
     previous_name: str = _artifact_name(
         logical_name=target_name,
-        fixed_prefix=_PREVIOUS_PREFIX,
+        fixed_prefix=PREVIOUS_RELATION_PREFIX,
         identifier_limit=identifier_limit,
     )
     return FullRefreshRelations(

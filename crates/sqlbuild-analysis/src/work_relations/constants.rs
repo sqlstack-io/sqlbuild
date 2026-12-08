@@ -12,15 +12,29 @@ pub const DELTA_RELATION_SUFFIX: &str = "__delta";
 pub const SNAPSHOT_DELTA_RELATION_SUFFIX: &str = "__snapshot_delta";
 /// The relation two names are swapped through.
 pub const SWAP_STAGING_RELATION_SUFFIX: &str = "__swap_staging";
+/// A delete and insert's staged delta, created before the delete.
+pub const DELETE_INSERT_RELATION_SUFFIX: &str = "__delete_insert";
+/// SQLite's rebuilt table while a column's type changes.
+pub const RETYPE_RELATION_SUFFIX: &str = "__sqlbuild_retype";
 /// Every suffix above, which ends a work relation's name.
-pub const WORK_RELATION_SUFFIXES: [&str; 6] = [
+pub const WORK_RELATION_SUFFIXES: [&str; 8] = [
     STAGING_RELATION_SUFFIX,
     REPLACED_RELATION_SUFFIX,
     TYPE_ENFORCEMENT_RELATION_SUFFIX,
     DELTA_RELATION_SUFFIX,
     SNAPSHOT_DELTA_RELATION_SUFFIX,
     SWAP_STAGING_RELATION_SUFFIX,
+    DELETE_INSERT_RELATION_SUFFIX,
+    RETYPE_RELATION_SUFFIX,
 ];
+/// A full refresh's rebuilt relation, before it replaces the model's.
+pub const REBUILD_RELATION_PREFIX: &str = "__sqb_rebuild__";
+/// A full refresh's previous relation, kept until the rebuilt one replaces it.
+pub const PREVIOUS_RELATION_PREFIX: &str = "__sqb_prev__";
+/// The copy a relation's table type changes through.
+pub const TABLE_TYPE_SWAP_PREFIX: &str = "__sqb_type_swap__";
+/// Hex digits of the name digest that ends a table-type swap copy's name, after `__`.
+pub const TABLE_TYPE_SWAP_DIGEST_HEX_DIGITS: usize = 12;
 /// Hex digits of a concurrent microbatch's batch identity after `DELTA_RELATION_SUFFIX` and `_`.
 pub const BATCH_IDENTITY_HEX_DIGITS: usize = 12;
 /// ClickHouse's partition rewrite staging, followed by a digest.

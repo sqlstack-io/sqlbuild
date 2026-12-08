@@ -227,8 +227,40 @@ pub(crate) fn read_failure_line(state: &LocationMetadataSync, failure: &ReadFail
     )
 }
 
+/// Name the build work relations a catalog page left out, each listed beside the relation it is named after.
+pub(crate) fn report_work_relations(state: &LocationMetadataSync, names: &[String]) {
+    warn_relations(state, names, "catalog work relation left out", |listed| {
+        (
+            format!("{listed}: named like a build's work relation beside its model"),
+            format!(
+                "Warehouse catalog left out {listed}: named like SQLBuild's own work relation for \
+                 a relation listed beside it. Rename it if it is a project relation.\n"
+            ),
+        )
+    });
+}
+
 /// Name the catalog relations a page skipped as unreadable; the sync goes on and reads them again next time.
 pub(crate) fn report_skipped_relations(state: &LocationMetadataSync, names: &[String]) {
+    warn_relations(state, names, "catalog relation skipped", |listed| {
+        (
+            format!("{listed}: no readable columns; read again at the next sync"),
+            format!(
+                "Warehouse catalog skipped {listed}: no readable columns (a view whose query \
+                 fails, a relation dropped while the sync read it, or no privilege on a table it \
+                 reads). Its last catalog entry stays until the next sync reads it again.\n"
+            ),
+        )
+    });
+}
+
+/// One warning and one stderr line naming `names` in the sync's namespace; nothing when empty.
+fn warn_relations(
+    state: &LocationMetadataSync,
+    names: &[String],
+    event: &str,
+    texts: impl FnOnce(&str) -> (String, String),
+) {
     if names.is_empty() {
         return;
     }
@@ -242,18 +274,9 @@ pub(crate) fn report_skipped_relations(state: &LocationMetadataSync, names: &[St
         .map(|name| format!("{namespace}.{name}"))
         .collect::<Vec<_>>()
         .join(", ");
-    location_warning(
-        "catalog relation skipped",
-        format!("{listed}: no readable columns; read again at the next sync"),
-    );
-    drop(write_output(&[(
-        Stream::Stderr,
-        &format!(
-            "Warehouse catalog skipped {listed}: no readable columns (a view whose query fails, \
-             a relation dropped while the sync read it, or no privilege on a table it reads). \
-             Its last catalog entry stays until the next sync reads it again.\n"
-        ),
-    )]));
+    let (detail, line) = texts(&listed);
+    location_warning(event, detail);
+    drop(write_output(&[(Stream::Stderr, &line)]));
 }
 
 /// Log that the sync recovered, once it `completed` after a failing streak.

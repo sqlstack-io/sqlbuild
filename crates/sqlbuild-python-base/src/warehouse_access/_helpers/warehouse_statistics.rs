@@ -67,5 +67,6 @@ pub(crate) fn read_statistics(
         change_token: None,
         unchanged: false,
         skipped_relations: Vec::new(),
+        work_relations: Vec::new(),
     })
 }

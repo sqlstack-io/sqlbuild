@@ -18,7 +18,7 @@ use crate::native_commands::_helpers::location::sync_outcomes::{
 };
 use crate::native_commands::_helpers::location::sync_report::report_reader_sinks;
 use crate::native_commands::_helpers::location::sync_report::{
-    metadata_health, report_skipped_relations, resumed_line,
+    metadata_health, report_skipped_relations, report_work_relations, resumed_line,
 };
 use crate::native_commands::constants::METADATA_PAGE_SECONDS;
 use crate::native_commands::models::{LocationMetadataSync, LocationServe, LocationWatch};
@@ -94,7 +94,6 @@ pub(crate) async fn sync_location_metadata(
                     .await;
             }
         };
-        report_skipped_relations(&state, &page.skipped_relations);
         state = report_reader_sinks(state, (client, poll)).await?;
         if location_files(
             &options.project_dir,
@@ -112,7 +111,13 @@ pub(crate) async fn sync_location_metadata(
             }
             return finish_metadata_page(next_scan(state), stopped.as_mut()).await;
         }
+        // A page too large to send is read again smaller, so it names its relations once it's frozen.
+        let left_out = (page.skipped_relations.clone(), page.work_relations.clone());
         state = freeze_history_page(state, page, poll)?;
+        if state.pending.is_some() {
+            report_skipped_relations(&state, &left_out.0);
+            report_work_relations(&state, &left_out.1);
+        }
     }
     deliver_metadata_page(state, &options.target, (client, poll), (started, stopped)).await
 }

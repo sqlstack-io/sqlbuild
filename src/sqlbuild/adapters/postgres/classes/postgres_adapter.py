@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from sqlbuild._native import (
+    DELETE_INSERT_RELATION_SUFFIX,
     SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
@@ -653,7 +654,7 @@ class PostgresAdapter(
         unique_key: tuple[str, ...],
         columns: tuple[str, ...] | None = None,
     ) -> tuple[str, ...]:
-        staged: str = f"{destination}__delete_insert"
+        staged: str = f"{destination}{DELETE_INSERT_RELATION_SUFFIX}"
         key_condition: str = " AND ".join(
             f"{destination}.{self.render_identifier(k)} = {staged}.{self.render_identifier(k)}"
             for k in unique_key

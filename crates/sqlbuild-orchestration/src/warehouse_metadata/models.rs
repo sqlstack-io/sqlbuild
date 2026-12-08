@@ -726,6 +726,9 @@ pub struct WarehouseHistoryPage {
     /// Catalog relations listed but unreadable by the time their columns were read; read again next sync.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_relations: Vec<String>,
+    /// A build's work relations listed beside the relation they are named after, left out of the catalog.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_relations: Vec<String>,
 }
 
 /// A location runtime's failed history read: its redacted error, and whether a smaller page could succeed.

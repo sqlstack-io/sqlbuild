@@ -1,6 +1,8 @@
 //! Bounded catalog pages use adapter inspection, never model declarations or warehouse writes.
 //!
-//! A build's own work relations are never listed, and a relation unreadable by the time its columns are read is skipped and named.
+//! A build's own work relations beside their base relation are left out and named, and a relation unreadable by the time its columns are read is skipped and named.
+
+use std::collections::HashSet;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
@@ -82,6 +84,7 @@ pub(crate) fn read_catalog(
             ],
         )?
     };
+    let mut relations = Vec::new();
     for item in listed.try_iter()? {
         let item = item?;
         let (relation, key) = if schema_scoped {
@@ -90,9 +93,13 @@ pub(crate) fn read_catalog(
             (item.clone(), field(&item, "name")?)
         };
         let name: String = field(&relation, "name")?.extract()?;
-        if is_work_relation_name(&name) {
-            continue;
-        }
+        relations.push((name, relation, key));
+    }
+    let listed_names: HashSet<String> = relations
+        .iter()
+        .map(|(name, _, _)| name.to_lowercase())
+        .collect();
+    for (name, relation, key) in relations {
         if request
             .after
             .as_ref()
@@ -106,13 +113,27 @@ pub(crate) fn read_catalog(
     selected.sort_by(|left, right| left.0.cmp(&right.0));
     let more = selected.len() > limit;
     selected.truncate(limit);
+    let next_after = if more {
+        selected.last().map(|(name, _, _)| vec![Some(name.clone())])
+    } else {
+        None
+    };
+    // Work relations keep their place in the page order, so each scan names each one once.
+    let (work_relations, selected): (Vec<_>, Vec<_>) = selected
+        .into_iter()
+        .partition(|(name, _, _)| is_work_relation_name(name, &listed_names));
+    let work_relations: Vec<String> = work_relations
+        .into_iter()
+        .map(|(name, _, _)| name)
+        .collect();
     if selected.is_empty() {
         return Ok(WarehouseHistoryPage {
             records: Vec::new(),
-            next_after: None,
+            next_after,
             change_token: None,
             unchanged: false,
             skipped_relations: Vec::new(),
+            work_relations,
         });
     }
     let keys = selected.iter().map(|(_, _, key)| key);
@@ -144,11 +165,6 @@ pub(crate) fn read_catalog(
         )?
     };
     let columns = columns.cast::<PyDict>()?;
-    let next_after = if more {
-        selected.last().map(|(name, _, _)| vec![Some(name.clone())])
-    } else {
-        None
-    };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
     let mut skipped_relations: Vec<String> = Vec::new();
     for (name, relation_type, key) in selected {
@@ -178,5 +194,6 @@ pub(crate) fn read_catalog(
         change_token: None,
         unchanged: false,
         skipped_relations,
+        work_relations,
     })
 }

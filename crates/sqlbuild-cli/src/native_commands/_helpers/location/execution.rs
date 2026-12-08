@@ -679,9 +679,13 @@ pub(crate) fn freeze_history_page(
         state.scan_skipped.clear();
     }
     state.scan_delivered |= !page.records.is_empty();
-    state
+    // A page too large to send is read again smaller, so its skipped names count only once it's sent.
+    let scan_skipped: Vec<String> = state
         .scan_skipped
-        .extend(page.skipped_relations.iter().cloned());
+        .iter()
+        .chain(&page.skipped_relations)
+        .cloned()
+        .collect();
     let batch = MetadataBatch {
         kind: state.kind(),
         session_id: poll.session_id,
@@ -696,7 +700,7 @@ pub(crate) fn freeze_history_page(
             scan_id: state.scan_id,
             location: state.location().clone(),
             complete: page.next_after.is_none(),
-            skipped_relations: state.scan_skipped.clone(),
+            skipped_relations: scan_skipped.clone(),
         }),
         last_page: page.next_after.is_none(),
     };
@@ -725,6 +729,7 @@ pub(crate) fn freeze_history_page(
             );
         }
     } else {
+        state.scan_skipped = scan_skipped;
         state.pending = Some(LocationMetadataPage {
             batch,
             next_source_after: page.next_after,
@@ -1393,6 +1398,7 @@ pub(crate) async fn read_metadata_page(
             change_token: None,
             unchanged: false,
             skipped_relations: Vec::new(),
+            work_relations: Vec::new(),
         };
         return Ok(Some((state, Ok(page))));
     }

@@ -77,7 +77,7 @@ def test_given_real_catalog_when_reading_pages_then_columns_and_physical_types_a
     assert not (project / ".sqlbuild/control.sqlite3").exists()
 
 
-def test_given_build_work_relations_and_an_unreadable_view_when_reading_catalog_then_the_page_completes(
+def test_given_work_relations_lookalikes_and_an_unreadable_view_when_reading_catalog_then_only_work_relations_leave(
     tmp_path: Path,
 ) -> None:
     fixture: dict[str, Any] = json.loads(
@@ -90,6 +90,7 @@ def test_given_build_work_relations_and_an_unreadable_view_when_reading_catalog_
     for statement in [
         fixture["create_sql"],
         *fixture["work_relation_sql"],
+        *fixture["lookalike_sql"],
         *fixture["unreadable_view_sql"],
     ]:
         _ = adapter.execute(connection=connection, sql=statement)
@@ -98,8 +99,9 @@ def test_given_build_work_relations_and_an_unreadable_view_when_reading_catalog_
     assert "failed" not in page, page
     names: set[str] = {record["name"] for record in page["records"]}
     assert fixture["record"]["name"] in names
-    assert not names & {"orders__staging", "orders__delta_0123456789ab", "open_shipments"}
-    assert not any(name.startswith("_SQB_ARCHIVE__") for name in names)
+    assert {"orders", *fixture["lookalikes"]} <= names
+    assert not names & {*fixture["work_relations"], fixture["unreadable_view"]}
+    assert page["work_relations"] == fixture["work_relations"]
     assert page["skipped_relations"] == [fixture["unreadable_view"]]
     connection = adapter.connect({"path": str(project / "warehouse.db")})
     for statement in fixture["repair_view_sql"]:
