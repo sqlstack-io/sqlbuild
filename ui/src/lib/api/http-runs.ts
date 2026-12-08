@@ -479,7 +479,7 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 	};
 }
 
-export function toRootFailure(wire: ): GroupRootFailure {
+export function toRootFailure(wire: Wire['JobGroupRootFailure']): GroupRootFailure {
 	return { jobKey: wire.job_key, nodeKey: wire.node_key ?? null, blockedJobs: wire.blocked_jobs, blockedNodes: wire.blocked_nodes, blockedNodeCount: wire.blocked_node_count };
 }
 

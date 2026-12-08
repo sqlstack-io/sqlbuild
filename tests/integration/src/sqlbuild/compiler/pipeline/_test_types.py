@@ -441,6 +441,8 @@ class SetDependencyPlanTestCase:
     expected_sql_deps: tuple[str, ...]
     # The dependant: an asset, or a loader, which takes a job or a tag the same way.
     kind: str = "asset"
+    # More project files by path, such as a job group whose member is `nightly_job`.
+    job_files: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

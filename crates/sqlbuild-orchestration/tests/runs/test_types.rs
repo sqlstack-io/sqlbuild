@@ -796,6 +796,14 @@ pub(crate) struct StoredRequestTestCase {
     pub(crate) expected_outcomes: (bool, RunOrigin, RunStatus, RunStatus),
 }
 
+/// A job group run whose stored request an earlier release wrote with kind `group`.
+pub(crate) struct StoredJobGroupRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The member job the group's first claim runs, and whether that claim is the group's.
+    pub(crate) expected_claim: (&'static str, bool),
+}
+
 /// One run node as the run's node list reads it back.
 pub(crate) type NodeResultRow = (
     &'static str,

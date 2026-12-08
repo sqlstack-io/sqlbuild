@@ -506,7 +506,7 @@ TWO_GROUP_FILES: dict[str, str] = {
         'jobs = ["refunds_job"]\n'
     ),
 }
-"""The group project with a second group, so a `job:` pattern can match two groups."""
+"""The group project with a second group, so a `job_group:` pattern can match two groups."""
 
 
 @pytest.mark.parametrize(
@@ -525,10 +525,10 @@ TWO_GROUP_FILES: dict[str, str] = {
                     "--select",
                     "job_group:nightly_job_group",
                 ),
-                ("build", "-sjob:nightly_job_group"),
+                ("build", "-sjob_group:nightly_job_group"),
                 ("build", "--select", "orders,job_group:nightly_job_group"),
                 ("build", "nightly_job_group"),
-                ("build", "--select", "job:nightly_job*"),
+                ("build", "--select", "job_group:nightly_job*"),
             ),
             expected_error_code="",
             expected_launchable=False,
@@ -538,7 +538,7 @@ TWO_GROUP_FILES: dict[str, str] = {
         AdhocGroupRefusalTestCase(
             description="two groups, or a group beside another selector, are refused outright",
             commands=(
-                ("build", "--select", "job:nightly_*"),
+                ("build", "--select", "job_group:nightly_*"),
                 ("build", "--select", "job_group:nightly_job_group", "order_summary"),
             ),
             expected_error_code="S028:",

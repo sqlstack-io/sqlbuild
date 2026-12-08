@@ -457,7 +457,7 @@ export class FakeControl {
 		const live = this.groupRun;
 		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
 		const latest = attempts.at(-1);
-		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this job group run` }, 400);
+		if (!live || live.id !== body.job_group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this job group run` }, 400);
 		if (this.retryRefusal) {
 			const error = this.retryRefusal;
 			this.retryRefusal = null;

@@ -38,6 +38,7 @@ const READINGS: [string, string, string][] = [
 	['stg_*', '', 'nodes named like stg_*'],
 	['orders~revenue', '', 'nodes on the paths from orders to revenue'],
 	['job:nightly', 'tag:deprecated', 'the nodes of job nightly, minus nodes tagged deprecated'],
+	['job_group:nightly_group', '', 'the nodes of job group nightly_group'],
 	['', 'kind:seed source:raw', 'every node, minus seeds or source raw']
 ];
 
@@ -159,10 +160,16 @@ describe('selection outside the bar', () => {
 		[{ part: 0, type: 'path', value: 'models/x' }, 'No folder models/x.'],
 		[{ part: 0, type: null, value: 'models/x' }, 'No folder models/x.'],
 		[{ part: 0, type: 'job', value: 'nightly' }, 'No job called nightly.'],
+		[{ part: 0, type: 'job_group', value: 'nightly' }, 'No job group called nightly.'],
 		[{ part: 0, type: 'kind', value: 'modle' }, 'No node kind called modle.'],
 		[{ part: 0, type: null, value: 'stg_*' }, 'Nothing matches stg_*.']
 	])('words a refused %o as the design does', (refused, text) => {
 		expect(problemText({ ...problem, refused })).toBe(text);
+	});
+
+	it('keeps the message and help when a job prefix names a job group', () => {
+		const refusal = { ...problem, code: 'S007', message: "'job:daily' names a job group, and job: selects jobs only", help: "select it with 'job_group:daily'", refused: { part: 0, type: 'job', value: 'daily' } };
+		expect(problemText(refusal)).toBe("'job:daily' names a job group, and job: selects jobs only; select it with 'job_group:daily'.");
 	});
 
 	it("falls back to sqb's message when the refused part is unknown", () => {

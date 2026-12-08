@@ -7,10 +7,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::platform::models::{PlatformEvent, RunFailureEvent};
-use crate::platform::tests::helpers::{drain_webhook, receive_webhook};
+use crate::platform::tests::helpers::{
+    JOB_GROUP_RUN, drain_webhook, receive_webhook, stored_run_failure, stored_version_skipped,
+};
 use crate::platform::tests::test_types::{StoredRunKindTestCase, WebhookReceiver, WebhookState};
-use crate::runs::models::{RunKind, RunOutcome, RunTrigger, RunTriggerKind};
 use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit};
@@ -21,17 +21,41 @@ use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
 
 #[test]
-fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as_job_group() {
+fn given_job_group_events_stored_with_the_old_spelling_when_delivered_then_they_read_with_the_new() {
     let test_cases = [
         StoredRunKindTestCase {
-            description: "SQLite",
+            description: "SQLite: a run failure stored with run_kind group",
             backend: Backend::Sqlite,
-            expected_run_kind: "job_group",
+            stored: (stored_run_failure, "run_kind", "run_kind", json!("group")),
+            expected_field: ("run_kind", json!("job_group")),
         },
         StoredRunKindTestCase {
-            description: "PostgreSQL",
+            description: "PostgreSQL: a run failure stored with run_kind group",
             backend: Backend::Postgres,
-            expected_run_kind: "job_group",
+            stored: (stored_run_failure, "run_kind", "run_kind", json!("group")),
+            expected_field: ("run_kind", json!("job_group")),
+        },
+        StoredRunKindTestCase {
+            description: "SQLite: a skipped version stored with group_run_id",
+            backend: Backend::Sqlite,
+            stored: (
+                stored_version_skipped,
+                "job_group_run_id",
+                "group_run_id",
+                json!(JOB_GROUP_RUN),
+            ),
+            expected_field: ("job_group_run_id", json!(JOB_GROUP_RUN)),
+        },
+        StoredRunKindTestCase {
+            description: "PostgreSQL: a skipped version stored with group_run_id",
+            backend: Backend::Postgres,
+            stored: (
+                stored_version_skipped,
+                "job_group_run_id",
+                "group_run_id",
+                json!(JOB_GROUP_RUN),
+            ),
+            expected_field: ("job_group_run_id", json!(JOB_GROUP_RUN)),
         },
     ];
     for test_case in test_cases {
@@ -44,38 +68,13 @@ fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
-            let failure = RunFailureEvent {
-                run_id: Uuid::now_v7(),
-                run_kind: RunKind::JobGroup,
-                job_key: Some("daily_job_group".into()),
-                location_id: location,
-                target: "development".into(),
-                outcome: RunOutcome::Failed,
-                url: None,
-                trigger: RunTrigger {
-                    kind: RunTriggerKind::Manual,
-                    name: None,
-                    person: None,
-                },
-                started_at: None,
-                ended_at: None,
-                duration_ms: None,
-                error: None,
-                failed_nodes: Vec::new(),
-                failed_node_count: 0,
-                failed_audits: Vec::new(),
-                failed_audit_count: 0,
-                succeeded_node_count: 0,
-                skipped_nodes: Vec::new(),
-                skipped_node_count: 0,
-                upstream_skipped_node_count: 0,
-                root_failures: Vec::new(),
-                root_failure_count: 0,
-                skipped_versions: Vec::new(),
-            };
-            let mut payload = json!({"platform": PlatformEvent::RunFailed(Box::new(failure))});
-            assert_eq!(payload["platform"]["run_kind"], "job_group");
-            payload["platform"]["run_kind"] = json!("group");
+            let (event_of, new_key, old_key, old_value) = test_case.stored;
+            let event = event_of(location);
+            let event_type = event.event_type();
+            let mut platform = serde_json::to_value(&event).expect("event");
+            let fields = platform.as_object_mut().expect("an object");
+            fields.remove(new_key).expect("the renamed field");
+            fields.insert(old_key.into(), old_value);
             let stored = Uuid::now_v7();
             let transaction = begin(store, TransactionMode::Write).await.expect("write");
             let (transaction, _) = append_control_event(
@@ -83,11 +82,11 @@ fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as
                 ControlEvent {
                     event_id: stored,
                     invocation_id: "platform/stored-run-kind".into(),
-                    event_type: "platform_run_failed",
+                    event_type,
                     producer: "platform",
                     occurred_at: Utc::now(),
                     run_id: None,
-                    payload,
+                    payload: json!({"platform": platform}),
                 },
             )
             .await
@@ -120,31 +119,20 @@ fn given_a_job_group_run_failure_stored_as_group_when_delivered_then_it_reads_as
             drain_webhook(store, &sink).await;
 
             let delivered = state.lock().expect("receiver").requests.clone();
-            let event = delivered
+            let read = delivered
                 .iter()
                 .find(|event| event.event_id == stored)
+                .map(|event| serde_json::to_value(&event.payload.platform).expect("event"))
                 .unwrap_or_else(|| {
                     panic!(
-                        "{}: the stored run failure is delivered: {delivered:?}",
+                        "{}: the stored event is delivered: {delivered:?}",
                         test_case.description
                     )
                 });
-            let PlatformEvent::RunFailed(read) = &event.payload.platform else {
-                panic!(
-                    "{}: a run failure: {:?}",
-                    test_case.description, event.payload.platform
-                );
-            };
             assert_eq!(
-                read.run_kind,
-                RunKind::JobGroup,
-                "{}",
-                test_case.description
-            );
-            assert_eq!(
-                serde_json::to_value(&event.payload.platform).expect("event")["run_kind"],
-                test_case.expected_run_kind,
-                "{}: it reads as a job group",
+                read[test_case.expected_field.0],
+                test_case.expected_field.1,
+                "{}: it reads with the new spelling",
                 test_case.description
             );
             http_stop.send(()).expect("stop receiver");

@@ -625,6 +625,30 @@ pub(crate) async fn age_stored_requests(store: &ControlStore) {
     }
 }
 
+/// Respell every stored job group run request's kind `group`, as a release before the `job_group` rename wrote it.
+pub(crate) async fn respell_stored_group_requests(store: &ControlStore) {
+    for row in rows(
+        store,
+        "SELECT run_id, request_json FROM sqb_runs WHERE kind='group'",
+        Vec::new(),
+    )
+    .await
+    {
+        let mut request: Value = json_column(&row["request_json"]);
+        request["kind"] = json!("group");
+        let run_id: Uuid = serde_json::from_value(row["run_id"].clone()).expect("run ID");
+        let transaction = begin(store, TransactionMode::Write).await.expect("write");
+        let (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_runs SET request_json=$1 WHERE run_id=$2",
+            vec![Parameter::Json(request), Parameter::Id(run_id)],
+        )
+        .await
+        .expect("respell the stored request");
+        commit(transaction).await.expect("commit");
+    }
+}
+
 /// Set a queued run's node to `status`, as a worker's report would have left it.
 pub(crate) async fn set_node_status(
     store: &ControlStore,

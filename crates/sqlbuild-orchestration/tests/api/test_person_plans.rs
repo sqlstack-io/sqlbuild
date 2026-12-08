@@ -1648,7 +1648,7 @@ fn given_a_group_plan_when_planned_and_read_then_each_member_is_planned_on_its_o
             )
             .await;
             assert!(
-                matches!(single_rows, Err(ControlError::Invalid(message)) if message.contains("only a group's plan")),
+                matches!(single_rows, Err(ControlError::Invalid(message)) if message.contains("only a job group's plan")),
                 "{description}: a member of a plan that is not a group's is refused",
                 description = test_case.description
             );

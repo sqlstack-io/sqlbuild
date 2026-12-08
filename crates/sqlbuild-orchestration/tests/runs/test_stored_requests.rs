@@ -1,4 +1,4 @@
-//! Run requests stored before 0.245 still carry `concurrency_groups`; the server reads them leniently, so such runs still claim, retry, rerun and cancel.
+//! Run requests stored before 0.245 still carry `concurrency_groups`, and job group runs stored before the `job_group` rename say `group`; the server reads both, so such runs still claim, retry, rerun and cancel.
 
 use std::collections::BTreeMap;
 
@@ -6,6 +6,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::credentials::models::AuditContext;
+use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
@@ -16,8 +19,10 @@ use crate::runs::models::{
     RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::finish;
-use crate::runs::tests::helpers::{age_stored_requests, snapshot};
-use crate::runs::tests::test_types::StoredRequestTestCase;
+use crate::runs::tests::helpers::{
+    age_stored_requests, group_snapshot, respell_stored_group_requests, snapshot,
+};
+use crate::runs::tests::test_types::{StoredJobGroupRequestTestCase, StoredRequestTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -141,6 +146,90 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
                     cancelled.expect("the cancelled rerun is listed"),
                 ),
                 test_case.expected_outcomes,
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_job_group_run_stored_with_kind_group_when_the_server_advances_it_then_its_member_claims() {
+    let test_cases = [
+        StoredJobGroupRequestTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_claim: ("orders_job", true),
+        },
+        StoredJobGroupRequestTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_claim: ("orders_job", true),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_snapshot(
+                store,
+                &group_snapshot(location, &[("orders_job", "orders", &[])]),
+            )
+            .await
+            .expect("publish");
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let group = Uuid::now_v7();
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: group,
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "nightly_job_group".into(),
+                    reason: "Build the nightly job group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request the job group");
+            respell_stored_group_requests(store).await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("advance a job group run stored as group");
+            let claim = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim a member")
+                .expect("the member run");
+
+            assert_eq!(
+                (
+                    claim.request.job_key.as_deref().expect("member job"),
+                    claim.request.parent_run_id == Some(group),
+                ),
+                test_case.expected_claim,
                 "{}",
                 test_case.description
             );

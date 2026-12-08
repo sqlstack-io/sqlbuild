@@ -201,7 +201,7 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await nodes.click();
 
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([
-		{ run_id: expect.stringMatching(/^[0-9a-f-]{36}$/), group_run_id: run.id, job_key: 'stage_orders', scope: 'unfinished_nodes', reason: 'Retried from the web UI' }
+		{ run_id: expect.stringMatching(/^[0-9a-f-]{36}$/), job_group_run_id: run.id, job_key: 'stage_orders', scope: 'unfinished_nodes', reason: 'Retried from the web UI' }
 	]);
 	// The attempt is queued inside the group run, so the job has nothing left to retry and the button goes.
 	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { of: failing.id, attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });

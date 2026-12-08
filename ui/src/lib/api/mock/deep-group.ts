@@ -38,8 +38,8 @@ function deepShape(): Shape {
 /** Where a member is declared: a folder per area, nested under the stage's layer. */
 const fileOf = (stage: number, jobKey: string) => `jobs/nightly/${stage < 4 ? 'early' : 'late'}/${AREAS[stage]}/${jobKey}.py`;
 
-const usesGroup = (command: readonly string[]) => command.some((t) => t.includes(`job:${DEEP_GROUP}`));
-const asBigGroup = (command: readonly string[]) => command.map((t) => t.replaceAll(`job:${DEEP_GROUP}`, `job:${BIG_GROUP}`));
+const usesGroup = (command: readonly string[]) => command.some((t) => t.includes(`job_group:${DEEP_GROUP}`));
+const asBigGroup = (command: readonly string[]) => command.map((t) => t.replaceAll(`job_group:${DEEP_GROUP}`, `job_group:${BIG_GROUP}`));
 
 export function deepGroup(client: ApiClient): ApiClient {
 	const shape = deepShape();

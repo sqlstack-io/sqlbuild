@@ -286,6 +286,7 @@ fn candidates(publication: &IndexedPublication, kind: &str) -> Vec<String> {
         "path" => values(vocabulary.paths),
         "kind" => values(vocabulary.kinds),
         "job" => values(vocabulary.jobs),
+        "job_group" => values(vocabulary.job_groups),
         "jobpath" => values(vocabulary.job_paths),
         "test" => publication.names.tests.iter().cloned().collect(),
         "name" => publication
