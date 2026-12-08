@@ -157,6 +157,10 @@ or `~`, or only needs to build its models, is built without them. `sqb plan --js
   queued or running queues another run.
 - **`overlap = "skip"`:** skips the tick or sensor request and logs it in the trigger's tick history
   without starting a run. Manual runs, reruns, backfills, and catch-up ticks always queue.
+- **Missed times:** when no server runs the scheduler across several due times, only the latest
+  starts a run, as one catch-up tick. Its row in the tick history says how many times it covers and
+  the first one, for example "covers 3 missed times since 02:00"; above 100,000 it says
+  "more than 100,000".
 
 | Sensor type | Skipped request while job is running |
 | --- | --- |

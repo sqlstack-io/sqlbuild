@@ -6530,6 +6530,22 @@ export interface components {
             epoch: number;
             /** Format: date-time */
             evaluated_at: string;
+            /**
+             * Format: date-time
+             * @description The first due time it covers before its own; null with `missed_count`.
+             */
+            first_missed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The last due time it covers before its own; null with `missed_count`.
+             */
+            last_missed_at?: string | null;
+            /**
+             * Format: int64
+             * @description After a gap with no scheduler, how many due times this tick covers, its own included; null when it was on time
+             *     or the only one due. One more than 100,000 when it covers more than that.
+             */
+            missed_count?: number | null;
             outcome: components["schemas"]["TickOutcome"];
             /** Format: uuid */
             run_id?: string | null;

@@ -1141,6 +1141,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			reason: null,
 			lateBySeconds: 0,
 			catchUp: false,
+			missed: null,
 			...extra
 		});
 
@@ -1180,16 +1181,17 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				continue;
 			}
 			if (missed.length && t.name === 'activity_microbatch') {
-				// Catch-up after downtime: the first missed time starts one run and the rest merge into it.
+				// Catch-up after downtime: the latest missed time starts one run, and its tick records the earlier ones it folds in.
 				const caught = missed;
+				const latest = caught[caught.length - 1];
 				const runId = genId(rand);
 				const startAgo = (now - downtime.to) / MIN - 0.1;
 				record({ id: runId, origin: 'schedule', job: t.jobKey, trigger: t.name, by: SCHEDULER, queuedAgo: startAgo + 0.05, startedAgo: startAgo, durationMin: 6, reason: 'Made up after the scheduler was down' }, { queued: downtime.to + 1000, started: downtime.to + 5000 });
 				const rec = records[records.length - 1];
-				rec.run.tickScheduledFor = new Date(caught[0]).toISOString();
-				rec.run.tickId = tickId(t.name, caught[0]);
-				tick(t.name, caught[0], 'requested', { runId, evaluatedAt: new Date(downtime.to + 1000).toISOString(), lateBySeconds: Math.round((downtime.to - caught[0]) / 1000), catchUp: true, reason: 'Missed while no server was running the scheduler' });
-				for (const c of caught.slice(1)) tick(t.name, c, 'covered', { coveredByRunId: runId, evaluatedAt: new Date(downtime.to + 1000).toISOString(), lateBySeconds: Math.round((downtime.to - c) / 1000), catchUp: true, reason: 'Missed time merged into the make-up run' });
+				rec.run.tickScheduledFor = new Date(latest).toISOString();
+				rec.run.tickId = tickId(t.name, latest);
+				const folded = caught.length > 1 ? { count: caught.length, firstAt: new Date(caught[0]).toISOString(), lastAt: new Date(caught[caught.length - 2]).toISOString() } : null;
+				tick(t.name, latest, 'requested', { runId, evaluatedAt: new Date(downtime.to + 1000).toISOString(), lateBySeconds: Math.round((downtime.to - latest) / 1000), catchUp: !!folded, missed: folded });
 				missed.length = 0;
 			}
 			if (skip.has(due)) {

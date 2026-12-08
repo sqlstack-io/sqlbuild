@@ -132,6 +132,9 @@ CREATE TABLE sqb_ticks (
     run_id {uuid},
     covered_by_run_id {uuid},
     active_run_id {uuid},
+    missed_count BIGINT,
+    first_missed_at {time},
+    last_missed_at {time},
     UNIQUE (trigger_id, scheduled_for)
 );
 CREATE INDEX sqb_ticks_trigger_time ON sqb_ticks(trigger_id, scheduled_for);

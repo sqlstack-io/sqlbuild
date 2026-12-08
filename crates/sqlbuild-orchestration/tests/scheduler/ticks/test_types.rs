@@ -188,8 +188,9 @@ pub(crate) struct SchedulerClockTestCase {
     /// Calendar times, in seconds after the test's base time.
     pub(crate) calendar: &'static [i64],
     pub(crate) steps: &'static [ClockCycleStep],
-    /// Due times that ticked, in seconds after the base time.
-    pub(crate) expected_ticked: &'static [i64],
+    /// Due times that ticked, in seconds after the base time, each with the due times it folded in: how many it
+    /// covers, and the first and last before its own.
+    pub(crate) expected_ticked: &'static [(i64, Option<(i64, i64, i64)>)],
 }
 
 pub(crate) struct SchedulerWakeTestCase {
