@@ -8,11 +8,15 @@ use std::sync::Mutex;
 
 use chrono::TimeDelta;
 
+use crate::native_commands::_helpers::location::group_plan::group_step;
 use crate::native_commands::_helpers::location::plan_document::plan_document;
-use crate::native_commands::_helpers::location::plan_request::{plan_arguments, plans_changes};
+use crate::native_commands::_helpers::location::plan_request::{
+    plan_arguments, plans_changes, run_plan,
+};
 use crate::native_commands::_helpers::location::plan_reuse::{remember_plan, reused_plan};
 use crate::native_commands::_helpers::location::work::next_work_check;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
+use crate::native_commands::constants::PLAN_NOT_PRODUCED;
 use crate::native_commands::constants::{REUSED_PLAN_BYTES, REUSED_PLANS};
 use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
@@ -20,9 +24,11 @@ use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
-    reuse_key,
+    reuse_key, through_scripted_runtime,
 };
-use crate::native_commands::tests::test_types::{PinnedReuseTestCase, PlanChangesTestCase};
+use crate::native_commands::tests::test_types::{
+    GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
+};
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
     WorkCheckTestCase,
@@ -437,5 +443,104 @@ fn given_frozen_plan_settings_when_building_the_plan_arguments_then_run_request_
             "{description}: {argv:?}",
             description = test_case.description
         );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn given_a_runtime_that_reports_steps_while_planning_when_the_location_plans_then_each_step_reaches_it_in_order_before_the_plan()
+ {
+    let test_cases = [
+        PlanStepsTestCase {
+            description: "three steps, then the plan",
+            script: r#"read line
+echo '{"plan_progress":{"step":"Loading the synced warehouse state"}}'
+echo '{"plan_progress":{"step":"Reading warehouse state"}}'
+echo '{"plan_progress":{"step":"Building plan entries"}}'
+echo '{"exit_code":0,"output":"{\"models\":[]}"}'
+exec sleep 600"#,
+            expected_steps: vec![
+                "Loading the synced warehouse state",
+                "Reading warehouse state",
+                "Building plan entries",
+            ],
+            expected_error: None,
+        },
+        PlanStepsTestCase {
+            description: "a step, then the interpreter exits without a plan",
+            script: r#"read line
+echo '{"plan_progress":{"step":"Reading warehouse state"}}'
+exit 1"#,
+            expected_steps: vec!["Reading warehouse state"],
+            expected_error: Some(PLAN_NOT_PRODUCED),
+        },
+    ];
+    for test_case in test_cases {
+        let steps: std::cell::RefCell<Vec<String>> = std::cell::RefCell::new(Vec::new());
+        let on_step = |reported: &Value| {
+            steps
+                .borrow_mut()
+                .push(reported["step"].as_str().unwrap_or_default().to_owned());
+        };
+        let planned = through_scripted_runtime(test_case.script, async |runtime| {
+            run_plan(
+                runtime,
+                json!({"plan": {}}),
+                on_step,
+                std::future::pending(),
+            )
+            .await
+            .expect("plan request")
+            .expect("not stopped")
+        });
+        assert_eq!(
+            (
+                steps.borrow().clone(),
+                planned.0["error"]["message"].as_str()
+            ),
+            (
+                test_case
+                    .expected_steps
+                    .iter()
+                    .map(|step| (*step).to_owned())
+                    .collect::<Vec<String>>(),
+                test_case.expected_error
+            ),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_group_plans_runtime_lines_when_reporting_progress_then_each_step_names_the_member_it_belongs_to()
+ {
+    let test_cases = [GroupStepsTestCase {
+        description: "two members, each with its own step",
+        reported: vec![
+            json!({"member": 1, "of": 2, "job": "orders_job"}),
+            json!({"step": "Reading warehouse state"}),
+            json!({"member": 2, "of": 2, "job": "refunds_job"}),
+            json!({"step": "Building plan entries"}),
+        ],
+        expected_steps: vec![
+            "Planning member 1 of 2: orders_job",
+            "Planning member 1 of 2: orders_job · Reading warehouse state",
+            "Planning member 2 of 2: refunds_job",
+            "Planning member 2 of 2: refunds_job · Building plan entries",
+        ],
+    }];
+    for test_case in test_cases {
+        let steps: Vec<String> = test_case
+            .reported
+            .iter()
+            .scan(String::new(), |member, reported| {
+                let (current, step): (String, String) =
+                    group_step(std::mem::take(member), reported);
+                *member = current;
+                Some(step)
+            })
+            .collect();
+        assert_eq!(steps, test_case.expected_steps, "{}", test_case.description);
     }
 }

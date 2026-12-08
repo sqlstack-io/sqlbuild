@@ -169,6 +169,8 @@ test("a group plan's Checks tab lists the recorded checks of what its members bu
 	test.setTimeout(240_000);
 	// The page lists checks the server has recorded, so the refunds check runs once first.
 	await openPlan(page, 'sqb build --select +plan_refunds');
+	// Run waits for the plan, so the click starts the planned run rather than asking to run without it.
+	await expect(page.getByTestId('index-will-run')).toBeVisible({ timeout: 60_000 });
 	await run(page).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
 	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];

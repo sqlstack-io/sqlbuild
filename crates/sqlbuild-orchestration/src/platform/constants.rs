@@ -41,7 +41,7 @@ pub const PLAN_MEMBERS_KEY: &str = "members";
 pub const PLAN_MEMBER_DIFF_SEPARATOR: char = '\t';
 /// The location runtime request key of a group plan: `{"group_plan": {"copy", "version", "consumption", "project_dir", "target", "members"}}`, each member a plan request's `job`, `argv`, `select`, `jobs`, `given` and `upstream`.
 pub const GROUP_PLAN_REQUEST: &str = "group_plan";
-/// The key of the line a location runtime writes as it starts each member of a group plan: `{"plan_progress": {"member", "of", "job"}}`.
+/// The key of the line a location runtime writes as a plan starts each step, `{"plan_progress": {"step"}}`, and as a group plan starts each member, `{"plan_progress": {"member", "of", "job"}}`.
 pub const PLAN_PROGRESS_KEY: &str = "plan_progress";
 
 /// How long a location may hold a plan before another instance may claim it.

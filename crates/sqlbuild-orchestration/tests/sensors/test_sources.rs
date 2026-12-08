@@ -410,6 +410,7 @@ fn given_a_source_version_that_returns_after_a_complete_scan_prunes_history_when
                         schema: "main".into(),
                     },
                     complete: true,
+                    skipped_relations: Vec::new(),
                 });
                 ingest_source_freshness(
                     store,

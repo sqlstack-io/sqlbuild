@@ -604,13 +604,16 @@ pub struct MetadataBatch {
     pub last_page: bool,
 }
 
-/// A full scan's complete page removes the namespace's rows that the scan did not deliver.
+/// A full scan's complete page removes the namespace's rows that the scan neither delivered nor skipped as unreadable.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MetadataScan {
     pub scan_id: Uuid,
     pub location: WarehouseStateLocation,
     pub complete: bool,
+    /// Catalog relations the scan listed but couldn't read so far; a complete scan keeps their mirrored rows unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_relations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -720,6 +723,12 @@ pub struct WarehouseHistoryPage {
     /// The token still equals the request's: nothing was read and nothing is delivered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unchanged: bool,
+    /// Catalog relations listed but unreadable by the time their columns were read; read again next sync.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_relations: Vec<String>,
+    /// A build's work relations listed beside the relation they are named after, left out of the catalog.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_relations: Vec<String>,
 }
 
 /// A location runtime's failed history read: its redacted error, and whether a smaller page could succeed.

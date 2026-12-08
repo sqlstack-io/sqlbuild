@@ -179,6 +179,7 @@ class JanitorPhaseEventSafetyTestCase:
     report_error: type[BaseException]
     expected_error: type[BaseException]
     expected_minimum_completed: int
+    expected_maximum_completed: int
 
 
 @dataclass(frozen=True)
