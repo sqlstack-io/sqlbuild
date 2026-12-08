@@ -346,40 +346,19 @@ impl PlannedJobSettings {
             .find_map(|job| self.job_warehouses.get(job)?.1.applied())
     }
 
-    /// The plan with its jobs' `run_tests` and, unless the command line decided, audit failures.
+    /// The plan with its jobs' `run_tests` over `target`'s and, unless the command line decided, audit failures; and what decided whether its tests run.
     pub(crate) fn apply_to_plan<'py>(
         &self,
         plan: &Bound<'py, PyAny>,
         (cli_ignore_audit_failures, build_ignores): (&Bound<'py, PyAny>, bool),
-    ) -> PyResult<Bound<'py, PyAny>> {
+        target: Option<&(String, bool)>,
+    ) -> PyResult<(Bound<'py, PyAny>, BTreeMap<String, bool>)> {
         let py: Python<'py> = plan.py();
-        let mut skipped: BTreeSet<ObjectKey> = BTreeSet::new();
-        let mut tests: Vec<Bound<'py, PyAny>> = Vec::new();
-        for entry in native_field(plan, "test_entries")?.try_iter()? {
-            let entry = entry?;
-            let key: ObjectKey = native_key(&native_field(&entry, "key")?)?;
-            if self.skips_test(&key, &native_field(&entry, "scope_deps")?)? {
-                skipped.insert(key);
-            } else {
-                tests.push(entry);
-            }
-        }
+        let (plan, sources) = decided_tests(plan, |key, scope_deps| {
+            self.decides_test(key, scope_deps, target)
+        })?;
+        let plan: &Bound<'py, PyAny> = &plan;
         let mut changes: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
-        if !skipped.is_empty() {
-            let order: Vec<Bound<'py, PyAny>> = native_field(plan, "execution_order")?
-                .try_iter()?
-                .filter_map(|key| match key {
-                    Ok(key) => match native_key(&key) {
-                        Ok(native) if skipped.contains(&native) => None,
-                        Ok(_) => Some(Ok(key)),
-                        Err(error) => Some(Err(error)),
-                    },
-                    Err(error) => Some(Err(error)),
-                })
-                .collect::<PyResult<_>>()?;
-            changes.push(("test_entries", PyTuple::new(py, tests)?.into_any()));
-            changes.push(("execution_order", PyTuple::new(py, order)?.into_any()));
-        }
         if cli_ignore_audit_failures.is_none() {
             let mut audits: Vec<Bound<'py, PyAny>> = Vec::new();
             let mut changed = false;
@@ -452,13 +431,18 @@ impl PlannedJobSettings {
             changes.push(("metadata", metadata.into_any()));
         }
         if changes.is_empty() {
-            return Ok(plan.clone());
+            return Ok((plan.clone(), sources));
         }
-        replaced(plan, &changes)
+        Ok((replaced(plan, &changes)?, sources))
     }
 
-    /// Whether a SQL test's models' jobs turn tests off; jobs that disagree conflict.
-    fn skips_test(&self, test: &ObjectKey, scope_deps: &Bound<'_, PyAny>) -> PyResult<bool> {
+    /// Whether a SQL test runs and what decided it: its models' jobs, else `target`; jobs that disagree conflict.
+    fn decides_test(
+        &self,
+        test: &ObjectKey,
+        scope_deps: &Bound<'_, PyAny>,
+        target: Option<&(String, bool)>,
+    ) -> PyResult<(bool, Option<String>)> {
         let mut keys: Vec<ObjectKey> = vec![test.clone()];
         for dep in scope_deps.try_iter()? {
             keys.push(native_key(&dep?)?);
@@ -492,7 +476,10 @@ impl PlannedJobSettings {
                 None => seen = Some((job, value)),
             }
         }
-        Ok(seen.is_some_and(|(_, value)| value == &Value::Bool(false)))
+        Ok(match seen {
+            Some((job, value)) => (value != &Value::Bool(false), Some(format!("job {job}"))),
+            None => target_decision(target),
+        })
     }
 
     /// The audited node's `ignore_audit_failures`, or for a singular audit, its read nodes' together.
@@ -570,4 +557,57 @@ pub(crate) fn node_warehouses<'py>(
         }
     }
     Ok((nodes, python))
+}
+
+/// Whether a test runs when no job decides: the target's `run_tests`, else on by default.
+pub(crate) fn target_decision(target: Option<&(String, bool)>) -> (bool, Option<String>) {
+    target.map_or((true, None), |(name, runs)| {
+        (*runs, Some(format!("target {name}")))
+    })
+}
+
+/// The plan without the SQL tests `decide` turns off, and each deciding source with its value.
+pub(crate) fn decided_tests<'py>(
+    plan: &Bound<'py, PyAny>,
+    mut decide: impl FnMut(&ObjectKey, &Bound<'py, PyAny>) -> PyResult<(bool, Option<String>)>,
+) -> PyResult<(Bound<'py, PyAny>, BTreeMap<String, bool>)> {
+    let py: Python<'py> = plan.py();
+    let mut skipped: BTreeSet<ObjectKey> = BTreeSet::new();
+    let mut tests: Vec<Bound<'py, PyAny>> = Vec::new();
+    let mut sources: BTreeMap<String, bool> = BTreeMap::new();
+    for entry in native_field(plan, "test_entries")?.try_iter()? {
+        let entry = entry?;
+        let key: ObjectKey = native_key(&native_field(&entry, "key")?)?;
+        let (runs, source) = decide(&key, &native_field(&entry, "scope_deps")?)?;
+        if let Some(source) = source {
+            sources.insert(source, runs);
+        }
+        if runs {
+            tests.push(entry);
+        } else {
+            skipped.insert(key);
+        }
+    }
+    if skipped.is_empty() {
+        return Ok((plan.clone(), sources));
+    }
+    let order: Vec<Bound<'py, PyAny>> = native_field(plan, "execution_order")?
+        .try_iter()?
+        .filter_map(|key| match key {
+            Ok(key) => match native_key(&key) {
+                Ok(native) if skipped.contains(&native) => None,
+                Ok(_) => Some(Ok(key)),
+                Err(error) => Some(Err(error)),
+            },
+            Err(error) => Some(Err(error)),
+        })
+        .collect::<PyResult<_>>()?;
+    let plan: Bound<'py, PyAny> = replaced(
+        plan,
+        &[
+            ("test_entries", PyTuple::new(py, tests)?.into_any()),
+            ("execution_order", PyTuple::new(py, order)?.into_any()),
+        ],
+    )?;
+    Ok((plan, sources))
 }

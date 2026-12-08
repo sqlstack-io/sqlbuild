@@ -54,6 +54,8 @@ pub(crate) const ALLOW_MISSING_SECRETS_KEY: &str = "allow_missing_secrets";
 pub(crate) const SCENARIO_TIMEOUT_KEY: &str = "scenario_timeout";
 /// Whether a failing audit holds nothing back; `[settings]` and each target may set it.
 pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
+/// Whether a build runs SQL unit tests before their models; a target sets its builds' default.
+pub(crate) const RUN_TESTS_KEY: &str = "run_tests";
 /// A target whose dynamic models stay paused between builds, refreshed only by builds.
 pub(crate) const PAUSE_DYNAMIC_KEY: &str = "pause_dynamic";
 /// The env file a project or target loads into the environment at start-up; `""` turns it off.
@@ -216,7 +218,7 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 32] = [
+pub(crate) const TARGET_KEYS: [&str; 33] = [
     "connection",
     "catalog_connection",
     "vars",
@@ -243,6 +245,7 @@ pub(crate) const TARGET_KEYS: [&str; 32] = [
     "concurrency",
     POOLS_KEY,
     IGNORE_AUDIT_FAILURES_KEY,
+    RUN_TESTS_KEY,
     PLAN_FROM_KEY,
     PAUSE_DYNAMIC_KEY,
     ENV_FILE_KEY,

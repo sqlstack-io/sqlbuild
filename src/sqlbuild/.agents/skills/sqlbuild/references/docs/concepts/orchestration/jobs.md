@@ -149,7 +149,8 @@ A job's settings apply only to the job's own selection (`+job:nightly_orders_job
 nodes without the job's settings). A function takes a job's settings only when the job's `select`
 names it directly, by name, `kind:function` or tag; a function the job reaches through `+`
 or `~`, or only needs to build its models, is built without them. `sqb plan --json` exposes
-`full_refresh_jobs`, `job_warehouses`, and `job_concurrency`.
+`full_refresh_jobs`, `job_warehouses`, `job_concurrency`, and `run_tests`, which maps what decided
+whether SQL unit tests run (`--no-tests`, `job <name>` or `target <name>`) to its value.
 
 ## Overlap and retries
 

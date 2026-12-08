@@ -5,6 +5,7 @@ pub(crate) mod invocation;
 pub(crate) mod preview_target;
 
 pub(crate) mod registration;
+pub(crate) mod run_tests;
 
 pub(crate) mod runtime_errors;
 

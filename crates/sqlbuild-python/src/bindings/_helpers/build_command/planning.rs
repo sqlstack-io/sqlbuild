@@ -17,6 +17,7 @@ use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::enforce_plan_policies;
 use crate::bindings::_helpers::build_command::policies::model_limit;
 use crate::bindings::_helpers::command_runtime::audit_failures::resolve_ignore_audit_failures;
+use crate::bindings::_helpers::command_runtime::run_tests::target_run_tests;
 use crate::bindings::_helpers::compile_driver::plan_pipeline::{SecretCheck, planned_project};
 use crate::bindings::_helpers::compile_driver::plan_result::PlanUse;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -86,6 +87,13 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
             ("concurrency", field("concurrency")?),
             ("selection_diagnostics", field("selection_diagnostics")?),
             ("plan_sql_tests", field("run_tests")?),
+            (
+                "target_run_tests",
+                target_run_tests(
+                    &context.get("discovered_inputs")?,
+                    &field("selected_target")?,
+                )?,
+            ),
             (
                 "ignore_audit_failures",
                 boolean(

@@ -98,7 +98,7 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 
 1. Load managed sources (unless `--no-load`, which audits existing source data).
 2. Load selected seeds and run source audits.
-3. Run SQL unit tests before their target models (unless `--no-tests`).
+3. Run SQL unit tests before their target models, unless `--no-tests`, the job or the target sets `run_tests = false`. The plan's `SQL unit tests` line names what turned them on or off.
 4. Materialize models in topological order; error-severity audits gate staging promotion.
 
 Each finished resource prints one numbered row with its tests and audits, followed by any failures,

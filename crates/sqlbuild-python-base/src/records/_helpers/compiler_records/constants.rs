@@ -399,6 +399,7 @@ const R_COMPILE_PIPELINE_OPTIONS: RecordSpec = RecordSpec {
         FieldSpec::new("concurrency", FieldDefault::None),
         FieldSpec::new("selection_diagnostics", FieldDefault::False),
         FieldSpec::new("plan_sql_tests", FieldDefault::True),
+        FieldSpec::new("target_run_tests", FieldDefault::None),
         FieldSpec::new("ignore_audit_failures", FieldDefault::False),
         FieldSpec::new("cli_ignore_audit_failures", FieldDefault::None),
         FieldSpec::new("job_settings", FieldDefault::True),

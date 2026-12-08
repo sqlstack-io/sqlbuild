@@ -134,6 +134,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `concurrency` | Worker limit overriding `[settings] concurrency` ([Target concurrency](#target-concurrency)) |
 | `test_run_on`, `scenario_run_on` | `auto`, `local`, or `warehouse` (overrides `[settings]`) |
 | `ignore_audit_failures` | Overrides `[settings] ignore_audit_failures` ([Audits](/docs/concepts/audits#ignoring-audit-failures)) |
+| `run_tests` | `false` skips SQL unit tests in this target's builds, such as a deployed target whose CI already runs them; `--no-tests` and a job's `run_tests` decide first ([Job settings](/docs/concepts/orchestration/jobs#settings-when-a-build-names-a-job)), and `sqb test` ignores it |
 | `plan_from` | `live` (default) or `synced_state` ([Planning from synced state](#planning-from-synced-state)) |
 | `pause_dynamic` | Keep Snowflake [dynamic models](/docs/concepts/models/dynamic) suspended between builds (default `false`) |
 | `env_file` | Replaces project `env_file` for this target ([Env file](#env-file)) |
