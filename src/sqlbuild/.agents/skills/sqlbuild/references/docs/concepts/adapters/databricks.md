@@ -48,23 +48,25 @@ the authoritative session namespace.
 
 ## Reading tables outside Databricks
 
-Databricks may upgrade Unity Catalog managed tables when they are created, whichever tool creates
-them. The upgrade turns on Delta table features such as v2 checkpoints, row tracking and in-commit
-timestamps. Rows don't change, but a reader that doesn't support a feature can't read the table.
+Databricks may upgrade Unity Catalog managed tables, including new tables when they are created,
+whichever tool creates them. The upgrade turns on Delta table features such as v2 checkpoints, row
+tracking and in-commit timestamps. Rows don't change, but a reader that doesn't support a feature
+can't read the table.
 
-To see a table's features, list its properties and look for `delta.feature.<name>`:
+To see a table's features, describe it and read the `tableFeatures` column:
 
 ```sql
-SHOW TBLPROPERTIES my_catalog.my_schema.orders;
+DESCRIBE DETAIL my_catalog.my_schema.orders;
 ```
 
 | Feature | Blocks | Readers that can't read the table |
 |---------|--------|-----------------------------------|
-| `v2Checkpoint` | Readers and writers | Amazon Athena, BigQuery (BigLake), Delta Lake before 3.0, Python `deltalake` before 1.6.3, Databricks Runtime before 13.3 LTS |
+| `v2Checkpoint` | Readers and writers | BigQuery (BigLake), Delta Lake before 3.0, Python `deltalake` before 1.7.0, Databricks Runtime before 13.3 LTS |
 | `rowTracking` | Writers only | None |
 | `inCommitTimestamp` | Writers only | None |
 
-When Athena or BigQuery must read a table, drop `v2Checkpoint` from it:
+When such a reader must read a table, drop `v2Checkpoint` from it, and any other reader feature
+the reader doesn't support:
 
 ```sql
 ALTER TABLE my_catalog.my_schema.orders DROP FEATURE v2Checkpoint;
@@ -74,8 +76,8 @@ Details:
 
 - `DROP FEATURE` needs Databricks Runtime 16.3 or later. It conflicts with concurrent writes, so
   run it while no build writes the table.
-- Databricks doesn't turn a dropped feature on again for that table. A build that creates the table
-  again can get the feature again, so drop it after each such build.
+- Automatic upgrades don't turn a dropped feature on again for that table. A build that creates
+  the table again can get the feature again, so drop it after each such build.
 - Row tracking can't be dropped. It blocks only writers that don't support it.
 - Databricks lists the features it may turn on in its
   [automatic upgrades documentation](https://docs.databricks.com/aws/en/tables/automatic-upgrades).
