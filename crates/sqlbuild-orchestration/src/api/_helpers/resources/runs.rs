@@ -11,9 +11,11 @@ use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::api::models::MutationResponse;
+use crate::api::models::{JsonBody, MutationResponse};
 use crate::credentials::models::{CredentialScope, TokenIdentity};
-use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, NODE_WARNINGS_CAPABILITY};
+use crate::run_output::models::OutputPublication;
+use crate::run_output::models::RecallBatch;
+use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, SERVER_CAPABILITIES};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -21,13 +23,13 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, OutputPublication, RecallBatch, RunAuthority, RunChangeBatch,
-    RunChangeBatchReceipt, RunChangeRequest, RunExecution,
+    HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
+    RunExecution,
 };
 use crate::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
-    responses((status = 200, body = RunExecution, headers(("x-sqlbuild-accepts" = String, description = "`node-warnings` when the server takes a node's warnings on `node_finished`"))), (status = 401, description = "Inactive claim or invalid credential"),
+    responses((status = 200, body = RunExecution, headers(("x-sqlbuild-accepts" = String, description = "Comma-separated report fields the server takes: `node-warnings` for a node's warnings on `node_finished`, `reason-codes` for a reason code on `finished`"))), (status = 401, description = "Inactive claim or invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn execution(
     State(store): State<ControlStore>,
@@ -41,11 +43,13 @@ pub(crate) async fn execution(
             status: StatusCode::UNAUTHORIZED,
             message: "run claim is no longer active".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         })?;
     let accepts = (
         HeaderName::from_static(ACCEPTS_HEADER),
-        HeaderValue::from_static(NODE_WARNINGS_CAPABILITY),
+        HeaderValue::from_static(SERVER_CAPABILITIES),
     );
     Ok(([accepts], Json(execution)))
 }
@@ -59,7 +63,7 @@ pub(crate) async fn report(
     State(store): State<ControlStore>,
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
-    Json(request): Json<RunChangeRequest>,
+    JsonBody(request): JsonBody<RunChangeRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     if request.run_id != run_id || request.claim_id != Some(claim_id) {
@@ -67,6 +71,8 @@ pub(crate) async fn report(
             status: StatusCode::FORBIDDEN,
             message: "report does not match the authenticated run and claim".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         });
     }
@@ -88,7 +94,7 @@ pub(crate) async fn report_batch(
     State(store): State<ControlStore>,
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
-    Json(batch): Json<RunChangeBatch>,
+    JsonBody(batch): JsonBody<RunChangeBatch>,
 ) -> Result<Json<RunChangeBatchReceipt>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     if batch.changes.len() > MAX_RUN_CHANGE_BATCH {
@@ -99,6 +105,8 @@ pub(crate) async fn report_batch(
                 batch.changes.len()
             ),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         });
     }
@@ -111,6 +119,8 @@ pub(crate) async fn report_batch(
             status: StatusCode::FORBIDDEN,
             message: "report does not match the authenticated run and claim".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         });
     }
@@ -144,7 +154,7 @@ pub(crate) async fn output(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path(run_id): Path<Uuid>,
-    Json(chunks): Json<Vec<OutputChunk>>,
+    JsonBody(chunks): JsonBody<Vec<OutputChunk>>,
 ) -> Result<Json<OutputPublication>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     Ok(Json(
@@ -162,7 +172,7 @@ pub(crate) async fn output_batch(
     (State(store), Extension(facts)): (State<ControlStore>, Extension<ServerFacts>),
     Extension(identity): Extension<TokenIdentity>,
     Path(run_id): Path<Uuid>,
-    Json(batch): Json<OutputBatch>,
+    JsonBody(batch): JsonBody<OutputBatch>,
 ) -> Result<Json<OutputBatchReceipt>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     let output = facts.output.ok_or_else(no_output_store)?;
@@ -177,6 +187,8 @@ pub(crate) fn no_output_store() -> ApiError {
         status: StatusCode::SERVICE_UNAVAILABLE,
         message: "this server keeps no run output store".into(),
         decision_id: None,
+        code: None,
+        field: None,
         cause: None,
     }
 }
@@ -190,7 +202,7 @@ pub(crate) async fn recall(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path(run_id): Path<Uuid>,
-    Json(batch): Json<RecallBatch>,
+    JsonBody(batch): JsonBody<RecallBatch>,
 ) -> Result<Json<InsertOutcome>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     Ok(Json(
@@ -211,6 +223,8 @@ fn require_worker(identity: &TokenIdentity, run_id: Uuid) -> Result<Uuid, ApiErr
         status: StatusCode::FORBIDDEN,
         message: "credential does not authorize this run".into(),
         decision_id: None,
+        code: None,
+        field: None,
         cause: None,
     })
 }

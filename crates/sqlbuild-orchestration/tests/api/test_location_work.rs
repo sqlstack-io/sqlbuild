@@ -151,7 +151,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
             assert!(
                 matches!(
                     worker.poll(&poll).await,
-                    Err(ClientError::Refused { status: StatusCode::BAD_REQUEST, reason })
+                    Err(ClientError::Refused { status: StatusCode::BAD_REQUEST, reason, .. })
                         if reason == "a registered instance of this location and target is required"
                 ),
                 "a poll before registering is refused with the server's reason"

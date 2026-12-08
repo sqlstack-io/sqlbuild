@@ -221,6 +221,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 change: RunChange::Finished {
                     outcome: RunOutcome::Success,
                     reason: "worker complete".into(),
+                    reason_code: None,
                     exit_code: Some(0),
                 },
                 ..started.clone()
@@ -315,6 +316,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 change: RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "independent customer work completed".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
                 ..started.clone()
@@ -415,6 +417,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             changed.change = RunChange::Finished {
                 outcome: RunOutcome::Success,
                 reason: "changed retry".into(),
+                reason_code: None,
                 exit_code: Some(0),
             };
             assert!(
@@ -963,6 +966,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 report(RunChange::Finished {
                     outcome,
                     reason: reason.clone().unwrap_or_else(|| "completed".into()),
+                    reason_code: None,
                     exit_code: Some(0),
                 })
             };

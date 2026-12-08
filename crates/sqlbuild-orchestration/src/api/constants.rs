@@ -76,6 +76,8 @@ pub(crate) const UI_FRAME_POLICY: &str = "frame-ancestors 'none'";
 pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
 pub(crate) const API_PATH: &str = "/api";
 pub(crate) const API_PREFIX: &str = "/api/";
+/// The path prefix of the requests that address one run.
+pub(crate) const RUNS_PATH_PREFIX: &str = "/api/runs/";
 pub(crate) const AUTH_PREFIX: &str = "/auth/";
 /// Percent-encoded dot, slash and backslash: a UI path carrying one is refused, never decoded.
 pub(crate) const UI_REFUSED_ENCODINGS: [&str; 3] = ["%2e", "%2f", "%5c"];

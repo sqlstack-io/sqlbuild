@@ -7,15 +7,17 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::groups::selection::skipped_nodes;
+use crate::runs::constants::RUN_TERMINATED_EVENT;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome,
+    RunReasonCode,
 };
 use crate::runs::tests::claim_helpers::{finish, succeed};
 use crate::runs::tests::helpers::{
-    listed, make_unreadable, request, request_runs, rows, run_numbers, snapshot,
+    json_column, listed, make_unreadable, request, request_runs, rows, run_numbers, snapshot,
     started_daily_group,
 };
 use crate::runs::tests::test_types::{
@@ -126,6 +128,7 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
             expected_claims: vec![Some(2), Some(3), None, None],
             expected_status: "failed",
             expected_reason: "run_record_unreadable: missing field `run_id`",
+            expected_reason_code: Some(RunReasonCode::RunRecordUnreadable),
         },
         UnreadableQueuedRunTestCase {
             description: "PostgreSQL",
@@ -134,6 +137,7 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
             expected_claims: vec![Some(2), Some(3), None, None],
             expected_status: "failed",
             expected_reason: "run_record_unreadable: missing field `run_id`",
+            expected_reason_code: Some(RunReasonCode::RunRecordUnreadable),
         },
     ];
     for test_case in test_cases {
@@ -188,6 +192,20 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
                 vec![Parameter::Id(Uuid::from_u128(1))],
             )
             .await;
+            // The run's record doesn't decode, so its listing marker carries no code; the code is on its terminal event.
+            let terminated = rows(
+                store,
+                "SELECT payload FROM recall_events WHERE event_type=$1 AND invocation_id=$2",
+                vec![
+                    Parameter::Text(RUN_TERMINATED_EVENT.into()),
+                    Parameter::Text(format!("scheduler/{}", Uuid::from_u128(1))),
+                ],
+            )
+            .await;
+            let reason_code: Option<RunReasonCode> = serde_json::from_value(
+                json_column(&terminated[0]["payload"])["change"]["change"]["reason_code"].clone(),
+            )
+            .expect("a reason code or none");
 
             assert_eq!(
                 (
@@ -195,12 +213,14 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
                     claims,
                     ended[0]["status"].as_str().unwrap_or_default(),
                     ended[0]["status_reason"].as_str().unwrap_or_default(),
+                    reason_code,
                 ),
                 (
                     test_case.expected_queue,
                     test_case.expected_claims,
                     test_case.expected_status,
                     test_case.expected_reason,
+                    test_case.expected_reason_code,
                 ),
                 "{}: the queue names the unreadable run, the scheduler fails it with its decode error and admits the others",
                 test_case.description

@@ -2281,18 +2281,31 @@ export interface components {
         AdministratorChange: "grant" | "revoke" | "disable" | "enable";
         ApiErrorBody: {
             cause?: null | components["schemas"]["ErrorCause"];
+            code?: null | components["schemas"]["ApiErrorCode"];
             /**
              * Format: uuid
              * @description Existing durable denial audit ID; absent when no decision was recorded.
              */
             decision_id?: string | null;
             error: string;
+            /** @description The request body field the refusal names, as a dotted path such as `change.reason_code`. */
+            field?: string | null;
             /**
              * Format: uuid
              * @description This request's ID, as the server log and the `x-request-id` header name it.
              */
             request_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The run the refused request addressed.
+             */
+            run_id?: string | null;
         };
+        /**
+         * @description Why the server refused a request with a 4xx status other than 401, 403 or 404, whose status already says why and whose body stays minimal.
+         * @enum {string}
+         */
+        ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unreadable_snapshot" | "rate_limited" | "other";
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */
@@ -5197,6 +5210,7 @@ export interface components {
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
             reason: string;
+            reason_code?: null | components["schemas"]["RunReasonCode"];
         } | {
             /** @enum {string} */
             kind: "claims_released";
@@ -5593,6 +5607,11 @@ export interface components {
             /** @description Empty when nothing holds the run back and it starts on a free worker. */
             waits: components["schemas"]["QueueWait"][];
         };
+        /**
+         * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
+         * @enum {string}
+         */
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "other";
         RunRecord: {
             /** @description The reason given with the cancel; null until a cancel is requested. */
             cancel_reason?: string | null;
@@ -5646,6 +5665,7 @@ export interface components {
             queue?: null | components["schemas"]["RunQueueState"];
             /** Format: date-time */
             queued_at: string;
+            reason_code?: null | components["schemas"]["RunReasonCode"];
             /** @description The stored actor: `principal:<id>` for a person, otherwise a system actor such as `system:scheduler`. */
             requested_by: string;
             /** @description The display name of the requesting principal; never set for system actors. */
@@ -13228,7 +13248,7 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    /** @description `node-warnings` when the server takes a node's warnings on `node_finished` */
+                    /** @description Comma-separated report fields the server takes: `node-warnings` for a node's warnings on `node_finished`, `reason-codes` for a reason code on `finished` */
                     "x-sqlbuild-accepts"?: string;
                     [name: string]: unknown;
                 };

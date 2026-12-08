@@ -121,6 +121,19 @@ pub(crate) fn validate_authority(
             "authority cannot publish this run change".into(),
         ));
     }
+    let uncoded_failure = matches!(
+        request.change,
+        RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason_code: None,
+            ..
+        }
+    );
+    if uncoded_failure && matches!(authority, RunAuthority::Scheduler(_)) {
+        return Err(ControlError::Invalid(
+            "the server ends a run failed only with a reason code".into(),
+        ));
+    }
     Ok(())
 }
 

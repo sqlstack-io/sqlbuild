@@ -1,4 +1,4 @@
-use crate::runs::models::RunStatus;
+use crate::runs::models::{RunReasonCode, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::store::tests::store_test_types::Backend;
@@ -108,9 +108,15 @@ pub(crate) struct NodeWarningsServerTestCase {
     pub(crate) backend: Backend,
     /// Of the real API and a server over it that predates node warnings, the one the worker reports to.
     pub(crate) server: for<'a> fn(&'a TestApi, &'a TestApi) -> &'a TestApi,
-    /// Whether the worker read that the server accepts warnings, and the node's status and warning count.
-    pub(crate) expected_record: (bool, &'static str, i64),
+    pub(crate) expected_record: ExpectedReportedRecord,
 }
+
+/// Whether the worker read that the server accepts warnings and reason codes, the node's status and warning count, and the run's status and reason code.
+pub(crate) type ExpectedReportedRecord = (
+    (bool, bool),
+    (&'static str, i64),
+    (RunStatus, Option<RunReasonCode>),
+);
 
 pub(crate) struct TestApi {
     pub(crate) url: String,

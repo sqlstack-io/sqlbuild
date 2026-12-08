@@ -29,6 +29,8 @@ fn respond(assets: &'static [UiAsset], method: &Method, path: &str) -> Response 
             status: StatusCode::NOT_FOUND,
             message: "no such API endpoint".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         }
         .into_response();

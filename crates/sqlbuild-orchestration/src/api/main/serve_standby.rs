@@ -50,6 +50,8 @@ async fn standby_fallback(
             .as_ref()
             .map_or_else(|| CONNECTING.to_owned(), |cause| cause.message.clone()),
         decision_id: None,
+        code: None,
+        field: None,
         cause,
     }
     .into_response()

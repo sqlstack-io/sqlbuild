@@ -13,7 +13,7 @@ use crate::runs::main::{
 };
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand, RunKind,
-    RunOutcome, RunRequest,
+    RunOutcome, RunReasonCode, RunRequest,
 };
 use crate::scheduler::models::SchedulerLease;
 use crate::sensors::main::complete_sensor::complete_sensor;
@@ -343,6 +343,7 @@ async fn finish_checked_run(
         change: RunChange::Finished {
             outcome,
             reason: "Terminal outcome fixture".into(),
+            reason_code: (outcome == RunOutcome::Failed).then_some(RunReasonCode::CommandFailed),
             exit_code: None,
         },
     };

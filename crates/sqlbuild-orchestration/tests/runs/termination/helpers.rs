@@ -1,8 +1,11 @@
 //! Terminal facts exercise claim release through the public run lifecycle.
 
 use crate::runs::main::execution::change_run::change_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome};
+use crate::runs::models::{
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
+};
 use crate::scheduler::models::SchedulerLease;
+use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use uuid::Uuid;
 
@@ -14,9 +17,27 @@ pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: 
         change: RunChange::Finished {
             outcome: RunOutcome::Failed,
             reason: "synthetic worker exit".into(),
+            reason_code: Some(RunReasonCode::WorkerLost),
             exit_code: Some(1),
         },
     };
+    let uncoded = RunChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id, b"test-finished-uncoded"),
+        change: RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: "synthetic worker exit".into(),
+            reason_code: None,
+            exit_code: Some(1),
+        },
+        ..request.clone()
+    };
+    assert!(
+        matches!(
+            change_run(store, RunAuthority::Scheduler(lease), &uncoded).await,
+            Err(ControlError::Invalid(message)) if message == "the server ends a run failed only with a reason code"
+        ),
+        "the scheduler never fails a run without saying why"
+    );
     assert!(
         change_run(store, RunAuthority::Scheduler(lease), &request)
             .await

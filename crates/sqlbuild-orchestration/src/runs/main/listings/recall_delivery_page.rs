@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
+use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::runs::_helpers::recall_delivery::page::{owned, read_page};
 use crate::runs::constants::RECALL_DELIVERY_TABLES;
-use crate::runs::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;

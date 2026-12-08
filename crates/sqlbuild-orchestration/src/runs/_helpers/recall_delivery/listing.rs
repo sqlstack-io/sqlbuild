@@ -7,8 +7,8 @@ use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use uuid::Uuid;
 
+use crate::run_output::models::RecallDeliveryInvocation;
 use crate::runs::constants::RECALL_DELIVERY_CLAIMS_PER_STATEMENT;
-use crate::runs::models::RecallDeliveryInvocation;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};

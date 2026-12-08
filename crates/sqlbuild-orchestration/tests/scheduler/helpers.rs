@@ -268,6 +268,7 @@ pub(crate) async fn report_run(
     changes.push(RunChange::Finished {
         outcome: run,
         reason: "the worker finished".into(),
+        reason_code: None,
         exit_code: Some(1),
     });
     report_changes(store, claim, changes).await

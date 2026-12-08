@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
 use crate::runs::models::{
-    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunStatus,
+    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1133,7 +1133,11 @@ pub(crate) struct ResumedMemberRetryTestCase {
     ),
     /// The nodes the blocked member's next attempt skips, with their causes.
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
-    pub(crate) expected_group: crate::runs::models::RunStatus,
+    /// The group's status and reason code once it ends.
+    pub(crate) expected_group: (
+        crate::runs::models::RunStatus,
+        Option<crate::runs::models::RunReasonCode>,
+    ),
 }
 
 /// A person who may retry the failed member but not a member its failure blocked.
@@ -1219,6 +1223,7 @@ pub(crate) struct UnreadableQueuedRunTestCase {
     pub(crate) expected_claims: Vec<Option<u128>>,
     pub(crate) expected_status: &'static str,
     pub(crate) expected_reason: &'static str,
+    pub(crate) expected_reason_code: Option<RunReasonCode>,
 }
 
 /// Three queued runs on SQLite and, first in claim order, a copy of the first stored under a run ID that doesn't parse: the runs claimed in order, and the run IDs left queued.

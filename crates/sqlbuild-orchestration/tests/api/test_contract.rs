@@ -533,6 +533,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 change: RunChange::Finished {
                     outcome: crate::runs::models::RunOutcome::Cancelled,
                     reason: "worker acknowledged cancellation".into(),
+                    reason_code: None,
                     exit_code: Some(143),
                 },
                 ..started

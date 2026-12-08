@@ -205,6 +205,7 @@ pub(crate) async fn project_run_state(
             outcome,
             reason,
             exit_code,
+            ..
         } => {
             let cancelled = *outcome == RunOutcome::Cancelled;
             (transaction, _) = query(transaction,

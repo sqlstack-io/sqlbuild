@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::runs::models::{RecallBatch, RecallRecord};
+use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::ControlStore;
 use crate::worker::errors::WorkerError;

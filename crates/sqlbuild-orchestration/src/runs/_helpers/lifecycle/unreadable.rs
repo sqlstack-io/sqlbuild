@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome};
+use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
@@ -22,13 +22,17 @@ static UNADDRESSABLE_LOGGED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new(
 
 /// The run's failure, as the scheduler records it.
 fn failed() -> RunChange {
-    failed_with(UNREADABLE_SNAPSHOT.into())
+    failed_with(
+        UNREADABLE_SNAPSHOT.into(),
+        RunReasonCode::SnapshotUnreadable,
+    )
 }
 
-fn failed_with(reason: String) -> RunChange {
+fn failed_with(reason: String, reason_code: RunReasonCode) -> RunChange {
     RunChange::Finished {
         outcome: RunOutcome::Failed,
         reason,
+        reason_code: Some(reason_code),
         exit_code: None,
     }
 }
@@ -74,7 +78,10 @@ pub(crate) async fn fail_unreadable_record(
                 event_id: Uuid::new_v5(&run_id, b"unreadable-run-record"),
                 run_id,
                 claim_id: None,
-                change: failed_with(format!("{RUN_RECORD_UNREADABLE}: {detail}")),
+                change: failed_with(
+                    format!("{RUN_RECORD_UNREADABLE}: {detail}"),
+                    RunReasonCode::RunRecordUnreadable,
+                ),
             },
         ),
         None,

@@ -7,8 +7,8 @@ use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::store::models::InsertOutcome;
 
+use crate::run_output::models::RecallRecord;
 use crate::runs::constants::NAMESPACED_ID_HEX;
-use crate::runs::models::RecallRecord;
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::main::query::query;

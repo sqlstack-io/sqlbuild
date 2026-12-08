@@ -9,10 +9,10 @@ use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use uuid::Uuid;
 
+use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
 };
-use crate::runs::models::{RecallDeliveryCursor, RecallRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};

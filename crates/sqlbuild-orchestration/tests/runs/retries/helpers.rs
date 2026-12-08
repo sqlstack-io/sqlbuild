@@ -274,6 +274,7 @@ pub(crate) async fn finish_as_executed(
         RunChange::Finished {
             outcome,
             reason: "worker finished".into(),
+            reason_code: None,
             exit_code: None,
         },
     )

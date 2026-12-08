@@ -83,6 +83,7 @@ pub async fn run_execution(
         job_select,
         job_exclude,
         accepts_node_warnings: true,
+        accepts_reason_codes: true,
     }))
 }
 

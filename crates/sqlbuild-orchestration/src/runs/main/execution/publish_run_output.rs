@@ -3,8 +3,8 @@
 use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
+use crate::run_output::models::OutputPublication;
 use crate::runs::_helpers::lifecycle::output::{claim_envelope, output_rows};
-use crate::runs::models::OutputPublication;
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::main::begin::begin;

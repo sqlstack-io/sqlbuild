@@ -239,6 +239,14 @@ fn undelivered(unsent: &Unsent) -> String {
         {
             "the control server is older than this worker and refused its run events; upgrade the server before its workers".into()
         }
+        Unsent::Refused(
+            refused @ ClientError::Refused {
+                status: reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+                ..
+            },
+        ) => format!(
+            "the control server is older than this worker and refused its run events; upgrade the server before its workers: {refused}"
+        ),
         unsent => format!("the worker stopped reporting its run: {unsent}"),
     }
 }

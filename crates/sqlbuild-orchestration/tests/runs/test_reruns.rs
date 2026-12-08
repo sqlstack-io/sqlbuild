@@ -181,6 +181,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                 changes.push(RunChange::Finished {
                     outcome: job_outcomes[claim.request.job_key.as_deref().expect("source job")],
                     reason: "synthetic source outcome".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 });
                 for change in changes {
@@ -572,6 +573,7 @@ fn given_cancelled_nodes_when_rerunning_from_failure_then_every_unfinished_node_
                 let ended = RunChange::Finished {
                     outcome: test_case.run_outcome,
                     reason: "synthetic worker exit".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 };
                 change_run(store, worker(), &change(claimed, ended))
@@ -678,6 +680,7 @@ fn given_a_janitor_run_when_rerun_then_the_rerun_claims_its_whole_target_again()
                 RunChange::Finished {
                     outcome: RunOutcome::Failed,
                     reason: "synthetic worker exit".into(),
+                    reason_code: None,
                     exit_code: Some(1),
                 },
             ] {

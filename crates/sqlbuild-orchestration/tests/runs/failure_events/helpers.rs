@@ -8,11 +8,10 @@ use sqlbuild_recall::schema::models::Table;
 use uuid::Uuid;
 
 use crate::platform::models::RunFailureEvent;
+use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
-use crate::runs::models::{
-    NodeOutcome, RecallBatch, RecallRecord, RunAuthority, RunChange, RunChangeRequest, RunClaim,
-};
+use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim};
 use crate::runs::tests::test_types::{ReportedNode, RunFailureSummary};
 use crate::store::models::ControlStore;
 
@@ -118,6 +117,7 @@ pub(crate) async fn end_run(
         RunChange::Finished {
             outcome: crate::runs::models::RunOutcome::Failed,
             reason: "project could not be loaded".into(),
+            reason_code: None,
             exit_code: Some(2),
         },
     )

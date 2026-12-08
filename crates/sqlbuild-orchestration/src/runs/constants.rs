@@ -16,6 +16,10 @@ pub(crate) const RETRY_ACTOR: &str = "system:retry";
 pub(crate) const ACCEPTS_HEADER: &str = "x-sqlbuild-accepts";
 /// The `ACCEPTS_HEADER` value of a server that takes a node's warnings on `node_finished`.
 pub(crate) const NODE_WARNINGS_CAPABILITY: &str = "node-warnings";
+/// The `ACCEPTS_HEADER` value of a server that takes a reason code on `finished`.
+pub(crate) const REASON_CODES_CAPABILITY: &str = "reason-codes";
+/// The `ACCEPTS_HEADER` value this server sends: every capability above.
+pub(crate) const SERVER_CAPABILITIES: &str = "node-warnings, reason-codes";
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -93,6 +97,8 @@ pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
+/// The event a run's end is recorded as, holding its outcome, reason and reason code.
+pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// The group run event recorded when a retried member succeeds.
