@@ -51,6 +51,8 @@ use sqlbuild_python_output::build_progress::models::PlanningProgressReporter;
 use sqlbuild_python_output::result_output::main::results::format_clone_execution_json::format_clone_execution_json;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
 use sqlbuild_python_planner::planner_entries::types::PhaseTimings;
+use sqlbuild_python_planner::planner_phases::constants::{CONNECTING, DISCOVERING};
+use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 const CLONE_LOGGER: &str = "sqlbuild.clone";
@@ -136,6 +138,7 @@ fn invocation<'py>(
     let style: CliStyle = CliStyle { use_color };
     let stream: Bound<'py, PyAny> = py.import("sys")?.getattr(stream)?;
     let progress: Bound<'py, PlanningProgressReporter> = progress_reporter(&stream, style)?;
+    started_step(DISCOVERING);
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
     let discovered: Bound<'py, PyAny> = if supplied.is_none() {
@@ -236,7 +239,7 @@ fn connect<'py>(
     progress
         .get()
         .start(py, &format!("Connecting to {}...", invocation.adapter_name))?;
-    let started: Instant = Instant::now();
+    let started: Instant = started_step(CONNECTING);
     let connection: Bound<'py, PyAny> = within(
         &lifecycle(py, ("clone", "clone_target_connection"))?,
         |_| invocation.adapter.call_method1("connect", (&config,)),

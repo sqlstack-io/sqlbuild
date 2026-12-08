@@ -604,6 +604,7 @@ pub(crate) fn metadata_sync(
         change_tokens: HashMap::new(),
         scan_token: None,
         scan_delivered: false,
+        scan_skipped: Vec::new(),
         mirror_holds_rows: false,
         reader: None,
         state_history_versions: None,
@@ -675,8 +676,15 @@ pub(crate) fn freeze_history_page(
     if state.source_after.is_none() {
         state.scan_token.clone_from(&page.change_token);
         state.scan_delivered = false;
+        state.scan_skipped.clear();
     }
     state.scan_delivered |= !page.records.is_empty();
+    let scan_skipped: Vec<String> = state
+        .scan_skipped
+        .iter()
+        .chain(&page.skipped_relations)
+        .cloned()
+        .collect();
     let batch = MetadataBatch {
         kind: state.kind(),
         session_id: poll.session_id,
@@ -691,6 +699,7 @@ pub(crate) fn freeze_history_page(
             scan_id: state.scan_id,
             location: state.location().clone(),
             complete: page.next_after.is_none(),
+            skipped_relations: scan_skipped.clone(),
         }),
         last_page: page.next_after.is_none(),
     };
@@ -719,6 +728,7 @@ pub(crate) fn freeze_history_page(
             );
         }
     } else {
+        state.scan_skipped = scan_skipped;
         state.pending = Some(LocationMetadataPage {
             batch,
             next_source_after: page.next_after,
@@ -1386,6 +1396,8 @@ pub(crate) async fn read_metadata_page(
             next_after: statistics.next_after.map(|id| vec![Some(id.to_string())]),
             change_token: None,
             unchanged: false,
+            skipped_relations: Vec::new(),
+            work_relations: Vec::new(),
         };
         return Ok(Some((state, Ok(page))));
     }

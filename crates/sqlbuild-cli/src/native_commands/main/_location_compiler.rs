@@ -140,7 +140,7 @@ async fn plan(
         let exchange = exchange_reply::<serde_json::Value>(
             &mut active,
             &request.request,
-            ("plan", request.progress.as_ref()),
+            ("plan", Some(&request.progress)),
         );
         tokio::pin!(exchange);
         tokio::select! {

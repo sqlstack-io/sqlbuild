@@ -1,7 +1,7 @@
 //! Public records of planner phases.
 
-use crate::planner_phases::_helpers::timing::timings::STEPS;
 use crate::planner_phases::_helpers::timing::timings::timings_of;
+use crate::planner_phases::_helpers::timing::timings::{LISTENER, STEPS};
 use crate::planner_phases::constants::MILLISECONDS;
 use crate::planner_phases::constants::PERCENT;
 use crate::planner_phases::constants::{
@@ -129,6 +129,26 @@ pub(crate) struct IdentityWork {
 pub struct PlanTimingScope {
     started: Instant,
     previous: Option<Vec<(&'static str, f64)>>,
+}
+
+/// While held, each planning step this thread starts is announced to its listener, such as a location telling its server what a plan is doing.
+#[derive(Debug)]
+pub struct PlanStepListener {
+    previous: Option<fn(&str)>,
+}
+
+impl PlanStepListener {
+    pub fn enter(listener: fn(&str)) -> Self {
+        Self {
+            previous: LISTENER.replace(Some(listener)),
+        }
+    }
+}
+
+impl Drop for PlanStepListener {
+    fn drop(&mut self) {
+        LISTENER.set(self.previous);
+    }
 }
 
 /// A plan's steps in pipeline order with `Other` last, and its total, in seconds.

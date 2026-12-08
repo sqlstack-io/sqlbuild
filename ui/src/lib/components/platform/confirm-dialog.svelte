@@ -10,10 +10,12 @@
 		body: string;
 		confirm: string;
 		destructive?: boolean;
+		/** The action can't be taken now; the dialog says why in its body. */
+		disabled?: boolean;
 		onconfirm: () => Promise<unknown>;
 		onclose: () => void;
 	};
-	let { open, title, body, confirm, destructive = false, onconfirm, onclose }: Props = $props();
+	let { open, title, body, confirm, destructive = false, disabled = false, onconfirm, onclose }: Props = $props();
 
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -36,7 +38,7 @@
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 	{#snippet footer()}
 		<Button size="sm" variant="ghost" onclick={onclose}>Cancel</Button>
-		<Button size="sm" variant={destructive ? 'destructive' : 'default'} disabled={busy} onclick={run}>{busy ? 'Working…' : confirm}</Button>
+		<Button size="sm" variant={destructive ? 'destructive' : 'default'} disabled={busy || disabled} onclick={run}>{busy ? 'Working…' : confirm}</Button>
 	{/snippet}
 </Modal>
 
