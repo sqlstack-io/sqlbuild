@@ -42,6 +42,8 @@ pub(crate) async fn guard(
             status: StatusCode::INTERNAL_SERVER_ERROR,
             message: "trusted request peer is unavailable".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         })?
         .0;
@@ -67,6 +69,8 @@ pub(crate) async fn guard(
                           [trusted_proxy] allowed_hosts"
                     .into(),
                 decision_id: None,
+                code: None,
+                field: None,
                 cause: None,
             });
         }
@@ -157,6 +161,8 @@ pub(crate) async fn authenticate(
             status: StatusCode::INTERNAL_SERVER_ERROR,
             message: "trusted authentication context is unavailable".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         })?;
     let access =

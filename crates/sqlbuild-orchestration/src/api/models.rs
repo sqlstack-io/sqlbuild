@@ -420,6 +420,15 @@ pub struct TriggerChoiceNeededBody {
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ApiErrorBody {
     pub error: String,
+    /// Why a 4xx other than 401, 403 or 404 refused the request, from a closed set; absent on other errors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<ApiErrorCode>,
+    /// The request body field the refusal names, as a dotted path such as `change.reason_code`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// The run the refused request addressed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<uuid::Uuid>,
     /// Existing durable denial audit ID; absent when no decision was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decision_id: Option<uuid::Uuid>,
@@ -429,6 +438,61 @@ pub struct ApiErrorBody {
     /// The control database failure behind the error, when one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<ErrorCause>,
+}
+
+/// Why the server refused a request with a 4xx status other than 401, 403 or 404, whose status already says why and whose body stays minimal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApiErrorCode {
+    /// The request breaks one of the server's rules; the message says which.
+    InvalidRequest,
+    /// The body isn't JSON the server can parse.
+    MalformedBody,
+    /// The body is JSON, but `field` is missing, unknown or of the wrong type.
+    WrongShape,
+    BodyTooLarge,
+    UnsupportedMediaType,
+    Conflict,
+    /// The location the request needs hasn't checked in.
+    NotCheckingIn,
+    /// A pinned snapshot the request reads no longer decodes.
+    UnreadableSnapshot,
+    RateLimited,
+    /// A code from a newer server than this client.
+    #[serde(other)]
+    Other,
+}
+
+impl ApiErrorCode {
+    /// The code a refusal with `status` has when nothing more specific set one; `None` outside 4xx and for 401, 403 and 404.
+    pub(crate) const fn for_status(status: axum::http::StatusCode) -> Option<Self> {
+        Some(match status {
+            axum::http::StatusCode::BAD_REQUEST => Self::InvalidRequest,
+            axum::http::StatusCode::CONFLICT => Self::Conflict,
+            axum::http::StatusCode::PAYLOAD_TOO_LARGE => Self::BodyTooLarge,
+            axum::http::StatusCode::UNSUPPORTED_MEDIA_TYPE => Self::UnsupportedMediaType,
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY => Self::WrongShape,
+            axum::http::StatusCode::TOO_MANY_REQUESTS => Self::RateLimited,
+            _ => return None,
+        })
+    }
+
+    /// The code as the response body spells it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::MalformedBody => "malformed_body",
+            Self::WrongShape => "wrong_shape",
+            Self::BodyTooLarge => "body_too_large",
+            Self::UnsupportedMediaType => "unsupported_media_type",
+            Self::Conflict => "conflict",
+            Self::NotCheckingIn => "not_checking_in",
+            Self::UnreadableSnapshot => "unreadable_snapshot",
+            Self::RateLimited => "rate_limited",
+            Self::Other => "other",
+        }
+    }
 }
 
 /// A control database failure as an error response names it: its case and since when it has been failing.
@@ -441,6 +505,10 @@ pub struct ErrorCause {
 /// The ID the request middleware gives each request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RequestId(pub(crate) uuid::Uuid);
+
+/// A JSON request body whose refusal is an API error naming its code and the field it failed at, unlike axum's plain-text `Json` rejection.
+#[derive(Debug)]
+pub(crate) struct JsonBody<T>(pub(crate) T);
 
 /// An error response's body and cause, which the request middleware completes with the request's ID and the cause's place.
 #[derive(Clone, Debug)]

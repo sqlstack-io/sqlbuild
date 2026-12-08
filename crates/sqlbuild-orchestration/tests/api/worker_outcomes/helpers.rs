@@ -431,7 +431,7 @@ async fn finish_through_api(
         let refused = worker.report_batch(&[finished(wrong)]).await;
         matches!(
             &refused,
-            Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason })
+            Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason, .. })
                 if reason == FACTS_REFUSAL
         )
         .then_some(())

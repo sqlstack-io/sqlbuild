@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::api::errors::ClientError;
+use crate::api::models::ApiErrorCode;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
@@ -210,11 +211,57 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             assert!(
                 matches!(
                     worker.report_batch(&vec![finished.clone(); 501]).await,
-                    Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason })
+                    Err(ClientError::Refused { status: reqwest::StatusCode::BAD_REQUEST, reason, code: Some(ApiErrorCode::InvalidRequest), field: None, request_id: Some(_) })
                         if reason == "a batch holds at most 500 changes, not 501"
                 ),
                 "{}: a batch past 500 changes is refused, saying why",
                 test_case.description
+            );
+            let wrong_shape = reqwest::Client::new()
+                .post(format!(
+                    "{}/api/runs/{}/events/batches",
+                    api.url, identity.0
+                ))
+                .bearer_auth(&token.bearer)
+                .json(&serde_json::json!({"changes": [{
+                    "event_id": Uuid::now_v7(),
+                    "run_id": identity.0,
+                    "claim_id": identity.1,
+                    "change": {"kind": "finished", "outcome": "exploded"},
+                }]}))
+                .send()
+                .await
+                .expect("send a wrong-shaped batch");
+            assert_eq!(
+                wrong_shape.status(),
+                reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+                "{}",
+                test_case.description
+            );
+            let body: crate::api::models::ApiErrorBody =
+                wrong_shape.json().await.expect("structured refusal");
+            assert_eq!(
+                (
+                    body.code,
+                    body.field.as_deref(),
+                    body.run_id,
+                    body.request_id.is_some()
+                ),
+                (
+                    Some(ApiErrorCode::WrongShape),
+                    Some("changes[0].change"),
+                    Some(identity.0),
+                    true
+                ),
+                "{}: a wrong-shaped report names its code, field, run and request: {}",
+                test_case.description,
+                body.error
+            );
+            assert!(
+                body.error.contains("unknown variant `exploded`"),
+                "{}: the reason names the value it refused: {}",
+                test_case.description,
+                body.error
             );
             assert!(
                 matches!(
@@ -304,7 +351,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             let (unreported, refusal, late) = late;
             assert!(
                 matches!(&unreported, Err(WorkerError::Unreported(reason))
-                    if reason.ends_with("HTTP 400 Bad Request: run outcome does not match its completed node facts")),
+                    if reason.contains("HTTP 400 Bad Request: run outcome does not match its completed node facts (invalid_request, request ")),
                 "{}: {unreported:?}",
                 test_case.description
             );

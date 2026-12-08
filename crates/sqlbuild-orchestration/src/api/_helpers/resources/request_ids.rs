@@ -9,13 +9,13 @@ use chrono::Utc;
 use sqlbuild_core::redaction::main::redact_text::redact_text;
 use uuid::Uuid;
 
-use crate::api::constants::{MAX_REFUSAL_REASON_CHARS, REQUEST_ID_HEADER};
-use crate::api::models::{ErrorCause, ErrorReply, RequestId};
+use crate::api::constants::{MAX_REFUSAL_REASON_CHARS, REQUEST_ID_HEADER, RUNS_PATH_PREFIX};
+use crate::api::models::{ApiErrorBody, ErrorCause, ErrorReply, RequestId};
 use crate::health::main::log_cause::log_cause;
 use crate::health::main::log_read_timeout::log_read_timeout;
 use crate::health::models::ServerHealth;
 
-/// Name every request in `x-request-id`; a request refused as invalid or conflicting is logged with what it asked and why; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
+/// Name every request in `x-request-id`; a request refused with a 4xx other than 401, 403 or 404 is logged with what it asked and why, and its body names its request and the run its path addresses; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
 pub(crate) async fn identify_request(
     State(health): State<ServerHealth>,
     mut request: Request,
@@ -36,13 +36,18 @@ pub(crate) async fn identify_request(
         return response;
     };
     let Some(cause) = cause else {
-        if matches!(
-            response.status(),
-            StatusCode::BAD_REQUEST | StatusCode::CONFLICT
-        ) {
-            log_refusal(request_id, &read, response.status(), &body.error);
+        if !response.status().is_client_error()
+            || matches!(
+                response.status(),
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+            )
+        {
+            return response;
         }
-        return response;
+        body.request_id = Some(request_id);
+        body.run_id = addressed_run(&read);
+        log_refusal(request_id, &read, response.status(), &body);
+        return rewritten(response, &body);
     };
     let cause = health.locate(cause);
     let since = health.control_failed(&cause, (Utc::now(), Some(request_id)));
@@ -53,7 +58,12 @@ pub(crate) async fn identify_request(
         case: cause.case,
         since,
     });
-    let Ok(bytes) = serde_json::to_vec(&body) else {
+    rewritten(response, &body)
+}
+
+/// `response` with `body` in place of the body it had.
+fn rewritten(response: Response, body: &ApiErrorBody) -> Response {
+    let Ok(bytes) = serde_json::to_vec(body) else {
         return response;
     };
     let (mut parts, _) = response.into_parts();
@@ -61,13 +71,33 @@ pub(crate) async fn identify_request(
     Response::from_parts(parts, Body::from(bytes))
 }
 
-/// One log line for a request refused as invalid or conflicting, naming the request, what it asked and the redacted start of its reason.
-fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, reason: &str) {
+/// The run a `/api/runs/{run_id}/...` request addresses.
+fn addressed_run(read: &str) -> Option<Uuid> {
+    let (_, path) = read.split_once(' ')?;
+    let segment = path.strip_prefix(RUNS_PATH_PREFIX)?.split('/').next()?;
+    let Ok(run_id) = Uuid::parse_str(segment) else {
+        return None;
+    };
+    Some(run_id)
+}
+
+/// One log line for a refused request, naming the request, what it asked, its code, field and run, and the redacted start of its reason.
+fn log_refusal(request_id: Uuid, read: &str, status: StatusCode, body: &ApiErrorBody) {
+    let detail: String = [
+        body.code.map(|code| format!("code {}", code.as_str())),
+        body.field.as_ref().map(|field| format!("field {field}")),
+        body.run_id.map(|run_id| format!("run {run_id}")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|part| format!(", {part}"))
+    .collect();
     eprintln!(
-        "Refused {read} with HTTP {} (request {request_id}): {}",
+        "Refused {read} with HTTP {} (request {request_id}{detail}): {}",
         status.as_u16(),
         redact_text(
-            &reason
+            &body
+                .error
                 .chars()
                 .take(MAX_REFUSAL_REASON_CHARS)
                 .collect::<String>()

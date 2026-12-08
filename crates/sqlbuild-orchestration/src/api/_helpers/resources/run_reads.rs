@@ -110,6 +110,8 @@ pub(crate) async fn recall(
             status: StatusCode::NOT_FOUND,
             message: "run invocation not found".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         });
     }
@@ -166,6 +168,8 @@ pub(crate) async fn recall_delivery_page(
             status: StatusCode::NOT_FOUND,
             message: "run invocation not found".into(),
             decision_id: None,
+            code: None,
+            field: None,
             cause: None,
         })
 }

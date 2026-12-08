@@ -7,7 +7,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use uuid::Uuid;
 
-use crate::api::models::{ApiErrorBody, ErrorReply};
+use crate::api::models::{ApiErrorBody, ApiErrorCode, ErrorReply};
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::{ControlCause, ControlTarget};
 use crate::store::constants::STATEMENT_TIMEOUT;
@@ -21,15 +21,39 @@ pub enum ClientError {
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
-    /// The server refused a request as invalid or conflicting and said why.
-    #[error("API refused the request with HTTP {status}: {reason}")]
+    /// The server refused a request as invalid or conflicting and said why, naming its code, the body field and the request ID when it gave them.
+    #[error("API refused the request with HTTP {status}: {reason}{}", ClientError::refusal_detail(*.code, .field.as_deref(), *.request_id))]
     Refused {
         status: reqwest::StatusCode,
         reason: String,
+        code: Option<ApiErrorCode>,
+        field: Option<String>,
+        request_id: Option<Uuid>,
     },
 }
 
 impl ClientError {
+    /// A refusal's code, field and request ID in parentheses, or nothing when it gave none.
+    fn refusal_detail(
+        code: Option<ApiErrorCode>,
+        field: Option<&str>,
+        request_id: Option<Uuid>,
+    ) -> String {
+        let parts: Vec<String> = [
+            code.map(|code| code.as_str().to_owned()),
+            field.map(|field| format!("field {field}")),
+            request_id.map(|id| format!("request {id}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", parts.join(", "))
+        }
+    }
+
     /// The status the server answered with, whether or not it gave a reason; `None` when it never answered.
     pub fn status(&self) -> Option<reqwest::StatusCode> {
         match self {
@@ -64,6 +88,10 @@ pub struct ApiError {
     pub(crate) status: StatusCode,
     pub(crate) message: String,
     pub(crate) decision_id: Option<Uuid>,
+    /// A more specific refusal code than its status gives.
+    pub(crate) code: Option<ApiErrorCode>,
+    /// The request body field it refuses, boxed to keep every handler's error small.
+    pub(crate) field: Option<Box<str>>,
     /// The control database failure behind it, which the response names and the server's health records.
     pub(crate) cause: Option<ControlCause>,
 }
@@ -90,6 +118,8 @@ impl From<&ControlError> for ApiError {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 message: cause.message.clone(),
                 decision_id: None,
+                code: None,
+                field: None,
                 cause: Some(cause),
             };
         }
@@ -98,6 +128,8 @@ impl From<&ControlError> for ApiError {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 message: "control store is busy; retry the request".into(),
                 decision_id: None,
+                code: None,
+                field: None,
                 cause: None,
             };
         }
@@ -105,6 +137,8 @@ impl From<&ControlError> for ApiError {
             status,
             message,
             decision_id,
+            code: None,
+            field: None,
             cause: None,
         };
         match error {
@@ -117,9 +151,10 @@ impl From<&ControlError> for ApiError {
                 ),
                 None,
             ),
-            ControlError::NotCheckingIn(message) => {
-                plain(StatusCode::CONFLICT, message.clone(), None)
-            }
+            ControlError::NotCheckingIn(message) => Self {
+                code: Some(ApiErrorCode::NotCheckingIn),
+                ..plain(StatusCode::CONFLICT, message.clone(), None)
+            },
             ControlError::Denied {
                 reason,
                 decision_id,
@@ -128,9 +163,13 @@ impl From<&ControlError> for ApiError {
                 format!("{reason}; decision {decision_id}"),
                 Some(*decision_id),
             ),
-            ControlError::UnreadableSnapshot { .. }
-            | ControlError::StaleGeneration
-            | ControlError::Fenced => plain(StatusCode::CONFLICT, error.to_string(), None),
+            ControlError::UnreadableSnapshot { .. } => Self {
+                code: Some(ApiErrorCode::UnreadableSnapshot),
+                ..plain(StatusCode::CONFLICT, error.to_string(), None)
+            },
+            ControlError::StaleGeneration | ControlError::Fenced => {
+                plain(StatusCode::CONFLICT, error.to_string(), None)
+            }
             _ => plain(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "control-store operation failed".to_owned(),
@@ -144,6 +183,9 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = ApiErrorBody {
             error: self.message,
+            code: self.code.or(ApiErrorCode::for_status(self.status)),
+            field: self.field.map(String::from),
+            run_id: None,
             decision_id: self.decision_id,
             request_id: None,
             cause: None,

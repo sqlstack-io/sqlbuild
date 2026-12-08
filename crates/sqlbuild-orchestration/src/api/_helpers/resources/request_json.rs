@@ -1,14 +1,34 @@
-//! JSON request bodies that may arrive gzip-encoded, decoded within a decompressed-size bound.
+//! JSON request bodies, some of which may arrive gzip-encoded and are decoded within a decompressed-size bound; a refusal names its code and the field it failed at.
 
 use std::io::{BufReader, Read};
 
+use axum::body::Bytes;
+use axum::extract::{FromRequest, Request};
 use axum::http::{HeaderMap, StatusCode, header};
 use flate2::read::MultiGzDecoder;
 use serde::de::DeserializeOwned;
 
 use crate::api::constants::{GZIP_ENCODING, IDENTITY_ENCODING, JSON_MEDIA_TYPE};
 use crate::api::errors::ApiError;
-use crate::api::models::BoundedReader;
+use crate::api::models::{ApiErrorCode, BoundedReader, JsonBody};
+
+/// A plain JSON body, refused as `request_json` refuses one; the body size limit is the route's.
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for JsonBody<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        if !json_content(request.headers()) {
+            return Err(unsupported_json());
+        }
+        let body = Bytes::from_request(request, state)
+            .await
+            .map_err(|refusal| {
+                let status = refusal.status();
+                rejection(status, refusal.body_text())
+            })?;
+        parse_json(&body).map(Self)
+    }
+}
 
 /// `body` as JSON after its declared encoding; gzip streams into the parser and stops past `limit` bytes.
 pub(crate) fn request_json<T: DeserializeOwned>(
@@ -17,31 +37,33 @@ pub(crate) fn request_json<T: DeserializeOwned>(
     limit: usize,
 ) -> Result<T, ApiError> {
     if !json_content(headers) {
-        return Err(rejection(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "expected an application/json body".into(),
-        ));
+        return Err(unsupported_json());
     }
     match encodings(headers)?.as_slice() {
-        [] => serde_json::from_slice(body).map_err(|error| parse_rejection(&error)),
+        [] => parse_json(body),
         [encoding] if encoding == GZIP_ENCODING => {
             let mut reader = BoundedReader {
                 inner: MultiGzDecoder::new(body),
                 remaining: limit,
                 exceeded: false,
             };
-            let parsed: Result<T, serde_json::Error> =
-                serde_json::from_reader(BufReader::new(&mut reader));
+            let parsed: Result<T, serde_path_to_error::Error<serde_json::Error>> =
+                serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_reader(
+                    BufReader::new(&mut reader),
+                ));
             match parsed {
                 Ok(value) => Ok(value),
                 Err(_) if reader.exceeded => Err(rejection(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("decompressed body exceeds {limit} bytes"),
                 )),
-                Err(error) if error.is_io() => Err(rejection(
-                    StatusCode::BAD_REQUEST,
-                    "request body is not valid gzip".into(),
-                )),
+                Err(error) if error.inner().is_io() => Err(ApiError {
+                    code: Some(ApiErrorCode::MalformedBody),
+                    ..rejection(
+                        StatusCode::BAD_REQUEST,
+                        "request body is not valid gzip".into(),
+                    )
+                }),
                 Err(error) => Err(parse_rejection(&error)),
             }
         }
@@ -101,19 +123,51 @@ fn encodings(headers: &HeaderMap) -> Result<Vec<String>, ApiError> {
     Ok(encodings)
 }
 
-/// The statuses axum's JSON extractor uses: malformed JSON is 400, a wrong shape is 422.
-fn parse_rejection(error: &serde_json::Error) -> ApiError {
-    if error.is_data() {
-        rejection(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("Failed to deserialize the JSON body into the target type: {error}"),
-        )
+/// `body` as JSON, refused with the field it failed at.
+fn parse_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
+    serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_slice(body))
+        .map_err(|error| parse_rejection(&error))
+}
+
+/// The statuses axum's JSON extractor uses: malformed JSON is 400, a wrong shape is 422 naming the field.
+fn parse_rejection(error: &serde_path_to_error::Error<serde_json::Error>) -> ApiError {
+    let path: String = error.path().to_string();
+    if error.inner().is_data() {
+        ApiError {
+            code: Some(ApiErrorCode::WrongShape),
+            field: error
+                .path()
+                .iter()
+                .next()
+                .is_some()
+                .then(|| path.as_str().into()),
+            ..rejection(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!(
+                    "Failed to deserialize the JSON body into the target type: {path}: {}",
+                    error.inner()
+                ),
+            )
+        }
     } else {
-        rejection(
-            StatusCode::BAD_REQUEST,
-            format!("Failed to parse the request body as JSON: {error}"),
-        )
+        ApiError {
+            code: Some(ApiErrorCode::MalformedBody),
+            ..rejection(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "Failed to parse the request body as JSON: {}",
+                    error.inner()
+                ),
+            )
+        }
     }
+}
+
+fn unsupported_json() -> ApiError {
+    rejection(
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "expected an application/json body".into(),
+    )
 }
 
 fn rejection(status: StatusCode, message: String) -> ApiError {
@@ -121,6 +175,8 @@ fn rejection(status: StatusCode, message: String) -> ApiError {
         status,
         message,
         decision_id: None,
+        code: None,
+        field: None,
         cause: None,
     }
 }

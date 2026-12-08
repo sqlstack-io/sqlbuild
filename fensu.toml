@@ -1469,6 +1469,10 @@ paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/sr
 reason = "ExecutionPhase::value and NodeAction::as_str each name their own enum's stored strings, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs"]
+reason = "ExecutionResourceKind::value and ApiErrorCode::as_str each name their own enum's variants, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-discovery/src/models.rs", "crates/sqlbuild-host/src/models.rs"]
 reason = "FailureKind::as_str and ExecutionPhase::value each name their own enum's stored strings, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 

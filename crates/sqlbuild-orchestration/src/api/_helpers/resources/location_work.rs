@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::errors::ApiError;
-use crate::api::models::MutationResponse;
+use crate::api::models::{JsonBody, MutationResponse};
 use crate::credentials::models::TokenIdentity;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -27,7 +27,7 @@ pub(crate) async fn poll(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path(location_id): Path<Uuid>,
-    Json(poll): Json<LocationWorkPoll>,
+    JsonBody(poll): JsonBody<LocationWorkPoll>,
 ) -> Result<Json<Option<LocationWorkClaim>>, ApiError> {
     require_location(&identity, location_id)?;
     Ok(Json(claim_location_work(&store, location_id, &poll).await?))
@@ -42,7 +42,7 @@ pub(crate) async fn complete(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path((location_id, request_id)): Path<(Uuid, Uuid)>,
-    Json(result): Json<LocationWorkResult>,
+    JsonBody(result): JsonBody<LocationWorkResult>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     require_location(&identity, location_id)?;
     Ok(Json(MutationResponse {
@@ -75,7 +75,7 @@ pub(crate) async fn progress(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path((location_id, request_id)): Path<(Uuid, Uuid)>,
-    Json(progress): Json<LocationWorkProgress>,
+    JsonBody(progress): JsonBody<LocationWorkProgress>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     require_location(&identity, location_id)?;
     Ok(Json(MutationResponse {

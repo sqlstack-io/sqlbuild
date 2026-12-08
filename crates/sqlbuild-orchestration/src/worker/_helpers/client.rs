@@ -112,9 +112,11 @@ impl WorkerClient {
         )
         .await
         .map_err(|error| match error {
-            ClientError::Rejected(reqwest::StatusCode::UNPROCESSABLE_ENTITY) => {
-                WorkerError::OlderServer
-            }
+            ClientError::Rejected(reqwest::StatusCode::UNPROCESSABLE_ENTITY)
+            | ClientError::Refused {
+                status: reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+                ..
+            } => WorkerError::OlderServer,
             other => other.into(),
         })?;
         Ok(result.applied)
