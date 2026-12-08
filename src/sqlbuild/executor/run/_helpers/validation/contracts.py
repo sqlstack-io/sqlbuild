@@ -40,8 +40,11 @@ def declared_order_sql(
         column_name_key(column.name): _stored_name(adapter=adapter, name=column.name)
         for column in entry.contract_columns
     }
+    inferred_names_resolved: bool = adapter.sql_analysis_dialect_name != TypeDialect.SNOWFLAKE
     stored: tuple[str, ...] = tuple(
-        name if name in declared.values() else _stored_name(adapter=adapter, name=name)
+        name
+        if inferred_names_resolved and name in declared.values()
+        else _stored_name(adapter=adapter, name=name)
         for name in inferred
     )
     if _declared_renames(names=stored, declared=declared) is None:

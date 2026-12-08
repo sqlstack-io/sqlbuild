@@ -3,6 +3,7 @@ pub mod analysis_route;
 pub mod dialect_type_name;
 pub mod fast_lineage;
 pub mod ignores_identifier_case;
+pub mod key_names_column;
 pub mod native_gap;
 pub(crate) mod native_outcomes;
 pub mod native_revalidation;

@@ -12,6 +12,8 @@ mod test_databricks_dialect;
 mod test_engine_types;
 #[path = "tests/test_expression_ranges.rs"]
 mod test_expression_ranges;
+#[path = "tests/test_key_names_column.rs"]
+mod test_key_names_column;
 #[path = "tests/test_native_arms.rs"]
 mod test_native_arms;
 #[path = "tests/test_native_dialect.rs"]

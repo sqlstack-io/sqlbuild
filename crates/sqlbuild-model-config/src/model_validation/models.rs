@@ -23,7 +23,7 @@ pub struct ProjectValidationFacts {
     pub table_functions: HashSet<String>,
     /// The effective adapter name, when the project names one.
     pub adapter: Option<String>,
-    /// Whether two unquoted column names, such as a `unique_key` entry and a contract column, name one column in the adapter's SQL dialect.
+    /// Whether a model key, such as a `unique_key` entry, names a contract column in the adapter's SQL dialect, as the warehouse reads the key the executor renders.
     pub same_column_name: fn(Option<&str>, &str, &str) -> bool,
     /// Each target with the warehouse names it defines, none for some; a model's `warehouse` must be one of each.
     pub warehouse_names: BTreeMap<String, BTreeSet<String>>,
