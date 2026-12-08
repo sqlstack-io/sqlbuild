@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.324.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.0...v0.324.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* a worker's refused report keeps the server's reason, and always resends a failure without its reason code ([#2071](https://github.com/sqlstack-io/sqlbuild/issues/2071)) ([68f4085](https://github.com/sqlstack-io/sqlbuild/commit/68f40850b9669802c70bffe159d6eb60d8b3bd5c))
+
+## [0.324.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.323.1...v0.324.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* a DuckDB connection without database now fails; set a file path, or :memory: for a throwaway database.
+
+### Bug Fixes
+
+* a DuckDB connection must name its database, and :memory: is one database per connection ([#2066](https://github.com/sqlstack-io/sqlbuild/issues/2066)) ([9056178](https://github.com/sqlstack-io/sqlbuild/commit/90561780dba509fbeac8d3a449546d4850ef8872))
+
 ## [0.323.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.323.0...v0.323.1) (2026-12-08)
 
 
