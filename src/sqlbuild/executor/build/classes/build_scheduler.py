@@ -21,6 +21,7 @@ from sqlbuild._native import (
     AuditPlanEntry,
     BuildVerdicts,
     CompiledObjectKey,
+    CompiledRelationLocation,
     CompiledResourceType,
     CostContext,
     DiscoveredLoaderFunction,
@@ -90,8 +91,10 @@ from sqlbuild.executor.build._helpers.scheduler import (
 from sqlbuild.executor.build._helpers.skipped_node import skipped_node_result
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
+from sqlbuild.executor.build._helpers.unbuilt_functions import missing_unbuilt_functions
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.constants import (
+    BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
@@ -1703,6 +1706,8 @@ class BuildScheduler:
                     ModelExecutionResult,
                     self._node_error_result(key=key, connection=connection, error=error),
                 )
+        if result.status == ExecutionStatus.FAILED:
+            result = self._named_unbuilt_functions(key=key, connection=connection, result=result)
         if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
         duration: int = int((time.monotonic() - start) * 1000)
@@ -1717,6 +1722,30 @@ class BuildScheduler:
             sqlbuild_duration_ms=duration,
         )
         return completed_result
+
+    def _named_unbuilt_functions(
+        self, *, key: CompiledObjectKey, connection: Any, result: ModelExecutionResult
+    ) -> ModelExecutionResult:
+        """`result`, or why: the excluded functions the model calls that the warehouse lacks."""
+
+        try:
+            missing: tuple[CompiledRelationLocation, ...] = missing_unbuilt_functions(
+                plan=self._plan, key=key, adapter=self._adapter, connection=connection
+            )
+        except Exception:
+            return result
+        if not missing:
+            return result
+        return failed_result(
+            result,
+            reason="; ".join(
+                f"function {location.name} doesn't exist in "
+                f"{'.'.join(part for part in (location.database, location.schema) if part)}; "
+                "this build excludes it, so build it first"
+                for location in missing
+            ),
+            code=BUILD_FUNCTION_EXCLUDED_CODE,
+        )
 
     def _dispatch_keeping_old_names(
         self,
