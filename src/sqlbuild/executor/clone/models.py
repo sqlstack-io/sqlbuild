@@ -20,6 +20,7 @@ from sqlbuild.executor.clone.types import (
     CloneAction,
     CloneItemCallback,
     CloneItemStartCallback,
+    ClonePhaseCallback,
     CloneStatus,
 )
 
@@ -63,6 +64,8 @@ class CloneExecutionInput:
 
     A skip decided without running the item never starts it.
     """
+    on_phase: ClonePhaseCallback | None = None
+    """Told each preparation step the executor finished, before the items run."""
     concurrency: int = 1
     """The most relations cloned at once; each runs on its own destination connection."""
     skip_stale_inputs: bool = False
