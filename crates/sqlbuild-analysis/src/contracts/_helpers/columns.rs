@@ -78,13 +78,14 @@ pub(crate) fn model_contract_diagnostics(
         .iter()
         .map(|column| (column.name.as_str(), column))
         .collect();
+    let mut inferred_by_key: HashMap<String, &InferredOutputColumn> = HashMap::new();
+    for column in inferred_columns {
+        inferred_by_key
+            .entry(types.name_key(&column.name))
+            .or_insert(column);
+    }
     if contract_enforced {
-        diagnostics.extend(extra_columns(
-            model,
-            schema,
-            inferred_columns,
-            types.folds_upper(),
-        ));
+        diagnostics.extend(extra_columns(model, schema, inferred_columns, types));
     }
     let unchecked: HashSet<&str> = model
         .unchecked_output_columns
@@ -97,9 +98,8 @@ pub(crate) fn model_contract_diagnostics(
             .get(declared.name.as_str())
             .or_else(|| inferred_by_name.get(output))
             .or_else(|| {
-                types
-                    .folds_upper()
-                    .then(|| inferred_by_name.get(declared.name.to_uppercase().as_str()))
+                (output == declared.name)
+                    .then(|| inferred_by_key.get(&types.name_key(output)))
                     .flatten()
             })
         else {
@@ -172,23 +172,23 @@ fn missing_declarations(model: &ContractModel) -> ContractDiagnostic {
     }
 }
 
-/// Inferred columns no declared column names; a folded `order_id` also names a star's `ORDER_ID`.
+/// Inferred columns no declared column names; an unquoted declared name also names every spelling the dialect resolves to the same column, such as a star's `ORDER_ID` on Snowflake or `order_id` for `Order_ID` on BigQuery.
 fn extra_columns(
     model: &ContractModel,
     schema: &ContractSchema,
     inferred_columns: &[InferredOutputColumn],
-    folds_upper: bool,
+    types: &TypeComparer<'_>,
 ) -> Vec<ContractDiagnostic> {
-    let declared_names: HashSet<String> = schema
+    let declared_names: HashSet<&str> = schema
         .columns
         .iter()
-        .flat_map(|column| {
-            let output: &str = output_column_name(&column.name);
-            let folded: Option<String> = folds_upper.then(|| column.name.to_uppercase());
-            std::iter::once(column.name.clone())
-                .chain(std::iter::once(output.to_owned()))
-                .chain(folded)
-        })
+        .flat_map(|column| [column.name.as_str(), output_column_name(&column.name)])
+        .collect();
+    let declared_keys: HashSet<String> = schema
+        .columns
+        .iter()
+        .filter(|column| output_column_name(&column.name) == column.name)
+        .map(|column| types.name_key(&column.name))
         .collect();
     let help: &str = if schema.named_schema {
         EXTRA_COLUMN_NAMED_SCHEMA_HELP
@@ -197,7 +197,10 @@ fn extra_columns(
     };
     inferred_columns
         .iter()
-        .filter(|column| !declared_names.contains(column.name.as_str()))
+        .filter(|column| {
+            !declared_names.contains(column.name.as_str())
+                && !declared_keys.contains(&types.name_key(&column.name))
+        })
         .map(|column| ContractDiagnostic {
             code: EXTRA_COLUMN_CODE,
             severity: ContractSeverity::Error,

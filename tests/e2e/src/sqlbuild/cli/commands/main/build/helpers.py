@@ -2660,7 +2660,12 @@ def run_read_side_build(*, tmp_path: Path, command: tuple[str, ...]) -> FailedUp
 
 
 def declared_order_project(
-    *, tmp_path: Path, materialization: str, model_sql: str, extra_source_columns: str = ""
+    *,
+    tmp_path: Path,
+    materialization: str,
+    model_sql: str,
+    extra_source_columns: str = "",
+    declared_columns: str = "",
 ) -> Path:
     """A DuckDB project with one contracted `orders` model, declared out of selected order."""
 
@@ -2680,7 +2685,9 @@ def declared_order_project(
                 "      - name: ordered_at\n        type: TIMESTAMP\n"
             ),
             "sql/models/orders.sql": declared_order_model(
-                materialization=materialization, columns=DECLARED_ORDER_COLUMNS, model_sql=model_sql
+                materialization=materialization,
+                columns=declared_columns or DECLARED_ORDER_COLUMNS,
+                model_sql=model_sql,
             ),
         },
     )

@@ -139,6 +139,24 @@ def test_given_enforced_contract_when_building_then_listed_types_match_as_compil
             expected_columns=("ordered_at", "order_id", "amount"),
         ),
         DeclaredColumnOrderE2ETestCase(
+            description="a declared name differing only in case takes the declared spelling",
+            materialization="table",
+            model_sql=LISTED_SELECT,
+            expected_columns=("ordered_at", "Order_ID", "amount"),
+            declared_columns=(
+                "ordered_at (type TIMESTAMP), Order_ID (type BIGINT), amount (type DECIMAL(18,3))"
+            ),
+        ),
+        DeclaredColumnOrderE2ETestCase(
+            description="a declared order matching the query still takes the declared spelling",
+            materialization="table",
+            model_sql=LISTED_SELECT,
+            expected_columns=("Order_ID", "amount", "ordered_at"),
+            declared_columns=(
+                "Order_ID (type BIGINT), amount (type DECIMAL(18,3)), ordered_at (type TIMESTAMP)"
+            ),
+        ),
+        DeclaredColumnOrderE2ETestCase(
             description="a model ending in a line comment",
             materialization="table",
             model_sql='SELECT order_id, amount, ordered_at FROM __source("raw_orders") -- last',
@@ -194,6 +212,7 @@ def test_given_contract_declaring_another_order_when_creating_then_declared_colu
         materialization=test_case.materialization,
         model_sql=test_case.model_sql,
         extra_source_columns=test_case.extra_source_columns,
+        declared_columns=test_case.declared_columns,
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(

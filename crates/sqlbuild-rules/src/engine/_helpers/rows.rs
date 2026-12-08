@@ -135,7 +135,16 @@ fn schema_facts(
     let mut columns: Vec<Column> = Vec::with_capacity(schema.columns.len());
     for column in &schema.columns {
         let declared: &str = column.data_type.as_deref().unwrap_or_default();
-        let inferred_type: Option<&str> = inferred.get(column.name.as_str()).copied().flatten();
+        let inferred_type: Option<&str> = inferred
+            .get(column.name.as_str())
+            .or_else(|| {
+                inferred
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(&column.name))
+                    .map(|(_, data_type)| data_type)
+            })
+            .copied()
+            .flatten();
         let type_proven: bool = match inferred_type {
             Some(inferred_type)
                 if context.include_type_proof

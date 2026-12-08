@@ -2220,6 +2220,8 @@ class DeclaredColumnOrderE2ETestCase:
     expected_columns: tuple[str, ...]
     # Columns the warehouse source has beyond its three declared ones, as `, <expr> AS <name>`.
     extra_source_columns: str = ""
+    # The contract's columns; empty for `ordered_at, order_id, amount`.
+    declared_columns: str = ""
     expected_returncode: int = 0
     expected_output: str = ""
 

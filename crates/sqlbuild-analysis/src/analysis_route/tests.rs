@@ -32,6 +32,8 @@ mod test_same_listed_column_type;
 mod test_same_unquoted_name;
 #[path = "tests/test_sqlbabel_snapshot.rs"]
 mod test_sqlbabel_snapshot;
+#[path = "tests/test_stored_column_name.rs"]
+mod test_stored_column_name;
 #[path = "tests/test_type_spelling.rs"]
 mod test_type_spelling;
 #[path = "tests/test_types.rs"]

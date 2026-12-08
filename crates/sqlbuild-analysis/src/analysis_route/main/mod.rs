@@ -11,5 +11,6 @@ pub mod same_listed_column_type;
 pub mod same_unquoted_name;
 pub mod schema_column;
 pub mod skipped_analysis;
+pub mod stored_column_name;
 pub mod unapplied_nullability_rules;
 pub mod unavailable_analysis;

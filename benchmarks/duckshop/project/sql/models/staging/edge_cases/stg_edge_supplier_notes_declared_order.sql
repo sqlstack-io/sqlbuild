@@ -1,7 +1,8 @@
 MODEL (
   description """
     Supplier notes as a table whose enforced contract declares the load time first, while the query
-    selects it last, so the created table follows the declared column order
+    selects it last, and spells the supplier code in another case, so the created table follows the
+    declared column order and spelling
   """,
   tags [edge_case],
   materialized table,
@@ -9,7 +10,7 @@ MODEL (
   columns (
     _loaded_at (type TIMESTAMP_NTZ, nullable false),
     note_id (type VARCHAR, nullable false, audits [not_null, unique]),
-    supplier_code (type VARCHAR),
+    Supplier_Code (type VARCHAR),
     note_text (type VARCHAR),
   ),
 );

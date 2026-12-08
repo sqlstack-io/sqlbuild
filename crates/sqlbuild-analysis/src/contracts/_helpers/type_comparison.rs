@@ -34,9 +34,20 @@ pub(crate) struct TypeComparer<'a> {
 type NativeMatchKey = (String, Option<String>, bool);
 
 impl<'a> TypeComparer<'a> {
-    /// Whether the dialect folds unquoted identifiers to upper case, as star expansion names them.
-    pub(crate) fn folds_upper(&self) -> bool {
-        self.dialect == UPPER_FOLDING_DIALECT
+    /// Unquoted `name` as the dialect resolves and compares it, so names the warehouse treats as one column share a key; without a native module, exact except for Snowflake's upper case.
+    pub(crate) fn name_key(&self, name: &str) -> String {
+        let AnalysisRoute::Native(native) = self.route else {
+            return match self.dialect == UPPER_FOLDING_DIALECT {
+                true => name.to_uppercase(),
+                false => name.to_owned(),
+            };
+        };
+        let profile = native.profile();
+        let resolved: String = profile.resolved_identifier(name, false);
+        match profile.same_identifier("a", "A") {
+            true => resolved.to_lowercase(),
+            false => resolved,
+        }
     }
 
     pub(crate) fn new(dialect: &'a str) -> Self {
