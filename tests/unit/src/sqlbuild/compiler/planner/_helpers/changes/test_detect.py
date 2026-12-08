@@ -52,6 +52,10 @@ _QUERY_SQL: str = "SELECT id, name FROM orders"
 _MATCHING_HASH: str = compute_query_hash(query_sql=_QUERY_SQL, dialect=None)
 _DIFFERENT_HASH: str = "completely_different_hash"
 _OLD_SCHEME_HASH: str = "fingerprint_from_an_older_scheme"
+# Declared-columns hashes of `orders` declaring `id` then `status`, which order no longer changes,
+# and of `status` then `id` as releases before declared order recorded it.
+_ID_STATUS_COLUMNS_HASH: str = "f79544470a26c2dd86fb4ff96245b91b74917e5bd4b1439a957fc363c4dc102f"
+_STATUS_ID_ORDERED_HASH: str = "2ac3cf3cdfff73fcb3d4f377f09ee0d5256d59a5609abda77b926dbc9a552eb6"
 
 
 @pytest.mark.parametrize(
@@ -400,6 +404,38 @@ _OLD_SCHEME_HASH: str = "fingerprint_from_an_older_scheme"
             full_refresh=False,
             expected_change_kind=ChangeKind.SCHEMA_CHANGED,
             expected_backfill_action=BackfillAction.FULL,
+        ),
+        DetectModelChangesTestCase(
+            description="schema finding after a reorder-only declared-column edit never replays",
+            model_name="orders",
+            query_sql=_QUERY_SQL,
+            config_values={"replay_on_change": "full"},
+            schema_columns=(("status", "VARCHAR"), ("id", "INTEGER")),
+            relation_exists=True,
+            fingerprint_query_hash=_MATCHING_HASH,
+            fingerprint_extra_metadata={"declared_columns_hash": _ID_STATUS_COLUMNS_HASH},
+            warehouse_column_names=(("id", "INTEGER"),),
+            sql_analysis_enabled=False,
+            query_change_tracking=True,
+            full_refresh=False,
+            expected_change_kind=ChangeKind.SCHEMA_CHANGED,
+            expected_backfill_action=BackfillAction.FORWARD_ONLY,
+        ),
+        DetectModelChangesTestCase(
+            description="schema finding with a hash recorded in declared order never replays",
+            model_name="orders",
+            query_sql=_QUERY_SQL,
+            config_values={"replay_on_change": "full"},
+            schema_columns=(("status", "VARCHAR"), ("id", "INTEGER")),
+            relation_exists=True,
+            fingerprint_query_hash=_MATCHING_HASH,
+            fingerprint_extra_metadata={"declared_columns_hash": _STATUS_ID_ORDERED_HASH},
+            warehouse_column_names=(("id", "INTEGER"),),
+            sql_analysis_enabled=False,
+            query_change_tracking=True,
+            full_refresh=False,
+            expected_change_kind=ChangeKind.SCHEMA_CHANGED,
+            expected_backfill_action=BackfillAction.FORWARD_ONLY,
         ),
         DetectModelChangesTestCase(
             description="does not report passthrough columns removed for unresolved star",

@@ -41,6 +41,20 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             ),
         ),
         ScenarioExpectedColumnsE2ETestCase(
+            description="unnamed expected columns compare by position",
+            expected_sql="SELECT * FROM (VALUES ('o1', 'placed', FALSE)) AS v",
+            expected_exit_code=0,
+            expected_stdout_fragments=("PASS=1  FAIL=0  TOTAL=1",),
+            expected_json_results=(
+                {
+                    "status": "success",
+                    "comparison_status": "completed",
+                    "mismatched_row_count": 0,
+                    "missing_row_count": 0,
+                },
+            ),
+        ),
+        ScenarioExpectedColumnsE2ETestCase(
             description="listed columns are compared by name and unlisted columns ignored",
             expected_sql="SELECT 'placed' AS status, 'o1' AS order_id",
             expected_exit_code=0,

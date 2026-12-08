@@ -4,7 +4,8 @@ use crate::contracts::tests::helpers::{
     declared, dynamic_model, inferred, model, outcome_lines, proof, schema, with_inferred,
 };
 use crate::contracts::tests::test_types::{
-    CastingBuildTestCase, ContractTestCase, SharedTypesTestCase, UnknownDialectTestCase,
+    CaseOnlyNameTestCase, CastingBuildTestCase, ContractTestCase, SharedTypesTestCase,
+    UnknownDialectTestCase,
 };
 
 #[test]
@@ -277,6 +278,118 @@ fn given_models_sharing_types_when_evaluating_together_then_each_matches_its_own
         assert_eq!(together, alone, "{}", test_case.description);
         assert_eq!(
             together, test_case.expected_lines,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_declared_name_differing_only_in_case_when_evaluating_then_the_dialect_decides_the_match()
+{
+    let test_cases = [
+        CaseOnlyNameTestCase {
+            description: "BigQuery compares column names without case",
+            dialect: "bigquery",
+            declared_name: "Order_ID",
+            inferred_name: "order_id",
+            expected_lines: &[],
+        },
+        CaseOnlyNameTestCase {
+            description: "DuckDB compares column names without case",
+            dialect: "duckdb",
+            declared_name: "Order_ID",
+            inferred_name: "order_id",
+            expected_lines: &[],
+        },
+        CaseOnlyNameTestCase {
+            description: "PostgreSQL folds both unquoted names to lower case",
+            dialect: "postgres",
+            declared_name: "Order_ID",
+            inferred_name: "order_id",
+            expected_lines: &[],
+        },
+        CaseOnlyNameTestCase {
+            description: "Snowflake folds both unquoted names to upper case",
+            dialect: "snowflake",
+            declared_name: "Order_ID",
+            inferred_name: "order_id",
+            expected_lines: &[],
+        },
+        CaseOnlyNameTestCase {
+            description: "a quoted declared name keeps its case",
+            dialect: "postgres",
+            declared_name: "\"Order_ID\"",
+            inferred_name: "order_id",
+            expected_lines: &[
+                "K005 error output:order_id column 'order_id' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column '\"Order_ID\"' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+        CaseOnlyNameTestCase {
+            description: "a mixed-case PostgreSQL output name comes from a quoted alias and keeps its case",
+            dialect: "postgres",
+            declared_name: "orderid",
+            inferred_name: "OrderId",
+            expected_lines: &[
+                "K005 error output:OrderId column 'OrderId' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column 'orderid' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+        CaseOnlyNameTestCase {
+            description: "DuckDB tells non-ASCII letters apart by case",
+            dialect: "duckdb",
+            declared_name: "\u{e4}",
+            inferred_name: "\u{c4}",
+            expected_lines: &[
+                "K005 error output:\u{c4} column '\u{c4}' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column '\u{e4}' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+        CaseOnlyNameTestCase {
+            description: "ClickHouse names keep their case",
+            dialect: "clickhouse",
+            declared_name: "Order_ID",
+            inferred_name: "order_id",
+            expected_lines: &[
+                "K005 error output:order_id column 'order_id' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column 'Order_ID' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+    ];
+    for test_case in test_cases {
+        let request = ContractRequest {
+            dialect: test_case.dialect.to_owned(),
+            implicit_column_contracts: true,
+            staged_promotion: true,
+            models: vec![with_inferred(
+                model(
+                    Some("enforced"),
+                    Some(schema(
+                        vec![declared(test_case.declared_name, None, true)],
+                        false,
+                    )),
+                ),
+                vec![inferred(test_case.inferred_name, None, false)],
+            )],
+        };
+
+        let outcomes: Vec<Vec<ContractDiagnostic>> =
+            evaluate_model_contracts(&request).expect("types normalize");
+        assert_eq!(
+            outcomes
+                .iter()
+                .flat_map(|diagnostics| outcome_lines(diagnostics))
+                .collect::<Vec<_>>(),
+            test_case.expected_lines,
             "{}",
             test_case.description
         );

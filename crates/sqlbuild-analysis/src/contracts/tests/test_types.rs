@@ -22,6 +22,14 @@ pub(crate) struct PromotionTestCase {
     pub(crate) expected_help: Option<&'static str>,
 }
 
+pub(crate) struct CaseOnlyNameTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static str,
+    pub(crate) declared_name: &'static str,
+    pub(crate) inferred_name: &'static str,
+    pub(crate) expected_lines: &'static [&'static str],
+}
+
 pub(crate) struct UnknownDialectTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static str,
