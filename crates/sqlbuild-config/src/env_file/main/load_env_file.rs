@@ -1,4 +1,4 @@
-//! Load the chosen env file under the environment's precedence.
+//! Load the chosen env file; its values win over the inherited environment for the keys it sets.
 
 use std::path::Path;
 
@@ -11,7 +11,7 @@ use crate::env_file::_helpers::overlay::{
 use crate::env_file::errors::EnvFileError;
 use crate::env_file::models::EnvFileLoad;
 
-/// The overlay giving every process the env file's variables the environment leaves unset; `None` without a valid project.
+/// The overlay giving every process the env file's variables; `None` without a valid project.
 pub fn load_env_file(
     project_dir: &Path,
     target: Option<&str>,
@@ -24,8 +24,8 @@ pub fn load_env_file(
         .unwrap_or_default();
     let (pairs, warning) = chosen_pairs(&choice)?;
     let loaded: bool = pairs.is_some();
-    let (set, names, overridden) = taken_variables(pairs.unwrap_or_default(), &previous);
-    let marker = marker_for((project_dir, target), &choice, (loaded, names, overridden));
+    let (set, names, differing) = taken_variables(pairs.unwrap_or_default());
+    let marker = marker_for((project_dir, target), &choice, (loaded, names, differing));
     let overlay = overlay_with_marker(set, previous, &marker);
     Ok(Some(EnvFileLoad {
         choice,

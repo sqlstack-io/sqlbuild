@@ -11,7 +11,7 @@ use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::execution::stop_location_runtime;
 use crate::native_commands::models::{LocationCompiler, LocationServe};
 
-/// `compiler`, or none once it was stopped because Python or, under `sqb dev`, the env file changed.
+/// `compiler`, or none once it was stopped because Python or the env file's values changed.
 pub(crate) async fn restarted_for_changes(
     options: &LocationServe,
     mut compiler: Option<LocationCompiler>,

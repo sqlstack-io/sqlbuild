@@ -1,5 +1,6 @@
 pub mod apply_environment_overlay;
 pub mod env_file_marker;
+pub mod env_file_read_line;
 pub mod env_file_shown;
 pub mod environment_overlay;
 pub mod environment_var_os;

@@ -1,4 +1,4 @@
-//! `sqb dev` re-reads the project env file before each publication, so `r` picks up an edit.
+//! A location re-reads its env file before each compile, plan preview and republish, so a rotated secret takes effect.
 
 use sqlbuild_core::process_environment::main::project_relative_path::project_relative_path;
 use std::path::Path;
@@ -6,10 +6,13 @@ use std::path::Path;
 use sqlbuild_config::env_file::main::load_env_file::load_env_file;
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
+use sqlbuild_core::process_environment::main::env_file_read_line::env_file_read_line;
 use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
 use sqlbuild_core::process_environment::models::EnvironmentOverlay;
 
+use crate::argv::models::Stream;
+use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::location_warning;
 use crate::native_commands::models::LocationServe;
 
@@ -29,15 +32,23 @@ fn changes_values(overlay: &EnvironmentOverlay) -> bool {
             .any(|name| environment_var_os(name).is_some())
 }
 
-/// Re-read the env file under `sqb dev`, keeping the last good read with a warning; `true` means restart the interpreter.
+/// Re-read the env file, keeping the last good read with a warning; `true` means restart the interpreter.
 pub(crate) fn reload_env_file(options: &LocationServe) -> bool {
-    if !options.dev_events {
-        return false;
-    }
     match load_env_file(&options.project_dir, Some(&options.target)) {
         Ok(Some(load)) => {
             let changed: bool = changes_values(&load.overlay);
+            let differing_before: Vec<String> = env_file_marker()
+                .map(|marker| marker.differing)
+                .unwrap_or_default();
+            if changed || load.marker.differing != differing_before {
+                for line in load.differing_lines() {
+                    drop(write_output(&[(Stream::Stderr, &format!("{line}\n"))]));
+                }
+            }
             install_environment_overlay(load.overlay);
+            if changed && let Some(line) = env_file_read_line() {
+                drop(write_output(&[(Stream::Stderr, &line)]));
+            }
             changed
         }
         Ok(None) => false,
@@ -68,10 +79,10 @@ pub(crate) fn env_file_summary(project: &Path) -> Option<String> {
         "{shown}{SEPARATOR}{count} variable{}",
         if count == 1 { "" } else { "s" }
     );
-    if !marker.overridden.is_empty() {
+    if !marker.differing.is_empty() {
         text.push_str(&format!(
-            " ({} already set in the environment)",
-            marker.overridden.len()
+            " (used over the environment's value for {})",
+            marker.differing.join(", ")
         ));
     }
     text.push_str(&format!("{SEPARATOR}edit it, then press r to reload"));

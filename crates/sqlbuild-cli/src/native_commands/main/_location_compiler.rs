@@ -132,6 +132,8 @@ async fn plan(
     (compiler, sources): (Option<LocationCompiler>, &[PathStamp]),
     (mut request, requests): (LocationPlanRequest, &mpsc::Receiver<LocationRuntimeRequest>),
 ) -> Result<(Option<LocationCompiler>, bool), ControlError> {
+    let compiler: Option<LocationCompiler> =
+        restarted_for_changes(options, compiler, sources).await?;
     let mut active = match compiler {
         Some(active) => active,
         None => open_location_runtime(options, script, sources.to_vec())?,

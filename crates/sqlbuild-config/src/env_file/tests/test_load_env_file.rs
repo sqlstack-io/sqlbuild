@@ -1,7 +1,7 @@
 use crate::env_file::main::load_env_file::load_env_file;
 use crate::env_file::tests::helpers::{earlier_load, project, set_pairs, with_mode};
 use crate::env_file::tests::test_types::{
-    EnvFileFailureTestCase, EnvFileTestCase, EnvironmentWinsTestCase, ReloadTestCase,
+    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, ReloadTestCase,
     SharedReadTestCase,
 };
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
@@ -110,14 +110,28 @@ fn given_project_and_target_env_files_when_loading_then_the_chosen_file_fills_un
 }
 
 #[test]
-fn given_a_variable_already_in_the_environment_when_loading_then_the_environment_wins() {
-    let test_cases = [EnvironmentWinsTestCase {
-        description: "PATH stays the environment's; the file fills the rest",
-        file: "PATH=/from/file\nSQB_T7_TOKEN=abc\n",
-        expected_set: &[("SQB_T7_TOKEN", "abc")],
-        expected_names: &["SQB_T7_TOKEN"],
-        expected_overridden: &["PATH"],
-    }];
+fn given_a_variable_already_in_the_environment_when_loading_then_the_file_wins_and_names_a_difference() {
+    let inherited_path: String = std::env::var("PATH").expect("cargo sets PATH");
+    let same_path: &'static str = Box::leak(format!("PATH={inherited_path}\nSQB_T7_TOKEN=abc\n").into_boxed_str());
+    let same_value: &'static str = Box::leak(inherited_path.into_boxed_str());
+    let test_cases = [
+        FileWinsTestCase {
+            description: "the file's PATH replaces the environment's, and the difference is named",
+            file: "PATH=/from/file\nSQB_T7_TOKEN=abc\n",
+            expected_set: &[("PATH", "/from/file"), ("SQB_T7_TOKEN", "abc")],
+            expected_names: &["PATH", "SQB_T7_TOKEN"],
+            expected_differing: &["PATH"],
+            expected_lines: &["PATH: env_file value used; the environment's differs"],
+        },
+        FileWinsTestCase {
+            description: "an equal inherited value is used without a note",
+            file: same_path,
+            expected_set: &[("PATH", same_value), ("SQB_T7_TOKEN", "abc")],
+            expected_names: &["PATH", "SQB_T7_TOKEN"],
+            expected_differing: &[],
+            expected_lines: &[],
+        },
+    ];
     for test_case in test_cases {
         let directory = project("", &[(".env", test_case.file)]);
 
@@ -137,10 +151,17 @@ fn given_a_variable_already_in_the_environment_when_loading_then_the_environment
             test_case.description
         );
         assert_eq!(
-            load.marker.overridden, test_case.expected_overridden,
+            load.marker.differing, test_case.expected_differing,
             "{}",
             test_case.description
         );
+        assert_eq!(
+            load.differing_lines(),
+            test_case.expected_lines,
+            "{}",
+            test_case.description
+        );
+        assert!(load.marker.modified.is_some(), "{}", test_case.description);
     }
 }
 

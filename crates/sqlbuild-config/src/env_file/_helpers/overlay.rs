@@ -1,11 +1,13 @@
 //! The overlay and marker a load of the chosen env file gives every process.
 
 use std::collections::BTreeSet;
+
+use chrono::{DateTime, SecondsFormat, Utc};
 use std::ffi::OsString;
 use std::path::Path;
 
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
-use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
+use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::marker_json::marker_json;
 use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
 
@@ -28,45 +30,49 @@ pub(crate) fn chosen_pairs(choice: &EnvFileChoice) -> Result<ChosenPairs, EnvFil
     }
 }
 
-/// The variables a load takes and those the environment already set, sorted; `previous` names an earlier load's.
+/// Every variable the file sets, and those the inherited environment sets to another value, sorted.
 pub(crate) fn taken_variables(
     pairs: Vec<(String, String)>,
-    previous: &[String],
 ) -> (
     Vec<(OsString, OsString)>,
     BTreeSet<String>,
     BTreeSet<String>,
 ) {
+    let inherited: Vec<(OsString, OsString)> = environment_without_env_file();
     let mut set: Vec<(OsString, OsString)> = Vec::new();
     let mut names: BTreeSet<String> = BTreeSet::new();
-    let mut overridden: BTreeSet<String> = BTreeSet::new();
+    let mut differing: BTreeSet<String> = BTreeSet::new();
     for (name, value) in pairs {
         if name == ENV_FILE_MARKER_VARIABLE {
             continue;
         }
-        let earlier: bool = previous.contains(&name);
-        if !earlier && environment_var_os(&name).is_some() {
-            overridden.insert(name);
-            continue;
+        let value = OsString::from(value);
+        if inherited
+            .iter()
+            .any(|(inherited, other)| *inherited == *name && *other != value)
+        {
+            differing.insert(name.clone());
         }
-        set.push((OsString::from(&name), OsString::from(value)));
+        set.push((OsString::from(&name), value));
         names.insert(name);
     }
-    (set, names, overridden)
+    (set, names, differing)
 }
 
-/// The overlay: the variables taken, an earlier load's variables this one drops removed, and the marker.
+/// The overlay: the file's variables, an earlier load's variables this one drops removed unless inherited, and the marker.
 pub(crate) fn overlay_with_marker(
     set: Vec<(OsString, OsString)>,
     previous: Vec<String>,
     marker: &EnvFileMarker,
 ) -> EnvironmentOverlay {
+    let inherited: Vec<(OsString, OsString)> = environment_without_env_file();
     let mut overlay = EnvironmentOverlay {
         set,
         remove: previous
             .into_iter()
             .filter(|name| !marker.names.contains(name))
             .map(OsString::from)
+            .filter(|name| !inherited.iter().any(|(kept, _)| kept == name))
             .collect(),
     };
     overlay.set.push((
@@ -80,7 +86,7 @@ pub(crate) fn overlay_with_marker(
 pub(crate) fn marker_for(
     (project_dir, target): (&Path, Option<&str>),
     choice: &EnvFileChoice,
-    (loaded, names, overridden): (bool, BTreeSet<String>, BTreeSet<String>),
+    (loaded, names, differing): (bool, BTreeSet<String>, BTreeSet<String>),
 ) -> EnvFileMarker {
     let canonical = project_dir
         .canonicalize()
@@ -93,7 +99,15 @@ pub(crate) fn marker_for(
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         loaded,
+        modified: choice
+            .path
+            .as_ref()
+            .filter(|_| loaded)
+            .and_then(|path| std::fs::metadata(path).ok()?.modified().ok())
+            .map(|modified| {
+                DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Secs, true)
+            }),
         names: names.into_iter().collect(),
-        overridden: overridden.into_iter().collect(),
+        differing: differing.into_iter().collect(),
     }
 }

@@ -13,12 +13,13 @@ pub(super) struct EnvFileTestCase {
 }
 
 /// A `.env` some of whose variables the environment already sets.
-pub(super) struct EnvironmentWinsTestCase {
+pub(super) struct FileWinsTestCase {
     pub(super) description: &'static str,
     pub(super) file: &'static str,
     pub(super) expected_set: &'static [(&'static str, &'static str)],
     pub(super) expected_names: &'static [&'static str],
-    pub(super) expected_overridden: &'static [&'static str],
+    pub(super) expected_differing: &'static [&'static str],
+    pub(super) expected_lines: &'static [&'static str],
 }
 
 /// A project whose env file cannot load, and the error's message.

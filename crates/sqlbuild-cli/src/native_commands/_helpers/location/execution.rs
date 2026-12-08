@@ -35,6 +35,7 @@ use crate::native_commands::_helpers::command::terminal::{
 };
 use crate::native_commands::_helpers::command::terminal::{live_screen, screen_colour};
 use crate::native_commands::_helpers::location::api_start::start_platform_roles;
+use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::dev_cancel::DevRuns;
 use crate::native_commands::_helpers::location::dev_exposure::{
     allowed_hosts, connect_address, exposure, listens_beyond_loopback,
@@ -54,6 +55,7 @@ use crate::native_commands::_helpers::location::sync_settings::{
     environment_text, safety_sync_setting, sync_retry_setting,
 };
 use crate::native_commands::constants::{
+    AUTHENTICATION_FAILURE_MESSAGES,
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
     METADATA_RECONCILE_SECONDS, METADATA_REPLY_BYTES, METADATA_SAFETY_SYNC_SECONDS,
@@ -1390,22 +1392,61 @@ pub(crate) async fn read_metadata_page(
         return Ok(Some((state, Ok(page))));
     }
     let request = history_request(&state)?;
+    tokio::pin!(stopped);
+    let mut reconnected: bool = false;
+    loop {
+        if state.reader.is_none() {
+            reload_env_file(options);
+        }
+        let read = read_with_reader(
+            (options, script, page_seconds),
+            &mut state,
+            (request.clone(), stopped.as_mut()),
+        )
+        .await?;
+        let Some(read) = read else {
+            return Ok(None);
+        };
+        if !reconnected
+            && let Err(ReadFailure::Read(failure)) = &read
+            && authentication_failed(&failure.reason)
+        {
+            reconnected = true;
+            stop_location_runtime(state.reader.take()).await?;
+            drop(write_output(&[(
+                Stream::Stderr,
+                "Warehouse authentication failed; reading the env file again and reconnecting once.\n",
+            )]));
+            continue;
+        }
+        return Ok(Some((state, read)));
+    }
+}
+
+/// Whether a failed read's message is the warehouse refusing the credentials.
+fn authentication_failed(reason: &str) -> bool {
+    let reason: String = reason.to_ascii_lowercase();
+    AUTHENTICATION_FAILURE_MESSAGES
+        .iter()
+        .any(|fragment| reason.contains(fragment))
+}
+
+/// One page read with the sync's reader, opening one when it has none; `None` means shutdown.
+async fn read_with_reader(
+    (options, script, page_seconds): (&LocationServe, &Path, u64),
+    state: &mut LocationMetadataSync,
+    (request, stopped): (Vec<u8>, impl Future<Output = Result<(), ControlError>>),
+) -> Result<Option<Result<WarehouseHistoryPage, ReadFailure>>, ControlError> {
     let reader = match state.reader.take() {
         Some(reader) => reader,
         None => match open_location_runtime(options, script, Vec::new()) {
             Ok(reader) => reader,
-            Err(error) => {
-                return Ok(Some((
-                    state,
-                    Err(ReadFailure::ReaderStart(error.to_string())),
-                )));
-            }
+            Err(error) => return Ok(Some(Err(ReadFailure::ReaderStart(error.to_string())))),
         },
     };
-    let seconds = read_timeout_seconds(&state, page_seconds);
-    tokio::pin!(stopped);
+    let seconds = read_timeout_seconds(state, page_seconds);
     let read = tokio::select! {
-        result = &mut stopped => {
+        result = stopped => {
             result?;
             return Ok(None);
         },
@@ -1433,7 +1474,7 @@ pub(crate) async fn read_metadata_page(
             Err(_) => Err(ReadFailure::TimedOut(seconds)),
         },
     };
-    Ok(Some((state, read)))
+    Ok(Some(read))
 }
 
 /// A completed synchronization resumes expired dynamic holds, then closes its reader, so no warehouse session outlives the sync.

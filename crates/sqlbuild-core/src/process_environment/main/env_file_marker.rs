@@ -39,7 +39,8 @@ pub fn env_file_marker() -> Option<EnvFileMarker> {
         target: optional_text(&value, "target")?,
         path: optional_text(&value, "path")?,
         loaded: value.get("loaded")?.as_bool()?,
+        modified: optional_text(&value, "modified")?,
         names: names(&value, "names")?,
-        overridden: names(&value, "overridden")?,
+        differing: names(&value, "differing")?,
     })
 }
