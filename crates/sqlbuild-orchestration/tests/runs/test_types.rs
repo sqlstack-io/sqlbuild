@@ -1209,3 +1209,23 @@ pub(crate) struct UnreadableRunTestCase {
     pub(crate) expected_after_marker: Vec<u128>,
     pub(crate) expected_error: &'static str,
 }
+
+/// Three queued runs on one backend, the first in claim order unreadable: the queue as listed, the runs claimed in order, and how the unreadable one ends.
+pub(crate) struct UnreadableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_status: &'static str,
+    pub(crate) expected_reason: &'static str,
+}
+
+/// Three queued runs on SQLite and, first in claim order, a copy of the first stored under a run ID that doesn't parse: the runs claimed in order, and the run IDs left queued.
+pub(crate) struct UnaddressableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_queued: Vec<&'static str>,
+}

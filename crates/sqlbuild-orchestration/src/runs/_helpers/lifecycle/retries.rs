@@ -39,7 +39,7 @@ pub(crate) enum QueuedRetry {
     Member,
 }
 
-/// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken.
+/// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken. A run whose stored request no longer decodes is not retried: there is nothing to retry it from.
 pub(crate) async fn queue_retry(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -57,8 +57,9 @@ pub(crate) async fn queue_retry(
     let Some(row) = rows.into_iter().next() else {
         return Ok((transaction, QueuedRetry::None));
     };
-    let source: RunRequest = serde_json::from_value(row["request_json"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let Ok(source) = serde_json::from_value::<RunRequest>(row["request_json"].clone()) else {
+        return Ok((transaction, QueuedRetry::None));
+    };
     let retryable = row["retryable"].as_i64().unwrap_or_default() > 0;
     let Some(job_key) = source
         .job_key
