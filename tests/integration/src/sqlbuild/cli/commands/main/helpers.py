@@ -897,6 +897,15 @@ def write_project_files(*, project_dir: Path, files: dict[str, str]) -> None:
         _ = path.write_text(contents, encoding="utf-8")
 
 
+def sql_function_file(*, name: str, body: str) -> str:
+    """A one-argument SQL function file that returns an integer."""
+
+    return (
+        f'FUNCTION (\n  description "{name}",\n  arguments (amount INTEGER),\n'
+        f"  returns INTEGER,\n);\n\n{body}\n"
+    )
+
+
 EARLY_LINT_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n\n[vars]\nfloor = "2"\n\n'

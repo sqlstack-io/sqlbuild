@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
@@ -16,13 +17,13 @@ use sqlbuild_python_project::resource_views::main::function_reads::name::name;
 
 use crate::planner_changes::main::planner_enum::planner_enum;
 use crate::planner_entries::_helpers::plans::plan_output::function_entry;
+use crate::planner_entries::constants::{
+    FUNCTION_RESOURCE_TYPES, MODEL_RESOURCE_TYPE, PYTHON_FUNCTION_LANGUAGE, VIEW_MATERIALIZATION,
+};
 use crate::planner_resolution::main::cursor::config_str::config_str;
 
 /// A node as `(resource type, name)`.
 type NodeKey = (String, String);
-
-/// The resource types that are functions.
-const FUNCTION_TYPES: [&str; 2] = ["udf", "table_fn"];
 
 fn node_key(key: &Bound<'_, PyAny>) -> PyResult<NodeKey> {
     Ok((
@@ -31,8 +32,7 @@ fn node_key(key: &Bound<'_, PyAny>) -> PyResult<NodeKey> {
     ))
 }
 
-/// The Python functions the selected nodes call, directly, through other functions or through unselected
-/// views, that the build doesn't create; empty where the adapter keeps Python functions in the warehouse.
+/// The Python functions selected nodes call, directly or through unselected views, that the build registers per connection.
 pub(crate) fn connection_function_entries<'py>(
     (project, dialect): (&Bound<'py, PyAny>, &Bound<'py, Dialect>),
     (scope, relations, changes): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -40,9 +40,7 @@ pub(crate) fn connection_function_entries<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py = project.py();
     if dialect
-        .get()
-        .attribute(py, "persists_python_functions")?
-        .call0()?
+        .syntax_value("persists_python_functions")?
         .is_truthy()?
     {
         return Ok(Vec::new());
@@ -63,7 +61,7 @@ pub(crate) fn connection_function_entries<'py>(
     let mut views: HashSet<String> = HashSet::new();
     for model in compiled_models(project)?.try_iter()? {
         let model = model?;
-        if config_str(&model, "materialized")?.eq("view")? {
+        if config_str(&model, "materialized")?.eq(VIEW_MATERIALIZATION)? {
             views.insert(name_object(&model)?.extract()?);
         }
     }
@@ -71,8 +69,10 @@ pub(crate) fn connection_function_entries<'py>(
     let mut frontier: Vec<NodeKey> = selected.iter().cloned().collect();
     while let Some(current) = frontier.pop() {
         for dep in upstream.get(&current).into_iter().flatten() {
-            let walks: bool = FUNCTION_TYPES.contains(&dep.0.as_str())
-                || (dep.0 == "model" && views.contains(&dep.1) && !selected.contains(dep));
+            let walks: bool = FUNCTION_RESOURCE_TYPES.contains(&dep.0.as_str())
+                || (dep.0 == MODEL_RESOURCE_TYPE
+                    && views.contains(&dep.1)
+                    && !selected.contains(dep));
             if walks && reached.insert(dep.clone()) {
                 frontier.push(dep.clone());
             }
@@ -85,7 +85,7 @@ pub(crate) fn connection_function_entries<'py>(
         let function_key: NodeKey = node_key(&key(&function)?)?;
         if !reached.contains(&function_key)
             || selected.contains(&function_key)
-            || language(&function)?.str()?.extract::<String>()? != "python"
+            || language(&function)?.str()?.extract::<String>()? != PYTHON_FUNCTION_LANGUAGE
         {
             continue;
         }

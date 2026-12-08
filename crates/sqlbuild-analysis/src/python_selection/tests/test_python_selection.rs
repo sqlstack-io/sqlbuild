@@ -307,9 +307,12 @@ fn given_relative_paths_when_indexing_then_folders_match_python_parent() {
 fn given_check_exclude_tokens_when_resolving_then_unmatched_tokens_are_skipped() {
     let test_cases = [
         NodeSelectorTestCase {
-            description: "unknown name, tag and path are skipped",
+            description: "unknown name, tag and path, and SQL kinds, are skipped",
             select: &[],
-            exclude: &["missing tag:missing path:python/nodes/none", "tag:exports"],
+            exclude: &[
+                "missing tag:missing path:python/nodes/none kind:udf",
+                "tag:exports",
+            ],
             expected_names: Ok(&["check_orders_export", "export_orders"]),
         },
         NodeSelectorTestCase {

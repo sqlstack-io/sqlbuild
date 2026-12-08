@@ -12,23 +12,18 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     CalledFunctionsTestCase,
     ConnectionFunctionsTestCase,
 )
-from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_project_files
-
-
-def _function(name: str, body: str) -> str:
-    return (
-        f'FUNCTION (\n  description "{name}",\n  arguments (amount INTEGER),\n'
-        f"  returns INTEGER,\n);\n\n{body}\n"
-    )
-
+from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    sql_function_file,
+    write_project_files,
+)
 
 _PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
         '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\n'
     ),
-    "sql/functions/sql/udf__rate.sql": _function("Rate", "amount * 2"),
-    "sql/functions/sql/udf__tax.sql": _function("Tax", "amount + 1"),
+    "sql/functions/sql/udf__rate.sql": sql_function_file(name="Rate", body="amount * 2"),
+    "sql/functions/sql/udf__tax.sql": sql_function_file(name="Tax", body="amount + 1"),
     "sql/models/staging.sql": (
         "MODEL (description 'Staged.', materialized table);\n"
         'SELECT __udf("udf__rate")(3) AS amount\n'
@@ -42,6 +37,29 @@ _PROJECT_FILES: dict[str, str] = {
     ),
 }
 _EVERYTHING: tuple[str, ...] = ("build",)
+
+_PYTHON_FUNCTION_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/functions/python/is_paid.py": (
+        "from sqlbuild.functions import udf\n\n\n"
+        '@udf(arguments={"status": "STRING"}, returns="BOOLEAN", runtime_version="3.11")\n'
+        "def main(status: str | None) -> bool:\n"
+        '    """Whether an order is paid."""\n'
+        '    return status == "paid"\n'
+    ),
+    "sql/models/paid_view.sql": (
+        "MODEL (description 'Paid flags.', materialized view);\n"
+        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
+    ),
+    "sql/models/paid_report.sql": (
+        "MODEL (description 'Paid report.', materialized table);\n"
+        'SELECT paid FROM __ref("paid_view")\n'
+    ),
+    "sql/models/paid_direct.sql": (
+        "MODEL (description 'Paid directly.', materialized table);\n"
+        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
+    ),
+}
 
 
 @pytest.mark.parametrize(
@@ -78,7 +96,7 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             expected_exit_code=1,
             expected_present=(
                 "N010",
-                "function udf__tax doesn't exist in demo.main; this build excludes it, "
+                "function udf__tax doesn't exist in main; this build excludes it, "
                 "so build it first",
             ),
             expected_absent=(),
@@ -107,30 +125,6 @@ def test_given_called_functions_when_building_then_only_selected_nodes_functions
     assert {fragment: fragment in captured for fragment in test_case.expected_absent} == (
         dict.fromkeys(test_case.expected_absent, False)
     ), captured
-
-
-_PYTHON_FUNCTION_FILES: dict[str, str] = {
-    "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"],
-    "sql/functions/python/is_paid.py": (
-        "from sqlbuild.functions import udf\n\n\n"
-        '@udf(arguments={"status": "STRING"}, returns="BOOLEAN", runtime_version="3.11")\n'
-        "def main(status: str | None) -> bool:\n"
-        '    """Whether an order is paid."""\n'
-        '    return status == "paid"\n'
-    ),
-    "sql/models/paid_view.sql": (
-        "MODEL (description 'Paid flags.', materialized view);\n"
-        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
-    ),
-    "sql/models/paid_report.sql": (
-        "MODEL (description 'Paid report.', materialized table);\n"
-        'SELECT paid FROM __ref("paid_view")\n'
-    ),
-    "sql/models/paid_direct.sql": (
-        "MODEL (description 'Paid directly.', materialized table);\n"
-        "SELECT __udf(\"is_paid\")('paid') AS paid\n"
-    ),
-}
 
 
 @pytest.mark.parametrize(

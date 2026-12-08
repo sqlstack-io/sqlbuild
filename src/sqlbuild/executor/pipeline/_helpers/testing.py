@@ -25,7 +25,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import FunctionInfo
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.executor.build.models import FunctionExecutionResult
-from sqlbuild.executor.functions.main.register_python_function import register_python_function
+from sqlbuild.executor.functions.main._register_python_function import register_python_function
 from sqlbuild.executor.local.main._prune_local_conversion_cache import (
     prune_local_conversion_cache,
 )
