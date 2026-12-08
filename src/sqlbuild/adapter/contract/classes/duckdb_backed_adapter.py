@@ -1114,14 +1114,18 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             shared: Any = self._configured_connection(
                 raw_connection=process_memory_connection(database), config=config
             )
+            attached: dict[str, str] = {
+                _quote_duckdb_identifier(
+                    str(entry.get("alias") or Path(str(entry["path"])).name.split(".")[0])
+                ): self.duckdb_build_attach_sql(entry)
+                for entry in config.get("attach", [])
+                if str(entry.get("type") or DUCKDB_ATTACH_TYPE).lower() == DUCKDB_ATTACH_TYPE
+            }
             reattach_invalidated(
-                raw_connection=shared.raw_connection,
-                attach_sqls={
-                    _quote_duckdb_identifier(
-                        str(entry.get("alias") or Path(str(entry["path"])).name.split(".")[0])
-                    ): self.duckdb_build_attach_sql(entry)
-                    for entry in config.get("attach", [])
-                    if str(entry.get("type") or DUCKDB_ATTACH_TYPE).lower() == DUCKDB_ATTACH_TYPE
+                connection=shared,
+                probe_and_attach_sqls={
+                    quoted_name: (f"SHOW TABLES FROM {quoted_name}", attach_sql)
+                    for quoted_name, attach_sql in attached.items()
                 },
             )
             return shared

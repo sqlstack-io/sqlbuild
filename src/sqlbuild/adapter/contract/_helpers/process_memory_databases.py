@@ -28,17 +28,19 @@ def process_memory_connection(database: str) -> Any:
         return _process_memory_database(database).cursor()
 
 
-def reattach_invalidated(*, raw_connection: Any, attach_sqls: dict[str, str]) -> None:
-    """Attach again each quoted attachment a failed checkpoint invalidated, so later reads work."""
+def reattach_invalidated(
+    *, connection: Any, probe_and_attach_sqls: dict[str, tuple[str, str]]
+) -> None:
+    """Attach again each quoted name whose catalog read finds a failed checkpoint invalidated it."""
 
     import duckdb
 
     with _LOCK:
-        for quoted_name, attach_sql in attach_sqls.items():
+        for quoted_name, (probe_sql, attach_sql) in probe_and_attach_sqls.items():
             try:
-                _ = raw_connection.execute(f"SHOW TABLES FROM {quoted_name}").fetchall()
+                _ = connection.execute(probe_sql).fetchall()
             except duckdb.IOException as error:
                 if re.search(DUCKDB_INVALIDATED_PATTERN, str(error)) is None:
                     raise
-                _ = raw_connection.execute(f"DETACH {quoted_name}")
-                _ = raw_connection.execute(attach_sql)
+                _ = connection.execute(f"DETACH {quoted_name}")
+                _ = connection.execute(attach_sql)
