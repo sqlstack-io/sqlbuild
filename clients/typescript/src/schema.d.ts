@@ -5611,7 +5611,7 @@ export interface components {
          * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "other";
         RunRecord: {
             /** @description The reason given with the cancel; null until a cancel is requested. */
             cancel_reason?: string | null;

@@ -58,20 +58,16 @@ pub(crate) fn request_json<T: DeserializeOwned>(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("decompressed body exceeds {limit} bytes"),
                 )),
-                Ok(value) => ended
-                    .map(|()| value)
-                    .map_err(|error| trailing_rejection(&error)),
+                Ok(value) => match ended {
+                    Ok(()) => Ok(value),
+                    Err(error) if error.is_io() => Err(invalid_gzip()),
+                    Err(error) => Err(trailing_rejection(&error)),
+                },
                 Err(_) if reader.exceeded => Err(rejection(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     format!("decompressed body exceeds {limit} bytes"),
                 )),
-                Err(error) if error.inner().is_io() => Err(ApiError {
-                    code: Some(ApiErrorCode::MalformedBody),
-                    ..rejection(
-                        StatusCode::BAD_REQUEST,
-                        "request body is not valid gzip".into(),
-                    )
-                }),
+                Err(error) if error.inner().is_io() => Err(invalid_gzip()),
                 Err(error) => Err(parse_rejection(&error)),
             }
         }
@@ -185,6 +181,17 @@ fn parse_rejection(error: &serde_path_to_error::Error<serde_json::Error>) -> Api
                 ),
             )
         }
+    }
+}
+
+/// A gzip body whose stream or trailer doesn't decode.
+fn invalid_gzip() -> ApiError {
+    ApiError {
+        code: Some(ApiErrorCode::MalformedBody),
+        ..rejection(
+            StatusCode::BAD_REQUEST,
+            "request body is not valid gzip".into(),
+        )
     }
 }
 
