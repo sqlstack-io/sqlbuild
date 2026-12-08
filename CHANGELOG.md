@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.323.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.322.0...v0.323.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* GET /api/locations/{location_id}/targets/{target}/runs and GET /api/control/locations/{location_id}/targets/{target}/runs (listPersonRuns) now answer `{ "runs": [...], "unreadable": [...] }` instead of an array of runs.
+
+### Bug Fixes
+
+* a group member whose stored record can't be read fails as a member instead of stopping the scheduler ([#2062](https://github.com/sqlstack-io/sqlbuild/issues/2062)) ([65dac67](https://github.com/sqlstack-io/sqlbuild/commit/65dac67cbe15554ea35d2585a1bf21e6a24abf6a))
+
 ## [0.322.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.321.0...v0.322.0) (2026-12-08)
 
 
