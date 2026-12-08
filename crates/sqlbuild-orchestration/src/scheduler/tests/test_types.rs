@@ -25,6 +25,19 @@ pub(super) struct TickTestCase {
     pub(super) expected_skipped: Vec<i64>,
     pub(super) expected_last: Option<i64>,
     pub(super) expected_next: Option<i64>,
+    /// The tick's missed times: how many it covers, and the first and last before its own.
+    pub(super) expected_missed: Option<(i64, i64, i64)>,
+}
+
+#[derive(Debug)]
+pub(super) struct CronCatchUpTestCase {
+    pub(super) description: &'static str,
+    pub(super) expression: &'static str,
+    pub(super) last_tick_for: &'static str,
+    pub(super) now: &'static str,
+    pub(super) expected_tick: &'static str,
+    /// How many due times the tick covers, and the first and last before its own.
+    pub(super) expected_missed: Option<(i64, &'static str, &'static str)>,
 }
 
 #[derive(Debug)]

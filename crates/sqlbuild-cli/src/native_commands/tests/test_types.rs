@@ -235,6 +235,21 @@ pub(super) struct SafetySyncSettingTestCase {
     pub(super) expected_seconds: Result<u64, &'static str>,
 }
 
+/// `SQLBUILD_CONTROL_SYNC_RETRY_AFTER` and `[control] sync_retry_after`, and the first retry wait they resolve to.
+pub(super) struct SyncRetrySettingTestCase {
+    pub(super) description: &'static str,
+    pub(super) environment: Option<&'static str>,
+    pub(super) project: Option<u64>,
+    pub(super) expected_seconds: Result<u64, &'static str>,
+}
+
+/// A first retry wait, and the waits of failed reads that reached the warehouse until the sync stops.
+pub(super) struct SyncRetryWaitsTestCase {
+    pub(super) description: &'static str,
+    pub(super) retry_seconds: u64,
+    pub(super) expected_waits: Vec<Option<u64>>,
+}
+
 /// An idle location after one complete sync, and whether its safety interval makes a sync due.
 pub(super) struct SafetySyncIdleTestCase {
     pub(super) description: &'static str,

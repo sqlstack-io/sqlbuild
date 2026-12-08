@@ -137,6 +137,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0021_run_node_warnings.postgres.sql"),
         step: None,
     },
+    StoreMigration {
+        name: "tick_missed_times",
+        sqlite: include_str!("../sql/0022_tick_missed_times.sqlite.sql"),
+        postgres: include_str!("../sql/0022_tick_missed_times.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

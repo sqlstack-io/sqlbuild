@@ -265,6 +265,16 @@ become the next run's start and skip the orders before it, so SQLBuild refuses t
 `R012` too. Both models stay disabled (`enabled false`) as the acceptance cases for the refusal;
 their unit tests record the rows outside the window that the models emit.
 
+### NULL merge keys
+
+`int_edge_delivery_status_order_merged` copies the merged delivery status by a `merge` keyed on
+the order and the shipment, and shipment `SH-6` has no order. Its first build creates the table
+without a merge. The second load updates `SH-6`, and a merge never matches a key that holds a
+NULL, so that build would insert the shipment again; SQLBuild refuses it with `R014` before
+writing anything. The model stays disabled (`enabled false`) as the acceptance case for the
+refusal; `int_edge_delivery_status_order_keyed` is its `delete_insert` copy, which replaces the
+row.
+
 ## 8. Clean up
 
 Drop everything the project created, by name:

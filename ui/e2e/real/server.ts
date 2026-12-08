@@ -41,15 +41,26 @@ export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 export type RunNodeChanges = components['schemas']['RunNodeChanges'];
 
-export const freePort = () =>
-	new Promise<number>((resolve, reject) => {
+/** Below every OS's default ephemeral range, so an outgoing connection can't take a port while its server is down. */
+const PORTS = { from: 20_000, to: 30_000 };
+
+const bindable = (port: number) =>
+	new Promise<boolean>((resolve) => {
 		const probe = createServer();
-		probe.once('error', reject);
-		probe.listen(0, '127.0.0.1', () => {
-			const { port } = probe.address() as { port: number };
-			probe.close(() => resolve(port));
-		});
+		probe.once('error', () => resolve(false));
+		probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
 	});
+
+/** A port nothing holds, probed from a random point in the range so parallel runs rarely meet. */
+export const freePort = async (): Promise<number> => {
+	const span = PORTS.to - PORTS.from;
+	const start = Math.floor(Math.random() * span);
+	for (let step = 0; step < span; step++) {
+		const port = PORTS.from + ((start + step) % span);
+		if (await bindable(port)) return port;
+	}
+	throw new Error(`no free port from ${PORTS.from} to ${PORTS.to}`);
+};
 
 /**
  * A TCP gate between the server and PostgreSQL, in its own process so a blocking `spawnSync` here can't stall
@@ -275,14 +286,22 @@ export class RealServer {
 		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 	}
 
+	/** Waits until nothing holds `url`'s port, as a supervisor restarting a crashed server would. */
+	private async portFrees(url: string): Promise<void> {
+		const port = Number(new URL(url).port);
+		await this.until(`port ${port} to be free`, () => bindable(port), 30_000);
+	}
+
 	/** Starts `sqb server` again and waits until it answers. */
 	async restartServer(): Promise<void> {
+		await this.portFrees(this.serverUrl);
 		this.startServer();
 		await this.until('the server to answer again', async () => (await fetch(`${this.serverUrl}/api/health`).catch(() => null)) !== null);
 	}
 
 	private async startStandby(): Promise<void> {
 		const standby = this.standby!;
+		await this.portFrees(standby.url);
 		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		await this.until('the standby server to answer', async () => (await fetch(`${standby.url}/api/health`).catch(() => null)) !== null);
 	}
@@ -290,10 +309,11 @@ export class RealServer {
 	/**
 	 * Kills the scheduler's leader outright, as a crash would, and returns the lease before and after the standby
 	 * takes it over. First every run ends, since a worker reports to the server that launched it, and the location,
-	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. The
-	 * killed server then starts again as the new standby.
+	 * the UI and this harness move to the standby. `beforeKill` picks the moment, such as a point in the minute. With
+	 * `whileNoneLeads`, the standby is stopped before the kill and started again once it resolves, so no server leads
+	 * for as long as it takes. The killed server then starts again as the new standby.
 	 */
-	async killLeader(beforeKill?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
+	async killLeader(beforeKill?: () => Promise<void>, whileNoneLeads?: () => Promise<void>): Promise<{ before: Lease; after: Lease }> {
 		const standby = this.standby;
 		if (!standby) throw new Error('killLeader needs addStandby first');
 		await this.until('every run to end', async () => (await this.runs()).every((r) => !['queued', 'launched', 'running', 'unresponsive'].includes(r.status)));
@@ -311,7 +331,12 @@ export class RealServer {
 		const before = this.lease();
 		if (!before) throw new Error('no server holds the scheduler lease to kill');
 
+		if (whileNoneLeads) await this.stop(standby.child);
 		await this.kill(this.serverChild!);
+		if (whileNoneLeads) {
+			await whileNoneLeads();
+			await this.startStandby();
+		}
 		await this.until("the standby to take the scheduler's lease", async () => (this.lease()?.epoch ?? 0) > before.epoch, 120_000);
 		const after = this.lease()!;
 
@@ -360,7 +385,8 @@ export class RealServer {
 		return this.serverChild !== null && alive(this.serverChild);
 	}
 
-	startServerAgain(): void {
+	async startServerAgain(): Promise<void> {
+		await this.portFrees(this.serverUrl);
 		this.startServer();
 	}
 
@@ -525,12 +551,23 @@ export class RealServer {
 	}
 
 	/**
-	 * Runs `sql` on the project's DuckDB warehouse before `up`, while nothing else holds it, through the Python
-	 * of the virtual environment `SQB` is installed in.
+	 * Runs `sql` on the project's DuckDB warehouse through the Python of the virtual environment `SQB` is installed
+	 * in: before `up`, or once whatever used it has stopped. A process just stopped can hold the file a moment longer,
+	 * so a lock held by another process is waited out for up to 10 s.
 	 */
 	warehouse(sql: string): void {
 		const python = join(dirname(SQB), 'python');
-		const result = spawnSync(python, ['-c', 'import sys, duckdb; duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()', join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
+		const script = [
+			'import sys, time, duckdb',
+			'for attempt in range(50):',
+			'    try:',
+			'        duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()',
+			'        break',
+			'    except duckdb.IOException as error:',
+			"        if 'lock' not in str(error) or attempt == 49: raise",
+			'        time.sleep(0.2)'
+		].join('\n');
+		const result = spawnSync(python, ['-c', script, join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`${python} couldn't run warehouse SQL: ${result.stderr || result.error}`);
 	}
 

@@ -2195,3 +2195,15 @@ class MessagelessLoadFailureE2ETestCase:
     description: str
     raised: str
     expected_message: str
+
+
+@dataclass(frozen=True)
+class NullMergeKeyBuildE2ETestCase:
+    """Two builds of a merge model, with rows loaded between them."""
+
+    description: str
+    initial_rows: str
+    loaded_rows: str
+    expected_second_exit_code: int
+    expected_second_fragments: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

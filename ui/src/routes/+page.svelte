@@ -87,6 +87,17 @@
 			return marked;
 		});
 	}, ['runs', 'checks', 'snapshot', 'platform_events', 'triggers'], { raw: true });
+	// The attention list names a sync that keeps failing or has stopped: read again when it starts or stops failing,
+	// or stops retrying, not on every report of a running sync.
+	let syncFailing: string | null = null;
+	$effect(() => {
+		const sync = app.warehouseSync;
+		if (!sync) return;
+		const failing = sync.failing ? `${sync.failing.since}|${sync.failing.halted}` : '';
+		const before = syncFailing;
+		syncFailing = failing;
+		if (before !== null && before !== failing) untrack(() => overview.refresh());
+	});
 	const data = $derived(overview.data ?? null);
 	// Null data means the person may view only part of the target, so the page offers others instead.
 	// A reload keeps the previous data, so only a settled, error-free null counts.

@@ -97,6 +97,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     _apply_schema_change,
     _execute_dml,
     _widenable_columns,
+    refuse_null_merge_keys,
     refuse_rows_outside_window,
 )
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
@@ -1140,6 +1141,7 @@ def _execute_microbatch_batches(
             context=context,
             declared_columns=declared_columns,
             is_full_refresh=is_full_refresh,
+            merges=not (is_full_refresh and completed_batches == 0),
             batch=batch,
             schema_checked=schema_checked,
             window_text=window_text,
@@ -1329,6 +1331,7 @@ def _prepare_microbatch_batch(
     context: ModelMaterializationContext,
     declared_columns: tuple[ColumnInfo, ...],
     is_full_refresh: bool,
+    merges: bool,
     batch: BatchWindow,
     schema_checked: bool,
     window_text: str,
@@ -1337,6 +1340,7 @@ def _prepare_microbatch_batch(
 ) -> _MicrobatchBatchPreparation:
     stage_failure: ModelExecutionResult | None = _stage_microbatch_delta(
         context=context,
+        merges=merges,
         batch=batch,
         window_text=window_text,
         targets=targets,
@@ -2838,6 +2842,7 @@ def _reported_rows_affected(*, total_rows: int, row_count_known: bool) -> int | 
 def _stage_microbatch_delta(
     *,
     context: ModelMaterializationContext,
+    merges: bool,
     batch: BatchWindow,
     window_text: str,
     targets: MicrobatchTargets,
@@ -2881,6 +2886,10 @@ def _stage_microbatch_delta(
                     statement_recorder=state.statement_recorder,
                 )
                 lifecycle.completed(metadata={"changed_count": 1})
+            if merges:
+                refuse_null_merge_keys(
+                    context=context, delta_qualified=targets.delta_qualified, unit="batch"
+                )
     except Exception as exc:
         return build_failed_result(
             entry=context.entry,
