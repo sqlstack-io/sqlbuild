@@ -13,6 +13,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     ConnectionFunctionsTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    refuse_registration,
     sql_function_file,
     write_project_files,
 )
@@ -185,6 +186,46 @@ def test_given_a_connection_scoped_python_function_when_building_then_it_is_regi
         "persists_python_functions",
         lambda self: test_case.persists_python_functions,
     )
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command_args])
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code == test_case.expected_exit_code, captured
+    assert {fragment: fragment in captured for fragment in test_case.expected_present} == (
+        dict.fromkeys(test_case.expected_present, True)
+    ), captured
+    assert {fragment: fragment in captured for fragment in test_case.expected_absent} == (
+        dict.fromkeys(test_case.expected_absent, False)
+    ), captured
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ConnectionFunctionsTestCase(
+            description="a Python function an unselected view calls fails the build naming it",
+            persists_python_functions=False,
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--select", "paid_report"),
+            expected_exit_code=1,
+            expected_present=("is_paid", "[F004] registration refused", "Completed with errors"),
+            expected_absent=("Completed successfully",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_python_function_that_fails_to_register_when_building_then_the_build_names_it(
+    test_case: ConnectionFunctionsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_project_files(project_dir=tmp_path, files=_PYTHON_FUNCTION_FILES)
+    for earlier in test_case.earlier_builds:
+        earlier_exit: int = main(["--project-dir", str(tmp_path), "--no-color", *earlier])
+        assert earlier_exit == 0, "".join(capsys.readouterr())
+    _ = capsys.readouterr()
+    monkeypatch.setattr(DuckDbAdapter, "register_python_function", refuse_registration)
 
     exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command_args])
     captured: str = "".join(capsys.readouterr())

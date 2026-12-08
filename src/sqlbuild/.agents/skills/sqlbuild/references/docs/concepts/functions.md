@@ -211,11 +211,11 @@ function that only an unselected upstream model calls belongs to that model's bu
 excluded function runs against the function already in the warehouse; when the function isn't
 there, the model fails with `N010` naming it.
 
-DuckDB, MotherDuck and SQLite keep Python functions on each connection rather than in the
-warehouse. There a build registers every Python function its selected nodes call, directly or
-through an unselected view, on each of its connections, even when `exclude` matches the function.
-The registration creates nothing in the warehouse and takes no claim, and the plan lists those
-functions under **Registered for this connection**.
+DuckDB and MotherDuck keep Python functions on each connection rather than in the warehouse.
+There a build registers the Python functions its selected nodes call, directly or through an
+unselected view, that it doesn't create itself, including those `exclude` matches. It registers
+them on each of its connections. The registration creates nothing in the warehouse and takes no
+claim, and the plan lists those functions under **Registered for this connection**.
 
 ## Change propagation
 

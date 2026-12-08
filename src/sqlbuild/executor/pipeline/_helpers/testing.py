@@ -511,31 +511,13 @@ def _install_python_test_functions(
         result: FunctionExecutionResult = register_python_function(
             adapter=adapter, connection=connection, function_entry=function_entry
         )
-        if result.status == ExecutionStatus.SUCCESS or _function_exists(
-            adapter=adapter, connection=connection, function_entry=function_entry
-        ):
+        if result.status == ExecutionStatus.SUCCESS:
             continue
         raise TemporaryTestFunctionError(
             function_name=function_entry.name,
             connection=connection_label,
             reason=result.error_message or result.status.value,
         )
-
-
-def _function_exists(
-    *, adapter: BaseAdapter, connection: Any, function_entry: FunctionPlanEntry
-) -> bool:
-    """Whether the connection already sees the function, as connections to one database file do."""
-
-    destination: CompiledRelationLocation = function_entry.destination
-    return bool(
-        adapter.list_functions(
-            connection=connection,
-            database=destination.database,
-            schemas=(destination.schema,) if destination.schema is not None else None,
-            names=(destination.name,),
-        )
-    )
 
 
 def _group_function_names(

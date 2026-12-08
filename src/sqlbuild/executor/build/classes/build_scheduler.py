@@ -312,6 +312,7 @@ class BuildScheduler:
         self._model_results: list[ModelExecutionResult] = []
         self._seed_results: list[SeedExecutionResult] = []
         self._function_results: list[FunctionExecutionResult] = []
+        self._registration_failures: dict[CompiledObjectKey, FunctionExecutionResult] = {}
         self._load_results: list[LoadExecutionResult] = list(initial_state.initial_load_results)
         self._test_results: list[SqlTestExecutionResult] = []
         self._source_audit_results: list[AuditExecutionResult] = []
@@ -397,7 +398,7 @@ class BuildScheduler:
         return (
             tuple(self._model_results),
             tuple(self._seed_results),
-            tuple(self._function_results),
+            (*self._function_results, *self._registration_failures.values()),
             tuple(self._load_results),
             tuple(sorted(self._test_results, key=self._test_result_order)),
             tuple(self._source_audit_results),
@@ -438,12 +439,13 @@ class BuildScheduler:
         self._connection_recovery.close_replacements()
 
     def _init_connection_pool(self) -> None:
+        _ = self._with_connection_functions(self._scheduler_connection)
         connection: Any
         for connection in self._connections:
             self._connection_pool.put(self._with_connection_functions(connection))
 
     def _with_connection_functions(self, connection: Any) -> Any:
-        """`connection` with the Python functions the adapter keeps per connection registered."""
+        """`connection` with per-connection Python functions registered; first failures are kept."""
 
         entry: FunctionPlanEntry
         for entry in self._plan.connection_functions:
@@ -451,11 +453,7 @@ class BuildScheduler:
                 adapter=self._adapter, connection=connection, function_entry=entry
             )
             if result.status != ExecutionStatus.SUCCESS:
-                _DEBUG_LOGGER.warning(
-                    "Python function %s could not be registered for this connection: %s",
-                    entry.name,
-                    result.error_message,
-                )
+                _ = self._registration_failures.setdefault(entry.key, result)
         return connection
 
     def _compute_in_degrees(self) -> None:

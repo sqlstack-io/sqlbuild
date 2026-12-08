@@ -630,10 +630,10 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
 
 /// The names of the Python functions the build registers on each connection, sorted.
 pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
-    let mut names: Vec<String> = Vec::new();
-    for entry in native_field(plan, "connection_functions")?.try_iter()? {
-        names.push(native_field(&entry?, "name")?.extract()?);
-    }
+    let mut names: Vec<String> = native_field(plan, "connection_functions")?
+        .try_iter()?
+        .map(|entry| native_field(&entry?, "name")?.extract())
+        .collect::<PyResult<_>>()?;
     names.sort();
     Ok(names)
 }
