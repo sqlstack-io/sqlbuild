@@ -34,7 +34,7 @@
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
-	import { READABLE_ZOOM, absolutePosition as positionOn, viewKeeping } from '$lib/lineage/fit';
+	import { READABLE_ZOOM, absolutePosition as positionOn, viewKeeping, type Viewport } from '$lib/lineage/fit';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
@@ -81,10 +81,10 @@
 	const selectionNames = $derived((catalog.data ?? []).map((n) => ({ value: shortName(n.key), hint: folderOf(n) })));
 	// The graph lays itself out once its cards are measured, and again when a card's height changes, as when
 	// Node fields shows more: never on a drag, which dagre would snap back. A search centres on what it found.
-	const flow = new GraphFlow({ layout: () => (grouped ? { kind: 'folder' } : { kind: 'graph' }), followHeights: true, place: () => {
+	const flow = new GraphFlow({ layout: () => (grouped ? { kind: 'folder' } : { kind: 'graph' }), followHeights: true, place: (nodes) => {
 		const centre = pendingCentre;
 		pendingCentre = null;
-		return !!centre && centreOn(centre);
+		return centre ? centredOn(nodes, centre) : null;
 	} });
 	// The first graph is built a frame after the listing arrives, so the page and its loading state
 	// paint before the cards are created and laid out, which takes a moment on a large project.
@@ -530,16 +530,16 @@
 
 	/** A node to centre on once the layout under way has placed it. */
 	let pendingCentre: string | null = null;
-	function centreOn(id: string): boolean {
-		const node = flow.nodes.find((n) => n.id === id);
-		const at = positionOn(flow.nodes, id);
-		if (!node || !at || !graphPanel || !flow.setViewport || !node.measured?.width) return false;
+	/** The view centred on card `id`, with the cards at their places in `nodes`; null before the card is measured. */
+	function centredOn(nodes: readonly Node[], id: string): Viewport | null {
+		const node = nodes.find((n) => n.id === id);
+		const at = positionOn(nodes, id);
+		if (!node || !at || !graphPanel || !node.measured?.width) return null;
 		const { width, height } = graphPanel.getBoundingClientRect();
 		const zoom = Math.max(flow.viewport.zoom, 0.75);
 		const w = node.measured.width;
 		const h = node.measured.height ?? CARD_HEIGHT;
-		flow.setViewport({ zoom, x: width / 2 - (at.x + w / 2) * zoom, y: height / 2 - (at.y + h / 2) * zoom });
-		return true;
+		return { zoom, x: width / 2 - (at.x + w / 2) * zoom, y: height / 2 - (at.y + h / 2) * zoom };
 	}
 
 	async function selectModel(id: string, centre = false) {
@@ -555,7 +555,10 @@
 		}
 		// A redrawn graph is still to be laid out; the layout centres on the node once it has placed it.
 		// Before the graph's first fit there is nothing to centre in: it opens fitted instead.
-		if (flow.fitted && !centreOn(id)) pendingCentre = id;
+		if (!flow.fitted) return;
+		const view = centredOn(flow.nodes, id);
+		if (view && flow.setViewport) flow.setViewport(view);
+		else pendingCentre = id;
 	}
 
 	async function toggleNeighbourhood() {

@@ -38,8 +38,8 @@ export type GraphFlowOptions = {
 	fitEachLayout?: boolean;
 	/** Lay out again when a card's measured height changes, such as a card showing more fields. */
 	followHeights?: boolean;
-	/** The page's own view after a layout of a shown graph, such as centring on a node a search found; true when it placed the view, so it isn't fitted. */
-	place?: () => boolean;
+	/** The page's own view for a shown graph's cards at these places, such as centred on a node a search found; null leaves the view to the graph. */
+	place?: (nodes: readonly Node[]) => Viewport | null;
 };
 
 export class GraphFlow {
@@ -281,11 +281,15 @@ export class GraphFlow {
 		const after = held && absolutePosition(to, held.id);
 		let view1: Viewport | null = null;
 		let fitAfter = false;
-		const placeAfter = !after && !!this.#options.place;
+		// The page's own view goes in step with the cards too, instead of a fit it would replace once they land.
+		const own = after ? null : (this.#options.place?.(to) ?? null);
 		if (held && after) {
 			const kept = anchoredViewport(held.view, held.before, after);
 			const pane = this.pane?.();
 			view1 = (pane && viewShowing(to, held.id, kept, pane)) ?? kept;
+		} else if (own) {
+			this.#refit = false;
+			view1 = own;
 		} else if (this.#refit || this.#options.fitEachLayout) {
 			this.#refit = false;
 			view1 = this.viewFor?.(to) ?? null;
@@ -320,14 +324,9 @@ export class GraphFlow {
 			this.#motion = null;
 			this.#heading = null;
 			this.#land();
-			if (!placeAfter && !fitAfter) return;
-			// The page's own view, or a fit the flow measures, once the cards are where they end.
-			tick().then(() =>
-				requestAnimationFrame(() => {
-					if (placeAfter && this.#options.place?.()) this.#refit = false;
-					else if (fitAfter) this.fit?.({ duration: MOTION_MS });
-				})
-			);
+			if (!fitAfter) return;
+			// A fit the flow measures, once the cards are where they end.
+			tick().then(() => requestAnimationFrame(() => this.fit?.({ duration: MOTION_MS })));
 		};
 		this.#motion = requestAnimationFrame(step);
 	}
@@ -363,8 +362,10 @@ export class GraphFlow {
 			this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
 			return true;
 		}
-		if (this.#options.place?.()) {
+		const own = this.#options.place?.(this.nodes);
+		if (own) {
 			this.#refit = false;
+			this.setViewport(own);
 			return true;
 		}
 		if (!this.#refit && !this.#options.fitEachLayout) return true;
@@ -385,8 +386,13 @@ export class GraphFlow {
 					const kept = anchoredViewport(held.view, held.before, after);
 					const pane = this.pane?.();
 					this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
-				} else if (this.fitted && this.#options.place?.()) this.#refit = false;
-				else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
+					return;
+				}
+				const own = this.fitted && this.setViewport ? this.#options.place?.(this.nodes) : null;
+				if (own) {
+					this.#refit = false;
+					this.setViewport!(own);
+				} else if (!this.fitted || this.#refit || this.#options.fitEachLayout) {
 					this.#refit = false;
 					this.fit?.({ duration: 0 });
 				}
