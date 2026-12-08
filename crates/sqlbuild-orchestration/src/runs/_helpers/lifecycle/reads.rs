@@ -10,6 +10,7 @@ use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies
 use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
+use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
 use crate::runs::models::{
@@ -185,16 +186,13 @@ async fn runs_where(
         match decode_row::<RunRecord>(row) {
             Ok(run) => runs.push(run),
             Err(error) => {
-                let why: String = match &error {
-                    ControlError::Invalid(message) => message.clone(),
-                    other => other.to_string(),
-                };
+                let why = decode_failure(error);
                 let marker: UnreadableRun = decode_row(
                     key.into_iter()
-                        .chain([("error".to_owned(), Value::String(why))])
+                        .chain([("error".to_owned(), Value::String(why.clone()))])
                         .collect(),
                 )
-                .map_err(|_| error)?;
+                .map_err(|_| ControlError::Invalid(why))?;
                 unreadable.push(marker);
             }
         }

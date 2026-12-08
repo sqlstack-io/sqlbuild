@@ -10,21 +10,51 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::unreadable::{
+    decode_failure, fail_unreadable_record, unreadable_run_id,
+};
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
 use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
+use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 
-/// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file.
-pub(crate) async fn queued_page(
+/// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
+pub(crate) type QueuedPage = (Vec<(QueueCandidate, Option<String>)>, Vec<(Uuid, String)>);
+
+/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs.
+pub(crate) async fn readable_page(
+    mut transaction: ControlTransaction,
+    (lease, cursor): (
+        &SchedulerLease,
+        (Option<&QueueCandidate>, RunDispatch<'_>, &str),
+    ),
+    mut failed: Vec<(Uuid, String)>,
+) -> Result<(ControlTransaction, QueuedPage), ControlError> {
+    loop {
+        let (page, unreadable);
+        (transaction, (page, unreadable)) = queued_page(transaction, cursor).await?;
+        let read_on = page.is_empty() && !unreadable.is_empty();
+        for (run_id, detail) in unreadable {
+            transaction = fail_unreadable_record(transaction, lease, (run_id, &detail)).await?;
+            failed.push((run_id, detail));
+        }
+        if !read_on {
+            return Ok((transaction, (page, failed)));
+        }
+    }
+}
+
+/// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file, and the runs of the page whose stored record doesn't decode, each with why.
+async fn queued_page(
     transaction: ControlTransaction,
     (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
-) -> Result<(ControlTransaction, Vec<(QueueCandidate, Option<String>)>), ControlError> {
+) -> Result<(ControlTransaction, QueuedPage), ControlError> {
     let (transaction, rows) = query(transaction,
-            &format!("SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
+            &format!("SELECT r.run_id, r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
              AND r.worker_instance IS NULL \
              AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
              AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
@@ -34,7 +64,18 @@ pub(crate) async fn queued_page(
                 Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
                 Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
-    let page: Vec<QueueCandidate> = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let mut page: Vec<QueueCandidate> = Vec::with_capacity(rows.len());
+    let mut unreadable: Vec<(Uuid, String)> = Vec::new();
+    for row in rows {
+        let key = row.clone();
+        match decode_row(row) {
+            Ok(candidate) => page.push(candidate),
+            Err(error) => {
+                let detail = decode_failure(error);
+                unreadable.extend(unreadable_run_id(&key, &detail).map(|run_id| (run_id, detail)));
+            }
+        }
+    }
     let snapshots: BTreeSet<_> = page
         .iter()
         .map(|candidate| candidate.request_json.snapshot_id)
@@ -47,7 +88,7 @@ pub(crate) async fn queued_page(
             (candidate, file)
         })
         .collect();
-    Ok((transaction, page))
+    Ok((transaction, (page, unreadable)))
 }
 
 /// Write claims never block admission; occupied slots above a lowered limit still count, and group children use a parent's slot one at a time. The target's local database `file` is a slot of one for the whole location, which a group's members also take one at a time. A rerun or retry starts while another run of its job is running.
