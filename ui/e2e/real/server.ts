@@ -41,15 +41,26 @@ export type Lease = { holder: string; epoch: number };
 export type NodeRecord = { node_key: string; status: string; skipped_because_of: string | null; action?: string | null };
 export type RunNodeChanges = components['schemas']['RunNodeChanges'];
 
-export const freePort = () =>
-	new Promise<number>((resolve, reject) => {
+/** Below every OS's ephemeral range, so an outgoing connection can't take a port while its server is down. */
+const PORTS = { from: 20_000, to: 30_000 };
+
+const bindable = (port: number) =>
+	new Promise<boolean>((resolve) => {
 		const probe = createServer();
-		probe.once('error', reject);
-		probe.listen(0, '127.0.0.1', () => {
-			const { port } = probe.address() as { port: number };
-			probe.close(() => resolve(port));
-		});
+		probe.once('error', () => resolve(false));
+		probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
 	});
+
+/** A port nothing holds, probed from a random point in the range so parallel runs rarely meet. */
+export const freePort = async (): Promise<number> => {
+	const span = PORTS.to - PORTS.from;
+	const start = Math.floor(Math.random() * span);
+	for (let step = 0; step < span; step++) {
+		const port = PORTS.from + ((start + step) % span);
+		if (await bindable(port)) return port;
+	}
+	throw new Error(`no free port from ${PORTS.from} to ${PORTS.to}`);
+};
 
 /**
  * A TCP gate between the server and PostgreSQL, in its own process so a blocking `spawnSync` here can't stall
@@ -275,14 +286,22 @@ export class RealServer {
 		this.start('scheduler', SQB, ['scheduler', '--config', this.serverArgs!.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 	}
 
+	/** Waits until nothing holds `url`'s port, as a supervisor restarting a crashed server would. */
+	private async portFrees(url: string): Promise<void> {
+		const port = Number(new URL(url).port);
+		await this.until(`port ${port} to be free`, () => bindable(port), 30_000);
+	}
+
 	/** Starts `sqb server` again and waits until it answers. */
 	async restartServer(): Promise<void> {
+		await this.portFrees(this.serverUrl);
 		this.startServer();
 		await this.until('the server to answer again', async () => (await fetch(`${this.serverUrl}/api/health`).catch(() => null)) !== null);
 	}
 
 	private async startStandby(): Promise<void> {
 		const standby = this.standby!;
+		await this.portFrees(standby.url);
 		standby.child = this.start('standby', SQB, ['server', '--config', standby.config], this.dir, { ...this.serverArgs!.env, SQLBUILD_CONTROL_DATABASE_URL: this.control });
 		await this.until('the standby server to answer', async () => (await fetch(`${standby.url}/api/health`).catch(() => null)) !== null);
 	}
@@ -360,7 +379,8 @@ export class RealServer {
 		return this.serverChild !== null && alive(this.serverChild);
 	}
 
-	startServerAgain(): void {
+	async startServerAgain(): Promise<void> {
+		await this.portFrees(this.serverUrl);
 		this.startServer();
 	}
 
