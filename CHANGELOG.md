@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.320.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.319.1...v0.320.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* GET /api/locations/{location_id}/targets/{target}/runs and GET /api/control/locations/{location_id}/targets/{target}/runs (listPersonRuns) now answer `{ "runs": [...], "unreadable": [...] }` instead of an array of runs.
+
+### Bug Fixes
+
+* run listings name a run row they can't read instead of failing ([#2048](https://github.com/sqlstack-io/sqlbuild/issues/2048)) ([e182152](https://github.com/sqlstack-io/sqlbuild/commit/e1821521aa9a900db72e511353887441481f9496))
+* **ui:** a search centre during a refit slides straight to the node instead of to the fit and back ([#2054](https://github.com/sqlstack-io/sqlbuild/issues/2054)) ([7263a93](https://github.com/sqlstack-io/sqlbuild/commit/7263a93c813588092a6ef83a403bff8a6ffed29d))
+
 ## [0.319.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.319.0...v0.319.1) (2026-12-07)
 
 
