@@ -14,6 +14,7 @@ use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::fingerprint_reads::definition_texts;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
+use crate::warehouse_metadata::constants::CATALOG_EVENT_TABLE;
 use crate::warehouse_metadata::models::{
     DefinitionEvidence, FingerprintObservation, FingerprintQuery, PhysicalEvidence,
 };
@@ -136,7 +137,7 @@ pub(crate) async fn physical_evidence(
         (
             destination.database.as_deref(),
             destination.schema.as_deref().unwrap_or_default(),
-            "catalog",
+            CATALOG_EVENT_TABLE,
         ),
         destination.name.as_deref().unwrap_or_default(),
     )?;

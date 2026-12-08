@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.326.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.325.0...v0.326.0) (2026-12-08)
+
+
+### Features
+
+* report each plan step while a location plans, and let Run start before the plan finishes ([#2074](https://github.com/sqlstack-io/sqlbuild/issues/2074)) ([0d559dd](https://github.com/sqlstack-io/sqlbuild/commit/0d559dd74bcd776a81ce6e91fce5360f18b99686))
+
+
+### Bug Fixes
+
+* the warehouse catalog sync no longer fails on build work relations or unreadable views ([#2076](https://github.com/sqlstack-io/sqlbuild/issues/2076)) ([d0985cb](https://github.com/sqlstack-io/sqlbuild/commit/d0985cba6f89bfc9ed7fe791947a7dc05281b5d4))
+
 ## [0.325.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.1...v0.325.0) (2026-12-08)
 
 

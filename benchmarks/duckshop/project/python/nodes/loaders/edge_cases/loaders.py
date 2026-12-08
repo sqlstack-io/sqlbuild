@@ -4,7 +4,12 @@ These rows are hand-picked edge values, not generated volume: `data_scale` does 
 and they never touch the core tables, so core outputs and expectations stay the same.
 """
 
-from python.nodes.loaders._edge_cases import DELIVERY_BATCH_VAR, TABLES, delivery_updates
+from python.nodes.loaders._edge_cases import (
+    DELIVERY_BATCH_VAR,
+    TABLES,
+    TYPED_LIKE,
+    delivery_updates,
+)
 from python.nodes.loaders._writer import statements
 
 from sqlbuild.factories import factory
@@ -13,7 +18,7 @@ from sqlbuild.loaders import LoaderContext, loader
 
 def _load(ctx: LoaderContext, source_name: str) -> object:
     rows = TABLES[source_name]
-    for sql in statements(ctx.destination, source_name, rows):
+    for sql in statements(ctx.destination, TYPED_LIKE.get(source_name, source_name), rows):
         ctx.execute_sql(sql)
     return ctx.result(metadata={"rows": len(rows)})
 
@@ -73,6 +78,10 @@ def edge_cases_loaders() -> list[object]:
         return _load(ctx, "edge__supplier_notes")
 
     @loader
+    def edge__supplier_notes_undeclared(ctx: LoaderContext) -> object:
+        return _load(ctx, "edge__supplier_notes_undeclared")
+
+    @loader
     def edge__delivery_updates(ctx: LoaderContext) -> object:
         batch = int(ctx.vars.get(DELIVERY_BATCH_VAR, 2))  # type: ignore[call-overload]
         rows = delivery_updates(batch)
@@ -94,5 +103,6 @@ def edge_cases_loaders() -> list[object]:
         edge__variant_values,
         edge__category_links,
         edge__supplier_notes,
+        edge__supplier_notes_undeclared,
         edge__delivery_updates,
     ]

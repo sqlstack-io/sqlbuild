@@ -384,3 +384,46 @@ pub(super) fn kafka(
         }],
     }
 }
+
+/// What `plan` returns when the one plan request it sends is answered by an interpreter that runs `script`.
+#[cfg(unix)]
+pub(super) fn through_scripted_runtime<T>(
+    script: &str,
+    plan: impl AsyncFnOnce(
+        &tokio::sync::mpsc::Sender<crate::native_commands::models::LocationRuntimeRequest>,
+    ) -> T,
+) -> T {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let mut compiler = scripted_compiler(script);
+        let (requests, mut received) = tokio::sync::mpsc::channel(1);
+        let answered = async move {
+            let Some(crate::native_commands::models::LocationRuntimeRequest::Plan(request)) =
+                received.recv().await
+            else {
+                unreachable!("each case sends one plan request")
+            };
+            let reply = crate::native_commands::_helpers::location::execution::exchange_reply::<
+                serde_json::Value,
+            >(
+                &mut compiler,
+                &request.request,
+                ("plan", Some(&request.progress)),
+            )
+            .await;
+            let _ = request.reply.send(reply.map_err(|error| error.to_string()));
+        };
+        let (planned, ()) = tokio::join!(
+            async move {
+                let planned = plan(&requests).await;
+                drop(requests);
+                planned
+            },
+            answered,
+        );
+        planned
+    })
+}
