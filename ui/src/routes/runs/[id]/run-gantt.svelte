@@ -246,7 +246,7 @@
 					<span class="gutter cell faint" class:shadow={scrolledX} style:width="{gutterW}px">Preparing</span>
 					<span class="track">
 						<span class="bar prep-bar" class:live={preparing.live} style:--s={s} style:--e={e}></span>
-						{#each preparing.timed as step, i (i)}<span class="bar prep-step" data-testid="prep-step" style:--s={(step.start - origin) / 1000} style:--e={(Math.min(step.end, preparing.end) - origin) / 1000} title={step.label}></span>{/each}
+						{#each preparing.timed as step, i (i)}{#if step.start < preparing.end}<span class="bar prep-step" data-testid="prep-step" style:--s={(step.start - origin) / 1000} style:--e={(Math.min(step.end, preparing.end) - origin) / 1000} title={step.label}></span>{/if}{/each}
 						<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
 					</span>
 				</div>

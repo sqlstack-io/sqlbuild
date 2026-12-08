@@ -44,12 +44,14 @@ describe('preparing span', () => {
 				event('launched', '2026-11-23T10:00:00Z'),
 				event('invocation_phase', '2026-11-23T10:00:02Z', { phase: { phase: 'discovered', durationMs: 3500, count: null, name: null, detail: null } }),
 				event('invocation_phase', '2026-11-23T10:00:03Z', { phase: { phase: 'started_execution', durationMs: null, count: 4, name: null, detail: null } }),
-				event('invocation_phase', '2026-11-23T10:00:08Z', { phase: { phase: 'planned', durationMs: 1000, count: 3, name: null, detail: null } })
+				event('invocation_phase', '2026-11-23T10:00:08Z', { phase: { phase: 'planned', durationMs: 1000, count: 3, name: null, detail: null } }),
+				// Stamped by a worker clock behind the server's: it ends before the launch, so it has no span to draw.
+				event('invocation_phase', '2026-11-23T09:59:59Z', { phase: { phase: 'matched', durationMs: 500, count: null, name: null, detail: null } })
 			],
 			'run',
 			[]
 		)!.timed;
-		// A step reported without a duration is a moment, not a segment; one longer than the time since launch starts at the launch.
+		// A step reported without a duration is a moment, not a segment; one longer than the time since launch starts at the launch; one ending before it is dropped.
 		expect(steps.map((s) => [s.start, s.end])).toEqual([
 			[Date.parse('2026-11-23T10:00:00Z'), Date.parse('2026-11-23T10:00:02Z')],
 			[Date.parse('2026-11-23T10:00:07Z'), Date.parse('2026-11-23T10:00:08Z')]

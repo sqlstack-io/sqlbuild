@@ -28,7 +28,9 @@ export function preparation(events: readonly RunEvent[], runId: string, nodes: r
 	const timed = phases.flatMap((e, i) => {
 		const end = Date.parse(e.occurredAt);
 		const ms = e.phase!.durationMs;
-		return ms ? [{ start: Math.max(start, end - ms), end, label: steps[i] }] : [];
+		const from = Math.max(start, end - ms!);
+		// The worker's clock stamps the step and the server's the launch; a step skew leaves empty is dropped.
+		return ms && from < end ? [{ start: from, end, label: steps[i] }] : [];
 	});
 	return { start, firstStart, ended, last, steps, timed };
 }
