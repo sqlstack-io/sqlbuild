@@ -640,7 +640,7 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
             assert_eq!(
                 (
                     reported.is_ok(),
-                    matches!(reported, Err(WorkerError::OlderServer)),
+                    matches!(reported, Err(WorkerError::OlderServer(_))),
                     message
                         .is_some_and(|text| text.contains("upgrade the server before its workers")),
                 ),
@@ -827,7 +827,7 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
             assert_eq!(
                 (
                     reported.is_ok(),
-                    matches!(reported, Err(WorkerError::OlderServer)),
+                    matches!(reported, Err(WorkerError::OlderServer(_))),
                     message
                         .is_some_and(|text| text.contains("upgrade the server before its workers")),
                 ),

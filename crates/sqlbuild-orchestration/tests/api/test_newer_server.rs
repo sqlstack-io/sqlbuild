@@ -37,6 +37,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: None,
             expected_status: RunStatus::Running,
             expected_unreadable: None,
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "SQLite: an unknown top-level field fails the run",
@@ -44,6 +45,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: Some((&["added_by_newer_server"], "true")),
             expected_status: RunStatus::Failed,
             expected_unreadable: Some("unknown field `added_by_newer_server`"),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "SQLite: an unknown field in the request fails the run",
@@ -51,6 +53,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: Some((&["claim", "request", "added_by_newer_server"], "true")),
             expected_status: RunStatus::Failed,
             expected_unreadable: Some("unknown field `claim.request.added_by_newer_server`"),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "SQLite: an unknown command fails the run",
@@ -63,6 +66,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             expected_unreadable: Some(
                 "unknown variant `added_by_newer_server` in `claim.request.command`",
             ),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "SQLite: an unknown field in the window fails the run",
@@ -75,6 +79,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             expected_unreadable: Some(
                 "unknown field `added_by_newer_server` in `claim.request.window`",
             ),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "PostgreSQL: an execution of the current shape starts",
@@ -82,6 +87,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: None,
             expected_status: RunStatus::Running,
             expected_unreadable: None,
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "PostgreSQL: an unknown top-level field fails the run",
@@ -89,6 +95,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: Some((&["added_by_newer_server"], "true")),
             expected_status: RunStatus::Failed,
             expected_unreadable: Some("unknown field `added_by_newer_server`"),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "PostgreSQL: an unknown field in the request fails the run",
@@ -96,6 +103,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             edit: Some((&["claim", "request", "added_by_newer_server"], "true")),
             expected_status: RunStatus::Failed,
             expected_unreadable: Some("unknown field `claim.request.added_by_newer_server`"),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "PostgreSQL: an unknown command fails the run",
@@ -108,6 +116,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             expected_unreadable: Some(
                 "unknown variant `added_by_newer_server` in `claim.request.command`",
             ),
+            busy_then_older: false,
         },
         NewerServerTestCase {
             description: "PostgreSQL: an unknown field in the window fails the run",
@@ -120,6 +129,23 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             expected_unreadable: Some(
                 "unknown field `added_by_newer_server` in `claim.request.window`",
             ),
+            busy_then_older: false,
+        },
+        NewerServerTestCase {
+            description: "SQLite: an older server busy until the last attempt still records the failure without its reason code",
+            backend: Backend::Sqlite,
+            edit: Some((&["added_by_newer_server"], "true")),
+            expected_status: RunStatus::Failed,
+            expected_unreadable: Some("unknown field `added_by_newer_server`"),
+            busy_then_older: true,
+        },
+        NewerServerTestCase {
+            description: "PostgreSQL: an older server busy until the last attempt still records the failure without its reason code",
+            backend: Backend::Postgres,
+            edit: Some((&["added_by_newer_server"], "true")),
+            expected_status: RunStatus::Failed,
+            expected_unreadable: Some("unknown field `added_by_newer_server`"),
+            busy_then_older: true,
         },
     ];
     for test_case in test_cases {
@@ -178,7 +204,7 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
             .await
             .expect("worker token");
             let api = start_api(store).await;
-            let newer = newer_server(&api.url, test_case.edit).await;
+            let newer = newer_server(&api.url, (test_case.edit, test_case.busy_then_older)).await;
             let worker =
                 connect_worker(&newer.url, &token.bearer, identity).expect("worker client");
 
@@ -187,20 +213,40 @@ fn given_a_newer_server_when_a_worker_fetches_its_execution_then_an_unreadable_p
                 .await
                 .expect("runs")
                 .runs;
+            let refused_again: Option<String> = worker
+                .report(
+                    Uuid::now_v7(),
+                    RunChange::Finished {
+                        outcome: RunOutcome::Failed,
+                        reason: "refused again".into(),
+                        reason_code: Some(RunReasonCode::WorkerStartFailed),
+                        exit_code: None,
+                    },
+                )
+                .await
+                .err()
+                .map(|error| error.to_string());
 
             let expected_reason: Option<String> = test_case
                 .expected_unreadable
                 .map(|unreadable| refusal(&baseline.sqb_version, unreadable));
+            let expected_code: Option<RunReasonCode> = (test_case.expected_unreadable.is_some()
+                && !test_case.busy_then_older)
+                .then_some(RunReasonCode::WorkerStartFailed);
             assert_eq!(
                 (
                     started.as_ref().err().map(ToString::to_string),
-                    runs[0].status,
-                    runs[0].status_reason.clone()
+                    (runs[0].status, runs[0].status_reason.clone()),
+                    runs[0].reason_code,
+                    refused_again.is_some_and(|text| text.contains(
+                        "upgrade the server before its workers: API refused the request with HTTP 422"
+                    ) && text.contains("unknown field `reason_code`")),
                 ),
                 (
                     expected_reason.clone(),
-                    test_case.expected_status,
-                    expected_reason
+                    (test_case.expected_status, expected_reason),
+                    expected_code,
+                    test_case.busy_then_older,
                 ),
                 "{}",
                 test_case.description

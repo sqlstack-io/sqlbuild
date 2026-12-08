@@ -78,6 +78,7 @@ use pyo3::types::PyString;
 use pyo3::types::PyStringMethods;
 use pyo3::types::PyTuple;
 use pyo3::types::PyTupleMethods;
+use sqlbuild_analysis::analysis_route::main::key_names_column::key_names_column;
 use sqlbuild_attachments::audits::models::ArgumentValue;
 use sqlbuild_attachments::functions::models::KnownResources;
 use sqlbuild_core::json::models::JsonValue;
@@ -1463,6 +1464,7 @@ impl NativeModelValidator {
                 functions,
                 table_functions,
                 adapter,
+                same_column_name: key_names_column,
                 warehouse_names: BTreeMap::new(),
             },
             session_warehouse: None,

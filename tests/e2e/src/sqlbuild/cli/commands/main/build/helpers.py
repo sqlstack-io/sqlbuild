@@ -39,6 +39,13 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duc
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 RAW_DATA_SCRIPT: str = "seed_raw_data.sql"
+DECLARED_ORDER_COLUMNS: str = (
+    "ordered_at (type TIMESTAMP), order_id (type BIGINT), amount (type DECIMAL(18,3))"
+)
+DECLARED_ORDER_SOURCE_SQL: str = (
+    "CREATE TABLE main.raw_orders AS SELECT 1::BIGINT AS order_id, 1.5::DECIMAL(18,3) AS amount, "
+    "TIMESTAMP '2026-01-02 03:04:05' AS ordered_at"
+)
 _FINGERPRINT_TABLE_DDL: str = DuckDbAdapter().render_create_fingerprint_table_sql(
     database=None, schema="main"
 )
@@ -2649,4 +2656,71 @@ def run_read_side_build(*, tmp_path: Path, command: tuple[str, ...]) -> FailedUp
         files=asset_case_files("read_side"),
         command=command,
         env=(("FAIL_SNAPSHOT", "1"),),
+    )
+
+
+def declared_order_project(
+    *,
+    tmp_path: Path,
+    materialization: str,
+    model_sql: str,
+    extra_source_columns: str = "",
+    declared_columns: str = "",
+) -> Path:
+    """A DuckDB project with one contracted `orders` model, declared out of selected order."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="declared_order",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "declared_order"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "warehouse.duckdb"\n'
+            ),
+            "sql/sources/raw.yml": (
+                "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
+                "    schema: main\n    table: raw_orders\n    columns:\n"
+                "      - name: order_id\n        type: BIGINT\n"
+                "      - name: amount\n        type: DECIMAL(18,3)\n"
+                "      - name: ordered_at\n        type: TIMESTAMP\n"
+            ),
+            "sql/models/orders.sql": declared_order_model(
+                materialization=materialization,
+                columns=declared_columns or DECLARED_ORDER_COLUMNS,
+                model_sql=model_sql,
+            ),
+        },
+    )
+    execute_duckdb(
+        db_path=project_dir / "warehouse.duckdb",
+        sql=DECLARED_ORDER_SOURCE_SQL + extra_source_columns,
+    )
+    return project_dir
+
+
+def declared_order_model(*, materialization: str, columns: str, model_sql: str) -> str:
+    """The `orders` model file with an enforced contract declaring `columns`."""
+
+    return (
+        "MODEL (description 'Test model orders.',\n"
+        f"  materialized {materialization},\n"
+        "  contract enforced,\n"
+        f"  columns ({columns}),\n"
+        ");\n\n"
+        f"{model_sql}"
+    )
+
+
+def built_table_columns(*, project_dir: Path) -> tuple[str, ...]:
+    """The built `orders` table's columns in ordinal order."""
+
+    return tuple(
+        str(row[0])
+        for row in query_duckdb(
+            db_path=project_dir / "warehouse.duckdb",
+            sql=(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'orders' ORDER BY ordinal_position"
+            ),
+        )
     )
