@@ -24,12 +24,12 @@ JSON_TYPES = {"VARIANT": "", "OBJECT": "::OBJECT", "ARRAY": "::ARRAY"}
 
 @lru_cache(maxsize=1)
 def source_columns() -> dict[str, tuple[tuple[str, str], ...]]:
-    """Declared (name, type) columns of every managed source, in declaration order."""
+    """Declared (name, type) columns of every managed source that declares them, in order."""
 
     columns: dict[str, tuple[tuple[str, str], ...]] = {}
     for path in sorted(SOURCES_DIR.glob("*.yml")):
         for source in yaml.safe_load(path.read_text())["sources"]:
-            if source.get("managed"):
+            if source.get("managed") and "columns" in source:
                 columns[source["name"]] = tuple((c["name"], c["type"]) for c in source["columns"])
     return columns
 

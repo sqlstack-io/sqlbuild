@@ -181,6 +181,30 @@ def test_given_enforced_contract_when_building_then_listed_types_match_as_compil
             expected_output="[K009]",
         ),
         DeclaredColumnOrderE2ETestCase(
+            description="a table selecting every column of a source that declares none",
+            materialization="table",
+            model_sql='SELECT * FROM __source("raw_orders")\n',
+            expected_columns=("ordered_at", "order_id", "amount"),
+            source_columns="",
+        ),
+        DeclaredColumnOrderE2ETestCase(
+            description="an incremental selecting every column of a source that declares none",
+            materialization="incremental, incremental_strategy merge, unique_key order_id",
+            model_sql='SELECT * FROM __source("raw_orders")\n',
+            expected_columns=("ordered_at", "order_id", "amount"),
+            source_columns="",
+        ),
+        DeclaredColumnOrderE2ETestCase(
+            description="an undeclared source's column the contract doesn't declare fails with K009",
+            materialization="table",
+            model_sql='SELECT * FROM __source("raw_orders")\n',
+            expected_columns=(),
+            extra_source_columns=", 'gift' AS note",
+            source_columns="",
+            expected_returncode=1,
+            expected_output="[K009]",
+        ),
+        DeclaredColumnOrderE2ETestCase(
             description="an incremental's first build",
             materialization="incremental, incremental_strategy merge, unique_key order_id",
             model_sql=LISTED_SELECT,
@@ -216,6 +240,7 @@ def test_given_contract_declaring_another_order_when_creating_then_declared_colu
         model_sql=test_case.model_sql,
         extra_source_columns=test_case.extra_source_columns,
         declared_columns=test_case.declared_columns,
+        source_columns=test_case.source_columns,
     )
 
     result: subprocess.CompletedProcess[str] = run_sqb(
