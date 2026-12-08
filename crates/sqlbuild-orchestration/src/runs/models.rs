@@ -1473,11 +1473,65 @@ pub(crate) struct LimitWaiter {
     pub(crate) limits: BTreeSet<String>,
 }
 
+/// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
+#[derive(Debug, Deserialize)]
+pub(crate) struct UnreadableMember {
+    pub(crate) run_id: Uuid,
+    pub(crate) job_key: String,
+    #[serde(flatten)]
+    pub(crate) state: ChangingRun,
+}
+
+/// One member of a group as the group's rules read it: its run, job, status and, for a readable member being retried, its attempt.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GroupMember<'a> {
+    pub(crate) run_id: Uuid,
+    pub(crate) job_key: &'a str,
+    pub(crate) status: RunStatus,
+    pub(crate) attempt: Option<u8>,
+}
+
 #[derive(Debug)]
 pub(crate) struct GroupContext {
     pub(crate) parent: GroupRun,
+    /// The members whose stored request decodes.
     pub(crate) children: Vec<GroupRun>,
+    /// The members whose stored request doesn't.
+    pub(crate) unreadable: Vec<UnreadableMember>,
     pub(crate) definitions: crate::declarations::models::Definitions,
+}
+
+impl GroupContext {
+    /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
+    pub(crate) fn members(&self) -> impl Iterator<Item = GroupMember<'_>> {
+        let readable = self.children.iter().filter_map(|child| {
+            Some(GroupMember {
+                run_id: child.request_json.run_id,
+                job_key: child.request_json.job_key.as_deref()?,
+                status: child.state.status,
+                attempt: child.request_json.member_attempt,
+            })
+        });
+        let unreadable = self.unreadable.iter().map(|member| GroupMember {
+            run_id: member.run_id,
+            job_key: &member.job_key,
+            status: member.state.status,
+            attempt: None,
+        });
+        readable.chain(unreadable)
+    }
+
+    /// Why a person can't retry or cancel `job` in this group run: it isn't a member, or its stored record can't be read.
+    pub(crate) fn no_member(&self, job: &str) -> crate::store::errors::ControlError {
+        let message = if self.unreadable.iter().any(|member| member.job_key == job) {
+            format!(
+                "{job}'s stored run record can't be read, so this group run can't retry or cancel it; start a new run instead"
+            )
+        } else {
+            format!("{job} is not a member of this group run")
+        };
+        crate::store::errors::ControlError::Invalid(message)
+    }
 }
 
 /// Differing retries retain conflict evidence while preserving the first output bytes.

@@ -7,7 +7,7 @@ use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::constants::SKIPPED_RUN_NODE_STATUS;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
-use crate::runs::models::{GroupContext, GroupRun, QueueWait, RunRequest, RunStatus};
+use crate::runs::models::{GroupContext, GroupMember, QueueWait, RunRequest, RunStatus};
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -60,17 +60,12 @@ pub(crate) fn group_child_waits(
         return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
     let waits: Vec<QueueWait> = group
-        .children
-        .iter()
-        .filter_map(|child| {
-            let job_key = child.request_json.job_key.as_ref()?;
-            (dependencies.contains(job_key.as_str()) && !child.state.status.is_terminal()).then(
-                || QueueWait::UpstreamJob {
-                    run_id: child.request_json.run_id,
-                    job_key: job_key.clone(),
-                    attempt: child.request_json.member_attempt,
-                },
-            )
+        .members()
+        .filter(|member| dependencies.contains(member.job_key) && !member.status.is_terminal())
+        .map(|member| QueueWait::UpstreamJob {
+            run_id: member.run_id,
+            job_key: member.job_key.to_owned(),
+            attempt: member.attempt,
         })
         .collect();
     Ok(waits)
@@ -80,28 +75,18 @@ pub(crate) fn group_child_waits(
 pub(crate) fn failed_upstream<'a>(
     group: &'a GroupContext,
     dependencies: &BTreeSet<&str>,
-) -> Option<&'a GroupRun> {
-    let upstream: Vec<&GroupRun> = group
-        .children
-        .iter()
-        .filter(|child| {
-            child
-                .request_json
-                .job_key
-                .as_deref()
-                .is_some_and(|job_key| dependencies.contains(job_key))
-        })
+) -> Option<GroupMember<'a>> {
+    let upstream: Vec<GroupMember<'a>> = group
+        .members()
+        .filter(|member| dependencies.contains(member.job_key))
         .collect();
-    if upstream
-        .iter()
-        .any(|child| !child.state.status.is_terminal())
-    {
+    if upstream.iter().any(|member| !member.status.is_terminal()) {
         return None;
     }
     upstream
         .into_iter()
-        .filter(|child| !matches!(child.state.status, RunStatus::Success | RunStatus::Warn))
-        .min_by_key(|child| match child.state.status {
+        .filter(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
+        .min_by_key(|member| match member.status {
             RunStatus::Skipped | RunStatus::Blocked => 2,
             RunStatus::Cancelled => 1,
             _ => 0,

@@ -1,10 +1,11 @@
-//! Group membership and failure policy from the parent's publication; a retried member counts once.
+//! Group membership and failure policy from the parent's publication; a retried member counts once, and a member whose stored request doesn't decode counts by its own columns.
 
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{GroupContext, GroupRun};
+use crate::runs::models::{GroupContext, GroupRun, UnreadableMember};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -23,10 +24,21 @@ pub(crate) async fn load_group(
             .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
     )?;
     let (transaction, rows) = query(transaction,
-        &format!("SELECT r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
+        &format!("SELECT r.run_id, r.job_key, r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"),
         vec![Parameter::Id(parent_id)]).await?;
-    let children = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let (mut children, mut unreadable) = (Vec::new(), Vec::new());
+    for row in rows {
+        match decode_row::<GroupRun>(row.clone()) {
+            Ok(child) => children.push(child),
+            Err(ControlError::Invalid(detail)) => {
+                if unreadable_run_id(&row, &detail).is_some() {
+                    unreadable.push(decode_row::<UnreadableMember>(row)?);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
     let (transaction, mut frozen) =
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
     let definitions = frozen.take(parent.request_json.snapshot_id);
@@ -36,6 +48,7 @@ pub(crate) async fn load_group(
         GroupContext {
             parent,
             children,
+            unreadable,
             definitions,
         },
     ))
