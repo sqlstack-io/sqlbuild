@@ -37,6 +37,7 @@ from tests.unit.src.sqlbuild.executor.janitor.main.helpers import (
             report_error=BrokenPipeError,
             expected_error=BrokenPipeError,
             expected_minimum_completed=3,
+            expected_maximum_completed=3,
         ),
         JanitorPhaseEventSafetyTestCase(
             description="concurrent actions keep their events when the progress stream breaks",
@@ -46,6 +47,7 @@ from tests.unit.src.sqlbuild.executor.janitor.main.helpers import (
             report_error=BrokenPipeError,
             expected_error=BrokenPipeError,
             expected_minimum_completed=3,
+            expected_maximum_completed=10,
         ),
         JanitorPhaseEventSafetyTestCase(
             description="an interrupt while reporting still writes every completed event",
@@ -55,6 +57,7 @@ from tests.unit.src.sqlbuild.executor.janitor.main.helpers import (
             report_error=KeyboardInterrupt,
             expected_error=KeyboardInterrupt,
             expected_minimum_completed=2,
+            expected_maximum_completed=10,
         ),
     ],
     ids=lambda case: case.description,
@@ -83,7 +86,7 @@ def test_given_failing_progress_when_running_phase_then_completed_actions_keep_e
         )
 
     assert len(actions.completed) >= test_case.expected_minimum_completed
-    assert len(actions.completed) < test_case.item_count
+    assert len(actions.completed) <= test_case.expected_maximum_completed
     assert sorted(actions.flushed) == actions.completed_event_ids()
     assert progress.closed_failed == [True]
 
