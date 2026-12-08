@@ -6,14 +6,16 @@ use sqlbuild_orchestration::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClient, LocationWorkPoll,
     WarehouseSyncFailure, WarehouseSyncProgress,
 };
-use sqlbuild_orchestration::warehouse_metadata::models::WarehouseHistoryKind;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    WarehouseHistoryKind, WarehouseHistoryPage,
+};
 use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{
-    location_warning, stop_location_runtime,
+    freeze_history_page, location_warning, stop_location_runtime,
 };
 use crate::native_commands::_helpers::location::health::sink_check;
 use crate::native_commands::constants::{
@@ -227,8 +229,24 @@ pub(crate) fn read_failure_line(state: &LocationMetadataSync, failure: &ReadFail
     )
 }
 
+/// Freeze `page` for delivery and name the relations it left out; a page too large to send names them once it is read again smaller.
+pub(crate) fn freeze_reporting_left_out(
+    state: LocationMetadataSync,
+    page: WarehouseHistoryPage,
+    poll: &LocationWorkPoll,
+) -> Result<LocationMetadataSync, ControlError> {
+    let (skipped, work): (Vec<String>, Vec<String>) =
+        (page.skipped_relations.clone(), page.work_relations.clone());
+    let state: LocationMetadataSync = freeze_history_page(state, page, poll)?;
+    if state.pending.is_some() {
+        report_skipped_relations(&state, &skipped);
+        report_work_relations(&state, &work);
+    }
+    Ok(state)
+}
+
 /// Name the build work relations a catalog page left out, each listed beside the relation it is named after.
-pub(crate) fn report_work_relations(state: &LocationMetadataSync, names: &[String]) {
+fn report_work_relations(state: &LocationMetadataSync, names: &[String]) {
     warn_relations(state, names, "catalog work relation left out", |listed| {
         (
             format!("{listed}: named like a build's work relation beside its model"),
@@ -241,7 +259,7 @@ pub(crate) fn report_work_relations(state: &LocationMetadataSync, names: &[Strin
 }
 
 /// Name the catalog relations a page skipped as unreadable; the sync goes on and reads them again next time.
-pub(crate) fn report_skipped_relations(state: &LocationMetadataSync, names: &[String]) {
+fn report_skipped_relations(state: &LocationMetadataSync, names: &[String]) {
     warn_relations(state, names, "catalog relation skipped", |listed| {
         (
             format!("{listed}: no readable columns; read again at the next sync"),

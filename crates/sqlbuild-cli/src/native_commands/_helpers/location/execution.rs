@@ -679,7 +679,6 @@ pub(crate) fn freeze_history_page(
         state.scan_skipped.clear();
     }
     state.scan_delivered |= !page.records.is_empty();
-    // A page too large to send is read again smaller, so its skipped names count only once it's sent.
     let scan_skipped: Vec<String> = state
         .scan_skipped
         .iter()

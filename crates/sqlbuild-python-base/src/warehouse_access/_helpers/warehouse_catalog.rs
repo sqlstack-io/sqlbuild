@@ -1,6 +1,4 @@
-//! Bounded catalog pages use adapter inspection, never model declarations or warehouse writes.
-//!
-//! A build's own work relations beside their base relation are left out and named, and a relation unreadable by the time its columns are read is skipped and named.
+//! Bounded catalog pages use adapter inspection and leave out, by name, build work relations and relations they can't read.
 
 use std::collections::HashSet;
 
@@ -84,7 +82,7 @@ pub(crate) fn read_catalog(
             ],
         )?
     };
-    let mut relations = Vec::new();
+    let mut relations: Vec<(String, Bound<'_, PyAny>, Bound<'_, PyAny>)> = Vec::new();
     for item in listed.try_iter()? {
         let item = item?;
         let (relation, key) = if schema_scoped {
@@ -118,7 +116,6 @@ pub(crate) fn read_catalog(
     } else {
         None
     };
-    // Work relations keep their place in the page order, so each scan names each one once.
     let (work_relations, selected): (Vec<_>, Vec<_>) = selected
         .into_iter()
         .partition(|(name, _, _)| is_work_relation_name(name, &listed_names));

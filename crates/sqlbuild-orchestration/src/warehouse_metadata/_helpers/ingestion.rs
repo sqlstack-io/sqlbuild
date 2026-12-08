@@ -80,8 +80,7 @@ pub(crate) async fn next_ingestion_chunk(
     .await
 }
 
-/// Delivered rows take the scan's id and catalog rows their receipt time; a complete scan deletes the rest except catalog rows
-/// it skipped as unreadable, and a last page counts `table`'s mirror.
+/// Delivered rows take the scan's id and catalog rows their receipt time; a complete scan deletes the rest except catalog rows it skipped as unreadable, and a last page counts `table`'s mirror.
 pub(crate) async fn commit_ingestion(
     mut transaction: ControlTransaction,
     (table, location_id, target): (&str, Uuid, &str),

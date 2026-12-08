@@ -90,9 +90,8 @@ def wait_for_mirrored_relations(
             rows: list[tuple[str]] = connection.execute(
                 "SELECT record_json FROM sqb_warehouse_catalog"
             ).fetchall()
-        mirrored: dict[str, dict[str, Any]] = {
-            record["name"]: record for record in (json.loads(row[0]) for row in rows)
-        }
+        records: list[dict[str, Any]] = [json.loads(row[0]) for row in rows]
+        mirrored: dict[str, dict[str, Any]] = {record["name"]: record for record in records}
         observed = {name: mirrored.get(name) for name in expected}
         time.sleep(0.05)
 

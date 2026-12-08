@@ -598,7 +598,6 @@ class SqliteAdapter(
                 try:
                     columns[name] = relation_columns(connection=connection, table_name=table_name)
                 except sqlite3.OperationalError:
-                    # A view whose query fails has no readable columns, as in information_schema.
                     if relation_type != VIEW_RELATION_TYPE:
                         raise
         return columns
