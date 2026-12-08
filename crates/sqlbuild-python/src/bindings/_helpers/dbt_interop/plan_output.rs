@@ -10,7 +10,9 @@ use sqlbuild_python_planner::live_reads::models::LiveReads;
 
 use crate::bindings::_helpers::command_runtime::connection::anchor_local_database_path;
 use crate::bindings::_helpers::command_runtime::connection::with_dbt_profile;
-use crate::bindings::_helpers::command_runtime::warehouses::apply_command_warehouse;
+use crate::bindings::_helpers::command_runtime::warehouses::{
+    WarehouseInputs, apply_command_warehouse,
+};
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -60,7 +62,14 @@ pub(crate) fn connection_config<'py>(
         (&project_dir, &adapter_name),
         (&discovered, &py.None().into_bound(py)),
     )?;
-    anchor_local_database_path(&config, (&project_dir, &adapter_name))?;
+    anchor_local_database_path(
+        &config,
+        (&project_dir, &adapter_name),
+        WarehouseInputs {
+            discovered_inputs: &discovered,
+            selected_target: &py.None().into_bound(py),
+        },
+    )?;
     let config = config.into_any();
     apply_command_warehouse(
         py,

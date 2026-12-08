@@ -2273,8 +2273,13 @@ def hide_relation_from_planning(*, monkeypatch: pytest.MonkeyPatch, name: str) -
     monkeypatch.setattr(InspectionCatalog, "list_relations", without_hidden)
 
 
-def write_memory_shop_project(*, project_dir: Path, connection_toml: str) -> None:
-    """Write a DuckDB project whose incremental reads a table two others share a parent with."""
+def write_memory_shop_project(
+    *, project_dir: Path, connection_toml: str, targets: tuple[str, ...] = ("dev",)
+) -> None:
+    """Write a DuckDB project whose incremental reads a table two others share a parent with.
+
+    Every target uses the same connection and schema.
+    """
 
     write_files(
         project_dir=project_dir,
@@ -2282,7 +2287,10 @@ def write_memory_shop_project(*, project_dir: Path, connection_toml: str) -> Non
             "sqlbuild_project.toml": (
                 'name = "memory_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
                 f"[connections.local]\n{connection_toml}\n"
-                '[targets.dev]\nconnection = "local"\nschema = "memory_shop"\n'
+                + "".join(
+                    f'[targets.{target}]\nconnection = "local"\nschema = "memory_shop"\n'
+                    for target in targets
+                )
             ),
             "sql/models/orders.sql": (
                 "MODEL (description 'Orders.', materialized table);\n\n"

@@ -1,0 +1,10 @@
+{
+  "setup_sql": [
+    "SET checkpoint_threshold = '1TB'",
+    "CREATE TABLE side.orders AS SELECT range AS order_id, md5(range::VARCHAR) AS note FROM range(20000)",
+    "CHECKPOINT side"
+  ],
+  "grow_sql": "INSERT INTO side.orders SELECT range, md5(range::VARCHAR) FROM range(200000)",
+  "checkpoint_sql": "CHECKPOINT side",
+  "query": "SELECT count(*) FROM side.orders"
+}

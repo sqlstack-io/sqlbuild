@@ -21,7 +21,10 @@ from sqlbuild._native import (
     SqlValue,
     render_insert_source_freshness_records_sql,
 )
-from sqlbuild.adapter.contract._helpers.process_memory_databases import process_memory_connection
+from sqlbuild.adapter.contract._helpers.process_memory_databases import (
+    process_memory_connection,
+    reattach_invalidated,
+)
 from sqlbuild.adapter.contract._helpers.seed_csv import get_seed_csv_null_values
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
@@ -1107,9 +1110,19 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
             )
         database: str = str(config[DUCKDB_DATABASE_KEY])
         if database.startswith(DUCKDB_MEMORY_DATABASE) and database != DUCKDB_MEMORY_DATABASE:
-            return self._configured_connection(
+            shared: Any = self._configured_connection(
                 raw_connection=process_memory_connection(database), config=config
             )
+            reattach_invalidated(
+                raw_connection=shared.raw_connection,
+                attach_sqls={
+                    str(entry.get("alias") or Path(str(entry["path"])).stem): (
+                        self.duckdb_build_attach_sql(entry)
+                    )
+                    for entry in config.get("attach", [])
+                },
+            )
+            return shared
         deadline: float = time.monotonic() + 5
         while True:
             try:

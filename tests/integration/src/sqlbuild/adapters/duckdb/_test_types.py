@@ -52,6 +52,13 @@ class ContendedConnectTestCase:
 
 
 @dataclass(frozen=True)
+class InvalidatedAttachmentTestCase:
+    description: str
+    # What the failed checkpoint said, then what the next connection read from the attachment.
+    expected_output: list[str]
+
+
+@dataclass(frozen=True)
 class ConnectSettingsTestCase:
     description: str
     config: dict[str, object]

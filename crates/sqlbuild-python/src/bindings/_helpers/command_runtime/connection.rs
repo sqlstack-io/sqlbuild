@@ -21,7 +21,9 @@ use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
-use crate::bindings::_helpers::command_runtime::warehouses::{WarehouseInputs, apply_warehouse};
+use crate::bindings::_helpers::command_runtime::warehouses::{
+    WarehouseInputs, apply_warehouse, selected_target_name,
+};
 use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_profile_connection;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -130,10 +132,11 @@ pub(crate) fn local_database_path_key(adapter: &Bound<'_, PyAny>) -> PyResult<Op
     native_field(adapter, "local_database_path_key")?.extract()
 }
 
-/// Anchor local database files to the project; DuckDB `:memory:` becomes the project's one in-memory database in the process.
+/// Anchor local database files to the project; DuckDB `:memory:` becomes the in-memory database of the project's target `inputs` select, one per process.
 pub(crate) fn anchor_local_database_path<'py>(
     config: &Bound<'py, PyDict>,
     (project_dir, adapter_name): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    inputs: WarehouseInputs<'_, 'py>,
 ) -> PyResult<()> {
     let Some(path_key) = resolved_local_database_path_key(adapter_name, project_dir)? else {
         return Ok(());
@@ -150,7 +153,16 @@ pub(crate) fn anchor_local_database_path<'py>(
             .extract::<String>()
             .is_ok_and(|text| text == DUCKDB_MEMORY_DATABASE)
     {
-        let digest: String = stable_identity_hash(&state_dir.to_string_lossy());
+        let target: Option<String> = if inputs.discovered_inputs.is_none() {
+            inputs.selected_target.extract()?
+        } else {
+            selected_target_name(inputs)?
+        };
+        let digest: String = stable_identity_hash(&format!(
+            "{}\0{}",
+            state_dir.to_string_lossy(),
+            target.unwrap_or_default()
+        ));
         return config.set_item(
             &path_key,
             format!(
@@ -332,7 +344,14 @@ fn connection_config<'py>(
     {
         warn(py, &warning)?;
     }
-    anchor_local_database_path(&config, (project_dir, adapter_name))?;
+    anchor_local_database_path(
+        &config,
+        (project_dir, adapter_name),
+        WarehouseInputs {
+            discovered_inputs,
+            selected_target,
+        },
+    )?;
     apply_warehouse(
         config.as_any(),
         (adapter_name, project_dir),

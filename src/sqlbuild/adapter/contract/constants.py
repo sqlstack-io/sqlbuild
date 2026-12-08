@@ -27,6 +27,8 @@ DUCKDB_UTC_TIME_ZONE_SQL: str = "SET GLOBAL TimeZone = 'UTC'"
 DUCKDB_DATABASE_KEY: str = "database"
 DUCKDB_MEMORY_DATABASE: str = ":memory:"
 DUCKDB_MISSING_DATABASE_CODE: str = "A701"
+DUCKDB_INVALIDATED_PATTERN: str = r'Database "([^"]+)" has been invalidated'
+DUCKDB_CATALOG_PROBE_SQL: str = "SELECT count(*) FROM duckdb_tables()"
 QUOTED_IDENTIFIER_DELIMITER: str = '"'
 MIN_QUOTED_IDENTIFIER_LENGTH: int = 3
 
