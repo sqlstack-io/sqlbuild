@@ -46,6 +46,15 @@ class PostgresMergeTestCase:
 
 
 @dataclass(frozen=True)
+class PostgresDeleteInsertTestCase:
+    description: str
+    initial_sql: str
+    delete_insert_sql: str
+    unique_key: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresRowDiffTestCase:
     description: str
     left_sql: str

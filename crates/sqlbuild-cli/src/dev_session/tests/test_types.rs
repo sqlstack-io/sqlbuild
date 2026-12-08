@@ -1,5 +1,6 @@
 //! Table rows for the `sqb dev` foreground session.
 
+use sqlbuild_orchestration::declarations::models::TriggerRecord;
 use sqlbuild_orchestration::runs::models::{RunListing, RunRecord};
 use sqlbuild_orchestration::store::errors::ControlError;
 
@@ -34,4 +35,11 @@ pub(super) struct RunPollTestCase {
     pub(super) seen: Option<SeenRuns>,
     pub(super) runs: Vec<RunRecord>,
     pub(super) expected_messages: Vec<String>,
+}
+
+/// Reads of the triggers after each publication, each listing them or failing, and the lines each read prints.
+pub(super) struct TriggerFeedTestCase {
+    pub(super) description: &'static str,
+    pub(super) reads: Vec<Result<Vec<TriggerRecord>, ControlError>>,
+    pub(super) expected_lines: Vec<Vec<String>>,
 }
