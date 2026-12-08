@@ -28,6 +28,8 @@ async function runFromJobs(page: Page, name: string): Promise<string> {
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/plan/);
 	await expect(page.getByTestId('plan-runs-job')).toContainText(name);
+	// Run waits for the plan, so the click starts the planned run rather than asking to run without it.
+	await expect(page.getByTestId('index-will-run').or(page.getByTestId('group-planned-in')).first()).toBeVisible({ timeout: 60_000 });
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
 	return page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];

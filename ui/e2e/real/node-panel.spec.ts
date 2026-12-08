@@ -36,6 +36,8 @@ test.afterAll(async () => {
 test('a run that built the long node', async ({ page }) => {
 	test.setTimeout(180_000);
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent(`sqb build --select +${NAME}`)}`);
+	// Run waits for the plan, so the click starts the planned run rather than asking to run without it.
+	await expect(page.getByTestId('index-will-run')).toBeVisible({ timeout: 60_000 });
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 60_000 });
 	runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];

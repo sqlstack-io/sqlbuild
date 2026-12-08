@@ -22,5 +22,7 @@ pub(crate) const DUCKDB_LOCK_CONFLICT: &str = "Conflicting lock is held";
 
 /// The runtime request key of a plan preview: `{"plan": {"argv", "copy"}}`.
 pub(crate) const PLAN_REQUEST: &str = "plan";
+/// The plan step of reading a newer synced copy of the warehouse state into the runtime.
+pub(crate) const LOADING_SYNCED_STATE: &str = "Loading the synced warehouse state";
 /// The code of a failed plan preview whose error names none.
 pub(crate) const PLAN_FAILED_CODE: &str = "plan_failed";

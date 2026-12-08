@@ -1490,3 +1490,13 @@ class CronScheduleTestCase:
     # Each test owning a cron schedule as "<file>::<function or constant>", and each fixture with
     # one as its path below the DuckShop orchestration edge cases.
     expected_scheduled: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RuntimePlanStepsTestCase:
+    description: str
+    # The command line the location plans after `--project-dir`, and the command it previews.
+    command: list[str]
+    previews: str
+    # Each step the runtime reports, in order, before it replies with the plan.
+    expected_steps: list[str]

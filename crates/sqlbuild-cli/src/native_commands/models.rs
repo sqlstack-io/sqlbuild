@@ -360,8 +360,8 @@ pub(crate) struct LocationLoad {
 pub(crate) struct LocationPlanRequest {
     pub(crate) request: serde_json::Value,
     pub(crate) reply: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
-    /// Where each `plan_progress` line the runtime writes before its reply goes, for a group plan.
-    pub(crate) progress: Option<tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
+    /// Where each `plan_progress` line the runtime writes before its reply goes: a step, or a group plan's member.
+    pub(crate) progress: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
 }
 
 /// Work for the task that owns the warm runtime interpreter.
