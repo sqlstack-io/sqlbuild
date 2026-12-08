@@ -137,13 +137,13 @@ fn schema_facts(
         let declared: &str = column.data_type.as_deref().unwrap_or_default();
         let inferred_type: Option<&str> = inferred
             .get(column.name.as_str())
+            .copied()
             .or_else(|| {
-                inferred
+                row.inferred_columns
                     .iter()
                     .find(|(name, _)| name.eq_ignore_ascii_case(&column.name))
-                    .map(|(_, data_type)| data_type)
+                    .map(|(_, data_type)| data_type.as_deref())
             })
-            .copied()
             .flatten();
         let type_proven: bool = match inferred_type {
             Some(inferred_type)

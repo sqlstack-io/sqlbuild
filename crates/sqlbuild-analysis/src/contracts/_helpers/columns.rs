@@ -81,7 +81,7 @@ pub(crate) fn model_contract_diagnostics(
     let mut inferred_by_key: HashMap<String, &InferredOutputColumn> = HashMap::new();
     for column in inferred_columns {
         inferred_by_key
-            .entry(types.name_key(&column.name))
+            .entry(types.name_key(&column.name, false))
             .or_insert(column);
     }
     if contract_enforced {
@@ -99,7 +99,7 @@ pub(crate) fn model_contract_diagnostics(
             .or_else(|| inferred_by_name.get(output))
             .or_else(|| {
                 (output == declared.name)
-                    .then(|| inferred_by_key.get(&types.name_key(output)))
+                    .then(|| inferred_by_key.get(&types.name_key(output, true)))
                     .flatten()
             })
         else {
@@ -188,7 +188,7 @@ fn extra_columns(
         .columns
         .iter()
         .filter(|column| output_column_name(&column.name) == column.name)
-        .map(|column| types.name_key(&column.name))
+        .map(|column| types.name_key(&column.name, true))
         .collect();
     let help: &str = if schema.named_schema {
         EXTRA_COLUMN_NAMED_SCHEMA_HELP
@@ -199,7 +199,7 @@ fn extra_columns(
         .iter()
         .filter(|column| {
             !declared_names.contains(column.name.as_str())
-                && !declared_keys.contains(&types.name_key(&column.name))
+                && !declared_keys.contains(&types.name_key(&column.name, false))
         })
         .map(|column| ContractDiagnostic {
             code: EXTRA_COLUMN_CODE,

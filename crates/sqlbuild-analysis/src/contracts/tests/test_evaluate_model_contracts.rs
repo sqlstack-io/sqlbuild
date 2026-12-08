@@ -329,6 +329,30 @@ fn given_a_declared_name_differing_only_in_case_when_evaluating_then_the_dialect
             ],
         },
         CaseOnlyNameTestCase {
+            description: "a mixed-case PostgreSQL output name comes from a quoted alias and keeps its case",
+            dialect: "postgres",
+            declared_name: "orderid",
+            inferred_name: "OrderId",
+            expected_lines: &[
+                "K005 error output:OrderId column 'OrderId' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column 'orderid' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+        CaseOnlyNameTestCase {
+            description: "DuckDB tells non-ASCII letters apart by case",
+            dialect: "duckdb",
+            declared_name: "\u{e4}",
+            inferred_name: "\u{c4}",
+            expected_lines: &[
+                "K005 error output:\u{c4} column '\u{c4}' is not declared in enforced contract \
+                 for model 'orders'",
+                "K001 error declared:0 enforced contract column '\u{e4}' was not found in \
+                 statically inferred output for model 'orders'",
+            ],
+        },
+        CaseOnlyNameTestCase {
             description: "ClickHouse names keep their case",
             dialect: "clickhouse",
             declared_name: "Order_ID",

@@ -40,7 +40,10 @@ def declared_order_sql(
         column_name_key(column.name): _stored_name(adapter=adapter, name=column.name)
         for column in entry.contract_columns
     }
-    stored: tuple[str, ...] = tuple(_stored_name(adapter=adapter, name=name) for name in inferred)
+    stored: tuple[str, ...] = tuple(
+        name if name in declared.values() else _stored_name(adapter=adapter, name=name)
+        for name in inferred
+    )
     if _declared_renames(names=stored, declared=declared) is None:
         return sql
     body: str = CLOSING_SEMICOLON.sub("", sql.strip())
