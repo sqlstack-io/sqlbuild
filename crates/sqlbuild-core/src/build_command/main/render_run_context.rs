@@ -3,6 +3,7 @@
 use crate::build_command::_helpers::text::{display_value, sanitize};
 use crate::build_command::constants::{CONTEXT_LABEL_WIDTH, NOT_SET};
 use crate::build_command::models::RunContextFacts;
+use crate::cli_text::_helpers::plan_document::run_tests_text;
 use crate::cli_text::models::{CliDocument, CliStyle, NamedWarehouseText, WarehousePlacement};
 use crate::number_text::main::format_thousands::format_thousands;
 
@@ -14,6 +15,14 @@ fn full_refresh(facts: &RunContextFacts) -> String {
         [job] => format!("nodes of job {}", sanitize(job)),
         jobs => format!("nodes of jobs {}", sanitize(&jobs.join(", "))),
     }
+}
+
+/// `off (target prod)`, each source with its value, or `on (default)`.
+fn run_tests(facts: &RunContextFacts) -> String {
+    if facts.run_tests_sources.is_empty() {
+        return "on (default)".to_owned();
+    }
+    sanitize(&run_tests_text(&facts.run_tests_sources))
 }
 
 fn date_vars(facts: &RunContextFacts) -> String {
@@ -62,6 +71,7 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
             format!("{} configured limit", facts.concurrency),
         ),
         ("full_refresh", full_refresh(facts)),
+        ("run_tests", run_tests(facts)),
         (
             "selected",
             format!(

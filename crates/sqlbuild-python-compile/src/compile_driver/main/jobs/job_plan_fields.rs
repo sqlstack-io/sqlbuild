@@ -67,7 +67,7 @@ pub fn job_plan_fields<'py>(
     };
     let plan_output: Bound<'py, PyAny> = with_run_tests_sources(
         plan_output,
-        sources,
+        (sources, configured.as_ref()),
         native_field(options, "plan_sql_tests")?.is_truthy()?,
     )?;
     let Some(job_settings) = job_settings else {
@@ -101,14 +101,18 @@ pub fn job_plan_fields<'py>(
     ))
 }
 
-/// The plan with what decided whether its SQL tests run: `--no-tests`, a job, the target or the project.
+/// The plan with what decided whether its SQL tests run: `--no-tests`, a job, the target or the project, which decides even when no test is selected.
 fn with_run_tests_sources<'py>(
     plan_output: Bound<'py, PyAny>,
-    mut sources: BTreeMap<String, bool>,
+    (mut sources, configured): (BTreeMap<String, bool>, Option<&(String, bool)>),
     plan_sql_tests: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     if !plan_sql_tests && given_settings().contains(RUN_TESTS_SETTING) {
         sources = BTreeMap::from([(NO_TESTS_OPTION.to_owned(), false)]);
+    } else if sources.is_empty()
+        && let Some((source, runs)) = configured
+    {
+        sources.insert(source.clone(), *runs);
     }
     if sources.is_empty() {
         return Ok(plan_output);

@@ -23,7 +23,7 @@ fn job_list(jobs: &[String]) -> String {
 }
 
 /// `off (target prod), on (job nightly)`: each source's value, off first.
-fn run_tests_text(sources: &[(String, bool)]) -> String {
+pub(crate) fn run_tests_text(sources: &[(String, bool)]) -> String {
     let mut ordered: Vec<&(String, bool)> = sources.iter().collect();
     ordered.sort_by_key(|(source, runs)| (*runs, source.as_str()));
     ordered
