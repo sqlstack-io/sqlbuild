@@ -357,6 +357,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
         server: Some("https://sqlbuild.example.com".to_owned()),
         location: Some("orders-warehouse".to_owned()),
         sync_at_least_every_seconds: sync.parse().ok(),
+        sync_retry_after_seconds: None,
     };
     let test_cases = [
         ControlConfigTestCase {
@@ -388,6 +389,22 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
             expected_config: control("0"),
         },
         ControlConfigTestCase {
+            description: "a retry wait in minutes and seconds, without the other keys",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = '1m5s'\n",
+            expected_config: ControlConfig {
+                sync_retry_after_seconds: Some(65),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
+            description: "exactly the one-second minimum retry wait",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = '1s'\n",
+            expected_config: ControlConfig {
+                sync_retry_after_seconds: Some(1),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
             description: "no control section",
             project: PROJECT,
             expected_config: ControlConfig::default(),
@@ -409,6 +426,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
 #[test]
 fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() {
     let interval = "control.sync_at_least_every must be a duration of at least '1m'";
+    let retry = "control.sync_retry_after must be a duration of at least '1s' such as '30s'";
     let test_cases = [
         ReviewConfigErrorTestCase {
             description: "an interval one second under the minimum",
@@ -434,6 +452,26 @@ fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() 
             description: "an integer interval",
             project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_at_least_every = 1800\n",
             expected_fragment: interval,
+        },
+        ReviewConfigErrorTestCase {
+            description: "a zero retry wait",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = '0s'\n",
+            expected_fragment: retry,
+        },
+        ReviewConfigErrorTestCase {
+            description: "a retry wait turned off",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = 'off'\n",
+            expected_fragment: retry,
+        },
+        ReviewConfigErrorTestCase {
+            description: "a calendar retry wait",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = '1mo'\n",
+            expected_fragment: retry,
+        },
+        ReviewConfigErrorTestCase {
+            description: "an integer retry wait",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = 30\n",
+            expected_fragment: retry,
         },
         ReviewConfigErrorTestCase {
             description: "a misspelt control key",

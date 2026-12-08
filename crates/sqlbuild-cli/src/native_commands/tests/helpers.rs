@@ -98,6 +98,7 @@ pub(super) fn location_options(directory: &Path) -> LocationServe {
         metadata_reconcile_seconds: 3600,
         recall_delivery_seconds: None,
         safety_sync_seconds: 1800,
+        sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
     }
 }

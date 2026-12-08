@@ -525,12 +525,23 @@ export class RealServer {
 	}
 
 	/**
-	 * Runs `sql` on the project's DuckDB warehouse before `up`, while nothing else holds it, through the Python
-	 * of the virtual environment `SQB` is installed in.
+	 * Runs `sql` on the project's DuckDB warehouse through the Python of the virtual environment `SQB` is installed
+	 * in: before `up`, or once whatever used it has stopped. A process just stopped can hold the file a moment longer,
+	 * so a lock held by another process is waited out for up to 10 s.
 	 */
 	warehouse(sql: string): void {
 		const python = join(dirname(SQB), 'python');
-		const result = spawnSync(python, ['-c', 'import sys, duckdb; duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()', join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
+		const script = [
+			'import sys, time, duckdb',
+			'for attempt in range(50):',
+			'    try:',
+			'        duckdb.connect(sys.argv[1]).execute(sys.argv[2]).close()',
+			'        break',
+			'    except duckdb.IOException as error:',
+			"        if 'lock' not in str(error) or attempt == 49: raise",
+			'        time.sleep(0.2)'
+		].join('\n');
+		const result = spawnSync(python, ['-c', script, join(this.dir, 'warehouse.duckdb'), sql], { encoding: 'utf8' });
 		if (result.status !== 0) throw new Error(`${python} couldn't run warehouse SQL: ${result.stderr || result.error}`);
 	}
 
