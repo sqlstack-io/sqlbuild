@@ -494,6 +494,10 @@
 		waiting === 'plan' && (jobWork ? !jobProblem && !workProblem && !typing && allowed : fresh && !check?.error && !jobProblem && !typing && allowed)
 	);
 	let confirmingRun = $state(false);
+	// Once the plan arrives, or the run can no longer start, the question no longer applies.
+	$effect(() => {
+		if (!runsUnplanned) confirmingRun = false;
+	});
 	const blockedReason = $derived(
 		jobWork && mayRun
 			? typing

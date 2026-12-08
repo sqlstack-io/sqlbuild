@@ -73,16 +73,13 @@ test('a published change puts the model on the Overview as out of date, and buil
 
 test('Run while the location still plans asks first, then starts a run that plans for itself', async ({ page }) => {
 	test.setTimeout(240_000);
-	// The location's answer is held back, so the plan stays under way with the step the location last reported.
-	let pending: string | null = null;
+	// The location's answer never reaches the page, so the plan stays under way however quickly the location finishes it.
 	await page.route(/\/plans\/[^/]+\/summary$/, async (route) => {
 		const response = await route.fetch();
-		const body = await response.json();
-		pending = body.outcome ? pending : JSON.stringify(body);
-		await route.fulfill({ response, body: pending ?? JSON.stringify(body) });
+		await route.fulfill({ response, body: JSON.stringify({ ...(await response.json()), outcome: null }) });
 	});
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select raw_orders stg_orders')}`);
-	await expect(page.getByTestId('plan-progress')).toHaveText(/^\S.* · \d+s$/, { timeout: 60_000 });
+	await expect(page.getByTestId('plan-loading')).toBeVisible({ timeout: 60_000 });
 
 	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	const dialog = page.getByTestId('confirm-dialog');
