@@ -1,8 +1,7 @@
 use crate::env_file::main::load_env_file::load_env_file;
 use crate::env_file::tests::helpers::{earlier_load, project, set_pairs, with_mode};
 use crate::env_file::tests::test_types::{
-    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, ReloadTestCase,
-    SharedReadTestCase,
+    EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, ReloadTestCase, SharedReadTestCase,
 };
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
 use sqlbuild_core::process_environment::models::EnvironmentOverlay;
@@ -110,9 +109,11 @@ fn given_project_and_target_env_files_when_loading_then_the_chosen_file_fills_un
 }
 
 #[test]
-fn given_a_variable_already_in_the_environment_when_loading_then_the_file_wins_and_names_a_difference() {
+fn given_a_variable_already_in_the_environment_when_loading_then_the_file_wins_and_names_a_difference()
+ {
     let inherited_path: String = std::env::var("PATH").expect("cargo sets PATH");
-    let same_path: &'static str = Box::leak(format!("PATH={inherited_path}\nSQB_T7_TOKEN=abc\n").into_boxed_str());
+    let same_path: &'static str =
+        Box::leak(format!("PATH={inherited_path}\nSQB_T7_TOKEN=abc\n").into_boxed_str());
     let same_value: &'static str = Box::leak(inherited_path.into_boxed_str());
     let test_cases = [
         FileWinsTestCase {
@@ -126,7 +127,7 @@ fn given_a_variable_already_in_the_environment_when_loading_then_the_file_wins_a
         FileWinsTestCase {
             description: "an equal inherited value is used without a note",
             file: same_path,
-            expected_set: &[("PATH", same_value), ("SQB_T7_TOKEN", "abc")],
+            expected_set: Box::leak(Box::new([("PATH", same_value), ("SQB_T7_TOKEN", "abc")])),
             expected_names: &["PATH", "SQB_T7_TOKEN"],
             expected_differing: &[],
             expected_lines: &[],

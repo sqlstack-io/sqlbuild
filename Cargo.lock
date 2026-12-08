@@ -6603,6 +6603,7 @@ dependencies = [
 name = "sqlbuild-config"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "dotenvy",
  "saphyr-parser",
  "sqlbuild-core",

@@ -246,8 +246,8 @@ Controls the largest table `sqb diff` compares in full without `--full`, `--boun
 
 `sqb` loads provider settings and secrets from `.env` (next to `sqlbuild_project.toml`). For each
 key the file sets, the file's value wins over the process environment; keys the file doesn't set
-come from the environment. Provider overrides passed to a run still win over the file. Override per
-project or per target (`""` disables loading; cannot be set in `sqlbuild_local.toml`):
+come from the environment. Override per project or per target (`""` disables loading; cannot be set
+in `sqlbuild_local.toml`):
 
 ```toml
 env_file = ".env"
