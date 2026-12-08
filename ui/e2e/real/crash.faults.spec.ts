@@ -120,7 +120,7 @@ test.describe('a killed server', () => {
 		await server.killServer();
 		const killedAt = server.query('SELECT clock_timestamp()').trim();
 		await expect(page.getByTestId('outage-reason')).toHaveText("Can't reach the SQLBuild server", { timeout: 45_000 });
-		server.startServerAgain();
+		await server.startServerAgain();
 		await expect(page.getByTestId('outage')).toHaveCount(0, { timeout: 60_000 });
 		expect(await page.evaluate(() => (window as unknown as { stayedLoaded?: boolean }).stayedLoaded), 'the page recovers without a reload').toBe(true);
 
