@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
 use crate::runs::models::{
-    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunStatus,
+    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1212,4 +1212,25 @@ pub(crate) struct UnreadableRunTestCase {
     /// The newest run after the marker's queue time and ID.
     pub(crate) expected_after_marker: Vec<u128>,
     pub(crate) expected_error: &'static str,
+}
+
+/// Three queued runs on one backend, the first in claim order unreadable: the queue as listed, the runs claimed in order, and how the unreadable one ends.
+pub(crate) struct UnreadableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_status: &'static str,
+    pub(crate) expected_reason: &'static str,
+    pub(crate) expected_reason_code: Option<RunReasonCode>,
+}
+
+/// Three queued runs on SQLite and, first in claim order, a copy of the first stored under a run ID that doesn't parse: the runs claimed in order, and the run IDs left queued.
+pub(crate) struct UnaddressableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each of four claim calls in turn: the run it claimed, or none.
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_queued: Vec<&'static str>,
 }

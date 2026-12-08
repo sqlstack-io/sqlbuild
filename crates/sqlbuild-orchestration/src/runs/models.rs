@@ -1154,6 +1154,8 @@ pub enum RunReasonCode {
     LaunchFailed,
     /// The snapshot the run pinned can't be read.
     SnapshotUnreadable,
+    /// The run's own stored record can't be read.
+    RunRecordUnreadable,
     /// A member of the group run failed.
     MemberFailed,
     /// A member didn't run because a member it depends on didn't succeed.

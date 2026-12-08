@@ -5,10 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::runs::_helpers::lifecycle::unreadable::readable_rows;
 use crate::runs::models::{LimitWaiter, QueueCandidate, RunKind, RunRequest};
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
+use crate::store::main::query::query;
 use crate::store::models::ControlTransaction;
 
 const FILE_SLOT_PREFIX: &str = "file:";
@@ -68,7 +69,7 @@ pub(crate) fn admission_limits<'a>(
     limits
 }
 
-/// Queued top-level runs in dispatchable scopes, with the limits each will take.
+/// Queued top-level runs in dispatchable scopes, with the limits each will take. A run whose stored record doesn't decode waits for nothing and holds no one back: claiming fails it, and the queue view names it.
 pub(crate) async fn limit_waiters(
     transaction: ControlTransaction,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
@@ -78,10 +79,7 @@ pub(crate) async fn limit_waiters(
         "SELECT r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.parent_run_id IS NULL \
          AND r.cancel_requested_at IS NULL AND r.worker_instance IS NULL",
         vec![]).await?;
-    let waiting: Vec<QueueCandidate> = rows
-        .into_iter()
-        .map(decode_row)
-        .collect::<Result<Vec<QueueCandidate>, _>>()?
+    let waiting: Vec<QueueCandidate> = readable_rows::<QueueCandidate>(rows)?
         .into_iter()
         .filter(|run| run.request_json.due(now))
         .filter(|run| {
@@ -107,8 +105,9 @@ pub(crate) async fn limit_waiters(
     let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
     let mut children: BTreeMap<Uuid, Vec<RunRequest>> = BTreeMap::new();
     for row in rows {
-        let child: RunRequest = serde_json::from_value(row["request_json"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let Ok(child) = serde_json::from_value::<RunRequest>(row["request_json"].clone()) else {
+            continue;
+        };
         if let Some(parent) = child.parent_run_id {
             children.entry(parent).or_default().push(child);
         }
