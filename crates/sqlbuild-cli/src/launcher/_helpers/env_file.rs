@@ -66,6 +66,9 @@ pub(crate) fn load_project_env_file(arguments: &[OsString]) -> Result<(), i32> {
             if let Some(warning) = &load.warning {
                 let _ = writeln!(std::io::stderr(), "warning: {warning}");
             }
+            for line in load.differing_lines() {
+                let _ = writeln!(std::io::stderr(), "{line}");
+            }
             install_environment_overlay(load.overlay);
             Ok(())
         }

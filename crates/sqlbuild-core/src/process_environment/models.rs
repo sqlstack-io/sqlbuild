@@ -22,8 +22,10 @@ pub struct EnvFileMarker {
     pub path: Option<String>,
     /// Whether the file existed and was read.
     pub loaded: bool,
-    /// The variables taken from the file, sorted; the process environment kept the rest.
+    /// When the file read was last modified, RFC 3339 in UTC; `None` when nothing was read.
+    pub modified: Option<String>,
+    /// The variables taken from the file, sorted; the file's value wins over the inherited environment's.
     pub names: Vec<String>,
-    /// Variables the file sets that the process environment already set, sorted.
-    pub overridden: Vec<String>,
+    /// Variables the inherited environment sets to a value other than the file's, sorted.
+    pub differing: Vec<String>,
 }

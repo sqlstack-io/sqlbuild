@@ -64,8 +64,9 @@ pub(super) fn earlier_load(project_dir: &Path, earlier: &[(&str, &str)]) -> Envi
         target: None,
         path: Some(project_dir.join(".env").to_string_lossy().into_owned()),
         loaded: true,
+        modified: None,
         names,
-        overridden: Vec::new(),
+        differing: Vec::new(),
     };
     let mut set: Vec<(OsString, OsString)> = earlier
         .iter()

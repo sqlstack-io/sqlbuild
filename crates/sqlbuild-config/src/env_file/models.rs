@@ -27,6 +27,18 @@ pub struct EnvFileLoad {
     pub warning: Option<String>,
 }
 
+impl EnvFileLoad {
+    /// One line per variable whose inherited value the file's replaced, naming the variable, never a value.
+    #[must_use]
+    pub fn differing_lines(&self) -> Vec<String> {
+        self.marker
+            .differing
+            .iter()
+            .map(|name| format!("{name}: env_file value used; the environment's differs"))
+            .collect()
+    }
+}
+
 /// Where the chosen path came from, for `EnvFileChoice::setting`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ChoiceSource {
