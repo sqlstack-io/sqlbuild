@@ -112,7 +112,12 @@ nothing is reported. To see where a model uses each upstream column, run
 - **Reusable schemas.** A contract covers the model's full column list: the columns of its
   [reusable schema](schemas.md) plus any it adds. With `contract enforced`, the
   output must have exactly those.
-- **Column order.** Contracts match columns by name; output order isn't checked.
+- **Column order.** Contracts match columns by name. When SQLBuild creates or rebuilds a table with
+  an enforced contract, including a first incremental or microbatch build, a full refresh and a
+  snapshot's first build, it lays the columns out in the order the schema declares them, whatever
+  order the `SELECT` produces; a snapshot's validity columns follow them. Existing tables are never
+  reordered in place, so a change that only reorders declared columns rebuilds nothing and applies
+  at the next rebuild. Models with dynamic column families keep the `SELECT` order.
 - **Enum columns.** A column typed with an enum, such as `fulfillment_method (type fulfillment_method)`,
   is a `VARCHAR` or `INTEGER`. With `contract enforced`, SQLBuild adds an `accepted_values` audit for
   its members. See [Enum Model Contracts](../enums/model-contracts.md).

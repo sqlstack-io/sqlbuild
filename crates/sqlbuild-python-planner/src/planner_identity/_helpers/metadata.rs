@@ -215,6 +215,29 @@ pub(crate) fn column_signature<'py>(column: &Bound<'py, PyAny>) -> PyResult<Boun
     Ok(entry)
 }
 
+/// Signatures of a schema entry's declared columns, sorted by name unless `in_declared_order`.
+pub(crate) fn declared_column_signatures<'py>(
+    schema_entry: &Bound<'py, PyAny>,
+    in_declared_order: bool,
+) -> PyResult<Bound<'py, PyList>> {
+    let mut signatures: Vec<(String, Bound<'py, PyDict>)> = Vec::new();
+    for column in native_field(schema_entry, "columns")?.try_iter()? {
+        let column: Bound<'py, PyAny> = column?;
+        signatures.push((
+            native_field(&column, "name")?.str()?.extract()?,
+            column_signature(&column)?,
+        ));
+    }
+    if !in_declared_order {
+        signatures.sort_by(|left, right| left.0.cmp(&right.0));
+    }
+    let columns: Bound<'py, PyList> = PyList::empty(schema_entry.py());
+    for (_, signature) in signatures {
+        columns.append(signature)?;
+    }
+    Ok(columns)
+}
+
 pub(crate) fn family_signatures<'py>(families: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
     let rendered: Bound<'py, PyList> = PyList::empty(families.py());
     for family in families.try_iter()? {
@@ -493,5 +516,5 @@ pub(crate) fn build_version_identity_metadata_json<'py>(
 #[pyfunction]
 #[pyo3(signature = (*, model))]
 pub(crate) fn declared_columns_hash(model: &Bound<'_, PyAny>) -> PyResult<String> {
-    model_declared_columns_hash(model)
+    model_declared_columns_hash(model, false)
 }
