@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.322.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.321.0...v0.322.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* GET /api/locations/{location_id}/targets/{target}/runs and GET /api/control/locations/{location_id}/targets/{target}/runs (listPersonRuns) now answer `{ "runs": [...], "unreadable": [...] }` instead of an array of runs.
+
+### Bug Fixes
+
+* one queued run whose stored record can't be read fails alone instead of stopping admission ([#2061](https://github.com/sqlstack-io/sqlbuild/issues/2061)) ([c14865f](https://github.com/sqlstack-io/sqlbuild/commit/c14865fd829b5b24b5af69a5ecf66fb36c176673))
+
 ## [0.321.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.320.0...v0.321.0) (2026-12-08)
 
 
