@@ -24,7 +24,6 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
-	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import { kindLine } from '$lib/build-area/labels';
 	import { formatAgo } from '$lib/format/time';
 	import { shortRunId } from '$lib/operate/labels';
@@ -825,19 +824,22 @@
 		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 	{#if confirmingRun}
-		<ConfirmDialog
-			open
-			title={runsUnplanned ? 'Run without the finished plan?' : canLaunch ? 'The plan is ready' : "The run can't start"}
-			body={runsUnplanned
-				? 'The run works out its own plan when it starts, like a scheduled run.'
-				: canLaunch
-					? 'Run it as planned, or cancel to look at the plan first.'
-					: (blockedReason ?? problem ?? "Run can't start this plan.")}
-			confirm={runsUnplanned ? 'Run anyway' : 'Run'}
-			disabled={!runsUnplanned && !canLaunch}
-			onconfirm={launch}
-			onclose={() => (confirmingRun = false)}
-		/>
+		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->
+		{#await import('$lib/components/platform/confirm-dialog.svelte') then { default: ConfirmDialog }}
+			<ConfirmDialog
+				open
+				title={runsUnplanned ? 'Run without the finished plan?' : canLaunch ? 'The plan is ready' : "The run can't start"}
+				body={runsUnplanned
+					? 'The run works out its own plan when it starts, like a scheduled run.'
+					: canLaunch
+						? 'Run it as planned, or cancel to look at the plan first.'
+						: (blockedReason ?? problem ?? "Run can't start this plan.")}
+				confirm={runsUnplanned ? 'Run anyway' : 'Run'}
+				disabled={!runsUnplanned && !canLaunch}
+				onconfirm={launch}
+				onclose={() => (confirmingRun = false)}
+			/>
+		{/await}
 	{/if}
 </div>
 

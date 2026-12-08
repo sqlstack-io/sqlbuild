@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlbuild._native import fit_auxiliary_relation_name
+from sqlbuild._native import TYPE_ENFORCEMENT_RELATION_SUFFIX, fit_auxiliary_relation_name
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -15,7 +15,6 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 )
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
-from sqlbuild.executor.run.constants import TYPE_ENFORCEMENT_RELATION_SUFFIX
 
 
 def enforce_types_staged(

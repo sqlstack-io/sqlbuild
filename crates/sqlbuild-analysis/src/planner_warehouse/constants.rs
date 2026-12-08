@@ -9,7 +9,6 @@ pub(crate) const RETENTION_PHASE_PRE: &str = "pre";
 pub(crate) const RETENTION_PHASE_POST: &str = "post";
 pub(crate) const CHANGE_PHASE_PREPARE: &str = "prepare";
 pub(crate) const CHANGE_PHASE_FINALIZE: &str = "finalize";
-pub(crate) const TABLE_TYPE_COPY_PREFIX: &str = "__sqb_type_swap__";
 pub(crate) const MESSAGE_ITEM_LIMIT: usize = 10;
 pub(crate) const FRESHNESS_NAME_LIMIT: usize = 10;
 pub(crate) const SOURCE_FRESHNESS_UNKNOWN_WARNING_TITLE: &str = "source freshness unknown";

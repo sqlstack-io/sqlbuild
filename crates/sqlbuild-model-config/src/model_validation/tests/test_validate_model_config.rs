@@ -481,6 +481,19 @@ fn given_effective_configs_when_validating_natively_then_python_outcomes_result(
             expected_outcome: "model 'orders_daily': unique_key references column 'order_id' not declared in enforced contract",
         },
         ValidateTestCase {
+            description: "an enforced contract declaring the unique key in a spelling the dialect matches",
+            config: snapshot(vec![
+                ("contract", Value::Str("enforced")),
+                (
+                    "columns",
+                    map(vec![("Order_ID", Value::Null), ("Updated_At", Value::Null)]),
+                ),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
             description: "a custom materialization with matching placeholders",
             config: vec![
                 ("materialized", Value::Str("ledger")),

@@ -752,6 +752,16 @@ class InstalledRecoveryTestCase:
 
 
 @dataclass(frozen=True)
+class CatalogWorkRelationTestCase:
+    """A warehouse holding build work relations, lookalikes and a view that turns unreadable."""
+
+    description: str
+    adapter_name: str
+    connection_key: str
+    expected_skipped_warning: str
+
+
+@dataclass(frozen=True)
 class CatalogInspectionTestCase:
     description: str
     adapter_name: str

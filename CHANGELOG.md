@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.325.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.1...v0.325.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* a newly created table with an enforced contract follows the contract's column order rather than the query's. Custom materializations that INSERT without a column list should name their columns.
+
+### Bug Fixes
+
+* create contracted tables in their declared column order ([#2069](https://github.com/sqlstack-io/sqlbuild/issues/2069)) ([46bf469](https://github.com/sqlstack-io/sqlbuild/commit/46bf46946bfca85b91fed4c908f7511b08bac58a))
+
+## [0.324.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.0...v0.324.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* a worker's refused report keeps the server's reason, and always resends a failure without its reason code ([#2071](https://github.com/sqlstack-io/sqlbuild/issues/2071)) ([68f4085](https://github.com/sqlstack-io/sqlbuild/commit/68f40850b9669802c70bffe159d6eb60d8b3bd5c))
+
 ## [0.324.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.323.1...v0.324.0) (2026-12-08)
 
 

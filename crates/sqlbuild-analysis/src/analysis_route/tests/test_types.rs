@@ -380,6 +380,22 @@ pub(super) struct SameUnquotedNameTestCase {
     pub(super) expected_same_name: bool,
 }
 
+pub(super) struct KeyNamesColumnTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: Option<&'static str>,
+    pub(super) column: &'static str,
+    pub(super) key: &'static str,
+    pub(super) expected_match: bool,
+}
+
+pub(super) struct StoredColumnNameTestCase {
+    pub(super) description: &'static str,
+    pub(super) dialect: Option<&'static str>,
+    pub(super) name: &'static str,
+    pub(super) quoted: bool,
+    pub(super) expected_stored: &'static str,
+}
+
 pub(super) struct DialectTypeMatchTestCase {
     pub(super) description: &'static str,
     pub(super) dialect: &'static str,
