@@ -6542,8 +6542,7 @@ export interface components {
             last_missed_at?: string | null;
             /**
              * Format: int64
-             * @description After a gap with no scheduler, how many due times this tick covers, its own included; null when it was on time
-             *     or the only one due. One more than 100,000 when it covers more than that.
+             * @description After a gap with no scheduler, how many due times this tick covers, its own included (100,001 above 100,000); null when on time.
              */
             missed_count?: number | null;
             outcome: components["schemas"]["TickOutcome"];
