@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use sqlbuild_core::process_environment::main::env_file_marker::env_file_marker;
+use sqlbuild_core::process_environment::main::passed_down_env_file_marker::passed_down_env_file_marker;
 
 use crate::env_file::_helpers::choice::env_file_choice;
 use crate::env_file::_helpers::overlay::{
@@ -19,9 +20,17 @@ pub fn load_env_file(
     let Some(choice) = env_file_choice(project_dir, target) else {
         return Ok(None);
     };
-    let previous: Vec<String> = env_file_marker()
+    let mut previous: Vec<String> = env_file_marker()
         .map(|marker| marker.names)
         .unwrap_or_default();
+    for name in passed_down_env_file_marker()
+        .map(|marker| marker.names)
+        .unwrap_or_default()
+    {
+        if !previous.contains(&name) {
+            previous.push(name);
+        }
+    }
     let (pairs, warning) = chosen_pairs(&choice)?;
     let loaded: bool = pairs.is_some();
     let (set, names, differing) = taken_variables(pairs.unwrap_or_default());

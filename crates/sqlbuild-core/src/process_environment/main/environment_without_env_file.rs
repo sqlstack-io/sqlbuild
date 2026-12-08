@@ -2,11 +2,11 @@
 
 use std::ffi::OsString;
 
-use crate::process_environment::_helpers::marker::parsed_marker;
 use crate::process_environment::_helpers::overlay::current;
 use crate::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
 use crate::process_environment::main::env_file_marker::env_file_marker;
 use crate::process_environment::main::environment_vars_os::environment_vars_os;
+use crate::process_environment::main::passed_down_env_file_marker::passed_down_env_file_marker;
 
 /// The effective environment without the marker or an env file's values, so a child loads the file afresh.
 ///
@@ -17,7 +17,7 @@ pub fn environment_without_env_file() -> Vec<(OsString, OsString)> {
     let mut taken: Vec<String> = env_file_marker()
         .map(|marker| marker.names)
         .unwrap_or_default();
-    let passed_down: Vec<String> = parsed_marker(std::env::var_os(ENV_FILE_MARKER_VARIABLE))
+    let passed_down: Vec<String> = passed_down_env_file_marker()
         .map(|marker| marker.names)
         .unwrap_or_default();
     taken.extend(passed_down.iter().cloned());

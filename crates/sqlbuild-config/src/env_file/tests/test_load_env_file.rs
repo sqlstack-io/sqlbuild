@@ -4,6 +4,7 @@ use crate::env_file::tests::test_types::{
     EnvFileFailureTestCase, EnvFileTestCase, FileWinsTestCase, PassedDownTestCase, ReloadTestCase,
     SharedReadTestCase,
 };
+use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
 use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::install_environment_overlay::install_environment_overlay;
 use sqlbuild_core::process_environment::models::EnvironmentOverlay;
@@ -317,15 +318,23 @@ fn given_a_parent_load_passed_down_when_reloading_in_a_fresh_process_then_its_va
     );
 
     std::fs::write(project.join(".env"), test_case.emptied_file).expect("env file");
-    let emptied = load_env_file(&project, None)
-        .expect(test_case.description)
-        .expect(test_case.description);
-
-    assert!(
-        emptied.overlay.remove.iter().any(|removed| removed == name),
-        "{}: a key the file dropped keeps the parent's file value",
-        test_case.description
-    );
+    for reload in ["first", "second"] {
+        let emptied = load_env_file(&project, None)
+            .expect(test_case.description)
+            .expect(test_case.description);
+        assert!(
+            emptied.overlay.remove.iter().any(|removed| removed == name),
+            "{}: the {reload} reload after the file dropped the key keeps the parent's file value",
+            test_case.description
+        );
+        install_environment_overlay(emptied.overlay);
+        assert_eq!(
+            environment_var_os(name),
+            None,
+            "{}: the {reload} reload",
+            test_case.description
+        );
+    }
 }
 
 #[test]
