@@ -1,8 +1,9 @@
-"""Catalog reads real DuckDB builds make, counted against the size of the project and catalog.
+"""Catalog reads real DuckDB builds and clones make, counted against the size of the project and catalog.
 
 A whole-catalog read scans every relation in the warehouse, so its cost grows with the catalog; a
 build may make only a fixed number of them. Per model, a build may read only that one relation's
-columns, and before a swap check the destination's kind.
+columns, and before a swap check the destination's kind. A clone prepares with the same statements
+however many objects it copies.
 """
 
 from __future__ import annotations
@@ -13,10 +14,14 @@ import pytest
 
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts._test_types import (
     CatalogReadTestCase,
+    ClonePreparationTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers import (
+    before_first,
     budgeted,
+    kind_counts,
     run_counted,
+    write_clone_project,
     write_table_chain_project,
 )
 
@@ -27,6 +32,8 @@ _WHOLE_CATALOG_PREFIXES: tuple[str, ...] = (
 )
 _ONE_RELATION_PREFIXES: tuple[str, ...] = ("CATALOG PRAGMA_TABLE_INFO", "CATALOG DUCKDB_VIEWS")
 _BUILDS: tuple[tuple[str, ...], ...] = (("build",), ("build", "--full-refresh"))
+# A clone's objects start with these; everything it sends before the first one prepares the clone.
+_CLONE_OBJECT_KINDS: tuple[str, ...] = ("DROP TABLE relation", "CREATE TABLE relation")
 
 
 @pytest.mark.parametrize(
@@ -80,6 +87,36 @@ def test_given_larger_projects_and_catalogs_when_building_then_whole_catalog_rea
         )
         for models, _ in test_case.sizes
     ]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClonePreparationTestCase(
+            description="a clone of 20 tables and one of 2,000 tables",
+            sizes=(20, 2_000),
+            expected_preparation={"CREATE": 1, "INFORMATION_SCHEMA TABLES": 2},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_larger_clones_when_cloning_then_preparation_sends_the_same_statements(
+    test_case: ClonePreparationTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs: list[tuple[int, str, dict[str, int], tuple[str, ...]]] = [
+        run_counted(
+            project_dir=write_clone_project(project_dir=tmp_path / f"clone_{size}", models=size),
+            args=("clone", "--from", "prod", "--to", "dev"),
+            capsys=capsys,
+        )
+        for size in test_case.sizes
+    ]
+
+    assert [(run[0], kind_counts(before_first(run[3], _CLONE_OBJECT_KINDS))) for run in runs] == [
+        (0, test_case.expected_preparation) for _ in test_case.sizes
+    ], "".join(run[1][-2000:] for run in runs)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from itertools import takewhile
 from pathlib import Path
 from typing import TypeGuard
 
@@ -293,6 +294,47 @@ def write_orders_project(*, project_dir: Path) -> Path:
     with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
         _ = connection.execute(_RAW_ORDERS_SQL)
     return project_dir
+
+
+_CLONE_PROJECT: str = (
+    'name = "orders_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+    f'[connection]\ndatabase = "{ORDERS_DATABASE}"\n\n'
+    '[targets.dev]\nschema = "main"\n\n[targets.dev.clone]\nallow_as_clone_destination = true\n\n'
+    '[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\nallow_as_clone_origin = true\n'
+)
+
+
+def write_clone_project(*, project_dir: Path, models: int) -> Path:
+    """Write ``models`` table models and create each one's production table directly in DuckDB."""
+
+    write_files(
+        project_dir=project_dir,
+        files={
+            "sqlbuild_project.toml": _CLONE_PROJECT,
+            **{
+                f"sql/models/orders_{index}.sql": _MODEL_HEADER.format(
+                    name=f"orders_{index}", config="  materialized table,\n"
+                )
+                + f"SELECT {index} AS order_id\n"
+                for index in range(models)
+            },
+        },
+    )
+    with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
+        _ = connection.execute(
+            "CREATE SCHEMA prod;"
+            + "".join(
+                f"CREATE TABLE prod.orders_{index} AS SELECT {index} AS order_id;"
+                for index in range(models)
+            )
+        )
+    return project_dir
+
+
+def before_first(statements: tuple[str, ...], kinds: tuple[str, ...]) -> tuple[str, ...]:
+    """The statements sent before the first one of ``kinds``, or all of them when none is."""
+
+    return tuple(takewhile(lambda sql: statement_kind(sql) not in kinds, statements))
 
 
 def write_seeded_table_project(*, project_dir: Path) -> Path:

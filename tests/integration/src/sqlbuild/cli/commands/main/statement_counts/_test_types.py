@@ -112,3 +112,12 @@ class CatalogReadTestCase:
     description: str
     sizes: tuple[tuple[int, int], ...]
     expected_whole_catalog_reads: tuple[dict[str, int], ...]
+
+
+@dataclass(frozen=True)
+class ClonePreparationTestCase:
+    """Clone sizes, and what a clone sends before its first object, the same at every size."""
+
+    description: str
+    sizes: tuple[int, ...]
+    expected_preparation: dict[str, int]
