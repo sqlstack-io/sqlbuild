@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
-from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InvocationQueryTagsTestCase,
 )

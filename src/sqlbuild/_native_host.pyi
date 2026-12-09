@@ -586,6 +586,9 @@ from sqlbuild.runtime.observability.main.run_scope import run_scope as run_scope
 from sqlbuild.runtime.observability.models import DiagnosticLog as DiagnosticLog
 from sqlbuild.runtime.observability.models import LifecycleEvent as LifecycleEvent
 from sqlbuild.runtime.observability.models import OperationAttributes as OperationAttributes
+from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope as invocation_tags_scope,
+)
 from sqlbuild.runtime.output_capture.exceptions import (
     CommandOutputValidationError as CommandOutputValidationError,
 )
@@ -603,9 +606,6 @@ from sqlbuild.runtime.output_capture.models import CommandOutputRecord as Comman
 from sqlbuild.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
 from sqlbuild.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
 from sqlbuild.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
-from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
-    invocation_tags_scope as invocation_tags_scope,
-)
 from sqlbuild.sql_values.exceptions import SqlValueRenderingError as SqlValueRenderingError
 
 package_file: str

@@ -5,9 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 from sqlbuild.observability import invocation_scope
-from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
-from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
-from tests.unit.src.sqlbuild.runtime.query_tags._test_types import (
+from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope,
+)
+from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
+from tests.unit.src.sqlbuild.runtime.observability.query_tags._test_types import (
     InvocationTagsTestCase,
     NestedInvocationTagsTestCase,
 )
