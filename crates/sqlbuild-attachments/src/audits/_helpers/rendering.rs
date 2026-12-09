@@ -5,8 +5,9 @@ use crate::audits::_helpers::parameters::{
 };
 use crate::audits::_helpers::policies::{resolve_run_scope, resolve_severity};
 use crate::audits::constants::{
-    MODEL_RESOURCE, RELATION_REFERENCE_CALLS, RELATIONSHIPS_AUDIT, RELATIONSHIPS_TARGET_ARGUMENT,
-    SEED_RESOURCE, SOURCE_RESOURCE,
+    COMBINATION_COLUMNS_ARGUMENT, COMBINATION_FIELDS_ARGUMENT, COMBINATION_MATCH_ARGUMENT,
+    COMBINATION_PRESENT_ARGUMENT, MODEL_RESOURCE, RELATION_REFERENCE_CALLS, RELATIONSHIPS_AUDIT,
+    RELATIONSHIPS_COMBINATION_AUDIT, RELATIONSHIPS_TARGET_ARGUMENT, SEED_RESOURCE, SOURCE_RESOURCE,
 };
 use crate::audits::models::{ArgumentValue, AuditAttachment, PolicySource};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
@@ -115,6 +116,9 @@ pub(crate) fn unused_argument(attachment: &AuditAttachment) -> Option<String> {
                 .map(|item| item.name),
         );
     }
+    if is_builtin_combination(attachment) {
+        used.push(COMBINATION_FIELDS_ARGUMENT);
+    }
     let implicit: Vec<&str> = attachment
         .implicit_arguments
         .iter()
@@ -137,7 +141,10 @@ pub(crate) fn unused_argument(attachment: &AuditAttachment) -> Option<String> {
 
 /// The error for a built-in `relationships` audit whose `to` is not a relation reference call.
 pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> Option<String> {
-    if attachment.definition_path.is_some() || attachment.definition_name != RELATIONSHIPS_AUDIT {
+    if attachment.definition_path.is_some()
+        || ![RELATIONSHIPS_AUDIT, RELATIONSHIPS_COMBINATION_AUDIT]
+            .contains(&attachment.definition_name.as_str())
+    {
         return None;
     }
     let target: &str =
@@ -158,9 +165,86 @@ pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> 
     }
     let name: &str = target.trim().trim_matches(['"', '\'', '`']);
     Some(format!(
-        "{} audit 'relationships' argument 'to' is {target}, not a relation reference; write \
+        "{} audit '{}' argument 'to' is {target}, not a relation reference; write \
          to __ref(\"{name}\") (or __source or __seed) so the audit reads the built relation and \
          runs after it",
-        attachment.owner_label
+        attachment.owner_label, attachment.definition_name
     ))
+}
+
+/// Whether `attachment` is the built-in multi-column `relationships_combination` audit.
+fn is_builtin_combination(attachment: &AuditAttachment) -> bool {
+    attachment.definition_path.is_none()
+        && attachment.definition_name == RELATIONSHIPS_COMBINATION_AUDIT
+}
+
+/// The column names one list argument holds, or why it is not a list of names.
+fn names<'a>(
+    attachment: &AuditAttachment,
+    arguments: &'a [(String, ArgumentValue)],
+    argument: &str,
+) -> Result<Vec<&'a str>, String> {
+    let invalid = || {
+        format!(
+            "{} audit '{}' argument '{argument}' must be a non-empty list of column names",
+            attachment.owner_label, attachment.definition_name
+        )
+    };
+    let Some((_, ArgumentValue::List(items) | ArgumentValue::Tuple(items))) =
+        arguments.iter().find(|(name, _)| name == argument)
+    else {
+        return Err(invalid());
+    };
+    let names: Vec<&str> = items
+        .iter()
+        .map(|item| match item {
+            ArgumentValue::Text(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(invalid)?;
+    if names.is_empty() {
+        return Err(invalid());
+    }
+    Ok(names)
+}
+
+/// The present-columns and column-to-field match SQL `relationships_combination` derives.
+pub(crate) fn combination_arguments(
+    attachment: &AuditAttachment,
+    arguments: &[(String, ArgumentValue)],
+) -> Result<Vec<(String, ArgumentValue)>, String> {
+    if !is_builtin_combination(attachment) {
+        return Ok(Vec::new());
+    }
+    let columns: Vec<&str> = names(attachment, arguments, COMBINATION_COLUMNS_ARGUMENT)?;
+    let fields: Vec<&str> = names(attachment, arguments, COMBINATION_FIELDS_ARGUMENT)?;
+    if columns.len() != fields.len() {
+        return Err(format!(
+            "{} audit '{}' names {} columns but {} fields; list one field for each column",
+            attachment.owner_label,
+            attachment.definition_name,
+            columns.len(),
+            fields.len()
+        ));
+    }
+    let present: Vec<String> = columns
+        .iter()
+        .map(|column| format!("child.{column} IS NOT NULL"))
+        .collect();
+    let matched: Vec<String> = columns
+        .iter()
+        .zip(&fields)
+        .map(|(column, field)| format!("parent.{field} = child.{column}"))
+        .collect();
+    Ok(vec![
+        (
+            COMBINATION_PRESENT_ARGUMENT.to_owned(),
+            ArgumentValue::Text(present.join(" AND ")),
+        ),
+        (
+            COMBINATION_MATCH_ARGUMENT.to_owned(),
+            ArgumentValue::Text(matched.join(" AND ")),
+        ),
+    ])
 }

@@ -1,5 +1,7 @@
 use crate::audits::main::render_attached_audit::render_attached_audit;
-use crate::audits::models::{ArgumentValue, AuditAttachment, PolicySource};
+use crate::audits::models::{
+    ArgumentValue, AuditAttachment, AuditRendering, PolicySource, RenderedAudit,
+};
 use crate::audits::tests::helpers::{attachment, failed, rendered};
 use crate::audits::tests::test_types::AttachedAuditTestCase;
 
@@ -218,6 +220,77 @@ fn given_attached_audits_when_rendering_then_python_rendering_is_returned() {
         },
     ];
 
+    for test_case in test_cases {
+        assert_eq!(
+            render_attached_audit(&test_case.attachment, None),
+            test_case.expected_rendering,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_composite_foreign_key_when_rendering_then_each_column_matches_its_field() {
+    let list = |names: &[&str]| {
+        ArgumentValue::List(
+            names
+                .iter()
+                .map(|name| ArgumentValue::Text((*name).to_owned()))
+                .collect(),
+        )
+    };
+    let combination = |fields: &[&str]| AuditAttachment {
+        owner_label: "sql/models/orders.sql".to_owned(),
+        definition_name: "relationships_combination".to_owned(),
+        definition_path: None,
+        sql_body: crate::audits::constants::BUILTIN_AUDITS
+            .iter()
+            .find(|(name, _)| *name == "relationships_combination")
+            .map(|(_, sql)| (*sql).to_owned())
+            .expect("the built-in is defined"),
+        evidence_sql: None,
+        implicit_arguments: vec![("relation".to_owned(), "orders".to_owned())],
+        explicit_arguments: vec![
+            ("columns".to_owned(), list(&["customer_id", "region"])),
+            (
+                "to".to_owned(),
+                ArgumentValue::Text("__ref(\"customers\")".to_owned()),
+            ),
+            ("fields".to_owned(), list(fields)),
+        ],
+        has_thresholds: false,
+        threshold_error: false,
+        instance_severity: Some("error".to_owned()),
+        default_severity: None,
+        instance_run_scope: None,
+        default_run_scope: None,
+    };
+    let test_cases = [
+        AttachedAuditTestCase {
+            description: "each child column is present and equals its parent field",
+            attachment: combination(&["id", "region_code"]),
+            expected_rendering: AuditRendering::Rendered(RenderedAudit {
+                sql_body: "SELECT customer_id, region\nFROM orders AS child\nWHERE \
+                           child.customer_id IS NOT NULL AND child.region IS NOT NULL\n  AND NOT \
+                           EXISTS (\n    SELECT 1\n    FROM __ref(\"customers\") AS parent\n    \
+                           WHERE parent.id = child.customer_id AND parent.region_code = \
+                           child.region\n  )"
+                    .to_owned(),
+                evidence_sql: None,
+                policies: Ok(("error", PolicySource::Fallback)),
+            }),
+        },
+        AttachedAuditTestCase {
+            description: "fewer fields than columns stops rendering",
+            attachment: combination(&["id"]),
+            expected_rendering: AuditRendering::Failed(
+                "sql/models/orders.sql audit 'relationships_combination' names 2 columns but 1 \
+                 fields; list one field for each column"
+                    .to_owned(),
+            ),
+        },
+    ];
     for test_case in test_cases {
         assert_eq!(
             render_attached_audit(&test_case.attachment, None),
