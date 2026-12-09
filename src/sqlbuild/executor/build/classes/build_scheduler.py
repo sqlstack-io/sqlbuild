@@ -173,6 +173,7 @@ from sqlbuild.runtime.execution_limits.types import ItemKind
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
@@ -861,6 +862,7 @@ class BuildScheduler:
         try:
             with (
                 output_node_scope(f"{key.resource_type}:{key.name}"),
+                user_query_tag_scope(text=self._runtime.node_query_tags.get(key)),
                 CostContext.scope(
                     run_id=self._run_id,
                     resource_type=str(key.resource_type),

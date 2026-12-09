@@ -430,6 +430,7 @@ pub(crate) fn execute_build_plan<'py>(
                 ("job_limits", planned("job_limits")?),
                 ("node_jobs", planned("node_jobs")?),
                 ("node_warehouses", planned("node_warehouses")?),
+                ("node_query_tags", planned("node_query_tags")?),
                 (
                     "write_claims",
                     match &context.worker {

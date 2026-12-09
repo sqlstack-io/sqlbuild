@@ -272,6 +272,7 @@ const BUILD_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("event_output_path", FieldDefault::None),
         FieldSpec::new("no_cache", FieldDefault::False),
         FieldSpec::new("max_microbatches", FieldDefault::None),
+        FieldSpec::new("query_tag", FieldDefault::None),
         FieldSpec::new("selection_diagnostics", FieldDefault::False),
         FieldSpec::new("selector_files", FieldDefault::EmptyTuple),
         FieldSpec::new("test_timeout", FieldDefault::None),

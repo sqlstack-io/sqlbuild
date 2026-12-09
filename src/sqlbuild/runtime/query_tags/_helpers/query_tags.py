@@ -24,6 +24,8 @@ _COMMAND_ARGUMENT: str = "command"
 _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
     "sqlbuild_invocation_query_tags", default=MappingProxyType({})
 )
+_USER_QUERY_TAG: ContextVar[str | None] = ContextVar("sqlbuild_user_query_tag", default=None)
+_USER_TAG_KEY: str = "user"
 
 
 @contextmanager
@@ -54,6 +56,17 @@ def invocation_tags_scope(
         _INVOCATION_TAGS.reset(token)
 
 
+@contextmanager
+def user_query_tag_scope(*, text: str | None) -> Iterator[str | None]:
+    """Name the user's own `query_tag` text on the statements of one node, or none."""
+
+    token: Token[str | None] = _USER_QUERY_TAG.set(text)
+    try:
+        yield text
+    finally:
+        _USER_QUERY_TAG.reset(token)
+
+
 def statement_tags() -> dict[str, str | int]:
     """The current statement's attribution: invocation, and the run and resource when active."""
 
@@ -72,6 +85,9 @@ def statement_tags() -> dict[str, str | int]:
             phase=context.phase,
             attempt=context.attempt,
         )
+    user_tag: str | None = _USER_QUERY_TAG.get()
+    if user_tag:
+        tags[_USER_TAG_KEY] = user_tag
     return tags
 
 
