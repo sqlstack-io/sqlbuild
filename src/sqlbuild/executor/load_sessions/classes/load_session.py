@@ -14,7 +14,7 @@ from sqlbuild.executor.load_sessions.constants import (
     POSTGRES_ADAPTER,
 )
 from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
-from sqlbuild.runtime.observability.query_tags.main.job_labels import job_labels
+from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class LoadSession:

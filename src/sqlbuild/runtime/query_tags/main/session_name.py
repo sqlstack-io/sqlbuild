@@ -1,6 +1,6 @@
 """Connection session-name entrypoint."""
 
-from sqlbuild.runtime.observability.query_tags._helpers.query_tags import (
+from sqlbuild.runtime.query_tags._helpers.query_tags import (
     session_name as _session_name,
 )
 

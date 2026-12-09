@@ -28,7 +28,7 @@ from sqlbuild.adapter.contract.types import (
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import FunctionLanguage
-from sqlbuild.runtime.observability.query_tags.main.user_query_tag_scope import user_query_tag_scope
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
     SnowflakeExpressionInferenceProfileTestCase,

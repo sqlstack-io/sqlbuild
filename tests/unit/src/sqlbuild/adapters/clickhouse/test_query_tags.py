@@ -9,10 +9,10 @@ import pytest
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHouseConnection
 from sqlbuild.observability import invocation_scope, run_scope
-from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
-from sqlbuild.runtime.observability.query_tags.main.user_query_tag_scope import user_query_tag_scope
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
     ClickHouseCancelQuotingTestCase,
     ClickHouseInsertTagsTestCase,

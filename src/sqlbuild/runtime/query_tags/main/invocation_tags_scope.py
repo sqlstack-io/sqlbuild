@@ -3,7 +3,7 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
-from sqlbuild.runtime.observability.query_tags._helpers.query_tags import (
+from sqlbuild.runtime.query_tags._helpers.query_tags import (
     invocation_tags_scope as _invocation_tags_scope,
 )
 
