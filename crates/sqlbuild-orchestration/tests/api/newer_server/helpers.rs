@@ -39,9 +39,14 @@ pub(crate) async fn newer_server(
     serve_over(real, edit, answer).await
 }
 
-/// Serve a server over `real` that predates node warnings and reason codes: its execution says nothing of them, and it refuses a report that carries either as unprocessable, as its strict reader did.
+/// Serve a server over `real` that predates node warnings, reason codes and upstream outcomes: its execution says nothing of them but sends the empty `skipped_nodes` it sent for every run, and it refuses a report that carries warnings or a reason code as unprocessable, as its strict reader did.
 pub(crate) async fn older_server(real: &str) -> TestApi {
-    serve_over(real, None, any(older_passthrough)).await
+    serve_over(
+        real,
+        Some((&["skipped_nodes"], "{}")),
+        any(older_passthrough),
+    )
+    .await
 }
 
 async fn serve_over(real: &str, edit: NewerEdit, passthrough: MethodRouter<Newer>) -> TestApi {

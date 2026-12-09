@@ -1,0 +1,34 @@
+{
+  "description": "A nightly group in a line: staging_job fails customers; marts_job fails products and skips inventory, which reads customers; orders_job reads both. A retry of marts_job's unfinished nodes reruns products alone, so the resumed orders_job must still learn that inventory was held back by customers from marts_job's first attempt.",
+  "jobs": {
+    "staging_job": {
+      "description": "Build customers",
+      "selection": ["customers"]
+    },
+    "marts_job": {
+      "description": "Build products, and inventory from customers",
+      "selection": ["products", "inventory"]
+    },
+    "orders_job": {
+      "description": "Build orders from inventory and products",
+      "selection": ["orders"]
+    }
+  },
+  "node_deps": {
+    "customers": [],
+    "inventory": ["customers"],
+    "products": [],
+    "orders": ["inventory", "products"]
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage, build marts, then orders",
+      "selection": ["customers", "inventory", "orders", "products"],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": ["staging_job"],
+        "orders_job": ["marts_job"]
+      }
+    }
+  }
+}

@@ -15,11 +15,19 @@ use crate::runs::constants::{
 };
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
+use crate::worker::constants::OLDER_SKIPPED_NODES;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 
-/// Decode a run execution, refusing one with any part this release can't read: a field it would drop at any depth, or a field or variant it can't decode.
-pub(crate) fn read_execution(body: serde_json::Value) -> Result<RunExecution, WorkerError> {
+/// Decode a run execution, refusing one with any part this release can't read: a field it would drop at any depth, or a field or variant it can't decode. An older server's empty `skipped_nodes`, which it sends for every run, is dropped first; one naming nodes it expects skipped is refused, since this worker decides skips from `upstream_outcomes` instead.
+pub(crate) fn read_execution(mut body: serde_json::Value) -> Result<RunExecution, WorkerError> {
+    let older = body
+        .get(OLDER_SKIPPED_NODES)
+        .and_then(serde_json::Value::as_object);
+    let empty: bool = older.is_some_and(serde_json::Map::is_empty);
+    if let (true, Some(fields)) = (empty, body.as_object_mut()) {
+        fields.remove(OLDER_SKIPPED_NODES);
+    }
     let mut ignored: Option<String> = None;
     let mut note = |path: serde_ignored::Path<'_>| {
         ignored.get_or_insert_with(|| path.to_string());

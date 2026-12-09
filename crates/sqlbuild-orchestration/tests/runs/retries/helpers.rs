@@ -458,3 +458,41 @@ pub(crate) fn apply_run_family(held: &mut BTreeMap<Uuid, RunRecord>, answer: &Ru
     held.retain(|run_id, _| !answer.full && answer.run_ids.contains(run_id));
     held.extend(answer.runs.iter().map(|run| (run.run_id, run.clone())));
 }
+
+/// Report `claim`'s run as started, each of `nodes` as it ended, then the run's `outcome`.
+pub(crate) async fn report_member(
+    store: &ControlStore,
+    claim: &RunClaim,
+    (nodes, outcome): (
+        &[crate::runs::tests::test_types::ChainNode],
+        crate::runs::models::RunOutcome,
+    ),
+) {
+    use crate::runs::models::RunChange;
+
+    report(store, claim, RunChange::Started).await;
+    for (node, ended, cause, message) in nodes {
+        let change = RunChange::NodeFinished {
+            node_key: (*node).into(),
+            outcome: *ended,
+            rows_affected: None,
+            table_rows: None,
+            no_change_reason: None,
+            error_code: None,
+            skipped_because_of: cause.map(str::to_owned),
+            error_message: message.map(str::to_owned),
+            phase: None,
+            action: None,
+            warnings: Vec::new(),
+            soft_skip: false,
+        };
+        report(store, claim, change).await;
+    }
+    let finished = RunChange::Finished {
+        outcome,
+        reason: "worker finished".into(),
+        reason_code: None,
+        exit_code: Some(0),
+    };
+    report(store, claim, finished).await;
+}

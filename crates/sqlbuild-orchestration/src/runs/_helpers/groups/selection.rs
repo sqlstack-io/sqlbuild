@@ -105,7 +105,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
         .unwrap_or_default()
 }
 
-/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Those are each upstream job's latest attempt that had ended when this run was claimed, so a retry of one that starts later changes nothing here; an upstream job with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended.
+/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended.
 pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -114,7 +114,11 @@ pub(crate) async fn upstream_outcomes(
         return Ok((transaction, Vec::new()));
     };
     let (transaction, group) = load_group(transaction, parent_id).await?;
-    let upstream: BTreeSet<&str> = member_dependencies(&group, name);
+    let members: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
+    let upstream: BTreeSet<&str> = member_dependencies(&group, name)
+        .into_iter()
+        .filter(|job| members.contains(job))
+        .collect();
     if upstream.is_empty() {
         return Ok((transaction, Vec::new()));
     }
@@ -140,7 +144,7 @@ pub(crate) async fn upstream_outcomes(
         ],
     )
     .await?;
-    let mut attempts: BTreeMap<String, (Uuid, RunStatus)> = BTreeMap::new();
+    let mut attempts: Vec<(String, Uuid, RunStatus)> = Vec::new();
     for row in rows {
         let Some(job) = row["job_key"].as_str().filter(|job| upstream.contains(job)) else {
             continue;
@@ -149,15 +153,16 @@ pub(crate) async fn upstream_outcomes(
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        attempts.insert(job.to_owned(), (run_id, status));
+        attempts.push((job.to_owned(), run_id, status));
     }
-    if let Some(job) = upstream.iter().find(|job| !attempts.contains_key(**job)) {
+    let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
+    if let Some(job) = upstream.iter().find(|job| !ran.contains(**job)) {
         return Err(ControlError::Invalid(format!(
             "{name} runs after {job}, which has not ended"
         )));
     }
-    let mut ended: Vec<EndedNode> = Vec::new();
-    for (job, (run_id, member)) in attempts {
+    let mut ended: BTreeMap<String, EndedNode> = BTreeMap::new();
+    for (job, run_id, member) in attempts {
         let rows;
         (transaction, rows) = query(
             transaction,
@@ -168,16 +173,22 @@ pub(crate) async fn upstream_outcomes(
         )
         .await?;
         ended.extend(rows.into_iter().filter_map(|row| {
-            Some(EndedNode {
-                key: row.get("node_key")?.as_str()?.to_owned(),
-                status: row.get("status")?.as_str()?.to_owned(),
-                skipped_because_of: row["skipped_because_of"].as_str().map(str::to_owned),
-                soft_skip: row["payload"]["change"]["change"]["soft_skip"].as_bool() == Some(true),
-                member,
-                job: Some(job.clone()),
-            })
+            let key: String = row.get("node_key")?.as_str()?.to_owned();
+            Some((
+                key.clone(),
+                EndedNode {
+                    key,
+                    status: row.get("status")?.as_str()?.to_owned(),
+                    skipped_because_of: row["skipped_because_of"].as_str().map(str::to_owned),
+                    soft_skip: row["payload"]["change"]["change"]["soft_skip"].as_bool()
+                        == Some(true),
+                    member,
+                    job: Some(job.clone()),
+                },
+            ))
         }));
     }
+    let ended: Vec<EndedNode> = ended.into_values().collect();
     Ok((transaction, upstream_seeds(&ended, runs_regardless)))
 }
 

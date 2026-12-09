@@ -24,7 +24,9 @@ use crate::runs::tests::retry_helpers::{
     claim_ready, report, run_record, start_group_case, view_only,
 };
 use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
-use crate::runs::tests::test_types::{GroupDependencyTestCase, MemberReaction};
+use crate::runs::tests::test_types::{
+    GroupDependencyTestCase, MemberReaction, MemberRetryScopeTestCase,
+};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -527,4 +529,118 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
         });
     }
     assert_eq!(completed, 8, "both backends run");
+}
+
+#[test]
+fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_learns_how_the_nodes_the_retry_left_out_ended()
+ {
+    use crate::runs::main::requests::request_member_retry::request_member_retry;
+    use crate::runs::models::RetryMemberScope;
+    use crate::runs::tests::retry_helpers::{member_retry, report_member, skipped_because};
+
+    let test_cases = [
+        MemberRetryScopeTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["products"],
+        },
+        MemberRetryScopeTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            scope: RetryMemberScope::UnfinishedNodes,
+            expected_selection: &["products"],
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started =
+                start_group_case(store, ("member_partial_retry.json", false, view_only())).await;
+            let (limits, scope) = (BTreeMap::new(), (started.location_id, "development"));
+            let customers: &[ChainNode] = &[("customers", NodeOutcome::Failed, None, Some("bad"))];
+            report_member(store, &started.staging, (customers, RunOutcome::Failed)).await;
+            advance_groups(store, &started.lease, (&limits, scope))
+                .await
+                .expect("advance");
+            let marts: &[ChainNode] = &[
+                ("products", NodeOutcome::Failed, None, Some("bad")),
+                ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+            ];
+            let first = claim_ready(store, &started).await;
+            report_member(store, &first["marts_job"], (marts, RunOutcome::Failed)).await;
+            advance_groups(store, &started.lease, (&limits, scope))
+                .await
+                .expect("advance");
+            let orders = claim_ready(store, &started).await;
+            let running = &orders["orders_job"];
+            report(store, running, RunChange::Started).await;
+            let retry = member_retry(&started, ("marts_job", test_case.scope));
+            let admin = (&started.context, started.people.0);
+            assert!(
+                request_member_retry(store, admin, &retry)
+                    .await
+                    .expect("retry")
+            );
+            report(store, running, skipped_because("orders", "products")).await;
+            let ended = RunChange::Finished {
+                outcome: RunOutcome::Failed,
+                reason: "worker finished".into(),
+                reason_code: None,
+                exit_code: Some(0),
+            };
+            report(store, running, ended).await;
+            advance_groups(store, &started.lease, (&limits, scope))
+                .await
+                .expect("advance");
+            let retried = claim_ready(store, &started).await;
+            let rebuilt: &[ChainNode] = &[("products", NodeOutcome::Success, None, None)];
+            report_member(store, &retried["marts_job"], (rebuilt, RunOutcome::Success)).await;
+            advance_groups(store, &started.lease, (&limits, scope))
+                .await
+                .expect("advance");
+            let resumed = &claim_ready(store, &started).await["orders_job"];
+            let execution = run_execution(store, (resumed.request.run_id, resumed.claim_id))
+                .await
+                .expect("execution")
+                .expect("claimed");
+            let told: Vec<(String, Option<String>)> = execution
+                .upstream_outcomes
+                .iter()
+                .map(|seed| {
+                    let root = seed.root.as_ref().map(|root| root.node_key.clone());
+                    (seed.node_key.clone(), root)
+                })
+                .collect();
+            assert_eq!(
+                (
+                    retried["marts_job"]
+                        .request
+                        .selection
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                    told
+                ),
+                (
+                    test_case.expected_selection.to_vec(),
+                    vec![
+                        ("customers".to_owned(), Some("customers".to_owned())),
+                        ("inventory".to_owned(), Some("customers".to_owned())),
+                        ("products".to_owned(), None),
+                    ]
+                ),
+                "{}: the retry reran products alone, and orders_job is still told inventory was held back by customers",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
 }

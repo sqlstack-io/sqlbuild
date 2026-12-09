@@ -20,6 +20,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::helpers::{json_column, rows, selected_nodes};
@@ -358,6 +359,12 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                         claim.request.window,
                         Some(RunWindow::Integer { start: -3, end: 11 })
                     );
+                    run_execution(store, (claim.request.run_id, claim.claim_id))
+                        .await
+                        .expect(
+                            "a member reads its execution though a job it runs after was left out",
+                        )
+                        .expect("claimed");
                     selected.extend(claim.request.selection.iter().cloned());
                     succeed(store, &claim).await;
                 }
