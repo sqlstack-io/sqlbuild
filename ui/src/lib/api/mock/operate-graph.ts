@@ -147,7 +147,7 @@ function matchTerm(term: string): Set<string> | null {
 		}
 		return hits;
 	}
-	if (/^\+?(job|run|failed|skipped):/.test(term)) return matchPart(term);
+	if (/^\+?(job|job_group|run|failed|skipped):/.test(term)) return matchPart(term);
 	const up = term.startsWith('+');
 	const down = term.endsWith('+') && term.length > 1;
 	const body = term.replace(/^\+/, '').replace(/\+$/, '');
@@ -250,7 +250,7 @@ export function auditsSelected(select: string): string[] {
 	return [...out];
 }
 
-/** `job:<key>`: the job's nodes, as `operate.ts` resolves them (set there, which imports this module). */
+/** `job:<key>` and `job_group:<key>`: the job's or group's nodes, as `operate.ts` resolves them (set there, which imports this module). */
 let jobNodesOf: (key: string) => string[] = () => [];
 export function setJobResolver(resolve: (key: string) => string[]) {
 	jobNodesOf = resolve;
@@ -264,7 +264,7 @@ function matchPart(part: string): Set<string> | null {
 	const [type, value] = body.includes(':') ? [body.slice(0, body.indexOf(':')), body.slice(body.indexOf(':') + 1)] : ['name', body];
 	const run = type === 'run' || type === 'failed' || type === 'skipped' ? resolveRunId(value) : null;
 	const results = run && 'id' in run ? runResultsOf(run.id) : null;
-	const jobKeys = type === 'job' ? new Set(jobNodesOf(value)) : results ? new Set(type === 'run' ? results.selected : type === 'failed' ? results.failed : results.skipped) : null;
+	const jobKeys = type === 'job' || type === 'job_group' ? new Set(jobNodesOf(value)) : results ? new Set(type === 'run' ? results.selected : type === 'failed' ? results.failed : results.skipped) : null;
 	const base = SNAPSHOT_NODES.filter((n) =>
 		jobKeys ? jobKeys.has(n.key) :
 		type === 'tag' ? n.tags.includes(value) : type === 'kind' ? selectorKind(n) === value : type === 'path' ? inDir(n, value) : n.key === value
