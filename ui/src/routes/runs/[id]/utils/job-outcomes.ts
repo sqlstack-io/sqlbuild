@@ -1,16 +1,19 @@
 import type { GroupRootFailure, Run, RunNode, RunStatus } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
 import { attemptFailure } from '$lib/run/failure';
-import { latestAttempts } from './members';
+import { latestAttempts, type QueuedJob } from './members';
 
 /**
  * A job group's members by outcome, problems first, adding up to every job. A member the server marks blocked
- * failed nothing of its own: it skipped nodes because a node in another job didn't succeed.
+ * failed nothing of its own: it skipped nodes because a node in another job didn't succeed. Once the queue is
+ * read, a queued job is ready (waiting only for a free worker) or waiting on upstream jobs, never just queued.
  */
 export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted'; live?: boolean }[] = [
 	{ text: 'failed', of: ['failed'], tone: 'err' },
 	{ text: 'blocked', of: ['blocked'], tone: 'muted' },
 	{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run', live: true },
+	{ text: 'ready', of: [], tone: 'muted', live: true },
+	{ text: 'waiting on upstream', of: [], tone: 'muted', live: true },
 	{ text: 'queued', of: ['queued'], tone: 'muted', live: true },
 	{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
 	{ text: 'skipped', of: ['skipped'], tone: 'muted' },
@@ -18,10 +21,11 @@ export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err
 ];
 
 /** Each job's outcome by the run ID of its latest attempt; a retried job counts once. */
-export function memberOutcomes(members: readonly Run[]): Map<string, string> {
+export function memberOutcomes(members: readonly Run[], queued: ReadonlyMap<string, QueuedJob> | null = null): Map<string, string> {
 	const out = new Map<string, string>();
 	for (const m of latestAttempts(members)) {
-		const text = JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
+		const q = queued?.get(m.id);
+		const text = q ? (q.upstream ? 'waiting on upstream' : 'ready') : JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
 		if (text) out.set(m.id, text);
 	}
 	return out;

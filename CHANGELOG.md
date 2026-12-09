@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.329.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.328.0...v0.329.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* upgrade the server, its schedulers, every location and every worker together, since older workers can't read new claims:
+
+### Features
+
+* select jobs with job: and job groups with job_group: ([#2085](https://github.com/sqlstack-io/sqlbuild/issues/2085)) ([19383d1](https://github.com/sqlstack-io/sqlbuild/commit/19383d19903b8892ed2ca3010e4e997c2e49e899))
+
 ## [0.328.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.327.0...v0.328.0) (2026-12-08)
 
 

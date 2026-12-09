@@ -30,7 +30,9 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import { countsText, QUEUED_FOLD, timesOf, visibleRows, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import type { QueuedJob } from './utils/members';
+	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import { groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount } from '$lib/format/plural';
 	import { splitMiddle } from '$lib/list/choice';
@@ -56,7 +58,9 @@
 		baseVersion = null,
 		publishedAt = () => null,
 		marks = [],
-		blockers = new Map()
+		blockers = new Map(),
+		queued = null,
+		picked = false
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -90,6 +94,10 @@
 		marks?: { label: string; at: number; title: string }[];
 		/** Why each blocked job was held back, by run ID: the job and the node that failed upstream. */
 		blockers?: ReadonlyMap<string, string>;
+		/** What holds back each queued job, by run ID; null while unread. */
+		queued?: ReadonlyMap<string, QueuedJob> | null;
+		/** The tree holds only the jobs a header figure picked: none of them fold away. */
+		picked?: boolean;
 	} = $props();
 
 	const ROW = 27;
@@ -177,7 +185,7 @@
 		const at = new Map(held.map((id, i) => [id, i]));
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
-	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys }));
+	const lines = $derived(visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), selected: ticking ? null : selectedKeys, queued, picked }));
 	// A new state or search opens everything it matches again, rows closed under the last one too.
 	// svelte-ignore state_referenced_locally
 	let narrowing = `${stateFilter}|${ui.search.trim()}`;
@@ -297,6 +305,23 @@
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
 	const preparing = (r: TreeRow) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
 	const key = (l: VisibleRow) => (l.kind === 'fold' ? l.id : l.row.id);
+	/** Each fold's name and, in the timeline, why its jobs wait. */
+	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
+		[QUEUED_FOLD]: { label: (jobs) => `${jobs} jobs queued`, why: 'waiting for a slot or their upstream jobs' },
+		[NEXT_FOLD]: { label: (jobs) => `Next: waiting for a worker (${jobs})`, why: 'ready: each starts as soon as a worker is free' },
+		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
+	};
+	/** How many of this group run's jobs hold a worker now, while it runs; null for a run without jobs. The location's worker limit isn't reported. */
+	const workers = $derived(live && tree.some((r) => r.kind === 'job') ? tree.filter((r) => r.kind === 'job' && (r.run?.status === 'running' || r.run?.status === 'launched' || r.run?.status === 'unresponsive')).length : null);
+	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */
+	function retryBar(q: QueuedJob, run: NonNullable<TreeRow['run']>) {
+		const prior = q.retry!.prior;
+		const queuedAt = sec(Date.parse(run.queuedAt))!;
+		const from = prior.startedAt ? sec(Date.parse(prior.startedAt)) : null;
+		const to = prior.endedAt ? sec(Date.parse(prior.endedAt))! : queuedAt;
+		const failed = `Attempt ${prior.memberAttempt ?? 1} failed${prior.endedAt ? ` at ${formatStamp(prior.endedAt)}` : ''}`;
+		return { from, to, queuedAt, failed, queued: `Retry queued ${formatStamp(run.queuedAt)}, waiting for a worker`, room: Math.max(0, (1 - (nowSec - ui.v0) / span) * trackWidth - 6) };
+	}
 </script>
 
 <svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
@@ -315,6 +340,7 @@
 			</span>
 		{/if}
 		<span class="grow"></span>
+		{#if workers !== null}<span class="workers" data-testid="worker-strip" title="Workers this run's jobs hold now; the location's worker limit isn't reported">Workers: {workers} running</span>{/if}
 		{#if mode === 'timeline'}
 			<Button variant="outline" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(1 / 1.5)}><MinusIcon size={14} /></Button>
 			<Button variant="outline" size="icon-sm" aria-label="Zoom in" onclick={() => zoom(1.5)}><PlusIcon size={14} /></Button>
@@ -381,23 +407,25 @@
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
 					{#if line.kind === 'fold'}
-						<!-- The queued jobs, folded into one line until opened. -->
+						{@const label = FOLDS[line.id].label(line.jobs)}
+						<!-- Queued jobs, folded into one line until opened: all of them, or those ready and those waiting on upstream jobs. -->
 						<!-- A click anywhere on the line opens or closes it; its caret is the keyboard's way. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id} onclick={(e) => onrow(e, () => toggleOpen(QUEUED_FOLD, line.open))}>
+						<div class="line fold s-waiting" role="treeitem" aria-selected="false" aria-level={1} aria-expanded={line.open} data-row={line.id} onclick={(e) => onrow(e, () => toggleOpen(line.id, line.open))}>
 							<div class="name" style:--depth={0}>
-								<!-- raw-button: opens or closes the queued jobs -->
-								<button class="caret" aria-label={line.open ? 'Close the queued jobs' : 'Open the queued jobs'} onclick={() => toggleOpen(QUEUED_FOLD, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
+								<!-- raw-button: opens or closes the folded jobs -->
+								<button class="caret" aria-label={line.open ? `Close ${label}` : `Open ${label}`} onclick={() => toggleOpen(line.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								<span class="sb-mark" data-state="waiting"></span>
-								<span class="label">{line.jobs} jobs queued</span>
+								<span class="label">{label}</span>
 								<span class="counts"><span class="total">{groupedCount(line.nodes)}</span></span>
 							</div>
-							{#if mode === 'timeline'}<div class="track"><span class="note waiting">waiting for a slot or their upstream jobs</span></div>{/if}
+							{#if mode === 'timeline'}<div class="track"><span class="note waiting">{FOLDS[line.id].why}</span></div>{/if}
 						</div>
 					{:else}
 						{@const r = line.row}
 						{@const parts = splitMiddle(r.label)}
-						{@const bar = mode === 'timeline' ? barOf(r) : null}
+						{@const q = r.kind === 'job' ? queued?.get(r.runId) : undefined}
+						{@const bar = mode === 'timeline' && !q?.retry ? barOf(r) : null}
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
 						     detail; the caret and the name are the keyboard's way. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
@@ -422,12 +450,18 @@
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
+									{#if q?.retry}<span class="retry" data-testid="retry-mark" title="Retries attempt {q.retry.prior.memberAttempt ?? 1}: {queueNote(q, r.run!, now)}"><RotateCwIcon size={11} />retry</span>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
 							</div>
 							{#if mode === 'timeline'}
 								<div class="track">
-									{#if bar}
+									{#if q?.retry}
+										{@const rb = retryBar(q, r.run!)}
+										{#if rb.from !== null}<span class="span attempt-failed" style:--s={rb.from} style:--e={rb.to} title={rb.failed}></span>{/if}
+										<span class="span queued-wait" style:--s={rb.queuedAt} style:--e={nowSec} title={rb.queued}></span>
+										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{queueNote(q, r.run!, now)} · {countsOf(r.counts)}</span>
+									{:else if bar}
 										{#if bar.segments}
 											<span class="gaps" style:--s={bar.s} style:--e={bar.e} title={bar.title}></span>
 											{#each bar.segments as [a, b] (a)}<span class="span" style:--s={a} style:--e={b} title={bar.title}></span>{/each}
@@ -440,6 +474,8 @@
 										<span class="note waiting" title={nodeWaitTechnical([{ nodeKey: r.node!.nodeKey, runId: holder }])}>waiting for the claim, held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if jobNames.get(holder)}{` (${jobNames.get(holder)})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
+									{:else if q && !q.upstream}
+										<span class="note waiting">{queueNote(q, r.run!, now)} · {countsOf(r.counts)}</span>
 									{:else if r.kind !== 'node'}
 										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
@@ -463,6 +499,33 @@
 		display: inline-flex;
 		flex: none;
 		color: var(--sb-warning);
+	}
+	/* A queued job that retries a failed attempt: beside its name, in the tone of what it retries. */
+	.retry {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 3px;
+		padding: 0 5px;
+		border: 1px solid color-mix(in srgb, var(--sb-error) 45%, var(--border));
+		border-radius: 3px;
+		color: var(--sb-error);
+		font-size: 11px;
+		line-height: 16px;
+	}
+	/* The retry's last attempt on its row, failed, then its wait in the queue, hatched, until a worker takes it. */
+	.span.attempt-failed {
+		background: var(--sb-error);
+	}
+	.span.queued-wait {
+		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-text-faint) 60%, transparent);
+	}
+	/* How many of the run's jobs hold a worker, beside the tree's tools. */
+	.workers {
+		color: var(--muted-foreground);
+		font-size: 12px;
+		white-space: nowrap;
 	}
 	/* A job that started on another version than its run: quiet, mono, beside its name. */
 	.version {

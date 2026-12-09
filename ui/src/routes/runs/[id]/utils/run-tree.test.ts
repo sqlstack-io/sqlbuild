@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, QUEUED_FOLD, runTree, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import type { QueuedJob } from './members';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
@@ -30,7 +31,7 @@ function rollup(row: TreeRow, below = false): Pick<TreeRow, 'counts' | 'start' |
 }
 
 const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
-const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.jobs} jobs queued · ${r.nodes}]` : r.row.label}`);
+const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.row.label}`);
 
 describe('runTree', () => {
 	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
@@ -197,12 +198,44 @@ describe('visibleRows', () => {
 		const jobs = [run('q1', 'queued_a', 'queued'), run('done', 'done_job', 'success'), run('q2', 'queued_b', 'queued'), run('busy', 'busy_job', 'running'), run('bad', 'bad_job', 'failed')];
 		const nodes = [node('q1', 'qa', 'pending'), node('q2', 'qb', 'pending'), node('q2', 'qc', 'pending'), node('done', 'd', 'success', 1, 2), node('busy', 'b', 'running', 2), node('bad', 'x', 'failed', 1, 2)];
 		const jobTree = runTree(jobs, nodes, new Map());
-		expect(labels(visibleRows(jobTree, view()))).toEqual(['busy_job', 'bad_job', 'done_job', '[2 jobs queued · 3]']);
-		expect(labels(visibleRows(jobTree, view({ open: new Set([QUEUED_FOLD]) })))).toEqual(['busy_job', 'bad_job', 'done_job', '[2 jobs queued · 3]', '  queued_a', '  queued_b']);
+		expect(labels(visibleRows(jobTree, view()))).toEqual(['busy_job', 'bad_job', 'done_job', '[fold:queued: 2 jobs · 3]']);
+		expect(labels(visibleRows(jobTree, view({ open: new Set([QUEUED_FOLD]) })))).toEqual(['busy_job', 'bad_job', 'done_job', '[fold:queued: 2 jobs · 3]', '  queued_a', '  queued_b']);
 		expect(labels(visibleRows(jobTree, view({ search: 'queued_b' })))[0]).toBe('queued_b');
 		// One queued job is a row of its own: a fold of one hides nothing.
 		const one = runTree(jobs.filter((j) => j.id !== 'q2'), nodes.filter((n) => n.runId !== 'q2'), new Map());
 		expect(labels(visibleRows(one, view())).at(-1)).toBe('queued_a');
+	});
+
+	it('once the queue is read, shows the jobs ready to start under the running ones, retries first, and folds those waiting on upstream jobs last', () => {
+		const jobs = [run('up', 'upstream_job', 'queued'), run('done', 'done_job', 'success'), run('ready', 'ready_job', 'queued'), run('busy', 'busy_job', 'running'), run('again', 'retry_job', 'queued'), run('bad', 'bad_job', 'failed')];
+		const wide = Array.from({ length: 1200 }, (_, i) => node('up', `u${i}`, 'pending'));
+		const nodes = [...wide, node('ready', 'r', 'pending'), node('again', 'a1', 'pending'), node('again', 'a2', 'pending'), node('done', 'd', 'success', 1, 2), node('busy', 'b', 'running', 2), node('bad', 'x', 'failed', 1, 2)];
+		const prior = run('first', 'retry_job', 'failed');
+		// The retry is further back in the queue than the other ready job, and still comes first.
+		const queued = new Map<string, QueuedJob>([
+			['up', { upstream: true, position: 1, retry: null }],
+			['ready', { upstream: false, position: 2, retry: null }],
+			['again', { upstream: false, position: 3, retry: { prior, failed: 2 } }]
+		]);
+		const jobTree = runTree(jobs, nodes, new Map());
+		expect(labels(visibleRows(jobTree, view({ queued })))).toEqual(['busy_job', '[fold:next: 2 jobs · 3]', '  retry_job', '  ready_job', 'bad_job', 'done_job', '[fold:upstream: 1 jobs · 1200]']);
+		expect(labels(visibleRows(jobTree, view({ queued, closed: new Set([NEXT_FOLD]), open: new Set([UPSTREAM_FOLD]) })))).toEqual(['busy_job', '[fold:next: 2 jobs · 3]', 'bad_job', 'done_job', '[fold:upstream: 1 jobs · 1200]', '  upstream_job']);
+		// With nothing running, the ready jobs still come first; with none ready, there is no section for them.
+		const idle = runTree(jobs.filter((j) => j.id !== 'busy'), nodes, new Map());
+		expect(labels(visibleRows(idle, view({ queued })))[0]).toBe('[fold:next: 2 jobs · 3]');
+		expect(labels(visibleRows(jobTree, view({ queued: new Map([...queued].map(([id, q]) => [id, { ...q, upstream: true }])) })))).toEqual(['busy_job', 'bad_job', 'done_job', '[fold:upstream: 3 jobs · 1203]']);
+		// The jobs a header figure picked are rows of their own.
+		const picked = runTree(jobs.filter((j) => j.id === 'up' || j.id === 'ready'), nodes, new Map());
+		expect(labels(visibleRows(picked, view({ queued, picked: true })))).toEqual(['ready_job', 'upstream_job']);
+	});
+
+	it("words a ready job's place: a retry with its failed nodes, its position, and when it was queued", () => {
+		const now = Date.parse('2026-11-28T15:00:00');
+		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
+		const prior = run('first', 'retry_job', 'failed');
+		expect(queueNote({ upstream: false, position: 1, retry: { prior, failed: 12 } }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
+		expect(queueNote({ upstream: false, position: null, retry: { prior, failed: 1 } }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
+		expect(queueNote({ upstream: false, position: 4, retry: null }, queuedRun, now)).toBe('#4 · queued 14:06');
 	});
 
 	it('narrows to one state, opening the branches that hold it', () => {
