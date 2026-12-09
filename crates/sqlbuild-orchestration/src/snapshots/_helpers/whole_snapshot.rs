@@ -20,6 +20,8 @@ use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Every store's decoded snapshots; snapshot IDs are unique, so stores never share an entry.
 pub(crate) static SNAPSHOT_NODES: SnapshotNodeCache = SnapshotNodeCache::new();
+/// Allows one background decode of a new publication at a time, so readers never queue behind several of them for the budget.
+pub(crate) static WARMING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 const MIB: u64 = 1024 * 1024;
 

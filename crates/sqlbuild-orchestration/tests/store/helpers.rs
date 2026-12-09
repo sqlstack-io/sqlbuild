@@ -11,7 +11,7 @@ const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
 
-/// `measure` run in a child process running only `test`, a test's full path, so no other test touches the process-wide state it measures; `None` without PostgreSQL. The child runs `measure` itself and prints its result for the parent.
+/// `measure` run in a child process running only `test`, a test's full path, so no other test touches the process-wide state it measures; `None` without PostgreSQL. The child runs `measure` itself and prints its result for the parent. The calling test must have exactly one case, because the parent reads the child's first result.
 pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
     test: &str,
     measure: impl FnOnce() -> Option<T>,
