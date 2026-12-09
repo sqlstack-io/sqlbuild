@@ -48,6 +48,16 @@ describe('member outcomes of a group run', () => {
 			ok_job: 'succeeded'
 		});
 	});
+
+	it('calls a queued job ready or waiting on upstream once the queue is read, and queued until then', () => {
+		const queuedMembers = [member('a', 'a_job', 'queued'), member('b', 'b_job', 'queued'), member('ok', 'ok_job', 'success')];
+		const queued = new Map([
+			['a', { upstream: false, position: 1, retry: null }],
+			['b', { upstream: true, position: 2, retry: null }]
+		]);
+		expect([...memberOutcomes(queuedMembers, queued).values()]).toEqual(['ready', 'waiting on upstream', 'succeeded']);
+		expect([...memberOutcomes(queuedMembers).values()]).toEqual(['queued', 'queued', 'succeeded']);
+	});
 });
 
 describe('root causes of a group run', () => {

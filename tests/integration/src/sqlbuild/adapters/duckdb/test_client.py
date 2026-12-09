@@ -19,6 +19,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     ExpressionInferenceProfile,
     QueryResult,
+    ReplacementKey,
     RowDiffColumnResult,
     RowDiffResult,
     RowDiffSampleRow,
@@ -765,7 +766,7 @@ def test_given_statement_recorder_when_creating_table_then_records_expected_sql(
                 "INSERT INTO recorded_delete_insert SELECT * FROM "
                 "(VALUES (1, 'new')) AS t(id, val)",
             ),
-            unique_key="id",
+            unique_key=("id",),
         )
     ],
     ids=lambda case: case.description,
@@ -785,8 +786,8 @@ def test_given_statement_recorder_when_delete_inserting_then_records_expected_sq
         connection=connection,
         destination=test_case.target,
         sql=test_case.sql,
-        unique_key=test_case.unique_key or "id",
         statement_recorder=recorder,
+        key=ReplacementKey(columns=test_case.unique_key or ("id",)),
     )
 
     actual_statements: tuple[str, ...] = tuple(event.content for event in recorder.snapshot())
@@ -1105,7 +1106,7 @@ def test_given_existing_table_when_appending_then_row_count_increases(
                 "INSERT INTO di_target VALUES (1, 'old'), (2, 'keep')",
             ),
             sql="SELECT * FROM (VALUES (1, 'new')) AS t(id, val)",
-            unique_key="id",
+            unique_key=("id",),
             expected_row_count=2,
             expected_updated_value="new",
         ),
@@ -1116,7 +1117,7 @@ def test_given_existing_table_when_appending_then_row_count_increases(
                 "INSERT INTO di_target VALUES (1, 'dup_a'), (1, 'dup_b'), (2, 'keep')",
             ),
             sql="SELECT * FROM (VALUES (1, 'fixed')) AS t(id, val)",
-            unique_key="id",
+            unique_key=("id",),
             expected_row_count=2,
             expected_updated_value="fixed",
         ),
@@ -1135,8 +1136,8 @@ def test_given_target_when_delete_inserting_then_matching_rows_replaced(
         connection=connection,
         destination="di_target",
         sql=test_case.sql,
-        unique_key=test_case.unique_key,
         statement_recorder=StatementRecorder(),
+        key=ReplacementKey(columns=test_case.unique_key),
     )
     count: int = count_relation_rows(adapter=adapter, connection=connection, relation="di_target")
     updated_val: Any = connection.execute("SELECT val FROM di_target WHERE id = 1").fetchone()
@@ -1737,7 +1738,7 @@ def test_given_invalid_tolerance_when_diffing_rows_then_raises_clear_error(
             ),
             target="atomic_di",
             source_sql="SELECT * FROM (VALUES (1, NULL)) AS t(id, val)",
-            unique_key="id",
+            unique_key=("id",),
             verify_sql="SELECT id, val FROM atomic_di ORDER BY id",
             expected_rows_after_failure=((1, "keep"), (2, "keep")),
         ),
@@ -1758,8 +1759,8 @@ def test_given_failing_insert_when_delete_inserting_then_original_rows_preserved
             connection=connection,
             destination=test_case.target,
             sql=test_case.source_sql,
-            unique_key=test_case.unique_key,
             statement_recorder=StatementRecorder(),
+            key=ReplacementKey(columns=test_case.unique_key),
         )
 
     actual: tuple[tuple[object, ...], ...] = tuple(
@@ -1781,7 +1782,7 @@ def test_given_failing_insert_when_delete_inserting_then_original_rows_preserved
             ),
             target="atomic_dic",
             source_sql="SELECT * FROM (VALUES (1, NULL, '2024-01-01')) AS t(id, val, cursor_ts)",
-            unique_key="id",
+            unique_key=("id",),
             verify_sql="SELECT id, val FROM atomic_dic ORDER BY id",
             expected_rows_after_failure=((1, "keep"), (2, "keep")),
         ),
@@ -1806,6 +1807,7 @@ def test_given_failing_insert_when_delete_insert_cursor_then_original_rows_prese
             cursor_start="2024-01-01",
             cursor_end="2024-01-03",
             statement_recorder=StatementRecorder(),
+            key=ReplacementKey(columns=()),
         )
 
     actual: tuple[tuple[object, ...], ...] = tuple(
@@ -1825,7 +1827,7 @@ def test_given_failing_insert_when_delete_insert_cursor_then_original_rows_prese
             ),
             target="swap_left",
             source_sql="",
-            unique_key="",
+            unique_key=(),
             verify_sql="SELECT val FROM swap_left",
             expected_rows_after_failure=(("left",),),
         ),

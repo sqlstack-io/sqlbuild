@@ -140,8 +140,10 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
     started_step(DISCOVERING);
-    let discovered: Bound<'py, PyAny> =
-        discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?;
+    let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
+        supplied if !supplied.is_none() => supplied,
+        _ => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
+    };
     let as_target: Bound<'py, PyAny> = native_field(request, "as_target")?;
     validate_preview_target(
         py,

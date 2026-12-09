@@ -166,7 +166,7 @@ class DeleteInsertTestCase:
     description: str
     setup_sql: tuple[str, ...]
     sql: str
-    unique_key: str | tuple[str, ...]
+    unique_key: tuple[str, ...]
     expected_row_count: int
     expected_updated_value: str
 
@@ -242,7 +242,7 @@ class RecorderWriteTestCase:
     target: str
     sql: str
     expected_recorded_statements: tuple[str, ...]
-    unique_key: str | tuple[str, ...] | None = None
+    unique_key: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -251,7 +251,7 @@ class TransactionalAtomicityTestCase:
     setup_sql: tuple[str, ...]
     target: str
     source_sql: str
-    unique_key: str | tuple[str, ...]
+    unique_key: tuple[str, ...]
     expected_rows_after_failure: tuple[tuple[object, ...], ...]
     verify_sql: str
 
