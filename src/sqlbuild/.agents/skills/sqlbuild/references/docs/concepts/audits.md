@@ -65,7 +65,10 @@ MODEL (
 );
 ```
 
-[Declared keys](models/keys.md) add these audits for you.
+Each one is named after its columns, here `unique__region__order_id` and
+`relationships__region__customer_id`, in build output and in `target/compiled/`, so two of them on
+one model stay apart. Set `name` to choose another. [Declared keys](models/keys.md) add
+these audits for you.
 
 The built-in names are reserved. A project generic audit named `not_null`, `unique`,
 `accepted_values` or `relationships` fails compilation with `P003`, naming the file to rename.

@@ -58,7 +58,7 @@ pub(crate) fn primary_key<N: AuthoredNode>(
             )));
     }
     let listed: Option<Vec<String>> = entry(block, KEYS_PRIMARY_ENTRY)
-        .map(|value| column_list(value, site, "keys primary", declared))
+        .map(|value| column_list(value, site, "keys primary", Some(declared)))
         .transpose()?;
     match (marked.first(), listed) {
         (Some(column), Some(_)) => Err(site
@@ -110,12 +110,12 @@ fn quoted(names: &[&str]) -> String {
         .join(", ")
 }
 
-/// A non-empty list of distinct column names, each one the table declares when `declared` is not empty.
+/// A non-empty list of distinct column names, each one of the `declared` columns when given.
 fn column_list<N: AuthoredNode>(
     value: &N,
     site: Site<'_>,
     what: &str,
-    declared: &[String],
+    declared: Option<&[String]>,
 ) -> Result<Vec<String>, ConfigError> {
     let invalid = || site.error(&format!("{what} must be a non-empty list of column names"));
     if !matches!(value.kind(), NodeKind::List | NodeKind::Tuple) {
@@ -135,7 +135,7 @@ fn column_list<N: AuthoredNode>(
         if !seen.insert(name.to_lowercase()) {
             return Err(site.error(&format!("{what} names column '{name}' twice")));
         }
-        if !declared.is_empty()
+        if let Some(declared) = declared
             && !declared
                 .iter()
                 .any(|column| column.eq_ignore_ascii_case(name))
@@ -172,8 +172,9 @@ fn foreign_key<N: AuthoredNode>(
         .map(|text| text.trim().to_owned())
         .filter(|text| is_target_call(text))
         .ok_or_else(shape)?;
-    let columns: Vec<String> = column_list(columns, site, "keys foreign columns", declared)?;
-    let fields: Vec<String> = column_list(fields, site, "keys foreign fields", &[])?;
+    let known: Option<&[String]> = (!declared.is_empty()).then_some(declared);
+    let columns: Vec<String> = column_list(columns, site, "keys foreign columns", known)?;
+    let fields: Vec<String> = column_list(fields, site, "keys foreign fields", None)?;
     if columns.len() != fields.len() {
         return Err(site.error(&format!(
             "keys foreign names {} columns but {} fields for {to}; list one field for each column",
@@ -202,6 +203,28 @@ pub(crate) fn argument_text<N: AuthoredNode>(audit: &ParsedAudit<N>, name: &N) -
         .iter()
         .find(|(key, _)| key.is_text(&name))
         .map(|(_, value)| value.text().unwrap_or_else(|| value.python_str()))
+}
+
+/// Whether `audit`'s argument named like `name` lists the same names as `declared`, ignoring case.
+pub(crate) fn same_names<N: AuthoredNode>(audit: &ParsedAudit<N>, name: &N, declared: &N) -> bool {
+    let Some(name) = name.text() else {
+        return false;
+    };
+    audit
+        .arguments
+        .iter()
+        .find(|(key, _)| key.is_text(&name))
+        .and_then(|(_, value)| lowered_names(value))
+        .is_some_and(|authored| Some(authored) == lowered_names(declared))
+}
+
+/// The lower-cased names a list or tuple holds, or `None` when one is not a name.
+fn lowered_names<N: AuthoredNode>(value: &N) -> Option<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for item in value.items() {
+        names.push(item.text()?.to_lowercase());
+    }
+    Some(names)
 }
 
 /// Whether two reference calls name the same target, ignoring whitespace.

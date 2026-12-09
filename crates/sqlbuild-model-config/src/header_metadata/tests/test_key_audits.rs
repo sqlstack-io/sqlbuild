@@ -94,6 +94,44 @@ fn given_declared_keys_when_attaching_audits_then_each_runs_once_at_error_severi
             expected_audits: "order_id Bool(false) not_null:@error | line_no Bool(false) not_null:@error | customer_id -  | region -  | unique:columns@error,relationships:columns+to+fields@error",
         },
         KeyAuditsTestCase {
+            description: "a model audit naming the key in another case backs it; other fields do not",
+            columns: map(&[
+                ("order_id", plain()),
+                ("line_no", plain()),
+                ("customer_id", plain()),
+                ("region", plain()),
+            ]),
+            audits: Value::List(vec![
+                map(&[(
+                    "unique",
+                    map(&[
+                        ("columns", names(&["Order_ID", "LINE_NO"])),
+                        ("severity", Value::Str("warn")),
+                    ]),
+                )]),
+                map(&[(
+                    "relationships",
+                    map(&[
+                        ("columns", names(&["customer_id", "region"])),
+                        ("to", customers()),
+                        ("fields", names(&["id", "region"])),
+                    ]),
+                )]),
+            ]),
+            keys: map(&[
+                ("primary", names(&["order_id", "line_no"])),
+                (
+                    "foreign",
+                    Value::List(vec![map(&[
+                        ("columns", names(&["customer_id", "region"])),
+                        ("to", customers()),
+                        ("fields", names(&["id", "region_code"])),
+                    ])]),
+                ),
+            ]),
+            expected_audits: "order_id Bool(false) not_null:@error | line_no Bool(false) not_null:@error | customer_id -  | region -  | unique:columns@error,relationships:columns+to+fields,relationships:columns+to+fields@error",
+        },
+        KeyAuditsTestCase {
             description: "an audit with thresholds cannot back a key",
             columns: map(&[(
                 "order_id",

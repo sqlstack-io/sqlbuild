@@ -10,11 +10,12 @@ use sqlbuild_analysis::compiled_project::main::merge_call_site_references::merge
 use sqlbuild_analysis::compiled_project::models::SchemaColumnFact;
 use sqlbuild_attachments::audits::main::attached_model_reference_error::attached_model_reference_error;
 use sqlbuild_attachments::audits::main::audit_reference_error::audit_reference_error;
+use sqlbuild_attachments::audits::main::key_audit_name::key_audit_name;
 use sqlbuild_attachments::audits::main::render_attached_audit::render_attached_audit;
 use sqlbuild_attachments::audits::main::resolve_audit_policies::resolve_audit_policies;
 use sqlbuild_attachments::audits::main::singular_audit_resources::singular_audit_resources;
 use sqlbuild_attachments::audits::models::{
-    AuditAttachment, AuditRendering, PolicySource, SingularAuditResources,
+    ArgumentValue, AuditAttachment, AuditRendering, PolicySource, SingularAuditResources,
 };
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
@@ -387,6 +388,7 @@ impl<'py> AuditScope<'_, 'py> {
         if let Some(column) = column {
             implicit.push((COLUMN_ARGUMENT.to_owned(), column.to_owned()));
         }
+        let explicit: Vec<(String, ArgumentValue)> = instance.arguments()?;
         let rendering: AuditRendering = render_attached_audit(
             &AuditAttachment {
                 owner_label: owner_file.to_owned(),
@@ -396,7 +398,7 @@ impl<'py> AuditScope<'_, 'py> {
                 sql_body: definition.block.sql_body.clone(),
                 evidence_sql: definition.block.evidence_sql.clone(),
                 implicit_arguments: implicit,
-                explicit_arguments: instance.arguments()?,
+                explicit_arguments: explicit.clone(),
                 has_thresholds,
                 threshold_error,
                 instance_severity,
@@ -442,7 +444,10 @@ impl<'py> AuditScope<'_, 'py> {
         let evidence_limit: Py<PyAny> = instance.field("evidence_limit")?.unbind();
         let always_run: bool = instance.field(ALWAYS_RUN_KEY)?.is_truthy()?;
         let usages: Py<PyTuple> = PyTuple::new(py, usages)?.unbind();
-        let name: Option<String> = instance.field("name")?.extract()?;
+        let name: Option<String> = match instance.field("name")?.extract()? {
+            Some(name) => Some(name),
+            None => key_audit_name((&definition_name, definition.builtin), &explicit),
+        };
         let description: Option<String> = instance.field("description")?.extract()?;
         let meta: Option<JsonValue> = self.meta(instance, &label)?;
         Ok(AttachedAudit {

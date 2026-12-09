@@ -12,6 +12,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DeclaredKeyCompileErrorE2ETestCase,
     DeclaredKeysBuildE2ETestCase,
+    ModelKeyAuditNamesE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     CLEAN_ORDER_KEY_CUSTOMERS,
@@ -38,7 +39,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             customer_rows=f"{CLEAN_ORDER_KEY_CUSTOMERS}, ('eu', 1)",
             order_rows=CLEAN_ORDER_KEY_ORDERS,
             expected_exit_code=1,
-            expected_failed_audits=("unique",),
+            expected_failed_audits=("unique__region__customer_id",),
             expected_order_key_audit_runs=0,
         ),
         DeclaredKeysBuildE2ETestCase(
@@ -46,7 +47,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             customer_rows=CLEAN_ORDER_KEY_CUSTOMERS,
             order_rows=f"{CLEAN_ORDER_KEY_ORDERS}, (4, 'us', 7)",
             expected_exit_code=1,
-            expected_failed_audits=("relationships",),
+            expected_failed_audits=("relationships__region__customer_id",),
             expected_order_key_audit_runs=1,
         ),
         DeclaredKeysBuildE2ETestCase(
@@ -141,6 +142,64 @@ def test_given_invalid_primary_key_column_when_compiling_then_compile_fails(
 
     assert result.returncode != 0
     assert test_case.expected_fragment in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ModelKeyAuditNamesE2ETestCase(
+            description="a duplicate on the authored key fails that audit, by its own name",
+            order_rows="('eu', 1, 1), ('us', 1, 1)",
+            expected_failed_audits=("unique__order_id__line_no",),
+        ),
+        ModelKeyAuditNamesE2ETestCase(
+            description="a duplicate on the declared key fails the key's audit, by its own name",
+            order_rows="('eu', 1, 1), ('eu', 1, 2)",
+            expected_failed_audits=("unique__region__order_id",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_two_model_level_unique_audits_when_building_then_each_keeps_its_own_name_and_sql(
+    test_case: ModelKeyAuditNamesE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="declared_keys_project",
+        repo_files={
+            "sqlbuild_project.toml": DECLARED_KEYS_PROJECT_TOML,
+            "sql/models/orders.sql": dedent(
+                f"""
+                MODEL (description "Order lines.",
+                  materialized table,
+                  columns (
+                    region (type VARCHAR),
+                    order_id (type INTEGER),
+                    line_no (type INTEGER),
+                  ),
+                  keys (primary [region, order_id]),
+                  audits [unique (columns [order_id, line_no])],
+                );
+
+                SELECT * FROM (VALUES {test_case.order_rows}) AS t(region, order_id, line_no)
+                """
+            ).strip()
+            + "\n",
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"),
+        project_dir=project_dir,
+    )
+
+    failed: list[str] = re.findall(r"^\s+audit\s+(.+?)\s+FAIL\b", result.stdout, re.MULTILINE)
+    compiled: Path = project_dir / "target/compiled/sql/audits/generic/orders"
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert tuple(failed) == test_case.expected_failed_audits
+    assert "GROUP BY region, order_id" in (compiled / "unique__region__order_id.sql").read_text()
+    assert "GROUP BY order_id, line_no" in (compiled / "unique__order_id__line_no.sql").read_text()
 
 
 if __name__ == "__main__":

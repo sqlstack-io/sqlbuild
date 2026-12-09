@@ -209,11 +209,12 @@ fn names(
     Ok(names)
 }
 
-/// The names `(one, list)` passes: the list, or the one text value as a list of one.
+/// The names `(one, list)` passes, as a list; a column-level audit passing neither misses `one`.
 fn one_or_list(
     attachment: &AuditAttachment,
     arguments: &[(String, ArgumentValue)],
     (one, list): (&str, &str),
+    column_level: bool,
 ) -> Result<Vec<String>, String> {
     let single: Option<&ArgumentValue> = arguments
         .iter()
@@ -225,6 +226,10 @@ fn one_or_list(
             attachment.owner_label, attachment.definition_name
         )),
         (Some(ArgumentValue::Text(name)), false) => Ok(vec![name.clone()]),
+        (None, false) if column_level => Err(format!(
+            "{} is missing argument '{one}' for generic audit '{}'",
+            attachment.owner_label, attachment.definition_name
+        )),
         _ => names(attachment, arguments, list),
     }
 }
@@ -262,8 +267,13 @@ pub(crate) fn key_arguments(
     if !relationships && !is_builtin(attachment, UNIQUE_AUDIT) {
         return Ok(Vec::new());
     }
-    let columns: Vec<String> =
-        one_or_list(attachment, arguments, (COLUMN_ARGUMENT, COLUMNS_ARGUMENT))?;
+    let column_level: bool = arguments.iter().any(|(name, _)| name == COLUMN_ARGUMENT);
+    let columns: Vec<String> = one_or_list(
+        attachment,
+        arguments,
+        (COLUMN_ARGUMENT, COLUMNS_ARGUMENT),
+        column_level,
+    )?;
     let present: Vec<String> = columns
         .iter()
         .map(|column| format!("{column} IS NOT NULL"))
@@ -281,8 +291,12 @@ pub(crate) fn key_arguments(
     if !relationships {
         return Ok(derived);
     }
-    let fields: Vec<String> =
-        one_or_list(attachment, arguments, (FIELD_ARGUMENT, FIELDS_ARGUMENT))?;
+    let fields: Vec<String> = one_or_list(
+        attachment,
+        arguments,
+        (FIELD_ARGUMENT, FIELDS_ARGUMENT),
+        column_level,
+    )?;
     if columns.len() != fields.len() {
         return Err(format!(
             "{} audit '{}' names {} columns but {} fields; list one field for each column",

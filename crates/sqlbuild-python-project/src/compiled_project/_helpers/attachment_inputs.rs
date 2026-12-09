@@ -56,7 +56,7 @@ pub(crate) type AttachSqlTests = fn(
     SqlTestSettings,
 ) -> PyResult<AttachedSqlTests>;
 
-/// Attaches the project's audits; returns their views and the built-in shadow warnings.
+/// Attaches the project's audits and returns their views.
 pub(crate) type AttachAudits = for<'py> fn(
     &Bound<'py, NativeCompiledProject>,
     Vec<AuditFileRow>,

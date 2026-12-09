@@ -1,7 +1,9 @@
 //! The model audits a `keys` block's composite primary key and its foreign keys require.
 
 use crate::errors::ConfigError;
-use crate::header_metadata::_helpers::keys::{argument_text, ensure_audit, key_audit, same_target};
+use crate::header_metadata::_helpers::keys::{
+    argument_text, ensure_audit, key_audit, same_names, same_target,
+};
 use crate::header_metadata::_helpers::text::{Site, entry};
 use crate::header_metadata::constants::{
     FOREIGN_COLUMNS_ENTRY, FOREIGN_FIELDS_ENTRY, KEYS_FOREIGN_ENTRY, KEYS_PRIMARY_ENTRY,
@@ -29,14 +31,13 @@ pub fn attach_model_key_audits<N: AuthoredNode>(
     if let Some(primary) = entry(&block, KEYS_PRIMARY_ENTRY)
         && primary.items().len() > 1
     {
-        let listed: String = primary.python_str();
         let wanted = key_audit(
             &vocabulary.unique,
             vec![(vocabulary.columns.clone(), primary.clone())],
             vocabulary,
         );
         audits = ensure_audit(audits, wanted, site, |audit| {
-            argument_text(audit, &vocabulary.columns).is_some_and(|text| text == listed)
+            same_names(audit, &vocabulary.columns, primary)
         })?;
     }
     let foreign: Vec<N> = entry(&block, KEYS_FOREIGN_ENTRY)
@@ -51,7 +52,6 @@ pub fn attach_model_key_audits<N: AuthoredNode>(
         ) else {
             continue;
         };
-        let listed: String = columns.python_str();
         let wanted = key_audit(
             &vocabulary.relationships,
             vec![
@@ -62,8 +62,9 @@ pub fn attach_model_key_audits<N: AuthoredNode>(
             vocabulary,
         );
         audits = ensure_audit(audits, wanted, site, |audit| {
-            argument_text(audit, &vocabulary.columns).is_some_and(|text| text == listed)
+            same_names(audit, &vocabulary.columns, columns)
                 && same_target(argument_text(audit, &vocabulary.to), to.text())
+                && same_names(audit, &vocabulary.fields, fields)
         })?;
     }
     Ok(audits)

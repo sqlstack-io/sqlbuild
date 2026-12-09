@@ -2269,3 +2269,12 @@ class DeclaredOrderChangeE2ETestCase:
     expected_action: str
     # The table's columns in order after the second build.
     expected_columns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ModelKeyAuditNamesE2ETestCase:
+    """Rows for a model with two model-level unique audits, and which one fails."""
+
+    description: str
+    order_rows: str
+    expected_failed_audits: tuple[str, ...]

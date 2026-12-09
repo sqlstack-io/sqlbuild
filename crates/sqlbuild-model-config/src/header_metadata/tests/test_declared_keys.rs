@@ -65,6 +65,12 @@ fn given_column_and_block_keys_when_combining_then_one_primary_key_and_every_for
             expected_keys: "/project/models/orders.sql model keys primary names column 'line_no', which the table does not declare | ",
         },
         DeclaredKeysTestCase {
+            description: "a primary key in a header that declares no columns",
+            columns: map(&[]),
+            keys: map(&[("primary", names(&["order_id", "line_no"]))]),
+            expected_keys: "/project/models/orders.sql model keys primary names column 'order_id', which the table does not declare | ",
+        },
+        DeclaredKeysTestCase {
             description: "more columns than fields in a composite foreign key",
             columns: map(&[("customer_id", plain()), ("region", plain())]),
             keys: map(&[(

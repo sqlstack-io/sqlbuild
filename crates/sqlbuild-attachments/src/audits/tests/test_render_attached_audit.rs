@@ -351,6 +351,15 @@ fn given_key_audits_when_rendering_then_one_column_keeps_its_sql_and_lists_match
             ),
         },
         AttachedAuditTestCase {
+            description: "a column's relationships without field names the missing field",
+            attachment: builtin("relationships", Some("customer_id"), vec![target()]),
+            expected_rendering: AuditRendering::Failed(
+                "sql/models/orders.sql is missing argument 'field' for generic audit \
+                 'relationships'"
+                    .to_owned(),
+            ),
+        },
+        AttachedAuditTestCase {
             description: "a model's unique without columns names the missing list",
             attachment: builtin("unique", None, Vec::new()),
             expected_rendering: AuditRendering::Failed(
