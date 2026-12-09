@@ -236,7 +236,7 @@
 						{/snippet}
 				</SelectionBar>
 			{/if}
-			<div class="flex min-h-0 flex-1">
+			<div class="split flex min-h-0 flex-1">
 				<div class="canvas">
 					{#if def.kind === 'job_group' && !def.groupMembers?.length}
 						<p class="faint graph-wait">{def.groupMembers ? 'This job group has no member jobs.' : "The server doesn't report this job group's member jobs."}</p>
@@ -668,5 +668,24 @@
 		margin: 6px 0 0;
 		color: color-mix(in srgb, var(--sb-warning) 70%, var(--foreground));
 		font-size: 12px;
+	}
+	/* Phones: the graph keeps a fixed height and the details follow it in one scroll. */
+	@media (max-width: 767px) {
+		.split {
+			flex-direction: column;
+			overflow-y: auto;
+		}
+		/* At least 60% of the screen, and all of it when a job group's details are closed. */
+		.canvas {
+			height: 60vh;
+			min-height: 320px;
+			flex: 1 0 auto;
+		}
+		.rail {
+			width: auto;
+			overflow: visible;
+			border-top: 1px solid var(--border);
+			border-left: 0;
+		}
 	}
 </style>

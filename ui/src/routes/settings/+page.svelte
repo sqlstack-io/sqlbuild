@@ -121,6 +121,19 @@
 	.columns.single {
 		grid-template-columns: minmax(0, 640px);
 	}
+	/* Phones: Access follows Server and Retention instead of squeezing beside them, and a retention
+	   setting's description wraps so its value stays on screen. */
+	@media (max-width: 767px) {
+		.columns {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.columns :global(.cell-desc) {
+			white-space: normal;
+		}
+		.columns :global(.num) {
+			white-space: nowrap;
+		}
+	}
 	.err {
 		color: var(--sb-error);
 		font-size: 12.5px;

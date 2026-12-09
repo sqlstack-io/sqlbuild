@@ -486,3 +486,34 @@ pub(super) fn overlap_python_graph() -> PythonSelectionGraph {
         paths: vec![("raw_orders".to_owned(), "python/nodes/loaders".to_owned())],
     }
 }
+
+/// The run selection over model m calling udf f, which calls udf g, and model n calling g.
+pub(super) fn function_chain_run(
+    select: &[&str],
+    exclude: &[&str],
+) -> Result<OwnedRun, OwnedFailure> {
+    let graph: ProjectGraph = build_project_graph(&[
+        resource(("udf", "g"), &[], &[], None),
+        resource(("udf", "f"), &[("udf", "g")], &[], None),
+        resource(("model", "m"), &[("udf", "f")], &[], Some("")),
+        resource(("model", "n"), &[("udf", "g")], &[], Some("")),
+    ]);
+    resolve_python_sql_run_selection(
+        SqlSelectionGraph {
+            graph: &graph,
+            loads: &[],
+            sources: &[],
+            allow_warehouse_round_trips: false,
+        },
+        &python_graph(&[]),
+        &owned(select),
+        &owned(exclude),
+    )
+    .map(
+        |RunSelection {
+             sql_keys,
+             python_node_names,
+         }| (sql_keys, python_node_names),
+    )
+    .map_err(failure)
+}

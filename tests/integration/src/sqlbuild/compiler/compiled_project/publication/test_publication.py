@@ -49,13 +49,27 @@ from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
             description="ordinary target",
             target="development",
             expected_generation=2,
-            expected_nodes=frozenset({"model:orders", "model:stg_orders"}),
+            expected_nodes=frozenset(
+                {
+                    "model:int_edge_ticket_tokens",
+                    "model:orders",
+                    "model:stg_orders",
+                    "udf:udf__ticket_token",
+                }
+            ),
         ),
         SnapshotPublicationTestCase(
             description="target requiring URL path encoding",
             target="preview #1",
             expected_generation=2,
-            expected_nodes=frozenset({"model:orders", "model:stg_orders"}),
+            expected_nodes=frozenset(
+                {
+                    "model:int_edge_ticket_tokens",
+                    "model:orders",
+                    "model:stg_orders",
+                    "udf:udf__ticket_token",
+                }
+            ),
         ),
     ],
     ids=lambda case: case.description,
@@ -80,6 +94,14 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
             + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n",
             "sql/models/orders.sql": PUBLISHABLE_FILES["sql/models/orders.sql"].replace(
                 "MODEL (", "MODEL (tags ['edge_case'],", 1
+            ),
+            # DuckShop's excluded-functions job names this model and excludes its functions.
+            "sql/models/int_edge_ticket_tokens.sql": (
+                "MODEL (description 'Ticket tokens.');\nSELECT 1 AS ticket_id\n"
+            ),
+            "sql/functions/sql/udf__ticket_token.sql": (
+                'FUNCTION (\n  description "Token",\n  arguments (ticket_id INTEGER),\n'
+                "  returns INTEGER,\n);\n\nticket_id + 1\n"
             ),
         }
     )

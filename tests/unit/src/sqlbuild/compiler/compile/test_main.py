@@ -2572,34 +2572,6 @@ SELECT 1
             expected_audit_references=(),
         ),
         BuildCompileInputsTestCase(
-            description="warns when project generic audit shadows built-in audit",
-            repo_files=base_repo_files()
-            | {
-                "sql/models/marts/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",
-                "sql/audits/generic/not_null.sql": "AUDIT ();\n\nSELECT 1\n",
-            },
-            selected_target=None,
-            cli_vars=None,
-            run_id=None,
-            expected_model_schema_names=("orders",),
-            expected_model_config_values=({},),
-            expected_model_query_sqls=("select 1",),
-            expected_model_path_defaults=(None,),
-            expected_seed_names=(),
-            expected_source_names=(),
-            expected_test_sql_bodies=(),
-            expected_audit_sql_bodies=(),
-            expected_effective_target_name=None,
-            expected_effective_connection={},
-            expected_effective_vars={},
-            expected_model_references=((),),
-            expected_audit_references=(),
-            expected_diagnostic_codes=("P003",),
-            expected_diagnostic_messages=(
-                "project audit 'not_null' overrides built-in audit 'not_null'",
-            ),
-        ),
-        BuildCompileInputsTestCase(
             description="generates clickstate style run ids when none are provided",
             repo_files=base_repo_files()
             | {
@@ -3322,6 +3294,20 @@ def test_given_rejected_reference_calls_when_building_compile_inputs_then_report
 @pytest.mark.parametrize(
     "test_case",
     [
+        BuildCompileInputsErrorTestCase(
+            description="raises when a project generic audit reuses a built-in audit name",
+            repo_files=base_repo_files()
+            | {
+                "sql/models/marts/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",
+                "sql/audits/generic/not_null.sql": "AUDIT ();\n\nSELECT 1\n",
+            },
+            selected_target=None,
+            run_id=None,
+            expected_error_fragment=(
+                "sql/audits/generic/not_null.sql defines generic audit 'not_null', which is a "
+                "built-in audit name"
+            ),
+        ),
         BuildCompileInputsErrorTestCase(
             description="raises when a model references an unknown table function",
             repo_files=base_repo_files()

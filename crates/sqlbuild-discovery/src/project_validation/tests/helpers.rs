@@ -21,8 +21,12 @@ pub(super) fn validation_outcome(facts: &ProjectFacts) -> Result<(), String> {
     validate_project_inputs(facts).map_err(|failure: ValidationFailure| failure.to_string())
 }
 
-/// Validation's outcome for one seed CSV holding `csv_text` declared with `columns`.
-pub(super) fn seed_header_outcome(csv_text: &str, columns: &[&str]) -> Result<(), String> {
+/// Validation's outcome for one seed CSV holding `csv_text` declared with `columns`, read with `csv`.
+pub(super) fn seed_header_outcome(
+    csv_text: &str,
+    columns: &[&str],
+    csv: CsvSettings,
+) -> Result<(), String> {
     let directory = tempfile::tempdir().expect("a temporary directory is writable");
     let csv_path = directory.path().join("countries.csv");
     std::fs::write(&csv_path, csv_text).expect("the seed CSV is writable");
@@ -37,7 +41,7 @@ pub(super) fn seed_header_outcome(csv_text: &str, columns: &[&str]) -> Result<()
             seeds: vec![SeedEntryFact {
                 name: "countries".to_owned(),
                 columns: columns.iter().map(|column| (*column).to_owned()).collect(),
-                ..SeedEntryFact::default()
+                csv,
             }],
         }],
         ..ProjectFacts::default()

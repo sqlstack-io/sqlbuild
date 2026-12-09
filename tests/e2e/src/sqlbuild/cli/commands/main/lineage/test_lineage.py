@@ -568,16 +568,14 @@ def test_given_diamond_dependencies_when_rendering_lineage_tree_then_output_stay
             expected_selected_functions=0,
         ),
         SharedSelectorCliTestCase(
-            description="path and tag intersection",
+            description="path and tag intersection, without functions only upstream models call",
             selector="path:sql/models/marts,tag:acceptance",
             expected_node_ids=(
                 "model:daily_activity_rollup",
                 "model:hourly_activity_with_daily_context",
-                "udf:is_completed_order",
-                "udf:is_completed_order_py",
             ),
             expected_selected_models=2,
-            expected_selected_functions=2,
+            expected_selected_functions=0,
         ),
     ),
     ids=lambda case: case.description,

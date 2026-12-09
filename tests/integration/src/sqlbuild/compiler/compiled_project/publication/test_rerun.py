@@ -14,12 +14,24 @@ import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    FunctionRerunTestCase,
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    control_query,
     scheduled_worker,
     selected_nodes,
+    started_and_frozen_functions,
     wait_for_run,
+)
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    person_login,
+    person_request,
+    provision_person,
+)
+
+_EXCLUDED_FUNCTIONS_RERUN: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/excluded_functions_rerun"
 )
 
 
@@ -134,6 +146,184 @@ def test_given_a_failed_group_when_retrying_from_failure_then_successful_nodes_a
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
             assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
             assert warehouse.sql("SELECT amount FROM inventory").fetchall() == [(71,)]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FunctionRerunTestCase(
+            description="a job that excludes its functions leaves them to the warehouse, as does its rerun",
+            exclude='exclude = "kind:function"\n',
+            expected_selections=(["model:broken_orders", "model:orders"], ["model:broken_orders"]),
+            expected_functions=[],
+        ),
+        FunctionRerunTestCase(
+            description="a job that excludes nothing creates the functions its models call, as does its rerun",
+            exclude="",
+            expected_selections=(
+                ["model:broken_orders", "model:orders", "udf:order_double"],
+                ["model:broken_orders", "udf:order_double"],
+            ),
+            expected_functions=["udf:order_double"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_job_whose_model_calls_a_function_when_it_runs_and_reruns_from_failure_then_each_run_creates_exactly_the_functions_it_froze(
+    test_case: FunctionRerunTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration/excluded_functions_rerun")
+    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 11 AS amount",
+        warehouse_query="SELECT amount FROM broken_orders",
+        expected_status="success",
+        expected_rows=[(34,)],
+        files={
+            "sql/models/broken_orders.sql": (edge_cases / "broken_orders.sql").read_text(),
+            "sql/functions/sql/order_double.sql": (edge_cases / "order_double.sql").read_text(),
+            "orchestration/jobs/staging_job.toml": (edge_cases / "staging_job.toml")
+            .read_text()
+            .replace('exclude = "kind:function"\n', test_case.exclude),
+        },
+        default_job_files={},
+        queued=("staging_job",),
+        # The function another job created, which an excluding job calls.
+        warehouse_setup=lambda database: (
+            duckdb.connect(str(database))
+            .execute("CREATE MACRO main.order_double(amount) AS amount * 2")
+            .close()
+        ),
+    )
+    with scheduled_worker(tmp_path, monkeypatch, worker_case) as worker:
+        source: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="staging_job"
+        )
+        # It fails only at its cast, not as a run that would write what it did not freeze.
+        assert (source["status"], source["status_reason"]) == (
+            "failed",
+            "model:broken_orders failed in staging (R002)",
+        ), worker.log.read_text()
+        with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
+            warehouse.execute("CREATE TABLE retry_ready AS SELECT 1 AS id")
+        run_id: str = str(uuid4())
+        requested: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "admin",
+                "--database-env",
+                "SQLBUILD_SCHEDULER_TEST_STORE",
+                "rerun-run",
+                source["run_id"],
+                "--run-id",
+                run_id,
+                "--from-failure",
+                "--reason",
+                "Rerun the failed orders after fixing warehouse input.",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert requested.returncode == 0, requested.stderr
+        rerun: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+        assert rerun["status"] == "success", worker.log.read_text()
+        assert (selected_nodes(worker.api, source), selected_nodes(worker.api, rerun)) == (
+            test_case.expected_selections
+        )
+        database: str = f"sqlite://{worker.control_store}"
+        assert started_and_frozen_functions(database, rerun["run_id"]) == (
+            test_case.expected_functions,
+            test_case.expected_functions,
+        ), worker.log.read_text()
+        assert started_and_frozen_functions(database, source["run_id"]) == (
+            test_case.expected_functions,
+            test_case.expected_functions,
+        ), worker.log.read_text()
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        assert warehouse.sql(worker_case.warehouse_query).fetchall() == worker_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            description="a named model's rerun on a group run",
+            model_sql="SELECT 11 AS amount",
+            warehouse_query="SELECT amount FROM broken_orders",
+            expected_status="success",
+            expected_rows=[(34,)],
+            files={
+                "sql/models/broken_orders.sql": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "broken_orders.sql"
+                ).read_text(),
+                "sql/functions/sql/order_double.sql": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "order_double.sql"
+                ).read_text(),
+                "orchestration/jobs/staging_job.toml": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "staging_job.toml"
+                )
+                .read_text()
+                .replace('exclude = "kind:function"\n', ""),
+                "orchestration/job_groups/annual_orders_job_group.toml": (
+                    'name = "annual_orders_job_group"\n'
+                    'description = "Stage orders."\n'
+                    'jobs = ["staging_job"]\n'
+                ),
+            },
+            default_job_files={},
+            queued=("annual_orders_job_group",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_group_when_a_person_reruns_a_named_model_then_its_member_rebuilds_the_function_the_model_calls(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        test_case,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
+        source: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        assert source["status"] == "failed", worker.log.read_text()
+        with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
+            warehouse.execute("CREATE TABLE retry_ready AS SELECT 1 AS id")
+        admin: dict[str, Any] = provision_person(
+            tmp_path / "control", "create-user", "orders-admin"
+        )
+        run_id: str = str(uuid4())
+        assert person_request(
+            worker.api,
+            "/api/control/runs/rerun",
+            body={
+                "run_id": run_id,
+                "source_run_id": source["run_id"],
+                "from_failure": False,
+                "reason": "Rerun the orders after fixing warehouse input.",
+                "priority": 0,
+                "nodes": ["model:broken_orders"],
+            },
+            session=person_login(worker.api, admin["name"]),
+        ) == {"applied": True}
+        rerun: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
+        assert rerun["status"] == "success", worker.log.read_text()
+        database: str = f"sqlite://{worker.control_store}"
+        ((child,),) = control_query(
+            database, "SELECT run_id FROM sqb_runs WHERE parent_run_id=?", run_id
+        )
+        # The member rebuilds the function its model calls, as a rerun of the job alone does.
+        assert started_and_frozen_functions(database, child) == (
+            ["udf:order_double"],
+            ["udf:order_double"],
+        ), worker.log.read_text()
+    with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
+        assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
 
 @pytest.mark.parametrize(

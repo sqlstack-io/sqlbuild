@@ -80,7 +80,8 @@
 {:else}
 	{#if DEMO}
 		<div class="bg-primary fixed inset-x-0 top-0 z-50 h-8 truncate px-4 text-center text-[12.5px] leading-8 text-white">
-			A read-only demo: DuckShop recorded on <code>sqb dev</code>. Run <code>sqb dev</code> in your own project to start runs and change settings.
+			<!-- Phones show the first sentence only, so it isn't cut off. -->
+			A read-only demo: DuckShop recorded on <code>sqb dev</code>. <span class="max-md:hidden">Run <code>sqb dev</code> in your own project to start runs and change settings.</span>
 		</div>
 	{/if}
 	<div class="flex overflow-hidden {DEMO ? 'mt-8 h-[calc(100vh-2rem)]' : 'h-screen'}">

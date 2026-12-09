@@ -16,7 +16,7 @@ use crate::compiled_project::types::SourceSettings;
 use std::sync::OnceLock;
 
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
+use pyo3::prelude::{Bound, PyResult, Python};
 
 use crate::compiled_project::models::NativeCompiledProject;
 use crate::resource_views::models::NativeAuditInput;
@@ -56,13 +56,12 @@ pub(crate) type AttachSqlTests = fn(
     SqlTestSettings,
 ) -> PyResult<AttachedSqlTests>;
 
-/// Attaches the project's audits; returns their views and the built-in shadow warnings.
-pub(crate) type AttachAudits =
-    for<'py> fn(
-        &Bound<'py, NativeCompiledProject>,
-        Vec<AuditFileRow>,
-        AuditSettings,
-    ) -> PyResult<(Vec<NativeAuditInput>, Vec<Bound<'py, PyAny>>)>;
+/// Attaches the project's audits and returns their views.
+pub(crate) type AttachAudits = for<'py> fn(
+    &Bound<'py, NativeCompiledProject>,
+    Vec<AuditFileRow>,
+    AuditSettings,
+) -> PyResult<Vec<NativeAuditInput>>;
 
 /// The installed attachment runs.
 pub(crate) fn resource_attachment() -> PyResult<&'static ResourceAttachment> {

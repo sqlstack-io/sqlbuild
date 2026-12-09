@@ -154,6 +154,22 @@ pub(super) const FUNCTIONS_PROJECT: &[ResourceSpec] = &[
     ),
 ];
 
+/// Functions called at two depths of a model chain, and a function a function calls.
+pub(super) const CALLED_FUNCTIONS_PROJECT: &[ResourceSpec] = &[
+    ("udf", "fmt", &[], &[], None),
+    ("udf", "tax", &[("udf", "fmt")], &[], None),
+    ("udf", "rate", &[], &[], None),
+    ("model", "staging", &[("udf", "rate")], &[], None),
+    (
+        "model",
+        "mart",
+        &[("model", "staging"), ("udf", "tax")],
+        &[],
+        None,
+    ),
+    ("model", "report", &[("model", "mart")], &[], None),
+];
+
 pub(super) fn orders_graph() -> ProjectGraph {
     project_graph(ORDERS_PROJECT)
 }

@@ -103,7 +103,7 @@ MODEL (description "Test model orders.",
   columns (
     order_id (type VARCHAR),
   ),
-  audits [not_null (column order_id, always_run true)],
+  audits [present (column order_id, always_run true)],
 );
 
 select * from __source("raw_orders")
@@ -127,7 +127,7 @@ seeds:
 """.strip()
                 + "\n",
                 "sql/seeds/country_codes.csv": "code\nUS\n",
-                "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql": "AUDIT ();\n\n"
+                "sql/models/staging/_sqlbuild/_audits/generic/present.sql": "AUDIT ();\n\n"
                 'SELECT @column FROM __ref("@model") WHERE @column IS NULL\n',
                 "tests/unit/orders_test.sql": """
 TEST ();
@@ -155,7 +155,7 @@ SELECT 1
             expected_seed_target_qualified_names=(None,),
             expected_seed_logical_schemas=("analytics",),
             expected_seed_logical_databases=(None,),
-            expected_audit_names=("not_null",),
+            expected_audit_names=("present",),
             expected_audit_scope_deps=(
                 (CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="orders"),),
             ),

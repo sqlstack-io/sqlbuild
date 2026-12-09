@@ -182,6 +182,12 @@
 	const barClass = (r: Bar) => (r.status === 'projected' ? 'scheduled' : r.status === 'success' ? 'ok' : r.status);
 
 	let innerW = $state(1600);
+	// A narrow scale labels every second or third tick, so the times don't run into each other; gridlines stay on every tick.
+	// The stride counts from the epoch, not the window's start, so the same hours keep their labels as the window moves.
+	// The width comes from a resize observer (`contentRect`), not a `clientWidth` read, which would force a layout on mount.
+	let scaleRect = $state<DOMRectReadOnly>();
+	const scaleW = $derived(scaleRect?.width ?? 0);
+	const labelEvery = $derived(scaleW ? Math.max(1, Math.ceil((ticks.length * 44) / scaleW)) : 1);
 	let hover = $state<{ run: Bar; x: number; y: number } | null>(null);
 	const clock = (t: number) =>
 		new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -191,7 +197,7 @@
 	}
 </script>
 
-<div class="tl" class:fill={scroll && maxHeight == null} style:--sticky-top="{stickyTop}px" style:--tl-gutter={gutter}>
+<div class="tl" class:fill={scroll && maxHeight == null} style:--sticky-top="{stickyTop}px" style:--tl-gutter-fit={gutter}>
 	<div class="tl-controls">
 		{#if showSearch}
 			<label class="tl-search">
@@ -212,7 +218,7 @@
 	<div class="tl-scroll" class:sb-scroll={scroll} class:static={!scroll} style:max-height={maxHeight ? `${maxHeight}px` : undefined}>
 		<div class="tl-head">
 			<div class="gutter">Jobs <span>{jobs.length}</span></div>
-			<div class="scale">
+			<div class="scale" bind:contentRect={scaleRect}>
 				<div class="days">
 					{#each days as d (d.label)}<span style:left="{d.left}%">{d.label}</span>{/each}
 					{#if nowPct >= 0 && nowPct <= 100}
@@ -225,7 +231,7 @@
 					{/if}
 				</div>
 				<div class="ticks">
-					{#each ticks.filter((t) => pct(t.t) < 97 && Math.abs(pct(t.t) - nowPct) > 3) as t (t.t)}<span style:left="{pct(t.t)}%">{t.label}</span>{/each}
+					{#each ticks.filter((t) => Math.round(t.t / WINDOWS[windowKey].tick) % labelEvery === 0 && pct(t.t) < 97 && Math.abs(pct(t.t) - nowPct) > 3) as t (t.t)}<span style:left="{pct(t.t)}%">{t.label}</span>{/each}
 					{#if nowPct >= 0 && nowPct <= 100}<em class="now-tag" style:left="{nowPct}%">Now</em>{/if}
 				</div>
 			</div>
@@ -320,7 +326,8 @@
 		initial-value: 200px;
 	}
 	.tl {
-		--tl-gutter: 200px;
+		--tl-gutter-fit: 200px;
+		--tl-gutter: var(--tl-gutter-fit);
 		display: flex;
 		font-size: 12.5px;
 		min-height: 0;
@@ -616,5 +623,17 @@
 	}
 	.tl-tip .mono {
 		font: 11.5px var(--font-mono);
+	}
+	/* Phones: search on its own row above the window and arrows, and job names take at most 40% of the width. */
+	@media (max-width: 767px) {
+		.tl {
+			--tl-gutter: min(var(--tl-gutter-fit), 40vw);
+		}
+		.tl-controls {
+			flex-wrap: wrap;
+		}
+		.tl-search {
+			width: 100%;
+		}
 	}
 </style>

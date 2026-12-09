@@ -1,6 +1,6 @@
 //! Real control-store integration coverage; both engines exercise the same public contract.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -467,7 +467,8 @@ fn function_snapshot(location_id: Uuid) -> SnapshotInput {
                 "model:stg_orders".into(),
                 node("model", &["udf:order_double"]),
             ),
-            ("udf:order_double".into(), node("udf", &[])),
+            ("udf:order_double".into(), node("udf", &["udf:order_round"])),
+            ("udf:order_round".into(), node("udf", &[])),
             (
                 "source:raw_orders".into(),
                 node("source", &["loader:orders_loader"]),
@@ -497,10 +498,10 @@ fn function_snapshot(location_id: Uuid) -> SnapshotInput {
     }
 }
 
-/// `selection` with the functions a build of it plans, on a published `function_snapshot`.
+/// `selection` with the functions a build of it plans, on a published `function_snapshot`, gaining only `allowed` functions.
 pub(super) async fn needed_functions_on_snapshot(
     backend: Backend,
-    selection: &[&str],
+    (selection, allowed): (&[&str], &[&str]),
 ) -> Option<Vec<String>> {
     use crate::snapshots::main::write_sets::needed_functions::needed_functions;
 
@@ -510,13 +511,16 @@ pub(super) async fn needed_functions_on_snapshot(
     let location = create_location(store, "orders", "test-admin")
         .await
         .expect("create test location");
-    let published = publish_snapshot(store, &function_snapshot(location))
-        .await
-        .expect("publish");
+    let snapshot = function_snapshot(location);
+    let published = publish_snapshot(store, &snapshot).await.expect("publish");
+    let allowed: BTreeSet<String> = allowed.iter().map(|key| (*key).to_owned()).collect();
     let needed = needed_functions(
         store,
         published.snapshot_id,
-        &selection.iter().map(|key| (*key).to_owned()).collect(),
+        (
+            &selection.iter().map(|key| (*key).to_owned()).collect(),
+            &allowed,
+        ),
     )
     .await
     .expect("needed functions");

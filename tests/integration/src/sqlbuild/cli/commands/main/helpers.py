@@ -897,6 +897,21 @@ def write_project_files(*, project_dir: Path, files: dict[str, str]) -> None:
         _ = path.write_text(contents, encoding="utf-8")
 
 
+def refuse_registration(self: object, **_: object) -> None:
+    """A stand-in for an adapter's Python function registration that always fails."""
+
+    raise RuntimeError("registration refused")
+
+
+def sql_function_file(*, name: str, body: str) -> str:
+    """A one-argument SQL function file that returns an integer."""
+
+    return (
+        f'FUNCTION (\n  description "{name}",\n  arguments (amount INTEGER),\n'
+        f"  returns INTEGER,\n);\n\n{body}\n"
+    )
+
+
 def run_tests_project_files(
     *, target_settings: dict[str, str], settings: str, local_settings: str
 ) -> dict[str, str]:
