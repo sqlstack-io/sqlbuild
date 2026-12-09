@@ -2247,3 +2247,13 @@ class DeclaredOrderChangeE2ETestCase:
     expected_action: str
     # The table's columns in order after the second build.
     expected_columns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FunctionTargetTemplateE2ETestCase:
+    """A target schema template a function and a model both resolve, and where each lands."""
+
+    description: str
+    target_schema: str
+    expected_function_schema: str
+    expected_model_schema: str

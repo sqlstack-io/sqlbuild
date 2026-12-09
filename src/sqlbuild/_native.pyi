@@ -2040,8 +2040,10 @@ class NativeCompiledProject:
             bool,
             tuple[str | None, str | None],
             tuple[str | None, str | None] | None,
+            tuple[str | None, str | None],
             bool,
             object,
+            str,
         ],
     ) -> list[NativeFunctionInput]: ...
     def record_function_deps(self, deps: list[list[tuple[str, str]]]) -> None: ...
