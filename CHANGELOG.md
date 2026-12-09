@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.335.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.334.0...v0.335.0) (2026-12-09)
+
+
+### Features
+
+* tag every warehouse statement with its command, target, job and run ([#2120](https://github.com/sqlstack-io/sqlbuild/issues/2120)) ([db30c11](https://github.com/sqlstack-io/sqlbuild/commit/db30c11022210684fdbdf80b89764b0b25e2a72f))
+* **ui:** the demo's Cost page has sample history before its recorded day ([#2104](https://github.com/sqlstack-io/sqlbuild/issues/2104)) ([41b5495](https://github.com/sqlstack-io/sqlbuild/commit/41b5495706b5f19c69244487166d3a72dd6b0565))
+
+
+### Bug Fixes
+
+* functions resolve CTX templates in the target schema and database ([#2122](https://github.com/sqlstack-io/sqlbuild/issues/2122)) ([75edd8c](https://github.com/sqlstack-io/sqlbuild/commit/75edd8cb342bf1202e991b7c888b69d9621206a4))
+* **ui:** an open tab loads the new build after a deploy instead of drawing unstyled ([#2115](https://github.com/sqlstack-io/sqlbuild/issues/2115)) ([395d3c9](https://github.com/sqlstack-io/sqlbuild/commit/395d3c97727791be871a117d0cc4dfa67cba1799))
+* **ui:** light mode reads as one surface, with darker secondary text ([#2116](https://github.com/sqlstack-io/sqlbuild/issues/2116)) ([0900eda](https://github.com/sqlstack-io/sqlbuild/commit/0900eda2e80245b39efb5b84e048350ec1c29661))
+* **ui:** Lineage on a phone opens at the readable zoom ([#2124](https://github.com/sqlstack-io/sqlbuild/issues/2124)) ([b0ba570](https://github.com/sqlstack-io/sqlbuild/commit/b0ba570f03d433d878896e7bdfa4f857a21a76ac))
+* **ui:** timeline hour labels keep clear of the Now tag ([#2125](https://github.com/sqlstack-io/sqlbuild/issues/2125)) ([9ad3127](https://github.com/sqlstack-io/sqlbuild/commit/9ad3127f9c472896bc77d810fd812e1e3c8b6dbe))
+
 ## [0.334.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.333.0...v0.334.0) (2026-12-09)
 
 
