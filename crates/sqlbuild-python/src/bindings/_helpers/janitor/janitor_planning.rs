@@ -1,6 +1,7 @@
 //! The janitor cleanup plan: warehouse facts through adapter callbacks, decisions in Rust.
 
 use std::collections::HashSet;
+use std::time::Instant;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -12,6 +13,9 @@ use sqlbuild_analysis::janitor_planning::main::query_diff_artifact_name::query_d
 use sqlbuild_analysis::janitor_planning::main::query_diff_artifact_parts::query_diff_artifact_parts;
 use sqlbuild_analysis::review_command::constants::LEFTOVER_REVIEW_SCHEMA_AGE_DAYS;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
+use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 
 use crate::bindings::_helpers::janitor::janitor_classification::Candidate;
 use crate::bindings::_helpers::janitor::janitor_classification::Policy;
@@ -171,6 +175,12 @@ fn review_schema_candidates<'py>(
 }
 
 /// The plan for a project whose target schemas list nothing beyond query-diff artifacts.
+/// Publish the warehouse reads that began at `started` as the run's inspection, and when they ended.
+fn inspected_since(py: Python<'_>, started: Instant) -> PyResult<Instant> {
+    publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
+    Ok(Instant::now())
+}
+
 fn artifact_only_plan<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
     settings: &JanitorSettings,
@@ -215,8 +225,9 @@ pub(crate) fn build_plan<'py>(
     (project, warehouse, own_tables): (&Bound<'py, PyAny>, &Warehouse<'py>, OwnTablesLocation),
     settings: &JanitorSettings,
     scope: &RelationScope,
-) -> PyResult<Bound<'py, PyAny>> {
+) -> PyResult<(Bound<'py, PyAny>, Instant)> {
     let py: Python<'py> = warehouse.py();
+    let started: Instant = Instant::now();
     let managed: Vec<SchemaKey> = collect_target_schemas(project)?;
     let target_schemas: Vec<SchemaKey> = scan_schemas(&managed, scope);
     let mut artifact_schemas: Vec<(Option<String>, String)> = Vec::new();
@@ -253,12 +264,16 @@ pub(crate) fn build_plan<'py>(
             &prune_schemas,
             settings.state_history_versions,
         )?;
-        return artifact_only_plan(
-            (project, warehouse),
-            settings,
-            (artifacts, artifact_skips, scanned),
-            (review_schemas, state_prunes, &now),
-        );
+        let inspected: Instant = inspected_since(py, started)?;
+        return Ok((
+            artifact_only_plan(
+                (project, warehouse),
+                settings,
+                (artifacts, artifact_skips, scanned),
+                (review_schemas, state_prunes, &now),
+            )?,
+            inspected,
+        ));
     }
     let lifecycle: Bound<'py, PyAny> = host_entry(py, LIFECYCLE)?;
     let options: Bound<'py, PyDict> = PyDict::new(py);
@@ -279,6 +294,7 @@ pub(crate) fn build_plan<'py>(
             completed(inspection, target_schemas.len())?;
             Ok((facts, prunes))
         })?;
+    let inspected: Instant = inspected_since(py, started)?;
     let old_names: OldNamePlanning<'py> = plan_old_name_views(
         (project, warehouse),
         (&managed, &facts.relations),
@@ -371,6 +387,7 @@ pub(crate) fn build_plan<'py>(
             ("planned_at", now),
         ],
     )
+    .map(|plan| (plan, inspected))
 }
 
 fn reasons_of(value: &Bound<'_, PyAny>) -> PyResult<Vec<(Key, String)>> {
@@ -456,7 +473,7 @@ pub(crate) fn build_janitor_plan_binding<'py>(
             ))
         })
         .transpose()?;
-    build_plan((&project, &warehouse, own_tables), &settings, &scope)
+    build_plan((&project, &warehouse, own_tables), &settings, &scope).map(|(plan, _)| plan)
 }
 
 /// A strict archive name the janitor expires by its embedded UTC timestamp.
