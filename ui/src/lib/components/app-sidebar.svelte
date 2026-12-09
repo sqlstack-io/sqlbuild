@@ -21,6 +21,13 @@
 	const mainGroups = $derived(visibleGroups.filter((g) => !g.settings));
 	const settingsItems = $derived(visibleGroups.filter((g) => g.settings).flatMap((g) => g.items));
 	const signOut = $derived(signOutFor(app.bootstrap));
+	/** The running SQLBuild release; `sqb dev` is the only server without sign-in. */
+	const toolVersion = $derived.by(() => {
+		const version = app.bootstrap?.serverVersion;
+		if (!version) return null;
+		const where = app.bootstrap?.authMode === 'disabled' ? 'local (sqb dev)' : 'server';
+		return { text: `v${version}`, title: `SQLBuild ${version} · ${where}` };
+	});
 
 	const badgeTone: Record<NavBadge['tone'], string> = {
 		muted: '#707782',
@@ -61,10 +68,14 @@
 
 <aside class="app-sidebar bg-sidebar flex h-full w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)] px-3 py-4">
 	<div class="flex items-center gap-2 px-2 pb-4">
-		<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
-		<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
-		{#if app.bootstrap?.serverVersion}
-			<span class="text-muted-foreground ml-auto text-[11px]" title="Server version">v{app.bootstrap.serverVersion}</span>
+		<span class="grid">
+			<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
+			<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
+			<a href="https://sqlstack.io" target="_blank" rel="noreferrer" class="ms-[34%] whitespace-nowrap font-display text-[11px] leading-[14px] font-medium text-[var(--sb-text-faint)] no-underline hover:text-foreground hover:underline" data-testid="by-sqlstack">by SQLStack</a>
+		</span>
+		{#if toolVersion}
+			<!-- SQLBuild's own release, faint and in mono, unlike the deploy version the top bar shows. -->
+			<span class="ml-auto self-start pt-1 font-mono text-[10px] tracking-wide text-[var(--sb-text-faint)]" title={toolVersion.title} data-testid="tool-version">{toolVersion.text}</span>
 		{/if}
 	</div>
 

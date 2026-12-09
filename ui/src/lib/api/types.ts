@@ -119,7 +119,8 @@ export type Scope = { locationId: string };
 // ---- bootstrap ----
 
 export type Bootstrap = {
-	serverVersion?: string;
+	/** The running SQLBuild version. */
+	serverVersion: string;
 	authMode: AuthMode;
 	/** Where signing out goes when a trusted proxy owns the sign-in. */
 	logoutUrl?: string;
