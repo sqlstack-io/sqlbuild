@@ -184,7 +184,9 @@
 	let innerW = $state(1600);
 	// A narrow scale labels every second or third tick, so the times don't run into each other; gridlines stay on every tick.
 	// The stride counts from the epoch, not the window's start, so the same hours keep their labels as the window moves.
-	let scaleW = $state(0);
+	// The width comes from a resize observer (`contentRect`), not a `clientWidth` read, which would force a layout on mount.
+	let scaleRect = $state<DOMRectReadOnly>();
+	const scaleW = $derived(scaleRect?.width ?? 0);
 	const labelEvery = $derived(scaleW ? Math.max(1, Math.ceil((ticks.length * 44) / scaleW)) : 1);
 	let hover = $state<{ run: Bar; x: number; y: number } | null>(null);
 	const clock = (t: number) =>
@@ -216,7 +218,7 @@
 	<div class="tl-scroll" class:sb-scroll={scroll} class:static={!scroll} style:max-height={maxHeight ? `${maxHeight}px` : undefined}>
 		<div class="tl-head">
 			<div class="gutter">Jobs <span>{jobs.length}</span></div>
-			<div class="scale" bind:clientWidth={scaleW}>
+			<div class="scale" bind:contentRect={scaleRect}>
 				<div class="days">
 					{#each days as d (d.label)}<span style:left="{d.left}%">{d.label}</span>{/each}
 					{#if nowPct >= 0 && nowPct <= 100}
