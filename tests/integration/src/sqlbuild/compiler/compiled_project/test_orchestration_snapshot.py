@@ -1404,10 +1404,18 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                 "sql/models/orders.sql": TYPE_PROOF_FILES["sql/models/orders.sql"].replace(
                     "MODEL (", "MODEL (tags ['edge_case'],", 1
                 ),
+                "sql/models/int_edge_ticket_tokens.sql": (
+                    "MODEL (description 'Ticket tokens.');\nSELECT 1 AS ticket_id\n"
+                ),
+                "sql/functions/sql/udf__ticket_token.sql": (
+                    'FUNCTION (\n  description "Token",\n  arguments (ticket_id INTEGER),\n'
+                    "  returns INTEGER,\n);\n\nticket_id + 1\n"
+                ),
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
                 + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n",
             },
             expected_jobs=(
+                "edge_functions_excluded_job",
                 "edge_snapshot_inventory_job",
                 "edge_snapshot_orders_job",
                 "edge_snapshot_products_job",

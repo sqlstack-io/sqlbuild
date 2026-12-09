@@ -37,16 +37,16 @@ fn given_a_past_run_and_audits_when_resolving_then_run_and_audit_selectors_compo
             ],
         },
         RunSelectorTestCase {
-            description: "skipped: selects what the run skipped, and the functions it needs",
+            description: "skipped: selects what the run skipped, without a function only an unselected model calls",
             select: &["skipped:01a1d3b9"],
             exclude: &[],
-            expected_keys: &["model:order_items", "udf:tax"],
+            expected_keys: &["model:order_items"],
         },
         RunSelectorTestCase {
             description: "an intersection keeps the failed nodes with the tag; audits have no tags",
             select: &["failed:01a1d3b9+,tag:finance"],
             exclude: &[],
-            expected_keys: &["model:order_items", "udf:tax"],
+            expected_keys: &["model:order_items"],
         },
         RunSelectorTestCase {
             description: "an exclusion drops the run's audits",

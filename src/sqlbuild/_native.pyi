@@ -14812,6 +14812,7 @@ class PlanOutput(NativeRecord):
     ignore_audit_failures: bool
     selected_audit_names: tuple[str, ...]
     audits_not_run: dict[str, tuple[str, ...]]
+    connection_functions: tuple[FunctionPlanEntry, ...]
     def __init__(
         self,
         execution_order: tuple[CompiledObjectKey, ...] = ...,
@@ -14852,6 +14853,7 @@ class PlanOutput(NativeRecord):
         ignore_audit_failures: bool = ...,
         selected_audit_names: tuple[str, ...] = ...,
         audits_not_run: dict[str, tuple[str, ...]] = ...,
+        connection_functions: tuple[FunctionPlanEntry, ...] = ...,
     ) -> None: ...
     @property
     def python_source_entries(self) -> dict[str, SourceEntry]: ...

@@ -1,7 +1,7 @@
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::tests::helpers::{
-    DIAMOND_PROJECT, FOLDER_PROJECT, FUNCTIONS_PROJECT, TABLE_FUNCTION_PROJECT, failure, kind,
-    names, path, resolved_names,
+    CALLED_FUNCTIONS_PROJECT, DIAMOND_PROJECT, FOLDER_PROJECT, FUNCTIONS_PROJECT,
+    TABLE_FUNCTION_PROJECT, failure, kind, names, path, resolved_names,
 };
 use crate::graph::tests::test_types::{
     ParseSelectorErrorTestCase, ParseSelectorTestCase, ProjectSelectorErrorTestCase,
@@ -396,6 +396,41 @@ fn given_selectors_when_resolving_then_selects_expected_names() {
             select: &["orders", "customers", "joined"],
             exclude: &["tag:nightly"],
             expected_names: &["customers"],
+        },
+        SelectedNamesTestCase {
+            description: "a model whose unselected upstream calls functions builds none of them",
+            project: CALLED_FUNCTIONS_PROJECT,
+            select: &["report"],
+            exclude: &[],
+            expected_names: &["report"],
+        },
+        SelectedNamesTestCase {
+            description: "a model builds the function it calls and the functions that one calls",
+            project: CALLED_FUNCTIONS_PROJECT,
+            select: &["mart"],
+            exclude: &[],
+            expected_names: &["fmt", "mart", "tax"],
+        },
+        SelectedNamesTestCase {
+            description: "selecting the upstream models adds the functions they call",
+            project: CALLED_FUNCTIONS_PROJECT,
+            select: &["+report"],
+            exclude: &[],
+            expected_names: &["fmt", "mart", "rate", "report", "staging", "tax"],
+        },
+        SelectedNamesTestCase {
+            description: "an excluded kind stays out of the functions a model calls",
+            project: CALLED_FUNCTIONS_PROJECT,
+            select: &["mart"],
+            exclude: &["kind:udf"],
+            expected_names: &["mart"],
+        },
+        SelectedNamesTestCase {
+            description: "an excluded function stays out though a called function calls it",
+            project: CALLED_FUNCTIONS_PROJECT,
+            select: &["mart"],
+            exclude: &["fmt"],
+            expected_names: &["mart", "tax"],
         },
         SelectedNamesTestCase {
             description: "consumer selection adds the table function it reads",

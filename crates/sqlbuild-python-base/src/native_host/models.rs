@@ -278,6 +278,10 @@ impl<'py> Syntax<'py> for Bound<'py, Dialect> {
     fn syntax(&self, name: &str) -> PyResult<Bound<'py, PyAny>> {
         self.get().attribute(self.py(), name)
     }
+
+    fn syntax_value(&self, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        self.syntax(name)?.call0()
+    }
 }
 
 #[pymethods]

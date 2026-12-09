@@ -1,0 +1,6 @@
+# Orders that call a function the job leaves to the warehouse. A server run, and its rerun from
+# failure, plan only the functions the run froze, so neither creates order_double.
+name = "staging_job"
+description = "Stage orders with the functions another job creates."
+select = "orders broken_orders"
+exclude = "kind:function"
