@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use sqlbuild_config::project::main::snippet_help_text::snippet_help_text;
 use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::_helpers::reading::read_failure;
@@ -14,6 +15,8 @@ use crate::project_validation::models::{
 
 /// `csv.field_size_limit()` before any project changes it.
 const DEFAULT_FIELD_LIMIT: usize = 131_072;
+/// The CSV setting that drops the spaces after each delimiter.
+const SKIP_INITIAL_SPACE_SETTING: &str = "skipinitialspace";
 
 fn seed_error(message: String) -> ValidationFailure {
     DiscoveryFailure::new(FailureKind::Seed, message).into()
@@ -40,7 +43,7 @@ pub(crate) fn validate_declared_seed_files(facts: &ProjectFacts) -> Result<(), V
                         entry.name, schema.path
                     )));
                 }
-                [seed] => seed_csv_header(entry, seed, field_limit)?,
+                [seed] => seed_csv_header((entry, &schema.path), seed, field_limit)?,
                 _ => {
                     let paths: Vec<&str> = matching
                         .iter()
@@ -81,8 +84,9 @@ fn unique_seed_csv_names(seeds: &[SeedFileFact]) -> Result<(), ValidationFailure
     Ok(())
 }
 
+/// Check `entry`'s CSV header; `declared_in` is the YAML file the entry is declared in.
 fn seed_csv_header(
-    entry: &SeedEntryFact,
+    (entry, declared_in): (&SeedEntryFact, &str),
     seed: &SeedFileFact,
     field_limit: usize,
 ) -> Result<(), ValidationFailure> {
@@ -112,6 +116,21 @@ fn seed_csv_header(
             )));
         }
     }
+    if entry.csv.skipinitialspace != Some(true)
+        && let Some(padded) = padded_columns(&header, &entry.columns)
+    {
+        let help: String = snippet_help_text(
+            "to read the names without them",
+            &format!("add this to seed '{}' in {declared_in}", entry.name),
+            &[
+                "csv_settings:".to_owned(),
+                format!("  {SKIP_INITIAL_SPACE_SETTING}: true"),
+            ],
+        );
+        return Err(seed_error(format!(
+            "{path} header has leading spaces before {padded}; {help}"
+        )));
+    }
     if header != entry.columns {
         return Err(seed_error(format!(
             "{path} header {} does not match declared seed columns {} for '{}'",
@@ -121,6 +140,24 @@ fn seed_csv_header(
         )));
     }
     Ok(())
+}
+
+/// The columns a header pads with leading spaces, named, when trimming them gives the declared header.
+fn padded_columns(header: &[String], declared: &[String]) -> Option<String> {
+    let trimmed = header.iter().map(|column| column.trim_start_matches(' '));
+    if header.len() != declared.len() || !trimmed.eq(declared.iter().map(String::as_str)) {
+        return None;
+    }
+    let padded: Vec<String> = header
+        .iter()
+        .filter(|column| column.starts_with(' '))
+        .map(|column| format!("'{}'", column.trim_start_matches(' ')))
+        .collect();
+    match padded.as_slice() {
+        [] => None,
+        [column] => Some(format!("column {column}")),
+        columns => Some(format!("columns {}", columns.join(", "))),
+    }
 }
 
 /// Python's `repr` of a tuple of strings.

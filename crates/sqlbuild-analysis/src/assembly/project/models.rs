@@ -165,6 +165,8 @@ pub struct ProjectRequest {
     pub variables: Vec<(String, Variable)>,
     /// Python's `os.environ.get` of every name an `ENV:` template in the request names.
     pub environment: Vec<(String, Option<String>)>,
+    /// The run's id and target name, which a target's templates read as `run.id` and `run.target`.
+    pub run: (Option<String>, Option<String>),
     pub models: Vec<ModelFacts>,
     pub sources: Vec<SourceFacts>,
     pub seeds: Vec<SeedFacts>,

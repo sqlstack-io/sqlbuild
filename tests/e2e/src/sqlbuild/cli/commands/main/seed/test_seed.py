@@ -12,13 +12,22 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.seed._test_types import (
     SeedE2ETestCase,
     SeedJsonOutputTestCase,
+    SeedTargetTemplateE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     prepare_inline_project,
     prepare_waffle_shop,
     query_duckdb,
     run_sqb,
     table_exists,
+)
+
+_SEED_TARGET_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/seed_target_templates"
+_SEED_TARGET_FILES: tuple[str, ...] = (
+    "sql/seeds/countries.csv",
+    "sql/seeds/countries.yml",
+    "sql/models/country_names.sql",
 )
 
 
@@ -125,6 +134,70 @@ def test_given_empty_typed_seed_fields_when_loading_then_persists_nulls(
         sql=f"SELECT mapping_id, mapping_name FROM main.{test_case.expected_seed_name} ORDER BY mapping_id",
     )
     assert tuple(tuple(row) for row in rows) == test_case.expected_data
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SeedTargetTemplateE2ETestCase(
+            description="the target schema reads each resource's logical schema",
+            target_schema="dev_${CTX:model.schema}",
+            expected_schemas={"countries": "dev_raw", "country_names": "dev_marts"},
+        ),
+        SeedTargetTemplateE2ETestCase(
+            description="the target schema reads the run's target",
+            target_schema="${CTX:run.target}_${CTX:model.schema}",
+            expected_schemas={"countries": "dev_raw", "country_names": "dev_marts"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_ctx_target_schema_and_a_quoted_seed_header_when_building_then_each_lands_in_its_schema(
+    test_case: SeedTargetTemplateE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="seed_target_template",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "seed_target_template"\n'
+                'adapter = "duckdb"\n'
+                'default_target = "dev"\n\n'
+                "[targets.dev]\n"
+                f'schema = "{test_case.target_schema}"\n'
+                "[targets.dev.connection]\n"
+                'database = "warehouse.duckdb"\n\n'
+                '[defaults]\nmaterialized = "table"\nschema = "marts"\nseed_schema = "raw"\n'
+            ),
+            **{
+                relative: (_SEED_TARGET_FIXTURE / relative).read_text(encoding="utf-8")
+                for relative in _SEED_TARGET_FILES
+            },
+        },
+    )
+    db_path: Path = project_dir / "warehouse.duckdb"
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    schemas: dict[str, str] = {
+        str(name): str(schema)
+        for name, schema in query_duckdb(
+            db_path=db_path,
+            sql="SELECT table_name, table_schema FROM information_schema.tables "
+            "WHERE table_name IN ('countries', 'country_names')",
+        )
+    }
+    assert schemas == test_case.expected_schemas
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql=f"SELECT code, label FROM {test_case.expected_schemas['country_names']}.country_names "
+        "ORDER BY code",
+    )
+    assert tuple(tuple(row) for row in rows) == (("FR", "France"), ("GB", "United Kingdom"))
 
 
 @pytest.mark.parametrize(
