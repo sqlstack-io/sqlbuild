@@ -6,6 +6,10 @@ import time
 
 import pytest
 
+from sqlbuild.adapter.contract.exceptions import (
+    RunStatementsUnconfirmedError,
+    SqlStatementExecutionError,
+)
 from sqlbuild.adapter.contract.models import RunStatementsCancellation
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
@@ -19,8 +23,11 @@ from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRunJobsTestCase,
+    DatabricksHttpPathTestCase,
     DatabricksRunQueriesTestCase,
     RunStatementsCancellationTestCase,
+    SqlServerKillErrorTestCase,
+    WarehouseUserErrorTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.helpers import (
     ListedJob,
@@ -41,8 +48,21 @@ _RUN_ID: str = "run-7"
             description="duckdb runs in process, so nothing can outlive the run",
             adapter=DuckDbAdapter(),
             principal=None,
-            answers=(),
+            answers=(("duckdb_databases()", (((0,),),)),),
             expected=RunStatementsCancellation(confirmed=True),
+        ),
+        RunStatementsCancellationTestCase(
+            description="duckdb fails closed when an attached database runs statements elsewhere",
+            adapter=DuckDbAdapter(),
+            principal=None,
+            answers=(("duckdb_databases()", (((2,),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's DuckDB statements stopped: 2 attached databases "
+                    "run statements outside this process, which can't be found by run"
+                ),
+            ),
         ),
         RunStatementsCancellationTestCase(
             description="sqlite runs in process, so nothing can outlive the run",
@@ -299,6 +319,25 @@ def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_sto
             expected_all_users=True,
             expected_cancelled=(),
         ),
+        BigQueryRunJobsTestCase(
+            description="another principal's redacted jobs fail closed instead of matching none",
+            principal="loader@shop.iam",
+            worker="etl@shop.iam",
+            jobs=(("job_orders", "run-7"),),
+            job_repr=(),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's BigQuery jobs stopped: they ran as "
+                    "loader@shop.iam, this worker is etl@shop.iam. Listing another principal's "
+                    "jobs needs bigquery.jobs.listAll and cancelling them needs "
+                    "bigquery.jobs.update; grant both to etl@shop.iam, or run with the same "
+                    "credentials."
+                ),
+            ),
+            expected_all_users=True,
+            expected_cancelled=(),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -315,7 +354,12 @@ def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_lab
     monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
     client: RunJobsClient = RunJobsClient(
         jobs=tuple(
-            ListedJob(job_id=job_id, location="EU", labels={"sqlbuild_run": run})
+            ListedJob(
+                job_id=job_id,
+                location="EU",
+                labels={"sqlbuild_run": run},
+                api_repr=dict(test_case.job_repr),
+            )
             for job_id, run in test_case.jobs
         ),
         list_all_denied=test_case.list_all_denied,
@@ -377,7 +421,10 @@ def test_given_databricks_query_history_pages_when_listing_run_queries_then_read
     api: ScriptedRestApi = ScriptedRestApi(test_case.responses)
     monkeypatch.setattr(requests, "request", api.request)
     connection: _DatabricksConnection = _DatabricksConnection(
-        object(), server_hostname="https://shop.cloud.databricks.com/", token="t"
+        object(),
+        server_hostname="https://shop.cloud.databricks.com/",
+        token="t",
+        http_path="/sql/1.0/warehouses/abc123",
     )
 
     found: tuple[str, ...] = connection.run_queries(run_id=_RUN_ID)
@@ -385,3 +432,124 @@ def test_given_databricks_query_history_pages_when_listing_run_queries_then_read
 
     assert found == test_case.expected_found
     assert api.requested[-1] == ("POST", test_case.expected_cancel_url)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksHttpPathTestCase(
+            description="a cluster connection fails closed, since query history lists no cluster",
+            http_path="sql/protocolv1/o/123/0101-abc",
+            expected_error=(
+                "query history lists only SQL warehouse statements, and this connection's "
+                "http_path is not a SQL warehouse; connect through a SQL warehouse"
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_databricks_cluster_connection_when_listing_run_queries_then_fails_closed(
+    test_case: DatabricksHttpPathTestCase,
+) -> None:
+    connection: _DatabricksConnection = _DatabricksConnection(
+        object(),
+        server_hostname="shop.cloud.databricks.com",
+        token="t",
+        http_path=test_case.http_path,
+    )
+
+    with pytest.raises(RunStatementsUnconfirmedError) as raised:
+        connection.run_queries(run_id=_RUN_ID)
+
+    assert str(raised.value) == test_case.expected_error
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseUserErrorTestCase(
+            description="clickhouse fails closed when it can't read which user it is",
+            adapter=ClickHouseAdapter(),
+            expected_result=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's ClickHouse queries stopped: connection reset by peer"
+                ),
+            ),
+        ),
+        WarehouseUserErrorTestCase(
+            description="bigquery fails closed when it can't read which user it is",
+            adapter=BigQueryAdapter(),
+            expected_result=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's BigQuery jobs stopped: connection reset by peer"
+                ),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_the_worker_user_unreadable_when_cancelling_then_fails_closed(
+    test_case: WarehouseUserErrorTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def query(*, connection: object, sql: str, limit: int | None) -> object:
+        del connection, sql, limit
+        raise RuntimeError("connection reset by peer")
+
+    monkeypatch.setattr(test_case.adapter, "query", query)
+
+    result: RunStatementsCancellation = test_case.adapter.cancel_run_statements(
+        connection=object(), run_id=_RUN_ID, principal="etl"
+    )
+
+    assert result == test_case.expected_result
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerKillErrorTestCase(
+            description="a session that ended before its KILL counts as stopped",
+            error_number=6106,
+            expected_result=RunStatementsCancellation(confirmed=True, cancelled=1),
+        ),
+        SqlServerKillErrorTestCase(
+            description="any other KILL error fails closed",
+            error_number=6102,
+            expected_result=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's SQL Server sessions stopped: (6102, 'KILL failed')"
+                ),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_counts(
+    test_case: SqlServerKillErrorTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pymssql
+
+    adapter: SqlServerAdapter = SqlServerAdapter()
+    warehouse: ScriptedWarehouse = ScriptedWarehouse(
+        (("HAS_PERMS_BY_NAME", (((1,),),)), ("dm_exec_sessions", (((55,),), ())))
+    )
+
+    def execute(*, connection: object, sql: str) -> None:
+        del connection
+        error: Exception = pymssql.OperationalError(test_case.error_number, "KILL failed")
+        raise SqlStatementExecutionError(sql=sql, error=error)
+
+    monkeypatch.setattr(adapter, "query", warehouse.query)
+    monkeypatch.setattr(adapter, "execute", execute)
+    clock: list[float] = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    result: RunStatementsCancellation = adapter.cancel_run_statements(
+        connection=object(), run_id=_RUN_ID, principal="etl"
+    )
+
+    assert result == test_case.expected_result

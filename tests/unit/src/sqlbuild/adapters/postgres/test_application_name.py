@@ -32,6 +32,11 @@ from tests.unit.src.sqlbuild.adapters.postgres._test_types import (
             expected_application_name="x" * 48 + " sqlbuild-run-1",
         ),
         PostgresApplicationNameTestCase(
+            description="a non-ASCII user name is cut by the bytes Postgres stores once escaped",
+            config={"host": "db", "application_name": "é" * 40},
+            expected_application_name="é" * 6 + " sqlbuild-run-1",
+        ),
+        PostgresApplicationNameTestCase(
             description="an application_name in conninfo stays first",
             config={"host": "db", "conninfo": "dbname=shop application_name=finance"},
             expected_application_name="finance sqlbuild-run-1",

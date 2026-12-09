@@ -1244,7 +1244,10 @@ class DatabricksAdapter(
             access_token=token.strip(),
         )
         connection: _DatabricksConnection = _DatabricksConnection(
-            raw_connection, server_hostname=server_hostname.strip(), token=token.strip()
+            raw_connection,
+            server_hostname=server_hostname.strip(),
+            token=token.strip(),
+            http_path=http_path.strip(),
         )
         self._initialize_session(
             connection=connection,

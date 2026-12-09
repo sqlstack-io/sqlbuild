@@ -47,3 +47,10 @@ RUN_STATEMENTS_POLL_SECONDS: float = 2.0
 RUN_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_-]+")
 UNRECORDED_PRINCIPAL: str = "an unrecorded user"
 SAME_CREDENTIALS_REMEDY: str = "Run with the same credentials."
+REMOTE_DATABASES_SQL: str = (
+    "SELECT count(*) FROM duckdb_databases() WHERE NOT internal "
+    "AND (type NOT IN ('duckdb', 'sqlite') OR coalesce(path, '') LIKE 'md:%')"
+)
+REMOTE_DATABASES_MESSAGE: str = (
+    "{count} attached databases run statements outside this process, which can't be found by run"
+)

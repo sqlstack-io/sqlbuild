@@ -9,12 +9,14 @@ from sqlbuild.adapter.contract.exceptions import RunStatementsUnconfirmedError
 from sqlbuild.adapters.databricks.classes.tagged_databricks_cursor import TaggedDatabricksCursor
 from sqlbuild.adapters.databricks.constants import (
     CANCEL_STATEMENT_PATH,
+    CLUSTER_HISTORY_MESSAGE,
     QUERY_HISTORY_PAGE_SIZE,
     QUERY_HISTORY_PATH,
     QUERY_TAG_VALUE_CHARACTERS,
     REST_TIMEOUT_SECONDS,
     RUN_QUERY_TAG_KEY,
     UNFINISHED_QUERY_STATUSES,
+    WAREHOUSE_HTTP_PATH_PREFIX,
 )
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
@@ -29,9 +31,15 @@ class _DatabricksConnection:
     """Small wrapper exposing a generic execute method for adapter helpers."""
 
     def __init__(
-        self, raw_connection: Any, *, server_hostname: str | None = None, token: str | None = None
+        self,
+        raw_connection: Any,
+        *,
+        server_hostname: str | None = None,
+        token: str | None = None,
+        http_path: str | None = None,
     ) -> None:
         self.raw_connection: Any = raw_connection
+        self._http_path: str | None = http_path
         self._server_hostname: str | None = server_hostname
         self._token: str | None = token
         self._statement_timeout_set: bool = False
@@ -55,6 +63,8 @@ class _DatabricksConnection:
     def run_queries(self, *, run_id: str) -> tuple[str, ...]:
         """IDs of the unfinished statements tagged with run `run_id` that this user can see."""
 
+        if not (self._http_path or "").lstrip("/").startswith(WAREHOUSE_HTTP_PATH_PREFIX):
+            raise RunStatementsUnconfirmedError(CLUSTER_HISTORY_MESSAGE)
         value: str = run_id[:QUERY_TAG_VALUE_CHARACTERS]
         found: list[str] = []
         for status in UNFINISHED_QUERY_STATUSES:

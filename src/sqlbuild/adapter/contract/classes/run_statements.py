@@ -73,7 +73,10 @@ class RunStatementsMixin:
     ) -> RunStatementsCancellation:
         """Stop the run's statements when this worker ran them; another principal's fail closed."""
 
-        worker: str | None = self._warehouse_user(connection=connection)
+        try:
+            worker: str | None = self._warehouse_user(connection=connection)
+        except Exception as error:
+            return self._unconfirmed(run_id=run_id, statements=statements, detail=str(error))
         if principal is None or principal != worker:
             return self._unconfirmed(
                 run_id=run_id,

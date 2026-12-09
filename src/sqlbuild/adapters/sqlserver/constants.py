@@ -31,3 +31,4 @@ RUN_SESSIONS_SQL: str = (
     "WHERE program_name = N'{program_name}' AND session_id <> @@SPID"
 )
 KILL_SESSION_SQL: str = "KILL {session_id}"
+ENDED_SESSION_ERROR: int = 6106

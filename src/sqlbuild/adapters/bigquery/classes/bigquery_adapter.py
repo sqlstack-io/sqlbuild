@@ -155,6 +155,7 @@ from sqlbuild.adapters.bigquery.constants import (
     NUMERIC_FRACTION_DIGITS,
     NUMERIC_INTEGER_DIGITS,
     OTHER_PRINCIPAL_JOBS_REMEDY,
+    REDACTED_JOB_FIELD,
     SELECT_STATEMENT_TYPE,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
@@ -1591,7 +1592,10 @@ class BigQueryAdapter(
 
         from google.api_core.exceptions import Forbidden
 
-        worker: str | None = self._warehouse_user(connection=connection)
+        try:
+            worker: str | None = self._warehouse_user(connection=connection)
+        except Exception as error:
+            return self._unconfirmed(run_id=run_id, statements="BigQuery jobs", detail=str(error))
         all_users: bool = principal is None or principal != worker
         denied: str = self._other_principal_detail(
             ran_as=principal,
@@ -1602,9 +1606,19 @@ class BigQueryAdapter(
 
         def list_running() -> tuple[tuple[str, str | None], ...]:
             try:
-                return self._run_jobs(connection=connection, label=label, all_users=all_users)
+                jobs: tuple[Any, ...] = self._unfinished_jobs(
+                    connection=connection, all_users=all_users
+                )
             except Forbidden as error:
                 raise RunStatementsUnconfirmedError(denied) from error
+            if any(REDACTED_JOB_FIELD not in job.to_api_repr() for job in jobs):
+                raise RunStatementsUnconfirmedError(denied)
+            name, value = label
+            return tuple(
+                (str(job.job_id), job.location)
+                for job in jobs
+                if (job.labels or {}).get(name) == value
+            )
 
         def cancel(job: tuple[str, str | None]) -> None:
             try:
@@ -1616,16 +1630,13 @@ class BigQueryAdapter(
             run_id=run_id, statements="BigQuery jobs", list_running=list_running, cancel=cancel
         )
 
-    def _run_jobs(
-        self, *, connection: Any, label: tuple[str, str], all_users: bool
-    ) -> tuple[tuple[str, str | None], ...]:
-        name, value = label
+    def _unfinished_jobs(self, *, connection: Any, all_users: bool) -> tuple[Any, ...]:
+        """Pending and running jobs; another user's come without a configuration if redacted."""
+
         jobs: list[Any] = []
         for state in UNFINISHED_JOB_STATES:
             jobs.extend(connection.client.list_jobs(all_users=all_users, state_filter=state))
-        return tuple(
-            (str(job.job_id), job.location) for job in jobs if (job.labels or {}).get(name) == value
-        )
+        return tuple(jobs)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

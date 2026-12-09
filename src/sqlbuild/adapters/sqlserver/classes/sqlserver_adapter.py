@@ -128,6 +128,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
+    ENDED_SESSION_ERROR,
     HIDDEN_SESSIONS_MESSAGE,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
@@ -3035,7 +3036,20 @@ class SqlServerAdapter(
         return tuple(int(str(row[0])) for row in rows)
 
     def _kill_session(self, *, connection: Any, session_id: int) -> None:
-        _ = self.execute(connection=connection, sql=KILL_SESSION_SQL.format(session_id=session_id))
+        """End one session; one that ended since it was listed is already stopped."""
+
+        try:
+            _ = self.execute(
+                connection=connection, sql=KILL_SESSION_SQL.format(session_id=session_id)
+            )
+        except Exception as error:
+            links: tuple[object, ...] = (
+                error,
+                error.__cause__,
+                getattr(error, "original_error", None),
+            )
+            if not any(getattr(link, "args", ())[:1] == (ENDED_SESSION_ERROR,) for link in links):
+                raise
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

@@ -408,6 +408,10 @@ class ListedJob:
     job_id: str
     location: str | None
     labels: dict[str, str]
+    api_repr: dict[str, object]
+
+    def to_api_repr(self) -> dict[str, object]:
+        return self.api_repr
 
 
 def _allow_listing() -> None:
