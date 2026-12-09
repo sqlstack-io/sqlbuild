@@ -11,9 +11,9 @@ use crate::header_metadata::_helpers::text::{
     Site, entry, non_blank_text, optional_bool, optional_text,
 };
 use crate::header_metadata::constants::{
-    KEY_COLUMN_KEY, MIGRATE_FROM_KEY, MODEL_COLUMN_KEYS, NOT_NULL_AUDIT_NAME,
-    NULLABLE_NOT_NULL_CODE, PRIMARY_KEY_VALUE, REFERENCES_COLUMN_KEY, REFERENCES_FIELD_ARGUMENT,
-    REFERENCES_TARGET_ARGUMENT,
+    KEY_COLUMN_KEY, MIGRATE_FROM_KEY, MODEL_COLUMN_KEYS, MODEL_HEADER_COLUMN_KEYS,
+    NOT_NULL_AUDIT_NAME, NULLABLE_NOT_NULL_CODE, PRIMARY_KEY_VALUE, REFERENCES_COLUMN_KEY,
+    REFERENCES_FIELD_ARGUMENT, REFERENCES_TARGET_ARGUMENT,
 };
 use crate::header_metadata::models::{ColumnRequest, ParsedColumn, ParsedReference};
 use crate::types::{AuthoredNode, NodeKind};
@@ -72,7 +72,7 @@ fn column<N: AuthoredNode>(
         return Err(site.error("metadata must be a mapping"));
     }
     let entries = metadata.entries();
-    let unknown = unknown_keys(&entries, request.allow_migrate_from);
+    let unknown = unknown_keys(&entries, request.model_header);
     if !unknown.is_empty() {
         return Err(site.error(&format!(
             "has unknown metadata keys: {}",
@@ -154,11 +154,15 @@ fn reference<N: AuthoredNode>(
 }
 
 /// Return the sorted metadata keys a column may not declare; header keys are always strings.
-fn unknown_keys<N: AuthoredNode>(entries: &[(N, N)], allow_migrate_from: bool) -> Vec<String> {
+fn unknown_keys<N: AuthoredNode>(entries: &[(N, N)], model_header: bool) -> Vec<String> {
     let mut unknown: Vec<String> = entries
         .iter()
         .filter(|(key, _)| {
-            !is_model_column_key(key) || (!allow_migrate_from && key.is_text(MIGRATE_FROM_KEY))
+            !is_model_column_key(key)
+                || (!model_header
+                    && MODEL_HEADER_COLUMN_KEYS
+                        .iter()
+                        .any(|name| key.is_text(name)))
         })
         .map(|(key, _)| key.python_str())
         .collect();

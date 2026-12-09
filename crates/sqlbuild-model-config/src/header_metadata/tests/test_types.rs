@@ -56,3 +56,12 @@ pub(super) struct DeclaredKeysTestCase {
     /// `primary=a+b fk=a+b->to(c+d) ...`, or the first error and its help.
     pub(super) expected_keys: &'static str,
 }
+
+/// A header's columns, audits and `keys`, and the audits declared keys leave on it.
+pub(super) struct KeyAuditsTestCase {
+    pub(super) description: &'static str,
+    pub(super) columns: Value,
+    pub(super) audits: Value,
+    pub(super) keys: Value,
+    pub(super) expected_audits: &'static str,
+}

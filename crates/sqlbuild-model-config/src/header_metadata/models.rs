@@ -52,7 +52,8 @@ pub struct ColumnRequest<'a> {
     /// The label messages name, such as `model` or `schema 'orders'`.
     pub label: &'a str,
     pub require_columns: bool,
-    pub allow_migrate_from: bool,
+    /// The MODEL header's own columns, the only ones that may set `migrate_from`, `key` and `references`.
+    pub model_header: bool,
 }
 
 /// One MODEL column.
@@ -90,6 +91,42 @@ pub struct ForeignKey {
 pub struct DeclaredKeys {
     pub primary: Vec<String>,
     pub foreign: Vec<ForeignKey>,
+}
+
+/// The authored-node values the generated key audits are built from, owned by the caller.
+#[derive(Clone, Debug)]
+pub struct KeyVocabulary<N> {
+    pub not_null: N,
+    pub unique: N,
+    pub relationships: N,
+    pub unique_combination: N,
+    pub relationships_combination: N,
+    pub to: N,
+    pub field: N,
+    pub columns: N,
+    pub fields: N,
+    pub error: N,
+    pub not_nullable: N,
+}
+
+impl<N> KeyVocabulary<N> {
+    /// The same vocabulary borrowed, for headers parsed as references to their nodes.
+    #[must_use]
+    pub const fn borrowed(&self) -> KeyVocabulary<&N> {
+        KeyVocabulary {
+            not_null: &self.not_null,
+            unique: &self.unique,
+            relationships: &self.relationships,
+            unique_combination: &self.unique_combination,
+            relationships_combination: &self.relationships_combination,
+            to: &self.to,
+            field: &self.field,
+            columns: &self.columns,
+            fields: &self.fields,
+            error: &self.error,
+            not_nullable: &self.not_nullable,
+        }
+    }
 }
 
 /// The MODEL header's columns and model-level audits, each parsed or stopped on its own.

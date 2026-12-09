@@ -29,6 +29,9 @@ pub const FOREIGN_FIELDS_ENTRY: &str = "fields";
 pub const FOREIGN_SHAPE: &str = "must be a list of (columns [...], to __ref(\"...\"), fields [...]) naming a model, source or seed";
 /// The column key a MODEL header may declare and a SCHEMA declaration may not.
 pub const MIGRATE_FROM_KEY: &str = "migrate_from";
+/// The column keys only a MODEL header's own columns may set.
+pub const MODEL_HEADER_COLUMN_KEYS: [&str; 3] =
+    [MIGRATE_FROM_KEY, KEY_COLUMN_KEY, REFERENCES_COLUMN_KEY];
 /// Audit options that are not passed to the audit as arguments.
 pub const AUDIT_OPTION_KEYS: [&str; 9] = [
     "name",
@@ -52,6 +55,12 @@ pub const ABOVE_OPERATOR: &str = "above";
 pub const AUDIT_SEVERITIES: [&str; 2] = ["warn", "error"];
 /// The audit that contradicts `nullable = true`.
 pub const NOT_NULL_AUDIT_NAME: &str = "not_null";
+/// The built-in audits a declared key generates, and the severity they run at.
+pub const UNIQUE_AUDIT_NAME: &str = "unique";
+pub const RELATIONSHIPS_AUDIT_NAME: &str = "relationships";
+pub const UNIQUE_COMBINATION_AUDIT_NAME: &str = "unique_combination";
+pub const RELATIONSHIPS_COMBINATION_AUDIT_NAME: &str = "relationships_combination";
+pub const KEY_AUDIT_SEVERITY: &str = "error";
 /// The enum membership audit and its ordered values argument.
 pub const ACCEPTED_VALUES_AUDIT: &str = "accepted_values";
 pub const ACCEPTED_VALUES_ARGUMENT: &str = "values";

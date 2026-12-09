@@ -4,6 +4,8 @@ mod declared_keys;
 mod header_extensions;
 #[path = "tests/helpers.rs"]
 mod helpers;
+#[path = "tests/test_key_audits.rs"]
+mod key_audits;
 #[path = "tests/test_measurement_checks.rs"]
 mod measurement_checks;
 #[path = "tests/test_parse_header_metadata.rs"]

@@ -25,6 +25,17 @@ fn given_schema_columns_when_parsing_then_required_columns_and_model_only_keys_a
             columns: map(&[("order_id", map(&[("migrate_from", Value::Str("id"))]))]),
             expected_summary: "/project/schemas/orders.sql schema 'orders' column 'order_id' has unknown metadata keys: migrate_from",
         },
+        SchemaColumnsTestCase {
+            description: "declared keys are model-only keys",
+            columns: map(&[(
+                "order_id",
+                map(&[
+                    ("key", Value::Str("primary")),
+                    ("references", Value::Str("__ref(\"customers\")")),
+                ]),
+            )]),
+            expected_summary: "/project/schemas/orders.sql schema 'orders' column 'order_id' has unknown metadata keys: key, references",
+        },
     ];
     for test_case in test_cases {
         assert_eq!(
@@ -56,7 +67,7 @@ fn given_column_keys_when_parsing_then_primary_and_references_are_read_or_refuse
         SchemaColumnsTestCase {
             description: "key takes only primary",
             columns: map(&[("order_id", map(&[("key", Value::Str("unique"))]))]),
-            expected_summary: "/project/schemas/orders.sql schema 'orders' column 'order_id' key must be primary",
+            expected_summary: "/project/models/orders.sql model column 'order_id' key must be primary",
         },
         SchemaColumnsTestCase {
             description: "a primary key column cannot be nullable",
@@ -67,7 +78,7 @@ fn given_column_keys_when_parsing_then_primary_and_references_are_read_or_refuse
                     ("nullable", Value::Bool(true)),
                 ]),
             )]),
-            expected_summary: "/project/schemas/orders.sql column 'order_id' cannot set nullable = true and key primary",
+            expected_summary: "/project/models/orders.sql column 'order_id' cannot set nullable = true and key primary",
         },
         SchemaColumnsTestCase {
             description: "a target that is not a model, source or seed call",
@@ -75,7 +86,7 @@ fn given_column_keys_when_parsing_then_primary_and_references_are_read_or_refuse
                 "customer_id",
                 map(&[("references", reference("customers", "id"))]),
             )]),
-            expected_summary: "/project/schemas/orders.sql schema 'orders' column 'customer_id' references must be (to __ref(\"...\"), field \"...\") naming a model, source or seed",
+            expected_summary: "/project/models/orders.sql model column 'customer_id' references must be (to __ref(\"...\"), field \"...\") naming a model, source or seed",
         },
         SchemaColumnsTestCase {
             description: "references without a field",
@@ -86,7 +97,7 @@ fn given_column_keys_when_parsing_then_primary_and_references_are_read_or_refuse
                     map(&[("to", Value::Str("__seed(\"customers\")"))]),
                 )]),
             )]),
-            expected_summary: "/project/schemas/orders.sql schema 'orders' column 'customer_id' references must be (to __ref(\"...\"), field \"...\") naming a model, source or seed",
+            expected_summary: "/project/models/orders.sql model column 'customer_id' references must be (to __ref(\"...\"), field \"...\") naming a model, source or seed",
         },
     ];
     for test_case in test_cases {

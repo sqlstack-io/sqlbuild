@@ -8,7 +8,7 @@ use crate::header_metadata::constants::{
     FOREIGN_COLUMNS_ENTRY, FOREIGN_FIELDS_ENTRY, FOREIGN_SHAPE, KEY_TARGET_CALLS,
     KEYS_FOREIGN_ENTRY, KEYS_PRIMARY_ENTRY, REFERENCES_TARGET_ARGUMENT,
 };
-use crate::header_metadata::models::{ForeignKey, ParsedColumn};
+use crate::header_metadata::models::{ForeignKey, KeyVocabulary, ParsedAudit, ParsedColumn};
 use crate::types::{AuthoredNode, NodeKind};
 
 /// The `keys` block's entries, refusing any entry other than `primary` and `foreign`.
@@ -192,4 +192,69 @@ fn foreign_key<N: AuthoredNode>(
 pub(crate) fn is_target_call(text: &str) -> bool {
     let text: &str = text.trim();
     text.ends_with(')') && KEY_TARGET_CALLS.iter().any(|call| text.starts_with(call))
+}
+
+/// The text of `audit`'s argument named like `name`, or its Python `str()` for a list.
+pub(crate) fn argument_text<N: AuthoredNode>(audit: &ParsedAudit<N>, name: &N) -> Option<String> {
+    let name: String = name.text()?;
+    audit
+        .arguments
+        .iter()
+        .find(|(key, _)| key.is_text(&name))
+        .map(|(_, value)| value.text().unwrap_or_else(|| value.python_str()))
+}
+
+/// Whether two reference calls name the same target, ignoring whitespace.
+pub(crate) fn same_target(authored: Option<String>, declared: Option<String>) -> bool {
+    let compact = |text: String| -> String { text.split_whitespace().collect() };
+    authored
+        .map(compact)
+        .is_some_and(|authored| Some(authored) == declared.map(compact))
+}
+
+/// The key's audit at error severity: `definition` with `arguments` and nothing else set.
+pub(crate) fn key_audit<N: AuthoredNode>(
+    definition: &N,
+    arguments: Vec<(N, N)>,
+    vocabulary: &KeyVocabulary<N>,
+) -> ParsedAudit<N> {
+    ParsedAudit {
+        definition_name: definition.clone(),
+        arguments,
+        name: None,
+        description: None,
+        severity: Some(vocabulary.error.clone()),
+        run_scope: None,
+        always_run: None,
+        thresholds: None,
+        minimum_samples: None,
+        evidence_limit: None,
+        meta: None,
+    }
+}
+
+/// `audits` with a matching authored audit raised to `wanted`'s severity, or with `wanted` added.
+pub(crate) fn ensure_audit<N: AuthoredNode>(
+    mut audits: Vec<ParsedAudit<N>>,
+    wanted: ParsedAudit<N>,
+    site: Site<'_>,
+    matches: impl Fn(&ParsedAudit<N>) -> bool,
+) -> Result<Vec<ParsedAudit<N>>, ConfigError> {
+    let name: String = wanted.definition_name.text().unwrap_or_default();
+    let authored = audits
+        .iter_mut()
+        .find(|audit| audit.definition_name.is_text(&name) && matches(audit));
+    match authored {
+        Some(audit) if audit.thresholds.is_some() => {
+            let on: String = site
+                .column
+                .map_or_else(String::new, |column| format!(" on column '{column}'"));
+            return Err(site.error(&format!(
+                "audit '{name}'{on} backs a declared key, so it cannot set thresholds; remove them"
+            )));
+        }
+        Some(audit) => audit.severity = wanted.severity,
+        None => audits.push(wanted),
+    }
+    Ok(audits)
 }
