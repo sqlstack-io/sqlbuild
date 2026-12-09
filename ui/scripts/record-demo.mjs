@@ -1,6 +1,6 @@
 // Records the static demo from a click-through of the UI on `sqb dev`.
 //
-//   node scripts/record-demo.mjs <recording.json.gz> --server <url> [--replace FROM=TO]... <session.har>...
+//   node scripts/record-demo.mjs <recording.json.gz> --server <url> [--replace FROM=TO]... [--renamed OLD=NEW]... <session.har>...
 //
 // The browser's HARs name the requests the pages make; each API read is asked again of the
 // `sqb dev` server at --server, because a HAR often drops response bodies, and so are reads sent
@@ -15,12 +15,13 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { renamedOptions, withSampleCost } from './demo-sample-cost.mjs';
 
 const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
 // The location's change feed is a live stream; a trigger's change history is an ordinary read.
 const SKIPPED = [/^\/api\/auth\//, /\/targets\/[^/]+\/changes$/, /^\/api\/openapi\.json$/];
 const AUDIT = '/api/control/audit';
-const USAGE = 'usage: node scripts/record-demo.mjs <recording.json.gz> --server <url> [--replace FROM=TO]... <session.har>...';
+const USAGE = 'usage: node scripts/record-demo.mjs <recording.json.gz> --server <url> [--replace FROM=TO]... [--renamed OLD=NEW]... <session.har>...';
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 /**
@@ -79,6 +80,15 @@ function normalise(responses, madeAt) {
 	// A cost read's days are plain dates up to the day the pages were read, so they move by whole days.
 	const DAY = 86_400_000;
 	const days = Math.floor(ENDS_AT / DAY) - Math.floor(madeAt / DAY);
+	// A run's cost is on its start's day; moved by exact time, that start must land on the day its cost moved to.
+	for (const r of responses) {
+		for (const [, iso] of r.text.matchAll(/"run_started_at":"([^"]+)"/g)) {
+			const at = Date.parse(iso);
+			if (at > madeAt - SESSION && Math.floor(shift(at) / DAY) !== Math.floor(at / DAY) + days) {
+				throw new Error(`A run started at ${iso} would read as another day than its cost. Record again with the runs and the page reads on one UTC day, within 12 hours of each other.`);
+			}
+		}
+	}
 	const moved = (text) =>
 		text
 			.replace(/"dates":\[[^\]]*\]/g, (list) => list.replace(/\d{4}-\d{2}-\d{2}/g, (date) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10)))
@@ -229,6 +239,8 @@ for (let i = 0; i < options.length; i++) {
 	const value = options[i + 1];
 	if (options[i] === '--server' && value) server = options[++i].replace(/\/$/, '');
 	else if (options[i] === '--replace' && value?.includes('=')) replacements.push([value.slice(0, value.indexOf('=')), options[++i].slice(value.indexOf('=') + 1)]);
+	// A model renamed during the recording, for the sample cost history (demo-sample-cost.mjs).
+	else if (options[i] === '--renamed' && value?.includes('=')) i++;
 	else if (!options[i].startsWith('--')) hars.push(options[i]);
 	else server = undefined;
 }
@@ -293,5 +305,5 @@ if (auditLimit) {
 
 const { recordedAt, responses } = normalise([...kept.values()], Date.now());
 // Run output and statements make the recording several megabytes of text, so it is stored packed.
-writeFileSync(outPath, gzipSync(`${JSON.stringify({ recordedAt, responses })}\n`, { level: 9 }));
+writeFileSync(outPath, gzipSync(`${JSON.stringify({ recordedAt, responses: withSampleCost(responses, renamedOptions(options)) })}\n`, { level: 9 }));
 console.log(`Recorded ${responses.length} responses to ${outPath}.`);

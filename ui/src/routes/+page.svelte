@@ -447,6 +447,8 @@
 							<span class="metric-label">Cost · 7 days{#if weekCost.usd === null}<HelpTip text={CREDIT_PRICE_HINT} label="Why credits" />{/if}</span>
 							<div><strong title={costTitle(weekCost)}>{formatQueryCost(weekCost)}</strong></div>
 							<span>{plural(weekCost.runs, 'run')} · <a class="metric-link" href={to('/cost')}>By job and folder</a></span>
+							<!-- As on the Cost page: the demo's recording holds one day of real cost, and the days before it are samples. -->
+							{#if DEMO}<p class="sample-note">Days before today are sample data</p>{/if}
 						</div>
 					{/if}
 				{/if}
@@ -597,7 +599,8 @@
 	.metric > div { display: flex; align-items: baseline; gap: 8px; margin-top: 7px; }
 	.metric strong { font: 600 24px/1 var(--font-sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 	.metric small { color: var(--muted-foreground); font-size: 12px; }
-	.metric > span:last-child { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+	.metric > span:last-of-type { display: block; margin-top: 9px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
+	.metric .sample-note { margin-top: 3px; overflow: hidden; color: var(--sb-text-faint); font: 12px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
 	.metric .success-note { color: var(--sb-success); }
 	.metric .warning-note { color: var(--sb-warning); }
 	.stale-value { color: var(--sb-stale); }
