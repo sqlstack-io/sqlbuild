@@ -1,13 +1,13 @@
-//! Snapshot bodies are read as hexadecimal text, whole snapshots are decoded once and shared, and their decoding waits for the memory budget.
+//! Snapshot bodies are read as hexadecimal text, whole snapshots are decoded once and shared, a publication is decoded before its first read, and decoding waits for the memory budget.
 
 use serde_json::json;
 
 use crate::snapshots::tests::helpers::{
-    budgeted_read, needed_functions_on_snapshot, whole_snapshot_reads,
+    budgeted_read, needed_functions_on_snapshot, warmed_reads, whole_snapshot_reads,
 };
 use crate::snapshots::tests::test_types::{
-    DecodeBudgetTestCase, NeededFunctionsTestCase, StoredBodyTestCase, WholeSnapshotReadTestCase,
-    WholeSnapshotReads,
+    DecodeBudgetTestCase, NeededFunctionsTestCase, StoredBodyTestCase, WarmedSnapshotTestCase,
+    WholeSnapshotReadTestCase, WholeSnapshotReads,
 };
 use crate::store::main::compress::compress;
 use crate::store::main::decompress::decompress;
@@ -84,6 +84,33 @@ fn given_a_stored_body_when_it_is_decoded_then_only_hexadecimal_text_is_accepted
         assert_eq!(
             observed.as_deref().map_err(String::as_str),
             test_case.expected_decoded,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_publication_when_it_is_first_read_then_it_is_already_decoded_and_current_snapshot_needs_no_decode_budget()
+ {
+    let test_cases = [
+        WarmedSnapshotTestCase {
+            description: "SQLite publication",
+            backend: Backend::Sqlite,
+            expected_reads: (true, true),
+        },
+        WarmedSnapshotTestCase {
+            description: "PostgreSQL publication",
+            backend: Backend::Postgres,
+            expected_reads: (true, true),
+        },
+    ];
+    for test_case in test_cases {
+        let Some(observed) = run(warmed_reads(test_case.backend)) else {
+            continue;
+        };
+        assert_eq!(
+            observed, test_case.expected_reads,
             "{}",
             test_case.description
         );

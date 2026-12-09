@@ -1,11 +1,11 @@
-//! Read the current generation without locking out snapshot publishers; its nodes are read in short transactions within the memory budget.
+//! Read the current generation without locking out snapshot publishers; its nodes are copied from the shared decoded snapshot, which is decoded once in short transactions within the memory budget.
 
 use uuid::Uuid;
 
 use crate::snapshots::_helpers::reading::attach_sources;
-use crate::snapshots::_helpers::whole_snapshot::{SNAPSHOT_NODES, read_budgeted};
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
+use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::{CurrentSnapshot, SnapshotChange};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -29,7 +29,7 @@ pub async fn current_snapshot(
     let Some(record) = record else {
         return Ok(None);
     };
-    let nodes = read_budgeted(&SNAPSHOT_NODES, store, record.snapshot_id).await?;
+    let nodes = (*snapshot_nodes(store, record.snapshot_id).await?).clone();
     let transaction = begin(store, TransactionMode::Read).await?;
     let select = format!(
         "SELECT s.node_key, s.kind, {} AS body FROM sqb_snapshot_sources s JOIN sqb_source_texts t ON t.text_hash=s.text_hash WHERE s.snapshot_id=$1",
