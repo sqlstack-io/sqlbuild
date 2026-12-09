@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from sqlbuild._native import CostContext
+from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHouseConnection
+from sqlbuild.runtime.observability.main.invocation_tags_scope import invocation_tags_scope
+from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import ClickHouseQueryTagTestCase
+
+
+class _Result:
+    column_names: tuple[str, ...] = ()
+    column_types: tuple[Any, ...] = ()
+    result_rows: tuple[Any, ...] = ()
+    summary: dict[str, Any] = {}
+
+
+class _Client:
+    def __init__(self) -> None:
+        self.settings: list[dict[str, object]] = []
+
+    def query(self, sql: str, *, settings: dict[str, object]) -> _Result:
+        del sql
+        self.settings.append(settings)
+        return _Result()
+
+
+_TAGS: dict[str, object] = {
+    "app": "sqlbuild",
+    "attempt": 1,
+    "command": "build",
+    "phase": "execute",
+    "resource_name": "orders",
+    "resource_type": "model",
+    "run_id": "run-1",
+    "target": "prod",
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseQueryTagTestCase(
+            description="the query ID names the run and log_comment carries the tags",
+            user_settings={},
+            expected_query_id_prefix="sqlbuild-run_1-",
+            expected_log_comment=_TAGS,
+        ),
+        ClickHouseQueryTagTestCase(
+            description="a user's query_id stays first and the run follows it",
+            user_settings={"query_id": "nightly"},
+            expected_query_id_prefix="nightly-sqlbuild-run_1-",
+            expected_log_comment=_TAGS,
+        ),
+        ClickHouseQueryTagTestCase(
+            description="a user's log_comment is kept, not replaced",
+            user_settings={"log_comment": "team finance"},
+            expected_query_id_prefix="sqlbuild-run_1-",
+            expected_log_comment=None,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_overriding_the_user(
+    test_case: ClickHouseQueryTagTestCase,
+) -> None:
+    client: _Client = _Client()
+    connection: _ClickHouseConnection = _ClickHouseConnection(
+        client=client, interrupt_client_factory=None, user_settings=test_case.user_settings
+    )
+
+    with (
+        invocation_tags_scope(command="build", target="prod"),
+        CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
+    ):
+        connection.execute("SELECT 1")
+        connection.execute("SELECT 2")
+
+    first, second = client.settings
+    assert str(first["query_id"]).startswith(test_case.expected_query_id_prefix)
+    assert first["query_id"] != second["query_id"]
+    if test_case.expected_log_comment is None:
+        assert "log_comment" not in first
+    else:
+        assert json.loads(str(first["log_comment"])) == test_case.expected_log_comment

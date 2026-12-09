@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import math
+import re
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlbuild.adapters.clickhouse.classes.clickhouse_cursor import ClickHouseCursor
@@ -15,22 +17,34 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 )
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.observability.main.statement_tags import statement_tags
 
 _ROW_COUNT_KEYWORDS: tuple[str, ...] = ("INSERT",)
+_QUERY_ID_PREFIX: str = "sqlbuild"
+_QUERY_ID_DISALLOWED: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_]")
+_QUERY_ID_SETTING: str = "query_id"
+_LOG_COMMENT_SETTING: str = "log_comment"
 
 
 class _ClickHouseConnection:
     """Run statements without a server session so worker threads never serialize."""
 
-    def __init__(self, *, client: Any, interrupt_client_factory: Any) -> None:
+    def __init__(
+        self,
+        *,
+        client: Any,
+        interrupt_client_factory: Any,
+        user_settings: Mapping[str, object] | None = None,
+    ) -> None:
         self.client: Any = client
         self._interrupt_client_factory: Any = interrupt_client_factory
+        self._user_settings: Mapping[str, object] = dict(user_settings or {})
         self._running: set[str] = set()
         self._running_lock: threading.Lock = threading.Lock()
 
     def execute(self, sql: str) -> ClickHouseCursor:
         with StatementLifecycle(adapter="clickhouse", sql=sql, intent="execute") as lifecycle:
-            query_id: str = uuid.uuid4().hex
+            query_id: str = self._query_id()
             lifecycle.submitted(query_id=query_id)
             try:
                 cursor: ClickHouseCursor = self._run(sql=sql, query_id=query_id)
@@ -48,7 +62,7 @@ class _ClickHouseConnection:
 
     def _run(self, *, sql: str, query_id: str) -> ClickHouseCursor:
         deadline: ExecutionDeadline | ItemDeadline | None = current_execution_deadline()
-        settings: dict[str, object] = {"query_id": query_id}
+        settings: dict[str, object] = self._tag_settings(query_id=query_id)
         if deadline is not None:
             deadline.enforce()
             settings["max_execution_time"] = max(1, math.ceil(deadline.remaining_seconds))
@@ -104,3 +118,31 @@ class _ClickHouseConnection:
 
     def close(self) -> None:
         self.client.close()
+
+    def _query_id(self) -> str:
+        """`sqlbuild-<run>-<uuid>`, after the user's own `query_id` when they set one.
+
+        The run in the ID lets a run's running queries be found and killed; the uuid keeps
+        concurrent queries apart, which a fixed user ID alone would not.
+        """
+
+        run: object | None = statement_tags().get("run_id")
+        parts: list[str] = []
+        user_query_id: object | None = self._user_settings.get(_QUERY_ID_SETTING)
+        if user_query_id is not None and str(user_query_id):
+            parts.append(str(user_query_id))
+        parts.append(_QUERY_ID_PREFIX)
+        if run is not None:
+            parts.append(_QUERY_ID_DISALLOWED.sub("_", str(run)))
+        parts.append(uuid.uuid4().hex)
+        return "-".join(parts)
+
+    def _tag_settings(self, *, query_id: str) -> dict[str, object]:
+        """The query's ID and, unless the user set their own `log_comment`, its tags there."""
+
+        settings: dict[str, object] = {_QUERY_ID_SETTING: query_id}
+        if _LOG_COMMENT_SETTING not in self._user_settings:
+            settings[_LOG_COMMENT_SETTING] = json.dumps(
+                statement_tags(), separators=(",", ":"), sort_keys=True
+            )
+        return settings
