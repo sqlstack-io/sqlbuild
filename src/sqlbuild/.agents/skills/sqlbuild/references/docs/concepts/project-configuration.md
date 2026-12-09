@@ -151,7 +151,7 @@ Each `[targets.<name>]` table defines a build environment:
 
 | Field | Description |
 | --- | --- |
-| `schema` | Model build schema (required on named targets; supports `"preserve"` or `${CTX:...}`) |
+| `schema` | Build schema for models, snapshots and seeds (required on named targets; supports `"preserve"` or `${CTX:...}`, where `model.name`, `model.schema`, `model.database` and `model.alias` are each node's own) |
 | `loader_schema` | Write schema for managed source loaders (defaults to `schema`). Also holds [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and [Python node results](python-nodes/overview.md#result-persistence) when `schema = "preserve"` |
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |

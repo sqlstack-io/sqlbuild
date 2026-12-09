@@ -290,8 +290,9 @@ fn given_seed_csv_headers_when_validating_then_reports_python_tuple_reprs() {
             expected_failure: failure(
                 FailureKind::Seed,
                 "sql/seeds/countries.csv header has leading spaces before columns 'label', \
-                 'region'; set csv_settings: {skipinitialspace: true} on seed 'countries' to read \
-                 the names without them",
+                 'region'; to read the names without them, add this to seed 'countries' in \
+                 sql/seeds/countries.yml:\n            csv_settings:\n              \
+                 skipinitialspace: true",
             ),
         },
         SeedHeaderTestCase {

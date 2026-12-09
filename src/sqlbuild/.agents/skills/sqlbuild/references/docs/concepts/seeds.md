@@ -150,7 +150,7 @@ seeds:
 | `quotechar` | string | Character used to quote fields (default: `"`) |
 | `doublequote` | boolean | Whether the quotechar is doubled to escape itself |
 | `escapechar` | string | Character used to escape the delimiter or quotechar |
-| `skipinitialspace` | boolean | Skip whitespace after the delimiter |
+| `skipinitialspace` | boolean | Skip spaces after each delimiter, in the header and the rows. Without it, a header such as `id, name` fails with `D008` |
 | `lineterminator` | string | Line terminator character |
 | `encoding` | string | File encoding (default: `utf-8`) |
 | `na_values` | list or mapping | Values to treat as null - a global list or per-column mapping |
