@@ -543,3 +543,29 @@ impl Default for SlowRequestLimit {
         Self(crate::health::constants::DEFAULT_SLOW_REQUEST)
     }
 }
+
+/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, so a request whose client went away before the answer is logged too.
+#[derive(Debug)]
+pub(crate) struct TimedRequest {
+    pub(crate) limit: std::time::Duration,
+    pub(crate) started: std::time::Instant,
+    /// The request's method, path without query string, and ID.
+    pub(crate) asked: (String, String, Option<Uuid>),
+    pub(crate) timings: std::sync::Arc<RequestTimings>,
+    /// The response's status and exact body size, once the request is answered.
+    pub(crate) answered: Option<(u16, Option<u64>)>,
+}
+
+impl Drop for TimedRequest {
+    fn drop(&mut self) {
+        let took = self.started.elapsed();
+        if took >= self.limit {
+            let (method, path, request_id) = &self.asked;
+            crate::health::main::_log_slow_request::log_slow_request(
+                (method, path, *request_id),
+                (self.answered, took),
+                &self.timings,
+            );
+        }
+    }
+}

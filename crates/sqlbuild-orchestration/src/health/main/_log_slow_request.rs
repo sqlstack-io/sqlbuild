@@ -8,10 +8,10 @@ use uuid::Uuid;
 
 use crate::health::models::RequestTimings;
 
-/// One `key=value` log line for a request that took `took`: what it asked, its status and size, who asked, and its time in the decode budget queue, in snapshot decodes and in control store statements. The path carries no query string, so no secret or SQL reaches the log.
+/// One `key=value` log line for a request that took `took`: what it asked, its status and size (`-` when its client went away first), who asked, and its time in the decode budget queue, in snapshot decodes and in control store statements. The path carries no query string, so no secret or SQL reaches the log.
 pub(crate) fn log_slow_request(
     (method, path, request_id): (&str, &str, Option<Uuid>),
-    (status, bytes, took): (u16, Option<u64>, Duration),
+    (answered, took): (Option<(u16, Option<u64>)>, Duration),
     timings: &RequestTimings,
 ) {
     let route: String = timings
@@ -25,13 +25,21 @@ pub(crate) fn log_slow_request(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .map_or_else(|| "-".to_owned(), |id| id.to_string());
+    let (status, bytes) = answered.map_or_else(
+        || ("-".to_owned(), "-".to_owned()),
+        |(status, bytes)| {
+            (
+                status.to_string(),
+                bytes.map_or_else(|| "-".to_owned(), |bytes| bytes.to_string()),
+            )
+        },
+    );
     let millis = |micros: u64| micros / 1000;
     eprintln!(
         "slow_request method={method} route={route} path={path} status={status} duration_ms={} \
-         bytes={} person={person} request={} decode_wait_ms={} decoded_nodes={} \
+         bytes={bytes} person={person} request={} decode_wait_ms={} decoded_nodes={} \
          decoded_mib={:.1} store_statements={} store_ms={}",
         took.as_millis(),
-        bytes.map_or_else(|| "-".to_owned(), |bytes| bytes.to_string()),
         request_id.map_or_else(|| "-".to_owned(), |id| id.to_string()),
         millis(timings.decode_wait_micros.load(Ordering::Relaxed)),
         timings.decoded.0.load(Ordering::Relaxed),

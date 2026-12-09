@@ -227,19 +227,22 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 ### Find slow API requests
 
 The server writes one line to its log for each API request that takes `slow_request_ms` (default
-`1000`) or longer, with where the time went. Set it to `0` to log every request.
+`1000`) or longer, with where the time went, including a request its client abandoned. Set it to
+`0` to log every request.
 
 ```text
-slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3 decoded_mib=41.7 store_statements=4 store_ms=35
+slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3412 decoded_mib=41.7 store_statements=4 store_ms=35
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `route`, `path` | The route template and the requested path; query strings are never logged |
+| `status`, `bytes` | The response status and body size before compression, or `-` for a streamed body or when the client disconnected before the answer |
+| `duration_ms` | Time until the response started; sending the body afterwards isn't counted |
 | `person`, `request` | The signed-in person's ID and the response's `x-request-id`, or `-` |
-| `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for reading snapshots |
-| `decoded_nodes`, `decoded_mib` | Snapshot nodes the request read, and their compressed size |
-| `store_statements`, `store_ms` | Control database statements the request ran, and their total time |
+| `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for decoding whole snapshots |
+| `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
+| `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
 ### Receive platform events
 
