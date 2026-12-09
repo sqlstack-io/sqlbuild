@@ -134,3 +134,16 @@ LOWEST_TIMESTAMP_CURSOR: str = "1900-01-01 00:00:00"
 HIGHEST_TIMESTAMP_CURSOR: str = "2299-12-31 23:59:59.999999"
 
 NULL_SAFE_IN_SETTINGS: str = " SETTINGS transform_null_in = 1"
+
+SHARED_CLUSTER_SQL: str = (
+    "SELECT cluster FROM system.clusters WHERE cluster IN "
+    "(SELECT cluster FROM system.clusters WHERE is_local) "
+    "GROUP BY cluster HAVING count() > 1 ORDER BY count() DESC, cluster LIMIT 1"
+)
+RUN_QUERIES_SQL: str = (
+    "SELECT query_id FROM {processes} WHERE position(query_id, {marker}) > 0 "
+    "SETTINGS skip_unavailable_shards = 0"
+)
+CLUSTER_PROCESSES: str = "clusterAllReplicas({cluster}, system.processes)"
+LOCAL_PROCESSES: str = "system.processes"
+KILL_RUN_QUERY_SQL: str = "KILL QUERY{on_cluster} WHERE query_id = {query_id} ASYNC"

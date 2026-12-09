@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import math
-import re
 import threading
 import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sqlbuild.adapters.clickhouse._helpers.query_ids import query_id_owner
 from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.classes.clickhouse_cursor import ClickHouseCursor
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
@@ -22,8 +22,6 @@ from sqlbuild.runtime.query_tags.main.statement_owner import statement_owner
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _ROW_COUNT_KEYWORDS: tuple[str, ...] = ("INSERT",)
-_QUERY_ID_PREFIX: str = "sqlbuild"
-_QUERY_ID_DISALLOWED: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_]")
 _QUERY_ID_SETTING: str = "query_id"
 _LOG_COMMENT_SETTING: str = "log_comment"
 
@@ -137,9 +135,7 @@ class _ClickHouseConnection:
         user_query_id: object | None = self._user_settings.get(_QUERY_ID_SETTING)
         if user_query_id is not None and str(user_query_id):
             parts.append(str(user_query_id))
-        parts.append(_QUERY_ID_PREFIX)
-        if owner is not None:
-            parts.append(_QUERY_ID_DISALLOWED.sub("_", owner))
+        parts.append(query_id_owner(owner))
         parts.append(uuid.uuid4().hex)
         return "-".join(parts)
 

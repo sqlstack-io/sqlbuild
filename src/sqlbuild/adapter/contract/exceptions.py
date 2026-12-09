@@ -45,3 +45,7 @@ class UnsupportedTypedSqlRenderingError(AdapterUserError, SqlValueRenderingError
                 f"{reason_text}"
             )
         )
+
+
+class RunStatementsUnconfirmedError(RuntimeError):
+    """Raised while confirming a run's statements stopped; its message says why they can't be."""

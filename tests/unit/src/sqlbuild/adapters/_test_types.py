@@ -1,8 +1,9 @@
 from dataclasses import dataclass
+from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
-from sqlbuild.adapter.contract.models import RelationGrant
+from sqlbuild.adapter.contract.models import RelationGrant, RunStatementsCancellation
 from sqlbuild.adapter.contract.types import MigrationTransfer
 
 
@@ -248,3 +249,74 @@ class OwnTableLocationTestCase:
     description: str
     adapter: BaseAdapter
     expected_relation: str
+
+
+@dataclass(frozen=True)
+class RunStatementsCancellationTestCase:
+    """A warehouse's scripted answers to one adapter's run-statement check, and what it reports."""
+
+    description: str
+    adapter: StrictAdapter
+    principal: str | None
+    # A piece of SQL, and the rows successive statements containing it return.
+    answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
+    expected: RunStatementsCancellation
+    # A piece of SQL, and how many statements sent contain it.
+    expected_sent: tuple[tuple[str, int], ...] = ()
+    run_id: str = "run-7"
+    # Statements the run sent without its tag, which the check can't find.
+    untagged_statements: int = 0
+
+
+@dataclass(frozen=True)
+class BigQueryRunJobsTestCase:
+    """The jobs BigQuery lists for each user scope, and what the run-job check reports."""
+
+    description: str
+    principal: str | None
+    worker: str
+    jobs: tuple[tuple[str, str], ...]
+    expected: RunStatementsCancellation
+    expected_all_users: bool
+    expected_cancelled: tuple[str, ...]
+    list_all_denied: bool = False
+    # Every listed job's API form; another user's job lacks its configuration when redacted.
+    job_repr: tuple[tuple[str, object], ...] = (("configuration", {}),)
+
+
+@dataclass(frozen=True)
+class WarehouseQueryErrorTestCase:
+    """An adapter whose warehouse fails the first query the run-statement check sends."""
+
+    description: str
+    adapter: StrictAdapter
+    expected_result: RunStatementsCancellation
+
+
+@dataclass(frozen=True)
+class SqlServerKillErrorTestCase:
+    """The SQL Server error a KILL raises, and what the run-session check reports."""
+
+    description: str
+    error_number: int
+    expected_result: RunStatementsCancellation
+
+
+@dataclass(frozen=True)
+class DatabricksHttpPathTestCase:
+    """A Databricks connection's http_path, and why the run-statement check can't use it."""
+
+    description: str
+    http_path: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class DatabricksRunQueriesTestCase:
+    """Query-history pages, keyed by method, status and page token, and the run's statements."""
+
+    description: str
+    http_path: str
+    responses: dict[tuple[str, str | None, str | None], dict[str, Any]]
+    expected_found: tuple[str, ...]
+    expected_cancel_url: str

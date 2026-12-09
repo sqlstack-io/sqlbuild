@@ -31,6 +31,7 @@ from sqlbuild.adapter.contract.models import (
     RelationUsageReport,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SnapshotChangeTarget,
     TableFreshnessMetadata,
     TableFreshnessRequest,
@@ -130,6 +131,18 @@ class StrictAdapter(
     @abstractmethod
     def interrupt_connection(self, connection: Any) -> bool:
         """Cancel a connection's running statement from another thread; False if unsupported."""
+        ...
+
+    @abstractmethod
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Cancel run `run_id`'s statements, run as `principal`; untagged ones fail closed."""
         ...
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:

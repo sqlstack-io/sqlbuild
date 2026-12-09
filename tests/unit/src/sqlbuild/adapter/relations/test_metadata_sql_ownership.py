@@ -25,6 +25,7 @@ _ALLOWED_METADATA_SQL_MODULES: frozenset[str] = frozenset(
         "adapters/snowflake/_helpers/relation_changes.py",
         "adapters/snowflake/_helpers/show_metadata.py",
         "adapters/snowflake/classes/snowflake_adapter.py",
+        "adapters/snowflake/constants.py",
         "adapters/sqlserver/classes/sqlserver_adapter.py",
         "adapters/sqlserver/constants.py",
         "cost/models.py",

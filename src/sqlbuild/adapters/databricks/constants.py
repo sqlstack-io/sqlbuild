@@ -49,3 +49,22 @@ HISTORY_METRICS_COLUMN: str = "operationMetrics"
 OUTPUT_ROWS_METRIC: str = "numOutputRows"
 METRIC_PAIR_WIDTH: int = 2
 DESCRIBE_SECTION_PREFIX: str = "#"
+QUERY_TAG_PREFIX: str = "sqlbuild_"
+QUERY_TAG_VALUE_CHARACTERS: int = 128
+RUN_QUERY_TAG_KEY: str = f"{QUERY_TAG_PREFIX}run_id"
+UNFINISHED_QUERY_STATUSES: tuple[str, ...] = (
+    "QUEUED",
+    "STARTED",
+    "COMPILING",
+    "COMPILED",
+    "RUNNING",
+)
+QUERY_HISTORY_PATH: str = "/api/2.0/sql/history/queries"
+CANCEL_STATEMENT_PATH: str = "/api/2.0/sql/statements/{statement_id}/cancel"
+QUERY_HISTORY_PAGE_SIZE: int = 999
+REST_TIMEOUT_SECONDS: float = 30.0
+WAREHOUSE_HTTP_PATH_PREFIXES: tuple[str, ...] = ("sql/1.0/warehouses/", "sql/1.0/endpoints/")
+CLUSTER_HISTORY_MESSAGE: str = (
+    "query history lists only SQL warehouse statements, and this connection's http_path is not "
+    "a SQL warehouse; connect through a SQL warehouse"
+)

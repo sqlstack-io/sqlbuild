@@ -16,6 +16,9 @@ from sqlbuild.runtime.observability.main.current_execution_identity import (
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 
 _SESSION_NAME_PREFIX: str = "sqlbuild"
+_PRINTABLE_ASCII_FIRST: str = " "
+_PRINTABLE_ASCII_LAST: str = "~"
+_ESCAPED_BYTE_WIDTH: int = 4
 _INTEGRATION_KEY: str = "integration"
 _JOB_NAME_KEY: str = "job_name"
 _CLONE_TARGET_ARGUMENT: str = "to_target"
@@ -77,7 +80,7 @@ def statement_tags() -> dict[str, str | int]:
 
 
 def session_name(*, user_name: str | None, limit: int) -> str:
-    """`sqlbuild-<run>` after the user's name within `limit` bytes; only their name is cut."""
+    """`sqlbuild-<run>` after the user's name within `limit` stored bytes; only the name is cut."""
 
     owner: str | None = statement_owner()
     tag: str = _SESSION_NAME_PREFIX if owner is None else f"{_SESSION_NAME_PREFIX}-{owner}"
@@ -87,8 +90,28 @@ def session_name(*, user_name: str | None, limit: int) -> str:
     room: int = limit - len(tag.encode()) - 1
     if room <= 0:
         return tag
-    kept: str = user_name.encode()[:room].decode(errors="ignore")
-    return f"{kept} {tag}"
+    return f"{_fitting_prefix(user_name=user_name, room=room)} {tag}"
+
+
+def _fitting_prefix(*, user_name: str, room: int) -> str:
+    """The longest start of `user_name` within `room` bytes once Postgres escapes it."""
+
+    kept: list[str] = []
+    used: int = 0
+    for character in user_name:
+        used += _stored_width(character)
+        if used > room:
+            break
+        kept.append(character)
+    return "".join(kept)
+
+
+def _stored_width(character: str) -> int:
+    """Bytes a character takes in a session name; Postgres 16 escapes others as `\\xhh`."""
+
+    if _PRINTABLE_ASCII_FIRST <= character <= _PRINTABLE_ASCII_LAST:
+        return 1
+    return _ESCAPED_BYTE_WIDTH * len(character.encode())
 
 
 def statement_owner() -> str | None:
