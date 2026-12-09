@@ -68,6 +68,8 @@ export type FakeMemberRun = {
 	rowsSoFar?: Record<string, number>;
 	/** Nodes it waits to write while another run holds their write claims, as the server sends them. */
 	waitingFor?: { node_key: string; run_id: string | null }[];
+	/** While queued: what it waits on in the location's queue read, as the server sends it; nothing when unset. */
+	waits?: Record<string, unknown>[];
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -332,7 +334,8 @@ export class FakeControl {
 		const all = [live, ...live.members];
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
 		if (rest === 'runs') {
-			if (query.get('queued')) return { runs: [], unreadable: [] };
+			// As the server: the queued job runs in claim order, each with its place and what it waits on.
+			if (query.get('queued')) return { runs: live.members.filter((m) => m.queued && !m.replaced).map((m, i) => ({ ...record(m), queue: { position: i + 1, waits: m.waits ?? [] } })), unreadable: [] };
 			return { runs: all.map(record).reverse(), unreadable: [] };
 		}
 		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);

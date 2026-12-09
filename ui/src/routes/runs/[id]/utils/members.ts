@@ -1,6 +1,6 @@
 // Group member attempts: a member the group retried has later attempts as sibling job runs.
 
-import type { Run, RunNode, RunNodeStatus } from '$lib/api';
+import type { QueueEntry, Run, RunNode, RunNodeStatus } from '$lib/api';
 
 /** How many member jobs of a group run the group retried. */
 export function retriedMembers(children: readonly Run[]): number {
@@ -57,6 +57,51 @@ export function latestAttempts(children: readonly Run[]): Run[] {
 		if (!seen || (child.memberAttempt ?? 1) > (seen.memberAttempt ?? 1)) latest.set(key, child);
 	}
 	return [...latest.values()];
+}
+
+/**
+ * A queued job, as its group run's page shows it: whether it waits on upstream jobs (or its group run starting)
+ * rather than only for a free worker, its place in the location's queue, and, for a retry, the attempt it retries
+ * and how many of that attempt's nodes failed.
+ */
+export type QueuedJob = { upstream: boolean; position: number | null; retry: { prior: Run; failed: number } | null };
+
+/**
+ * The attempt that followed `run` in its job: the next attempt number, and of two with that number (a person's retry
+ * that replaced a waiting automatic one), the later queued; null when none followed.
+ */
+export function nextAttempt(children: readonly Run[], run: Run): Run | null {
+	const k = run.memberAttempt ?? 1;
+	const later = children.filter((o) => o.jobKey === run.jobKey && (o.memberAttempt ?? 1) > k);
+	return later.sort((a, b) => (a.memberAttempt ?? 1) - (b.memberAttempt ?? 1) || b.queuedAt.localeCompare(a.queuedAt))[0] ?? null;
+}
+
+/**
+ * Each queued job's latest attempt and what holds it back, by run ID, from the location's queue; null while the
+ * queue is unread. A job the queue read doesn't list counts as waiting on upstream jobs, as nothing says it is ready.
+ * A job is a retry when its last attempt that ended, other than one a retry replaced and cancelled, failed; a blocked
+ * job queued again once what held it was retried is not.
+ */
+export function queuedJobs(children: readonly Run[], nodes: readonly RunNode[], queue: readonly QueueEntry[] | null): Map<string, QueuedJob> | null {
+	if (!queue) return null;
+	const entries = new Map(queue.map((e) => [e.run.id, e]));
+	const queued = latestAttempts(children).filter((c) => c.status === 'queued');
+	const prior = new Map<string, Run>();
+	for (const run of queued) {
+		const before = children.filter((c) => c.jobKey === run.jobKey && c.id !== run.id && c.endedAt && !(c.status === 'cancelled' && !c.startedAt)).sort((a, b) => (b.memberAttempt ?? 1) - (a.memberAttempt ?? 1) || b.queuedAt.localeCompare(a.queuedAt));
+		if (before[0]?.status === 'failed') prior.set(run.id, before[0]);
+	}
+	const priorIds = new Set([...prior.values()].map((r) => r.id));
+	const failed = new Map<string, number>();
+	for (const n of nodes) if (n.status === 'failed' && priorIds.has(n.runId)) failed.set(n.runId, (failed.get(n.runId) ?? 0) + 1);
+	return new Map(
+		queued.map((run) => {
+			const entry = entries.get(run.id);
+			const before = prior.get(run.id);
+			const upstream = !entry || entry.waits.some((w) => w.kind === 'upstream_job' || w.kind === 'group_parent');
+			return [run.id, { upstream, position: entry?.position ?? null, retry: before ? { prior: before, failed: failed.get(before.id) ?? 0 } : null }];
+		})
+	);
 }
 
 /**
