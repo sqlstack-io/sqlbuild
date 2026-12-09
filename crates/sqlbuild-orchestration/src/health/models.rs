@@ -518,3 +518,54 @@ impl SessionCutOffs {
         }
     }
 }
+
+/// Where one API request's time went, gathered by the code it runs while it runs.
+#[derive(Debug, Default)]
+pub(crate) struct RequestTimings {
+    /// The route template the request matched, such as `/api/runs/{run_id}`.
+    pub(crate) route: Mutex<Option<String>>,
+    /// The person the request was authenticated as.
+    pub(crate) person_id: Mutex<Option<Uuid>>,
+    /// Control store statements, and the microseconds they took.
+    pub(crate) store: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// Microseconds spent waiting for the snapshot decode budget.
+    pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
+    /// Snapshot nodes decoded, and their compressed bytes.
+    pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+}
+
+/// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlowRequestLimit(pub std::time::Duration);
+
+impl Default for SlowRequestLimit {
+    fn default() -> Self {
+        Self(crate::health::constants::DEFAULT_SLOW_REQUEST)
+    }
+}
+
+/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, so a request that ends unanswered, such as when its client goes away, is logged too; nothing is logged while a panic unwinds.
+#[derive(Debug)]
+pub(crate) struct TimedRequest {
+    pub(crate) limit: std::time::Duration,
+    pub(crate) started: std::time::Instant,
+    /// The request's method, path without query string, and ID.
+    pub(crate) asked: (String, String, Option<Uuid>),
+    pub(crate) timings: std::sync::Arc<RequestTimings>,
+    /// The response's status and exact body size, once the request is answered.
+    pub(crate) answered: Option<(u16, Option<u64>)>,
+}
+
+impl Drop for TimedRequest {
+    fn drop(&mut self) {
+        let took = self.started.elapsed();
+        if took >= self.limit && !std::thread::panicking() {
+            let (method, path, request_id) = &self.asked;
+            crate::health::main::_log_slow_request::log_slow_request(
+                (method, path, *request_id),
+                (self.answered, took),
+                &self.timings,
+            );
+        }
+    }
+}

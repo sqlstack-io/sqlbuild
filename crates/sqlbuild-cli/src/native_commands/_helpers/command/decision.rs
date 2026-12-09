@@ -8,6 +8,7 @@ use sqlbuild_orchestration::run_output::models::{OutputSettings, OutputStore};
 use sqlbuild_orchestration::store::models::ControlStore;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -44,7 +45,7 @@ use crate::native_commands::models::{
 };
 use crate::server_config::models::{ServerConfig, ServerSection};
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
-use sqlbuild_orchestration::health::models::ServerHealth;
+use sqlbuild_orchestration::health::models::{ServerHealth, SlowRequestLimit};
 
 /// Whether `sqb review --json` failed to parse, which Python reports as a JSON document.
 pub(crate) fn review_json_failure(arguments: &[String], outcome: &ArgvOutcome) -> bool {
@@ -388,6 +389,12 @@ pub(crate) fn control_api_settings(
             run_logs,
             state_history,
             pool_caps: Default::default(),
+            slow_request: config
+                .server
+                .slow_request_ms
+                .map_or_else(SlowRequestLimit::default, |millis| {
+                    SlowRequestLimit(Duration::from_millis(u64::from(millis)))
+                }),
             attention_snooze: match &config.server.attention_snooze {
                 Some(text) => AttentionSnooze::parse(text).map_err(|error| match error {
                     ControlError::Invalid(message) => {

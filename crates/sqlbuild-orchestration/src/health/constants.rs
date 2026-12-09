@@ -41,3 +41,6 @@ pub(crate) const TOO_MANY_CONNECTIONS_CODE: &str = "53300";
 pub(crate) const RESTARTING_CODES: [&str; 3] = ["57P01", "57P02", "57P03"];
 /// The SQLSTATE class of a lost or failed connection.
 pub(crate) const CONNECTION_CLASS: &str = "08";
+
+/// How long an API request takes before the server logs where its time went, unless the server config sets `slow_request_ms`.
+pub const DEFAULT_SLOW_REQUEST: Duration = Duration::from_secs(1);

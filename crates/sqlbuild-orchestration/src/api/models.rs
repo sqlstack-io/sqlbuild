@@ -962,6 +962,8 @@ pub(crate) struct BoundedReader<R> {
 #[derive(Clone, Debug, Default)]
 pub struct ServerFacts {
     pub version: String,
+    /// How long an API request takes before the server logs where its time went.
+    pub slow_request: crate::health::models::SlowRequestLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     pub audit: crate::credentials::models::AuditRetention,

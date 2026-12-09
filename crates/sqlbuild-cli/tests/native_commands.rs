@@ -20,6 +20,8 @@ mod test_proxy;
 mod test_republish;
 #[path = "native_commands/admin/test_service_accounts.rs"]
 mod test_service_accounts;
+#[path = "native_commands/test_slow_requests.rs"]
+mod test_slow_requests;
 #[path = "native_commands/test_types.rs"]
 mod test_types;
 #[path = "native_commands/worker/test_worker.rs"]
