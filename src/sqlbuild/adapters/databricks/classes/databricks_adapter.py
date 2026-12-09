@@ -85,6 +85,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -1167,6 +1168,26 @@ class DatabricksAdapter(
         connection.cancel_active_statements()
         return True
 
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Cancel the run's statements, found in query history by their `sqlbuild_run_id` tag."""
+
+        return self._stop_own_run_statements(
+            untagged_statements=untagged_statements,
+            connection=connection,
+            run_id=run_id,
+            principal=principal,
+            statements="Databricks statements",
+            list_running=lambda: connection.run_queries(run_id=run_id),
+            cancel=lambda statement_id: connection.cancel_statement(statement_id),
+        )
+
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""
 
@@ -1228,7 +1249,12 @@ class DatabricksAdapter(
             http_path=http_path.strip(),
             access_token=token.strip(),
         )
-        connection: _DatabricksConnection = _DatabricksConnection(raw_connection)
+        connection: _DatabricksConnection = _DatabricksConnection(
+            raw_connection,
+            server_hostname=server_hostname.strip(),
+            token=token.strip(),
+            http_path=http_path.strip(),
+        )
         self._initialize_session(
             connection=connection,
             catalog=catalog,

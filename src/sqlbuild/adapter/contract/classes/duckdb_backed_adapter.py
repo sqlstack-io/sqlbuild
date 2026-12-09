@@ -58,6 +58,8 @@ from sqlbuild.adapter.contract.constants import (
     DUCKDB_UTC_TIME_ZONE_SQL,
     LATEST_DUCKDB_STORAGE_VERSION,
     QUALIFIED_NAME_SEPARATOR,
+    REMOTE_DATABASES_MESSAGE,
+    REMOTE_DATABASES_SQL,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError, ViewRenameRefusedError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -89,6 +91,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     TableFreshnessMetadata,
@@ -178,6 +181,34 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         connection.interrupt()
         return True
+
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Confirmed unless a database it attached runs statements outside this process."""
+
+        del principal, untagged_statements
+        try:
+            rows: tuple[tuple[object, ...], ...] = self.query(
+                connection=connection, sql=REMOTE_DATABASES_SQL, limit=1
+            ).rows
+        except Exception as error:
+            return self._unconfirmed(
+                run_id=run_id, statements="DuckDB statements", detail=str(error)
+            )
+        remote: int = int(str(next(iter(rows), (1,))[0]))
+        if remote:
+            return self._unconfirmed(
+                run_id=run_id,
+                statements="DuckDB statements",
+                detail=REMOTE_DATABASES_MESSAGE.format(count=remote),
+            )
+        return RunStatementsCancellation(confirmed=True)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

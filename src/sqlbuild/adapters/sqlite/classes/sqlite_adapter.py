@@ -86,6 +86,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -315,6 +316,19 @@ class SqliteAdapter(
     def interrupt_connection(self, connection: Any) -> bool:
         connection.interrupt()
         return True
+
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Confirmed: SQLite runs statements in the process that issued them, so none outlive it."""
+
+        del connection, run_id, principal, untagged_statements
+        return RunStatementsCancellation(confirmed=True)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         del database, schema

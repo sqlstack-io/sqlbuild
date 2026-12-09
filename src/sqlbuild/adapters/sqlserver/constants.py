@@ -15,3 +15,20 @@ INTEGER_TYPE_TOKEN: str = "INT"
 USER_TABLE_OBJECT_TYPE: str = "U"
 ISO8601_CONVERT_STYLE: int = 126
 PROGRAM_NAME_CHARACTERS: int = 128
+RUN_SESSION_PREFIX: str = "sqlbuild-"
+SEES_ALL_SESSIONS_SQL: str = (
+    "SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1 THEN 1 "
+    "WHEN SERVERPROPERTY('EngineEdition') = 5 "
+    "AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DATABASE STATE') = 1 THEN 1 ELSE 0 END"
+)
+SEES_ALL_SESSIONS_VALUE: str = "1"
+HIDDEN_SESSIONS_MESSAGE: str = (
+    "without VIEW SERVER STATE this worker sees only its own sessions; grant it, with ALTER ANY "
+    "CONNECTION to end them, to this worker's login"
+)
+RUN_SESSIONS_SQL: str = (
+    "SELECT session_id FROM sys.dm_exec_sessions "
+    "WHERE program_name = N'{program_name}' AND session_id <> @@SPID"
+)
+KILL_SESSION_SQL: str = "KILL {session_id}"
+ENDED_SESSION_ERROR: int = 6106

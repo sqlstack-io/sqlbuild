@@ -477,3 +477,12 @@ class LifeCycleEvent:
     kind: LifeCycleEventKind
     content: str
     level: LogLevel | None = None
+
+
+@dataclass(frozen=True)
+class RunStatementsCancellation:
+    """Whether a run's statements are confirmed stopped, how many were cancelled, and why not."""
+
+    confirmed: bool
+    cancelled: int = 0
+    reason: str | None = None

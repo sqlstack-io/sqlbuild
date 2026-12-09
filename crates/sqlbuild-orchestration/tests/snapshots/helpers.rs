@@ -448,6 +448,44 @@ pub(super) async fn budgeted_read(backend: Backend) -> Option<(bool, usize)> {
     Some((finished_while_held, nodes))
 }
 
+/// Whether a publication's snapshot was decoded into the shared cache without any reader decoding it: once the background decode has started, waiting on its cache cell with a decode that always fails returns the background result, and whether `current_snapshot` then finished within half a second while another holder had the whole memory budget.
+pub(super) async fn warmed_reads(backend: Backend) -> Option<(bool, bool)> {
+    use std::time::Duration;
+
+    use crate::snapshots::_helpers::whole_snapshot::{SNAPSHOT_NODES, slot};
+    use crate::snapshots::constants::SNAPSHOT_DECODE_BUDGET_MIB;
+    use crate::snapshots::types::SnapshotNodes;
+
+    let test_store = open_test_store(backend).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let location = create_location(store, "orders", "test-admin")
+        .await
+        .expect("create test location");
+    let published = publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("publish");
+    tokio::task::yield_now().await;
+    let unread = slot(&SNAPSHOT_NODES, published.snapshot_id)
+        .get_or_try_init(|| async { Err::<SnapshotNodes, ()>(()) })
+        .await
+        .is_err();
+    let held = SNAPSHOT_NODES
+        .budget
+        .acquire_many(SNAPSHOT_DECODE_BUDGET_MIB)
+        .await
+        .expect("hold the budget");
+    let read_while_held = tokio::time::timeout(
+        Duration::from_millis(500),
+        current_snapshot(store, location, "development"),
+    )
+    .await
+    .is_ok_and(|current| current.is_ok_and(|current| current.is_some()));
+    drop(held);
+    close_test_store(test_store).await;
+    Some((!unread, read_while_held))
+}
+
 /// A snapshot whose models call functions directly and through other models, and whose loader and asset read models that call other functions.
 fn function_snapshot(location_id: Uuid) -> SnapshotInput {
     let node = |kind: &str, deps: &[&str]| SnapshotNode {

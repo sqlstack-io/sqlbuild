@@ -63,3 +63,9 @@ IDENTIFIER_ESCAPES: dict[int, str] = str.maketrans(
 )
 NUMERIC_INTEGER_DIGITS: int = 29
 NUMERIC_FRACTION_DIGITS: int = 9
+UNFINISHED_JOB_STATES: tuple[str, ...] = ("pending", "running")
+REDACTED_JOB_FIELD: str = "configuration"
+OTHER_PRINCIPAL_JOBS_REMEDY: str = (
+    "Listing another principal's jobs needs bigquery.jobs.listAll and cancelling them needs "
+    "bigquery.jobs.update; grant both to {worker}, or run with the same credentials."
+)

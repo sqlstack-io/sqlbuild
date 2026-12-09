@@ -53,7 +53,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_RIGHT_SIDE,
     QUALIFIED_NAME_SEPARATOR,
 )
-from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.exceptions import AdapterUserError, RunStatementsUnconfirmedError
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
@@ -85,6 +85,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -124,8 +125,13 @@ from sqlbuild.adapters.postgres.constants import (
     APPLICATION_NAME_BYTES,
     APPLICATION_NAME_KEY,
     APPLICATION_NAME_VARIABLE,
+    CANCEL_BACKEND_SQL,
     CONNINFO_KEY,
+    HIDDEN_BACKENDS_MESSAGE,
     ROW_COUNT_RELATION_KINDS,
+    RUN_BACKENDS_SQL,
+    RUN_SESSION_PREFIX,
+    RUNNING_BACKEND_STATE,
     TABLE_FUNCTION_RETURN_TYPE,
     TEMPORARY_TEST_FUNCTIONS_KEY,
 )
@@ -208,6 +214,40 @@ class PostgresAdapter(
 
         connection.raw_connection.cancel_safe()
         return True
+
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Cancel the run's active backends, named by the application_name its sessions carry."""
+
+        del principal
+        tag: str = f"{RUN_SESSION_PREFIX}{run_id}"
+        return self._stop_run_statements(
+            untagged_statements=untagged_statements,
+            run_id=run_id,
+            statements="Postgres statements",
+            list_running=lambda: self._run_backends(connection=connection, tag=tag),
+            cancel=lambda pid: self._cancel_backend(connection=connection, pid=pid),
+        )
+
+    def _run_backends(self, *, connection: Any, tag: str) -> tuple[int, ...]:
+        rows: tuple[tuple[object, ...], ...] = self.query(
+            connection=connection,
+            sql=RUN_BACKENDS_SQL.format(tag=tag, suffix_length=len(tag) + 1),
+            limit=None,
+        ).rows
+        hidden: int = sum(1 for _, state in rows if state is None)
+        if hidden:
+            raise RunStatementsUnconfirmedError(HIDDEN_BACKENDS_MESSAGE.format(count=hidden))
+        return tuple(int(str(pid)) for pid, state in rows if state == RUNNING_BACKEND_STATE)
+
+    def _cancel_backend(self, *, connection: Any, pid: int) -> None:
+        _ = self.query(connection=connection, sql=CANCEL_BACKEND_SQL.format(pid=pid), limit=None)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""
