@@ -142,8 +142,8 @@ retries = 3
 ```
 
 HTTP-only keys (`base_url`, `auth`, `headers`, `rate_limit`, `max_in_flight`, `retries`) are
-rejected on warehouse connections. `${ENV:...}` references in source connections expand when a load
-or loader uses them.
+rejected on warehouse connections. `${ENV:...}` references in source connections expand, and SQLLoad checks
+their values, when a load or loader uses them.
 
 ## Targets
 
