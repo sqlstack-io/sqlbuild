@@ -1,6 +1,6 @@
 use crate::python_selection::tests::helpers::{
-    discovered_python_graph, excluded_names, expected_names, expected_run, indexed_folder,
-    node_names, published_orders_graph, run, run_over,
+    discovered_python_graph, excluded_names, expected_names, expected_run, function_chain_run,
+    indexed_folder, node_names, published_orders_graph, run, run_over,
 };
 use crate::python_selection::tests::test_types::{
     InventoryTestCase, NodeSelectorTestCase, RunSelectionTestCase,
@@ -380,6 +380,33 @@ fn given_discovered_nodes_when_selecting_then_an_exact_name_is_one_node_and_the_
 
         assert_eq!(
             selection,
+            expected_run(test_case.expected_selection),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_excluded_function_when_resolving_a_run_then_only_it_is_left_out_and_the_functions_it_calls_stay()
+ {
+    let test_cases = [
+        RunSelectionTestCase {
+            description: "excluding one function keeps the function it calls, which another selected model calls",
+            select: &["m n"],
+            exclude: &["kind:udf,f"],
+            expected_selection: Ok((&[("model", "m"), ("model", "n"), ("udf", "g")], &[])),
+        },
+        RunSelectionTestCase {
+            description: "excluding every function leaves out each one",
+            select: &["m n"],
+            exclude: &["kind:udf"],
+            expected_selection: Ok((&[("model", "m"), ("model", "n")], &[])),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            function_chain_run(test_case.select, test_case.exclude),
             expected_run(test_case.expected_selection),
             "{}",
             test_case.description

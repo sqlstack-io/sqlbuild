@@ -66,7 +66,7 @@ pub(crate) fn resolve(
 }
 
 /// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that names only a job, without expansion or intersection.
-pub(crate) fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
+fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
     if token.contains(INTERSECTION_SEPARATOR) {
         return false;
     }

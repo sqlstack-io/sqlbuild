@@ -12,7 +12,7 @@ use crate::graph::errors::SelectorError;
 use crate::graph::main::build_resources::build_resources;
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::main::reachable_graph_keys::reachable_graph_keys;
-use crate::graph::main::resolve_selectors::resolve_selectors;
+use crate::graph::main::resolve_selector_tokens::resolve_selector_tokens;
 use crate::graph::models::{BuildResources, EdgeDirection, ParsedSelector};
 use crate::python_selection::_helpers::nodes::{
     Names, error, folder_root, select_nodes, selector_folder, unit_test_error,
@@ -472,11 +472,11 @@ fn with_loaders(context: &SelectionContext<'_>, atoms: Atoms, upstream: bool) ->
     atoms.into_iter().chain(loaders).collect()
 }
 
+/// The SQL keys one selector matches, without the functions and seeds they need: a selection adds those once its exclude applies, so an exclude or intersection names exactly what it matches.
 fn resolve_sql(context: &SelectionContext<'_>, raw: &str) -> Resolved {
-    Ok(sql_atoms(resolve_selectors(
+    Ok(sql_atoms(resolve_selector_tokens(
         context.sql.graph,
         &[raw.to_owned()],
-        &[],
     )?))
 }
 
