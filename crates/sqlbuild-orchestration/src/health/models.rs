@@ -544,7 +544,7 @@ impl Default for SlowRequestLimit {
     }
 }
 
-/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, so a request whose client went away before the answer is logged too.
+/// One API request being timed. Dropping it logs the request if it took the server's slow-request limit or longer, so a request that ends unanswered, such as when its client goes away, is logged too; nothing is logged while a panic unwinds.
 #[derive(Debug)]
 pub(crate) struct TimedRequest {
     pub(crate) limit: std::time::Duration,
@@ -559,7 +559,7 @@ pub(crate) struct TimedRequest {
 impl Drop for TimedRequest {
     fn drop(&mut self) {
         let took = self.started.elapsed();
-        if took >= self.limit {
+        if took >= self.limit && !std::thread::panicking() {
             let (method, path, request_id) = &self.asked;
             crate::health::main::_log_slow_request::log_slow_request(
                 (method, path, *request_id),

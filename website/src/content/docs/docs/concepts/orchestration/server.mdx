@@ -227,7 +227,7 @@ until the database reconnects. PostgreSQL server sessions enforce a 5-minute sta
 ### Find slow API requests
 
 The server writes one line to its log for each API request that takes `slow_request_ms` (default
-`1000`) or longer, with where the time went, including a request its client abandoned. Set it to
+`1000`) or longer, with where the time went, including a request that ended unanswered. Set it to
 `0` to log every request.
 
 ```text
@@ -237,10 +237,10 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | Field | Meaning |
 | --- | --- |
 | `route`, `path` | The route template and the requested path; query strings are never logged |
-| `status`, `bytes` | The response status and body size before compression, or `-` for a streamed body or when the client disconnected before the answer |
+| `status`, `bytes` | The response status and body size before compression, or `-` for a streamed body or a request that ended unanswered, such as when the client disconnected |
 | `duration_ms` | Time until the response started; sending the body afterwards isn't counted |
 | `person`, `request` | The signed-in person's ID and the response's `x-request-id`, or `-` |
-| `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for decoding whole snapshots |
+| `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for decoding whole snapshots; waiting for another read's decode of the same snapshot isn't counted |
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
