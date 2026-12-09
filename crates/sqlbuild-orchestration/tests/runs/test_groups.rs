@@ -5,17 +5,21 @@ use std::num::NonZeroU32;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, execution::run_execution::run_execution,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::{
-    JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    JobRunRequest, NodeOutcome, QueueWait, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
+    RunStatus,
 };
+use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::models::TransactionMode;
 use crate::store::tests::helpers::read_recall_events;
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
 use serde_json::json;
@@ -23,11 +27,13 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{
-    publish_audit_results, slot_counts, succeed, succeed_ignoring_audit_failures,
+    finish, publish_audit_results, publish_dependency_group, slot_counts, succeed,
+    succeed_ignoring_audit_failures,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{
-    GroupMemberSettingsTestCase, RunLifecycleTestCase, TransactionFault,
+    GroupMemberSettingsTestCase, GroupOverlapTestCase, GroupWarnTestCase, RunLifecycleTestCase,
+    TransactionFault,
 };
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -686,4 +692,249 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_every_member_succeeded()
+ {
+    const SUCCESS: (NodeOutcome, RunOutcome) = (NodeOutcome::Success, RunOutcome::Success);
+    let test_cases = [Backend::Sqlite, Backend::Postgres]
+        .into_iter()
+        .flat_map(|backend| {
+            [
+                GroupWarnTestCase {
+                    description: "every member succeeds",
+                    backend,
+                    members: [
+                        ("staging_job", SUCCESS),
+                        ("marts_job", SUCCESS),
+                        ("inventory_job", SUCCESS),
+                    ],
+                    expected_group: RunStatus::Success,
+                },
+                GroupWarnTestCase {
+                    description: "the first member warns",
+                    backend,
+                    members: [
+                        ("staging_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+                        ("marts_job", SUCCESS),
+                        ("inventory_job", SUCCESS),
+                    ],
+                    expected_group: RunStatus::Warn,
+                },
+                GroupWarnTestCase {
+                    description: "a later member warns",
+                    backend,
+                    members: [
+                        ("staging_job", SUCCESS),
+                        ("marts_job", SUCCESS),
+                        ("inventory_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+                    ],
+                    expected_group: RunStatus::Warn,
+                },
+            ]
+        });
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_dependency_group(store, location, (&json!({}), &json!({}))).await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let group = Uuid::now_v7();
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: group,
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "nightly_job_group".into(),
+                    reason: "Build the nightly group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request group");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            let outcomes: BTreeMap<&str, (NodeOutcome, RunOutcome)> =
+                test_case.members.into_iter().collect();
+            let mut ended: Vec<String> = Vec::new();
+            for _ in 0..3 {
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("advance group");
+                while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("claim member")
+                {
+                    let job = claim.request.job_key.clone().expect("member");
+                    finish(store, &claim, outcomes[job.as_str()]).await;
+                    ended.push(job);
+                }
+            }
+            ended.sort_unstable();
+            assert_eq!(
+                ended,
+                ["inventory_job", "marts_job", "staging_job"],
+                "{}: every member runs once",
+                test_case.description
+            );
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
+            let parent = runs
+                .iter()
+                .find(|record| record.run_id == group)
+                .expect("group");
+            assert_eq!(
+                parent.status, test_case.expected_group,
+                "{}",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 6, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_none_of_its_members_start_until_the_first_ends()
+ {
+    let test_cases = [
+        ("SQLite", Backend::Sqlite),
+        ("PostgreSQL", Backend::Postgres),
+    ]
+    .map(|(description, backend)| GroupOverlapTestCase {
+        description,
+        backend,
+        expected_waiting: (RunStatus::Queued, true),
+        expected_order: vec![0, 0, 0, 1, 1, 1],
+        expected_statuses: (RunStatus::Success, RunStatus::Success),
+    });
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_dependency_group(store, location, (&json!({}), &json!({}))).await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            let groups = [Uuid::now_v7(), Uuid::now_v7()];
+            for group in groups {
+                request_job_run(
+                    store,
+                    (&context, None),
+                    &JobRunRequest {
+                        run_id: group,
+                        location_id: location,
+                        target: "development".into(),
+                        job_key: "nightly_job_group".into(),
+                        reason: "Build the nightly group".into(),
+                        priority: 0,
+                        window: None,
+                        full_refresh: false,
+                        select: Vec::new(),
+                        exclude: Vec::new(),
+                    },
+                )
+                .await
+                .expect("request group");
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("advance groups");
+            }
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+            let (transaction, queued) = list_runs_in(transaction, scope, RunsListing::Queue(20))
+                .await
+                .expect("queue");
+            commit(transaction).await.expect("commit");
+            let second = queued
+                .runs
+                .iter()
+                .find(|record| record.run_id == groups[1])
+                .expect("second group run queued");
+            assert_eq!(
+                (
+                    second.status,
+                    second.queue.as_ref().is_some_and(|queue| queue
+                        .waits
+                        .contains(&QueueWait::JobRunning { run_id: groups[0] }))
+                ),
+                test_case.expected_waiting,
+                "{}: the second run waits on the first",
+                test_case.description
+            );
+
+            let mut order = Vec::new();
+            for _ in 0..6 {
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("advance groups");
+                while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("claim member")
+                {
+                    order.push(
+                        groups
+                            .iter()
+                            .position(|group| claim.request.parent_run_id == Some(*group))
+                            .expect("member of a requested group"),
+                    );
+                    succeed(store, &claim).await;
+                }
+            }
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
+            let status = |group: Uuid| {
+                runs.iter()
+                    .find(|record| record.run_id == group)
+                    .expect("group run")
+                    .status
+            };
+            assert_eq!(
+                (order, (status(groups[0]), status(groups[1]))),
+                (test_case.expected_order, test_case.expected_statuses),
+                "{}: every member of the first run ends before the second's start",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
 }

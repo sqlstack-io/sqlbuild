@@ -1,6 +1,6 @@
 //! A member job's `[retry]` reruns it inside its group run while the members that depend on it wait.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 use uuid::Uuid;
@@ -18,12 +18,15 @@ use crate::runs::models::RunListing;
 use crate::runs::models::{JobRunRequest, NodeOutcome, QueueWait, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{rows, snapshot};
-use crate::runs::tests::test_types::GroupMemberRetryTestCase;
+use crate::runs::tests::retry_helpers::{
+    claim_ready, retries_of, run_record, start_group_case, view_only,
+};
+use crate::runs::tests::test_types::{GroupMemberRetryTestCase, GroupRetrySweepTestCase};
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
@@ -307,4 +310,152 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
         });
     }
     assert_eq!(completed, 4, "both backends run");
+}
+
+#[test]
+fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_reruns_only_the_failed_member_until_it_recovers_or_the_budget_is_spent()
+ {
+    const FAILED: (NodeOutcome, RunOutcome) = (NodeOutcome::Failed, RunOutcome::Failed);
+    const SUCCESS: (NodeOutcome, RunOutcome) = (NodeOutcome::Success, RunOutcome::Success);
+    let orders_only = || {
+        BTreeMap::from([(
+            "marts_job".to_owned(),
+            BTreeSet::from(["orders".to_owned()]),
+        )])
+    };
+    let test_cases = [Backend::Sqlite, Backend::Postgres]
+        .into_iter()
+        .flat_map(|backend| {
+            [
+                GroupRetrySweepTestCase {
+                    description: "the first retry recovers",
+                    backend,
+                    retry_outcomes: vec![SUCCESS],
+                    expected_retries: vec![(orders_only(), RunStatus::Success, 0)],
+                },
+                GroupRetrySweepTestCase {
+                    description: "every retry fails until the second, the last",
+                    backend,
+                    retry_outcomes: vec![FAILED, FAILED],
+                    expected_retries: vec![
+                        (orders_only(), RunStatus::Failed, 1),
+                        (orders_only(), RunStatus::Failed, 0),
+                    ],
+                },
+            ]
+        });
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started =
+                start_group_case(store, ("group_retry_sweep.json", false, view_only())).await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            finish(store, &started.staging, SUCCESS).await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after staging");
+            for (job, claim) in claim_ready(store, &started).await {
+                let outcome = [SUCCESS, FAILED][usize::from(job == "marts_job")];
+                finish(store, &claim, outcome).await;
+            }
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            assert_eq!(
+                (
+                    run_record(store, &started, started.group).await.status,
+                    retries_of(store, started.group).await.len()
+                ),
+                (RunStatus::Failed, 1),
+                "{}: the failed group queues one retry",
+                test_case.description
+            );
+
+            let mut current = started.group;
+            let mut retries = Vec::new();
+            for outcome in &test_case.retry_outcomes {
+                let retry = Uuid::new_v5(&current, b"retry");
+                assert_eq!(
+                    retries_of(store, current).await.len(),
+                    1,
+                    "{}: the failed attempt queued the next retry",
+                    test_case.description
+                );
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("advance during the delay");
+                assert!(
+                    claim_next_run(store, lease, &limits, Some(scope))
+                        .await
+                        .expect("claim during the delay")
+                        .is_none(),
+                    "{}: the retry waits out its delay",
+                    test_case.description
+                );
+                wait_out_retry_delay(
+                    store,
+                    (lease, (&limits, scope)),
+                    (retry, 600),
+                    "group retry",
+                )
+                .await;
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("start the retry");
+                let members = rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1",
+                    vec![Parameter::Id(retry)],
+                )
+                .await;
+                for member in members {
+                    let run_id: Uuid = member["run_id"]
+                        .as_str()
+                        .and_then(|id| id.parse().ok())
+                        .expect("member run");
+                    wait_out_retry_delay(
+                        store,
+                        (lease, (&limits, scope)),
+                        (run_id, 600),
+                        "a retry's member waits with it",
+                    )
+                    .await;
+                }
+                let claimed = claim_ready(store, &started).await;
+                for claim in claimed.values() {
+                    finish(store, claim, *outcome).await;
+                }
+                for _ in 0..2 {
+                    advance_groups(store, lease, (&limits, scope))
+                        .await
+                        .expect("finish the retry");
+                }
+                retries.push((
+                    claimed
+                        .iter()
+                        .map(|(job, claim)| (job.clone(), claim.request.selection.clone()))
+                        .collect::<BTreeMap<_, _>>(),
+                    run_record(store, &started, retry).await.status,
+                    retries_of(store, retry).await.len(),
+                ));
+                current = retry;
+            }
+            assert_eq!(
+                retries, test_case.expected_retries,
+                "{}",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 4, "every case runs on both backends");
 }
