@@ -6,22 +6,25 @@ use std::num::NonZeroU32;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::declarations::models::DependencyFailure;
 use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::context::load_group;
+use crate::runs::_helpers::groups::decisions::{
+    cancelled_members, group_finished, group_node_results, group_settled, group_verdict,
+    ignored_audit_failures, members_cancelled_reason, members_to_cancel, members_to_skip,
+    skip_reason,
+};
 use crate::runs::_helpers::groups::member_failures::member_failures;
-use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
-use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
     RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
 };
+use crate::runs::types::GroupVerdict;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -76,30 +79,19 @@ pub(crate) async fn advance_group(
         return Ok(transaction);
     }
     if parent.state.cancel_requested_at.is_some() {
-        let open = children
-            .iter()
-            .map(|child| (child.request_json.run_id, &child.state))
-            .chain(
-                group
-                    .unreadable
-                    .iter()
-                    .map(|member| (member.run_id, &member.state)),
-            );
-        for (run_id, state) in open {
-            if !state.status.is_terminal() && state.cancel_requested_at.is_none() {
-                transaction = group_change(
-                    transaction,
-                    (
-                        run_id,
-                        RunChange::CancelRequested {
-                            actor: "system:group".into(),
-                            reason: "parent group cancellation requested".into(),
-                        },
-                    ),
-                    origin,
-                )
-                .await?;
-            }
+        for run_id in members_to_cancel(&group) {
+            transaction = group_change(
+                transaction,
+                (
+                    run_id,
+                    RunChange::CancelRequested {
+                        actor: "system:group".into(),
+                        reason: "parent group cancellation requested".into(),
+                    },
+                ),
+                origin,
+            )
+            .await?;
         }
     } else if parent.state.status == RunStatus::Running {
         transaction = skip_blocked_members(transaction, &group, origin).await?;
@@ -143,8 +135,7 @@ pub(crate) async fn advance_group(
         }
         (transaction, _) = query(transaction, "RELEASE SAVEPOINT group_claim", vec![]).await?;
     }
-    if group.members().next().is_some() && group.members().all(|member| member.status.is_terminal())
-    {
+    if group_settled(&group) {
         transaction = finish_group(transaction, &group, origin).await?;
     }
     Ok(transaction)
@@ -156,44 +147,16 @@ async fn skip_blocked_members(
     group: &JobGroupContext,
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
-    let Some(declaration) = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|name| group.definitions.groups.get(name))
-    else {
-        return Ok(transaction);
-    };
-    for child in &group.children {
-        let request = &child.request_json;
-        let Some(name) = request.job_key.as_deref() else {
-            continue;
-        };
-        if child.state.status != RunStatus::Queued
-            || child.state.cancel_requested_at.is_some()
-            || declaration.member_dependency_failure(name) != DependencyFailure::Skip
-        {
-            continue;
-        }
-        let Some(failed) = failed_upstream(group, &member_dependencies(group, name)) else {
-            continue;
-        };
-        let failed_job = failed.job_key;
+    for (request, upstream) in members_to_skip(group) {
         let cancellation;
-        (transaction, cancellation) = cancellations(transaction, &[failed.run_id]).await?;
-        let reason = match cancellation.get(&failed.run_id) {
-            Some(cancel) if failed.status == RunStatus::Cancelled => {
-                format!("skipped because {failed_job} was {}", cancel.by())
-            }
-            _ => format!("skipped because {failed_job} did not succeed"),
-        };
+        (transaction, cancellation) = cancellations(transaction, &[upstream.run_id]).await?;
+        let reason = skip_reason(&upstream, cancellation.get(&upstream.run_id));
         let order = transaction.byte_order("n.node_key");
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT n.node_key, n.skipped_because_of FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
              AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
-            vec![Parameter::Id(failed.run_id)]).await?;
+            vec![Parameter::Id(upstream.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
             row["skipped_because_of"]
                 .as_str()
@@ -241,7 +204,7 @@ async fn skip_blocked_members(
     Ok(transaction)
 }
 
-/// A failed member fails the group, as does a cancelled one that failed earlier in the group run; otherwise a cancelled member, and what it held back, ends it cancelled, naming each cancel and who asked.
+/// Store the group's node results from its members, then end it with the verdict `group_verdict` gives.
 async fn finish_group(
     transaction: ControlTransaction,
     group: &JobGroupContext,
@@ -252,138 +215,36 @@ async fn finish_group(
     let (mut transaction, mut groups) = group_node_rows(transaction, &[parent_id]).await?;
     let nodes: BTreeMap<String, (RunNodeRecord, bool)> =
         groups.remove(&parent_id).unwrap_or_default();
-    let mut outcomes: BTreeSet<String> = BTreeSet::new();
-    let mut facts: BTreeMap<String, (NodeOutcome, Option<String>)> = BTreeMap::new();
-    let mut failures;
+    let failures;
     (transaction, failures) = member_failures(transaction, parent_id).await?;
-    for key in &parent.request_json.selection {
-        let node = nodes
-            .get(key)
-            .and_then(|(node, ran)| ran.then_some(node))
-            .ok_or_else(|| ControlError::Invalid("group node has no child evidence".into()))?;
-        outcomes.insert(node.status.clone());
-        let outcome: NodeOutcome = serde_json::from_value(serde_json::json!(node.status))
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        facts.insert(key.clone(), (outcome, node.skipped_because_of.clone()));
-        let (error_message, phase) = if outcome == NodeOutcome::Failed {
-            failures.remove(key).unwrap_or_default()
-        } else {
-            (None, None)
-        };
-        transaction = group_change(
-            transaction,
-            (
-                parent_id,
-                RunChange::NodeFinished {
-                    node_key: key.clone(),
-                    outcome,
-                    rows_affected: node.rows_affected,
-                    table_rows: node.table_rows,
-                    no_change_reason: node.no_change_reason.clone(),
-                    error_code: node.error_code.clone(),
-                    skipped_because_of: node.skipped_because_of.clone(),
-                    error_message,
-                    phase,
-                    action: None,
-                    warnings: Vec::new(),
-                },
-            ),
-            origin,
-        )
-        .await?;
+    let (changes, outcomes, facts) =
+        group_node_results(&parent.request_json.selection, &nodes, failures)?;
+    for change in changes {
+        transaction = group_change(transaction, (parent_id, change), origin).await?;
     }
-    let bad = group
-        .members()
-        .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
-        || run_verdict(&facts).0 == RunOutcome::Failed;
-    let cancelled: Vec<JobGroupMember<'_>> = group
-        .members()
-        .filter(|member| member.status == RunStatus::Cancelled)
-        .collect();
-    let failed = group.members().any(|member| {
-        !matches!(
-            member.status,
-            RunStatus::Success
-                | RunStatus::Warn
-                | RunStatus::Cancelled
-                | RunStatus::Skipped
-                | RunStatus::Blocked
-        )
-    }) || outcomes.contains("failed");
+    let cancelled = cancelled_members(group);
     let earlier_failure;
     (transaction, earlier_failure) =
         failed_before_cancel(transaction, (parent_id, &cancelled)).await?;
-    let failed = failed || earlier_failure;
+    let verdict = group_verdict(group, (&outcomes, &facts), earlier_failure);
     let mut reason = "all group children have durable terminal outcomes".to_owned();
-    let outcome = if parent.state.cancel_requested_at.is_some() {
-        RunOutcome::Cancelled
-    } else if bad && (failed || cancelled.is_empty()) {
-        RunOutcome::Failed
-    } else if bad {
-        let ids: Vec<Uuid> = cancelled.iter().map(|member| member.run_id).collect();
+    if let GroupVerdict::MembersCancelled(members) = &verdict {
+        let ids: Vec<Uuid> = members.iter().map(|member| member.run_id).collect();
         let found;
         (transaction, found) = cancellations(transaction, &ids).await?;
-        reason = cancelled
-            .iter()
-            .map(|member| {
-                let job = member.job_key;
-                found.get(&member.run_id).map_or_else(
-                    || format!("{job} cancelled"),
-                    |cancel| format!("{job} {}", cancel.by()),
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("; ");
-        RunOutcome::Cancelled
-    } else if outcomes.contains("warn")
-        || group
-            .members()
-            .any(|member| member.status == RunStatus::Warn)
-    {
-        RunOutcome::Warn
-    } else {
-        RunOutcome::Success
-    };
-    let ignored: i64 = group
-        .children
-        .iter()
-        .map(|child| child.state.ignored_audit_failures)
-        .chain(
-            group
-                .unreadable
-                .iter()
-                .map(|member| member.state.ignored_audit_failures),
-        )
-        .sum();
-    let mut transaction = transaction;
-    if ignored > 0 {
+        reason = members_cancelled_reason(members, &found);
+    }
+    if let Some(count) = ignored_audit_failures(group) {
         transaction = group_change(
             transaction,
-            (
-                parent_id,
-                RunChange::AuditFailuresIgnored {
-                    count: u32::try_from(ignored).unwrap_or(u32::MAX),
-                },
-            ),
+            (parent_id, RunChange::AuditFailuresIgnored { count }),
             origin,
         )
         .await?;
     }
     group_change(
         transaction,
-        (
-            parent_id,
-            RunChange::Finished {
-                outcome,
-                reason,
-                reason_code: match outcome {
-                    RunOutcome::Failed => Some(RunReasonCode::MemberFailed),
-                    RunOutcome::Cancelled => Some(RunReasonCode::Cancelled),
-                    _ => None,
-                },
-                exit_code: None,
-            },
-        ),
+        (parent_id, group_finished(&verdict, reason)),
         origin,
     )
     .await

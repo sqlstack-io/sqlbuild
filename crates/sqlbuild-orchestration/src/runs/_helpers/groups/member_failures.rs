@@ -5,12 +5,10 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
+use crate::runs::types::NodeFailure;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
-
-/// A failed node's error text and failure phase, both `None` once its fact was pruned or when this release can't read it.
-pub(in crate::runs) type NodeFailure = (Option<String>, Option<String>);
 
 /// Each node a member of group run `parent_id` failed, by key, from the latest member attempt that failed it.
 pub(in crate::runs) async fn member_failures(
