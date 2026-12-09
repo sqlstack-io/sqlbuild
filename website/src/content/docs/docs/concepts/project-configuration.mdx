@@ -244,9 +244,10 @@ Controls the largest table `sqb diff` compares in full without `--full`, `--boun
 
 ## Env file
 
-`sqb` loads provider settings and secrets from `.env` (next to `sqlbuild_project.toml`) at startup;
-variables already in the process environment always win. Override per project or per target
-(`""` disables loading; cannot be set in `sqlbuild_local.toml`):
+`sqb` loads provider settings and secrets from `.env` (next to `sqlbuild_project.toml`). For each
+key the file sets, the file's value wins over the process environment; keys the file doesn't set
+come from the environment. Override per project or per target (`""` disables loading; cannot be set
+in `sqlbuild_local.toml`):
 
 ```toml
 env_file = ".env"
@@ -259,8 +260,13 @@ env_file = "/etc/opt/sqlbuild/sqlbuild.env"
   `.env` is optional. Group/world-readable files emit a permission warning (`chmod 600`).
 - Standard dotenv syntax (`KEY=value`, optional `export`, quotes, `#` comments, `$VAR`/`${VAR}`
   expansion outside single quotes; no command substitution). Values are never printed.
-- Loaded by CLI commands, `sqb dev` (reloaded on `r`), `sqb location`, and workers. Run
-  `sqb debug` to verify which file loaded.
+- Read when a CLI command starts, when a run starts, and before each compile, plan preview and
+  republish of a location (`sqb dev` and `sqb location`), so an edited secret applies to the next
+  one without a restart.
+- When the environment sets a key to a different value than the file, `sqb` prints one line naming
+  the key, such as `SNOWFLAKE_PASSWORD: env_file value used; the environment's differs`.
+- Each run's log names the file and when it was last modified. Run `sqb debug` to verify which file
+  loaded.
 
 ### Allowed missing secrets
 

@@ -3,7 +3,7 @@
 use crate::debug_report::models::{DebugLine, DebugStatus};
 use crate::process_environment::models::EnvFileMarker;
 
-/// Which env file loaded, by path and variable count; never a value.
+/// Which env file loaded, by path, modification time and variable count; never a value.
 pub(crate) fn env_file_line(marker: &EnvFileMarker) -> DebugLine {
     let Some(path) = &marker.path else {
         return DebugLine::checked(
@@ -24,10 +24,13 @@ pub(crate) fn env_file_line(marker: &EnvFileMarker) -> DebugLine {
         "loaded, {count} variable{}",
         if count == 1 { "" } else { "s" }
     );
-    if !marker.overridden.is_empty() {
+    if let Some(modified) = &marker.modified {
+        status.push_str(&format!(", modified {modified}"));
+    }
+    if !marker.differing.is_empty() {
         status.push_str(&format!(
-            ", {} already set in the environment",
-            marker.overridden.len()
+            ", file values used over the environment's for {}",
+            marker.differing.join(", ")
         ));
     }
     DebugLine::checked("env file", path, (DebugStatus::Ok, Some(&status)))

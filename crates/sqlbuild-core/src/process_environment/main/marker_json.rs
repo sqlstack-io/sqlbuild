@@ -12,8 +12,9 @@ pub fn marker_json(marker: &EnvFileMarker) -> String {
         "target": marker.target,
         "path": marker.path,
         "loaded": marker.loaded,
+        "modified": marker.modified,
         "names": marker.names,
-        "overridden": marker.overridden,
+        "differing": marker.differing,
     });
     value.to_string()
 }

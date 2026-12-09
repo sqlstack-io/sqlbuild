@@ -178,6 +178,15 @@ pub(crate) const SENSOR_RESULT_BYTES: u64 = 1_048_576;
 
 /// Read timeout, and the delay before retrying a failed page of an unfinished synchronization.
 pub(crate) const METADATA_POLL_SECONDS: u64 = 30;
+/// Fragments of connector messages for credentials the warehouse refused, lowercase.
+pub(crate) const AUTHENTICATION_FAILURE_MESSAGES: [&str; 6] = [
+    "password authentication failed",
+    "incorrect username or password",
+    "authentication failed",
+    "invalid credentials",
+    "login failed for user",
+    "390100",
+];
 /// Fragments of connector and resolver messages for a warehouse the reader never reached, lowercase.
 pub(crate) const UNREACHED_WAREHOUSE_MESSAGES: [&str; 9] = [
     "250001",

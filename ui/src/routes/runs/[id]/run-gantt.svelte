@@ -240,11 +240,13 @@
 				{@const s = (preparing.start - origin) / 1000}
 				{@const e = (preparing.end - origin) / 1000}
 				{@const dur = `${formatSpan(e - s)}${preparing.live ? ' so far' : ''}`}
-				<!-- The worker's start, compile, connection and plan before its first node runs; its steps are in the log. -->
+				<!-- The worker's start, compile, connection and plan before its first node runs: each timed step a segment
+				     over the bar, so the plain bar left between them is time no step reported. Its steps are in the log too. -->
 				<div class="row prep" title={preparing.steps.length ? preparing.steps.join('\n') : 'Starting the worker, compiling and planning'}>
 					<span class="gutter cell faint" class:shadow={scrolledX} style:width="{gutterW}px">Preparing</span>
 					<span class="track">
 						<span class="bar prep-bar" class:live={preparing.live} style:--s={s} style:--e={e}></span>
+						{#each preparing.timed as step, i (i)}{#if step.start < preparing.end}<span class="bar prep-step" data-testid="prep-step" style:--s={(step.start - origin) / 1000} style:--e={(Math.min(step.end, preparing.end) - origin) / 1000} title={step.label}></span>{/if}{/each}
 						<span class="dur" style:--s={s} style:--e={e} class:flip={durFlips(dur, s, e)}>{dur}</span>
 					</span>
 				</div>
@@ -506,6 +508,11 @@
 	.prep-bar {
 		background: var(--sb-text-faint);
 		opacity: 0.55;
+	}
+	/* A timed step of the preparation: darker than the bar under it, with a hairline between neighbours. */
+	.prep-step {
+		background: var(--sb-text-faint);
+		box-shadow: inset -1px 0 0 var(--background);
 	}
 	/* A running bar's stripes move by transform, which the compositor animates without repainting. */
 	.bar.live {

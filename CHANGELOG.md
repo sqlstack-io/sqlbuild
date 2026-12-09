@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.328.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.327.0...v0.328.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077))
+
+### Features
+
+* report each step of a clone run's preparation and split the Preparing bar into them ([#2081](https://github.com/sqlstack-io/sqlbuild/issues/2081)) ([607f60b](https://github.com/sqlstack-io/sqlbuild/commit/607f60be093218aae98c462178c401ee46dc35fb))
+
+
+### Bug Fixes
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077)) ([dbdc085](https://github.com/sqlstack-io/sqlbuild/commit/dbdc085c337f7b222e627a8bf5269ce4d615fceb))
+
+## [0.327.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.326.0...v0.327.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** name the run holding a node's write claim on its timeline row ([#2080](https://github.com/sqlstack-io/sqlbuild/issues/2080)) ([939bbd2](https://github.com/sqlstack-io/sqlbuild/commit/939bbd2c1dd434ee0f1cd81ac78d9e48ccb8aa90))
+
+
+### Bug Fixes
+
+* create a contracted table in declared order when compile can't name its columns ([#2079](https://github.com/sqlstack-io/sqlbuild/issues/2079)) ([9366776](https://github.com/sqlstack-io/sqlbuild/commit/9366776b07b0318b9e10bea259b244fda31c4382))
+
 ## [0.326.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.325.0...v0.326.0) (2026-12-08)
 
 

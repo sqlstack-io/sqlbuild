@@ -103,7 +103,7 @@ test('a janitor run says what it did to each object in its own terms', async ({ 
 	for (const label of ['archived', 'pruned']) await expect(gantt).toContainText(label);
 	await expect(gantt).not.toContainText(/built|rebuilt|incremental|rows/);
 	// Every object has a bar from the worker's own start for it, after Preparing ends.
-	const bars = gantt.locator('.track .bar:not(.prep-bar)');
+	const bars = gantt.locator('.track .bar:not(.prep-bar, .prep-step)');
 	await expect(bars).toHaveCount(nodes.length);
 	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
 	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));
