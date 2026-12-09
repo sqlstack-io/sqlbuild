@@ -1122,6 +1122,23 @@ pub(crate) struct EndedGroupRerunTestCase {
     pub(crate) expected_selections: Vec<(&'static str, Vec<&'static str>)>,
 }
 
+/// A group member that writes a node a run outside the group already holds.
+pub(crate) struct GroupMemberWriteClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each held node's holder and each node's waiters, by job, once the member is claimed.
+    pub(crate) expected_while_held: (
+        BTreeMap<&'static str, &'static str>,
+        BTreeMap<&'static str, Vec<&'static str>>,
+    ),
+    /// The same once the run outside the group ends.
+    pub(crate) expected_after_release: (
+        BTreeMap<&'static str, &'static str>,
+        BTreeMap<&'static str, Vec<&'static str>>,
+    ),
+    pub(crate) expected_group: RunStatus,
+}
+
 /// A person's cancel of a running member, and how each dependent's dependency policy reacts.
 pub(crate) struct CancelledUpstreamTestCase {
     pub(crate) description: &'static str,
