@@ -504,6 +504,18 @@ def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_i
             selection="source:raw_orders",
             expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
         ),
+        OwnTablesPlanFallbackE2ETestCase(
+            description="a source-only plan under a per-model schema without a place reads no state",
+            target_lines='schema = "dev_${CTX:model.schema}"\n',
+            selection="source:raw_orders",
+            expected_listed_schemas=frozenset({"main"}),
+        ),
+        OwnTablesPlanFallbackE2ETestCase(
+            description="a source-only plan under a per-model schema reads state from the loader schema",
+            target_lines='schema = "dev_${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            selection="source:raw_orders",
+            expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -527,4 +539,6 @@ def test_given_preserve_target_when_planning_no_model_then_state_is_never_read_f
 
     assert plan.returncode == 0, plan.stdout + plan.stderr
     assert recalled_listing_schemas(project_dir=project_dir) == test_case.expected_listed_schemas
-    assert "'preserve'" not in recalled_statement_text(project_dir=project_dir)
+    statements: str = recalled_statement_text(project_dir=project_dir)
+    assert "'preserve'" not in statements
+    assert "${CTX:" not in statements

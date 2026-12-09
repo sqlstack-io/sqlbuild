@@ -1359,6 +1359,8 @@ def native_audit_scope_deps(
     inputs: Any = SimpleNamespace(
         effective_vars={},
         effective_target=None,
+        effective_target_name=None,
+        run_id=None,
         project_config=SimpleNamespace(defaults=DefaultsConfig()),
         seed_inputs=(),
         model_inputs=(),

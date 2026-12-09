@@ -186,7 +186,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
             text: "\"a,x\",b\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"a", "x\"", "b"]),
+            expected_header: header(&["a,x", "b"]),
         },
         CsvHeaderTestCase {
             description: "'\"a,x\",b\\n' read quoted",
@@ -228,7 +228,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a", "x\"", "b"]),
+            expected_header: header(&["a,x", "b"]),
         },
         CsvHeaderTestCase {
             description: "'\"a,x\",b\\n' read quoted and escaped",
@@ -249,14 +249,14 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a,x\",b"]),
+            expected_header: header(&["a,x,b"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"\"b\",c\\n' read default",
             text: "\"a\"\"b\",c\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"\"b\"", "c"]),
+            expected_header: header(&["a\"b", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"\"b\",c\\n' read quoted",
@@ -298,7 +298,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"\"b\"", "c"]),
+            expected_header: header(&["a\"b", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"\"b\",c\\n' read quoted and escaped",
@@ -319,14 +319,14 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"\"b\",c"]),
+            expected_header: header(&["a\"b,c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"b,c\\n' read default",
             text: "\"a\"b,c\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"b", "c"]),
+            expected_header: header(&["ab", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"b,c\\n' read quoted",
@@ -368,7 +368,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"b", "c"]),
+            expected_header: header(&["ab", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"b,c\\n' read quoted and escaped",
@@ -389,14 +389,14 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"b,c"]),
+            expected_header: header(&["ab,c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\\nb\",c\\n' read default",
             text: "\"a\nb\",c\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"a"]),
+            expected_header: header(&["a\nb", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\\nb\",c\\n' read quoted",
@@ -438,7 +438,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a"]),
+            expected_header: header(&["a\nb", "c"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\\nb\",c\\n' read quoted and escaped",
@@ -459,7 +459,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a"]),
+            expected_header: header(&["a\nb,c"]),
         },
         CsvHeaderTestCase {
             description: "'a, b,  c\\n' read default",
@@ -676,7 +676,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
             text: "\"abc".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"abc"]),
+            expected_header: header(&["abc"]),
         },
         CsvHeaderTestCase {
             description: "'\"abc' read quoted",
@@ -718,7 +718,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"abc"]),
+            expected_header: header(&["abc"]),
         },
         CsvHeaderTestCase {
             description: "'\"abc' read quoted and escaped",
@@ -739,7 +739,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"abc"]),
+            expected_header: header(&["abc"]),
         },
         CsvHeaderTestCase {
             description: "'\\ufeffid,name\\n' read default",
@@ -956,7 +956,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
             text: "\"a\"  ,b\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"  ", "b"]),
+            expected_header: header(&["a  ", "b"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"  ,b\\n' read quoted",
@@ -998,7 +998,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"  ", "b"]),
+            expected_header: header(&["a  ", "b"]),
         },
         CsvHeaderTestCase {
             description: "'\"a\"  ,b\\n' read quoted and escaped",
@@ -1019,14 +1019,14 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["\"a\"  ,b"]),
+            expected_header: header(&["a  ,b"]),
         },
         CsvHeaderTestCase {
             description: "'a,\"b\"c\\n' read default",
             text: "a,\"b\"c\n".to_owned(),
             settings: CsvSettings::default(),
             field_limit: LIMIT,
-            expected_header: header(&["a", "\"b\"c"]),
+            expected_header: header(&["a", "bc"]),
         },
         CsvHeaderTestCase {
             description: "'a,\"b\"c\\n' read quoted",
@@ -1068,7 +1068,7 @@ fn given_seed_csv_text_when_reading_the_header_then_matches_python_csv_reader() 
                 ..CsvSettings::default()
             },
             field_limit: LIMIT,
-            expected_header: header(&["a", "\"b\"c"]),
+            expected_header: header(&["a", "bc"]),
         },
         CsvHeaderTestCase {
             description: "'a,\"b\"c\\n' read quoted and escaped",

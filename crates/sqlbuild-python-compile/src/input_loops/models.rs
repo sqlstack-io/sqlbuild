@@ -385,7 +385,7 @@ impl NativeModelLoop {
         files: &[AuditFileRow],
         owners: Vec<AttachmentOwner<'py>>,
         settings: &AuditSettings,
-    ) -> PyResult<(Vec<AttachedAudit>, Vec<Bound<'py, PyAny>>)> {
+    ) -> PyResult<Vec<AttachedAudit>> {
         let py: Python<'py> = host.py();
         let contracts: ContractClasses<'py> = self.contract_classes.bind(py).extract()?;
         let classes: LoopClasses<'py> = self.loop_classes.bind(py).extract()?;

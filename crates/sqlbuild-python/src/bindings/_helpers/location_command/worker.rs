@@ -108,10 +108,10 @@ fn upstream_nodes(snapshot: &NativeOrchestrationSnapshot) -> BTreeMap<String, Ve
 /// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
 type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>, BTreeSet<String>);
 
-/// The frozen command's request, warehouse scope and, for a job's build, the frozen job it names or the jobs an ad-hoc build pins.
+/// The frozen command's request, warehouse scope and, for a job's build, the frozen job it names or the jobs an ad-hoc build pins. A build excludes the functions its nodes call that its run did not freeze, given each snapshot node's direct upstream keys.
 fn command_request<'py>(
     py: Python<'py>,
-    discovered: &Bound<'py, PyAny>,
+    (discovered, upstream): (&Bound<'py, PyAny>, &BTreeMap<String, Vec<String>>),
     arguments: &KeywordArguments<'py>,
     (worker, compiled): (&Bound<'py, NativeOrchestrationWorker>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, FrozenScope)> {
@@ -153,13 +153,9 @@ fn command_request<'py>(
         PyString::new(py, "--no-color"),
     ]);
     argv.extend(machine_output.iter().map(|flag| PyString::new(py, flag)));
-    let selectors: Vec<String> = frozen_selectors(&frozen, &execution.skipped_nodes)?;
-    if job_build.is_none() {
-        let tokens = pinned.iter().flat_map(|pinned| pinned.tokens.iter());
-        for selector in selectors.iter().chain(tokens) {
-            argv.extend([PyString::new(py, "--select"), PyString::new(py, selector)]);
-        }
-    }
+    let selection = frozen_selectors(&frozen, &execution.skipped_nodes, upstream)?;
+    let flags = selection.ad_hoc_flags(job_build.is_none(), pinned.as_ref());
+    argv.extend(flags.iter().map(|flag| PyString::new(py, flag)));
     let parsed = parse_cli_invocation(py, argv, false)?;
     let args = field(&parsed, "args")?;
     if args.is_none() {
@@ -192,7 +188,8 @@ fn command_request<'py>(
     let given: BTreeSet<String> = settings.keys().cloned().collect();
     let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
         job,
-        selectors,
+        selectors: selection.selectors,
+        exclude: selection.exclude,
         settings,
         written,
     });
@@ -340,12 +337,13 @@ pub(super) fn execute_worker<'py>(
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))?,
     )?;
+    let upstream: BTreeMap<String, Vec<String>> = upstream_nodes(snapshot);
     let worker = WorkerBuild::new(
         &owner,
         (
             attached_nodes(&snapshot.input.nodes),
             blocked,
-            upstream_nodes(snapshot),
+            upstream.clone(),
         ),
     )?;
     if let Some(recall) = recall {
@@ -390,7 +388,7 @@ pub(super) fn execute_worker<'py>(
         }
         record_compiled_vars(py, (&owner, &frozen), (arguments, input, &project))?;
         let (request, scope, frozen_job) =
-            command_request(py, &discovered, arguments, (&owner, compiled))?;
+            command_request(py, (&discovered, &upstream), arguments, (&owner, compiled))?;
         write_stderr(py, "Run inputs verified. Executing frozen selection...\n")?;
         let _rules = RulesAtLoadScope::enter();
         let _reports = discard_reports();

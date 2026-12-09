@@ -35,6 +35,7 @@ pub(crate) fn error(code: &'static str, message: String) -> SelectorError {
     }
 }
 
+/// The nodes `select` less `exclude` selects, with the functions and seeds they need. A whole job's nodes already hold what the job builds, less what its own exclude leaves out, so they are not expanded again.
 pub(crate) fn resolve(
     graph: &ProjectGraph,
     select: &[String],
@@ -44,26 +45,64 @@ pub(crate) fn resolve(
     if select.is_empty() && exclude.is_empty() {
         return Ok(all().into_iter().collect());
     }
+    let (jobs, others): (Vec<String>, Vec<String>) = select
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+        .map(str::to_owned)
+        .partition(|token| whole_job(graph, token));
     let selected: Keys = if select.is_empty() {
         all()
     } else {
-        tokens(graph, select)?
+        tokens(graph, &others)?
     };
     let excluded: Keys = tokens(graph, exclude)?;
     let scoped: Keys = selected.difference(&excluded).cloned().collect();
-    Ok(build_resources(graph, &scoped, BuildResources::SELECTION)
-        .into_iter()
-        .collect())
+    let mut built: Keys = build_resources(graph, &scoped, BuildResources::SELECTION)
+        .difference(&excluded)
+        .cloned()
+        .collect();
+    built.extend(tokens(graph, &jobs)?.difference(&excluded).cloned());
+    Ok(built.into_iter().collect())
 }
 
-/// Python's `expand_required_build_resources`: functions and seeds a selected scope needs; one walk from every selected key reaches the union of their upstream closures.
+/// Whether `token` selects whole jobs, a bare name counting only when it names no graph resource.
+fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
+    !token.contains(INTERSECTION_SEPARATOR)
+        && parse(token).is_ok_and(|parsed| {
+            parsed.selects_whole_job(|name| {
+                graph.key_named(name).is_none()
+                    && graph
+                        .jobs
+                        .as_ref()
+                        .is_some_and(|jobs| jobs.contains_key(name))
+            })
+        })
+}
+
+/// Python's `expand_required_build_resources`: the functions a selected scope calls, with the functions those call, and the seeds anywhere upstream of it.
 pub(crate) fn build_resources(
     graph: &ProjectGraph,
     selected: &Keys,
     include: BuildResources,
 ) -> Keys {
     let mut expanded: Keys = selected.clone();
-    if include.upstream_functions || include.upstream_seeds {
+    if include.upstream_functions {
+        let called = selected
+            .iter()
+            .flat_map(|key| graph.edges(key, Direction::Upstream))
+            .filter(|upstream| is_function(upstream));
+        let mut reached: HashSet<&ObjectKey> = called.clone().collect();
+        let Ok(()) = breadth_first_reach(called, None, &mut reached, |current| {
+            Ok::<_, Infallible>(
+                graph
+                    .edges(current, Direction::Upstream)
+                    .iter()
+                    .filter(|upstream| is_function(upstream)),
+            )
+        });
+        expanded.extend(reached.into_iter().cloned());
+    }
+    if include.upstream_seeds {
         let mut reached: HashSet<&ObjectKey> = HashSet::new();
         let Ok(()) = breadth_first_reach(selected, None, &mut reached, |current| {
             Ok::<_, Infallible>(graph.edges(current, Direction::Upstream))
@@ -71,10 +110,7 @@ pub(crate) fn build_resources(
         expanded.extend(
             reached
                 .into_iter()
-                .filter(|upstream| {
-                    (include.upstream_functions && is_function(upstream))
-                        || (include.upstream_seeds && upstream.0 == SEED_RESOURCE)
-                })
+                .filter(|upstream| upstream.0 == SEED_RESOURCE)
                 .cloned(),
         );
     }
