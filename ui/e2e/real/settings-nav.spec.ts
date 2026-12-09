@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import { RealServer } from './server';
 
-// The sidebar on a real server at a laptop window: the main nav fits without scrolling, and Settings swaps it for
-// Settings' own nav (General, People, Roles, Audit log) with Back to return. The old /admin/… addresses open the
-// same pages under Settings. People, Roles and a location's page offer nothing the server has no endpoint for.
+// The sidebar on a real server at a laptop window: the logo row names the running SQLBuild release, the main nav
+// fits without scrolling, and Settings swaps it for Settings' own nav (General, People, Roles, Audit log) with Back
+// to return. The old /admin/… addresses open the same pages under Settings. People, Roles and a location's page
+// offer nothing the server has no endpoint for.
 
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -84,4 +86,15 @@ test("People, Roles and a location's page have no risky-actions filter or warnin
 	await expect(page).toHaveURL(/\/locations\/[0-9a-f-]{36}/);
 	await expect(page.getByRole('heading', { name: 'Problems', exact: true })).toBeVisible({ timeout: 30_000 });
 	await expect(removed).toHaveCount(0);
+});
+
+test('the logo row shows the version the running sqb reports, from the server', async ({ page }) => {
+	const reported = spawnSync(process.env.SQB || 'sqb', ['--version'], { encoding: 'utf8' }).stdout;
+	const version = reported.match(/\d+\.\d+\.\d+\S*/)?.[0];
+	expect(version, `sqb --version said ${reported}`).toBeTruthy();
+	await page.goto(server.uiUrl);
+	const shown = page.locator('aside').getByTestId('tool-version');
+	await expect(shown).toHaveText(`v${version}`, { timeout: 30_000 });
+	await expect(shown).toHaveAttribute('title', `SQLBuild ${version} · server`);
+	await expect(page.locator('aside').getByTestId('by-sqlstack')).toHaveAttribute('href', 'https://sqlstack.io');
 });

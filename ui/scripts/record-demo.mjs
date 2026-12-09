@@ -76,8 +76,12 @@ function normalise(responses, madeAt) {
 	const shift = (ms) => (ms > madeAt - SESSION ? ms - madeAt + ENDS_AT : ms);
 	// An archived relation's name carries the moment it was archived, such as `_sqb_archive__20261206t185719z__...`.
 	const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '').toLowerCase();
+	// A cost read's days are plain dates up to the day the pages were read, so they move by whole days.
+	const DAY = 86_400_000;
+	const days = Math.floor(ENDS_AT / DAY) - Math.floor(madeAt / DAY);
 	const moved = (text) =>
 		text
+			.replace(/"dates":\[[^\]]*\]/g, (list) => list.replace(/\d{4}-\d{2}-\d{2}/g, (date) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10)))
 			.replace(ISO, (iso) => (shift(Date.parse(iso)) === Date.parse(iso) ? iso : new Date(shift(Date.parse(iso))).toISOString()))
 			.replace(/(_sqb_archive__)(\d{4})(\d{2})(\d{2})t(\d{2})(\d{2})(\d{2})z/g, (all, prefix, y, mo, d, h, mi, se) => prefix + stamp(shift(Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${se}Z`))));
 

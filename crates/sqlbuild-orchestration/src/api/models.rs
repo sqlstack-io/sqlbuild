@@ -539,6 +539,8 @@ pub struct LoginModeAnswer {
 /// What the UI needs first: how people sign in, and what this person may see and do.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ControlBootstrap {
+    /// The running SQLBuild version, the same on a server and on `sqb dev`.
+    pub version: String,
     pub login_mode: LoginMode,
     pub access: crate::authorization::models::PersonAccess,
     /// The display name a trusted proxy reported for this request, if it reports one.
