@@ -11,8 +11,8 @@ pub struct DeclaredRelation {
     /// The configured `unique_key` columns, when it is a name or a list of names.
     pub unique_key: Option<Vec<String>>,
     pub columns: Vec<DeclaredKeyColumn>,
-    /// Table-level audits as `(definition name, its string column argument)`.
-    pub audits: Vec<(String, Option<String>)>,
+    /// Table-level audits as `(definition name, the columns its `columns` argument lists)`.
+    pub audits: Vec<(String, Vec<String>)>,
     /// Whether the relation is known to hold at most one row, which the empty key proves.
     pub at_most_one_row: bool,
 }

@@ -3746,6 +3746,20 @@ def test_given_orchestration_selections_when_compiling_then_named_selector_limit
                 ("SQBRPERFORMANCE102", "sql/models/shop__mart__order_lines.sql", 11, 3),
             ),
         ),
+        PerformanceRulesIntegrationTestCase(
+            description="a model-level unique over a non-null column proves the input's key",
+            extra_models={
+                "sql/models/orders.sql": (
+                    'MODEL (\n  description "One row per order with its raw payload.",\n'
+                    "  columns (\n    order_id (type NUMBER, nullable false),\n  ),\n"
+                    "  audits [unique (columns [order_id])],\n);\n\n"
+                    "SELECT\n  1 AS order_id,\n"
+                    "  PARSE_JSON('{\"customer\": \"c1\", \"lines\": [{\"sku\": \"a\", "
+                    "\"options\": [{\"code\": \"gift\"}]}]}') AS payload\n"
+                ),
+            },
+            expected_findings=_PERFORMANCE_FINDINGS,
+        ),
     ],
     ids=lambda case: case.description,
 )

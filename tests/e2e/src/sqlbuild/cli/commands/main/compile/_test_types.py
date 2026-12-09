@@ -1572,3 +1572,12 @@ class ReservedAuditNameTestCase:
     audit_path: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReservedAuditNameJsonTestCase:
+    """A generic audit file reusing a built-in name, and the path its JSON diagnostic names."""
+
+    description: str
+    audit_path: str
+    expected_path: str

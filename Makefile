@@ -137,6 +137,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dynamic_column_contract.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_table_contract_types.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dag_json_behavior.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_declared_keys.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_discovered_nodes.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_enum_contract.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_view_contract.py \

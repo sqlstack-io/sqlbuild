@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    ReservedAuditNameJsonTestCase,
     ReservedAuditNameTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
@@ -109,6 +112,47 @@ def test_given_generic_audit_named_like_a_built_in_when_compiling_then_compile_f
     assert result.returncode == test_case.expected_exit_code, output
     assert all(fragment in output for fragment in test_case.expected_fragments), output
     assert "overrides built-in audit" not in output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReservedAuditNameJsonTestCase(
+            description="a project-wide audit's diagnostic names its file",
+            audit_path="sql/audits/generic/unique.sql",
+            expected_path="sql/audits/generic/unique.sql",
+        ),
+        ReservedAuditNameJsonTestCase(
+            description="a folder-local audit's diagnostic names its file",
+            audit_path="sql/models/marts/_sqlbuild/_audits/generic/not_null.sql",
+            expected_path="sql/models/marts/_sqlbuild/_audits/generic/not_null.sql",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_generic_audit_named_like_a_built_in_when_compiling_json_then_diagnostic_has_path(
+    test_case: ReservedAuditNameJsonTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="reserved_audits",
+        repo_files={
+            "sqlbuild_project.toml": PROJECT_TOML,
+            test_case.audit_path: GENERIC_AUDIT,
+            "sql/models/orders.sql": 'MODEL (description "Orders.");\n\nSELECT 1 AS amount\n',
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile", "--json"),
+        project_dir=project_dir,
+    )
+
+    report: dict[str, Any] = json.loads(result.stdout)
+    diagnostic: dict[str, Any] = report["diagnostics"][0]
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert (diagnostic["code"], diagnostic.get("path")) == ("P003", test_case.expected_path)
 
 
 if __name__ == "__main__":

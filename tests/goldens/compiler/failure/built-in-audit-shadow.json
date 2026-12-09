@@ -8,7 +8,15 @@
      "phase": "compile",
      "severity": "error",
      "code": "P003",
-     "message": "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql defines generic audit 'not_null', which is a built-in audit name; rename the file to give the audit its own name"
+     "message": "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql defines generic audit 'not_null', which is a built-in audit name; rename the file to give the audit its own name",
+     "path": "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql",
+     "line": 1,
+     "column": 1,
+     "location": {
+      "path": "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql",
+      "line": 1,
+      "column": 1
+     }
     }
    ]
   }

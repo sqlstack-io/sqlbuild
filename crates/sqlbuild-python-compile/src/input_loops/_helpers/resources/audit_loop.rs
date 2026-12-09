@@ -39,7 +39,10 @@ use crate::input_loops::models::NativeModelLoop;
 use sqlbuild_project::models::AttachedTarget;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::compile_context::main::delta::record_source_reads::record_source_reads;
+use sqlbuild_python_base::records::main::construct::new_error_with_fields::new_error_with_fields;
+use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::model_config::main::headers::thresholds::thresholds;
 use sqlbuild_python_front::model_config::models::HeaderColumns;
 use sqlbuild_python_front::model_config::models::NativeModelValidator;
@@ -50,6 +53,7 @@ use sqlbuild_python_project::compiled_project::models::AuditFileRow;
 use sqlbuild_python_project::compiled_project::models::AuditSettings;
 use sqlbuild_python_project::resource_views::models::AuditHandles;
 use sqlbuild_python_project::resource_views::types::AttachedAudit;
+use std::path::PathBuf;
 
 const THRESHOLDS_KEY: &str = "thresholds";
 const MINIMUM_SAMPLES_KEY: &str = "minimum_samples";
@@ -174,15 +178,36 @@ fn generic_definitions<'a>(
                  file to give the audit its own name",
                 definition.file.relative_path
             );
-            return Err(compile_error(
-                context.classes,
+            return Err(reserved_name_error(
+                context,
                 &message,
-                Some(RESERVED_NAME_CODE),
-            ));
+                &definition.file.relative_path,
+            )?);
         }
         definitions.insert(name, definition);
     }
     Ok(definitions)
+}
+
+/// The P003 error for a project audit reusing a built-in name, located at the audit's file.
+fn reserved_name_error(
+    context: &LoopContext<'_, '_>,
+    message: &str,
+    relative_path: &str,
+) -> PyResult<PyErr> {
+    let py: Python<'_> = context.host.py();
+    let location: Bound<'_, PyAny> = new_record(
+        py,
+        RecordId::SourceLocation,
+        (PathBuf::from(relative_path), 1, 1),
+        None,
+    )?;
+    Ok(new_error_with_fields(
+        py,
+        ErrorId::CompileInput,
+        (message, Some(RESERVED_NAME_CODE), None),
+        &[("location", location)],
+    ))
 }
 
 /// The loop, its context and the settings each audit is attached with.

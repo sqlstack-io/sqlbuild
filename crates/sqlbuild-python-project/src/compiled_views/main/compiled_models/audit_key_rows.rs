@@ -1,25 +1,25 @@
-//! Each audit spec's `(definition name, column argument when it is text)`.
+//! Each audit spec's `(definition name, its list of key columns)`.
 
-use crate::compiled_views::_helpers::compiled_models::relation_keys::UNIQUE_AUDIT_COLUMN_ARGUMENT;
+use crate::compiled_views::_helpers::compiled_models::relation_keys::KEY_AUDIT_COLUMNS_ARGUMENT;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::types::{PyDict, PyDictMethods, PyString};
+use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_model_config::header_metadata::constants::UNIQUE_AUDIT_NAME;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-/// Each audit spec's `(definition name, column argument when it is text)`.
-pub fn audit_key_rows(audits: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Option<String>)>> {
-    let mut rows: Vec<(String, Option<String>)> = Vec::new();
+/// Each audit spec's `(definition name, the columns a built-in `unique` lists, else empty)`.
+pub fn audit_key_rows(audits: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+    let mut rows: Vec<(String, Vec<String>)> = Vec::new();
     for audit in audits.try_iter()? {
         let audit: Bound<'_, PyAny> = audit?;
-        let argument: Option<Bound<'_, PyAny>> = native_field(&audit, "arguments")?
+        let definition: String = native_field(&audit, "definition_name")?.extract()?;
+        let columns: Vec<String> = match native_field(&audit, "arguments")?
             .cast::<PyDict>()?
-            .get_item(UNIQUE_AUDIT_COLUMN_ARGUMENT)?;
-        rows.push((
-            native_field(&audit, "definition_name")?.extract()?,
-            argument
-                .filter(pyo3::types::PyAnyMethods::is_instance_of::<PyString>)
-                .map(|value| value.extract())
-                .transpose()?,
-        ));
+            .get_item(KEY_AUDIT_COLUMNS_ARGUMENT)?
+        {
+            Some(value) if definition == UNIQUE_AUDIT_NAME => value.extract()?,
+            _ => Vec::new(),
+        };
+        rows.push((definition, columns));
     }
     Ok(rows)
 }

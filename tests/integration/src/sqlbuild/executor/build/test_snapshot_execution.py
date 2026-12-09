@@ -51,7 +51,6 @@ _PROJECT_YML_CONFIRM_SCHEMA_CHANGE: str = (
     _PROJECT_YML + '\n[snapshots]\nschema_change = "require_confirmation"\n'
 )
 
-_NOT_NULL_AUDIT: str = 'AUDIT ();\n\nSELECT @column FROM __ref("@model") WHERE @column IS NULL'
 
 
 @pytest.mark.parametrize(
@@ -3148,7 +3147,6 @@ def test_given_snapshot_initial_validity_config_when_planning_then_plan_entry_pr
                     ");\n\n"
                     'SELECT customer_id, status FROM __source("raw_customers")'
                 ),
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             setup_sql=(
                 "CREATE TABLE main.raw_customers AS SELECT 1 AS customer_id, 'active' AS status",
@@ -3221,7 +3219,6 @@ def test_given_check_snapshot_with_final_audit_when_building_then_runs_audit(
                     ");\n\n"
                     'SELECT customer_id, status FROM __source("raw_customers")'
                 ),
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             setup_sql=(
                 "CREATE TABLE main.raw_customers AS "

@@ -20,12 +20,12 @@ const INCREMENTAL_MODE_CONFIG: &str = "incremental_mode";
 const INCREMENTAL_STRATEGY_CONFIG: &str = "incremental_strategy";
 const CURSOR_CONFIG: &str = "cursor";
 const UNIQUE_KEY_CONFIG: &str = "unique_key";
-pub(crate) const UNIQUE_AUDIT_COLUMN_ARGUMENT: &str = "column";
+pub(crate) const KEY_AUDIT_COLUMNS_ARGUMENT: &str = "columns";
 pub(crate) const RELATION_KIND_SEED: &str = "seed";
 pub(crate) const RELATION_KIND_SOURCE: &str = "source";
 
 /// Native declared columns and model audits used to derive relation keys.
-type DeclaredKeyFacts<'a> = (&'a [SchemaColumnFact], Vec<(String, Option<String>)>);
+type DeclaredKeyFacts<'a> = (&'a [SchemaColumnFact], Vec<(String, Vec<String>)>);
 
 /// The key row of one relation from its config values and declared column and audit specs.
 pub(crate) fn relation_key_row(
@@ -35,7 +35,7 @@ pub(crate) fn relation_key_row(
     declared: Option<DeclaredKeyFacts<'_>>,
 ) -> PyResult<RelationKeyRow> {
     let mut columns: Vec<(String, Vec<String>, bool)> = Vec::new();
-    let mut audits: Vec<(String, Option<String>)> = Vec::new();
+    let mut audits: Vec<(String, Vec<String>)> = Vec::new();
     if let Some((declared_columns, declared_audits)) = declared {
         for column in declared_columns {
             columns.push((

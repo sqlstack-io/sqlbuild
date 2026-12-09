@@ -14862,8 +14862,14 @@ class CompileInputError(ValueError):
     code: str
     message: str
     help: str | None
+    location: SourceLocation | None
     def __init__(
-        self, message: str, *, code: str | None = None, help: str | None = None
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        help: str | None = None,
+        location: SourceLocation | None = None,
     ) -> None: ...
 
 class SqlTestReferenceError(CompileInputError):

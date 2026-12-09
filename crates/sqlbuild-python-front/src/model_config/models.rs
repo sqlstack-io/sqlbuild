@@ -89,6 +89,7 @@ use sqlbuild_model_config::config_values::types::HostObject;
 use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_ARGUMENT;
 use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_AUDIT;
 use sqlbuild_model_config::header_metadata::constants::AUDITS_KEY;
+use sqlbuild_model_config::header_metadata::constants::UNIQUE_AUDIT_NAME;
 use sqlbuild_model_config::header_metadata::models::DynamicFamily;
 use sqlbuild_model_config::header_metadata::models::ParsedAudit;
 use sqlbuild_model_config::model_config_build::main::build_model_config::build_model_config;
@@ -815,17 +816,15 @@ impl HeaderAudits {
             .map(|value| value.bind(py).clone())
     }
 
-    pub fn key_rows(&self, py: Python<'_>) -> PyResult<Vec<(String, Option<String>)>> {
+    pub fn key_rows(&self, py: Python<'_>) -> PyResult<Vec<(String, Vec<String>)>> {
         let mut rows = Vec::with_capacity(self.count());
         for spec in self.instances(py) {
-            let column = spec.argument("column")?;
-            rows.push((
-                spec.field("definition_name")?.extract()?,
-                column
-                    .filter(|value| value.is_instance_of::<PyString>())
-                    .map(|value| value.extract())
-                    .transpose()?,
-            ));
+            let definition: String = spec.field("definition_name")?.extract()?;
+            let columns: Vec<String> = match spec.argument("columns")? {
+                Some(value) if definition == UNIQUE_AUDIT_NAME => value.extract()?,
+                _ => Vec::new(),
+            };
+            rows.push((definition, columns));
         }
         Ok(rows)
     }
