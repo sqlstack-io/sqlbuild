@@ -1334,3 +1334,20 @@ pub(crate) struct UnreadableCancelTestCase {
     pub(crate) cancel_group: bool,
     pub(crate) expected_cancel: (bool, &'static str, &'static str),
 }
+
+/// A member its skip policy ended without running once the load it waits for failed, and a person's retry of the load, which succeeds.
+pub(crate) struct SkippedMemberResumeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the load's first attempt ends: its nodes' outcome and its own.
+    pub(crate) upstream_failure: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    /// Whether the skipped member runs again, then the group's status and reason code once it ends.
+    pub(crate) expected: (
+        bool,
+        crate::runs::models::RunStatus,
+        Option<crate::runs::models::RunReasonCode>,
+    ),
+}
