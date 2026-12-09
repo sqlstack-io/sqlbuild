@@ -31,6 +31,11 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
 )
 
 
+_EXCLUDED_FUNCTIONS_RERUN: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/excluded_functions_rerun"
+)
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -242,35 +247,46 @@ def test_given_a_job_whose_model_calls_a_function_when_it_runs_and_reruns_from_f
         assert warehouse.sql(worker_case.warehouse_query).fetchall() == worker_case.expected_rows
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            description="a named model's rerun on a group run",
+            model_sql="SELECT 11 AS amount",
+            warehouse_query="SELECT amount FROM broken_orders",
+            expected_status="success",
+            expected_rows=[(34,)],
+            files={
+                "sql/models/broken_orders.sql": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "broken_orders.sql"
+                ).read_text(),
+                "sql/functions/sql/order_double.sql": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "order_double.sql"
+                ).read_text(),
+                "orchestration/jobs/staging_job.toml": (
+                    _EXCLUDED_FUNCTIONS_RERUN / "staging_job.toml"
+                )
+                .read_text()
+                .replace('exclude = "kind:function"\n', ""),
+                "orchestration/job_groups/annual_orders_job_group.toml": (
+                    'name = "annual_orders_job_group"\n'
+                    'description = "Stage orders."\n'
+                    'jobs = ["staging_job"]\n'
+                ),
+            },
+            default_job_files={},
+            queued=("annual_orders_job_group",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_failed_group_when_a_person_reruns_a_named_model_then_its_member_rebuilds_the_function_the_model_calls(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration/excluded_functions_rerun")
-    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
-        description="a named model's rerun on a group run",
-        model_sql="SELECT 11 AS amount",
-        warehouse_query="SELECT amount FROM broken_orders",
-        expected_status="success",
-        expected_rows=[(34,)],
-        files={
-            "sql/models/broken_orders.sql": (edge_cases / "broken_orders.sql").read_text(),
-            "sql/functions/sql/order_double.sql": (edge_cases / "order_double.sql").read_text(),
-            "orchestration/jobs/staging_job.toml": (edge_cases / "staging_job.toml")
-            .read_text()
-            .replace('exclude = "kind:function"\n', ""),
-            "orchestration/job_groups/annual_orders_job_group.toml": (
-                'name = "annual_orders_job_group"\n'
-                'description = "Stage orders."\n'
-                'jobs = ["staging_job"]\n'
-            ),
-        },
-        default_job_files={},
-        queued=("annual_orders_job_group",),
-    )
     with scheduled_worker(
         tmp_path,
         monkeypatch,
-        worker_case,
+        test_case,
         server_arguments=("--password-origin", "https://control.example.com"),
     ) as worker:
         source: dict[str, Any] = wait_for_run(
@@ -308,7 +324,7 @@ def test_given_a_failed_group_when_a_person_reruns_a_named_model_then_its_member
             ["udf:order_double"],
         ), worker.log.read_text()
     with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
-        assert warehouse.sql(worker_case.warehouse_query).fetchall() == worker_case.expected_rows
+        assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
 
 
 @pytest.mark.parametrize(
