@@ -50,7 +50,7 @@ pub(super) fn key_summary(columns: &Value) -> String {
                 format!(
                     "{}{}{}",
                     text(Some(&column.name)),
-                    column.primary_key.then_some(" primary").unwrap_or_default(),
+                    ["", " primary"][usize::from(column.primary_key)],
                     column
                         .references
                         .as_ref()
@@ -193,7 +193,7 @@ pub(super) fn keys_summary(columns: &Value, keys: &Value) -> String {
     };
     parse_schema_columns(columns, request)
         .and_then(|parsed| {
-            crate::header_metadata::main::declared_keys::declared_keys(
+            crate::header_metadata::_helpers::declared_keys::declared_keys(
                 &parsed,
                 keys,
                 (MODEL_PATH, "model"),
@@ -228,8 +228,8 @@ pub(super) fn vocabulary() -> crate::header_metadata::models::KeyVocabulary<Valu
         not_null: Value::Str("not_null"),
         unique: Value::Str("unique"),
         relationships: Value::Str("relationships"),
-        unique_combination: Value::Str("unique_combination"),
-        relationships_combination: Value::Str("relationships_combination"),
+        composite_unique: Value::Str("composite_unique"),
+        composite_relationships: Value::Str("composite_relationships"),
         to: Value::Str("to"),
         field: Value::Str("field"),
         columns: Value::Str("columns"),

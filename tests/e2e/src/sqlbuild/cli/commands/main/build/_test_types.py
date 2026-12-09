@@ -153,10 +153,11 @@ class DeclaredKeysBuildE2ETestCase:
 
 
 @dataclass(frozen=True)
-class DeclaredKeyNullabilityE2ETestCase:
-    """Test case for the non-null rule a declared primary key adds at compile time."""
+class DeclaredKeyCompileErrorE2ETestCase:
+    """Test case for the compile errors a declared primary key raises."""
 
     description: str
+    model_settings: str
     column_metadata: str
     expected_fragment: str
 

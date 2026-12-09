@@ -50,9 +50,9 @@ MODEL (
 
 | Entry | Adds |
 | --- | --- |
-| `primary [a, b]` | `not_null` on each column and `unique_combination` over all of them |
+| `primary [a, b]` | `not_null` on each column and `composite_unique` over all of them |
 | `primary [a]` | `not_null` and `unique` on the column |
-| `foreign [(columns [...], to ..., fields [...])]` | `relationships_combination` over the columns |
+| `foreign [(columns [...], to ..., fields [...])]` | `composite_relationships` over the columns |
 
 A one-column key may use either form. A foreign key in the `keys` block lists its local `columns`
 and the target's `fields` in matching order.
@@ -79,13 +79,16 @@ This runs one `unique` audit on `order_id`, at `error` severity.
 | A key names a column the header doesn't declare | Declare the column in `columns` |
 | `columns` and `fields` of different lengths | List one target field per column |
 | An audit that backs a key sets `thresholds` | Remove the thresholds |
+| `key primary` on a column inherited from `model_schema` | Declare the key column in the model's own `columns` |
 
 ## Details
 
 - Declared keys live in the model's own header. A `SCHEMA()` doesn't accept `key`, `references` or
   `keys`.
-- `unique_combination` treats `NULL` as a value, so two rows that are both `NULL` in the same key
+- A primary key column must be one of the model's own columns, not one inherited from its
+  `model_schema`. An inherited column can still declare `references`.
+- `composite_unique` treats `NULL` as a value, so two rows that are both `NULL` in the same key
   column count as a duplicate.
-- `relationships_combination` skips rows where any local column is `NULL`, like `relationships`.
+- `composite_relationships` skips rows where any local column is `NULL`, like `relationships`.
 - Both audits are also available on their own. See
   [Built-in generic audits](/docs/concepts/audits#built-in-generic-audits).

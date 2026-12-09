@@ -15,19 +15,47 @@ MODEL (
     ],
   ),
   audits [
-    unique_combination (columns [order_id, line_number], severity warn),
+    composite_unique (columns [order_id, line_number], severity warn),
   ],
 );
 
-WITH final AS (
+WITH first_lines AS (
   SELECT
-    order_id,
-    line_number,
-    customer_id,
-    CASE WHEN line_number = 1 THEN order_id END AS coupon_order_id
-  FROM __ref("rpt_edge_layout_blocks")
-  CROSS JOIN (SELECT 1 AS line_number UNION ALL SELECT 2) AS lines
+    blocks.order_id,
+    1::INTEGER AS line_number,
+    blocks.customer_id,
+    blocks.order_id AS coupon_order_id
+  FROM __ref("rpt_edge_layout_blocks") AS blocks
+),
+
+second_lines AS (
+  SELECT
+    blocks.order_id,
+    2::INTEGER AS line_number,
+    blocks.customer_id,
+    NULL::INTEGER AS coupon_order_id
+  FROM __ref("rpt_edge_layout_blocks") AS blocks
+),
+
+final AS (
+  SELECT
+    first_lines.order_id,
+    first_lines.line_number,
+    first_lines.customer_id,
+    first_lines.coupon_order_id
+  FROM first_lines
+  UNION ALL
+  SELECT
+    second_lines.order_id,
+    second_lines.line_number,
+    second_lines.customer_id,
+    second_lines.coupon_order_id
+  FROM second_lines
 )
 
-SELECT order_id, line_number, customer_id, coupon_order_id
+SELECT
+  final.order_id,
+  final.line_number,
+  final.customer_id,
+  final.coupon_order_id
 FROM final

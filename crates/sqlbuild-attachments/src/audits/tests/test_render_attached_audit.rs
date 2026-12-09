@@ -242,11 +242,11 @@ fn given_a_composite_foreign_key_when_rendering_then_each_column_matches_its_fie
     };
     let combination = |fields: &[&str]| AuditAttachment {
         owner_label: "sql/models/orders.sql".to_owned(),
-        definition_name: "relationships_combination".to_owned(),
+        definition_name: "composite_relationships".to_owned(),
         definition_path: None,
         sql_body: crate::audits::constants::BUILTIN_AUDITS
             .iter()
-            .find(|(name, _)| *name == "relationships_combination")
+            .find(|(name, _)| *name == "composite_relationships")
             .map(|(_, sql)| (*sql).to_owned())
             .expect("the built-in is defined"),
         evidence_sql: None,
@@ -285,7 +285,7 @@ fn given_a_composite_foreign_key_when_rendering_then_each_column_matches_its_fie
             description: "fewer fields than columns stops rendering",
             attachment: combination(&["id"]),
             expected_rendering: AuditRendering::Failed(
-                "sql/models/orders.sql audit 'relationships_combination' names 2 columns but 1 \
+                "sql/models/orders.sql audit 'composite_relationships' names 2 columns but 1 \
                  fields; list one field for each column"
                     .to_owned(),
             ),

@@ -58,8 +58,8 @@ pub const NOT_NULL_AUDIT_NAME: &str = "not_null";
 /// The built-in audits a declared key generates, and the severity they run at.
 pub const UNIQUE_AUDIT_NAME: &str = "unique";
 pub const RELATIONSHIPS_AUDIT_NAME: &str = "relationships";
-pub const UNIQUE_COMBINATION_AUDIT_NAME: &str = "unique_combination";
-pub const RELATIONSHIPS_COMBINATION_AUDIT_NAME: &str = "relationships_combination";
+pub const COMPOSITE_UNIQUE_AUDIT_NAME: &str = "composite_unique";
+pub const COMPOSITE_RELATIONSHIPS_AUDIT_NAME: &str = "composite_relationships";
 pub const KEY_AUDIT_SEVERITY: &str = "error";
 /// The enum membership audit and its ordered values argument.
 pub const ACCEPTED_VALUES_AUDIT: &str = "accepted_values";

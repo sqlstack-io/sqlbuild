@@ -91,7 +91,7 @@ fn given_declared_keys_when_attaching_audits_then_each_runs_once_at_error_severi
                     ])]),
                 ),
             ]),
-            expected_audits: "order_id Bool(false) not_null:@error | line_no Bool(false) not_null:@error | customer_id -  | region -  | unique_combination:columns@error,relationships_combination:columns+to+fields@error",
+            expected_audits: "order_id Bool(false) not_null:@error | line_no Bool(false) not_null:@error | customer_id -  | region -  | composite_unique:columns@error,composite_relationships:columns+to+fields@error",
         },
         KeyAuditsTestCase {
             description: "an audit with thresholds cannot back a key",

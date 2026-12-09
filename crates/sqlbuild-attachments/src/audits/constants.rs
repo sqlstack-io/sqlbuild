@@ -12,7 +12,7 @@ pub(crate) const FUNCTION_RESOURCE: &str = "function";
 pub(crate) const RELATIONSHIPS_AUDIT: &str = "relationships";
 pub(crate) const RELATIONSHIPS_TARGET_ARGUMENT: &str = "to";
 /// The built-in audit that checks a multi-column foreign key, and the arguments it derives.
-pub(crate) const RELATIONSHIPS_COMBINATION_AUDIT: &str = "relationships_combination";
+pub(crate) const COMPOSITE_RELATIONSHIPS_AUDIT: &str = "composite_relationships";
 pub(crate) const COMBINATION_COLUMNS_ARGUMENT: &str = "columns";
 pub(crate) const COMBINATION_FIELDS_ARGUMENT: &str = "fields";
 pub(crate) const COMBINATION_PRESENT_ARGUMENT: &str = "child_present";
@@ -31,6 +31,14 @@ pub const BUILTIN_AUDITS: [(&str, &str); 6] = [
         "SELECT @column\nFROM @relation\nWHERE @column IS NOT NULL\n  AND @column NOT IN (@'values')",
     ),
     (
+        "composite_relationships",
+        "SELECT @columns\nFROM @relation AS child\nWHERE @child_present\n  AND NOT EXISTS (\n    SELECT 1\n    FROM @to AS parent\n    WHERE @key_match\n  )",
+    ),
+    (
+        "composite_unique",
+        "SELECT @columns, COUNT(*) AS duplicate_count\nFROM @relation\nGROUP BY @columns\nHAVING COUNT(*) > 1",
+    ),
+    (
         "not_null",
         "SELECT @column\nFROM @relation\nWHERE @column IS NULL",
     ),
@@ -39,15 +47,7 @@ pub const BUILTIN_AUDITS: [(&str, &str); 6] = [
         "SELECT @column\nFROM @relation\nWHERE @column IS NOT NULL\n  AND @column NOT IN (\n    SELECT @field\n    FROM @to\n    WHERE @field IS NOT NULL\n  )",
     ),
     (
-        "relationships_combination",
-        "SELECT @columns\nFROM @relation AS child\nWHERE @child_present\n  AND NOT EXISTS (\n    SELECT 1\n    FROM @to AS parent\n    WHERE @key_match\n  )",
-    ),
-    (
         "unique",
         "SELECT @column, COUNT(*) AS duplicate_count\nFROM @relation\nWHERE @column IS NOT NULL\nGROUP BY @column\nHAVING COUNT(*) > 1",
-    ),
-    (
-        "unique_combination",
-        "SELECT @columns, COUNT(*) AS duplicate_count\nFROM @relation\nGROUP BY @columns\nHAVING COUNT(*) > 1",
     ),
 ];

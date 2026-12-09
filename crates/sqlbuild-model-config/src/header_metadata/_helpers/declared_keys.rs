@@ -7,7 +7,7 @@ use crate::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use crate::types::AuthoredNode;
 
 /// The keys `columns` and the `keys` block declare, refusing a second or ambiguous primary key.
-pub fn declared_keys<N: AuthoredNode>(
+pub(crate) fn declared_keys<N: AuthoredNode>(
     columns: &[ParsedColumn<N>],
     keys: &N,
     (path, label): (&str, &str),

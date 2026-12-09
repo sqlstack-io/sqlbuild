@@ -1,9 +1,9 @@
 //! The column audits and nullability a table's declared keys require.
 
 use crate::errors::ConfigError;
+use crate::header_metadata::_helpers::declared_keys::declared_keys;
 use crate::header_metadata::_helpers::keys::{argument_text, ensure_audit, key_audit, same_target};
 use crate::header_metadata::_helpers::text::Site;
-use crate::header_metadata::main::declared_keys::declared_keys;
 use crate::header_metadata::models::{DeclaredKeys, KeyVocabulary, ParsedColumn};
 use crate::types::{AuthoredNode, NodeKind};
 

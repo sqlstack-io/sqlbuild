@@ -6,8 +6,9 @@ use crate::audits::_helpers::parameters::{
 use crate::audits::_helpers::policies::{resolve_run_scope, resolve_severity};
 use crate::audits::constants::{
     COMBINATION_COLUMNS_ARGUMENT, COMBINATION_FIELDS_ARGUMENT, COMBINATION_MATCH_ARGUMENT,
-    COMBINATION_PRESENT_ARGUMENT, MODEL_RESOURCE, RELATION_REFERENCE_CALLS, RELATIONSHIPS_AUDIT,
-    RELATIONSHIPS_COMBINATION_AUDIT, RELATIONSHIPS_TARGET_ARGUMENT, SEED_RESOURCE, SOURCE_RESOURCE,
+    COMBINATION_PRESENT_ARGUMENT, COMPOSITE_RELATIONSHIPS_AUDIT, MODEL_RESOURCE,
+    RELATION_REFERENCE_CALLS, RELATIONSHIPS_AUDIT, RELATIONSHIPS_TARGET_ARGUMENT, SEED_RESOURCE,
+    SOURCE_RESOURCE,
 };
 use crate::audits::models::{ArgumentValue, AuditAttachment, PolicySource};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
@@ -142,7 +143,7 @@ pub(crate) fn unused_argument(attachment: &AuditAttachment) -> Option<String> {
 /// The error for a built-in `relationships` audit whose `to` is not a relation reference call.
 pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> Option<String> {
     if attachment.definition_path.is_some()
-        || ![RELATIONSHIPS_AUDIT, RELATIONSHIPS_COMBINATION_AUDIT]
+        || ![RELATIONSHIPS_AUDIT, COMPOSITE_RELATIONSHIPS_AUDIT]
             .contains(&attachment.definition_name.as_str())
     {
         return None;
@@ -172,10 +173,10 @@ pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> 
     ))
 }
 
-/// Whether `attachment` is the built-in multi-column `relationships_combination` audit.
+/// Whether `attachment` is the built-in multi-column `composite_relationships` audit.
 fn is_builtin_combination(attachment: &AuditAttachment) -> bool {
     attachment.definition_path.is_none()
-        && attachment.definition_name == RELATIONSHIPS_COMBINATION_AUDIT
+        && attachment.definition_name == COMPOSITE_RELATIONSHIPS_AUDIT
 }
 
 /// The column names one list argument holds, or why it is not a list of names.
@@ -209,7 +210,7 @@ fn names<'a>(
     Ok(names)
 }
 
-/// The present-columns and column-to-field match SQL `relationships_combination` derives.
+/// The present-columns and column-to-field match SQL `composite_relationships` derives.
 pub(crate) fn combination_arguments(
     attachment: &AuditAttachment,
     arguments: &[(String, ArgumentValue)],

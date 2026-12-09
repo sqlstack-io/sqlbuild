@@ -158,16 +158,19 @@ fn unknown_keys<N: AuthoredNode>(entries: &[(N, N)], model_header: bool) -> Vec<
     let mut unknown: Vec<String> = entries
         .iter()
         .filter(|(key, _)| {
-            !is_model_column_key(key)
-                || (!model_header
-                    && MODEL_HEADER_COLUMN_KEYS
-                        .iter()
-                        .any(|name| key.is_text(name)))
+            !is_model_column_key(key) || (!model_header && is_model_header_column_key(key))
         })
         .map(|(key, _)| key.python_str())
         .collect();
     unknown.sort_unstable();
     unknown
+}
+
+/// Whether `key` is one of `MODEL_HEADER_COLUMN_KEYS`, which only a MODEL header's columns set.
+fn is_model_header_column_key<N: AuthoredNode>(key: &N) -> bool {
+    MODEL_HEADER_COLUMN_KEYS
+        .iter()
+        .any(|name| key.is_text(name))
 }
 
 /// Whether `key` is one of `MODEL_COLUMN_KEYS`.

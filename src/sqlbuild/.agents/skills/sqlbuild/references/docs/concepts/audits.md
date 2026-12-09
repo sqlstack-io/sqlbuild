@@ -38,6 +38,8 @@ Available everywhere without defining files under `sql/audits/generic/`:
 | `unique` | Non-`NULL` values are unique | Column-level only |
 | `accepted_values` | Non-`NULL` values belong to `values` | `values` (list) |
 | `relationships` | Non-`NULL` values exist in target column | `to` (`__ref`/`__source`/`__seed`), `field` |
+| `composite_unique` | Rows are unique across `columns` | `columns` (list) |
+| `composite_relationships` | Rows whose `columns` are all non-`NULL` match a target row on `fields` | `columns` (list), `to`, `fields` (list) |
 
 ```sql
 MODEL (
@@ -51,6 +53,10 @@ MODEL (
   ),
 );
 ```
+
+Model-level audits take the combination audits, for example
+`audits [composite_unique (columns [region, order_id])]`. [Declared keys](models/keys.md)
+add these audits for you.
 
 Defining a generic audit with a built-in name overrides it with a `P003` warning.
 

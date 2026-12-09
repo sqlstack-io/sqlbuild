@@ -2,9 +2,9 @@
 
 use crate::config_values::models::ConfigNode;
 use crate::header_metadata::constants::{
-    FOREIGN_COLUMNS_ENTRY, FOREIGN_FIELDS_ENTRY, KEY_AUDIT_SEVERITY, NOT_NULL_AUDIT_NAME,
-    REFERENCES_FIELD_ARGUMENT, REFERENCES_TARGET_ARGUMENT, RELATIONSHIPS_AUDIT_NAME,
-    RELATIONSHIPS_COMBINATION_AUDIT_NAME, UNIQUE_AUDIT_NAME, UNIQUE_COMBINATION_AUDIT_NAME,
+    COMPOSITE_RELATIONSHIPS_AUDIT_NAME, COMPOSITE_UNIQUE_AUDIT_NAME, FOREIGN_COLUMNS_ENTRY,
+    FOREIGN_FIELDS_ENTRY, KEY_AUDIT_SEVERITY, NOT_NULL_AUDIT_NAME, REFERENCES_FIELD_ARGUMENT,
+    REFERENCES_TARGET_ARGUMENT, RELATIONSHIPS_AUDIT_NAME, UNIQUE_AUDIT_NAME,
 };
 use crate::header_metadata::models::KeyVocabulary;
 
@@ -16,8 +16,8 @@ pub fn key_vocabulary<H>() -> KeyVocabulary<ConfigNode<H>> {
         not_null: text(NOT_NULL_AUDIT_NAME),
         unique: text(UNIQUE_AUDIT_NAME),
         relationships: text(RELATIONSHIPS_AUDIT_NAME),
-        unique_combination: text(UNIQUE_COMBINATION_AUDIT_NAME),
-        relationships_combination: text(RELATIONSHIPS_COMBINATION_AUDIT_NAME),
+        composite_unique: text(COMPOSITE_UNIQUE_AUDIT_NAME),
+        composite_relationships: text(COMPOSITE_RELATIONSHIPS_AUDIT_NAME),
         to: text(REFERENCES_TARGET_ARGUMENT),
         field: text(REFERENCES_FIELD_ARGUMENT),
         columns: text(FOREIGN_COLUMNS_ENTRY),
