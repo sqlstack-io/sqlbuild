@@ -499,7 +499,7 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
                 ("started_execution", False),
                 ("node", False),
             ),
-            expected_planned="1 selected",
+            expected_planned="candidates: 1",
         ),
     ],
     ids=lambda case: case.description,

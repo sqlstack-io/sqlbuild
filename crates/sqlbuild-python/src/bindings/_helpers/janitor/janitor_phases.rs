@@ -309,7 +309,7 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                 py,
                 &InvocationPhase {
                     count: Some(i64::try_from(candidates).unwrap_or(i64::MAX)),
-                    name: Some(format!("{candidates} selected")),
+                    name: Some(format!("candidates: {candidates}")),
                     ..phase_since(PLANNED_PHASE, inspected)
                 },
             )?;
