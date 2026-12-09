@@ -55,5 +55,7 @@ pub const NAMED_WAREHOUSE_NAME_KEY: &str = "name";
 pub const NAMED_WAREHOUSE_WAREHOUSE_KEY: &str = "warehouse";
 /// A named-warehouse entry's reason its name is not applied, such as `duckdb has no warehouse`.
 pub const NAMED_WAREHOUSE_NOT_APPLIED_KEY: &str = "not_applied";
+/// Plan metadata mapping what decided whether SQL unit tests run (`--no-tests`, `job <name>` or `target <name>`) to its value.
+pub const RUN_TESTS_SOURCES_KEY: &str = "run_tests_sources";
 /// Plan metadata mapping each named job whose own nodes run at most so many at once to that limit.
 pub const JOB_CONCURRENCY_KEY: &str = "job_concurrency";

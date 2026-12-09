@@ -457,6 +457,8 @@ pub struct PlanTextReport {
     pub ignore_audit_failures: bool,
     /// The named jobs whose own audit failures hold nothing back.
     pub ignore_audit_failure_jobs: Vec<String>,
+    /// What decided whether SQL unit tests run (`--no-tests`, `job <name>`, `target <name>`) and its value; empty when only the default did.
+    pub run_tests_sources: Vec<(String, bool)>,
     /// Each named job whose nodes run on the warehouse it names.
     pub job_warehouses: Vec<NamedWarehouseText>,
     /// Each model that names its own warehouse.

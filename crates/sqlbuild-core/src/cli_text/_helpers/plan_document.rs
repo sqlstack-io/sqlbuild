@@ -10,11 +10,12 @@ use crate::cli_text::_helpers::plan_sections::{
 use crate::cli_text::_helpers::tree_rows::treeify;
 use crate::cli_text::constants::{
     IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE, PYTHON_INGRESS_TITLE,
-    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE,
+    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE,
 };
 use crate::cli_text::models::{
     CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,
 };
+use crate::plan_display::main::format_run_tests::format_run_tests;
 
 /// `job a` or `jobs a, b`.
 fn job_list(jobs: &[String]) -> String {
@@ -39,6 +40,12 @@ fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
             "{IGNORED_AUDIT_FAILURES_NOTICE} for the audits of {}",
             job_list(&report.ignore_audit_failure_jobs)
         )));
+    }
+    if !report.run_tests_sources.is_empty() {
+        lines.push(format!(
+            "{SQL_TESTS_TITLE}: {}",
+            format_run_tests(&report.run_tests_sources)
+        ));
     }
     for NamedWarehouseText {
         owner,

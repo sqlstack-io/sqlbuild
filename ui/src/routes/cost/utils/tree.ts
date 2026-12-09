@@ -58,13 +58,35 @@ type JobNode = { key: string; acc: Acc; tree: FolderNode; flat?: DrillRow[] };
 /** Where the table stands: the job and folder it lists, and whether a job's models show without folders. */
 export type Level = { by: 'job' | 'folder'; job: string | null; folder: string | null; flat: boolean };
 
-export type TreeRow = { row: DrillRow; depth: number; id: string; open: boolean; parent: number; peak: number } | { more: number; depth: number; id: string };
+export type TreeRow = { row: DrillRow; depth: number; id: string; open: boolean } | { more: number; depth: number; id: string };
+
+/** The columns the table sorts by; `change` is signed, so rises come first, or drops ascending. */
+export type SortKey = 'name' | 'cost' | 'runs' | 'perRun' | 'change';
+export type Sort = { by: SortKey; asc: boolean };
+export const BY_COST: Sort = { by: 'cost', asc: false };
+
+const SORT_VALUE: Record<Exclude<SortKey, 'name'>, (r: DrillRow) => number> = {
+	cost: (r) => r.credits,
+	runs: (r) => r.runs,
+	perRun: (r) => (r.runs ? r.credits / r.runs : 0),
+	change: (r) => r.credits - r.previous
+};
+const names = new Intl.Collator('en', { numeric: true });
+
+/** A level's rows in `sort`'s order, ties most expensive first. */
+function sorted(rows: DrillRow[], sort: Sort): DrillRow[] {
+	if (sort.by === 'cost' && !sort.asc) return rows;
+	const sign = sort.asc ? 1 : -1;
+	const cmp = sort.by === 'name' ? (a: DrillRow, b: DrillRow) => names.compare(a.label, b.label) : (a: DrillRow, b: DrillRow) => SORT_VALUE[sort.by as Exclude<SortKey, 'name'>](a) - SORT_VALUE[sort.by as Exclude<SortKey, 'name'>](b);
+	return [...rows].sort((a, b) => sign * cmp(a, b) || byCost(a, b));
+}
 
 export type CostIndex = {
 	/** The totals of everything in the read, or of a job, folder or model in it. */
 	totals(job: string | null, folder: string | null, model?: string | null): Totals;
 	children(level: Level): DrillRow[];
-	rows(level: Level, open: ReadonlySet<string>, limit?: number): TreeRow[];
+	/** The rows drawn, each level in `sort`'s order (most expensive first by default). */
+	rows(level: Level, open: ReadonlySet<string>, limit?: number, sort?: Sort): TreeRow[];
 	/** Every row id that opens, to a depth, for Expand all. */
 	ids(level: Level, depth: number): string[];
 	/** The jobs that spent a model's cost, most expensive first. */
@@ -169,26 +191,26 @@ export function indexCost(read: Pick<CostSelection, 'facts'>, job: string | null
 			return node ? totalsOf(node.acc) : totalsOf(acc());
 		},
 		children,
-		rows(level, open, limit = 25) {
+		rows(level, open, limit = 25, sort = BY_COST) {
 			const out: TreeRow[] = [];
-			const walk = (at: Level, parent: number, depth: number, path: string) => {
+			const walk = (at: Level, depth: number, path: string) => {
+				// The models shown are the most expensive, whatever the order they are drawn in.
 				const kids = children(at);
-				const peak = kids[0]?.credits ?? 0;
-				let shown = 0;
+				const kept = new Set(kids.filter((r) => r.kind === 'model').slice(0, limit));
 				let hidden = 0;
-				for (const row of kids) {
-					if (row.kind === 'model' && ++shown > limit) {
+				for (const row of sorted(kids, sort)) {
+					if (row.kind === 'model' && !kept.has(row)) {
 						hidden += 1;
 						continue;
 					}
 					const id = `${path}/${row.kind}:${row.key}`;
 					const isOpen = row.deeper && open.has(id);
-					out.push({ row, depth, id, open: isOpen, parent, peak });
-					if (isOpen) walk(below(at, row), row.credits, depth + 1, id);
+					out.push({ row, depth, id, open: isOpen });
+					if (isOpen) walk(below(at, row), depth + 1, id);
 				}
 				if (hidden) out.push({ more: hidden, depth, id: `${path}/more` });
 			};
-			walk(level, this.totals(level.by === 'job' ? level.job : null, level.folder).credits, 0, '');
+			walk(level, 0, '');
 			return out;
 		},
 		ids(level, depth) {
@@ -212,6 +234,12 @@ export function indexCost(read: Pick<CostSelection, 'facts'>, job: string | null
 		},
 		folderOf: (nodeKey) => folders.get(nodeKey)
 	};
+}
+
+/** The rows whose cost changed most against the period before, in dollars either way, largest first. */
+export function movers(rows: readonly DrillRow[], n = 3): DrillRow[] {
+	const moved = (r: DrillRow) => Math.abs(r.credits - r.previous);
+	return rows.filter((r) => moved(r) > 0).sort((a, b) => moved(b) - moved(a)).slice(0, n);
 }
 
 /** The tree row ids from the top down to a model's folder, for opening its ancestors. */

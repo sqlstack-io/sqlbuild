@@ -10381,6 +10381,7 @@ class CompilePipelineOptions(NativeRecord):
     concurrency: int | None
     selection_diagnostics: bool
     plan_sql_tests: bool
+    configured_run_tests: tuple[str, bool] | None
     record_migration_fingerprints: bool
     accepts_unit_test_selectors: bool
     sql_test_selection: SqlTestSelection
@@ -10412,6 +10413,7 @@ class CompilePipelineOptions(NativeRecord):
         concurrency: int | None = ...,
         selection_diagnostics: bool = ...,
         plan_sql_tests: bool = ...,
+        configured_run_tests: tuple[str, bool] | None = ...,
         record_migration_fingerprints: bool = ...,
         accepts_unit_test_selectors: bool = ...,
         sql_test_selection: SqlTestSelection = ...,
@@ -12147,6 +12149,7 @@ class TargetConfig(NativeRecord):
     scenario_run_on: str | None
     catalog_connection: str | None
     ignore_audit_failures: bool | None
+    run_tests: bool | None
     plan_from: str | None
     pause_dynamic: bool | None
     env_file: str | None
@@ -12181,6 +12184,7 @@ class TargetConfig(NativeRecord):
         scenario_run_on: str | None = ...,
         catalog_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
+        run_tests: bool | None = ...,
         plan_from: str | None = ...,
         pause_dynamic: bool | None = ...,
         env_file: str | None = ...,
@@ -12218,6 +12222,7 @@ class LocalTargetConfig(NativeRecord):
     scenario_run_on: str | None
     catalog_connection: str | None
     ignore_audit_failures: bool | None
+    run_tests: bool | None
     plan_from: str | None
     pause_dynamic: bool | None
     env_file: str | None
@@ -12253,6 +12258,7 @@ class LocalTargetConfig(NativeRecord):
         scenario_run_on: str | None = ...,
         catalog_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
+        run_tests: bool | None = ...,
         plan_from: str | None = ...,
         pause_dynamic: bool | None = ...,
         env_file: str | None = ...,
@@ -12282,6 +12288,7 @@ class SettingsConfig(NativeRecord):
     allow_missing_secrets: bool
     allow_warehouse_round_trips: bool
     ignore_audit_failures: bool
+    run_tests: bool | None
     record_run_host: bool
     test_run_on: str
     scenario_run_on: str
@@ -12307,6 +12314,7 @@ class SettingsConfig(NativeRecord):
         allow_missing_secrets: bool = ...,
         allow_warehouse_round_trips: bool = ...,
         ignore_audit_failures: bool = ...,
+        run_tests: bool | None = ...,
         record_run_host: bool = ...,
         test_run_on: str = ...,
         scenario_run_on: str = ...,

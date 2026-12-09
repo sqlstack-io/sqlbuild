@@ -1,7 +1,8 @@
 //! `sqb plan`: compile the plan pipeline and print the plan as text or JSON.
 
-use crate::bindings::_helpers::command_runtime::audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_compile::compile_driver::main::setup::with_planned_loads::with_planned_loads;
+use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
+use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_python_planner::planner_phases::constants::{BUILD_HISTORY, DISCOVERING, WRITING};
@@ -358,6 +359,10 @@ fn compile_pipeline<'py>(
     options.set_item(
         "cli_ignore_audit_failures",
         native_field(request, "ignore_audit_failures")?,
+    )?;
+    options.set_item(
+        "configured_run_tests",
+        configured_run_tests(&invocation.discovered, &planned_target)?,
     )?;
     options.set_item("job_settings", native_field(request, "job_settings")?)?;
     let pipeline_options: Bound<'py, PyAny> =

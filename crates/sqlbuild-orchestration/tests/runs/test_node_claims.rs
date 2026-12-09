@@ -11,6 +11,7 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
+use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
@@ -20,13 +21,14 @@ use crate::runs::models::{
     JobRunRequest, NodeOutcome, NodeWait, RunChange, RunOrigin, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::{
-    finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed,
+    finish, holders, keys, named_claims, node_finished, owned, report, stage, succeed, waiters,
 };
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::monitor_helpers::{age_heartbeat, start_run};
+use crate::runs::tests::retry_helpers::{run_record, start_group_case, view_only};
 use crate::runs::tests::test_types::{
-    MidRunRerunTestCase, OverlappingRunsTestCase, WaitEventsTestCase, WaitingForTestCase,
-    WaitingHeartbeatTestCase,
+    GroupMemberWriteClaimTestCase, MidRunRerunTestCase, OverlappingRunsTestCase,
+    WaitEventsTestCase, WaitingForTestCase, WaitingHeartbeatTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -712,4 +714,145 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_a_group_member_writing_a_node_another_run_holds_when_it_is_claimed_then_it_waits_and_takes_the_node_when_that_run_ends()
+ {
+    let test_cases = [
+        GroupMemberWriteClaimTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_while_held: (
+                BTreeMap::from([("orders", "orders_refresh_job")]),
+                BTreeMap::from([("orders", vec!["marts_job"])]),
+            ),
+            expected_after_release: (BTreeMap::from([("orders", "marts_job")]), BTreeMap::new()),
+            expected_group: RunStatus::Success,
+        },
+        GroupMemberWriteClaimTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_while_held: (
+                BTreeMap::from([("orders", "orders_refresh_job")]),
+                BTreeMap::from([("orders", vec!["marts_job"])]),
+            ),
+            expected_after_release: (BTreeMap::from([("orders", "marts_job")]), BTreeMap::new()),
+            expected_group: RunStatus::Success,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started =
+                start_group_case(store, ("group_member_write_claim.json", false, view_only()))
+                    .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            request_job_run(
+                store,
+                (&started.context, None),
+                &JobRunRequest {
+                    run_id: Uuid::now_v7(),
+                    location_id: started.location_id,
+                    target: "development".into(),
+                    job_key: "orders_refresh_job".into(),
+                    reason: "Refresh orders".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request the refresh");
+            let refresh = claim_next_run(store, lease, &limits, Some(scope))
+                .await
+                .expect("claim the refresh")
+                .expect("refresh ready");
+            succeed(store, &started.staging).await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after staging");
+            let marts = claim_next_run(store, lease, &limits, Some(scope))
+                .await
+                .expect("claim marts")
+                .expect("marts ready");
+            let jobs: BTreeMap<u128, String> = [&refresh, &marts]
+                .into_iter()
+                .map(|claim| {
+                    (
+                        claim.request.run_id.as_u128(),
+                        claim.request.job_key.clone().expect("job"),
+                    )
+                })
+                .collect();
+            let claims = async || {
+                let held: BTreeMap<String, String> = holders(store)
+                    .await
+                    .into_iter()
+                    .map(|(node, run)| (node, jobs[&run].clone()))
+                    .collect();
+                let waiting: BTreeMap<String, Vec<String>> = waiters(store)
+                    .await
+                    .into_iter()
+                    .map(|(node, runs)| (node, runs.iter().map(|run| jobs[run].clone()).collect()))
+                    .collect();
+                (held, waiting)
+            };
+            let expected = |(held, waiting): &(
+                BTreeMap<&'static str, &'static str>,
+                BTreeMap<&'static str, Vec<&'static str>>,
+            )| {
+                (
+                    held.iter()
+                        .map(|(node, job)| ((*node).to_owned(), (*job).to_owned()))
+                        .collect::<BTreeMap<_, _>>(),
+                    waiting
+                        .iter()
+                        .map(|(node, jobs)| {
+                            (
+                                (*node).to_owned(),
+                                jobs.iter().map(|job| (*job).to_owned()).collect::<Vec<_>>(),
+                            )
+                        })
+                        .collect::<BTreeMap<_, _>>(),
+                )
+            };
+            assert_eq!(
+                claims().await,
+                expected(&test_case.expected_while_held),
+                "{}: the member waits for the node the refresh holds",
+                test_case.description
+            );
+            succeed(store, &refresh).await;
+            assert_eq!(
+                claims().await,
+                expected(&test_case.expected_after_release),
+                "{}: the member takes the node once the refresh ends",
+                test_case.description
+            );
+            succeed(store, &marts).await;
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            assert_eq!(
+                run_record(store, &started, started.group).await.status,
+                test_case.expected_group,
+                "{}",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
 }

@@ -7,21 +7,24 @@ use uuid::Uuid;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
-    JobGroupRootFailure, NodeOutcome, RetryMemberScope, RunOutcome, RunStatus,
+    JobGroupRootFailure, NodeOutcome, RetryMemberScope, RunChange, RunOutcome, RunStatus,
 };
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
+use crate::runs::tests::helpers::rows;
 use crate::runs::tests::retry_helpers::{
-    claim_ready, member, member_cancel, member_retry, refusal, run_record, start_group_case,
-    start_member_retry_group, view_only,
+    claim_ready, member, member_cancel, member_retry, refusal, report, run_record, skipped_because,
+    start_group_case, start_member_retry_group, view_only,
 };
 use crate::runs::tests::test_types::{
-    FailedMemberCancelTestCase, MemberCancelRequestTestCase, RecoveredMemberCancelTestCase,
+    CancelledUpstreamTestCase, FailedMemberCancelTestCase, MemberCancelRequestTestCase,
+    RecoveredMemberCancelTestCase,
 };
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -374,6 +377,176 @@ fn given_a_member_whose_retry_recovered_when_a_person_cancels_its_next_attempt_t
                 run_record(store, &started, started.group).await.status,
                 test_case.expected_group,
                 "{}: the failure its retry recovered doesn't fail the group",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_policy_follows_the_cancel()
+ {
+    let expected_skipped = (
+        RunStatus::Skipped,
+        false,
+        "skipped because staging_job was cancelled by orders-admin: The customer extract is wrong",
+        vec!["customers"],
+    );
+    let expected_launched = BTreeMap::from([
+        ("marts_job", vec![("orders", "customers")]),
+        ("products_job", vec![("products", "customers")]),
+    ]);
+    let expected_group = (
+        RunStatus::Cancelled,
+        "staging_job cancelled by orders-admin: The customer extract is wrong",
+    );
+    let test_cases = [
+        CancelledUpstreamTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_skipped: expected_skipped.clone(),
+            expected_launched: expected_launched.clone(),
+            expected_launched_status: RunStatus::Blocked,
+            expected_group,
+        },
+        CancelledUpstreamTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_skipped,
+            expected_launched,
+            expected_launched_status: RunStatus::Blocked,
+            expected_group,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started =
+                start_group_case(store, ("member_cancel_dependents.json", false, view_only()))
+                    .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let admin = (&started.context, started.people.0);
+            let cancel = member_cancel(&started, ("staging_job", "The customer extract is wrong"));
+            assert!(
+                request_member_cancel(store, admin, &cancel)
+                    .await
+                    .expect("cancel staging"),
+                "{}: a person cancels the running staging member",
+                test_case.description
+            );
+            finish(
+                store,
+                &started.staging,
+                (NodeOutcome::Cancelled, RunOutcome::Cancelled),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("react to the cancel");
+
+            let mut launched = BTreeMap::new();
+            for (job, claim) in claim_ready(store, &started).await {
+                let skipped = run_execution(store, (claim.request.run_id, claim.claim_id))
+                    .await
+                    .expect("execution")
+                    .expect("claimed")
+                    .skipped_nodes;
+                report(store, &claim, RunChange::Started).await;
+                for (node, cause) in &skipped {
+                    report(store, &claim, skipped_because(node, cause)).await;
+                }
+                report(
+                    store,
+                    &claim,
+                    RunChange::Finished {
+                        outcome: RunOutcome::Failed,
+                        reason: "worker finished".into(),
+                        reason_code: None,
+                        exit_code: Some(0),
+                    },
+                )
+                .await;
+                launched.insert(job, skipped.into_iter().collect::<Vec<_>>());
+            }
+            assert_eq!(
+                launched
+                    .iter()
+                    .map(|(job, skipped)| (
+                        job.as_str(),
+                        skipped
+                            .iter()
+                            .map(|(node, cause)| (node.as_str(), cause.as_str()))
+                            .collect::<Vec<_>>()
+                    ))
+                    .collect::<BTreeMap<_, _>>(),
+                test_case.expected_launched,
+                "{}: partial and run launch and skip only what reads the cancelled member",
+                test_case.description
+            );
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+
+            let inventory = member(store, &started, "inventory_job").await;
+            let inventory_causes: Vec<String> = rows(
+                store,
+                "SELECT skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
+                vec![Parameter::Id(inventory.run_id)],
+            )
+            .await
+            .iter()
+            .map(|node| node["skipped_because_of"].as_str().unwrap_or("").to_owned())
+            .collect();
+            assert_eq!(
+                (
+                    inventory.status,
+                    inventory.launched_at.is_some(),
+                    inventory.status_reason.as_deref().unwrap_or_default(),
+                    inventory_causes
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    test_case.expected_skipped.0,
+                    test_case.expected_skipped.1,
+                    test_case.expected_skipped.2,
+                    test_case.expected_skipped.3.clone(),
+                ),
+                "{}: skip ends the member without launching it, naming who cancelled staging",
+                test_case.description
+            );
+            assert_eq!(
+                (
+                    member(store, &started, "marts_job").await.status,
+                    member(store, &started, "products_job").await.status,
+                ),
+                (
+                    test_case.expected_launched_status,
+                    test_case.expected_launched_status
+                ),
+                "{}: a member that skipped only what the cancel held back is blocked",
+                test_case.description
+            );
+            let group = run_record(store, &started, started.group).await;
+            assert_eq!(
+                (
+                    group.status,
+                    group.status_reason.as_deref().unwrap_or_default()
+                ),
+                test_case.expected_group,
+                "{}: the group ends cancelled, naming the cancel",
                 test_case.description
             );
             completed += 1;

@@ -229,6 +229,9 @@ function readCauseOf(health: SyncHealth): string {
 const syncProblemOf = (health: SyncHealth & { failure: Wire['WarehouseSyncFailure'] }) =>
 	health.failure === 'busy' ? 'Waiting for a build that holds the warehouse file' : `Failed while ${SYNC_STAGE[health.failure]}${readCauseOf(health)}`;
 
+/** A report of a page read and delivered: neither failed nor slow, retrying a smaller page. */
+const syncedCleanly = (sync: Sync) => !sync.report.health.failure && !sync.report.health.read_failure;
+
 /** Sync reports newest first, and the newest of each table. */
 function syncsOf(observations: Wire['LocationHealthObservation'][]): { syncs: Sync[]; newest: Map<string, Sync> } {
 	const syncs = observations.filter((o): o is Sync => o.report.health.kind === 'warehouse_sync').sort((a, b) => b.received_at.localeCompare(a.received_at));
@@ -281,7 +284,7 @@ export function toWarehouseConnection(
 			failure: health.failure ? syncProblemOf({ ...health, failure: health.failure }) : null,
 			error: health.error ?? null,
 			waiting: health.failure === 'busy',
-			lastSyncedAt: syncs.find((s) => s.report.health.table === health.table && !s.report.health.failure)?.received_at ?? null,
+			lastSyncedAt: syncs.find((s) => s.report.health.table === health.table && syncedCleanly(s))?.received_at ?? null,
 			mirroredTotal: syncs.find((s) => s.report.health.table === health.table && s.report.health.mirrored_records != null)?.report.health.mirrored_records ?? null
 		}))
 		.sort((a, b) => a.table.localeCompare(b.table));
@@ -312,7 +315,7 @@ export function warehouseSyncOf(observations: Wire['LocationHealthObservation'][
 	);
 	const done = syncs.find((s) => s.report.health.progress?.completed);
 	return {
-		lastSyncedAt: syncs.find((s) => !s.report.health.failure)?.received_at ?? null,
+		lastSyncedAt: syncs.find(syncedCleanly)?.received_at ?? null,
 		lastError: failing.length ? failing.sort().join('\n') : null,
 		lastReportedAt: syncs[0].received_at,
 		requested,

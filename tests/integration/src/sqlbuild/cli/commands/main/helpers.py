@@ -912,6 +912,38 @@ def sql_function_file(*, name: str, body: str) -> str:
     )
 
 
+def run_tests_project_files(
+    *, target_settings: dict[str, str], settings: str, local_settings: str
+) -> dict[str, str]:
+    """A tested model, targets `dev` and `prod`, and a job that turns tests on."""
+
+    targets: str = "".join(
+        f"[targets.{name}]\n{target_settings.get(name, '')}\n" for name in ("dev", "prod")
+    )
+    return {
+        "sqlbuild_project.toml": (
+            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            f'[connection]\ndatabase = "demo.duckdb"\n\n{targets}\n[settings]\n{settings}\n'
+        ),
+        "sqlbuild_local.toml": f"[settings]\n{local_settings}\n",
+        "sql/models/raw_orders.sql": (
+            "MODEL (description 'Raw orders.', materialized table);\nSELECT 4 AS order_id\n"
+        ),
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\n"
+            'SELECT order_id FROM __ref("raw_orders")\n'
+        ),
+        "tests/unit/test_orders.sql": (
+            "TEST();\n\nWITH\n__ref__raw_orders AS (SELECT 4 AS order_id),\n"
+            "__expected__orders AS (SELECT 4 AS order_id)\nSELECT 1\n"
+        ),
+        "orchestration/jobs/checked_job.toml": (
+            'name = "checked_job"\ndescription = "Orders, tested."\nselect = "+orders"\n\n'
+            "[settings]\nrun_tests = true\n"
+        ),
+    }
+
+
 EARLY_LINT_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n\n[vars]\nfloor = "2"\n\n'

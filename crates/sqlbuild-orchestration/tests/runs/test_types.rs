@@ -1083,6 +1083,76 @@ pub(crate) struct RecoveredMemberCancelTestCase {
     pub(crate) expected_group: RunStatus,
 }
 
+/// How each member of the nightly group ends, and the group run's status once they all have.
+pub(crate) struct GroupWarnTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each member's node outcome and run outcome, by job.
+    pub(crate) members: [(&'static str, (NodeOutcome, RunOutcome)); 3],
+    pub(crate) expected_group: RunStatus,
+}
+
+/// A group run whose orders member fails, and how its automatic group retries end.
+pub(crate) struct GroupRetrySweepTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the orders member ends in each group retry, in order.
+    pub(crate) retry_outcomes: Vec<(NodeOutcome, RunOutcome)>,
+    /// Each retry's members and their selections, its status, and how many retries it queued.
+    pub(crate) expected_retries: Vec<(BTreeMap<String, BTreeSet<String>>, RunStatus, usize)>,
+}
+
+/// Two runs of the same group, the second requested while the first runs.
+pub(crate) struct GroupOverlapTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The second run's status and whether it waits on the first while the first runs.
+    pub(crate) expected_waiting: (RunStatus, bool),
+    /// Which run each claimed member belonged to, in claim order: 0 for the first, 1 for the second.
+    pub(crate) expected_order: Vec<usize>,
+    pub(crate) expected_statuses: (RunStatus, RunStatus),
+}
+
+/// A group run that ended failed, and what each past-run selector naming it selects.
+pub(crate) struct EndedGroupRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_group: RunStatus,
+    /// Each selector prefix, with the node keys a build naming the group through it selects.
+    pub(crate) expected_selections: Vec<(&'static str, Vec<&'static str>)>,
+}
+
+/// A group member that writes a node a run outside the group already holds.
+pub(crate) struct GroupMemberWriteClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each held node's holder and each node's waiters, by job, once the member is claimed.
+    pub(crate) expected_while_held: (
+        BTreeMap<&'static str, &'static str>,
+        BTreeMap<&'static str, Vec<&'static str>>,
+    ),
+    /// The same once the run outside the group ends.
+    pub(crate) expected_after_release: (
+        BTreeMap<&'static str, &'static str>,
+        BTreeMap<&'static str, Vec<&'static str>>,
+    ),
+    pub(crate) expected_group: RunStatus,
+}
+
+/// A person's cancel of a running member, and how each dependent's dependency policy reacts.
+pub(crate) struct CancelledUpstreamTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The `skip` member's status, whether it launched, its reason and its nodes' causes.
+    pub(crate) expected_skipped: (RunStatus, bool, &'static str, Vec<&'static str>),
+    /// Each member that launched, with the nodes its execution skipped and why.
+    pub(crate) expected_launched: BTreeMap<&'static str, Vec<(&'static str, &'static str)>>,
+    /// Each launched member's status once its worker ends it.
+    pub(crate) expected_launched_status: RunStatus,
+    /// The group run's status and reason.
+    pub(crate) expected_group: (RunStatus, &'static str),
+}
+
 /// An automatic member retry that ends before it starts, such as one its worker refuses.
 pub(crate) struct UnstartedMemberRetryTestCase {
     pub(crate) description: &'static str,

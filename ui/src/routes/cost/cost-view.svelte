@@ -18,9 +18,9 @@
 	import ModelDetail from './drill/model-detail.svelte';
 	import TrendArea from './drill/trend-area.svelte';
 	import { createSeries } from './series.svelte';
-	import { costTitle, count, dayLabel, money } from './utils/format';
+	import { change, changeTitle, costTitle, count, dayLabel, money } from './utils/format';
 	import { pathOfFolder, placeCrumbs, placeOf, selectorOf, union, type Place } from './utils/selector';
-	import { MANUAL, folderIds, indexCost, nameOf, type DrillRow, type Level } from './utils/tree';
+	import { BY_COST, MANUAL, folderIds, indexCost, movers, nameOf, type DrillRow, type Level, type Sort, type SortKey } from './utils/tree';
 
 	// The Cost page: the selection (in the URL) decides what it shows. Drilling into a job, folder or
 	// model adds a part to the selection, breadcrumbs take parts away, and "Add" unions a row in;
@@ -38,6 +38,20 @@
 	const jobDaily = $derived(new Map(read.jobDaily.map((s) => [s.key ?? MANUAL, s.credits])));
 	const folderDaily = $derived(new Map(read.folderDaily.map((s) => [s.key ?? '', s.credits])));
 
+	/** The table's order, in the URL: `sort=runs`, and `dir` when it isn't the column's usual way (names A–Z, the rest largest first). */
+	const SORT_KEYS: SortKey[] = ['name', 'cost', 'runs', 'perRun', 'change'];
+	const sort = $derived.by<Sort>(() => {
+		const by = SORT_KEYS.find((k) => k === page.url.searchParams.get('sort'));
+		if (!by) return BY_COST;
+		const dir = page.url.searchParams.get('dir');
+		return { by, asc: dir ? dir === 'asc' : by === 'name' };
+	});
+	function sortBy(by: SortKey) {
+		const asc = sort.by === by ? !sort.asc : by === 'name';
+		const usual = asc === (by === 'name');
+		const plain = by === 'cost' && !asc;
+		void nav(href(selection.select, { sort: plain ? null : by, dir: plain || usual ? null : asc ? 'asc' : 'desc' }));
+	}
 	const byParam = $derived<'job' | 'folder'>(page.url.searchParams.get('by') === 'folder' ? 'folder' : 'job');
 	const flat = $derived(page.url.searchParams.get('flat') === '1');
 	/** The level the table lists; a model in the selection opens in the drawer beside it. */
@@ -88,7 +102,7 @@
 
 	/** A selection `sqb` refuses shows nothing until it's fixed; the bar says what's wrong. */
 	const refused = $derived(!!selection.problem || !!read.error);
-	const rows = $derived(refused ? [] : index.rows(level, open, level.flat ? Infinity : 25));
+	const rows = $derived(refused ? [] : index.rows(level, open, level.flat ? Infinity : 25, sort));
 	const totals = $derived(index.totals(levelJob, level.folder));
 	const topRows = $derived(rows.reduce((n, r) => n + ('row' in r && r.depth === 0 ? 1 : 0), 0));
 
@@ -133,6 +147,10 @@
 		}
 		return known(levelGroup) ?? series.get(groupOf(levelGroup));
 	});
+	/** The day's cost the bars reach the top at: the level's busiest day, for the chart and every row under it. */
+	const scale = $derived(Math.max(0, ...(levelTrend ?? [])));
+	/** The level's rows whose cost moved most, in dollars. */
+	const moved = $derived(refused ? [] : movers(index.children(level)));
 	const drawerGroup = $derived<CostSeriesGroup | null>(modelKey ? { nodeKey: modelKey, ...(place.job ? { job: place.job } : {}) } : null);
 	$effect(() => {
 		const want: CostSeriesGroup[] = [];
@@ -175,6 +193,19 @@
 			<div class="facts"><LevelStrip {totals} {days} whole={read.credits} price={read.price} /></div>
 			<div class="trend">{#if levelTrend}<TrendArea dates={read.dates} values={[...levelTrend]} price={read.price} height={52} />{/if}</div>
 		</div>
+		{#if moved.length}
+			<div class="movers">
+				<span class="label">Biggest changes</span>
+				{#each moved as r (r.key)}
+					{@const c = change(r.credits, r.previous, read.price)}
+					{@const to = hrefOf(r)}
+					<span class="mover" title={changeTitle(r.credits, r.previous, read.price, days)}>
+						{#if to}<a class="mover-name" href={to} title={r.label} data-sveltekit-noscroll onclick={(e) => follow(e, to)}>{r.label}</a>{:else}<span class="mover-name" title={r.label}>{r.label}</span>{/if}
+						{#if c}<span class={c.tone}>{c.delta}</span> <small>({c.note})</small>{/if}
+					</span>
+				{/each}
+			</div>
+		{/if}
 	{/if}
 </header>
 <div class="tree-bar">
@@ -188,7 +219,7 @@
 	<Button variant="ghost" size="sm" disabled={!open.size} onclick={() => (opened = { at: levelKey, ids: new Set() })}>Collapse all</Button>
 </div>
 <div class="table-area">
-	<DrillTable price={read.price} {rows} name={levelName} {hrefOf} moreHref={inJob ? () => href(selection.select, { flat: '1' }) : undefined} ontoggle={toggle} selected={modelKey} {trend} onadd={DEMO ? undefined : add} {dayTitle} onwindow={(r) => (range = r)} onfollow={follow} empty={refused ? 'No nodes selected.' : 'No cost in this period.'} />
+	<DrillTable price={read.price} total={read.credits} {days} {scale} {rows} {sort} onsort={sortBy} name={levelName} {hrefOf} moreHref={inJob ? () => href(selection.select, { flat: '1' }) : undefined} ontoggle={toggle} selected={modelKey} {trend} onadd={DEMO ? undefined : add} {dayTitle} onwindow={(r) => (range = r)} onfollow={follow} empty={refused ? 'No nodes selected.' : 'No cost in this period.'} />
 	{#if modelKey && modelTotal && !refused}
 		<aside class="drawer" style:width="{width}px" aria-label={place.model}>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -231,6 +262,15 @@
 	.here { color: var(--foreground); font-weight: 600; }
 	.head { display: grid; grid-template-columns: minmax(0, auto) minmax(260px, 1fr); align-items: end; gap: 12px 40px; margin-top: 10px; }
 	@media (max-width: 1500px) { .head { grid-template-columns: minmax(0, 1fr); } }
+	.movers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin-top: 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+	.movers .label { color: var(--muted-foreground); }
+	.mover { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+	.mover-name { display: inline-block; max-width: 28ch; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+	.mover a:hover { color: var(--primary); text-decoration: underline; }
+	.mover small { color: var(--muted-foreground); font-size: 11.5px; }
+	.mover .up { color: var(--sb-warning); }
+	.mover .down { color: var(--sb-success); }
+	.mover .flat { color: var(--sb-text-faint); }
 	/* Lined up like the Catalog's toolbar: its segmented controls, then the count. */
 	.tree-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 45px; padding: 6px 20px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12.5px; }
 	.count { margin-left: 4px; }
