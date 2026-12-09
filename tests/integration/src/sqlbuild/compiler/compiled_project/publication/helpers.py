@@ -3210,6 +3210,77 @@ BLOCKED_GROUP_WAREHOUSE: str = (
 )
 
 
+def intended_skip_group_files(mode: str) -> dict[str, str]:
+    """A group whose feed member holds a gate that skips itself on purpose in `mode`, as a
+    production-only node does on another target, then loads and models rows behind it beside
+    events; orders and totals members read the gated model, and orders also reads events.
+    `all_job` builds every node at once, as one member would."""
+    loaders: str = (
+        "from sqlbuild.compiler.python_nodes.types import SkipMode\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        "@loader\n"
+        "def raw_gate(ctx):\n"
+        '    """A feed that only production has."""\n'
+        f'    return ctx.skip(reason="production only", mode=SkipMode("{mode}"))\n\n\n'
+        "@loader(write_strategy='replace', depends_on=[raw_gate])\n"
+        "def raw_gated(ctx):\n"
+        '    """Rows behind the feed."""\n'
+        '    return [{"gated_id": 1}]\n\n\n'
+        "@loader(write_strategy='replace')\n"
+        "def raw_events(ctx):\n"
+        '    """Three events."""\n'
+        '    return [{"event_id": event_id} for event_id in range(3)]\n'
+    )
+    return {
+        **node_module_files("python/nodes/loaders/feed.py", loaders),
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_gated\n    description: Gated rows.\n    managed: true\n"
+            "  - name: raw_events\n    description: Events.\n    managed: true\n"
+        ),
+        "sql/models/gated.sql": (
+            "MODEL (description 'Gated rows.', materialized table);\n"
+            'SELECT gated_id FROM __source("raw_gated")\n'
+        ),
+        "sql/models/events.sql": (
+            "MODEL (description 'Events.', materialized table);\n"
+            'SELECT event_id FROM __source("raw_events")\n'
+        ),
+        "sql/models/gated_orders.sql": (
+            "MODEL (description 'Orders from gated rows and events.', materialized table);\n"
+            'SELECT g.gated_id, e.event_id FROM __ref("gated") AS g CROSS JOIN __ref("events") AS e\n'
+        ),
+        "sql/models/event_orders.sql": (
+            "MODEL (description 'Orders from events.', materialized table);\n"
+            'SELECT event_id FROM __ref("events")\n'
+        ),
+        "sql/models/gated_totals.sql": (
+            "MODEL (description 'Gated totals.', materialized table);\n"
+            'SELECT count(*) AS total FROM __ref("gated")\n'
+        ),
+        "orchestration/jobs/feed_job.toml": (
+            'name = "feed_job"\ndescription = "Load the feed and events."\n'
+            'select = "+gated +events"\n'
+        ),
+        "orchestration/jobs/orders_job.toml": (
+            'name = "orders_job"\ndescription = "Build orders."\n'
+            'select = "gated_orders event_orders"\n'
+        ),
+        "orchestration/jobs/totals_job.toml": (
+            'name = "totals_job"\ndescription = "Build totals."\nselect = "gated_totals"\n'
+        ),
+        "orchestration/jobs/all_job.toml": (
+            'name = "all_job"\ndescription = "Build every node at once."\n'
+            'select = "+gated_orders +event_orders +gated_totals"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Load the feed, then build what reads it."\n'
+            'jobs = ["feed_job", "orders_job", "totals_job"]\n'
+        ),
+    }
+
+
 def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
     """A group whose marts member reads one node of the staging member, which fails while `feed`
     holds no number, and whose gate member, after marts, waits until the test writes to `gate`."""

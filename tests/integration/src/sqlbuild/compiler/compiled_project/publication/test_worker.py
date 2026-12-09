@@ -46,6 +46,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
     HeldNodeRunTestCase,
+    IntendedSkipGroupTestCase,
     MemberCancelTestCase,
     MemberRetryFunctionTestCase,
     NodeResultsTestCase,
@@ -84,6 +85,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     current_snapshot,
     duckdb_rows,
     hold_write_lock,
+    intended_skip_group_files,
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
@@ -4131,3 +4133,81 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
         duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
         == test_case.expected_rows
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        IntendedSkipGroupTestCase(
+            f"{name}, a {mode} skip",
+            backend,
+            mode,
+            expected_group="success",
+            expected_members={
+                "feed_job": "success",
+                "orders_job": "success",
+                "totals_job": "success",
+            },
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+        for mode in ("hard", "soft")
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_read_what_it_held_back_then_they_end_as_one_build_would_and_the_group_succeeds(
+    test_case: IntendedSkipGroupTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        queued=("all_job", "annual_orders_job_group"),
+        files=intended_skip_group_files(test_case.mode),
+        warehouse_setup=lambda path: (
+            duckdb.connect(str(path))
+            .execute("CREATE TABLE raw_gated AS SELECT 7 AS gated_id")
+            .close()
+        ),
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        alone: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="all_job"
+        )
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        members: dict[str, str] = dict(
+            control_query(
+                database,
+                "SELECT job_key, status FROM sqb_runs WHERE parent_run_id=? ORDER BY job_key",
+                group["run_id"],
+            )
+        )
+        as_members: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
+            "ORDER BY n.node_key",
+            group["run_id"],
+        )
+        as_one: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND kind='node' ORDER BY node_key",
+            alone["run_id"],
+        )
+        assert (group["status"], members, as_members) == (
+            test_case.expected_group,
+            test_case.expected_members,
+            as_one,
+        ), (
+            f"group: {group['status']} {members} {as_members}\n"
+            f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
+        )

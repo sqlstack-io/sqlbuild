@@ -293,6 +293,18 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class IntendedSkipGroupTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # How the feed member's gate skips itself: "hard" or "soft".
+    mode: str
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
+
+
+@dataclass(frozen=True)
 class BlockedMemberTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
