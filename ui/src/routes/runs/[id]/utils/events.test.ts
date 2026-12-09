@@ -84,6 +84,21 @@ describe('run log', () => {
 		}
 	});
 
+	it("names a clone's steps before its first copy, and reads a build's inspection without a count", () => {
+		const step = (p: Partial<NonNullable<RunEvent['phase']>> & { phase: string }) =>
+			event(p.phase, '2026-11-23T10:00:12Z', { type: 'invocation_phase', nodeKey: null, phase: { durationMs: 21700, count: null, name: null, detail: null, ...p } });
+		const cases = [
+			{ description: 'a build inspection', phase: { phase: 'inspected' }, expected: 'Inspected warehouse · 21.7 s' },
+			{ description: "a clone's compile of one target", phase: { phase: 'compiled', name: 'prod' }, expected: 'Compiled project for target prod · 21.7 s' },
+			{ description: "a clone's relation lookup", phase: { phase: 'inspected', count: 2587 }, expected: 'Inspected warehouse · 2,587 relations · 21.7 s' },
+			{ description: "a clone's destination schemas", phase: { phase: 'prepared_destination', count: 2587 }, expected: 'Prepared destination schemas · 21.7 s' },
+			{ description: "a clone's origin comparison", phase: { phase: 'compared_origins', count: 1 }, expected: 'Compared origin builds · 1 model · 21.7 s' }
+		];
+		for (const testCase of cases) {
+			expect(logEntries([step(testCase.phase)], [])[0].text, testCase.description).toBe(testCase.expected);
+		}
+	});
+
 	it('says when the worker became ready and how long it took, with the command behind the row', () => {
 		const entries = logEntries(
 			[

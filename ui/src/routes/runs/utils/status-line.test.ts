@@ -28,6 +28,6 @@ describe('the status line of a run that failed outside any node', () => {
 
 	it("says where a job run stopped, and leaves a group run's to its jobs", () => {
 		expect(statusLine(failed('job'), 0)).toMatchObject({ text: 'Stopped while building', tone: 'error' });
-		expect(statusLine(failed('group'), 0)).toMatchObject({ text: '2 failed', tone: 'error' });
+		expect(statusLine(failed('job_group'), 0)).toMatchObject({ text: '2 failed', tone: 'error' });
 	});
 });

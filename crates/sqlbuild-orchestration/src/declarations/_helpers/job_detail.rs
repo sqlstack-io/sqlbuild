@@ -12,7 +12,7 @@ use crate::declarations::constants::{
     WITHHELD_SETTING,
 };
 use crate::declarations::models::{
-    Definitions, GroupDefinition, JobDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
+    Definitions, JobDefinition, JobGroupDefinition, JobMember, PoolSlots, PoolUse, ServerPoolCaps,
 };
 use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
@@ -28,7 +28,11 @@ pub(crate) fn declared_job(
         definitions.groups.get(job_key),
     ) {
         (Some(job), _) => Ok((RunKind::Job, job.clone(), Vec::new())),
-        (None, Some(group)) => Ok((RunKind::Group, group.job.clone(), members_in_order(group))),
+        (None, Some(group)) => Ok((
+            RunKind::JobGroup,
+            group.job.clone(),
+            members_in_order(group),
+        )),
         (None, None) => Err(ControlError::Invalid(
             "published job is absent from its snapshot".into(),
         )),
@@ -36,7 +40,7 @@ pub(crate) fn declared_job(
 }
 
 /// Members whose waits are all earlier come next, by name among equals; validation rejected cycles.
-pub(crate) fn members_in_order(group: &GroupDefinition) -> Vec<JobMember> {
+pub(crate) fn members_in_order(group: &JobGroupDefinition) -> Vec<JobMember> {
     let mut placed: BTreeSet<&str> = BTreeSet::new();
     let mut members: Vec<JobMember> = Vec::new();
     while members.len() < group.jobs.len() {
@@ -58,7 +62,7 @@ pub(crate) fn members_in_order(group: &GroupDefinition) -> Vec<JobMember> {
 
 /// Unplaced members whose every wait is already placed.
 fn ready_members<'a>(
-    group: &'a GroupDefinition,
+    group: &'a JobGroupDefinition,
     placed: &BTreeSet<&str>,
 ) -> Vec<(&'a String, &'a BTreeSet<String>)> {
     group

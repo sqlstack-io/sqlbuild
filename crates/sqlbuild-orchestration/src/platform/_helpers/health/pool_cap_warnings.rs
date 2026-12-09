@@ -21,7 +21,7 @@ pub(crate) fn pool_cap_warnings(jobs: &[JobRecord]) -> Vec<PoolCapWarning> {
                 continue;
             }
             let noun = match job.kind {
-                RunKind::Group => "job group",
+                RunKind::JobGroup => "job group",
                 RunKind::Job | RunKind::Adhoc => "job",
             };
             warnings.push(PoolCapWarning {

@@ -44,11 +44,12 @@ use crate::native_commands::_helpers::location::dev_supervision::{
 };
 use crate::native_commands::_helpers::location::development_written::development_written;
 use crate::native_commands::_helpers::location::dynamic_resume::resume_expired_holds;
+use crate::native_commands::_helpers::location::env_reload::effective_environment;
 use crate::native_commands::_helpers::location::env_reload::env_file_summary;
 use crate::native_commands::_helpers::location::provider_secrets::report_provider_secrets;
 use crate::native_commands::_helpers::location::republish::settle_republish;
 use crate::native_commands::_helpers::location::sync_report::{
-    metadata_health, read_timeout_seconds, rows_text, scan_line,
+    metadata_health, rows_text, scan_line,
 };
 use crate::native_commands::_helpers::location::sync_settings::{
     environment_text, safety_sync_setting, sync_retry_setting,
@@ -56,9 +57,8 @@ use crate::native_commands::_helpers::location::sync_settings::{
 use crate::native_commands::constants::{
     ADMIN_COMMAND, CHANGED_PATHS_SHOWN, COLUMNS_VARIABLE, FALLBACK_COLUMNS, FALLBACK_ROWS,
     METADATA_OVERLAP_SECONDS, METADATA_POLL_SECONDS, METADATA_READER_CLOSE_SECONDS,
-    METADATA_RECONCILE_SECONDS, METADATA_REPLY_BYTES, METADATA_SAFETY_SYNC_SECONDS,
-    METADATA_SYNC_CHECK_SECONDS, SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV,
-    UNCAUGHT_EXCEPTION_STATUS, UNKNOWN_COMMAND,
+    METADATA_RECONCILE_SECONDS, METADATA_SAFETY_SYNC_SECONDS, METADATA_SYNC_CHECK_SECONDS,
+    SAFETY_SYNC_ENV, SCHEDULER_COMMAND, SYNC_RETRY_ENV, UNCAUGHT_EXCEPTION_STATUS, UNKNOWN_COMMAND,
 };
 use crate::native_commands::constants::{
     DEVELOPMENT_CONTROL_FILE, DEVELOPMENT_OUTPUT_FOLDER, PLAN_NOT_PRODUCED,
@@ -72,13 +72,10 @@ use crate::native_commands::models::AdminDone;
 use crate::native_commands::models::{
     CommandOutput, DevControlState, InstalledPackage, LocationCompileRequest, LocationCompiler,
     LocationMetadataPage, LocationMetadataSync, LocationServe, LocationWatch, LostStdout,
-    MetadataReply, NativeCommand, NativeInvocation, ProjectLocation, ScanToken, SinkTally,
-    SyncStreak,
+    NativeCommand, NativeInvocation, ProjectLocation, ScanToken, SinkTally, SyncStreak,
 };
 use crate::native_commands::models::{LoadedGeneration, PendingRepublish};
-use crate::native_commands::models::{
-    LocationLoad, LocationRuntimeRequest, ReadFailure, SyncProgress,
-};
+use crate::native_commands::models::{LocationLoad, LocationRuntimeRequest, SyncProgress};
 use crate::native_commands::types::LoadOutcome;
 use crate::native_commands::types::{NextGeneration, Settled};
 use crate::server_config::models::ServerSection;
@@ -140,9 +137,8 @@ use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
-    MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryFailure,
-    WarehouseHistoryKind, WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead,
-    WarehouseWatermarkRead,
+    MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryKind,
+    WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
 use std::collections::{BTreeMap, HashMap};
@@ -1346,6 +1342,7 @@ pub(crate) fn open_location_runtime(
     script: &Path,
     python_sources: Vec<sqlbuild_cache::project_snapshot::models::PathStamp>,
 ) -> Result<LocationCompiler, ControlError> {
+    let environment = effective_environment();
     let mut child = location_runtime_child(options, script)?;
     let stdin = child
         .stdin
@@ -1359,6 +1356,7 @@ pub(crate) fn open_location_runtime(
         stdin,
         stdout: BufReader::new(stdout),
         python_sources,
+        environment,
         sinks: SinkTally::default(),
     })
 }
@@ -1374,78 +1372,6 @@ pub(crate) async fn stop_location_runtime(
         }
     }
     Ok(())
-}
-
-/// An outer absence means shutdown; an inner error is a failed read, including a page slower than its limit.
-pub(crate) async fn read_metadata_page(
-    (options, script, page_seconds): (&LocationServe, &Path, u64),
-    mut state: LocationMetadataSync,
-    stopped: impl Future<Output = Result<(), ControlError>>,
-) -> Result<
-    Option<(
-        LocationMetadataSync,
-        Result<WarehouseHistoryPage, ReadFailure>,
-    )>,
-    ControlError,
-> {
-    if let Some(statistics) = &state.statistics
-        && statistics.names.is_empty()
-    {
-        let page = WarehouseHistoryPage {
-            records: Vec::new(),
-            next_after: statistics.next_after.map(|id| vec![Some(id.to_string())]),
-            change_token: None,
-            unchanged: false,
-            skipped_relations: Vec::new(),
-            work_relations: Vec::new(),
-        };
-        return Ok(Some((state, Ok(page))));
-    }
-    let request = history_request(&state)?;
-    let reader = match state.reader.take() {
-        Some(reader) => reader,
-        None => match open_location_runtime(options, script, Vec::new()) {
-            Ok(reader) => reader,
-            Err(error) => {
-                return Ok(Some((
-                    state,
-                    Err(ReadFailure::ReaderStart(error.to_string())),
-                )));
-            }
-        },
-    };
-    let seconds = read_timeout_seconds(&state, page_seconds);
-    tokio::pin!(stopped);
-    let read = tokio::select! {
-        result = &mut stopped => {
-            result?;
-            return Ok(None);
-        },
-        result = tokio::time::timeout(
-            Duration::from_secs(seconds),
-            exchange_metadata_read(reader, request),
-        ) => match result {
-            Ok((reader, Ok(MetadataReply::Page(page)))) => {
-                state.reader = Some(reader);
-                state.failed_reads = 0;
-                Ok(page)
-            }
-            Ok((reader, Ok(MetadataReply::Busy))) => {
-                state.reader = Some(reader);
-                Err(ReadFailure::Busy)
-            }
-            Ok((reader, Ok(MetadataReply::Failed(failure)))) => {
-                state.reader = Some(reader);
-                Err(ReadFailure::Read(failure))
-            }
-            Ok((reader, Err(failure))) => {
-                stop_location_runtime(Some(reader)).await?;
-                Err(ReadFailure::Read(failure))
-            }
-            Err(_) => Err(ReadFailure::TimedOut(seconds)),
-        },
-    };
-    Ok(Some((state, read)))
 }
 
 /// A completed synchronization resumes expired dynamic holds, then closes its reader, so no warehouse session outlives the sync.
@@ -1484,60 +1410,6 @@ pub(crate) async fn close_metadata_reader(
         }
     }
     Ok(state)
-}
-
-/// A reply too long, or a reader gone and likely killed for memory, may fit a smaller page.
-async fn exchange_metadata_read(
-    mut reader: LocationCompiler,
-    request: Vec<u8>,
-) -> (
-    LocationCompiler,
-    Result<MetadataReply, WarehouseHistoryFailure>,
-) {
-    let failed = |reason: &str, page_size| WarehouseHistoryFailure {
-        reason: reason.into(),
-        page_size,
-        connection: false,
-    };
-    let result = async {
-        let written: std::io::Result<()> = async {
-            reader.stdin.write_all(&request).await?;
-            reader.stdin.write_all(b"\n").await?;
-            reader.stdin.flush().await
-        }
-        .await;
-        written.map_err(|error| failed(&error.to_string(), false))?;
-        let mut line = String::new();
-        let read = (&mut reader.stdout)
-            .take(METADATA_REPLY_BYTES + 1)
-            .read_line(&mut line)
-            .await
-            .map_err(|error| failed(&error.to_string(), false))?;
-        if read == 0 {
-            return Err(failed(
-                "location metadata reader exited before replying",
-                true,
-            ));
-        }
-        if read as u64 > METADATA_REPLY_BYTES || !line.ends_with('\n') {
-            return Err(failed("location reply exceeds its byte limit", true));
-        }
-        let reply: serde_json::Value =
-            serde_json::from_str(&line).map_err(|_| failed("invalid location reply", false))?;
-        if reply.get("busy") == Some(&serde_json::Value::Bool(true)) {
-            return Ok(MetadataReply::Busy);
-        }
-        if let Some(failure) = reply.get("failed") {
-            return serde_json::from_value(failure.clone())
-                .map(MetadataReply::Failed)
-                .map_err(|_| failed("invalid location reply", false));
-        }
-        serde_json::from_value(reply)
-            .map(MetadataReply::Page)
-            .map_err(|_| failed("invalid location reply", false))
-    }
-    .await;
-    (reader, result)
 }
 
 /// Wait for the next tick unless a synchronization's next page is due; `Some` means shutdown.
@@ -1952,7 +1824,7 @@ pub(crate) async fn compile_next_generation(
             drop(write_output(&[(
                 Stream::Stderr,
                 &format!(
-                    "Snapshot {} was published, but its file copy could not be kept, so a group member that starts on it after a newer version fails: {error}\n",
+                    "Snapshot {} was published, but its file copy could not be kept, so a job group member that starts on it after a newer version fails: {error}\n",
                     loaded.snapshot_id
                 ),
             )]));

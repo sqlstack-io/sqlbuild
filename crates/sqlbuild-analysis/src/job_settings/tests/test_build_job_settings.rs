@@ -51,7 +51,7 @@ fn given_named_jobs_when_merging_build_settings_then_they_must_agree() {
         },
         BuildJobSettingsTestCase {
             description: "a group's jobs without build-wide settings",
-            select: &["job:daily_group"],
+            select: &["job_group:daily_group"],
             expected_named: vec!["orders_job", "refunds_job"],
             expected_settings: Ok(BTreeMap::new()),
         },

@@ -26,7 +26,14 @@
 	type Fig = { key: string; n: number; word: string; tone?: 'err' | 'warn' | 'run' | 'muted'; colour: string; note?: string; on: boolean; toggle: () => void; title: string };
 	const COLOUR = { err: 'var(--sb-error)', run: 'var(--sb-running)', ok: 'var(--sb-success)', muted: 'var(--sb-text-faint)', warn: 'var(--sb-warning)', none: 'transparent' };
 
-	const outcomes = $derived(memberOutcomes(members));
+	const outcomes = $derived(memberOutcomes(members, view.queued));
+	/** Ready jobs that retry a failed attempt, beside the ready count. */
+	const readyRetries = $derived([...(view.queued?.values() ?? [])].filter((q) => !q.upstream && q.retry).length);
+	const JOB_TITLES: Record<string, string> = {
+		blocked: 'Show only the jobs held back by a node in another job, with no failure of their own',
+		ready: 'Show only the jobs ready to start, each waiting for a free worker',
+		'waiting on upstream': 'Show only the jobs waiting for the jobs they read from to finish'
+	};
 	const allJobFigs = $derived.by((): Fig[] => {
 		const counts = new Map<string, number>();
 		for (const o of outcomes.values()) counts.set(o, (counts.get(o) ?? 0) + 1);
@@ -37,18 +44,19 @@
 				n: counts.get(o.text) ?? 0,
 				word: o.text,
 				tone: o.tone,
-				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' ? COLOUR.none : COLOUR.muted,
+				colour: o.text === 'failed' ? COLOUR.err : o.text === 'running' ? COLOUR.run : o.text === 'succeeded' ? COLOUR.ok : o.text === 'queued' || o.text === 'ready' || o.text === 'waiting on upstream' ? COLOUR.none : COLOUR.muted,
+				note: o.text === 'ready' && readyRetries ? `${readyRetries} retry` : undefined,
 				on,
 				toggle: () => (view.jobFilter = on ? null : o.text),
-				title: on ? 'Show every job in the tree' : o.text === 'blocked' ? 'Show only the jobs held back by a node in another job, with no failure of their own' : `Show only the ${o.text} jobs in the tree`
+				title: on ? 'Show every job in the tree' : (JOB_TITLES[o.text] ?? `Show only the ${o.text} jobs in the tree`)
 			};
 		});
 	});
-	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'skipped', 'cancelled'], 'succeeded'));
+	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'ready', 'waiting on upstream', 'skipped', 'cancelled'], 'succeeded'));
 
 	/** On a group run, the tree state each node figure narrows to as well. */
 	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'not_run', waiting: 'waiting', built: 'built' };
-	const group = $derived(view.run?.kind === 'group');
+	const group = $derived(view.run?.kind === 'job_group');
 	const nodeFig = (key: string, count: number, word: string, filter: QuickFilter, tone: Fig['tone'], colour: string, note?: string): Fig => {
 		const on = view.logHolds(filter.text);
 		return {

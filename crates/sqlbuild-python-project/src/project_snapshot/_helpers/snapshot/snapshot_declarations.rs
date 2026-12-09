@@ -20,7 +20,7 @@ use sqlbuild_orchestration::declarations::main::group_dependencies::group_depend
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, Definitions, GroupDefinition, JanitorOptions, JobDefinition, JobWork, PoolSlots,
+    DeclaredAt, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
     ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
@@ -324,7 +324,7 @@ pub(crate) fn compile_declarations(
             },
         );
     }
-    let mut groups: BTreeMap<String, GroupDefinition> = BTreeMap::new();
+    let mut groups: BTreeMap<String, JobGroupDefinition> = BTreeMap::new();
     for (path, group) in &inventory.groups {
         let run = &group.run;
         if !declared_for(&run.targets, &input.target) {
@@ -356,7 +356,7 @@ pub(crate) fn compile_declarations(
         let controls = run_controls(run);
         groups.insert(
             name.to_owned(),
-            GroupDefinition {
+            JobGroupDefinition {
                 job: JobDefinition {
                     description: run.description.clone(),
                     selection,

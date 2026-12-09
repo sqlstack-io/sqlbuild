@@ -13,6 +13,8 @@ use sqlbuild_core::clone_text::main::render_clone_fingerprint_progress_line::ren
 use sqlbuild_core::clone_text::main::render_clone_item_line::render_clone_item_line;
 use sqlbuild_core::clone_text::models::{CloneItemText, CloneStatusKind, FingerprintProgress};
 use sqlbuild_orchestration::runs::models::{NodeAction, NodeOutcome};
+use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
+use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
@@ -50,6 +52,26 @@ pub(crate) fn write_line(stream: &Bound<'_, PyAny>, line: &str) -> PyResult<()> 
     stream.call_method1("write", (format!("{line}\n"),))?;
     stream.call_method0("flush")?;
     Ok(())
+}
+
+/// Report each preparation step the clone executor finished as a phase of the run.
+#[pyclass(module = "sqlbuild._native", frozen)]
+pub(crate) struct ClonePhaseReporter;
+
+#[pymethods]
+impl ClonePhaseReporter {
+    #[pyo3(signature = (*, phase, seconds, count))]
+    fn __call__(&self, py: Python<'_>, phase: &str, seconds: f64, count: i64) -> PyResult<()> {
+        publish_invocation_phase(
+            py,
+            &InvocationPhase {
+                phase,
+                duration_ms: Some(seconds * 1000.0),
+                count: Some(count),
+                ..InvocationPhase::default()
+            },
+        )
+    }
 }
 
 /// Print each finished clone item and record it in the event output.

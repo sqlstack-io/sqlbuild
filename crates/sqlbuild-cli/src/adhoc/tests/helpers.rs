@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use sqlbuild_orchestration::runs::models::PastRunResults;
 use sqlbuild_orchestration::runs::models::PlannerResource;
-use sqlbuild_orchestration::runs::types::GroupedBuild;
+use sqlbuild_orchestration::runs::types::JobGroupBuild;
 use sqlbuild_orchestration::runs::types::PastRuns;
 
 /// A published node as the planner receives it from the control plane.
@@ -106,14 +106,20 @@ fn orders_resources() -> Vec<PlannerResource> {
     ]
 }
 
-/// `resources` and the `carrier_sync` job, indexed by the server's planner.
+/// `resources`, the `carrier_sync` job and the `carriers` job group holding it, indexed by the server's planner.
 fn publication_of(
     resources: Vec<PlannerResource>,
 ) -> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
+    let carrier_sync =
+        std::collections::BTreeSet::from(["asset:request_carrier_collection".to_owned()]);
     let jobs = sqlbuild_orchestration::runs::models::PublishedJobs {
-        selections: std::collections::BTreeMap::from([(
-            "carrier_sync".to_owned(),
-            std::collections::BTreeSet::from(["asset:request_carrier_collection".to_owned()]),
+        selections: std::collections::BTreeMap::from([
+            ("carrier_sync".to_owned(), carrier_sync.clone()),
+            ("carriers".to_owned(), carrier_sync),
+        ]),
+        groups: std::collections::BTreeMap::from([(
+            "carriers".to_owned(),
+            vec!["carrier_sync".to_owned()],
         )]),
         ..Default::default()
     };
@@ -188,15 +194,15 @@ pub(super) fn past_runs() -> PastRuns {
 }
 
 /// One group split into each member with the command building it alone.
-pub(crate) fn split_group(group: &str, members: &[(&str, &[&str])]) -> GroupedBuild {
+pub(crate) fn split_group(group: &str, members: &[(&str, &[&str])]) -> JobGroupBuild {
     let members = members.iter().map(|(member, argv)| {
         let argv: Vec<String> = argv.iter().map(|token| (*token).to_owned()).collect();
         ((*member).to_owned(), argv)
     });
-    GroupedBuild::Members(group.to_owned(), members.collect())
+    JobGroupBuild::Members(group.to_owned(), members.collect())
 }
 
 /// Groups built merged with other groups or nodes.
-pub(crate) fn merged_groups(groups: &[&str]) -> GroupedBuild {
-    GroupedBuild::Merged(groups.iter().map(|group| (*group).to_owned()).collect())
+pub(crate) fn merged_groups(groups: &[&str]) -> JobGroupBuild {
+    JobGroupBuild::Merged(groups.iter().map(|group| (*group).to_owned()).collect())
 }

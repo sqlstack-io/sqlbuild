@@ -199,7 +199,7 @@ export type MissingProviderSecrets = {
 };
 
 /** A job or group asking a pool for more than this server's cap, so it takes the whole pool. */
-export type PoolCapWarning = { jobKey: string; kind: 'job' | 'group'; pool: string; amount: number; cap: number; message: string };
+export type PoolCapWarning = { jobKey: string; kind: 'job' | 'job_group'; pool: string; amount: number; cap: number; message: string };
 
 export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy' | 'target' | 'snapshot' | 'connectionTest' | 'verdict'> & {
 	/** Null when the server can't report it to this person. */

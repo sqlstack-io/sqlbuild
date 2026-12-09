@@ -619,7 +619,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		async retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
 			const runId = newRequestId();
-			const body = { run_id: runId, group_run_id: groupRunId, job_key: jobKey, scope: retry, reason: 'Retried from the web UI' };
+			const body = { run_id: runId, job_group_run_id: groupRunId, job_key: jobKey, scope: retry, reason: 'Retried from the web UI' };
 			const { error, response } = await http.POST('/api/control/runs/retry-member', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
 			forgetPending();
 			if (response.status === 401) onUnauthorized();

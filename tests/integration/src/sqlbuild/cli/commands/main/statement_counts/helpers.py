@@ -8,6 +8,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from itertools import takewhile
 from pathlib import Path
 from typing import TypeGuard
 
@@ -293,6 +294,88 @@ def write_orders_project(*, project_dir: Path) -> Path:
     with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
         _ = connection.execute(_RAW_ORDERS_SQL)
     return project_dir
+
+
+_CLONE_PROJECT: str = (
+    'name = "orders_shop"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+    f'[connection]\ndatabase = "{ORDERS_DATABASE}"\n\n'
+    '[targets.dev]\nschema = "main"\n\n[targets.dev.clone]\nallow_as_clone_destination = true\n\n'
+    '[targets.prod]\nschema = "prod"\n\n[targets.prod.clone]\nallow_as_clone_origin = true\n'
+)
+
+
+# Copies the first production table's fingerprint to the others, so a clone copies one per table.
+_COPY_FIRST_FINGERPRINT_SQL: str = (
+    "INSERT INTO prod._sqlbuild_fingerprints SELECT * EXCLUDE (index) REPLACE ("
+    "'orders_' || index AS node_name, 'orders_' || index AS target_name,"
+    " event_id || index AS event_id)"
+    " FROM prod._sqlbuild_fingerprints, range(1, {models}) AS indexes(index);"
+)
+
+
+def write_clone_project(*, project_dir: Path, models: int) -> Path:
+    """Write ``models`` table models and one view per ten tables over one source.
+
+    The first table is built in production, so production has its fingerprint table without a
+    2,000-model build; the rest of production's tables are created directly in DuckDB, each with a
+    copy of the first table's fingerprint.
+    """
+
+    write_files(
+        project_dir=project_dir,
+        files={
+            "sqlbuild_project.toml": _CLONE_PROJECT,
+            "sql/sources/raw.yml": ORDERS_FILES["sql/sources/raw.yml"],
+            **{
+                f"sql/models/orders_{index}.sql": _MODEL_HEADER.format(
+                    name=f"orders_{index}", config="  materialized table,\n"
+                )
+                + f"SELECT {index} AS order_id\n"
+                for index in range(models)
+            },
+            **{
+                f"sql/models/orders_view_{index}.sql": _MODEL_HEADER.format(
+                    name=f"orders_view_{index}", config="  materialized view,\n"
+                )
+                + 'SELECT order_id FROM __source("raw_orders")\n'
+                for index in range(models // 10)
+            },
+        },
+    )
+    with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
+        _ = connection.execute(_RAW_ORDERS_SQL)
+    assert (
+        main(["--project-dir", str(project_dir), "build", "--target", "prod", "-s", "orders_0"])
+        == 0
+    )
+    with duckdb.connect(str(project_dir / ORDERS_DATABASE)) as connection:
+        _ = connection.execute(
+            "".join(
+                f"CREATE TABLE prod.orders_{index} AS SELECT {index} AS order_id;"
+                for index in range(1, models)
+            )
+            + _COPY_FIRST_FINGERPRINT_SQL.format(models=models)
+        )
+    return project_dir
+
+
+def before_first(statements: tuple[str, ...], kinds: tuple[str, ...]) -> tuple[str, ...]:
+    """The statements sent before the first one of ``kinds``, or all of them when none is."""
+
+    return tuple(takewhile(lambda sql: statement_kind(sql) not in kinds, statements))
+
+
+def clone_phases(
+    statements: tuple[str, ...], object_kinds: tuple[str, ...]
+) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+    """Count a clone's statements before its first object, by object kind, and after its last."""
+
+    counts: dict[str, int] = kind_counts(statements)
+    return (
+        kind_counts(before_first(statements, object_kinds)),
+        {kind: counts.get(kind, 0) for kind in object_kinds},
+        kind_counts(before_first(tuple(reversed(statements)), object_kinds)),
+    )
 
 
 def write_seeded_table_project(*, project_dir: Path) -> Path:

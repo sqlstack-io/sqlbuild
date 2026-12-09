@@ -53,7 +53,7 @@ fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observat
                 0,
                 &["orders", "customers"],
             );
-            (nightly.kind, nightly.job_key) = (RunKind::Group, Some("nightly".into()));
+            (nightly.kind, nightly.job_key) = (RunKind::JobGroup, Some("nightly".into()));
             nightly.write_set.clear();
             assert!(request_run(store, &nightly).await.expect("group run"));
             let daily: Uuid = serde_json::from_value(

@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
+use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::execution::{
     open_location_runtime, report_location_health,
 };
@@ -72,6 +73,7 @@ async fn delivery_pass(
     options: &LocationServe,
     script: &Path,
 ) -> Result<Option<LocationHealth>, String> {
+    reload_env_file(options);
     let runtime = open_location_runtime(options, script, Vec::new())
         .map_err(|error| format!("the location interpreter did not start: {error}"))?;
     let (runtime, reply) = match tokio::time::timeout(

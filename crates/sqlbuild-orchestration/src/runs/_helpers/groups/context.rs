@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{GroupContext, GroupRun, UnreadableMember};
+use crate::runs::models::{JobGroupContext, JobGroupRun, UnreadableMember};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -13,12 +13,12 @@ use crate::store::models::{ControlTransaction, Parameter};
 pub(crate) async fn load_group(
     transaction: ControlTransaction,
     parent_id: Uuid,
-) -> Result<(ControlTransaction, GroupContext), ControlError> {
+) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
     let (transaction, rows) = query(transaction,
         "SELECT r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
          WHERE r.run_id=$1 AND r.kind='group'",
         vec![Parameter::Id(parent_id)]).await?;
-    let parent: GroupRun = decode_row(
+    let parent: JobGroupRun = decode_row(
         rows.into_iter()
             .next()
             .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
@@ -29,7 +29,7 @@ pub(crate) async fn load_group(
         vec![Parameter::Id(parent_id)]).await?;
     let (mut children, mut unreadable) = (Vec::new(), Vec::new());
     for row in rows {
-        match decode_row::<GroupRun>(row.clone()) {
+        match decode_row::<JobGroupRun>(row.clone()) {
             Ok(child) => children.push(child),
             Err(ControlError::Invalid(detail)) => {
                 if unreadable_run_id(&row, &detail).is_some() {
@@ -45,7 +45,7 @@ pub(crate) async fn load_group(
     let definitions = definitions?;
     Ok((
         transaction,
-        GroupContext {
+        JobGroupContext {
             parent,
             children,
             unreadable,

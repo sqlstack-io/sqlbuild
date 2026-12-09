@@ -134,7 +134,7 @@ _BOTH_JOBS: tuple[str, ...] = (
         ),
         JobWarehouseSwitchTestCase(
             description="their DuckShop group builds locally as one build the same way",
-            argv=("build", "--select", "job:banded_job_group"),
+            argv=("build", "--select", "job_group:banded_job_group"),
             expected_connect_warehouses=frozenset({"BUILD_WH"}),
             expected_switches=("ORDERS_WH", "BUILD_WH", "ORDERS_WH", "REFUNDS_WH", "BUILD_WH"),
             extra_files=_BANDED_MEMBERS,

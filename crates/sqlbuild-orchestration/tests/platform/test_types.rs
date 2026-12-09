@@ -255,3 +255,18 @@ pub(crate) struct SkippedEventDismissalTestCase {
     /// The stored type of the skipped event the problem names.
     pub(crate) expected_type: &'static str,
 }
+
+/// A job group event as a release before the `job_group` rename stored it.
+pub(crate) struct StoredRunKindTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The event, the field the rename changed, its old name and the value an earlier release stored there.
+    pub(crate) stored: (
+        fn(uuid::Uuid) -> PlatformEvent,
+        &'static str,
+        &'static str,
+        serde_json::Value,
+    ),
+    /// The field and value the delivered event carries.
+    pub(crate) expected_field: (&'static str, serde_json::Value),
+}

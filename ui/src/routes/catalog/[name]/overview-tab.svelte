@@ -146,7 +146,7 @@
 			<section>
 				<h3>Jobs</h3>
 				{#each node.jobs as j (j.key)}
-					<a class="job-row" href={to(`/jobs/${j.key}`)}><span>{j.key}</span><small>{j.kind === 'group' ? 'group' : 'job'}{j.triggerIds.length ? ` · ${plural(j.triggerIds.length, 'trigger')}` : ' · manual'}</small></a>
+					<a class="job-row" href={to(`/jobs/${j.key}`)}><span>{j.key}</span><small>{j.kind === 'job_group' ? 'job group' : 'job'}{j.triggerIds.length ? ` · ${plural(j.triggerIds.length, 'trigger')}` : ' · manual'}</small></a>
 				{:else}
 					<p class="muted">No jobs.</p>
 				{/each}

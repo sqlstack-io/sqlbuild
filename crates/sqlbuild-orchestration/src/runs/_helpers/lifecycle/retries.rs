@@ -88,7 +88,7 @@ pub(crate) async fn queue_retry(
     let Some(policy) = policy else {
         return Ok((transaction, QueuedRetry::None));
     };
-    if source.kind == RunKind::Group {
+    if source.kind == RunKind::JobGroup {
         return queue_group_retry(transaction, &source, policy).await;
     }
     let (transaction, rows) = query(
@@ -196,7 +196,7 @@ pub(crate) async fn queue_node_retry(
     let Some(job_key) = source.job_key.clone().filter(|_| {
         row["cancel_requested_at"].is_null()
             && source.parent_run_id.is_none()
-            && source.kind != RunKind::Group
+            && source.kind != RunKind::JobGroup
     }) else {
         return Ok(transaction);
     };

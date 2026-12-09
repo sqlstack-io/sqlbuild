@@ -154,5 +154,5 @@ test("on a group, Ctrl-click picks a member job into the bar, and Run runs that 
 	await expect(page.locator('.selection-bar .sel-chip')).toHaveText(['job:stage_job']);
 	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
 	await page.waitForURL(/\/plan\?/);
-	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:nightly_job_group,job:stage_job');
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job_group:nightly_job_group,job:stage_job');
 });

@@ -39,7 +39,10 @@ pub fn declared_runs(
                 .filter(|job| declared.contains_key(&job.value))
                 .map(|job| job.value.clone())
                 .collect();
-            declared.insert(group.run.name.value.clone(), DeclaredRun::Group { members });
+            declared.insert(
+                group.run.name.value.clone(),
+                DeclaredRun::JobGroup { members },
+            );
         }
     }
     declared

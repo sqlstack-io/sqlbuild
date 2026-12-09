@@ -52,14 +52,14 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
     fn vocabulary(&self) -> SelectionVocabulary;
 
     /// When `command` is a build whose selection resolves to a job group: how it builds the groups; `None` for any other command, or why the command is refused.
-    fn grouped_build(&self, _command: &[String]) -> Result<Option<GroupedBuild>, String> {
+    fn grouped_build(&self, _command: &[String]) -> Result<Option<JobGroupBuild>, String> {
         Ok(None)
     }
 }
 
 /// How a build's selection builds the job groups it resolves to.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum GroupedBuild {
+pub enum JobGroupBuild {
     /// One group, alone or narrowed, however spelled: its name and, for each member that selects a node, its name and the command building that member alone, narrowed the same way.
     Members(String, Vec<(String, Vec<String>)>),
     /// Groups built together with other groups or nodes, which no group's run builds.
@@ -67,10 +67,10 @@ pub enum GroupedBuild {
 }
 
 /// When a frozen command names one group: the group and each member with its own frozen request.
-pub(crate) type FrozenGroup = Option<(String, Vec<(String, crate::runs::models::RunRequest)>)>;
+pub(crate) type FrozenJobGroup = Option<(String, Vec<(String, crate::runs::models::RunRequest)>)>;
 
 /// A frozen command and, when it names one group, the group with each member's own frozen request.
-pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenGroup);
+pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenJobGroup);
 
 /// Which runs of one location and target to list.
 #[derive(Clone, Debug)]

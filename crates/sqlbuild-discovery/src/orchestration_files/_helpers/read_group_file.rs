@@ -3,19 +3,19 @@
 use std::collections::BTreeSet;
 
 use crate::orchestration_files::_helpers::dependencies::group_dependencies;
-use crate::orchestration_files::_helpers::raw::{RawGroup, RawRun};
+use crate::orchestration_files::_helpers::raw::{RawJobGroup, RawRun};
 use crate::orchestration_files::_helpers::reading::{
     check_keys, error_at, nonblank, run_file, toml_error,
 };
 use crate::orchestration_files::constants::GROUP_KEYS;
 use crate::orchestration_files::errors::FileError;
-use crate::orchestration_files::models::{GroupFile, Positioned};
+use crate::orchestration_files::models::{JobGroupFile, Positioned};
 
 /// The job group `text` declares, or the first problem with it and where it is.
-pub(crate) fn read_group_file(text: &str) -> Result<GroupFile, FileError> {
+pub(crate) fn read_group_file(text: &str) -> Result<JobGroupFile, FileError> {
     check_keys(text, &GROUP_KEYS, "job group")?;
     let run: RawRun = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
-    let raw: RawGroup = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
+    let raw: RawJobGroup = toml::from_str(text).map_err(|error| toml_error(text, &error))?;
     if raw.jobs.is_empty() {
         return Err(error_at(
             text,
@@ -38,7 +38,7 @@ pub(crate) fn read_group_file(text: &str) -> Result<GroupFile, FileError> {
     }
     let members: BTreeSet<String> = seen;
     let pin_version: bool = raw.pin_version;
-    Ok(GroupFile {
+    Ok(JobGroupFile {
         run: run_file(text, run)?,
         jobs,
         dependencies: group_dependencies(text, &members)?,

@@ -132,8 +132,8 @@ export const CONCURRENCY_DOCS = 'https://sqlbuild.com/docs/concepts/concurrency/
  * What the "Nodes at once" limit means. A group's limit is the target's, which each member job's run
  * uses unless the job sets its own.
  */
-export function runConcurrencyHelp(kind: 'job' | 'group'): string {
-	return kind === 'group' ? 'Members without their own limit run at most this many nodes together.' : "At most this many of the job's nodes run together in one run.";
+export function runConcurrencyHelp(kind: 'job' | 'job_group'): string {
+	return kind === 'job_group' ? 'Members without their own limit run at most this many nodes together.' : "At most this many of the job's nodes run together in one run.";
 }
 
 /**
@@ -182,7 +182,7 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 		case 'upstream_job':
 			return [{ text: 'After ' }, { text: wait.jobKey || shortRunId(wait.runId), href: `/runs/${wait.runId}` }, ...(wait.attempt ? [{ text: ' · retrying' }] : [])];
 		case 'group_parent':
-			return [{ text: 'Group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
+			return [{ text: 'Job group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
 		case 'retry_delay':
 			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
 	}

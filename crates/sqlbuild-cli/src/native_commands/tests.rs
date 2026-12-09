@@ -6,6 +6,9 @@ mod argv_host;
 mod changed_build;
 #[path = "tests/test_decision.rs"]
 mod decision;
+#[cfg(unix)]
+#[path = "tests/test_env_reload.rs"]
+mod env_reload;
 #[path = "tests/helpers.rs"]
 mod helpers;
 #[path = "tests/test_init.rs"]

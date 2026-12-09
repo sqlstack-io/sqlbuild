@@ -142,7 +142,7 @@ fn catalog(groups: &[(&str, &[&str])]) -> BTreeMap<String, JobSelection> {
     catalog.extend(groups.iter().map(|(name, members)| {
         (
             (*name).to_owned(),
-            JobSelection::Group {
+            JobSelection::JobGroup {
                 members: owned(members),
             },
         )

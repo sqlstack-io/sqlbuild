@@ -60,7 +60,7 @@
 	// A group's members as the jobs list reports them: node count and last run, for the member graph.
 	// Reading `job.data` here reloads it with the job; it stays null for a plain job or until the job has loaded.
 	const memberJobs = createResource(async (client, scope) => {
-		if (job.data?.kind !== 'group') return null;
+		if (job.data?.kind !== 'job_group') return null;
 		const jobs = await client.listJobs(scope);
 		return new Map<string, MemberInfo>(jobs.map((j) => [j.key, { nodeCount: j.nodeCount, lastRun: j.lastRun, description: j.description, nodes: j.nodes, sourceFile: j.sourceFile }]));
 	}, ['jobs', 'runs', 'snapshot']);
@@ -94,7 +94,7 @@
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
-		void goto(to(planHref([], 'build', { job: name })));
+		void goto(to(planHref([], 'build', { job: name, jobGroup: def?.kind === 'job_group' })));
 	}
 	// A group's History tab: its members × its last 14 runs; `?tab=history` opens on it.
 	let tab = $state<'overview' | 'runs' | 'code' | 'history'>(page.url.searchParams.get('tab') === 'history' ? 'history' : 'overview');
@@ -103,11 +103,11 @@
 	// On a group's graph: the member job, or one of its nodes, selected.
 	let memberSelection = $state<MemberSelection | null>(null);
 	$effect(() => {
-		if (def?.kind === 'group') picked = memberSelection?.node ? [memberSelection.node] : [];
+		if (def?.kind === 'job_group') picked = memberSelection?.node ? [memberSelection.node] : [];
 	});
 	// A group's sidebar works as Lineage's: closed until something is selected, then as the person last left it.
 	const details = createDetailsPanel('job-group', () => !!memberSelection);
-	const railOpen = $derived(def?.kind !== 'group' || details.open);
+	const railOpen = $derived(def?.kind !== 'job_group' || details.open);
 	const selectedMember = $derived(memberSelection && !memberSelection.node ? memberSelection.member : null);
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
@@ -165,7 +165,7 @@
 
 <AppTopbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection, def?.kind === 'job_group')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"
@@ -202,7 +202,7 @@
 		<a href={to(`/jobs`)} class="back">← Jobs</a>
 		<span class="font-display text-[17px] font-semibold">{name}</span>
 		{#if def}
-			<span class="chip">{def.kind === 'group' ? `Group${def.members ? ` · ${def.members.length} jobs` : ''}` : 'Job'} · {def.nodeCount} nodes</span>
+			<span class="chip">{def.kind === 'job_group' ? `Group${def.members ? ` · ${def.members.length} jobs` : ''}` : 'Job'} · {def.nodeCount} nodes</span>
 			{#each jobTriggers as t (t.id)}
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
@@ -221,12 +221,12 @@
 	{#if job.error}
 		<div class="msg err">Couldn't load this job: {job.error}</div>
 	{:else if job.data === null}
-		<div class="msg">No job or group <code>{name}</code> in {app.location?.name}.</div>
+		<div class="msg">No job or job group <code>{name}</code> in {app.location?.name}.</div>
 	{/if}
 	{#if changes.error}<div class="msg err">{changes.error}</div>{/if}
 
 	{#if def}
-		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
+		<PageTabs bind:value={tab} tabs={[{ value: 'overview', label: 'Overview' }, ...(def.kind === 'job_group' ? [{ value: 'history' as const, label: 'History' }] : []), { value: 'runs', label: 'Runs', count: runs.length || undefined }, ...(def.declaration ? [{ value: 'code' as const, label: 'Code' }] : [])]} />
 
 		{#if tab === 'overview'}
 			{#if def.kind === 'job' || def.groupMembers?.length}
@@ -238,12 +238,12 @@
 			{/if}
 			<div class="flex min-h-0 flex-1">
 				<div class="canvas">
-					{#if def.kind === 'group' && !def.groupMembers?.length}
-						<p class="faint graph-wait">{def.groupMembers ? 'This group has no member jobs.' : "The server doesn't report this group's member jobs."}</p>
-					{:else if def.kind === 'group' && !memberJobs.data}
+					{#if def.kind === 'job_group' && !def.groupMembers?.length}
+						<p class="faint graph-wait">{def.groupMembers ? 'This job group has no member jobs.' : "The server doesn't report this job group's member jobs."}</p>
+					{:else if def.kind === 'job_group' && !memberJobs.data}
 						<!-- Members are drawn once the jobs list says where each is declared, so the graph opens by folder rather than redrawing. -->
 						<div class="graph-wait">{#if memberJobs.error}<p class="msg err">Couldn't load the member jobs: {memberJobs.error}</p>{:else}<Loading />{/if}</div>
-					{:else if def.kind === 'group'}
+					{:else if def.kind === 'job_group'}
 						<!-- A group draws its member jobs; each member's page draws that job's nodes. -->
 						<GraphBoundary><MemberGraph members={shownMembers.members} info={shownMembers.info} catalog={catalog.data ?? []} {links} bind:selection={memberSelection} onpick={(pick, event) => pickNode(selection, pick, event)} details={{ open: details.open, toggle: details.toggle }} /></GraphBoundary>
 					{:else if catalog.data}
@@ -368,7 +368,7 @@
 								{#if def.owner}<div><dt>Owner</dt><dd>{def.owner}</dd></div>{/if}
 								{#if def.sourceFile}<div><dt>Defined in</dt><dd class="path"><PathTail path={def.sourceFile} /></dd></div>{/if}
 								{#if def.memberOf?.length}
-									<div><dt>In groups</dt><dd>{#each def.memberOf as g, i (g)}{i ? ', ' : ''}<a href={to(`/jobs/${g}`)}>{g}</a>{/each}</dd></div>
+									<div><dt>In job groups</dt><dd>{#each def.memberOf as g, i (g)}{i ? ', ' : ''}<a href={to(`/jobs/${g}`)}>{g}</a>{/each}</dd></div>
 								{/if}
 							</dl>
 						</InspectorSection>
@@ -431,7 +431,7 @@
 					<tr onclick={(e) => openRow(e, `/runs/${r.id}`)}>
 						<td><i class="dot" style:background={runStatusTone[r.status]}></i>{runStatusLabel[r.status]}</td>
 						<td><a href={to(`/runs/${r.id}`)} class="mono" title={r.id}>{shortRunId(r.id)}</a>{#if r.narrowing}<span class="part" title="Ran part of the job: sqb build {narrowingText(r.narrowing)}">part</span>{/if}</td>
-						<td class="faint">{runOriginLabel[r.origin]}{r.parentRunId ? ` in group run ${shortRunId(r.parentRunId)}` : r.triggerName ? ` · ${r.triggerName}` : ''}</td>
+						<td class="faint">{runOriginLabel[r.origin]}{r.parentRunId ? ` in job group run ${shortRunId(r.parentRunId)}` : r.triggerName ? ` · ${r.triggerName}` : ''}</td>
 						<td class="faint">{formatNodeCounts(r.nodeCounts)}</td>
 						<td class="faint">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</td>
 						<td class="faint" title={formatStamp(r.queuedAt)}>{formatAgo(r.startedAt ?? r.queuedAt, app.now)}</td>

@@ -20,6 +20,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.runtime.contracts.models import ConnectionHooks
+from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duckshop_orchestration
 from tests.integration.src.sqlbuild.compiler.pipeline._test_types import (
     SetDependencyErrorTestCase,
     SetDependencyPlanTestCase,
@@ -59,6 +60,13 @@ _GROUP_FILES: tuple[tuple[str, str], ...] = (
             depends_on='job("nightly_job")',
             expected_models=("order_items", "orders", "stg_orders"),
             expected_sql_deps=("model:order_items", "model:orders"),
+        ),
+        SetDependencyPlanTestCase(
+            description="a job group dependency reads its jobs' end nodes",
+            depends_on='job("nightly_job_group")',
+            expected_models=("order_items", "orders", "stg_orders"),
+            expected_sql_deps=("model:order_items", "model:orders"),
+            job_files=tuple(duckshop_orchestration("job_group_dependency").items()),
         ),
         SetDependencyPlanTestCase(
             description="exclude removes nodes before reducing to end nodes",
@@ -101,7 +109,10 @@ def test_given_set_dependency_when_planning_the_assets_upstream_then_selects_the
     write_repo_files: Callable[[Path, dict[str, str]], None],
 ) -> None:
     write_repo_files(
-        tmp_path, set_dependency_project(depends_on=test_case.depends_on, kind=test_case.kind)
+        tmp_path,
+        set_dependency_project(
+            depends_on=test_case.depends_on, kind=test_case.kind, job_files=test_case.job_files
+        ),
     )
     discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
 

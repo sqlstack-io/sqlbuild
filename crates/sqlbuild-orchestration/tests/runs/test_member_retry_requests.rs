@@ -17,7 +17,7 @@ use crate::runs::models::{
 };
 use crate::runs::models::{RerunRequest, RetryMemberRequest};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
-use crate::runs::tests::helpers::{json_column, rows};
+use crate::runs::tests::helpers::{json_column, respell_stored_member_retry, rows};
 use crate::runs::tests::retry_helpers::{
     claim_ready, fail_load, finish_as_executed, member_retry, messages_of, node_finished, refusal,
     report, rerun_only, retries_of, skipped_because, start_group_case, start_member_retry_group,
@@ -90,10 +90,14 @@ fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_thei
             let replayed = request_member_retry(store, admin, &request)
                 .await
                 .expect("replay");
+            respell_stored_member_retry(store, request.run_id).await;
+            let replayed_after_upgrade = request_member_retry(store, admin, &request)
+                .await
+                .expect("replay a retry stored before the job_group rename");
             assert_eq!(
-                (applied, replayed),
-                (true, false),
-                "{}: the same request queues one attempt",
+                (applied, replayed, replayed_after_upgrade),
+                (true, false, false),
+                "{}: the same request queues one attempt, also against one stored with group_run_id",
                 test_case.description
             );
             let transaction = begin(store, TransactionMode::Read).await.expect("begin");
@@ -342,7 +346,7 @@ fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_
     let expected_refusals = [
         "invalid control-plane data: staging_job is still queued or running",
         "invalid control-plane data: marts_job is still queued or running",
-        "invalid control-plane data: inventory_job is not a member of this group run",
+        "invalid control-plane data: inventory_job is not a member of this job group run",
         "control-plane operation denied: missing run.rerun permission for this target",
         "invalid control-plane data: staging_job has no unfinished nodes; retry the whole job instead",
         "invalid control-plane data: group run has ended; start a new run instead",
@@ -681,7 +685,7 @@ fn given_a_group_run_that_reruns_an_earlier_one_when_a_person_retries_a_member_w
 
             let request = RetryMemberRequest {
                 run_id: Uuid::now_v7(),
-                group_run_id: rerun,
+                job_group_run_id: rerun,
                 job_key: "staging_job".into(),
                 scope: RetryMemberScope::WholeJob,
                 reason: "Retried from the web UI".into(),

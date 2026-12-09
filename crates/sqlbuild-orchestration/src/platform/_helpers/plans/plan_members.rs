@@ -20,10 +20,10 @@ pub(crate) fn member_plan(
     ) {
         (None, None) => Ok(Some(document)),
         (None, Some(_)) => Err(ControlError::Invalid(
-            "only a group's plan has members; leave member out".into(),
+            "only a job group's plan has members; leave member out".into(),
         )),
         (Some(_), None) => Err(ControlError::Invalid(
-            "a group's plan holds one plan per member; name the member".into(),
+            "a job group's plan holds one plan per member; name the member".into(),
         )),
         (Some(members), Some(member)) => Ok(members
             .iter()

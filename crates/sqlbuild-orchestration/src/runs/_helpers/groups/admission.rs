@@ -116,7 +116,7 @@ pub(crate) async fn limit_waiters(
         .into_iter()
         .map(|run| {
             let request = &run.request_json;
-            let members = if request.kind == RunKind::Group {
+            let members = if request.kind == RunKind::JobGroup {
                 children
                     .get(&request.run_id)
                     .map(Vec::as_slice)

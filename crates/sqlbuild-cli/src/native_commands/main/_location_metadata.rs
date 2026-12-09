@@ -10,9 +10,9 @@ use tokio::time::Instant;
 
 use crate::native_commands::_helpers::command::paths::location_files;
 use crate::native_commands::_helpers::location::execution::{
-    begin_after_run, finish_metadata_page, load_watermark, next_scan, read_metadata_page,
-    statistics_page,
+    begin_after_run, finish_metadata_page, load_watermark, next_scan, statistics_page,
 };
+use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::{
     deliver_metadata_page, failed_read, retry_metadata,
 };

@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value as Json;
+use sqlbuild_analysis::graph::constants::JOB_GROUP_KIND;
 use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
 use sqlbuild_analysis::graph::models::ParsedSelector;
 use sqlbuild_core::text::main::glob_match::glob_match;
-use sqlbuild_orchestration::runs::types::GroupedBuild;
+use sqlbuild_orchestration::runs::types::JobGroupBuild;
 
 use crate::adhoc::_helpers::planner::{command_parts, selected_keys};
 use crate::adhoc::_helpers::publication::IndexedPublication;
@@ -45,16 +46,18 @@ fn selection_of(command: &[String]) -> Result<Selection, String> {
     })
 }
 
-/// The jobs and job groups one selector part resolves through: `job:<name or glob>`, or a bare name no SQL node has; a Python node sharing the name doesn't count, since a build without Python resolves it to the job.
+/// The jobs and job groups one selector part resolves through: `job:` or `job_group:` with a name or glob, or a bare name no SQL node has; a Python node sharing the name doesn't count, since a build without Python resolves it to the job.
 fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
     let Ok(ParsedSelector::Kind { kind, value, .. }) = parse_selector(part) else {
         return BTreeSet::new();
     };
+    let groups = &publication.jobs.groups;
     let jobs = publication.jobs.selections.keys();
-    let jobs = jobs.chain(publication.jobs.groups.keys());
+    let jobs = jobs.chain(groups.keys());
     let pattern: bool = value.contains(GLOB_CHARACTERS);
-    if kind == JOB_SELECTOR {
+    if kind == JOB_SELECTOR || kind == JOB_GROUP_KIND {
         return jobs
+            .filter(|job| groups.contains_key(*job) == (kind == JOB_GROUP_KIND))
             .filter(|job| **job == value || (pattern && glob_match(job, &value)))
             .cloned()
             .collect();
@@ -75,7 +78,7 @@ fn part_jobs(publication: &IndexedPublication, part: &str) -> BTreeSet<String> {
 pub(crate) fn grouped_build(
     publication: &IndexedPublication,
     command: &[String],
-) -> Result<Option<GroupedBuild>, String> {
+) -> Result<Option<JobGroupBuild>, String> {
     let selection = selection_of(command)?;
     if selection.verb != BUILD_VERB {
         return Ok(None);
@@ -103,7 +106,11 @@ pub(crate) fn grouped_build(
     if groups.is_empty() {
         return Ok(None);
     }
-    let merged = || Ok(Some(GroupedBuild::Merged(groups.iter().cloned().collect())));
+    let merged = || {
+        Ok(Some(JobGroupBuild::Merged(
+            groups.iter().cloned().collect(),
+        )))
+    };
     let groups_found: Vec<&String> = groups.iter().collect();
     let ([token], [group], 1, false) = (
         selection.select.as_slice(),
@@ -154,5 +161,5 @@ pub(crate) fn grouped_build(
             commands.push((member.clone(), argv));
         }
     }
-    Ok(Some(GroupedBuild::Members((*group).clone(), commands)))
+    Ok(Some(JobGroupBuild::Members((*group).clone(), commands)))
 }

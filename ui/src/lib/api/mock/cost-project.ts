@@ -279,6 +279,7 @@ function costVocabulary(): SelectionVocabulary {
 		tags: counted(metas.flatMap((m) => m.tags)),
 		paths: counted(metas.flatMap((m) => folders(m.path))),
 		jobs: [...jobs].filter(([j]) => j !== MANUAL).map(([value, keys]) => ({ value, count: keys.length })).sort((a, b) => a.value.localeCompare(b.value)),
+		jobGroups: [],
 		jobPaths: [],
 		sources: [],
 		seeds: [],

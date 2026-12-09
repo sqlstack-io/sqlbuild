@@ -54,7 +54,7 @@ describe('run mapping', () => {
 	it('counts cancelled nodes as failed, not-run nodes apart from the skipped, and each run’s direct children', () => {
 		const runs = toRuns(
 			[
-				wire('group', { kind: 'group', node_counts_json: { success: 3, cancelled: 2, failed: 1, pending: 4, skipped: 1, not_run: 2 } }),
+				wire('group', { kind: 'job_group', node_counts_json: { success: 3, cancelled: 2, failed: 1, pending: 4, skipped: 1, not_run: 2 } }),
 				wire('child-1', { parent_run_id: 'group', root_run_id: 'group' }),
 				wire('child-2', { parent_run_id: 'group', root_run_id: 'group' }),
 				wire('grandchild', { parent_run_id: 'child-1', root_run_id: 'group' })
@@ -219,7 +219,7 @@ describe('runs past the newest window', () => {
 describe('run detail', () => {
 	it('links parent, children and reruns, and reruns from failed, cancelled, skipped and unreached nodes', () => {
 		const wires = [
-			wire('parent', { kind: 'group' }),
+			wire('parent', { kind: 'job_group' }),
 			wire('run', { parent_run_id: 'parent', root_run_id: 'parent', status: 'failed' }),
 			wire('child-late', { parent_run_id: 'run', root_run_id: 'parent', queued_at: '2026-11-06T10:02:00Z' }),
 			wire('child-early', { parent_run_id: 'run', root_run_id: 'parent', queued_at: '2026-11-06T10:01:00Z' }),
@@ -312,7 +312,7 @@ describe('run Recall reads', () => {
 		const about = { invocation_id: 'scheduler/r1', resource_kind: 'job', resource_name: 'marts_job' };
 		const mapped = [
 			event('run_version_skipped', { ...about, severity: 'warning', message: 'marts_job skipped version 13, which removes orders from its selection' }),
-			event('run_member_newer_version', { ...about, message: "marts_job starts on version 13, newer than the group's version 12" })
+			event('run_member_newer_version', { ...about, message: "marts_job starts on version 13, newer than the job group's version 12" })
 		].flatMap((e) => toRunEvent(e, 'r1') ?? []);
 		expect(mapped.map((e) => [e.type, e.level, e.nodeKey, e.jobKey])).toEqual([
 			['version_skipped', 'warn', null, 'marts_job'],
@@ -412,7 +412,7 @@ describe('run Recall reads', () => {
 
 describe('group run nodes', () => {
 	it("keeps each job run's node and the group's own row only where no job run has the node", () => {
-		const group = toRuns([wire('g', { kind: 'group', job_key: 'nightly' })], LOCATION)[0];
+		const group = toRuns([wire('g', { kind: 'job_group', job_key: 'nightly' })], LOCATION)[0];
 		const staging = toRuns([wire('s', { parent_run_id: 'g', job_key: 'staging' })], LOCATION)[0];
 		const node = (key: string, status: string, owner = group) => toRunNode({ node_key: key, status } as W['RunNodeRecord'], owner);
 		const nodes = groupRunNodes([node('model:raw', 'success'), node('model:report', 'pending')], [node('model:raw', 'failed', staging)]);

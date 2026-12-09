@@ -27,3 +27,6 @@ pub const GETTERS: &[GetterEntry] = &[
 
 /// The code family of source checks against the warehouse (a missing source, a contract the source breaks); they validate the project, so they fail the plan rather than one model's row.
 pub const SOURCE_VALIDATION_CODE_PREFIX: &str = "S4";
+
+/// The clone phase that plans entries from the compiled projects.
+pub const PLANNING_PHASE: &str = "planning";

@@ -43,6 +43,7 @@ export function toSelectionVocabulary(wire: Wire['SelectionVocabulary']): Select
 		tags: entries(wire.tags),
 		paths: entries(wire.paths),
 		jobs: entries(wire.jobs),
+		jobGroups: entries(wire.job_groups ?? []),
 		jobPaths: entries(wire.job_paths),
 		sources: entries(wire.sources),
 		seeds: entries(wire.seeds),

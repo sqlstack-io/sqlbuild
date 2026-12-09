@@ -26,7 +26,7 @@ pub(crate) fn group_loop(
     (sets, kinds): (&[SetMembers<'_>], &HashMap<String, String>),
 ) -> Option<SelectorError> {
     for (group, selection) in catalog {
-        let JobSelection::Group { members } = selection else {
+        let JobSelection::JobGroup { members } = selection else {
             continue;
         };
         let members: Members = members

@@ -22,7 +22,7 @@ pub enum DeclaredRun {
         /// The file relative to the project, such as `orchestration/jobs/billing/post.toml`, which `jobpath:` names it by; `None` where it is not known.
         file: Option<String>,
     },
-    Group {
+    JobGroup {
         members: Vec<String>,
     },
 }
@@ -42,7 +42,7 @@ pub enum SettingScope {
 
 /// When a group's jobs must agree on a build-wide setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GroupAgreement {
+pub enum JobGroupAgreement {
     /// Already while each member runs as its own build, as it changes the compiled SQL.
     EachBuild,
     /// Once a group runs as one build.
@@ -65,7 +65,7 @@ pub struct JobSettingSpec {
     pub command_line: CommandLineValues,
     /// For a node setting, what applies it to the plan.
     pub consumer: Option<NodeConsumer>,
-    pub group: GroupAgreement,
+    pub group: JobGroupAgreement,
 }
 
 /// The values a setting's command-line options can give it.

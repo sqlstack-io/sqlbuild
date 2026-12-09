@@ -1,9 +1,10 @@
 use crate::native_commands::_helpers::command::paths::location_watch;
+use crate::native_commands::_helpers::location::execution::history_request;
 use crate::native_commands::_helpers::location::execution::metadata_sync;
 use crate::native_commands::_helpers::location::execution::{
     finish_metadata_page, open_location_runtime,
 };
-use crate::native_commands::_helpers::location::execution::{history_request, read_metadata_page};
+use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::failed_read;
 use crate::native_commands::_helpers::location::sync_report::{
     metadata_health_of, read_failure_line, rows_text, scan_line, sync_progress,
@@ -866,6 +867,32 @@ fn given_a_failing_metadata_read_when_the_page_fails_then_the_cause_kind_and_pag
             kind: WarehouseHistoryKind::Catalog,
             expected: |failure| *failure == ReadFailure::TimedOut(1),
             expected_line: "Warehouse history read failed for catalog (2000-row page): no reply within 1 s.",
+        },
+        ReadFailureTestCase {
+            description: "refused credentials reconnect once, and the fresh reader's answer is the page's",
+            script: reader(
+                "rotated-reader",
+                &format!(
+                    r#"count="{}/rotated-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; if [ "$n" = 1 ]; then echo '{{"failed":{{"reason":"password authentication failed for user shop","page_size":false}}}}'; else echo '{{"failed":{{"reason":"permission denied (start '"$n"')","page_size":false}}}}'; fi; read line"#,
+                    directory.path().display()
+                ),
+            ),
+            kind: WarehouseHistoryKind::AuditResults,
+            expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "permission denied (start 2)"),
+            expected_line: "Warehouse history read failed for audit results (2000-row page): permission denied (start 2).",
+        },
+        ReadFailureTestCase {
+            description: "credentials refused again after the reconnect fail the page without a third start",
+            script: reader(
+                "refused-reader",
+                &format!(
+                    r#"count="{}/refused-starts"; n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$count"; read line; echo '{{"failed":{{"reason":"password authentication failed for user shop (start '"$n"')","page_size":false}}}}'; read line"#,
+                    directory.path().display()
+                ),
+            ),
+            kind: WarehouseHistoryKind::AuditResults,
+            expected: |failure| matches!(failure, ReadFailure::Read(read) if read.reason == "password authentication failed for user shop (start 2)"),
+            expected_line: "Warehouse history read failed for audit results (2000-row page): password authentication failed for user shop (start 2).",
         },
     ];
     for test_case in test_cases {

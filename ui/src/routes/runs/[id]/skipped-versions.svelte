@@ -19,7 +19,7 @@
 		writes_more: 'writes more',
 		rewrites_history: 'rewrites history',
 		member_removed: 'removes a job',
-		group_removed: 'removes the group',
+		group_removed: 'removes the job group',
 		selection_removed: 'removes nodes',
 		database_file_changed: 'changes the database file',
 		unreadable: 'couldn’t be read'

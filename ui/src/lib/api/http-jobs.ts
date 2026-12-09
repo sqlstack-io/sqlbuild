@@ -218,7 +218,7 @@ export function triggerDetailOf(
 export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[]): Job {
 	return {
 		key: wire.job_key,
-		kind: wire.kind === 'group' ? 'group' : 'job',
+		kind: wire.kind === 'job_group' ? 'job_group' : 'job',
 		description: wire.description,
 		select: wire.select ?? null,
 		members: null,
@@ -258,7 +258,7 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 	return {
 		...job,
 		snapshotId: wire.snapshot_id,
-		members: wire.kind === 'group' ? wire.members.map((m) => m.job_key) : null,
+		members: wire.kind === 'job_group' ? wire.members.map((m) => m.job_key) : null,
 		// Published snapshots record where a job is declared but not its code.
 		declaration: null,
 		exclude: wire.exclude?.split(/\s+/).filter(Boolean) ?? [],
@@ -266,7 +266,7 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		resolvedNodes: wire.selection,
 		poolHolders: null,
 		targets: wire.targets.length ? wire.targets : null,
-		groupMembers: wire.kind === 'group' ? groupMembersOf(wire.members) : null,
+		groupMembers: wire.kind === 'job_group' ? groupMembersOf(wire.members) : null,
 		memberOf: wire.member_of,
 		cursorType: wire.cursor_type === 'integer' || wire.cursor_type === 'timestamp' ? wire.cursor_type : null
 	};

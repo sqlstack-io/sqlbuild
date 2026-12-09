@@ -21,6 +21,8 @@ pub(crate) const TAG_KIND: &str = "tag";
 pub(crate) const PATH_KIND: &str = "path";
 pub(crate) const TEST_KIND: &str = "test";
 pub(crate) const JOB_KIND: &str = "job";
+/// `job_group:<name>` selects what a job group's member jobs select; `job:` selects jobs only.
+pub const JOB_GROUP_KIND: &str = "job_group";
 /// `jobpath:<folder>/` selects what the jobs declared in a folder below [`JOBS_ROOT`], or its subfolders, select.
 pub const JOBPATH_KIND: &str = "jobpath";
 /// The folder every job is declared in, relative to the project.

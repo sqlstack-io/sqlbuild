@@ -22,7 +22,7 @@ fn declared(publication: &IndexedPublication) -> BTreeMap<String, DeclaredRun> {
         .keys()
         .map(|name| {
             let run = match jobs.groups.get(name) {
-                Some(members) => DeclaredRun::Group {
+                Some(members) => DeclaredRun::JobGroup {
                     members: members.clone(),
                 },
                 None => DeclaredRun::Job {

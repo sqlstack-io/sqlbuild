@@ -11,11 +11,12 @@ use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::bindings::_helpers::clone::clone_command::Invocation;
 use crate::bindings::_helpers::clone::clone_progress::{
-    CloneFingerprintReporter, CloneItemPrinter,
+    CloneFingerprintReporter, CloneItemPrinter, ClonePhaseReporter,
 };
 use sqlbuild_analysis::fingerprint_storage::constants::{NODE_TYPE_MODEL, NODE_TYPE_SEED};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::within::within;
+use sqlbuild_python_base::invocation_phases::main::publish_started_execution::publish_started_execution;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -301,6 +302,10 @@ fn execution_input<'py>(
             PyBool::new(py, allow_decrease).to_owned().into_any(),
         ),
         ("on_start", on_item.getattr("started")?),
+        (
+            "on_phase",
+            Py::new(py, ClonePhaseReporter)?.into_bound(py).into_any(),
+        ),
         ("on_item", on_item),
         ("concurrency", PyInt::new(py, limit).into_any()),
         ("connection_config", connection_config),
@@ -469,6 +474,7 @@ pub(crate) fn execute_clone_plan<'py>(
             PyString::new(py, &invocation.destination).as_any(),
         )?
         .limit;
+        publish_started_execution(py, limit)?;
         let input: Bound<'py, PyAny> = execution_input(
             invocation,
             (pipeline, connection),

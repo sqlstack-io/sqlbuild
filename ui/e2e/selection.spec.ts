@@ -260,7 +260,7 @@ test('the selection bar narrows a job and a group to what it selects inside them
 	await shot(page, 'group-narrowed');
 	await page.getByRole('button', { name: /^Run \d+ selected$/ }).click();
 	await page.waitForURL(/\/plan\?/);
-	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job:warehouse_nightly,path:sql/models/marts');
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select job_group:warehouse_nightly,path:sql/models/marts');
 });
 
 test('a folder on the Overview opens in the catalog as a path selection', async ({ page }) => {

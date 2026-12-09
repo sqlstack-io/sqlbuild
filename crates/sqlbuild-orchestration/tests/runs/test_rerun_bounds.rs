@@ -477,7 +477,7 @@ fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_fa
                 (GROUP_REGARDLESS, "nightly_regardless"),
             ] {
                 let mut group_run = request((location_id, grouped.snapshot_id), id, 0, &all);
-                (group_run.kind, group_run.job_key) = (RunKind::Group, Some(name.into()));
+                (group_run.kind, group_run.job_key) = (RunKind::JobGroup, Some(name.into()));
                 group_run.write_set.clear();
                 queue(store, &group_run).await;
                 let members = rows(

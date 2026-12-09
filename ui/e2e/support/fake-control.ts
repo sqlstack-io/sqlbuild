@@ -39,7 +39,7 @@ export type TargetState = {
 };
 
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. */
-export type FakeJob = { key: string; kind: 'job' | 'group'; concurrency: number | null; limit: number };
+export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
 export type FakeMemberRun = {
@@ -68,6 +68,8 @@ export type FakeMemberRun = {
 	rowsSoFar?: Record<string, number>;
 	/** Nodes it waits to write while another run holds their write claims, as the server sends them. */
 	waitingFor?: { node_key: string; run_id: string | null }[];
+	/** While queued: what it waits on in the location's queue read, as the server sends it; nothing when unset. */
+	waits?: Record<string, unknown>[];
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -303,7 +305,7 @@ export class FakeControl {
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
-		const members = job?.kind === 'group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: [], reasons: [] })) : [];
+		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: [], reasons: [] })) : [];
 		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
@@ -332,7 +334,8 @@ export class FakeControl {
 		const all = [live, ...live.members];
 		const record = (run: FakeGroupRun | FakeMemberRun) => this.#liveRunRecord(live, run);
 		if (rest === 'runs') {
-			if (query.get('queued')) return { runs: [], unreadable: [] };
+			// As the server: the queued job runs in claim order, each with its place and what it waits on.
+			if (query.get('queued')) return { runs: live.members.filter((m) => m.queued && !m.replaced).map((m, i) => ({ ...record(m), queue: { position: i + 1, waits: m.waits ?? [] } })), unreadable: [] };
 			return { runs: all.map(record).reverse(), unreadable: [] };
 		}
 		const scoped = /^runs\/([^/]+)\/(.+)$/.exec(rest);
@@ -349,7 +352,7 @@ export class FakeControl {
 			const version = Math.max(...family.map((r) => r.last_event_storage_id));
 			const since = query.has('since') ? Number(query.get('since')) : null;
 			const full = since === null || since > version;
-			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'group' && r.status === 'queued');
+			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'job_group' && r.status === 'queued');
 			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
 		}
 		// No lineage between the fake's nodes.
@@ -445,7 +448,7 @@ export class FakeControl {
 		for (const status of member ? Object.values(run.nodes) : []) counts[status] = (counts[status] ?? 0) + 1;
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
-			job_key: run.jobKey, kind: member ? 'job' : 'group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
+			job_key: run.jobKey, kind: member ? 'job' : 'job_group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
 			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: null,
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy) ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
@@ -460,7 +463,7 @@ export class FakeControl {
 		const live = this.groupRun;
 		const attempts = live?.members.filter((m) => m.jobKey === body.job_key) ?? [];
 		const latest = attempts.at(-1);
-		if (!live || live.id !== body.group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this group run` }, 400);
+		if (!live || live.id !== body.job_group_run_id || !latest) return json(route, { error: `${body.job_key} is not a member of this job group run` }, 400);
 		if (this.retryRefusal) {
 			const error = this.retryRefusal;
 			this.retryRefusal = null;
