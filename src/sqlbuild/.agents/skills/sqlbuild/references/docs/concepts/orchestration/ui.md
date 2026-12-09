@@ -27,7 +27,7 @@ warehouse, so previewing never wakes a suspended warehouse. Items that require a
 unsynced external sources) are marked `unknown_until_run` and resolved when the actual build runs.
 
 - Plans for commands naming a job include that job's `[settings]`.
-- A command whose only selector is `job:<group>` or `job:<group>,<narrowing>` is planned member by
+- A command whose only selector is `job_group:<group>` or `job_group:<group>,<narrowing>` is planned member by
   member, as the group's run builds them: each member gets its own plan, with its own settings and
   warehouse, listed in the group's order. A member counts what the members it waits for build as
   built, so a group whose earlier members haven't run yet on the target still plans. The dry run

@@ -50,7 +50,7 @@ use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::{
-    GroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily,
+    JobGroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily,
     RunIgnoredAuditFailure, RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead,
     RunNodeErrorsRequest, RunNodeFailure, RunNodeRecord, RunOutput, RunStatementRecord,
     RunStatementSql,
@@ -160,7 +160,7 @@ pub(crate) async fn run_family(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures", operation_id = "listPersonRunRootFailures",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
-    responses((status = 200, body = Vec<GroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed"),
+    responses((status = 200, body = Vec<JobGroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed"),
         (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
@@ -169,7 +169,7 @@ pub(crate) async fn run_root_failures(
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<GroupRootFailure>>, ApiError> {
+) -> Result<Json<Vec<JobGroupRootFailure>>, ApiError> {
     list_person_root_failures(
         &store,
         (&context, principal),

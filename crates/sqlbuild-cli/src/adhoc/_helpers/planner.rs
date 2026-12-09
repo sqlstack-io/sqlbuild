@@ -21,7 +21,7 @@ use sqlbuild_orchestration::runs::models::{
 };
 use sqlbuild_orchestration::runs::types::PastRuns;
 use sqlbuild_orchestration::runs::types::{
-    CommandPlanner, GroupedBuild, PreparedPublication, Preparer,
+    CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
 
 use crate::adhoc::_helpers::evaluation::{evaluate, vocabulary};
@@ -90,7 +90,7 @@ impl PreparedPublication for IndexedPublication {
         self.vocabulary.get_or_init(|| vocabulary(self)).clone()
     }
 
-    fn grouped_build(&self, command: &[String]) -> Result<Option<GroupedBuild>, String> {
+    fn grouped_build(&self, command: &[String]) -> Result<Option<JobGroupBuild>, String> {
         grouped_build(self, command)
     }
 }

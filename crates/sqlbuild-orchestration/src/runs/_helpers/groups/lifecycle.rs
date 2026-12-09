@@ -19,7 +19,7 @@ use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    ChangingRun, GroupContext, GroupMember, NodeOutcome, QueueCandidate, RunChange,
+    ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
     RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
 };
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
@@ -153,7 +153,7 @@ pub(crate) async fn advance_group(
 /// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did.
 async fn skip_blocked_members(
     mut transaction: ControlTransaction,
-    group: &GroupContext,
+    group: &JobGroupContext,
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
     let Some(declaration) = group
@@ -244,7 +244,7 @@ async fn skip_blocked_members(
 /// A failed member fails the group, as does a cancelled one that failed earlier in the group run; otherwise a cancelled member, and what it held back, ends it cancelled, naming each cancel and who asked.
 async fn finish_group(
     transaction: ControlTransaction,
-    group: &GroupContext,
+    group: &JobGroupContext,
     origin: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
     let parent = &group.parent;
@@ -296,7 +296,7 @@ async fn finish_group(
         .members()
         .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
         || run_verdict(&facts).0 == RunOutcome::Failed;
-    let cancelled: Vec<GroupMember<'_>> = group
+    let cancelled: Vec<JobGroupMember<'_>> = group
         .members()
         .filter(|member| member.status == RunStatus::Cancelled)
         .collect();
@@ -392,7 +392,7 @@ async fn finish_group(
 /// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.
 async fn failed_before_cancel(
     transaction: ControlTransaction,
-    (parent_id, cancelled): (Uuid, &[GroupMember<'_>]),
+    (parent_id, cancelled): (Uuid, &[JobGroupMember<'_>]),
 ) -> Result<(ControlTransaction, bool), ControlError> {
     if cancelled.is_empty() {
         return Ok((transaction, false));
@@ -508,7 +508,7 @@ pub(crate) async fn live_group_counts(
     let started: Vec<Uuid> = runs
         .iter()
         .filter(|run| {
-            run.kind == RunKind::Group
+            run.kind == RunKind::JobGroup
                 && run.status != RunStatus::Queued
                 && !run.status.is_terminal()
         })

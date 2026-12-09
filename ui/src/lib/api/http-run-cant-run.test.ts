@@ -169,7 +169,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 	it("reads a group's blocks from its job runs", async () => {
 		const child = '0191f0aa-0000-7000-8000-000000000002';
 		const places = "the location's environment and from .env";
-		const group = runRecord('a job failed', { kind: 'group', job_key: 'nightly_job_group' });
+		const group = runRecord('a job failed', { kind: 'job_group', job_key: 'nightly_job_group' });
 		const member = runRecord(`Couldn't run: provider region needs REGION_CODE (missing from ${places}); nothing ran`, { run_id: child, parent_run_id: RUN });
 		const { entries } = await blocks([group, member], {
 			[RUN]: [failed('source:raw_regions', null)],
@@ -194,7 +194,7 @@ describe("a run's Couldn't run blocks over HTTP", () => {
 
 describe("a run's lineage over HTTP", () => {
 	const child = '0191f0aa-0000-7000-8000-000000000002';
-	const group = runRecord('a job failed', { kind: 'group', job_key: 'nightly_job_group' });
+	const group = runRecord('a job failed', { kind: 'job_group', job_key: 'nightly_job_group' });
 	const member = (events: number) => runRecord('a node failed', { run_id: child, parent_run_id: RUN, last_event_storage_id: events });
 	const nodes = () => ({
 		[child]: [failed('model:stg_orders', 'boom'), skipped('model:orders', 'model:stg_orders'), skipped('model:order_totals', 'model:stg_orders')]

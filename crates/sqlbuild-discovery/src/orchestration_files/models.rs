@@ -62,7 +62,7 @@ pub struct DependencySettings {
 
 /// A group's `[dependencies]` table: defaults, and per-member overrides keyed by job name.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GroupDependencies {
+pub struct JobGroupDependencies {
     pub defaults: DependencySettings,
     pub members: BTreeMap<String, DependencySettings>,
 }
@@ -154,11 +154,11 @@ pub struct JobFile {
 
 /// One `orchestration/job_groups/**.toml` file.
 #[derive(Clone, Debug, PartialEq)]
-pub struct GroupFile {
+pub struct JobGroupFile {
     pub run: RunFile,
     pub jobs: Vec<Positioned<String>>,
     /// `[dependencies]`; every override names a job in `jobs`.
-    pub dependencies: GroupDependencies,
+    pub dependencies: JobGroupDependencies,
     /// Whether every member runs the version the group started on, rather than the newest when it starts.
     pub pin_version: bool,
 }
@@ -189,7 +189,7 @@ pub(crate) struct PythonModules {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OrchestrationInventory {
     pub jobs: Vec<(String, JobFile)>,
-    pub groups: Vec<(String, GroupFile)>,
+    pub groups: Vec<(String, JobGroupFile)>,
     pub calendars: Vec<NamedModule>,
     pub sensors: Vec<NamedModule>,
     /// Every Python module under `calendars/` and `sensors/`, which publication imports.

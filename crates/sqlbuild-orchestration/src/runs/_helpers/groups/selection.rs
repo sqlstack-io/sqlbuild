@@ -7,7 +7,7 @@ use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::constants::SKIPPED_RUN_NODE_STATUS;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
-use crate::runs::models::{GroupContext, GroupMember, QueueWait, RunRequest, RunStatus};
+use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -36,7 +36,7 @@ pub(crate) async fn child_waits(
 
 /// What holds `request`, a child of `group`, back, from the group already loaded.
 pub(crate) fn group_child_waits(
-    group: &GroupContext,
+    group: &JobGroupContext,
     request: &RunRequest,
 ) -> Result<Vec<QueueWait>, ControlError> {
     let parent_id = group.parent.request_json.run_id;
@@ -73,10 +73,10 @@ pub(crate) fn group_child_waits(
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
 pub(crate) fn failed_upstream<'a>(
-    group: &'a GroupContext,
+    group: &'a JobGroupContext,
     dependencies: &BTreeSet<&str>,
-) -> Option<GroupMember<'a>> {
-    let upstream: Vec<GroupMember<'a>> = group
+) -> Option<JobGroupMember<'a>> {
+    let upstream: Vec<JobGroupMember<'a>> = group
         .members()
         .filter(|member| dependencies.contains(member.job_key))
         .collect();
@@ -94,7 +94,7 @@ pub(crate) fn failed_upstream<'a>(
 }
 
 /// The members `name` waits for, through the group's ordering.
-pub(crate) fn member_dependencies<'a>(group: &'a GroupContext, name: &str) -> BTreeSet<&'a str> {
+pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) -> BTreeSet<&'a str> {
     group
         .parent
         .request_json

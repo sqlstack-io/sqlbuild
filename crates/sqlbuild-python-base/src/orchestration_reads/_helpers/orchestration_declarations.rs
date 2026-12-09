@@ -193,7 +193,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
 /// Each published member whose `[dependencies] on_failure`, its override or else the group's, is not `partial`.
 pub(crate) fn dependency_failures(
-    dependencies: &files::GroupDependencies,
+    dependencies: &files::JobGroupDependencies,
     members: &BTreeSet<String>,
 ) -> BTreeMap<String, DependencyFailure> {
     members

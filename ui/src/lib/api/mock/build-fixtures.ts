@@ -545,7 +545,7 @@ export const DEPLOYS: DeploySpec[] = [
 		],
 		orchestration: [
 			{ kind: 'job', key: 'activity_microbatch', op: 'changed', detail: 'Settings: --max-microbatches 4 → 8' },
-			{ kind: 'group', key: 'nightly_all', op: 'changed', detail: 'Member added: reporting_exports' }
+			{ kind: 'job_group', key: 'nightly_all', op: 'changed', detail: 'Member added: reporting_exports' }
 		],
 		roles: [{ role: 'reporting_operator', op: 'added', detail: 'Operates the reporting group', coverage: { before: 0, after: 2 } }],
 		environment: null

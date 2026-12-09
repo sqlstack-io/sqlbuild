@@ -196,6 +196,7 @@ fn published_jobs(jobs: &PublishedJobs, include_python: bool) -> BTreeMap<String
                 keys,
                 written,
                 file,
+                group: jobs.groups.contains_key(name),
             },
         );
     }

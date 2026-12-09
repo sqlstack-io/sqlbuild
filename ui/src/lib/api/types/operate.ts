@@ -24,7 +24,7 @@ export const RUN_STATUSES = [
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 /** What runs: a job, a job group (parent of one child run per member) or an ad-hoc selection. */
-export const RUN_KINDS = ['job', 'group', 'adhoc'] as const;
+export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
 /** Why the run was requested. Group children inherit their parent's origin. */
@@ -897,6 +897,8 @@ export type SelectionVocabulary = {
 	/** Folders a `path:` selector accepts, such as `sql/models/staging`, counting the nodes below each at any depth. */
 	paths: VocabularyEntry[];
 	jobs: VocabularyEntry[];
+	/** Job groups a `job_group:` selector takes, counting the nodes their jobs select. */
+	jobGroups: VocabularyEntry[];
 	/** Folders below `orchestration/jobs` a `jobpath:` selector accepts, counting the nodes their jobs select at any depth. */
 	jobPaths: VocabularyEntry[];
 	sources: VocabularyEntry[];
@@ -1237,7 +1239,7 @@ export type JobLaunchOptions = {
 export type OverlapPolicy = 'queue' | 'skip';
 /** A job's `[retry]`: a failed run reruns from failure up to `retries` times (`attempts` is one more, counting the first run), `retryDelaySeconds` (`delay_seconds`) after the last ended. */
 export type OnFailure = { retries: number; retryDelaySeconds: number };
-export type JobKind = 'job' | 'group';
+export type JobKind = 'job' | 'job_group';
 
 export type RunRef = Pick<Run, 'id' | 'status' | 'startedAt' | 'endedAt'>;
 

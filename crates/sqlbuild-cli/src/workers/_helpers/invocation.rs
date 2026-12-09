@@ -48,7 +48,7 @@ pub(in crate::workers) fn environment(
         "run_id": claim.request.run_id,
         "job_name": claim.request.job_key,
     });
-    if let Some(group) = &claim.group_key {
+    if let Some(group) = &claim.job_group_key {
         integration["group_name"] = group.as_str().into();
     }
     [

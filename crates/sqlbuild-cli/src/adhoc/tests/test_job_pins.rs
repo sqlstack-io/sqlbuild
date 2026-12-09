@@ -126,7 +126,7 @@ fn given_a_build_naming_jobs_when_planned_then_each_is_pinned_to_the_nodes_it_gi
         },
         JobPinTestCase {
             description: "a group pins each of its jobs",
-            command: &["build", "--select", "job:reports"],
+            command: &["build", "--select", "job_group:reports"],
             expected_plan: Ok((
                 &["model:customers", "model:order_totals", "model:orders"],
                 json!({
@@ -346,7 +346,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
     let test_cases = [
         GroupMemberCommandTestCase {
             description: "a group by --select keeps the other flags",
-            command: &["build", "--select", "job:reports", "--full-refresh"],
+            command: &["build", "--select", "job_group:reports", "--full-refresh"],
             expected_grouping: Some(split_group(
                 "reports",
                 &[
@@ -363,12 +363,12 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a positional group",
-            command: &["build", "job:reports"],
+            command: &["build", "job_group:reports"],
             expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
             description: "a narrowed group leaves out a member the narrowing empties",
-            command: &["build", "--select", "job:reports,tag:daily"],
+            command: &["build", "--select", "job_group:reports,tag:daily"],
             expected_grouping: Some(split_group(
                 "reports",
                 &[("nightly", &["build", "--select", "job:nightly,tag:daily"])],
@@ -379,9 +379,9 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             command: &[
                 "build",
                 "--select",
-                "job:reports",
+                "job_group:reports",
                 "--select",
-                "job:reports",
+                "job_group:reports",
             ],
             expected_grouping: Some(split_group(
                 "reports",
@@ -405,7 +405,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a group attached to the short option",
-            command: &["build", "-sjob:reports"],
+            command: &["build", "-sjob_group:reports"],
             expected_grouping: Some(split_group(
                 "reports",
                 &[
@@ -416,7 +416,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a narrowing written before the group",
-            command: &["build", "--select", "tag:daily,job:reports"],
+            command: &["build", "--select", "tag:daily,job_group:reports"],
             expected_grouping: Some(split_group(
                 "reports",
                 &[("nightly", &["build", "--select", "tag:daily,job:nightly"])],
@@ -429,17 +429,17 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a pattern matching one group",
-            command: &["build", "job:rep*"],
+            command: &["build", "job_group:rep*"],
             expected_grouping: both(),
         },
         GroupMemberCommandTestCase {
             description: "a pattern matching two groups is merged",
-            command: &["build", "job:r*"],
+            command: &["build", "job_group:r*"],
             expected_grouping: Some(merged_groups(&["reports", "rollups"])),
         },
         GroupMemberCommandTestCase {
             description: "a group expanded with + is merged",
-            command: &["build", "+job:reports"],
+            command: &["build", "+job_group:reports"],
             expected_grouping: Some(merged_groups(&["reports"])),
         },
         GroupMemberCommandTestCase {
@@ -448,13 +448,13 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
             expected_grouping: Some(merged_groups(&["7"])),
         },
         GroupMemberCommandTestCase {
-            description: "a pattern matching a group and a job is merged",
+            description: "a job pattern matching a job and a group's name matches the job only",
             command: &["build", "job:[nr][ie]*"],
-            expected_grouping: Some(merged_groups(&["reports"])),
+            expected_grouping: None,
         },
         GroupMemberCommandTestCase {
             description: "a group beside another selector is merged",
-            command: &["build", "--select", "job:reports", "customers"],
+            command: &["build", "--select", "job_group:reports", "customers"],
             expected_grouping: Some(merged_groups(&["reports"])),
         },
         GroupMemberCommandTestCase {
@@ -464,7 +464,7 @@ fn given_a_build_resolving_to_job_groups_when_split_then_one_group_splits_per_me
         },
         GroupMemberCommandTestCase {
             description: "a group to seed is not a build",
-            command: &["seed", "--select", "job:reports"],
+            command: &["seed", "--select", "job_group:reports"],
             expected_grouping: None,
         },
     ];

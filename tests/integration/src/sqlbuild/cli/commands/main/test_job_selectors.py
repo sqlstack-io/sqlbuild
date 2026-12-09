@@ -89,19 +89,51 @@ _PROJECT_FILES: dict[str, str] = {
         ),
         JobSelectorBuildTestCase(
             description="a job group builds its jobs' nodes",
-            build_args=("--select", "job:daily_job_group"),
+            build_args=("--select", "job_group:daily_job_group"),
             expected_exit_code=0,
             expected_tables=frozenset({"customers", "orders", "stg_orders"}),
         ),
         JobSelectorBuildTestCase(
-            description="a job intersects with a tag",
-            build_args=("--select", "job:daily_job_group,tag:staging"),
+            description="a bare job group name needs no prefix",
+            build_args=("--select", "daily_job_group"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"customers", "orders", "stg_orders"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job prefix naming a job group names the job group prefix",
+            build_args=("--select", "job:daily_job_group"),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment=(
+                "'job:daily_job_group' names a job group, and job: selects jobs only"
+                "\n  = help: select it with 'job_group:daily_job_group'"
+            ),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job group prefix naming a job names the job prefix",
+            build_args=("--select", "job_group:nightly_job"),
+            expected_exit_code=1,
+            expected_tables=frozenset(),
+            expected_fragment=(
+                "'job_group:nightly_job' names a job, and job_group: selects job groups only"
+                "\n  = help: select it with 'job:nightly_job'"
+            ),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job pattern matches jobs only",
+            build_args=("--select", "job:*ly_job*"),
+            expected_exit_code=0,
+            expected_tables=frozenset({"orders", "stg_orders"}),
+        ),
+        JobSelectorBuildTestCase(
+            description="a job group intersects with a tag",
+            build_args=("--select", "job_group:daily_job_group,tag:staging"),
             expected_exit_code=0,
             expected_tables=frozenset({"stg_orders"}),
         ),
         JobSelectorBuildTestCase(
-            description="a job can be excluded from a group",
-            build_args=("--select", "job:daily_job_group", "--exclude", "job:crm_job"),
+            description="a job can be excluded from a job group",
+            build_args=("--select", "job_group:daily_job_group", "--exclude", "job:crm_job"),
             expected_exit_code=0,
             expected_tables=frozenset({"orders", "stg_orders"}),
         ),
@@ -199,13 +231,13 @@ def test_given_declared_jobs_when_building_by_job_then_only_their_nodes_build(
     [
         JobSelectorBuildTestCase(
             description="a group skips a member declared only for another target",
-            build_args=("--select", "job:daily_job_group"),
+            build_args=("--select", "job_group:daily_job_group"),
             expected_exit_code=0,
             expected_tables=frozenset({"orders", "stg_orders"}),
         ),
         JobSelectorBuildTestCase(
             description="a group runs that member under the target it is declared for",
-            build_args=("--target", "prod", "--select", "job:daily_job_group"),
+            build_args=("--target", "prod", "--select", "job_group:daily_job_group"),
             expected_exit_code=0,
             expected_tables=frozenset({"customers", "orders", "stg_orders"}),
         ),

@@ -11,7 +11,7 @@ use crate::runs::constants::{
     CHECK_KIND, FAILED_RUN_NODE_STATUSES, MAX_LISTED_RUN_MATCHES, MIN_RUN_ID_PREFIX, NODE_PENDING,
     NODE_RUNNING, NOT_RUN_STATUS, PAST_RUN_AUDIT_LIMIT, SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD,
 };
-use crate::runs::models::{GroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
+use crate::runs::models::{JobGroupContext, PastRunResults, RunKind, RunStatus, SelectionProblem};
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
@@ -155,7 +155,7 @@ async fn run_results(
     let snapshot_id: Uuid = serde_json::from_value(run["snapshot_id"].clone())
         .map_err(|error| ControlError::Schema(format!("stored snapshot ID: {error}")))?;
     let under_way_group =
-        !status.is_terminal() && run["kind"].as_str() == Some(RunKind::Group.as_str());
+        !status.is_terminal() && run["kind"].as_str() == Some(RunKind::JobGroup.as_str());
     let (transaction, rows) = query(
         transaction,
         "SELECT node_key, status, kind FROM sqb_run_nodes WHERE run_id=$1",
@@ -226,7 +226,7 @@ fn counted(rows: &[Row]) -> impl Iterator<Item = (&str, &str)> {
 /// The `open` nodes a run still under way will not build because of what it `failed`, under its failure policy: those downstream of a failure; in a group, a member whose policy is `run` only those downstream of its own failures, a member whose policy is `skip` all of them once a member it depends on ended without success. A member already running when a sibling it doesn't wait for fails may still build some of these; the rerun then waits behind it and builds them again.
 pub(crate) fn blocked_nodes(
     nodes: &SnapshotNodes,
-    group: Option<&GroupContext>,
+    group: Option<&JobGroupContext>,
     (failed, open): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> BTreeSet<String> {
     let failures: BTreeSet<&str> = failed

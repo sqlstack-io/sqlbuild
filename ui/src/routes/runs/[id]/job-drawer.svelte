@@ -95,7 +95,7 @@
 	{/snippet}
 	{#snippet actions()}
 		<a class="link" href={to(`/jobs/${jobKey}`)} title="Open the job: its runs, schedule and nodes">Job ↗</a>
-		<a class="link" href={to(`/runs/${job.runId}`)} title="Open this group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
+		<a class="link" href={to(`/runs/${job.runId}`)} title="Open this job group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
 	{/snippet}
 	<InspectorSection title="In this run">
 		{#if run?.failure}

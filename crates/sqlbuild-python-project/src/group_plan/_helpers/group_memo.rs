@@ -2,9 +2,9 @@
 
 use std::cell::RefCell;
 
-use crate::group_plan::models::GroupShared;
+use crate::group_plan::models::JobGroupShared;
 
 thread_local! {
     /// The running group plan's shared work; `None` outside one.
-    pub(crate) static GROUP_PLAN: RefCell<Option<GroupShared>> = const { RefCell::new(None) };
+    pub(crate) static GROUP_PLAN: RefCell<Option<JobGroupShared>> = const { RefCell::new(None) };
 }

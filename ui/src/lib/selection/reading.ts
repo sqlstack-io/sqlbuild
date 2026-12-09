@@ -34,6 +34,8 @@ function base(p: Part): { text: string; one: boolean } {
 			return { text: `nodes in ${p.value}`, one: false };
 		case 'job':
 			return { text: `the nodes of job ${p.value}`, one: false };
+		case 'job_group':
+			return { text: `the nodes of job group ${p.value}`, one: false };
 		case 'jobpath':
 			return { text: `the nodes of the jobs in ${p.value.replace(/\/$/, '')}`, one: false };
 		case 'kind':
@@ -64,6 +66,8 @@ function also(p: Part): string {
 			return `in ${p.value}`;
 		case 'job':
 			return `in job ${p.value}`;
+		case 'job_group':
+			return `in job group ${p.value}`;
 		case 'jobpath':
 			return `in a job in ${p.value.replace(/\/$/, '')}`;
 		default:

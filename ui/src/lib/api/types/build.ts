@@ -223,7 +223,7 @@ export type NodeHistory = {
 	oldNameViews: OldNameView[];
 };
 
-export type NodeJob = { key: string; kind: 'job' | 'group'; triggerIds: string[] };
+export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: string[] };
 
 /** The detail read reports build state, so its staleness and check counts are never unknown. */
 export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
@@ -362,7 +362,7 @@ export type NodeChange = {
 };
 
 export type OrchestrationChange = {
-	kind: 'job' | 'group' | 'trigger' | 'sensor';
+	kind: 'job' | 'job_group' | 'trigger' | 'sensor';
 	key: string;
 	/** Triggers and sensors: the trigger ID, while it still exists. */
 	triggerId: string | null;

@@ -23,8 +23,8 @@ use crate::runs::constants::{
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
-    GroupContext, GroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin, RunRequest,
-    RunStatus,
+    JobGroupContext, JobGroupRun, RetryMemberRequest, RetryMemberScope, RunChange, RunOrigin,
+    RunRequest, RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -40,7 +40,7 @@ pub(crate) async fn member_retry_in(
     let (transaction, rows) = query(
         transaction,
         "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
-        vec![Parameter::Id(request.group_run_id)],
+        vec![Parameter::Id(request.job_group_run_id)],
     )
     .await?;
     if rows.is_empty() {
@@ -53,7 +53,7 @@ pub(crate) async fn member_retry_in(
         .await?;
         return Err(ControlError::Invalid("group run was not found".into()));
     }
-    let (transaction, group) = load_group(transaction, request.group_run_id).await?;
+    let (transaction, group) = load_group(transaction, request.job_group_run_id).await?;
     let job = &request.job_key;
     let member = group
         .children
@@ -137,7 +137,7 @@ pub(crate) async fn member_retry_in(
     let (transaction, _) = append_run_event(
         transaction,
         (
-            request.group_run_id,
+            request.job_group_run_id,
             Uuid::new_v5(&request.run_id, MEMBER_RETRYING_EVENT.as_bytes()),
         ),
         MEMBER_RETRYING_EVENT,
@@ -166,7 +166,7 @@ pub(crate) async fn member_retry_in(
         ),
         (
             json!({"location_id": frozen.location_id, "target": frozen.target, "job_key": job, "run_id": request.run_id}),
-            json!({"group_run_id": request.group_run_id, "source_run_id": latest.run_id}),
+            json!({"group_run_id": request.job_group_run_id, "source_run_id": latest.run_id}),
             json!({"request": request, "frozen": frozen, "resumed": resumed.iter().map(|(next, _)| next.run_id).collect::<Vec<_>>()}),
         ),
     )
@@ -178,7 +178,7 @@ pub(crate) async fn member_retry_in(
 async fn resumed_attempts(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Uuid),
-    (group, retry): (&GroupContext, &RunRequest),
+    (group, retry): (&JobGroupContext, &RunRequest),
 ) -> Result<(ControlTransaction, Vec<(RunRequest, String)>), ControlError> {
     let group_id = group.parent.request_json.run_id;
     let (mut transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
@@ -276,7 +276,7 @@ async fn resume_request(
 /// Queue the attempts `resumed_attempts` authorized, each with its group run event; hold a running member's on its run until it ends.
 async fn queue_resumed(
     mut transaction: ControlTransaction,
-    (group, retry): (&GroupContext, &RunRequest),
+    (group, retry): (&JobGroupContext, &RunRequest),
     resumed: &[(RunRequest, String)],
 ) -> Result<ControlTransaction, ControlError> {
     for (next, actor) in resumed {
@@ -463,7 +463,7 @@ pub(crate) async fn resume_held(
 }
 
 /// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces.
-fn queued_retry(member: &GroupRun) -> bool {
+fn queued_retry(member: &JobGroupRun) -> bool {
     member.state.status == RunStatus::Queued
         && member.state.worker_instance.is_none()
         && member.state.cancel_requested_at.is_none()
@@ -478,7 +478,7 @@ async fn retried_nodes(
     let (transaction, source) = match request.scope {
         RetryMemberScope::UnfinishedNodes => (transaction, latest.clone()),
         RetryMemberScope::WholeJob => {
-            first_attempt(transaction, (request.group_run_id, &request.job_key)).await?
+            first_attempt(transaction, (request.job_group_run_id, &request.job_key)).await?
         }
     };
     let (transaction, selection) = match request.scope {
@@ -510,7 +510,9 @@ async fn first_attempt(
     )
     .await?;
     let first = rows.into_iter().next().ok_or_else(|| {
-        ControlError::Invalid(format!("{job_key} has no first attempt in this group run"))
+        ControlError::Invalid(format!(
+            "{job_key} has no first attempt in this job group run"
+        ))
     })?;
     let first: RunRequest = serde_json::from_value(first["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;

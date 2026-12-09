@@ -54,7 +54,7 @@ pub fn snapshot_definitions(input: &SnapshotInput) -> Result<Definitions, Contro
                 .any(|member| !definitions.jobs[member].work.is_build())
         {
             return Err(ControlError::Invalid(format!(
-                "group {name} has invalid membership, selection or dependencies; only build jobs run in a group"
+                "job group {name} has invalid membership, selection or dependencies; only build jobs run in a job group"
             )));
         }
     }

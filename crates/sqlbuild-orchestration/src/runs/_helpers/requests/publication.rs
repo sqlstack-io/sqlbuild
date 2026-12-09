@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
@@ -28,12 +28,24 @@ pub(crate) async fn request_retry(
     let Some(previous) = previous.first() else {
         return Ok((transaction, false));
     };
-    if previous["authored_json"] != json!({"actor": context.actor, "request": request}) {
+    if current_spelling(previous["authored_json"].clone())
+        != json!({"actor": context.actor, "request": request})
+    {
         return Err(ControlError::Invalid(
             "run ID already has different request content".into(),
         ));
     }
     Ok((transaction, true))
+}
+
+/// A stored authored request as this release writes it; member retries stored before the `job_group` rename say `group_run_id`.
+fn current_spelling(mut authored: Value) -> Value {
+    if let Some(request) = authored.get_mut("request").and_then(Value::as_object_mut)
+        && let Some(group_run_id) = request.remove("group_run_id")
+    {
+        request.insert("job_group_run_id".into(), group_run_id);
+    }
+    authored
 }
 
 /// Keep who asked for a manual run and exactly what they sent, for retries of the same run ID.

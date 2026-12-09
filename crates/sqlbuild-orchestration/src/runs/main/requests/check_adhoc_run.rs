@@ -12,7 +12,7 @@ use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
 };
-use crate::runs::types::{CommandPlanner, FrozenGroup};
+use crate::runs::types::{CommandPlanner, FrozenJobGroup};
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -110,7 +110,7 @@ pub async fn check_adhoc_run(
 async fn decided_permissions(
     transaction: ControlTransaction,
     principal_id: Uuid,
-    (frozen, group, fit): (&RunRequest, &FrozenGroup, &RerunFit),
+    (frozen, group, fit): (&RunRequest, &FrozenJobGroup, &RerunFit),
 ) -> Result<(ControlTransaction, Vec<AdhocPermission>), ControlError> {
     let (mut transaction, mut permissions) =
         permission_decisions(transaction, principal_id, (frozen, fit)).await?;

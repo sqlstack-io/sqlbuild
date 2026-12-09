@@ -118,7 +118,7 @@ pub(super) fn declared() -> BTreeMap<String, DeclaredRun> {
         ),
         (
             "daily_group".to_owned(),
-            DeclaredRun::Group {
+            DeclaredRun::JobGroup {
                 members: texts(&["orders_job", "refunds_job"]),
             },
         ),
@@ -146,7 +146,7 @@ fn selections() -> BTreeMap<String, JobSelection> {
         ("refunds_wh_job".to_owned(), job(&["+refunds"])),
         (
             "daily_group".to_owned(),
-            JobSelection::Group {
+            JobSelection::JobGroup {
                 members: texts(&["orders_job", "refunds_job"]),
             },
         ),

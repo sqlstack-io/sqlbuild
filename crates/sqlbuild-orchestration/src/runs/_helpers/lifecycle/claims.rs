@@ -222,7 +222,7 @@ fn free_slots(occupied: &[Row], (amount, limit): (u32, u32)) -> Option<Vec<i64>>
 }
 
 /// The job key of the group run `request` is a member of, if its parent is one.
-pub(crate) async fn group_key(
+pub(crate) async fn job_group_key(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, Option<String>), ControlError> {
@@ -248,11 +248,11 @@ pub(crate) async fn publish_claim(
     transaction: ControlTransaction,
     request: RunRequest,
 ) -> Result<(ControlTransaction, RunClaim), ControlError> {
-    let (transaction, group_key) = group_key(transaction, &request).await?;
+    let (transaction, job_group_key) = job_group_key(transaction, &request).await?;
     let claim = RunClaim {
         claim_id: Uuid::new_v5(&request.run_id, b"run_claimed"),
         request,
-        group_key,
+        job_group_key,
     };
     let now = transaction.now;
     let (transaction, claimed) = query(

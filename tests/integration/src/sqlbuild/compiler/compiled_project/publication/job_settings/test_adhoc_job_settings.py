@@ -420,7 +420,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
     [
         GroupPreviewTestCase(
             description="members naming one function on different warehouses preview one by one",
-            command=("build", "--select", "job:nightly_job_group"),
+            command=("build", "--select", "job_group:nightly_job_group"),
             unbuilt={},
             expected_cli_error="S027",
             expected_members=[
@@ -435,7 +435,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
         ),
         GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
-            command=("build", "--select", "job:nightly_job_group,raw_orders"),
+            command=("build", "--select", "job_group:nightly_job_group,raw_orders"),
             unbuilt={},
             expected_cli_error=None,
             expected_members=[("seeds_job", 0, ["raw_orders"], None)],
@@ -445,7 +445,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
         ),
         GroupPreviewTestCase(
             description="a later stage counts what the member it waits for builds first",
-            command=("build", "--select", "job:late_job_group"),
+            command=("build", "--select", "job_group:late_job_group"),
             unbuilt=UNBUILT_GROUP_FILES,
             expected_cli_error=None,
             expected_members=[
@@ -458,7 +458,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
         ),
         GroupPreviewTestCase(
             description="a later stage whose builder is narrowed away still misses it",
-            command=("build", "--select", "job:late_job_group,late_summary"),
+            command=("build", "--select", "job_group:late_job_group,late_summary"),
             unbuilt=UNBUILT_GROUP_FILES,
             expected_cli_error="S301",
             expected_members=[("late_summary_job", 1, [], None)],
@@ -506,7 +506,7 @@ TWO_GROUP_FILES: dict[str, str] = {
         'jobs = ["refunds_job"]\n'
     ),
 }
-"""The group project with a second group, so a `job:` pattern can match two groups."""
+"""The group project with a second group, so a `job_group:` pattern can match two groups."""
 
 
 @pytest.mark.parametrize(
@@ -515,14 +515,20 @@ TWO_GROUP_FILES: dict[str, str] = {
         AdhocGroupRefusalTestCase(
             description="one group, however spelled, plans per member and refuses the launch",
             commands=(
-                ("build", "--select", "job:nightly_job_group"),
-                ("build", "--select", "job:nightly_job_group", "--warehouse", "BUILD_XS"),
-                ("build", "--select", "job:nightly_job_group,orders"),
-                ("build", "--select", "job:nightly_job_group", "--select", "job:nightly_job_group"),
-                ("build", "-sjob:nightly_job_group"),
-                ("build", "--select", "orders,job:nightly_job_group"),
+                ("build", "--select", "job_group:nightly_job_group"),
+                ("build", "--select", "job_group:nightly_job_group", "--warehouse", "BUILD_XS"),
+                ("build", "--select", "job_group:nightly_job_group,orders"),
+                (
+                    "build",
+                    "--select",
+                    "job_group:nightly_job_group",
+                    "--select",
+                    "job_group:nightly_job_group",
+                ),
+                ("build", "-sjob_group:nightly_job_group"),
+                ("build", "--select", "orders,job_group:nightly_job_group"),
                 ("build", "nightly_job_group"),
-                ("build", "--select", "job:nightly_job*"),
+                ("build", "--select", "job_group:nightly_job*"),
             ),
             expected_error_code="",
             expected_launchable=False,
@@ -532,8 +538,8 @@ TWO_GROUP_FILES: dict[str, str] = {
         AdhocGroupRefusalTestCase(
             description="two groups, or a group beside another selector, are refused outright",
             commands=(
-                ("build", "--select", "job:nightly_*"),
-                ("build", "--select", "job:nightly_job_group", "order_summary"),
+                ("build", "--select", "job_group:nightly_*"),
+                ("build", "--select", "job_group:nightly_job_group", "order_summary"),
             ),
             expected_error_code="S028:",
             expected_launchable=False,

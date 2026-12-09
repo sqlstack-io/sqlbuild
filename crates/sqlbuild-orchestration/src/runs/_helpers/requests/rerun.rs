@@ -188,7 +188,7 @@ pub(crate) async fn rerun_scope(
         .filter(|key| writers.contains(*key))
         .cloned()
         .collect();
-    if source.command == RunCommand::Build && source.kind != RunKind::Group {
+    if source.command == RunCommand::Build && source.kind != RunKind::JobGroup {
         write_set.extend(
             writers
                 .into_iter()

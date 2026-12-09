@@ -58,7 +58,7 @@ pub(crate) async fn cancel_member_in(
     let (transaction, rows) = query(
         transaction,
         "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
-        vec![Parameter::Id(request.group_run_id)],
+        vec![Parameter::Id(request.job_group_run_id)],
     )
     .await?;
     if rows.is_empty() {
@@ -71,7 +71,7 @@ pub(crate) async fn cancel_member_in(
         .await?;
         return Err(ControlError::Invalid("group run was not found".into()));
     }
-    let (transaction, group) = load_group(transaction, request.group_run_id).await?;
+    let (transaction, group) = load_group(transaction, request.job_group_run_id).await?;
     let job = &request.job_key;
     let member = group
         .children
@@ -98,7 +98,7 @@ pub(crate) async fn cancel_member_in(
          WHERE e.event_id=$1 AND r.parent_run_id=$2 AND r.job_key=$3",
         vec![
             Parameter::Text(request.event_id.to_string()),
-            Parameter::Id(request.group_run_id),
+            Parameter::Id(request.job_group_run_id),
             Parameter::Text(job.clone()),
         ],
     )

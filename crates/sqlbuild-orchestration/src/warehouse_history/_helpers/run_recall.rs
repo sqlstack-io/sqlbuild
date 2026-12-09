@@ -538,7 +538,7 @@ fn version_summary(payload: &Value) -> Option<String> {
     let generation = version.get("generation")?.as_i64()?;
     let group = version.get("group_generation")?.as_i64()?;
     Some(format!(
-        "{job_key} starts on version {generation}, newer than the group's version {group}"
+        "{job_key} starts on version {generation}, newer than the job group's version {group}"
     ))
 }
 
