@@ -16,6 +16,33 @@ pub struct PinnedBuild {
     pub given: BTreeSet<String>,
 }
 
+/// The selectors that select a frozen run's nodes back, and the functions it did not freeze.
+#[derive(Clone, Debug)]
+pub struct FrozenSelection {
+    pub selectors: Vec<String>,
+    pub exclude: Vec<String>,
+}
+
+impl FrozenSelection {
+    /// An ad-hoc run's `--select` per selector and pinned job token, then `--exclude` per function; none for a job's build.
+    pub fn ad_hoc_flags(&self, ad_hoc: bool, pinned: Option<&PinnedBuild>) -> Vec<String> {
+        if !ad_hoc {
+            return Vec::new();
+        }
+        let tokens = pinned.into_iter().flat_map(|pinned| pinned.tokens.iter());
+        let selected = self
+            .selectors
+            .iter()
+            .chain(tokens)
+            .map(|token| ("--select", token));
+        let excluded = self.exclude.iter().map(|token| ("--exclude", token));
+        selected
+            .chain(excluded)
+            .flat_map(|(flag, token)| [flag.to_owned(), token.clone()])
+            .collect()
+    }
+}
+
 /// A frozen run's settings, the command-line flags they become, and the job a job's build names.
 #[derive(Debug)]
 pub struct FrozenRunFlags {

@@ -153,17 +153,9 @@ fn command_request<'py>(
         PyString::new(py, "--no-color"),
     ]);
     argv.extend(machine_output.iter().map(|flag| PyString::new(py, flag)));
-    let (selectors, exclude): (Vec<String>, Vec<String>) =
-        frozen_selectors(&frozen, &execution.skipped_nodes, upstream)?;
-    if job_build.is_none() {
-        let tokens = pinned.iter().flat_map(|pinned| pinned.tokens.iter());
-        for selector in selectors.iter().chain(tokens) {
-            argv.extend([PyString::new(py, "--select"), PyString::new(py, selector)]);
-        }
-        for selector in &exclude {
-            argv.extend([PyString::new(py, "--exclude"), PyString::new(py, selector)]);
-        }
-    }
+    let selection = frozen_selectors(&frozen, &execution.skipped_nodes, upstream)?;
+    let flags = selection.ad_hoc_flags(job_build.is_none(), pinned.as_ref());
+    argv.extend(flags.iter().map(|flag| PyString::new(py, flag)));
     let parsed = parse_cli_invocation(py, argv, false)?;
     let args = field(&parsed, "args")?;
     if args.is_none() {
@@ -196,8 +188,8 @@ fn command_request<'py>(
     let given: BTreeSet<String> = settings.keys().cloned().collect();
     let frozen_job: Option<FrozenJob> = job_build.map(|job| FrozenJob {
         job,
-        selectors,
-        exclude,
+        selectors: selection.selectors,
+        exclude: selection.exclude,
         settings,
         written,
     });
@@ -345,12 +337,13 @@ pub(super) fn execute_worker<'py>(
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))?,
     )?;
+    let upstream: BTreeMap<String, Vec<String>> = upstream_nodes(snapshot);
     let worker = WorkerBuild::new(
         &owner,
         (
             attached_nodes(&snapshot.input.nodes),
             blocked,
-            upstream_nodes(snapshot),
+            upstream.clone(),
         ),
     )?;
     if let Some(recall) = recall {
@@ -394,12 +387,8 @@ pub(super) fn execute_worker<'py>(
             return Err(error);
         }
         record_compiled_vars(py, (&owner, &frozen), (arguments, input, &project))?;
-        let (request, scope, frozen_job) = command_request(
-            py,
-            (&discovered, &upstream_nodes(snapshot)),
-            arguments,
-            (&owner, compiled),
-        )?;
+        let (request, scope, frozen_job) =
+            command_request(py, (&discovered, &upstream), arguments, (&owner, compiled))?;
         write_stderr(py, "Run inputs verified. Executing frozen selection...\n")?;
         let _rules = RulesAtLoadScope::enter();
         let _reports = discard_reports();
