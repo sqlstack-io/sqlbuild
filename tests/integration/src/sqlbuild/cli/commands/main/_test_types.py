@@ -1520,7 +1520,7 @@ class RunTestsLevelTestCase:
     command_args: tuple[str, ...]
     expected_present: tuple[str, ...]
     expected_absent: tuple[str, ...]
-    local_settings: str | None = None
+    local_settings: str = ""
 
 
 @dataclass(frozen=True)

@@ -8,34 +8,12 @@ import pytest
 
 from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import RunTestsLevelTestCase
-from tests.integration.src.sqlbuild.cli.commands.main.helpers import write_project_files
+from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    run_tests_project_files,
+    write_project_files,
+)
 
 _TEST_RAN: str = "Checks  PASS=1"
-
-
-def _project_files(test_case: RunTestsLevelTestCase) -> dict[str, str]:
-    targets: str = "".join(
-        f"[targets.{name}]\n{test_case.target_settings.get(name, '')}\n" for name in ("dev", "prod")
-    )
-    files: dict[str, str] = {
-        "sqlbuild_project.toml": (
-            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
-            f'[connection]\ndatabase = "demo.duckdb"\n\n{targets}\n[settings]\n{test_case.settings}\n'
-        ),
-        "sql/models/orders.sql": (
-            "MODEL (description 'Orders.', materialized table);\nSELECT 4 AS order_id\n"
-        ),
-        "tests/unit/test_orders.sql": (
-            "TEST();\n\nWITH\n__expected__orders AS (SELECT 4 AS order_id)\nSELECT 1\n"
-        ),
-        "orchestration/jobs/checked_job.toml": (
-            'name = "checked_job"\ndescription = "Orders, tested."\nselect = "orders"\n\n'
-            "[settings]\nrun_tests = true\n"
-        ),
-    }
-    if test_case.local_settings is not None:
-        files["sqlbuild_local.toml"] = f"[settings]\n{test_case.local_settings}\n"
-    return files
 
 
 @pytest.mark.parametrize(
@@ -122,7 +100,14 @@ def test_given_run_tests_at_some_level_when_running_then_the_first_level_that_se
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    write_project_files(project_dir=tmp_path, files=_project_files(test_case))
+    write_project_files(
+        project_dir=tmp_path,
+        files=run_tests_project_files(
+            target_settings=test_case.target_settings,
+            settings=test_case.settings,
+            local_settings=test_case.local_settings,
+        ),
+    )
 
     exit_code: int = main(["--project-dir", str(tmp_path), "--no-color", *test_case.command_args])
     captured: str = "".join(capsys.readouterr())

@@ -897,6 +897,33 @@ def write_project_files(*, project_dir: Path, files: dict[str, str]) -> None:
         _ = path.write_text(contents, encoding="utf-8")
 
 
+def run_tests_project_files(
+    *, target_settings: dict[str, str], settings: str, local_settings: str
+) -> dict[str, str]:
+    """A tested model, targets `dev` and `prod`, and a job that turns tests on."""
+
+    targets: str = "".join(
+        f"[targets.{name}]\n{target_settings.get(name, '')}\n" for name in ("dev", "prod")
+    )
+    return {
+        "sqlbuild_project.toml": (
+            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            f'[connection]\ndatabase = "demo.duckdb"\n\n{targets}\n[settings]\n{settings}\n'
+        ),
+        "sqlbuild_local.toml": f"[settings]\n{local_settings}\n",
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.', materialized table);\nSELECT 4 AS order_id\n"
+        ),
+        "tests/unit/test_orders.sql": (
+            "TEST();\n\nWITH\n__expected__orders AS (SELECT 4 AS order_id)\nSELECT 1\n"
+        ),
+        "orchestration/jobs/checked_job.toml": (
+            'name = "checked_job"\ndescription = "Orders, tested."\nselect = "orders"\n\n'
+            "[settings]\nrun_tests = true\n"
+        ),
+    }
+
+
 EARLY_LINT_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n\n[vars]\nfloor = "2"\n\n'
