@@ -504,6 +504,12 @@ def test_given_cost_history_in_the_loader_schema_when_running_the_janitor_then_i
             selection="source:raw_orders",
             expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
         ),
+        OwnTablesPlanFallbackE2ETestCase(
+            description="a source-only plan under a per-model schema reads state from the loader schema",
+            target_lines='schema = "dev_${CTX:model.schema}"\nloader_schema = "sqlbuild_state"\n',
+            selection="source:raw_orders",
+            expected_listed_schemas=frozenset({"main", "sqlbuild_state"}),
+        ),
     ],
     ids=lambda case: case.description,
 )

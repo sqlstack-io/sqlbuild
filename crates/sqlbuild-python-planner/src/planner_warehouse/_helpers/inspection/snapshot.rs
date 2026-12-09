@@ -14,7 +14,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
-use sqlbuild_analysis::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_MODEL;
 use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_analysis::graph::main::reachable_keys::reachable_keys;
@@ -159,13 +158,11 @@ fn state_database(
     Ok(fallback_location(request)?.0)
 }
 
-/// A `preserve` target that names no place for SQLBuild's own tables has no state to read.
+/// A `preserve` or `${CTX:...}` target that names no place for SQLBuild's own tables has no state to read.
 fn unplaced_state(request: &SnapshotRequest<'_>) -> PyResult<bool> {
     Ok(request.own_tables_location.is_none()
-        && native_field(&request.project, "effective_target_schema")?
-            .extract::<Option<String>>()?
-            .as_deref()
-            == Some(PRESERVE_TARGET_VALUE))
+        && !native_field(&request.project, "effective_target_schema")?.is_none()
+        && target_location(&request.project, "effective_target_schema")?.is_none())
 }
 
 /// Where SQLBuild's own state lives when no selected node names a location: the target's own, or on a `preserve` target where its own tables go.
