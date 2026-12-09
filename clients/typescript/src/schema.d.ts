@@ -2305,7 +2305,7 @@ export interface components {
          * @description Why the server refused a request with a 4xx status other than 401, 403 or 404, whose status already says why and whose body stays minimal.
          * @enum {string}
          */
-        ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unreadable_snapshot" | "rate_limited" | "other";
+        ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */
@@ -3162,12 +3162,9 @@ export interface components {
         HeldBackNode: {
             /** @description The nodes from the root to this one: the upstream member's node next to its root, then this member's own nodes. */
             chain: string[];
-            kind: components["schemas"]["HeldBackKind"];
             node_key: string;
-            /** @description The node the skip started from, as one build names it. */
-            root: string;
-            /** @description The job of the member the root is in. */
-            root_job?: string | null;
+            /** @description The node the skip started from, as one build names it, with its member's job and whether it failed or was not run. */
+            root: components["schemas"]["UpstreamRoot"];
         };
         /** @description What one insert batch did, per table. */
         InsertOutcome: {
@@ -4154,7 +4151,6 @@ export interface components {
         PersonLocationHealth: {
             /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
             observations: components["schemas"]["LocationHealthObservation"][];
-            /** @description Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again. */
             release_refusal?: null | components["schemas"]["ReleaseRefusal"];
             state: components["schemas"]["LocationState"];
             /** @description The target's health as every page shows it: its worst open fact, and whether it stops runs. */
@@ -5371,7 +5367,7 @@ export interface components {
                 [key: string]: string;
             };
             sqb_version: string;
-            /** @description How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded, so older workers still read the execution. */
+            /** @description How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded. */
             upstream_outcomes?: components["schemas"]["UpstreamOutcome"][];
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
@@ -5647,7 +5643,7 @@ export interface components {
          * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "other";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
             /** @description The reason given with the cancel; null until a cancel is requested. */
             cancel_reason?: string | null;
@@ -12807,7 +12803,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Stale generation */
+            /** @description Stale generation, or a snapshot from another SQLBuild release */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13303,8 +13299,6 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    /** @description Comma-separated report fields the server takes: `node-warnings` for a node's warnings on `node_finished`, `reason-codes` for a reason code on `finished` */
-                    "x-sqlbuild-accepts"?: string;
                     [name: string]: unknown;
                 };
                 content: {
