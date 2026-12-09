@@ -7,9 +7,11 @@ import pytest
 from sqlbuild.observability import invocation_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.runtime.query_tags._test_types import (
     InvocationTagsTestCase,
     NestedInvocationTagsTestCase,
+    UserQueryTagScopeTestCase,
 )
 
 
@@ -114,3 +116,29 @@ def test_given_a_worker_scope_when_it_names_the_frozen_command_then_the_outer_jo
         tags: dict[str, str | int] = statement_tags()
 
     assert tags == test_case.expected_tags
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        UserQueryTagScopeTestCase(
+            description="a node's own text is added under user",
+            text="finance-nightly",
+            expected_tags={"app": "sqlbuild", "user": "finance-nightly"},
+        ),
+        UserQueryTagScopeTestCase(
+            description="a node without text adds nothing",
+            text=None,
+            expected_tags={"app": "sqlbuild"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_user_query_tag_scope_when_reading_statement_tags_then_only_its_node_has_the_text(
+    test_case: UserQueryTagScopeTestCase,
+) -> None:
+    with user_query_tag_scope(text="outer"), user_query_tag_scope(text=test_case.text):
+        tags: dict[str, str | int] = statement_tags()
+
+    assert tags == test_case.expected_tags
+    assert statement_tags() == {"app": "sqlbuild"}
