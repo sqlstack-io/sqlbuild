@@ -1,10 +1,12 @@
 //! What a run refused before it planned would have held back, as core's execution graph over the published nodes decides it.
 
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 
 use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
 use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcomes};
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
+use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
 use sqlbuild_orchestration::group_outcomes::models::{
     HeldBackKind, HeldBackNode, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
 };
@@ -12,7 +14,7 @@ use sqlbuild_orchestration::group_outcomes::models::{
 use crate::project_snapshot::main::published_upstream::published_upstream;
 use crate::project_snapshot::models::NativeOrchestrationSnapshot;
 
-/// Each node of `selected` a run refused before it planned would have held back: by how the group's `upstream` members' nodes ended, or by one of `failed`, which failed before anything ran.
+/// Each node of `selected` a run refused before it planned would have held back: by how the group's `upstream` members' nodes ended, a kept load counting as not run since no warehouse says its table stands, or by one of `failed`, which failed before anything ran.
 pub(crate) fn unplanned_held_back(
     snapshot: &NativeOrchestrationSnapshot,
     (upstream, selected): (&[UpstreamOutcome], &BTreeSet<String>),
@@ -20,10 +22,9 @@ pub(crate) fn unplanned_held_back(
 ) -> Vec<HeldBackNode> {
     let graph: ExecutionGraph = published_graph(snapshot, upstream);
     let failures: Vec<UpstreamOutcome> = failed.iter().map(|key| failed_root(key)).collect();
-    let seeds = upstream
-        .iter()
-        .filter(|seed| !selected.contains(&seed.node_key))
-        .chain(&failures);
+    let unasked = |id: &str| Ok::<bool, Infallible>(!id.starts_with("source:"));
+    let Ok((standing, _)) = standing_seeds(upstream, selected, unasked);
+    let seeds = standing.iter().chain(&failures);
     let own = selected.iter().filter(|key| !failed.contains(*key));
     let outcomes: Outcomes = Outcomes::for_graph(&graph);
     held_back(&graph, outcomes, seeds, own.map(String::as_str)).1

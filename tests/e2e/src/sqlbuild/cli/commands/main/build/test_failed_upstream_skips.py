@@ -20,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     FailedUpstreamSkipE2ETestCase,
     NodeKindRegistryTestCase,
     ReadSideFailureE2ETestCase,
+    SoftSkippedLoadAuditE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     FAILED_UPSTREAM_DATABASE,
@@ -167,6 +168,32 @@ def test_given_no_failure_when_building_then_every_node_runs_once(
     assert table_exists(
         db_path=build.project_dir / FAILED_UPSTREAM_DATABASE, table_name="orders_from_bucket"
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SoftSkippedLoadAuditE2ETestCase(
+            description="a round-trip load soft-skipped on a first run leaves its audit unrun",
+            expected_fragments=("reads bucket_orders, which was not built",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_soft_skipped_on_a_first_run_when_building_then_audits_reading_it_skip(
+    tmp_path: Path, test_case: SoftSkippedLoadAuditE2ETestCase
+) -> None:
+    build: FailedUpstreamBuild = run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=failed_upstream_project_files(round_trip=True, extra_trees=("audited",)),
+        command=("--no-color", "build"),
+        env=_FETCH_SKIPS,
+    )
+
+    output: str = build.result.stdout + build.result.stderr
+    assert build.result.returncode == 0, output
+    assert all(fragment in output for fragment in test_case.expected_fragments), output
+    assert "does not exist" not in output, output
 
 
 @pytest.mark.parametrize(
