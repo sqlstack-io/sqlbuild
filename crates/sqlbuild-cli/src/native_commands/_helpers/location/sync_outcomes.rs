@@ -71,16 +71,17 @@ pub(crate) async fn failed_read(
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<LocationMetadataSync>, ControlError> {
     let busy: bool = failure == ReadFailure::Busy;
-    let stage = if busy {
-        WarehouseSyncFailure::Busy
-    } else {
-        WarehouseSyncFailure::Read
-    };
     let unreached: bool = failure.unreached();
+    let slows: bool = !busy && state.slows((failure.page_size(), unreached));
+    let stage = if busy {
+        Some(WarehouseSyncFailure::Busy)
+    } else {
+        (!slows).then_some(WarehouseSyncFailure::Read)
+    };
     let halts: bool = !busy && state.halts((failure.page_size(), unreached));
     tokio::select! {
         result = stopped => { result?; return Ok(None); },
-        () = report_metadata_health(&state, (client, poll), (started, Some(stage), Some((&failure, halts)))) => {},
+        () = report_metadata_health(&state, (client, poll), (started, stage, Some((&failure, halts)))) => {},
     }
     if busy {
         state.next_at = Instant::now() + Duration::from_secs(METADATA_POLL_SECONDS);
@@ -100,6 +101,16 @@ pub(crate) async fn failed_read(
             )
         }
         Some(wait) if shrinks => {
+            if slows {
+                location_warning(
+                    "warehouse sync slow",
+                    format!(
+                        "retrying a smaller page in {}s: {}",
+                        wait.as_secs(),
+                        failure.reason()
+                    ),
+                );
+            }
             format!(
                 " Sync incomplete; retaining mirror and retrying a smaller page in {} s.\n",
                 wait.as_secs()

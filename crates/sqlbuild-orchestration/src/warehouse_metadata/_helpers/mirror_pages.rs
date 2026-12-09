@@ -56,11 +56,12 @@ const MIRROR_TABLES: [&str; 4] = [
 ];
 const CURRENT_SNAPSHOT_SQL: &str =
     "SELECT snapshot_id FROM sqb_current_snapshots WHERE location_id=$1 AND target=$2";
-/// The newest clean sync of today's location invocation, which moves the copy's `synced_at`.
+/// The newest clean sync of today's location invocation, which moves the copy's `synced_at`; a slow read isn't one.
 const NEWEST_CLEAN_SYNC_SQL: &str = "SELECT MAX(occurred_at) AS synced_at FROM recall_events \
     WHERE invocation_id=$1 AND event_type='location_health' AND payload->'report'->>'target'=$2 \
     AND payload->'report'->'health'->>'kind'='warehouse_sync' \
-    AND payload->'report'->'health'->>'failure' IS NULL";
+    AND payload->'report'->'health'->>'failure' IS NULL \
+    AND payload->'report'->'health'->'read_failure' IS NULL";
 
 /// Adds scope, cursor and page size to the parameters, with the SQL after the caller's conditions.
 pub(crate) fn page_tail(
@@ -302,7 +303,8 @@ pub(crate) async fn preview_synced_at(
              FROM recall_events WHERE invocation_id IN ({placeholders}) AND event_type='location_health' \
              AND payload->'report'->>'target'=${target_placeholder} \
              AND payload->'report'->'health'->>'kind'='warehouse_sync' \
-             AND payload->'report'->'health'->>'failure' IS NULL GROUP BY 1, 2, 3"
+             AND payload->'report'->'health'->>'failure' IS NULL \
+             AND payload->'report'->'health'->'read_failure' IS NULL GROUP BY 1, 2, 3"
         ),
         parameters,
     )

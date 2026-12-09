@@ -234,6 +234,15 @@ describe('warehouseSyncOf', () => {
 		expect(toWarehouseConnection(location, []).details).toBeNull();
 	});
 
+	it('shows a slow read retrying a smaller page as no failure and not as a clean sync', () => {
+		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const slow = sync('2026-11-08T12:03:00Z', 'catalog', null, 'no reply within 120 s');
+		const observations = [{ ...slow, report: { ...slow.report, health: { ...slow.report.health, read_failure: { kind: 'timed_out' as const, seconds: 120 } } } }, sync('2026-11-08T12:01:00Z', 'catalog', null)];
+		expect(toWarehouseConnection(location, observations).tables.map((t) => [t.failure, t.lastSyncedAt])).toEqual([[null, '2026-11-08T12:01:00Z']]);
+		const result = warehouseSyncOf(observations, idle);
+		expect([result?.lastSyncedAt, result?.lastError, result?.failing]).toEqual(['2026-11-08T12:01:00Z', null, null]);
+	});
+
 	it('shows a build holding the warehouse file as a wait, not a failure', () => {
 		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const observations = [sync('2026-11-08T12:03:00Z', 'catalog', 'busy'), sync('2026-11-08T12:01:00Z', 'catalog', null)];
