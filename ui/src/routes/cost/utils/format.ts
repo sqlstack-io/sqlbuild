@@ -42,15 +42,40 @@ const PRICE_SOURCE_HELP: Record<PriceSource, string> = {
 	mixed: 'Builds in this period were priced from more than one source.'
 };
 
-/** Change against the period before, or null without a previous figure. */
-export function change(credits: number, previous: number): { text: string; tone: 'up' | 'down' | 'flat' } | null {
-	if (previous <= 0) return null;
-	const pct = Math.round(((credits - previous) / previous) * 100);
-	if (Math.abs(pct) < 3) return { text: '±0%', tone: 'flat' };
-	return { text: `${pct > 0 ? '+' : '−'}${whole.format(Math.abs(pct))}%`, tone: pct > 0 ? 'up' : 'down' };
+/** A percentage means something only when the period before cost at least this share of this one. */
+export const BASELINE = 0.1;
+
+export type Change = {
+	/** The change in dollars (or credits), signed. */
+	delta: string;
+	/** A percentage, "new" when nothing was spent before, or what it was when that was too little for a percentage. */
+	note: string;
+	tone: 'up' | 'down' | 'flat';
+};
+
+/** Change against the period before, dollars first; null when neither period cost anything. */
+export function change(credits: number, previous: number, price: CostPrice | null): Change | null {
+	if (credits <= 0 && previous <= 0) return null;
+	const diff = credits - previous;
+	const amount = money(Math.abs(diff), price);
+	const delta = diff === 0 || amount.startsWith('<') ? `±${money(0, price)}` : `${diff > 0 ? '+' : '−'}${amount}`;
+	const tiny = delta.startsWith('±');
+	if (previous <= 0) return { delta, note: 'new', tone: tiny ? 'flat' : 'up' };
+	if (previous < credits * BASELINE) return { delta, note: `was ${money(previous, price)}`, tone: tiny ? 'flat' : 'up' };
+	const pct = Math.round((diff / previous) * 100);
+	const note = pct === 0 ? '±0%' : `${pct > 0 ? '+' : '−'}${whole.format(Math.abs(pct))}%`;
+	return { delta, note, tone: tiny || Math.abs(pct) < 3 ? 'flat' : pct > 0 ? 'up' : 'down' };
 }
 
-export const sharePct = (part: number, total: number) => (total <= 0 ? '—' : part > 0 && part / total < 0.005 ? '<1%' : `${Math.round((part / total) * 100)}%`);
+/** Both periods, for a change's tooltip. */
+export const changeTitle = (credits: number, previous: number, price: CostPrice | null, days: number) => `${money(credits, price)} in these ${days} days, ${money(previous, price)} in the ${days} days before`;
+
+/** A part's share of the total: the fraction its bar is drawn at, and the same fraction as text. */
+export function shareOf(part: number, total: number): { fraction: number; text: string } {
+	if (total <= 0) return { fraction: 0, text: '—' };
+	const fraction = part / total;
+	return { fraction, text: part > 0 && fraction < 0.005 ? '<1%' : `${Math.round(fraction * 100)}%` };
+}
 
 /** Warehouse time: minutes below an hour, then hours. */
 export function hours(seconds: number): string {
