@@ -10,7 +10,7 @@ use crate::header_metadata::constants::{
 use crate::header_metadata::models::{KeyVocabulary, ParsedAudit};
 use crate::types::{AuthoredNode, NodeKind};
 
-/// `audits` with `composite_unique` and `composite_relationships` for a checked `keys` block.
+/// `audits` with `unique` and `relationships` over the columns of a checked `keys` block.
 pub fn attach_model_key_audits<N: AuthoredNode>(
     mut audits: Vec<ParsedAudit<N>>,
     keys: &N,
@@ -31,7 +31,7 @@ pub fn attach_model_key_audits<N: AuthoredNode>(
     {
         let listed: String = primary.python_str();
         let wanted = key_audit(
-            &vocabulary.composite_unique,
+            &vocabulary.unique,
             vec![(vocabulary.columns.clone(), primary.clone())],
             vocabulary,
         );
@@ -53,7 +53,7 @@ pub fn attach_model_key_audits<N: AuthoredNode>(
         };
         let listed: String = columns.python_str();
         let wanted = key_audit(
-            &vocabulary.composite_relationships,
+            &vocabulary.relationships,
             vec![
                 (vocabulary.columns.clone(), columns.clone()),
                 (vocabulary.to.clone(), to.clone()),

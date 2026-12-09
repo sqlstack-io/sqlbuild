@@ -18,14 +18,12 @@ For `error`-severity audits:
 
 Available everywhere without defining files under `sql/audits/generic/`:
 
-| Audit | Checks | Parameters |
-| --- | --- | --- |
-| `not_null` | Column has no `NULL` values | Column-level only |
-| `unique` | Non-`NULL` values are unique | Column-level only |
-| `accepted_values` | Non-`NULL` values belong to `values` | `values` (list) |
-| `relationships` | Non-`NULL` values exist in target column | `to` (`__ref`/`__source`/`__seed`), `field` |
-| `composite_unique` | Rows are unique across `columns` | `columns` (list) |
-| `composite_relationships` | Rows whose `columns` are all non-`NULL` match a target row on `fields` | `columns` (list), `to`, `fields` (list) |
+| Audit | Checks | Column-level parameters | Model-level parameters |
+| --- | --- | --- | --- |
+| `not_null` | Column has no `NULL` values | none | Not available |
+| `unique` | Rows with no `NULL` key column are unique | none | `columns` (list) |
+| `accepted_values` | Non-`NULL` values belong to `values` | `values` (list) | Not available |
+| `relationships` | Rows with no `NULL` key column match a target row | `to` (`__ref`/`__source`/`__seed`), `field` | `columns` (list), `to`, `fields` (list) |
 
 ```sql
 MODEL (
@@ -40,11 +38,23 @@ MODEL (
 );
 ```
 
-Model-level audits take the combination audits, for example
-`audits [composite_unique (columns [region, order_id])]`. [Declared keys](/docs/concepts/models/keys)
-add these audits for you.
+At model level, `unique` and `relationships` check several columns together. `relationships`
+matches each of `columns` to the field in the same position of `fields`:
 
-Defining a generic audit with a built-in name overrides it with a `P003` warning.
+```sql
+MODEL (
+  materialized table,
+  audits [
+    unique (columns [region, order_id]),
+    relationships (columns [region, customer_id], to __ref("customers"), fields [region, customer_id]),
+  ],
+);
+```
+
+[Declared keys](/docs/concepts/models/keys) add these audits for you.
+
+The built-in names are reserved. A project generic audit named `not_null`, `unique`,
+`accepted_values` or `relationships` fails compilation with `P003`, naming the file to rename.
 
 ## Custom generic audits
 

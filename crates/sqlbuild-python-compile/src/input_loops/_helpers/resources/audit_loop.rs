@@ -60,14 +60,14 @@ const ALWAYS_RUN_KEY: &str = "always_run";
 const COLUMN_ARGUMENT: &str = "column";
 const RELATION_ARGUMENT: &str = "relation";
 const SINGULAR_AUDIT_CODE: &str = "P004";
-const BUILT_IN_SHADOW_CODE: &str = "P003";
+const RESERVED_NAME_CODE: &str = "P003";
 const AUDIT_RESOURCE_TYPE: &str = "audit";
 const MODEL_TARGET: &str = "model";
 const SOURCE_TARGET: &str = "source";
 const SEED_TARGET: &str = "seed";
 
-/// Generic definitions by name, and the warnings for project ones overriding built-ins.
-type Definitions<'a, 'py> = (HashMap<String, Definition<'a>>, Vec<Bound<'py, PyAny>>);
+/// Generic definitions by name: the built-ins and the project's own.
+type Definitions<'a> = HashMap<String, Definition<'a>>;
 
 /// One generic definition: its file row and its only block.
 struct Definition<'a> {
@@ -76,15 +76,15 @@ struct Definition<'a> {
     builtin: bool,
 }
 
-/// Every singular audit, then each owner's attached audits, and the built-in shadow warnings.
+/// Every singular audit, then each owner's attached audits.
 pub(crate) fn attached_audits<'py>(
     model_loop: &NativeModelLoop,
     context: &LoopContext<'_, 'py>,
     inputs: (&[AuditFileRow], Vec<AttachmentOwner<'py>>),
     settings: &AuditSettings,
-) -> PyResult<(Vec<AttachedAudit>, Vec<Bound<'py, PyAny>>)> {
+) -> PyResult<Vec<AttachedAudit>> {
     let (files, owners) = inputs;
-    let (definitions, shadows) = generic_definitions(context, files, &settings.builtins)?;
+    let definitions: Definitions<'_> = generic_definitions(context, files, &settings.builtins)?;
     let scope = AuditScope {
         model_loop,
         context,
@@ -106,16 +106,16 @@ pub(crate) fn attached_audits<'py>(
             )?);
         }
     }
-    Ok((audits, shadows))
+    Ok(audits)
 }
 
-/// `index_generic_audit_definitions` merged over the built-ins, with P003 for each override.
-fn generic_definitions<'a, 'py>(
-    context: &LoopContext<'_, 'py>,
+/// The built-in and project generic definitions; a project one may not reuse a built-in's name.
+fn generic_definitions<'a>(
+    context: &LoopContext<'_, '_>,
     files: &'a [AuditFileRow],
     builtins: &'a [AuditFileRow],
-) -> PyResult<Definitions<'a, 'py>> {
-    let py: Python<'py> = context.host.py();
+) -> PyResult<Definitions<'a>> {
+    let py: Python<'_> = context.host.py();
     let mut project: BTreeMap<String, Definition<'a>> = BTreeMap::new();
     for file in files.iter().filter(|file| file.generic) {
         let [block] = file.blocks.as_slice() else {
@@ -153,8 +153,7 @@ fn generic_definitions<'a, 'py>(
             },
         );
     }
-    let mut shadows: Vec<Bound<'py, PyAny>> = Vec::new();
-    let mut definitions: HashMap<String, Definition<'a>> = HashMap::new();
+    let mut definitions: Definitions<'a> = HashMap::new();
     for builtin in builtins {
         if let Some(block) = builtin.blocks.first() {
             definitions.insert(
@@ -169,38 +168,20 @@ fn generic_definitions<'a, 'py>(
     }
     for (name, definition) in project {
         if definitions.contains_key(&name) {
-            shadows.push(shadow_warning(
-                context,
-                &name,
-                &definition.file.relative_path,
-            )?);
+            let message: String = format!(
+                "{} defines generic audit '{name}', which is a built-in audit name; rename the \
+                 file to give the audit its own name",
+                definition.file.relative_path
+            );
+            return Err(compile_error(
+                context.classes,
+                &message,
+                Some(RESERVED_NAME_CODE),
+            ));
         }
         definitions.insert(name, definition);
     }
-    Ok((definitions, shadows))
-}
-
-/// The P003 warning for a project audit that overrides a built-in one.
-fn shadow_warning<'py>(
-    context: &LoopContext<'_, 'py>,
-    name: &str,
-    relative_path: &str,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = context.host.py();
-    let fields: Bound<'py, PyDict> = PyDict::new(py);
-    fields.set_item("phase", "compile")?;
-    fields.set_item("severity", "warning")?;
-    fields.set_item("code", BUILT_IN_SHADOW_CODE)?;
-    fields.set_item(
-        "message",
-        format!("project audit '{name}' overrides built-in audit '{name}'"),
-    )?;
-    fields.set_item("path", context.classes.path_class.call1((relative_path,))?)?;
-    fields.set_item(
-        "help",
-        "rename the project audit if this override is unintended",
-    )?;
-    context.classes.compiler_diagnostic.call((), Some(&fields))
+    Ok(definitions)
 }
 
 /// The loop, its context and the settings each audit is attached with.

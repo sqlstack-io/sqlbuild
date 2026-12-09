@@ -53,9 +53,9 @@ MODEL (
 
 | Entry | Adds |
 | --- | --- |
-| `primary [a, b]` | `not_null` on each column and `composite_unique` over all of them |
+| `primary [a, b]` | `not_null` on each column and `unique (columns [a, b])` |
 | `primary [a]` | `not_null` and `unique` on the column |
-| `foreign [(columns [...], to ..., fields [...])]` | `composite_relationships` over the columns |
+| `foreign [(columns [...], to ..., fields [...])]` | `relationships` with the same `columns`, `to` and `fields` |
 
 A one-column key may use either form. A foreign key in the `keys` block lists its local `columns`
 and the target's `fields` in matching order.
@@ -90,8 +90,7 @@ This runs one `unique` audit on `order_id`, at `error` severity.
   `keys`.
 - A primary key column must be one of the model's own columns, not one inherited from its
   `model_schema`. An inherited column can still declare `references`.
-- `composite_unique` treats `NULL` as a value, so two rows that are both `NULL` in the same key
-  column count as a duplicate.
-- `composite_relationships` skips rows where any local column is `NULL`, like `relationships`.
-- Both audits are also available on their own. See
+- `unique` and `relationships` skip rows where any key column is `NULL`. The `not_null` audits on
+  primary key columns catch those rows.
+- Both audits also work on their own, at column or model level. See
   [Built-in generic audits](../audits.md#built-in-generic-audits).

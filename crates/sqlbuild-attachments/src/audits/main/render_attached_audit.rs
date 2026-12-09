@@ -1,7 +1,7 @@
 //! Attached generic audit rendering: argument merge, SQL, severity and run scope.
 
 use crate::audits::_helpers::rendering::{
-    combination_arguments, merged_arguments, policies, rendered, unreferenced_relationship_target,
+    key_arguments, merged_arguments, policies, rendered, unreferenced_relationship_target,
     unused_argument,
 };
 use crate::audits::models::{ArgumentValue, AuditAttachment, AuditRendering, RenderedAudit};
@@ -15,7 +15,7 @@ pub fn render_attached_audit(
 ) -> AuditRendering {
     let rendering = || -> Result<RenderedAudit, String> {
         let mut arguments: Vec<(String, ArgumentValue)> = merged_arguments(attachment)?;
-        let derived: Vec<(String, ArgumentValue)> = combination_arguments(attachment, &arguments)?;
+        let derived: Vec<(String, ArgumentValue)> = key_arguments(attachment, &arguments)?;
         arguments.extend(derived);
         let sql_body: String = rendered(attachment, &attachment.sql_body, &arguments, syntax)?;
         let evidence_sql: Option<String> = attachment

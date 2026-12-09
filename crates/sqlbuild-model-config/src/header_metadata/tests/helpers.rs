@@ -228,8 +228,6 @@ pub(super) fn vocabulary() -> crate::header_metadata::models::KeyVocabulary<Valu
         not_null: Value::Str("not_null"),
         unique: Value::Str("unique"),
         relationships: Value::Str("relationships"),
-        composite_unique: Value::Str("composite_unique"),
-        composite_relationships: Value::Str("composite_relationships"),
         to: Value::Str("to"),
         field: Value::Str("field"),
         columns: Value::Str("columns"),

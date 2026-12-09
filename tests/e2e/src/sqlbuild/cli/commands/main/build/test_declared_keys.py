@@ -38,7 +38,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             customer_rows=f"{CLEAN_ORDER_KEY_CUSTOMERS}, ('eu', 1)",
             order_rows=CLEAN_ORDER_KEY_ORDERS,
             expected_exit_code=1,
-            expected_failed_audits=("composite_unique",),
+            expected_failed_audits=("unique",),
             expected_order_key_audit_runs=0,
         ),
         DeclaredKeysBuildE2ETestCase(
@@ -46,7 +46,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             customer_rows=CLEAN_ORDER_KEY_CUSTOMERS,
             order_rows=f"{CLEAN_ORDER_KEY_ORDERS}, (4, 'us', 7)",
             expected_exit_code=1,
-            expected_failed_audits=("composite_relationships",),
+            expected_failed_audits=("relationships",),
             expected_order_key_audit_runs=1,
         ),
         DeclaredKeysBuildE2ETestCase(

@@ -15,7 +15,7 @@ MODEL (
     ],
   ),
   audits [
-    composite_unique (columns [order_id, line_number], severity warn),
+    unique (columns [order_id, line_number], severity warn),
   ],
 );
 
