@@ -189,3 +189,10 @@ pub(crate) struct RepublishCliTestCase {
     pub(crate) expected_warnings: usize,
     pub(crate) expected_stderr: &'static str,
 }
+
+/// A standalone server's `[server]` section, and how many of two slow-request lines it logs for a person's quick read.
+pub(crate) struct SlowRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) server_section: &'static str,
+    pub(crate) expected_lines: usize,
+}

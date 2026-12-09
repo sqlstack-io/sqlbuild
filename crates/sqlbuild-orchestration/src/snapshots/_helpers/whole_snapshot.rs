@@ -3,9 +3,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use std::sync::atomic::Ordering;
+
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
+use crate::health::main::note_request::note_request;
 use crate::snapshots::_helpers::reading::read_nodes;
 use crate::snapshots::constants::{
     DECODED_BODY_EXPANSION, SNAPSHOT_DECODE_BUDGET_MIB, SNAPSHOT_NODE_CACHE_ENTRIES,
@@ -45,11 +48,20 @@ pub(crate) async fn read_budgeted(
     let permits = u32::try_from(estimate)
         .unwrap_or(u32::MAX)
         .clamp(1, SNAPSHOT_DECODE_BUDGET_MIB);
+    let waited: std::time::Instant = std::time::Instant::now();
     let _reserved = cache
         .budget
         .acquire_many(permits)
         .await
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    note_request(|timings| {
+        let micros = u64::try_from(waited.elapsed().as_micros()).unwrap_or(u64::MAX);
+        timings
+            .decode_wait_micros
+            .fetch_add(micros, Ordering::Relaxed);
+        timings.decoded.0.fetch_add(count as u64, Ordering::Relaxed);
+        timings.decoded.1.fetch_add(compressed, Ordering::Relaxed);
+    });
     let mut nodes: BTreeMap<String, SnapshotNode> = BTreeMap::new();
     let mut after: Option<String> = None;
     loop {

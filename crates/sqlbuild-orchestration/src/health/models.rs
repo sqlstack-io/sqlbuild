@@ -518,3 +518,28 @@ impl SessionCutOffs {
         }
     }
 }
+
+/// Where one API request's time went, gathered by the code it runs while it runs.
+#[derive(Debug, Default)]
+pub(crate) struct RequestTimings {
+    /// The route template the request matched, such as `/api/runs/{run_id}`.
+    pub(crate) route: Mutex<Option<String>>,
+    /// The person the request was authenticated as.
+    pub(crate) person_id: Mutex<Option<Uuid>>,
+    /// Control store statements, and the microseconds they took.
+    pub(crate) store: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// Microseconds spent waiting for the snapshot decode budget.
+    pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
+    /// Snapshot nodes decoded, and their compressed bytes.
+    pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+}
+
+/// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlowRequestLimit(pub std::time::Duration);
+
+impl Default for SlowRequestLimit {
+    fn default() -> Self {
+        Self(crate::health::constants::DEFAULT_SLOW_REQUEST)
+    }
+}

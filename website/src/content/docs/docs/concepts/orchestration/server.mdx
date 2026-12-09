@@ -38,7 +38,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `slow_request_ms` (`1000`) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -223,6 +223,23 @@ after 90s silent), and event webhooks. If the control database is unreachable at
 server still answers `/livez`, `/api/health`, and the UI Status page, returning `503` for API calls
 until the database reconnects. PostgreSQL server sessions enforce a 5-minute statement timeout and
 2-minute idle-in-transaction timeout (30 minutes for migrations and publications).
+
+### Find slow API requests
+
+The server writes one line to its log for each API request that takes `slow_request_ms` (default
+`1000`) or longer, with where the time went. Set it to `0` to log every request.
+
+```text
+slow_request method=GET route=/api/control/locations/{location_id}/targets/{target}/nodes path=/api/control/locations/0193.../targets/prod/nodes status=200 duration_ms=1840 bytes=482113 person=0192... request=0193... decode_wait_ms=1210 decoded_nodes=3 decoded_mib=41.7 store_statements=4 store_ms=35
+```
+
+| Field | Meaning |
+| --- | --- |
+| `route`, `path` | The route template and the requested path; query strings are never logged |
+| `person`, `request` | The signed-in person's ID and the response's `x-request-id`, or `-` |
+| `decode_wait_ms` | Time spent waiting while other reads used the server's memory budget for reading snapshots |
+| `decoded_nodes`, `decoded_mib` | Snapshot nodes the request read, and their compressed size |
+| `store_statements`, `store_ms` | Control database statements the request ran, and their total time |
 
 ### Receive platform events
 

@@ -1,5 +1,8 @@
 //! Execute inside an owned transaction, without blocking an async runtime on SQLite.
 
+use std::sync::atomic::Ordering;
+
+use crate::health::main::note_request::note_request;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
 use crate::store::errors::ControlError;
@@ -14,6 +17,7 @@ pub(crate) async fn query(
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     #[cfg(test)]
     crate::store::_helpers::statement_count::count_statement();
+    let started: std::time::Instant = std::time::Instant::now();
     let connection = transaction
         .connection
         .take()
@@ -47,5 +51,10 @@ pub(crate) async fn query(
             result?
         }
     };
+    note_request(|timings| {
+        timings.store.0.fetch_add(1, Ordering::Relaxed);
+        let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        timings.store.1.fetch_add(micros, Ordering::Relaxed);
+    });
     Ok((transaction, rows))
 }
