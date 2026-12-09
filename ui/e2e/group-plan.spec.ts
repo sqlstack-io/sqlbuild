@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 // those waiting for it; and the job that couldn't be planned is a click away from the failure line.
 
 const GROUP = 'deep_nightly_job_group';
-const PLAN = `/plan?mock&deepgroup&cmd=${encodeURIComponent(`sqb build --select job:${GROUP}`)}`;
+const PLAN = `/plan?mock&deepgroup&cmd=${encodeURIComponent(`sqb build --select job_group:${GROUP}`)}`;
 
 /** The fixture's shape, written out again: members per stage, and each member's waits on the stage before. */
 const SIZES = [3, 20, 4, 4, 3, 3, 2, 2, 2, 2, 1, 1];

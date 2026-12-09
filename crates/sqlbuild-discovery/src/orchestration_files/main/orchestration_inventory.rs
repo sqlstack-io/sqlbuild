@@ -9,7 +9,7 @@ use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::_helpers::references::check_references;
 use crate::orchestration_files::constants::{GROUPS_DIRECTORY, JOBS_DIRECTORY};
 use crate::orchestration_files::models::{
-    GroupFile, JobFile, OrchestrationFailure, OrchestrationInventory, PythonModules,
+    JobFile, JobGroupFile, OrchestrationFailure, OrchestrationInventory, PythonModules,
 };
 use crate::tree::models::ProjectTree;
 
@@ -23,7 +23,7 @@ pub fn orchestration_inventory(
     }
     check_top_level(tree)?;
     let jobs: Vec<(String, JobFile)> = read_toml_files(tree, JOBS_DIRECTORY, read_job_file)?;
-    let groups: Vec<(String, GroupFile)> =
+    let groups: Vec<(String, JobGroupFile)> =
         read_toml_files(tree, GROUPS_DIRECTORY, read_group_file)?;
     let PythonModules {
         calendars,

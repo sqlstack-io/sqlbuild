@@ -32,7 +32,7 @@ test("a sensor gets one run_failed for the group run, naming each root failure a
 	const received = join(dirname(server.gate), `run-failed-${groupRunId}.json`);
 	await server.until("the sensor to receive the group run's run_failed", async () => existsSync(received));
 	const event = JSON.parse(readFileSync(received, 'utf8'));
-	expect(event.run_kind).toBe('group');
+	expect(event.run_kind).toBe('job_group');
 	expect(event.root_failure_count).toBe(2);
 	expect(
 		(event.root_failures as RootFailure[]).map((f) => [f.job_key, name(f.node_key), f.blocked_jobs, f.blocked_nodes.map(name), f.blocked_node_count])

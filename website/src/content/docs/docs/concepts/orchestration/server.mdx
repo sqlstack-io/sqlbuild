@@ -248,11 +248,11 @@ retries every 5s and marks webhook forwarding degraded). Set
 | `control_session_cut_off` | Control DB terminated an overdue/idle session | `idle`, `cut_at`, `error` |
 | `recall_prune_soon` | Oldest run waiting for a target's Recall store is halfway to deletion | `location_id`, `target`, `missing`, `oldest_missing_at`, `prunes_at` |
 | `recall_run_lost` | A run's log was deleted before the target's Recall store held it | `location_id`, `target`, `run_id`, `job_key`, `ended_at` |
-| `version_skipped` | A group member started on an older snapshot than one published since | `location_id`, `target`, `group_run_id`, `run_id`, `job_key`, `skipped_generation`, `started_generation`, `reason_code`, `message` |
+| `version_skipped` | A job group member started on an older snapshot than one published since | `location_id`, `target`, `job_group_run_id`, `run_id`, `job_key`, `skipped_generation`, `started_generation`, `reason_code`, `message` |
 
 #### Fields of `run_failed`
 
-A failed group run emits one `run_failed` with `run_kind: "group"` (using `root_failures` to group
+A failed job group run emits one `run_failed` with `run_kind: "job_group"` (using `root_failures` to group
 causes and blocked jobs) plus one per failed member job. `run_failed` is delivered to the webhook
 and [`platform_event` sensors](/docs/concepts/orchestration/sensors).
 
@@ -264,7 +264,7 @@ member held it back. `run_blocked` reaches only
 
 | Field | Meaning |
 | --- | --- |
-| `run_id`, `run_kind`, `job_key`, `location_id`, `target`, `outcome` | Run identity (`job`, `group`, or `adhoc`; `job_key` is `null` for ad-hoc) and target |
+| `run_id`, `run_kind`, `job_key`, `location_id`, `target`, `outcome` | Run identity (`job`, `job_group`, or `adhoc`; `job_key` is `null` for ad-hoc) and target |
 | `url` | UI link to the run (`null` without a sign-in origin) |
 | `trigger` | `{ kind, name, person }` (`schedule`, `sensor`, `manual`, or `api`) |
 | `started_at`, `ended_at`, `duration_ms` | Execution timing (`null` if never started) |

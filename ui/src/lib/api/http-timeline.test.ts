@@ -42,7 +42,7 @@ function schedule(id: string, job: string, overrides: Partial<W['TriggerRecord']
 
 const jobs = [
 	{ job_key: 'orders_daily', kind: 'job' },
-	{ job_key: 'nightly', kind: 'group' }
+	{ job_key: 'nightly', kind: 'job_group' }
 ] as W['JobRecord'][];
 
 describe('timeline', () => {
@@ -86,7 +86,7 @@ describe('timeline', () => {
 		const projected = timeline.bars.filter((b) => b.status === 'projected');
 		expect(projected).toEqual([
 			{ runId: null, jobKey: 'orders_daily', kind: 'job', origin: 'schedule', status: 'projected', triggerName: 'orders_daily_hourly', start: '2026-11-09T11:30:00Z', end: '2026-11-09T11:34:00.000Z' },
-			{ runId: null, jobKey: 'nightly', kind: 'group', origin: 'schedule', status: 'projected', triggerName: 'nightly_hourly', start: '2026-11-09T11:45:00Z', end: '2026-11-09T11:46:00.000Z' }
+			{ runId: null, jobKey: 'nightly', kind: 'job_group', origin: 'schedule', status: 'projected', triggerName: 'nightly_hourly', start: '2026-11-09T11:45:00Z', end: '2026-11-09T11:46:00.000Z' }
 		]);
 	});
 

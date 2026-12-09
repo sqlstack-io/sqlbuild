@@ -95,7 +95,7 @@
 <ListToolbar
 	loading={jobs.data === undefined}
 	bind:query
-	placeholder="Search jobs and groups"
+	placeholder="Search jobs and job groups"
 	total="{filtered.length} of {all.length}"
 	counts={[
 		{ tone: 'var(--sb-success)', count: scheduledCount, label: 'start automatically' },
@@ -108,7 +108,7 @@
 			options={[
 				{ value: 'all', label: 'All', count: all.length },
 				{ value: 'job', label: 'Jobs', count: byKind.get('job') ?? 0 },
-				{ value: 'group', label: 'Groups', count: byKind.get('group') ?? 0 }
+				{ value: 'job_group', label: 'Job groups', count: byKind.get('job_group') ?? 0 }
 			]}
 		/>
 		<ChoiceFilter
@@ -133,7 +133,7 @@
 				<tr onclick={(e) => openRow(e, `/jobs/${j.key}`)}>
 					<td>
 						<div class="cell-name">
-							{#if j.kind === 'group'}<LayersIcon size={15} strokeWidth={1.75} />{:else}<WorkflowIcon size={15} strokeWidth={1.75} />{/if}
+							{#if j.kind === 'job_group'}<LayersIcon size={15} strokeWidth={1.75} />{:else}<WorkflowIcon size={15} strokeWidth={1.75} />{/if}
 							<div class="job-name min-w-0">
 								<a class="one-line" href={to(`/jobs/${j.key}`)} title={j.key}>{j.key}</a>
 								<div class="cell-desc" title={j.description}>{j.description}</div>
@@ -142,7 +142,7 @@
 					</td>
 					{#if showSelection}
 						<td>
-							{#if j.kind === 'group'}
+							{#if j.kind === 'job_group'}
 								<FittingItems items={j.members ?? []} label="members">
 									{#snippet item(member)}<span class="sb-tag pill" title={member}>{member}</span>{/snippet}
 								</FittingItems>

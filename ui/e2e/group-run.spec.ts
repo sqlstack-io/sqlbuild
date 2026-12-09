@@ -26,7 +26,7 @@ const ADDED_NODES = 20 * 75;
 
 function server(jobs: string[], models?: number): { fake: FakeControl; run: FakeGroupRun } {
 	const fake = new FakeControl({
-		shop: { jobs: [...jobs.map((key) => ({ key, kind: 'job' as const, concurrency: null, limit: 4 })), { key: GROUP, kind: 'group', concurrency: null, limit: 4 }] }
+		shop: { jobs: [...jobs.map((key) => ({ key, kind: 'job' as const, concurrency: null, limit: 4 })), { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] }
 	});
 	return { fake, run: fake.startGroupRun(GROUP, models) };
 }
@@ -201,7 +201,7 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await nodes.click();
 
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([
-		{ run_id: expect.stringMatching(/^[0-9a-f-]{36}$/), group_run_id: run.id, job_key: 'stage_orders', scope: 'unfinished_nodes', reason: 'Retried from the web UI' }
+		{ run_id: expect.stringMatching(/^[0-9a-f-]{36}$/), job_group_run_id: run.id, job_key: 'stage_orders', scope: 'unfinished_nodes', reason: 'Retried from the web UI' }
 	]);
 	// The attempt is queued inside the group run, so the job has nothing left to retry and the button goes.
 	expect(run.members.at(-1)).toMatchObject({ jobKey: 'stage_orders', retry: { of: failing.id, attempt: 2 }, nodes: { [broken]: 'pending', [held]: 'pending' } });
@@ -1247,13 +1247,13 @@ test('a group run whose jobs all started on a newer version than its own counts 
 	await expect(note).toHaveClass(/\bwarn\b/);
 
 	run.skippedVersions = [
-		{ generation: 3, job_key: 'load_orders', reason_code: 'group_removed', message: 'removes the group nightly' },
-		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the group nightly' }
+		{ generation: 3, job_key: 'load_orders', reason_code: 'group_removed', message: 'removes the job group nightly' },
+		{ generation: 3, job_key: 'stage_orders', reason_code: 'group_removed', message: 'removes the job group nightly' }
 	];
 	await page.reload();
-	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the group', { timeout: 20_000 });
+	await expect(note).toHaveText('2 jobs kept v2 · v3 removes the job group', { timeout: 20_000 });
 	await note.click();
-	await expect(page.getByText('Not used: removes the group nightly')).toHaveCount(1);
+	await expect(page.getByText('Not used: removes the job group nightly')).toHaveCount(1);
 });
 
 test('a group run names the jobs a failure held back, says on each row what held it, and its +N shows them all; idle ticks stay within budget', async ({ page }) => {

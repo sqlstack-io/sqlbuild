@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
 use crate::runs::models::{
-    GroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    JobGroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -295,13 +295,13 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
         Ok(selected.difference(&excluded).cloned().collect())
     }
 
-    /// `build job:<group>` or `build job:<group>,<narrowing>` alone: each member as `build job:<member>`, narrowed the same way.
+    /// `build job_group:<group>` or `build job_group:<group>,<narrowing>` alone: each member as `build job:<member>`, narrowed the same way.
     fn grouped_build(
         &self,
         command: &[String],
-    ) -> Result<Option<crate::runs::types::GroupedBuild>, String> {
+    ) -> Result<Option<crate::runs::types::JobGroupBuild>, String> {
         let named = match command {
-            [verb, token] if verb == "build" => token.strip_prefix("job:"),
+            [verb, token] if verb == "build" => token.strip_prefix("job_group:"),
             _ => None,
         };
         let (group, narrowing) = match named.map(|named| named.split_once(',')) {
@@ -320,7 +320,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     )
                 })
                 .collect();
-            crate::runs::types::GroupedBuild::Members(group.to_owned(), commands)
+            crate::runs::types::JobGroupBuild::Members(group.to_owned(), commands)
         }))
     }
 
@@ -469,7 +469,9 @@ impl ExactKeyPublication {
                 std::iter::once(bare.to_owned()).collect()
             }
             None => {
-                let name: Option<&str> = bare.strip_prefix("job:");
+                let name: Option<&str> = bare
+                    .strip_prefix("job:")
+                    .or_else(|| bare.strip_prefix("job_group:"));
                 if let Some(conflict) = name.and_then(|name| self.warehouse_conflict(name)) {
                     return Err(conflict);
                 }
@@ -794,6 +796,14 @@ pub(crate) struct StoredRequestTestCase {
     pub(crate) expected_outcomes: (bool, RunOrigin, RunStatus, RunStatus),
 }
 
+/// A job group run whose stored request an earlier release wrote with kind `group`.
+pub(crate) struct StoredJobGroupRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The member job the group's first claim runs, and whether that claim is the group's.
+    pub(crate) expected_claim: (&'static str, bool),
+}
+
 /// One run node as the run's node list reads it back.
 pub(crate) type NodeResultRow = (
     &'static str,
@@ -1062,7 +1072,7 @@ pub(crate) struct FailedMemberCancelTestCase {
     /// Replaying the cancel once a person retried the member: whether it applied again.
     pub(crate) expected_replay: Result<bool, &'static str>,
     /// The group run's root failures: the failed attempt's nodes, though its retries were cancelled.
-    pub(crate) expected_root_failures: Vec<GroupRootFailure>,
+    pub(crate) expected_root_failures: Vec<JobGroupRootFailure>,
 }
 
 /// A person's cancel of a member's later attempt after the member failed and its retry recovered.

@@ -111,7 +111,7 @@ pub(crate) async fn run_family_in(
         runs.retain(|run| {
             run.last_event_storage_id > since
                 || (!run.status.is_terminal()
-                    && (run.kind == RunKind::Group
+                    && (run.kind == RunKind::JobGroup
                         || run.status != RunStatus::Queued
                         || claimed.contains(&run.run_id)))
         });

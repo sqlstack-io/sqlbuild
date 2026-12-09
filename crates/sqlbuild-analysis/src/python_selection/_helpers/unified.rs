@@ -6,8 +6,8 @@ use sqlbuild_core::text::main::glob_match::glob_match;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::definition_changes::constants::PYTHON_NODE_KINDS;
-use crate::graph::constants::JOBPATH_KIND;
 use crate::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
+use crate::graph::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
 use crate::graph::errors::SelectorError;
 use crate::graph::main::build_resources::build_resources;
 use crate::graph::main::parse_selector::parse_selector;
@@ -429,7 +429,7 @@ fn single_side(context: &SelectionContext<'_>, raw: &str) -> Resolved {
         TEST_KIND => return Err(unit_test_error(raw)),
         PATH_KIND => resolve_path(context, raw, &value)?,
         SEED_KIND | SOURCE_KIND | LOAD_KIND => resolve_sql(context, raw)?,
-        JOB_KIND | JOBPATH_KIND => resolve_job(context, raw)?,
+        JOB_KIND | JOB_GROUP_KIND | JOBPATH_KIND => resolve_job(context, raw)?,
         kind if RUN_SELECTOR_KINDS.contains(&kind) => resolve_job(context, raw)?,
         AUDIT_KIND => resolve_sql(context, raw)?,
         ASSET_KIND | LOADER_KIND | CHECK_KIND => {

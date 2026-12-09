@@ -548,7 +548,7 @@ def test_given_a_job_concurrency_when_building_then_its_nodes_never_exceed_it(
         ),
         JobOutputTestCase(
             description="naming a group applies each job's settings to its own models",
-            command_args=("plan", "--json", "--select", "job:events_job_group"),
+            command_args=("plan", "--json", "--select", "job_group:events_job_group"),
             expected_exit_code=0,
             expected_present=('"full_refresh_jobs": [\n    "events_job"\n  ]',),
             expected_absent=("refund_events_job",),

@@ -5,13 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::declarations::_helpers::group_waits::{
     cycle_path, member_waits, named_cycle, strongly_connected,
 };
-use crate::declarations::models::{GroupCycle, GroupWaits};
+use crate::declarations::models::{JobGroupCycle, JobGroupWaits};
 
 /// Each member waits for every other member that builds a node its nodes read, unless it builds that node too.
 pub fn group_wait_graph(
     selections: &BTreeMap<String, BTreeSet<String>>,
     deps: &BTreeMap<String, BTreeSet<String>>,
-) -> GroupWaits {
+) -> JobGroupWaits {
     let mut owners: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for (name, selection) in selections {
         for key in selection {
@@ -28,7 +28,7 @@ pub fn group_wait_graph(
             reasons.insert((name.clone(), dependency), reason);
         }
     }
-    let mut cycles: Vec<GroupCycle> = Vec::new();
+    let mut cycles: Vec<JobGroupCycle> = Vec::new();
     for members in strongly_connected(&edges) {
         cycles.push(named_cycle(
             &cycle_path(&members, &edges),
@@ -36,7 +36,7 @@ pub fn group_wait_graph(
             &owners,
         ));
     }
-    GroupWaits {
+    JobGroupWaits {
         edges,
         reasons,
         cycles,

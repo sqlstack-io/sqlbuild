@@ -1,7 +1,7 @@
 // A deep job group with long job names, for the group Plan page's layout test: twelve stages, one of
 // twenty members, each member named like a generated job (35 characters and more) and declared in nested
 // folders, and one member the location couldn't plan. Turned on with `?mock&deepgroup`; plan it with
-// `sqb build --select job:deep_nightly_job_group`. Pure apart from wrapping the client it is given.
+// `sqb build --select job_group:deep_nightly_job_group`. Pure apart from wrapping the client it is given.
 
 import type { ApiClient } from '../client';
 import type { GroupPlanMember, Job, JobDetail, JobGroupMember, PlanResult, WaitReason } from '../types';
@@ -38,8 +38,8 @@ function deepShape(): Shape {
 /** Where a member is declared: a folder per area, nested under the stage's layer. */
 const fileOf = (stage: number, jobKey: string) => `jobs/nightly/${stage < 4 ? 'early' : 'late'}/${AREAS[stage]}/${jobKey}.py`;
 
-const usesGroup = (command: readonly string[]) => command.some((t) => t.includes(`job:${DEEP_GROUP}`));
-const asBigGroup = (command: readonly string[]) => command.map((t) => t.replaceAll(`job:${DEEP_GROUP}`, `job:${BIG_GROUP}`));
+const usesGroup = (command: readonly string[]) => command.some((t) => t.includes(`job_group:${DEEP_GROUP}`));
+const asBigGroup = (command: readonly string[]) => command.map((t) => t.replaceAll(`job_group:${DEEP_GROUP}`, `job_group:${BIG_GROUP}`));
 
 export function deepGroup(client: ApiClient): ApiClient {
 	const shape = deepShape();

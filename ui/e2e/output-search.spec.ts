@@ -12,7 +12,7 @@ const NEEDLES = [3_000, 9_000, 15_000, 19_950];
 
 test("a large output's search says how many lines match in all, counted a part at a time", async ({ page }) => {
 	const fake = new FakeControl({
-		shop: { jobs: [{ key: 'orders_job', kind: 'job', concurrency: null, limit: 4 }, { key: 'nightly', kind: 'group', concurrency: null, limit: 4 }] }
+		shop: { jobs: [{ key: 'orders_job', kind: 'job', concurrency: null, limit: 4 }, { key: 'nightly', kind: 'job_group', concurrency: null, limit: 4 }] }
 	});
 	const member = fake.startGroupRun('nightly').members[0];
 	for (const key of Object.keys(member.nodes)) member.nodes[key] = 'success';

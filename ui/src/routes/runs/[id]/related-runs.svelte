@@ -20,7 +20,7 @@
 	const related = $derived.by((): Related[] => {
 		if (!d) return [];
 		return [
-			...(d.parent ? [{ role: 'Group run', run: d.parent }] : []),
+			...(d.parent ? [{ role: 'Job group run', run: d.parent }] : []),
 			...(d.rerunOf ? [{ role: 'Rerun of', run: d.rerunOf }] : []),
 			...d.reruns.map((run) => ({ role: 'Rerun', run })),
 			...d.children.map((run) => ({ role: 'Job run', run }))

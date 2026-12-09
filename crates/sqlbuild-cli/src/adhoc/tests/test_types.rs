@@ -1,6 +1,6 @@
 //! Table rows for the ad-hoc planner.
 
-use sqlbuild_orchestration::runs::types::GroupedBuild;
+use sqlbuild_orchestration::runs::types::JobGroupBuild;
 
 /// A command, and the exact keys and settings it plans to, or a fragment of its refusal.
 pub(super) struct AdhocPlanTestCase {
@@ -88,5 +88,5 @@ pub(crate) struct GroupMemberCommandTestCase {
     pub(crate) description: &'static str,
     pub(crate) command: &'static [&'static str],
     /// `None` when the command is no build or resolves to no group.
-    pub(crate) expected_grouping: Option<GroupedBuild>,
+    pub(crate) expected_grouping: Option<JobGroupBuild>,
 }

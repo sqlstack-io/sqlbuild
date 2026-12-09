@@ -38,19 +38,22 @@ describe('the plan page command line', () => {
 	it('narrows a job run by intersecting every selector with the job, as sqb build would select it', () => {
 		expect(jobBuildTokens('nightly', parseCommand('sqb build --exclude customers'))).toEqual(['build', '--select', 'job:nightly', '--exclude', 'customers']);
 		expect(jobBuildTokens('nightly', parseCommand('sqb build orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
+		expect(jobBuildTokens('daily', parseCommand('sqb build orders'), true)).toEqual(['build', '--select', 'job_group:daily,orders']);
 	});
 
 	it("reads the job a command runs from the command alone, and only a build within one job with a job run's options", () => {
 		const job = (text: string) => commandJob(parseCommand(text));
-		expect(job('sqb build --select job:nightly')).toEqual({ job: 'nightly', narrowing: parseCommand('sqb build') });
+		expect(job('sqb build --select job:nightly')).toEqual({ job: 'nightly', jobGroup: false, narrowing: parseCommand('sqb build') });
+		expect(job('sqb build --select job_group:daily,orders')).toEqual({ job: 'daily', jobGroup: true, narrowing: parseCommand('sqb build --select orders') });
 		expect(job('sqb build --select job:nightly,orders job:nightly,+tag:finance --exclude customers --full-refresh')).toEqual({
 			job: 'nightly',
+			jobGroup: false,
 			narrowing: parseCommand('sqb build --select orders +tag:finance --exclude customers --full-refresh')
 		});
 		// The whole job named beside a narrowing is the whole job.
 		expect(job('sqb build --select job:nightly job:nightly,orders')?.narrowing.select).toEqual([]);
 		// A selector beyond the job, a second job, another verb or an option a job run doesn't take: an ad-hoc build.
-		for (const text of ['sqb build --select job:nightly orders', 'sqb build --select job:nightly job:hourly', 'sqb build --select job:nightly_extra,orders job:nightly', 'sqb test --select job:nightly', 'sqb build --select job:nightly --warehouse WH_S', 'sqb build --select job:nightly+', 'sqb build --select job:nightly,', 'sqb build']) {
+		for (const text of ['sqb build --select job:nightly orders', 'sqb build --select job:nightly job:hourly', 'sqb build --select job_group:daily job:daily', 'sqb build --select job:nightly_extra,orders job:nightly', 'sqb test --select job:nightly', 'sqb build --select job:nightly --warehouse WH_S', 'sqb build --select job:nightly+', 'sqb build --select job:nightly,', 'sqb build']) {
 			expect(job(text), text).toBeNull();
 		}
 	});

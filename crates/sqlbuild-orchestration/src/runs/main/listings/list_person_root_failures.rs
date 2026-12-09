@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::runs::models::GroupRootFailure;
+use crate::runs::models::JobGroupRootFailure;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
@@ -15,6 +15,6 @@ pub async fn list_person_root_failures(
     person: (&AuditContext, Uuid),
     run: (Uuid, &str, Uuid),
     default_role: DefaultRole,
-) -> Result<Option<Vec<GroupRootFailure>>, ControlError> {
+) -> Result<Option<Vec<JobGroupRootFailure>>, ControlError> {
     person_run_read(store, (person, run), default_role, root_failures).await
 }

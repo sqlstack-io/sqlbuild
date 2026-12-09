@@ -143,7 +143,7 @@ pub(crate) async fn publish_run_failure(
     let causes;
     (transaction, causes) = run_root_causes(transaction, request.run_id).await?;
     let mut skipped_versions: Vec<SkippedVersion> = Vec::new();
-    if run_kind == RunKind::Group {
+    if run_kind == RunKind::JobGroup {
         let mut skips;
         (transaction, skips) = group_skipped_versions(transaction, &[request.run_id]).await?;
         skipped_versions = skips.remove(&request.run_id).unwrap_or_default();

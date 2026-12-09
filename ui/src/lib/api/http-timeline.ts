@@ -31,7 +31,7 @@ export function timelineOf(reads: TimelineReads, locationId: string, window: { s
 		bars.push({
 			runId: null,
 			jobKey: job,
-			kind: kinds.get(job) === 'group' ? 'group' : 'job',
+			kind: kinds.get(job) === 'job_group' ? 'job_group' : 'job',
 			origin: 'schedule',
 			status: 'projected',
 			triggerName: t.name,

@@ -484,7 +484,7 @@ fn count_reads<'a>(
 fn started_groups(runs: &[RunRecord]) -> usize {
     runs.iter()
         .filter(|run| {
-            run.kind == RunKind::Group
+            run.kind == RunKind::JobGroup
                 && run.status != RunStatus::Queued
                 && !run.status.is_terminal()
         })

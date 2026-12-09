@@ -32,7 +32,7 @@ const MEMBER_REMOVED_LOG: &[(&str, &str, &str)] = &[
     (
         "run_member_newer_version",
         "info",
-        "marts_job starts on version 2, newer than the group's version 1",
+        "marts_job starts on version 2, newer than the job group's version 1",
     ),
 ];
 const DATABASE_FILE_CHANGED: &[(i64, &str, &str)] = &[(
@@ -49,7 +49,7 @@ const DATABASE_FILE_CHANGED_LOG: &[(&str, &str, &str)] = &[
     (
         "run_member_newer_version",
         "info",
-        "marts_job starts on version 2, newer than the group's version 1",
+        "marts_job starts on version 2, newer than the job group's version 1",
     ),
 ];
 const REWRITES_HISTORY: &[(i64, &str, &str)] =
@@ -63,7 +63,7 @@ const REWRITES_HISTORY_LOG: &[(&str, &str, &str)] = &[
     (
         "run_member_newer_version",
         "info",
-        "marts_job starts on version 2, newer than the group's version 1",
+        "marts_job starts on version 2, newer than the job group's version 1",
     ),
 ];
 
@@ -335,7 +335,7 @@ fn given_a_version_that_cant_serve_a_member_when_that_member_starts_then_it_runs
                 vec![PlatformEvent::VersionSkipped {
                     location_id: location,
                     target: "development".into(),
-                    group_run_id: group,
+                    job_group_run_id: group,
                     run_id: marts.request.run_id,
                     job_key: "marts_job".into(),
                     skipped_generation: *skipped_generation,

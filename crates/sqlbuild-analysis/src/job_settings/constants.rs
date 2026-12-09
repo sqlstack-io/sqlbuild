@@ -1,6 +1,6 @@
 //! Every build option as a job setting, and the wording of job setting conflicts.
 
-use crate::job_settings::models::GroupAgreement::{EachBuild, OneBuild};
+use crate::job_settings::models::JobGroupAgreement::{EachBuild, OneBuild};
 use crate::job_settings::models::SettingScope::{Build, JobLimit, Node, RunRequest};
 use crate::job_settings::models::{CommandLineValues, JobSettingSpec, NodeConsumer};
 

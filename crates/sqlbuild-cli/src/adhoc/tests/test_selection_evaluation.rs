@@ -135,6 +135,11 @@ fn given_a_publication_when_its_vocabulary_is_read_then_each_value_counts_the_no
             expected_entries: &[("carrier_sync", 1)],
         },
         VocabularyTestCase {
+            description: "a job group counts the nodes its jobs select",
+            entries_of: |vocabulary| &vocabulary.job_groups,
+            expected_entries: &[("carriers", 1)],
+        },
+        VocabularyTestCase {
             description: "sources and seeds are listed by name",
             entries_of: |vocabulary| &vocabulary.sources,
             expected_entries: &[("raw_shipments", 1)],

@@ -4,7 +4,7 @@ import type { NodeChange, OrchestrationChange } from '$lib/api';
 
 export function orchestrationHref(change: OrchestrationChange): string | null {
 	if (change.op === 'removed') return null;
-	if (change.kind === 'job' || change.kind === 'group') return `/jobs/${change.key}`;
+	if (change.kind === 'job' || change.kind === 'job_group') return `/jobs/${change.key}`;
 	return change.triggerId ? `/triggers/${change.triggerId}` : null;
 }
 

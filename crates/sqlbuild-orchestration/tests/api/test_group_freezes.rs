@@ -29,7 +29,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
         ("reports_job", &["customers", "orders"]),
     ];
     let refusal = "marts_job: missing is not available for ad-hoc runs";
-    let launch_refusal = "S028: job:nightly_job_group is a job group, which an ad-hoc run would \
+    let launch_refusal = "S028: job_group:nightly_job_group is a job group, which an ad-hoc run would \
                           build as one build; run the group instead (its Run, or job_key \
                           \"nightly_job_group\"), which builds each member as its own build";
     let test_cases = [
@@ -97,7 +97,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 &ExactKeyPlanner,
-                &dry_run(&["build", "job:nightly_job_group"]),
+                &dry_run(&["build", "job_group:nightly_job_group"]),
             )
             .await
             .expect("dry run");
@@ -134,7 +134,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 &ExactKeyPlanner,
-                &dry_run(&["build", "job:nightly_job_group,missing"]),
+                &dry_run(&["build", "job_group:nightly_job_group,missing"]),
             )
             .await
             .expect("dry run");
@@ -163,7 +163,7 @@ fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_ea
                 store,
                 owner,
                 location,
-                &plan_request(&["build", "job:nightly_job_group"]),
+                &plan_request(&["build", "job_group:nightly_job_group"]),
             )
             .await
             .expect("plan group");

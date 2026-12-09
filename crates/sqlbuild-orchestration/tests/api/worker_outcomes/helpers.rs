@@ -291,7 +291,7 @@ async fn member_claim(
             (&group.context, group.people.0),
             &RetryMemberRequest {
                 run_id: Uuid::now_v7(),
-                group_run_id: group_run,
+                job_group_run_id: group_run,
                 job_key: "staging_job".into(),
                 scope: retry,
                 reason: "Retried from the web UI".into(),

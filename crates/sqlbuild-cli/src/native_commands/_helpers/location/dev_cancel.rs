@@ -118,7 +118,7 @@ pub(crate) async fn cancel_active_runs(runs: &DevRuns, messages: &UnboundedSende
 
 /// A run a worker is executing; queued runs stay queued, and a group ends with its members.
 fn executing(run: &RunRecord) -> bool {
-    run.kind != RunKind::Group
+    run.kind != RunKind::JobGroup
         && matches!(
             run.status,
             RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
