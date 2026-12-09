@@ -1,0 +1,7 @@
+# A model whose Python functions the job excludes. On DuckDB the build still registers them on
+# each connection; an adapter that keeps functions creates none, and the model calls the ones a
+# functions job already created or fails naming each one that is missing.
+name = "edge_functions_excluded_job"
+description = "Refresh the ticket tokens with the functions another job creates."
+select = "int_edge_ticket_tokens"
+exclude = "kind:function"

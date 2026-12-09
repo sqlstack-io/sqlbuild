@@ -92,6 +92,7 @@ from sqlbuild.executor.build._helpers.source_audits import run_pending_source_au
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
 from sqlbuild.executor.build.constants import (
+    BUILD_FUNCTION_EXCLUDED_CODE,
     BUILD_MODEL_ENTRY_MISSING_CODE,
     BUILD_UNKNOWN_RESOURCE_FAILED_CODE,
     BUILD_WORKER_FAILED_CODE,
@@ -115,6 +116,8 @@ from sqlbuild.executor.build.types import BeforeNodeWriteCallback, BuildNodeResu
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.functions.main._register_python_function import register_python_function
+from sqlbuild.executor.functions.main._unbuilt_functions import unbuilt_functions_reason
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
@@ -309,6 +312,7 @@ class BuildScheduler:
         self._model_results: list[ModelExecutionResult] = []
         self._seed_results: list[SeedExecutionResult] = []
         self._function_results: list[FunctionExecutionResult] = []
+        self._registration_failures: dict[CompiledObjectKey, FunctionExecutionResult] = {}
         self._load_results: list[LoadExecutionResult] = list(initial_state.initial_load_results)
         self._test_results: list[SqlTestExecutionResult] = []
         self._source_audit_results: list[AuditExecutionResult] = []
@@ -319,7 +323,10 @@ class BuildScheduler:
 
         self._completion_queue: queue.Queue[NodeCompletion] = queue.Queue()
         self._connection_recovery: ConnectionRecovery = ConnectionRecovery(
-            adapter=adapter, connect=lambda: adapter.connect(dict(connection_config))
+            adapter=adapter,
+            connect=lambda: self._with_connection_functions(
+                adapter.connect(dict(connection_config))
+            ),
         )
         self._connection_pool: queue.Queue[Any] = RecoveringConnectionPool(
             recovery=self._connection_recovery
@@ -391,7 +398,7 @@ class BuildScheduler:
         return (
             tuple(self._model_results),
             tuple(self._seed_results),
-            tuple(self._function_results),
+            (*self._function_results, *self._registration_failures.values()),
             tuple(self._load_results),
             tuple(sorted(self._test_results, key=self._test_result_order)),
             tuple(self._source_audit_results),
@@ -432,9 +439,22 @@ class BuildScheduler:
         self._connection_recovery.close_replacements()
 
     def _init_connection_pool(self) -> None:
+        _ = self._with_connection_functions(self._scheduler_connection)
         connection: Any
         for connection in self._connections:
-            self._connection_pool.put(connection)
+            self._connection_pool.put(self._with_connection_functions(connection))
+
+    def _with_connection_functions(self, connection: Any) -> Any:
+        """`connection` with per-connection Python functions registered; first failures are kept."""
+
+        entry: FunctionPlanEntry
+        for entry in self._plan.connection_functions:
+            result: FunctionExecutionResult = register_python_function(
+                adapter=self._adapter, connection=connection, function_entry=entry
+            )
+            if result.status != ExecutionStatus.SUCCESS:
+                _ = self._registration_failures.setdefault(entry.key, result)
+        return connection
 
     def _compute_in_degrees(self) -> None:
         key: CompiledObjectKey
@@ -1703,6 +1723,9 @@ class BuildScheduler:
                     ModelExecutionResult,
                     self._node_error_result(key=key, connection=connection, error=error),
                 )
+        timed_out: bool = deadline is not None and deadline.expired
+        if result.status == ExecutionStatus.FAILED and not timed_out:
+            result = self._named_unbuilt_functions(key=key, connection=connection, result=result)
         if deadline is not None and deadline.expired and result.status == ExecutionStatus.FAILED:
             result = timed_out_model_result(result=result, report=deadline.report())
         duration: int = int((time.monotonic() - start) * 1000)
@@ -1717,6 +1740,21 @@ class BuildScheduler:
             sqlbuild_duration_ms=duration,
         )
         return completed_result
+
+    def _named_unbuilt_functions(
+        self, *, key: CompiledObjectKey, connection: Any, result: ModelExecutionResult
+    ) -> ModelExecutionResult:
+        """`result`, or why: the excluded functions the model calls that the warehouse lacks."""
+
+        try:
+            reason: str | None = unbuilt_functions_reason(
+                plan=self._plan, key=key, adapter=self._adapter, connection=connection
+            )
+        except Exception:
+            return result
+        if reason is None:
+            return result
+        return failed_result(result, reason=reason, code=BUILD_FUNCTION_EXCLUDED_CODE)
 
     def _dispatch_keeping_old_names(
         self,

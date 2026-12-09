@@ -49,6 +49,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Contracts](concepts/models/contracts.md) (`concepts/models/contracts`) - Say which columns a model promises to output, and when SQLBuild checks them.
 - [Type Enforcement](concepts/models/type-enforcement.md) (`concepts/models/type-enforcement`) - Understand declared model types, static checks, and runtime casting.
 - [Reusable column schemas](concepts/models/schemas.md) (`concepts/models/schemas`) - Declare a model's columns in its header, or once in a SCHEMA() that many models share.
+- [Declared keys](concepts/models/keys.md) (`concepts/models/keys`) - Declare a model's primary and foreign keys and let SQLBuild audit them on every build.
 - [Rules](concepts/rules.md) (`concepts/rules`) - Turn repeated SQL and project review decisions into compiler-enforced requirements.
 - [Configuration and selection](concepts/rules/configuration-and-selection.md) (`concepts/rules/configuration-and-selection`) - Select built-in and custom Rules by exact code or family prefix.
 - [Findings and exceptions](concepts/rules/findings-and-exceptions.md) (`concepts/rules/findings-and-exceptions`) - Understand Rule diagnostics and record intentional exceptions safely.

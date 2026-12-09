@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DEMO } from '$lib/api';
 	import { openProblems, stopsRuns } from '$lib/platform/labels';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
@@ -68,9 +69,13 @@
 
 <aside class="app-sidebar bg-sidebar flex h-full w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)] px-3 py-4">
 	<div class="flex items-center gap-2 px-2 pb-4">
-		<span class="grid">
+		{#snippet logo()}
 			<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
 			<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
+		{/snippet}
+		<span class="grid">
+			<!-- The published demo sits on sqlbuild.com, so its logo leads back to the website. -->
+			{#if DEMO}<a href="https://sqlbuild.com/" title="sqlbuild.com" class="grid" data-testid="demo-home">{@render logo()}</a>{:else}{@render logo()}{/if}
 			<a href="https://sqlstack.io" target="_blank" rel="noreferrer" class="ms-[34%] whitespace-nowrap font-display text-[11px] leading-[14px] font-medium text-[var(--sb-text-faint)] no-underline hover:text-foreground hover:underline" data-testid="by-sqlstack">by SQLStack</a>
 		</span>
 		{#if toolVersion}

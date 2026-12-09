@@ -356,6 +356,10 @@ pub(crate) fn project_request<'py>(
         defaults,
         variables,
         environment: environment_rows(py, &template_values)?,
+        run: (
+            native_field(inputs, "run_id")?.extract()?,
+            native_field(inputs, "effective_target_name")?.extract()?,
+        ),
         models,
         sources,
         seeds,

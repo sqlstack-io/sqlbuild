@@ -9,7 +9,10 @@ use sqlbuild_analysis::compiled_project::models::{
 };
 use sqlbuild_discovery::models::LineColumnSpan;
 use sqlbuild_model_config::config_values::models::ConfigNode;
+use sqlbuild_model_config::header_metadata::main::attach_column_key_audits::attach_column_key_audits;
+use sqlbuild_model_config::header_metadata::main::attach_model_key_audits::attach_model_key_audits;
 use sqlbuild_model_config::header_metadata::main::audit_factory_references::audit_factory_references;
+use sqlbuild_model_config::header_metadata::main::key_vocabulary::key_vocabulary;
 use sqlbuild_model_config::header_metadata::main::merged_audit_identities::merged_audit_identities;
 use sqlbuild_model_config::header_metadata::main::parse_dynamic_columns::parse_dynamic_columns;
 use sqlbuild_model_config::header_metadata::main::parse_header_metadata::parse_header_metadata;
@@ -27,6 +30,7 @@ use crate::input_loops::_helpers::model::model_loop_inputs::present;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::DeclaredColumns;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::ModelSchema;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::merged_columns;
+use crate::input_loops::_helpers::model_loop::model_loop_schema::schema_column_names;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::schema_enums;
 use sqlbuild_discovery::model_files::models::{HeaderFacts, NativeColumn};
 use sqlbuild_python_base::compile_driver::constants::NATIVE_HEADER_COLUMNS;
@@ -51,6 +55,7 @@ const COLUMNS_KEY: &str = "columns";
 const AUDITS_KEY: &str = "audits";
 const DYNAMIC_COLUMNS_KEY: &str = "dynamic_columns";
 const AUDIT_FACTORIES_KEY: &str = "audit_factories";
+const KEYS_KEY: &str = "keys";
 const STRIP_METHOD: &str = "strip";
 const ENUMS_FIELD: &str = "enums";
 
@@ -101,12 +106,14 @@ pub(crate) fn header_schema<'py>(
     let audits: Option<Bound<'py, PyAny>> = present(source.values, AUDITS_KEY)?;
     let dynamic: Option<Bound<'py, PyAny>> = present(source.values, DYNAMIC_COLUMNS_KEY)?;
     let factories: Option<Bound<'py, PyAny>> = present(source.values, AUDIT_FACTORIES_KEY)?;
+    let keys: Option<Bound<'py, PyAny>> = present(source.values, KEYS_KEY)?;
     if source.schema.is_none()
         && description.is_none()
         && columns.is_none()
         && audits.is_none()
         && dynamic.is_none()
         && factories.is_none()
+        && keys.is_none()
     {
         return Ok(AttachedHeader {
             description,
@@ -115,7 +122,10 @@ pub(crate) fn header_schema<'py>(
     }
     let typed = typed_values(source.config)?;
     let model: (&str, &str) = (source.name, source.relative_path);
-    let native: Option<&[NativeColumn]> = native_columns(context, source, columns.as_ref())?;
+    let native: Option<&[NativeColumn]> = match keys {
+        Some(_) => None,
+        None => native_columns(context, source, columns.as_ref())?,
+    };
     if columns.is_some() {
         let stage = match native {
             Some(_) => NATIVE_HEADER_COLUMNS,
@@ -134,9 +144,26 @@ pub(crate) fn header_schema<'py>(
         &audits_node.as_ref(),
         source.relative_path,
     );
-    let parsed_columns = metadata
+    let keys_node = config_node_of(&typed, KEYS_KEY)?;
+    let vocabulary = key_vocabulary();
+    let vocabulary = vocabulary.borrowed();
+    let inherited: Vec<String> = match source.schema {
+        Some(schema) => schema_column_names(schema)?,
+        None => Vec::new(),
+    };
+    let site: (&str, &str, &[String]) = (source.relative_path, "model", &inherited);
+    let (parsed_columns, declared_keys) = metadata
         .columns
+        .and_then(|parsed| attach_column_key_audits(parsed, &keys_node.as_ref(), &vocabulary, site))
         .map_err(|error| raised_config_error(py, error))?;
+    if let Some(schema) = source.schema {
+        reject_inherited_primary_key(
+            context,
+            source,
+            (&schema.name, &inherited),
+            &declared_keys.primary,
+        )?;
+    }
     let model_path: &Bound<'py, PyAny> = &source.model_file.path_objects(py)?.1;
     let local_columns: DeclaredColumns = match native {
         Some(native) => native_declared_columns(context, source, native)?,
@@ -165,6 +192,9 @@ pub(crate) fn header_schema<'py>(
         .map_err(|error| raised_config_error(py, error))?;
     let parsed_audits = metadata
         .audits
+        .and_then(|parsed| {
+            attach_model_key_audits(parsed, &keys_node.as_ref(), &vocabulary, (site.0, site.1))
+        })
         .map_err(|error| raised_config_error(py, error))?;
     let references: Vec<String> = match factories {
         Some(_) => {
@@ -326,6 +356,26 @@ fn description(
         source.relative_path
     );
     Err(compile_error(context.classes, &message, None))
+}
+
+/// Refuse a primary key on a column the bound schema declares, which the model may only audit.
+fn reject_inherited_primary_key(
+    context: &LoopContext<'_, '_>,
+    source: &HeaderSource<'_, '_>,
+    (schema, inherited): (&str, &[String]),
+    primary: &[String],
+) -> PyResult<()> {
+    for name in inherited {
+        if primary.iter().any(|key| key.eq_ignore_ascii_case(name)) {
+            let message: String = format!(
+                "{} model primary key column '{name}' comes from schema '{schema}'; a primary key \
+                 must be one of the model's own columns",
+                source.relative_path
+            );
+            return Err(compile_error(context.classes, &message, None));
+        }
+    }
+    Ok(())
 }
 
 fn raised_config_error(

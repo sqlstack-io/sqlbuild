@@ -50,6 +50,7 @@ SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset(
         "incremental_strategy",
         "initial_valid_from",
         "invalidate_hard_deletes",
+        "keys",
         "lookback",
         "materialized",
         "max_microbatches",
