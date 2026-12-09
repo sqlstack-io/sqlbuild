@@ -1869,6 +1869,14 @@ class NodeOutcome:
     NOT_RUN: ClassVar[NodeOutcome]
     KEPT: ClassVar[NodeOutcome]
 
+class SkipOrigin:
+    """Where the skip of a node that does not run started, as its skip event records it."""
+
+    root: str
+    job_key: str | None
+    failed: bool
+    because_of: str | None
+
 class BuildVerdicts:
     """The one decision of whether each node of a build runs, given what its upstream nodes did."""
 
@@ -1879,6 +1887,7 @@ class BuildVerdicts:
     ) -> tuple[CompiledObjectKey, ...]: ...
     def holds(self, key: CompiledObjectKey) -> bool: ...
     def skip(self, key: CompiledObjectKey) -> tuple[str, str, str] | None: ...
+    def skip_cause(self, id: str) -> SkipOrigin | None: ...
     @staticmethod
     def for_python(graph: PythonNodeGraph) -> BuildVerdicts: ...
     def record_result(self, result: PythonNodeExecutionResult | LoadExecutionResult) -> None: ...

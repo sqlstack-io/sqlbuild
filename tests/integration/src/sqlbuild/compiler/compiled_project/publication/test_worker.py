@@ -158,6 +158,11 @@ def _dispatch_model(**arguments):
 scheduler._dispatch_model = _dispatch_model
 """
 _COMPLETED: str = "worker executor completed and closed its connections"
+# The loader's skip in marts_job over the relay staging_job kept: what it read, and where the skip began.
+_RELAYED_EXPORT_SKIP: tuple[object, object] = (
+    "asset:relay_export",
+    {"node_key": "asset:export_orders", "kind": "skipped", "job_key": "staging_job"},
+)
 
 # marts_job builds only what staging_job's failure skips, and gate_job reads none of it.
 NOTHING_OF_ITS_OWN_FILES: dict[str, str] = {
@@ -819,6 +824,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             loader_reads="relay_export",
             staging_select="stg_orders export_orders relay_export",
             expected_relay=[("skipped", "asset:export_orders")],
+            expected_recalled_load=[_RELAYED_EXPORT_SKIP],
         ),
         SiblingAssetLoadTestCase(
             "SQLite, an asset that skips itself soft-skips the next member's loader, as one build does",
@@ -862,6 +868,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             loader_reads="relay_export",
             staging_select="stg_orders export_orders relay_export",
             expected_relay=[("skipped", "asset:export_orders")],
+            expected_recalled_load=[_RELAYED_EXPORT_SKIP],
         ),
         SiblingAssetLoadTestCase(
             "PostgreSQL, an asset that skips itself soft-skips the next member's loader, as one build does",
@@ -953,6 +960,15 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
             "WHERE r.root_run_id=? AND r.job_key='staging_job' AND n.node_key='asset:relay_export'",
             group["run_id"],
         )
+        recalled_load: list[tuple[object, object]] = [
+            (fields.get("because_of"), fields.get("root"))
+            for (payload,) in control_query(
+                database,
+                "SELECT payload FROM recall_events WHERE event_type='resource_attempt_skipped' "
+                "AND resource_name='raw_exports'",
+            )
+            for fields in [json.loads(payload) if isinstance(payload, str) else payload]
+        ]
         assert (
             group["status"],
             statuses.get("marts_job"),
@@ -966,6 +982,8 @@ def test_given_a_loader_reading_another_member_s_asset_when_the_group_runs_then_
             test_case.expected_relay,
             test_case.expected_loader_called,
         ), worker.log.read_text()
+        if test_case.expected_recalled_load:
+            assert recalled_load == test_case.expected_recalled_load, recalled_load
 
 
 @pytest.mark.parametrize(

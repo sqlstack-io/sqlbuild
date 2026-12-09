@@ -21,7 +21,7 @@ use sqlbuild_python_base::build_command::main::frozenset::frozenset;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_base::warehouse_access::models::KeptOutputs;
+use sqlbuild_python_base::warehouse_access::models::{KeptOutputs, SkipOrigin};
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -340,6 +340,12 @@ impl BuildVerdicts {
         Ok(skip_of(self.verdict_of(key)?))
     }
 
+    /// Where the skip of the node with graph id `id`, such as `model:orders`, started; none when it runs.
+    fn skip_cause(&self, id: &str) -> PyResult<Option<SkipOrigin>> {
+        let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
+        Ok(self.kept.origin(&self.graph, &outcomes, id))
+    }
+
     /// The verdicts over a Python graph alone, for a command that runs its nodes without a build plan.
     #[staticmethod]
     fn for_python(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
@@ -395,7 +401,7 @@ impl BuildVerdicts {
             self.record_id(&id, Outcome::NotRun)?;
         }
         Ok((
-            skip_reason(name_of(&upstream), SkipCause::NotRun),
+            skip_reason(&upstream, SkipCause::NotRun),
             HARD_SKIP_MODE,
             upstream,
         ))
@@ -490,14 +496,10 @@ fn python_parts(
 fn skip_of(verdict: Verdict) -> Option<(String, &'static str, String)> {
     match verdict {
         Verdict::Run => None,
-        Verdict::Skip { root, cause } => {
-            Some((skip_reason(name_of(&root), cause), HARD_SKIP_MODE, root))
+        Verdict::Skip { root, cause } => Some((skip_reason(&root, cause), HARD_SKIP_MODE, root)),
+        Verdict::Keep { root } => {
+            Some((skip_reason(&root, SkipCause::NotRun), SOFT_SKIP_MODE, root))
         }
-        Verdict::Keep { root } => Some((
-            skip_reason(name_of(&root), SkipCause::NotRun),
-            SOFT_SKIP_MODE,
-            root,
-        )),
     }
 }
 
@@ -508,11 +510,6 @@ fn sql_id(key: &Bound<'_, PyAny>) -> PyResult<String> {
         native_field(key, "resource_type")?.str()?,
         native_field(key, "name")?.str()?
     ))
-}
-
-/// The node name of the graph id `id`, `kind:name`.
-fn name_of(id: &str) -> &str {
-    id.split_once(':').map_or(id, |(_, name)| name)
 }
 
 /// The graph ids `name` records to; a name outside the Python graph has none.
