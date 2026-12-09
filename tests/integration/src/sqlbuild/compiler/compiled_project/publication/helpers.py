@@ -3211,18 +3211,21 @@ BLOCKED_GROUP_WAREHOUSE: str = (
 
 
 def intended_skip_group_files(mode: str) -> dict[str, str]:
-    """A group whose feed member holds a gate that skips itself on purpose in `mode`, as a
+    """A group whose feed member holds an asset that skips itself on purpose in `mode`, as a
     production-only node does on another target, then loads and models rows behind it beside
     events; orders and totals members read the gated model, and orders also reads events.
     `all_job` builds every node at once, as one member would."""
-    loaders: str = (
-        "from sqlbuild.compiler.python_nodes.types import SkipMode\n"
-        "from sqlbuild.loaders import loader\n\n\n"
-        "@loader\n"
-        "def raw_gate(ctx):\n"
+    gate: str = (
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset\n"
+        "def gate_feed(ctx):\n"
         '    """A feed that only production has."""\n'
-        f'    return ctx.skip(reason="production only", mode=SkipMode("{mode}"))\n\n\n'
-        "@loader(write_strategy='replace', depends_on=[raw_gate])\n"
+        f'    return ctx.skip(reason="production only", mode="{mode}")\n'
+    )
+    loaders: str = (
+        "from python.nodes.assets.gate_feed.asset import gate_feed\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        "@loader(write_strategy='replace', depends_on=[gate_feed])\n"
         "def raw_gated(ctx):\n"
         '    """Rows behind the feed."""\n'
         '    return [{"gated_id": 1}]\n\n\n'
@@ -3232,6 +3235,7 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
         '    return [{"event_id": event_id} for event_id in range(3)]\n'
     )
     return {
+        "python/nodes/assets/gate_feed/asset.py": gate,
         **node_module_files("python/nodes/loaders/feed.py", loaders),
         "sql/sources/raw.yml": (
             "sources:\n"
