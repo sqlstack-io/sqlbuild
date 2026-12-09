@@ -26,7 +26,9 @@ def stop_run_statements[StatementT: Hashable](
     """Cancel what `list_running` finds until it finds nothing; any error or a timeout fails closed.
 
     `statements` names them in the reason, such as "BigQuery jobs". A statement that appears while
-    waiting is cancelled too, so a run that is still submitting work can't slip past the check. Run
+    waiting is cancelled too, so a run that is still submitting work can't slip past the check, and
+    one still listed is asked again, since a warehouse can drop a cancel sent while a statement
+    starts. `cancelled` in the result counts distinct statements. Run
     IDs are letters, digits, `_` and `-`, so callers may write one into SQL as it is.
     """
 
@@ -52,9 +54,8 @@ def stop_run_statements[StatementT: Hashable](
                 )
             statement: StatementT
             for statement in running:
-                if statement not in cancelled:
-                    cancel(statement)
-                    cancelled.add(statement)
+                cancel(statement)
+                cancelled.add(statement)
             time.sleep(poll_seconds)
     except RunStatementsUnconfirmedError as error:
         return RunStatementsCancellation(

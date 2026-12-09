@@ -3373,8 +3373,10 @@ class SnowflakeAdapter(
     ) -> RunStatementsCancellation:
         """Cancel the run's statements, found by the `run_id` in their QUERY_TAG.
 
-        Query history shows another user's statements only with MONITOR on their warehouse, so
-        statements another user ran fail closed instead of looking finished.
+        Only this user's history is read, since another user's needs MONITOR on their warehouse:
+        statements another user ran fail closed instead of looking finished. Snowflake lists
+        unfinished statements ahead of finished ones, so the newest 1,000 hold them all unless
+        the user has more than 1,000 in flight at once.
         """
 
         statements: str = "Snowflake statements"

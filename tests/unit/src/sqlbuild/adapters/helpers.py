@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.models import RelationRowCountEstimate
+from sqlbuild.adapter.contract.models import QueryResult, RelationRowCountEstimate
 
 
 class FetchedRows:
@@ -366,3 +366,66 @@ def estimate_pages(
             for page in pages
         )
     )
+
+
+class ScriptedWarehouse:
+    """Stands in for an adapter's `query` and `execute`, answering SQL by the text it contains.
+
+    Each answer is a sequence of row sets; successive matching statements take the next one and
+    the last repeats. Statements matching no answer return no rows.
+    """
+
+    def __init__(
+        self, answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
+    ) -> None:
+        self._answers: list[tuple[str, list[tuple[tuple[object, ...], ...]]]] = [
+            (fragment, list(row_sets)) for fragment, row_sets in answers
+        ]
+        self.statements: list[str] = []
+
+    def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
+        del connection, limit
+        return QueryResult(rows=self._rows(sql))
+
+    def execute(self, *, connection: Any, sql: str) -> None:
+        del connection
+        _ = self._rows(sql)
+
+    def _rows(self, sql: str) -> tuple[tuple[object, ...], ...]:
+        self.statements.append(sql)
+        for fragment, row_sets in self._answers:
+            if fragment in sql:
+                return row_sets.pop(0) if len(row_sets) > 1 else row_sets[0]
+        return ()
+
+
+@dataclass
+class ListedJob:
+    """The fields of a BigQuery job listing the run-job check reads."""
+
+    job_id: str
+    location: str | None
+    labels: dict[str, str]
+
+
+class RunJobsClient:
+    """A BigQuery client double whose running jobs stop once cancelled."""
+
+    def __init__(self, *, jobs: tuple[ListedJob, ...], list_all_denied: bool) -> None:
+        self._jobs: dict[str, ListedJob] = {job.job_id: job for job in jobs}
+        self._list_all_denied: bool = list_all_denied
+        self.all_users: list[bool] = []
+        self.cancelled: list[str] = []
+
+    def list_jobs(self, *, all_users: bool, state_filter: str) -> tuple[ListedJob, ...]:
+        from google.api_core.exceptions import Forbidden
+
+        self.all_users.append(all_users)
+        if all_users and self._list_all_denied:
+            raise Forbidden("Access Denied: bigquery.jobs.listAll")
+        return tuple(self._jobs.values()) if state_filter == "running" else ()
+
+    def cancel_job(self, job_id: str, *, location: str | None) -> None:
+        del location
+        self.cancelled.append(job_id)
+        del self._jobs[job_id]

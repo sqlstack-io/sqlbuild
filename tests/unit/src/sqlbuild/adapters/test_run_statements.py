@@ -1,0 +1,334 @@
+"""Each built-in adapter cancelling a run's warehouse statements and confirming they stopped."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import pytest
+
+from sqlbuild.adapter.contract.models import RunStatementsCancellation
+from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
+from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
+from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.adapters.motherduck.classes.motherduck_adapter import MotherDuckAdapter
+from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
+from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
+from tests.unit.src.sqlbuild.adapters._test_types import (
+    BigQueryRunJobsTestCase,
+    RunStatementsCancellationTestCase,
+)
+from tests.unit.src.sqlbuild.adapters.helpers import ListedJob, RunJobsClient, ScriptedWarehouse
+
+_RUN_ID: str = "run-7"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunStatementsCancellationTestCase(
+            description="duckdb runs in process, so nothing can outlive the run",
+            adapter=DuckDbAdapter(),
+            principal=None,
+            answers=(),
+            expected=RunStatementsCancellation(confirmed=True),
+        ),
+        RunStatementsCancellationTestCase(
+            description="sqlite runs in process, so nothing can outlive the run",
+            adapter=SqliteAdapter(),
+            principal=None,
+            answers=(),
+            expected=RunStatementsCancellation(confirmed=True),
+        ),
+        RunStatementsCancellationTestCase(
+            description="motherduck can't find a run's statements, so it fails closed",
+            adapter=MotherDuckAdapter(),
+            principal=None,
+            answers=(),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's MotherDuck statements stopped: MotherDuck "
+                    "statements don't name the run that started them"
+                ),
+            ),
+        ),
+        RunStatementsCancellationTestCase(
+            description="postgres cancels the run's active backend and leaves its idle one",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            answers=(("pg_stat_activity", (((101, "active"), (102, "idle")), ((102, "idle"),))),),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_sql=("application_name = 'sqlbuild-run-7'", "pg_cancel_backend(101)"),
+            unexpected_sql=("pg_cancel_backend(102)",),
+        ),
+        RunStatementsCancellationTestCase(
+            description="postgres fails closed on a session whose state this role can't read",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            answers=(("pg_stat_activity", (((101, None),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's Postgres statements stopped: this worker can't "
+                    "see what 1 of its sessions are running; grant pg_read_all_stats and "
+                    "pg_signal_backend to this worker's role, or run with the same credentials"
+                ),
+            ),
+            unexpected_sql=("pg_cancel_backend",),
+        ),
+        RunStatementsCancellationTestCase(
+            description="sql server ends the run's sessions once it can see every session",
+            adapter=SqlServerAdapter(),
+            principal="etl",
+            answers=(
+                ("HAS_PERMS_BY_NAME", (((1,),),)),
+                ("dm_exec_sessions", (((55,),), ())),
+            ),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_sql=("program_name = N'sqlbuild-run-7'", "KILL 55"),
+        ),
+        RunStatementsCancellationTestCase(
+            description="sql server without VIEW SERVER STATE fails closed instead of seeing none",
+            adapter=SqlServerAdapter(),
+            principal="etl",
+            answers=(("HAS_PERMS_BY_NAME", (((0,),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's SQL Server sessions stopped: without VIEW SERVER "
+                    "STATE this worker sees only its own sessions; grant it, with ALTER ANY "
+                    "CONNECTION to end them, to this worker's login"
+                ),
+            ),
+            unexpected_sql=("dm_exec_sessions",),
+        ),
+        RunStatementsCancellationTestCase(
+            description="clickhouse kills the run's queries on every host of its cluster",
+            adapter=ClickHouseAdapter(),
+            principal="etl",
+            answers=(
+                ("currentUser()", ((("etl",),),)),
+                ("system.clusters", ((("shop_cluster",),),)),
+                ("system.processes", ((("sqlbuild-run_7-ab12",),), ())),
+            ),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_sql=(
+                "clusterAllReplicas('shop_cluster', system.processes)",
+                "position(query_id, 'sqlbuild-run_7-')",
+                "KILL QUERY ON CLUSTER 'shop_cluster' WHERE query_id = 'sqlbuild-run_7-ab12'",
+            ),
+        ),
+        RunStatementsCancellationTestCase(
+            description="clickhouse fails closed on queries another user ran",
+            adapter=ClickHouseAdapter(),
+            principal="loader",
+            answers=(("currentUser()", ((("etl",),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's ClickHouse queries stopped: they ran as loader, "
+                    "this worker is etl. Run with the same credentials."
+                ),
+            ),
+            unexpected_sql=("system.processes",),
+        ),
+        RunStatementsCancellationTestCase(
+            description="snowflake cancels the statements whose query tag names the run",
+            adapter=SnowflakeAdapter(),
+            principal="ETL",
+            answers=(
+                ("QUERY_HISTORY", ((("01b-q1",),), ())),
+                ("CURRENT_USER()", ((("ETL",),),)),
+            ),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_sql=(
+                "QUERY_HISTORY_BY_USER(USER_NAME => CURRENT_USER(), RESULT_LIMIT => 1000)",
+                'CONTAINS(QUERY_TAG, \'"run_id":"run-7"\')',
+                "SYSTEM$CANCEL_QUERY('01b-q1')",
+            ),
+        ),
+        RunStatementsCancellationTestCase(
+            description="snowflake fails closed when the run's user wasn't recorded",
+            adapter=SnowflakeAdapter(),
+            principal=None,
+            answers=(("CURRENT_USER()", ((("ETL",),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's Snowflake statements stopped: they ran as an "
+                    "unrecorded user, this worker is ETL. Run with the same credentials."
+                ),
+            ),
+            unexpected_sql=("QUERY_HISTORY",),
+        ),
+        RunStatementsCancellationTestCase(
+            description="databricks fails closed on statements another user ran",
+            adapter=DatabricksAdapter(),
+            principal="loader@example.com",
+            answers=(("current_user()", ((("etl@example.com",),),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's Databricks statements stopped: they ran as "
+                    "loader@example.com, this worker is etl@example.com. Run with the same "
+                    "credentials."
+                ),
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_stopped(
+    test_case: RunStatementsCancellationTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warehouse: ScriptedWarehouse = ScriptedWarehouse(test_case.answers)
+    monkeypatch.setattr(test_case.adapter, "query", warehouse.query)
+    monkeypatch.setattr(test_case.adapter, "execute", warehouse.execute)
+    clock: list[float] = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    result: RunStatementsCancellation = test_case.adapter.cancel_run_statements(
+        connection=object(), run_id=_RUN_ID, principal=test_case.principal
+    )
+
+    assert result == test_case.expected
+    sent: str = "\n".join(warehouse.statements)
+    assert [fragment for fragment in test_case.expected_sql if fragment not in sent] == []
+    assert [fragment for fragment in test_case.unexpected_sql if fragment in sent] == []
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryRunJobsTestCase(
+            description="the run's own principal lists only its own jobs and cancels the run's",
+            principal="etl@shop.iam",
+            worker="etl@shop.iam",
+            jobs=(("job_orders", "run-7"), ("job_other", "run-8")),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_all_users=False,
+            expected_cancelled=("job_orders",),
+        ),
+        BigQueryRunJobsTestCase(
+            description="another principal's run lists every user's jobs when it may",
+            principal=None,
+            worker="etl@shop.iam",
+            jobs=(("job_orders", "run-7"),),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_all_users=True,
+            expected_cancelled=("job_orders",),
+        ),
+        BigQueryRunJobsTestCase(
+            description="another principal's run fails closed naming both when listAll is denied",
+            principal="loader@shop.iam",
+            worker="etl@shop.iam",
+            jobs=(("job_orders", "run-7"),),
+            list_all_denied=True,
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's BigQuery jobs stopped: they ran as "
+                    "loader@shop.iam, this worker is etl@shop.iam. Listing another principal's "
+                    "jobs needs bigquery.jobs.listAll and cancelling them needs "
+                    "bigquery.jobs.update; grant both to etl@shop.iam, or run with the same "
+                    "credentials."
+                ),
+            ),
+            expected_all_users=True,
+            expected_cancelled=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_label(
+    test_case: BigQueryRunJobsTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    warehouse: ScriptedWarehouse = ScriptedWarehouse(
+        (("SESSION_USER()", (((test_case.worker,),),)),)
+    )
+    monkeypatch.setattr(adapter, "query", warehouse.query)
+    clock: list[float] = [0.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    client: RunJobsClient = RunJobsClient(
+        jobs=tuple(
+            ListedJob(job_id=job_id, location="EU", labels={"sqlbuild_run": run})
+            for job_id, run in test_case.jobs
+        ),
+        list_all_denied=test_case.list_all_denied,
+    )
+
+    result: RunStatementsCancellation = adapter.cancel_run_statements(
+        connection=type("Connection", (), {"client": client})(),
+        run_id=_RUN_ID,
+        principal=test_case.principal,
+    )
+
+    assert result == test_case.expected
+    assert set(client.all_users) == {test_case.expected_all_users}
+    assert tuple(client.cancelled) == test_case.expected_cancelled
+
+
+def test_given_databricks_query_history_pages_when_listing_run_queries_then_reads_every_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import requests
+
+    pages: dict[str | None, dict[str, Any]] = {
+        None: {
+            "res": [
+                {"query_id": "q1", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}]},
+                {"query_id": "q2", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-8"}]},
+            ],
+            "has_next_page": True,
+            "next_page_token": "page-2",
+        },
+        "page-2": {
+            "res": [
+                {"query_id": "q3", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}]},
+                {"query_id": "q4"},
+            ],
+            "has_next_page": False,
+        },
+    }
+    requested: list[tuple[str, str, dict[str, object] | None]] = []
+
+    class Response:
+        def __init__(self, body: dict[str, Any]) -> None:
+            self._body: dict[str, Any] = body
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return self._body
+
+    def request(method: str, url: str, **kwargs: Any) -> Response:
+        params: dict[str, object] | None = kwargs.get("params")
+        requested.append((method, url, params))
+        if method == "POST":
+            return Response({})
+        if params and params.get("filter_by.statuses") != "RUNNING" and "page_token" not in params:
+            return Response({"res": []})
+        return Response(pages[None if not params else params.get("page_token")])  # type: ignore[index]
+
+    monkeypatch.setattr(requests, "request", request)
+    connection: _DatabricksConnection = _DatabricksConnection(
+        object(), server_hostname="https://shop.cloud.databricks.com/", token="t"
+    )
+
+    found: tuple[str, ...] = connection.run_queries(run_id=_RUN_ID)
+    connection.cancel_statement("q1")
+
+    assert found == ("q1", "q3")
+    assert requested[-1][:2] == (
+        "POST",
+        "https://shop.cloud.databricks.com/api/2.0/sql/statements/q1/cancel",
+    )

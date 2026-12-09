@@ -154,8 +154,8 @@ from sqlbuild.adapters.clickhouse.constants import (
     OUTPUT_COLUMN_NAME_CODE,
     RELATION_NOT_FOUND_CODES,
     RELATION_SEPARATOR,
-    REPLICATED_CLUSTER_SQL,
     RUN_QUERIES_SQL,
+    SHARED_CLUSTER_SQL,
     STATE_TABLE_ENGINE_KEYWORD,
     STATE_TIMESTAMP_TYPE,
     VIEW_ENGINES,
@@ -262,7 +262,8 @@ class ClickHouseAdapter(
     ) -> RunStatementsCancellation:
         """Kill the run's queries, found by the `sqlbuild-<run>-` part of their query IDs.
 
-        Another user's queries fail closed, and a replicated server is searched on every replica.
+        Another user's queries fail closed. A server in a cluster is searched on every host of
+        its largest cluster, since a query may have started on any of them.
         """
 
         statements: str = "ClickHouse queries"
@@ -287,7 +288,7 @@ class ClickHouseAdapter(
         )
 
     def _run_queries(self, *, connection: Any, marker: str) -> tuple[str, ...]:
-        cluster: str | None = self._replicated_cluster(connection=connection)
+        cluster: str | None = self._shared_cluster(connection=connection)
         processes: str = (
             LOCAL_PROCESSES if cluster is None else CLUSTER_PROCESSES.format(cluster=cluster)
         )
@@ -299,7 +300,7 @@ class ClickHouseAdapter(
         return tuple(str(row[0]) for row in rows)
 
     def _kill_run_query(self, *, connection: Any, query_id: str) -> None:
-        cluster: str | None = self._replicated_cluster(connection=connection)
+        cluster: str | None = self._shared_cluster(connection=connection)
         _ = self.execute(
             connection=connection,
             sql=KILL_RUN_QUERY_SQL.format(
@@ -308,9 +309,9 @@ class ClickHouseAdapter(
             ),
         )
 
-    def _replicated_cluster(self, *, connection: Any) -> str | None:
+    def _shared_cluster(self, *, connection: Any) -> str | None:
         rows: tuple[tuple[object, ...], ...] = self.query(
-            connection=connection, sql=REPLICATED_CLUSTER_SQL, limit=1
+            connection=connection, sql=SHARED_CLUSTER_SQL, limit=1
         ).rows
         return quote_string(str(rows[0][0])) if rows else None
 
