@@ -15,22 +15,12 @@ use crate::cli_text::constants::{
 use crate::cli_text::models::{
     CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,
 };
+use crate::plan_display::main::format_run_tests::format_run_tests;
 
 /// `job a` or `jobs a, b`.
 fn job_list(jobs: &[String]) -> String {
     let noun: &str = if jobs.len() == 1 { "job" } else { "jobs" };
     format!("{noun} {}", jobs.join(", "))
-}
-
-/// `off (target prod), on (job nightly)`: each source's value, off first.
-pub(crate) fn run_tests_text(sources: &[(String, bool)]) -> String {
-    let mut ordered: Vec<&(String, bool)> = sources.iter().collect();
-    ordered.sort_by_key(|(source, runs)| (*runs, source.as_str()));
-    ordered
-        .iter()
-        .map(|(source, runs)| format!("{} ({source})", if *runs { "on" } else { "off" }))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
@@ -54,7 +44,7 @@ fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
     if !report.run_tests_sources.is_empty() {
         lines.push(format!(
             "{SQL_TESTS_TITLE}: {}",
-            run_tests_text(&report.run_tests_sources)
+            format_run_tests(&report.run_tests_sources)
         ));
     }
     for NamedWarehouseText {

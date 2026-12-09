@@ -1,16 +1,14 @@
 //! Whether the configuration turns SQL unit tests on or off for a build, and where.
 
+use crate::command_runtime::_helpers::selected_target_value::selected_target_value;
+use crate::command_runtime::constants::{PROJECT_SOURCE, RUN_TESTS};
+use crate::compile_attachment::main::build_effective_settings::build_effective_settings;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_front::command_runtime::main::selected_target_value::selected_target_value;
-use sqlbuild_python_front::compile_attachment::main::build_effective_settings::build_effective_settings;
-
-const RUN_TESTS: &str = "run_tests";
-const PROJECT_SOURCE: &str = "project settings";
 
 /// `(source, run_tests)` from the selected target, else from `[settings]`; `None` when neither sets it.
-pub(crate) fn configured_run_tests<'py>(
+pub fn configured_run_tests<'py>(
     discovered: &Bound<'py, PyAny>,
     selected_target: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {

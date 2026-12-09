@@ -7,7 +7,7 @@ use pyo3::types::PyString;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The selected target's name and its `key` after any `sqlbuild_local.toml` override; `None` without a target.
-pub fn selected_target_value<'py>(
+pub(crate) fn selected_target_value<'py>(
     discovered: &Bound<'py, PyAny>,
     selected_target: &Bound<'py, PyAny>,
     key: &str,

@@ -2,27 +2,21 @@
 
 use std::collections::BTreeMap;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::main::setting_scope::setting_scope;
 use sqlbuild_analysis::job_settings::models::SettingScope;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
-use sqlbuild_python_project::compiled_project::constants::{
-    MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
-};
+use sqlbuild_python_project::compiled_project::constants::MODEL_WAREHOUSES_KEY;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
-use crate::compile_driver::_helpers::jobs::job_node_settings::{
-    configured_decision, decided_tests, node_warehouses,
-};
+use crate::compile_driver::_helpers::jobs::job_node_settings::node_warehouses;
 use crate::compile_driver::_helpers::jobs::named_warehouses::named_warehouses_metadata;
+use crate::compile_driver::_helpers::jobs::run_tests_sources::planned_tests;
 use crate::compile_driver::models::PlannedJobSettings;
 use crate::compile_driver::types::{NamedWarehouse, PipelineFields};
-
-const RUN_TESTS_SETTING: &str = "run_tests";
-const NO_TESTS_OPTION: &str = "--no-tests";
 
 /// The plan with the jobs' settings and the models' own warehouses (`models`, over the jobs') recorded, and their limits and the nodes' warehouses as pipeline fields.
 pub fn job_plan_fields<'py>(
@@ -50,26 +44,7 @@ pub fn job_plan_fields<'py>(
         )?;
         replaced(&plan_output, &[("metadata", metadata.into_any())])?
     };
-    let configured: Option<(String, bool)> =
-        native_field(options, "configured_run_tests")?.extract()?;
-    let (plan_output, sources) = match job_settings {
-        Some(job_settings) => job_settings.apply_to_plan(
-            &plan_output,
-            (
-                &native_field(options, "cli_ignore_audit_failures")?,
-                native_field(options, "ignore_audit_failures")?.is_truthy()?,
-            ),
-            configured.as_ref(),
-        )?,
-        None => decided_tests(&plan_output, |_, _| {
-            Ok(configured_decision(configured.as_ref()))
-        })?,
-    };
-    let plan_output: Bound<'py, PyAny> = with_run_tests_sources(
-        plan_output,
-        (sources, configured.as_ref()),
-        native_field(options, "plan_sql_tests")?.is_truthy()?,
-    )?;
+    let plan_output: Bound<'py, PyAny> = planned_tests(plan_output, job_settings, options)?;
     let Some(job_settings) = job_settings else {
         if models.is_empty() {
             return Ok((plan_output, Vec::new()));
@@ -99,27 +74,4 @@ pub fn job_plan_fields<'py>(
             ("python_node_warehouses", python.into_any()),
         ],
     ))
-}
-
-/// The plan with what decided whether its SQL tests run: `--no-tests`, a job, the target or the project, which decides even when no test is selected.
-fn with_run_tests_sources<'py>(
-    plan_output: Bound<'py, PyAny>,
-    (mut sources, configured): (BTreeMap<String, bool>, Option<&(String, bool)>),
-    plan_sql_tests: bool,
-) -> PyResult<Bound<'py, PyAny>> {
-    if !plan_sql_tests && given_settings().contains(RUN_TESTS_SETTING) {
-        sources = BTreeMap::from([(NO_TESTS_OPTION.to_owned(), false)]);
-    } else if sources.is_empty()
-        && let Some((source, runs)) = configured
-    {
-        sources.insert(source.clone(), *runs);
-    }
-    if sources.is_empty() {
-        return Ok(plan_output);
-    }
-    let metadata: Bound<'py, PyDict> = native_field(&plan_output, "metadata")?
-        .cast_into::<PyDict>()?
-        .copy()?;
-    metadata.set_item(RUN_TESTS_SOURCES_KEY, sources)?;
-    replaced(&plan_output, &[("metadata", metadata.into_any())])
 }

@@ -12,7 +12,6 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus, ExecutionStatus};
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
-use sqlbuild_python_project::compiled_project::constants::RUN_TESTS_SOURCES_KEY;
 use sqlbuild_python_project::project_snapshot::models::WriteClaims;
 use std::sync::Arc;
 
@@ -174,11 +173,7 @@ fn run_context_facts(
             selector_count: native_field(&file, "selector_count")?.extract()?,
         });
     }
-    let (full_refresh_jobs, job_warehouses) = job_run_context(pipeline)?;
-    let run_tests_sources: Bound<'_, PyAny> = mapping_get(
-        &native_field(&native_field(pipeline, "plan_output")?, "metadata")?,
-        RUN_TESTS_SOURCES_KEY,
-    )?;
+    let (full_refresh_jobs, job_warehouses, run_tests_sources) = job_run_context(pipeline)?;
     Ok(RunContextFacts {
         command: format!("sqb {}", context.command_name()?),
         run_id: display_text(&native_field(&project, "run_id")?)?,
@@ -190,14 +185,7 @@ fn run_context_facts(
         full_refresh: context.request_flag("full_refresh")?,
         full_refresh_jobs,
         job_warehouses,
-        run_tests_sources: if run_tests_sources.is_none() {
-            Vec::new()
-        } else {
-            run_tests_sources
-                .extract::<std::collections::BTreeMap<String, bool>>()?
-                .into_iter()
-                .collect()
-        },
+        run_tests_sources,
         selected_count,
         total_count,
         date_vars: (
