@@ -61,7 +61,7 @@
 
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	const edgeTypes = { count: CountEdge };
-	// Automatic fits stop at a zoom where cards stay readable; the fit button and the wheel go further, to the whole graph.
+	// Fits, including the fit button, stop at a zoom where cards stay readable; pinching or the wheel zooms out to the whole graph.
 	const FIT_FLOOR = READABLE_ZOOM;
 
 	// The graph is the catalog: every node in the current snapshot with its
