@@ -339,6 +339,17 @@
 		color: var(--primary);
 		font: 12px var(--font-mono);
 	}
+	/* A long node key breaks where it must rather than push the page past the window's edge. */
+	.row .key,
+	.row code {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	/* A detail after a key takes only the room left over and wraps at its spaces, so a key breaks only when
+	   the row has no room for it. */
+	.row :is(.key, code) + .detail {
+		flex: 1 1 0;
+	}
 	.key:hover {
 		text-decoration: underline;
 	}

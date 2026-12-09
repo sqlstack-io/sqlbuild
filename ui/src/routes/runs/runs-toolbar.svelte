@@ -245,6 +245,20 @@
 		box-shadow: var(--sb-elev);
 		font-size: 12.5px;
 	}
+	/* At phone width the help opens under the whole filter bar, inside the screen. */
+	@media (max-width: 767px) {
+		.filter-bar {
+			position: relative;
+		}
+		.help-wrap {
+			position: static;
+		}
+		.help {
+			right: 16px;
+			left: 16px;
+			width: auto;
+		}
+	}
 	.help dl div {
 		display: grid;
 		grid-template-columns: 80px 1fr;
