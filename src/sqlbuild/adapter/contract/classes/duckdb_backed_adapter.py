@@ -193,9 +193,14 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         """Confirmed unless a database it attached runs statements outside this process."""
 
         del principal, untagged_statements
-        rows: tuple[tuple[object, ...], ...] = self.query(
-            connection=connection, sql=REMOTE_DATABASES_SQL, limit=1
-        ).rows
+        try:
+            rows: tuple[tuple[object, ...], ...] = self.query(
+                connection=connection, sql=REMOTE_DATABASES_SQL, limit=1
+            ).rows
+        except Exception as error:
+            return self._unconfirmed(
+                run_id=run_id, statements="DuckDB statements", detail=str(error)
+            )
         remote: int = int(str(next(iter(rows), (1,))[0]))
         if remote:
             return self._unconfirmed(

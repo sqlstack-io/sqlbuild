@@ -27,7 +27,7 @@ from tests.unit.src.sqlbuild.adapters._test_types import (
     DatabricksRunQueriesTestCase,
     RunStatementsCancellationTestCase,
     SqlServerKillErrorTestCase,
-    WarehouseUserErrorTestCase,
+    WarehouseQueryErrorTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.helpers import (
     ListedJob,
@@ -420,6 +420,7 @@ def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_lab
     [
         DatabricksRunQueriesTestCase(
             description="every query-history page is read and only the run's statements kept",
+            http_path="/sql/1.0/warehouses/abc123",
             responses={
                 ("GET", "RUNNING", None): {
                     "res": [
@@ -448,7 +449,24 @@ def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_lab
             },
             expected_found=("q1", "q3"),
             expected_cancel_url="https://shop.cloud.databricks.com/api/2.0/sql/statements/q1/cancel",
-        )
+        ),
+        DatabricksRunQueriesTestCase(
+            description="a legacy SQL warehouse endpoint path reads query history too",
+            http_path="/sql/1.0/endpoints/abc123",
+            responses={
+                ("GET", "RUNNING", None): {
+                    "res": [
+                        {
+                            "query_id": "q1",
+                            "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}],
+                        }
+                    ],
+                    "has_next_page": False,
+                }
+            },
+            expected_found=("q1",),
+            expected_cancel_url="https://shop.cloud.databricks.com/api/2.0/sql/statements/q1/cancel",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -463,7 +481,7 @@ def test_given_databricks_query_history_pages_when_listing_run_queries_then_read
         object(),
         server_hostname="https://shop.cloud.databricks.com/",
         token="t",
-        http_path="/sql/1.0/warehouses/abc123",
+        http_path=test_case.http_path,
     )
 
     found: tuple[str, ...] = connection.run_queries(run_id=_RUN_ID)
@@ -506,7 +524,7 @@ def test_given_a_databricks_cluster_connection_when_listing_run_queries_then_fai
 @pytest.mark.parametrize(
     "test_case",
     [
-        WarehouseUserErrorTestCase(
+        WarehouseQueryErrorTestCase(
             description="clickhouse fails closed when it can't read which user it is",
             adapter=ClickHouseAdapter(),
             expected_result=RunStatementsCancellation(
@@ -516,7 +534,17 @@ def test_given_a_databricks_cluster_connection_when_listing_run_queries_then_fai
                 ),
             ),
         ),
-        WarehouseUserErrorTestCase(
+        WarehouseQueryErrorTestCase(
+            description="duckdb fails closed when it can't list its attached databases",
+            adapter=DuckDbAdapter(),
+            expected_result=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's DuckDB statements stopped: connection reset by peer"
+                ),
+            ),
+        ),
+        WarehouseQueryErrorTestCase(
             description="bigquery fails closed when it can't read which user it is",
             adapter=BigQueryAdapter(),
             expected_result=RunStatementsCancellation(
@@ -529,8 +557,8 @@ def test_given_a_databricks_cluster_connection_when_listing_run_queries_then_fai
     ],
     ids=lambda case: case.description,
 )
-def test_given_the_worker_user_unreadable_when_cancelling_then_fails_closed(
-    test_case: WarehouseUserErrorTestCase, monkeypatch: pytest.MonkeyPatch
+def test_given_a_failing_warehouse_query_when_cancelling_then_fails_closed(
+    test_case: WarehouseQueryErrorTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def query(*, connection: object, sql: str, limit: int | None) -> object:
         del connection, sql, limit

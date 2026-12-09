@@ -285,8 +285,8 @@ class BigQueryRunJobsTestCase:
 
 
 @dataclass(frozen=True)
-class WarehouseUserErrorTestCase:
-    """An adapter whose warehouse fails when asked which user this worker runs as."""
+class WarehouseQueryErrorTestCase:
+    """An adapter whose warehouse fails the first query the run-statement check sends."""
 
     description: str
     adapter: StrictAdapter
@@ -316,6 +316,7 @@ class DatabricksRunQueriesTestCase:
     """Query-history pages, keyed by method, status and page token, and the run's statements."""
 
     description: str
+    http_path: str
     responses: dict[tuple[str, str | None, str | None], dict[str, Any]]
     expected_found: tuple[str, ...]
     expected_cancel_url: str

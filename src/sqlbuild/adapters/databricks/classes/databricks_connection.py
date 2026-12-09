@@ -16,7 +16,7 @@ from sqlbuild.adapters.databricks.constants import (
     REST_TIMEOUT_SECONDS,
     RUN_QUERY_TAG_KEY,
     UNFINISHED_QUERY_STATUSES,
-    WAREHOUSE_HTTP_PATH_PREFIX,
+    WAREHOUSE_HTTP_PATH_PREFIXES,
 )
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
@@ -63,7 +63,7 @@ class _DatabricksConnection:
     def run_queries(self, *, run_id: str) -> tuple[str, ...]:
         """IDs of the unfinished statements tagged with run `run_id` that this user can see."""
 
-        if not (self._http_path or "").lstrip("/").startswith(WAREHOUSE_HTTP_PATH_PREFIX):
+        if not (self._http_path or "").lstrip("/").startswith(WAREHOUSE_HTTP_PATH_PREFIXES):
             raise RunStatementsUnconfirmedError(CLUSTER_HISTORY_MESSAGE)
         value: str = run_id[:QUERY_TAG_VALUE_CHARACTERS]
         found: list[str] = []
