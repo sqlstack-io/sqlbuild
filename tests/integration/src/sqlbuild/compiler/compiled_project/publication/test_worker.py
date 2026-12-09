@@ -809,7 +809,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("skipped", "asset:relay_export"),
+            expected_load=("skipped", "asset:export_orders"),
             expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
@@ -852,7 +852,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("skipped", "asset:relay_export"),
+            expected_load=("skipped", "asset:export_orders"),
             expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(

@@ -86,6 +86,8 @@ pub(crate) struct BuildVerdicts {
     python_ids: HashMap<String, Vec<String>>,
     /// Where to ask whether a source's relation exists; none for a command without a plan.
     relations: Option<SourceRelations>,
+    /// For each node an upstream member kept, the root its skip started from, which a node kept because of it names as one build does.
+    kept_roots: Mutex<HashMap<String, String>>,
 }
 
 /// Whether the warehouse holds a source's relation, asked once per source, when a soft skip of its load first needs to know.
@@ -231,6 +233,7 @@ impl BuildVerdicts {
             planned,
             python_ids,
             relations: None,
+            kept_roots: Mutex::new(HashMap::new()),
         }
     }
 
@@ -277,6 +280,11 @@ impl BuildVerdicts {
             let mut seed: UpstreamOutcome = seed.clone();
             if seed.outcome == UpstreamNodeOutcome::Kept && !self.stands(py, &seed.node_key)? {
                 seed.outcome = UpstreamNodeOutcome::NotRun;
+            } else if let (UpstreamNodeOutcome::Kept, Some(root)) = (seed.outcome, &seed.root) {
+                self.kept_roots
+                    .lock()
+                    .map_err(|_| poisoned())?
+                    .insert(seed.node_key.clone(), root.node_key.clone());
             }
             seeds.push(seed);
         }
@@ -364,9 +372,19 @@ impl BuildVerdicts {
         self.verdict_at(&sql_id(key)?)
     }
 
+    /// Whether the node `id` runs; one kept because of a node an upstream member kept names that node's root.
     fn verdict_at(&self, id: &str) -> PyResult<Verdict> {
-        let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
-        Ok(verdict(&self.graph, &outcomes, id))
+        let decided: Verdict = {
+            let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
+            verdict(&self.graph, &outcomes, id)
+        };
+        let Verdict::Keep { root } = decided else {
+            return Ok(decided);
+        };
+        let kept_roots = self.kept_roots.lock().map_err(|_| poisoned())?;
+        Ok(Verdict::Keep {
+            root: kept_roots.get(&root).cloned().unwrap_or(root),
+        })
     }
 
     /// The plan keys of the SQL nodes among `ids`.

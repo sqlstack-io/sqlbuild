@@ -525,7 +525,8 @@ OUTCOME_RECORDING_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string
     ),
 )
 OUTCOME_RECORDING_PATTERN: str = (
-    r"\bmain::(?:record_outcome::record_outcome|seed_outcomes::seed_outcomes|held_back::held_back)\b"
+    r"\bmain::(?:record_outcome::record_outcome|seed_outcomes::seed_outcomes"
+    r"|held_back::held_back)\b"
 )
 PLANNER_READ_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="planner_paths",
