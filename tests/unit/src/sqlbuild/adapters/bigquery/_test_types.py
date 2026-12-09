@@ -7,12 +7,14 @@ from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     RelationUsageReport,
+    ReplacementKey,
     RowDiffResult,
     RowDiffSampleRow,
     SchemaDiffResult,
 )
 from sqlbuild.adapter.contract.types import LoaderLogicalType
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from tests.unit.src.sqlbuild.adapters.bigquery.helpers import FakeBigQueryScriptClient
 
 
 @dataclass(frozen=True)
@@ -340,9 +342,7 @@ class TableLayoutReplaceTestCase:
 @dataclass(frozen=True)
 class BigQueryGroupReplacementTestCase:
     description: str
-    replace_key: tuple[str, ...]
-    replaces_groups: bool
-    cursor_window: bool
+    key: ReplacementKey
     expected_statements: tuple[str, ...]
 
 
@@ -350,5 +350,5 @@ class BigQueryGroupReplacementTestCase:
 class BigQueryScriptRowCountTestCase:
     description: str
     child_affected_rows: tuple[object | None, ...]
-    list_jobs_fails: bool
+    client_type: type[FakeBigQueryScriptClient]
     expected_affected_rows: int | None

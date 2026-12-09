@@ -59,6 +59,7 @@ from sqlbuild.adapter.contract.models import (
     RelationReadProbe,
     RelationRowCountEstimate,
     RelationUsageReport,
+    ReplacementKey,
     RowDiffColumnResult,
     RowDiffCoverage,
     RowDiffPreparedRelations,
@@ -1095,13 +1096,11 @@ class ClickHouseAdapter(
         connection: Any,
         destination: str,
         sql: str,
-        unique_key: str | tuple[str, ...],
+        key: ReplacementKey,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
-        replaces_groups: bool,
     ) -> int | None:
-        del replaces_groups
-        keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
+        keys: tuple[str, ...] = key.columns
         return self._rewrite(
             connection=connection,
             request=self._key_rewrite(
@@ -1110,7 +1109,7 @@ class ClickHouseAdapter(
             statement_recorder=statement_recorder,
         )
 
-    def delete_insert_cursor(  # noqa: PLR0913
+    def delete_insert_cursor(
         self,
         *,
         connection: Any,
@@ -1121,11 +1120,9 @@ class ClickHouseAdapter(
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
-        replaces_groups: bool,
+        key: ReplacementKey,
         cursor_type: str | None = None,
-        unique_key: tuple[str, ...] = (),
     ) -> int | None:
-        del replaces_groups
         return self._rewrite(
             connection=connection,
             request=self._window_rewrite(
@@ -1136,7 +1133,7 @@ class ClickHouseAdapter(
                 cursor_end=cursor_end,
                 columns=columns,
                 cursor_type=cursor_type,
-                unique_key=unique_key,
+                unique_key=key.columns,
             ),
             statement_recorder=statement_recorder,
         )

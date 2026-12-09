@@ -13,7 +13,7 @@ def affected_rows(*, job: Any) -> int | None:
 
 
 def script_affected_rows(*, client: Any, job: Any) -> int | None:
-    """A multi-statement job's DML count, which BigQuery reports only on its child jobs."""
+    """A script's DML count from its child jobs; None when they can't be listed (jobs.list)."""
 
     from google.api_core.exceptions import GoogleAPIError
 
@@ -22,7 +22,6 @@ def script_affected_rows(*, client: Any, job: Any) -> int | None:
             affected_rows(job=child) for child in client.list_jobs(parent_job=job)
         ]
     except GoogleAPIError:
-        # Listing jobs needs bigquery.jobs.list; without it the statement still succeeded.
         return None
     known: list[int] = [count for count in counts if count is not None]
     return sum(known) if known else None

@@ -23,6 +23,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     ExpressionInferenceProfile,
     QueryResult,
+    ReplacementKey,
     RowDiffResult,
     RowDiffSampleCell,
     RowDiffSampleRow,
@@ -853,7 +854,7 @@ def test_given_cursor_window_when_delete_inserting_then_bigquery_uses_merge(
         cursor_end=test_case.cursor_end,
         columns=test_case.columns,
         statement_recorder=recorder,
-        replaces_groups=False,
+        key=ReplacementKey(columns=()),
     )
     rows: tuple[tuple[object, ...], ...] = fetch_rows(
         adapter=adapter,
@@ -1021,10 +1022,9 @@ def test_given_replace_key_when_delete_inserting_then_bigquery_replaces_whole_gr
             connection=connection,
             destination=target_name,
             sql=test_case.source_sql,
-            unique_key=test_case.replace_key,
             columns=test_case.columns,
             statement_recorder=build_statement_recorder(),
-            replaces_groups=True,
+            key=ReplacementKey(columns=test_case.replace_key, groups=True),
         )
     rows: tuple[tuple[object, ...], ...] = fetch_rows(
         adapter=adapter,

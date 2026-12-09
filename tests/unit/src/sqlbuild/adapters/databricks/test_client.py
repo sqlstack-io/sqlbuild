@@ -11,6 +11,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     ExpressionInferenceProfile,
     RelationInfo,
+    ReplacementKey,
     TableFreshnessMetadata,
     TableFreshnessRequest,
     TableFreshnessStatus,
@@ -890,10 +891,9 @@ def test_given_keyed_delete_insert_when_writing_then_databricks_runs_one_merge(
         connection=object(),
         destination="`main`.`marts`.`orders`",
         sql="SELECT order_id, status FROM delta",
-        unique_key=test_case.unique_key,
         columns=test_case.columns,
         statement_recorder=StatementRecorder(),
-        replaces_groups=False,
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
     assert tuple(adapter.executed) == test_case.expected_statements

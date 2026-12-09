@@ -12,6 +12,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     RelationInfo,
     RelationRowCountEstimate,
+    ReplacementKey,
     RowDiffResult,
     RowDiffSampleRow,
 )
@@ -879,8 +880,7 @@ def test_given_cursor_window_when_writing_then_sqlite_reports_inserted_rows(
         cursor_end="2026-01-03 00:00:00",
         cursor_type="timestamp",
         statement_recorder=StatementRecorder(),
-        unique_key=test_case.unique_key,
-        replaces_groups=False,
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
     assert inserted == test_case.expected_inserted

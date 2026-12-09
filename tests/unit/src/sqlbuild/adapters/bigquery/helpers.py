@@ -5,6 +5,8 @@ from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any, cast
 
+from google.api_core import exceptions as google_exceptions
+
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -184,21 +186,24 @@ class FakeBigQueryClient:
 class FakeBigQueryScriptClient(FakeBigQueryClient):
     """Client double whose jobs are scripts; `list_jobs` returns their child DML jobs."""
 
-    def __init__(
-        self, *, child_affected_rows: tuple[object | None, ...], list_jobs_error: Exception | None
-    ) -> None:
+    def __init__(self, *, child_affected_rows: tuple[object | None, ...]) -> None:
         super().__init__(statement_type="SCRIPT")
         self.child_affected_rows: tuple[object | None, ...] = child_affected_rows
-        self.list_jobs_error: Exception | None = list_jobs_error
 
     def list_jobs(self, *, parent_job: object) -> list[FakeBigQueryJob]:
         del parent_job
-        if self.list_jobs_error is not None:
-            raise self.list_jobs_error
         return [
             FakeBigQueryJob(self.rows, statement_type="MERGE", num_dml_affected_rows=count)
             for count in self.child_affected_rows
         ]
+
+
+class FakeBigQueryUnlistedScriptClient(FakeBigQueryScriptClient):
+    """Script client for a key without `bigquery.jobs.list`, which can't list child jobs."""
+
+    def list_jobs(self, *, parent_job: object) -> list[FakeBigQueryJob]:
+        del parent_job
+        raise google_exceptions.Forbidden("jobs.list denied")
 
 
 class FakeBigQueryFailingClient(FakeBigQueryClient):

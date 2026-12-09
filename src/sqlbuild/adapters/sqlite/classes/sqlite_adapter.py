@@ -76,6 +76,7 @@ from sqlbuild.adapter.contract.models import (
     RelationReadProbe,
     RelationRowCountEstimate,
     RelationUsageReport,
+    ReplacementKey,
     RowDiffColumnResult,
     RowDiffCoverage,
     RowDiffPreparedRelations,
@@ -1281,13 +1282,11 @@ class SqliteAdapter(
         connection: Any,
         destination: str,
         sql: str,
-        unique_key: str | tuple[str, ...],
+        key: ReplacementKey,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
-        replaces_groups: bool,
     ) -> int | None:
-        del replaces_groups
-        keys: tuple[str, ...] = (unique_key,) if isinstance(unique_key, str) else unique_key
+        keys: tuple[str, ...] = key.columns
         statements: tuple[str, ...] = self.render_delete_insert(
             destination=destination, sql=sql, unique_key=keys, columns=columns
         )
@@ -1301,7 +1300,7 @@ class SqliteAdapter(
                     affected = self.affected_row_count(cursor=cursor)
         return affected
 
-    def delete_insert_cursor(  # noqa: PLR0913
+    def delete_insert_cursor(
         self,
         *,
         connection: Any,
@@ -1312,11 +1311,9 @@ class SqliteAdapter(
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
-        replaces_groups: bool,
+        key: ReplacementKey,
         cursor_type: str | None = None,
-        unique_key: tuple[str, ...] = (),
     ) -> int | None:
-        del replaces_groups
         statements: tuple[str, ...] = self.render_delete_insert_cursor(
             destination=destination,
             sql=sql,
@@ -1325,7 +1322,7 @@ class SqliteAdapter(
             cursor_end=cursor_end,
             columns=columns,
             cursor_type=cursor_type,
-            unique_key=unique_key,
+            unique_key=key.columns,
         )
         statement_recorder.record_many(statements)
         affected: int | None = None
