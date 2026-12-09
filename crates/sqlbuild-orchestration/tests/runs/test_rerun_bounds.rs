@@ -619,22 +619,33 @@ fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_fa
 fn given_a_group_run_that_ended_failed_when_a_rerun_names_it_then_each_past_run_selector_reads_what_its_members_left()
  {
     let test_cases = [
-        ("SQLite", Backend::Sqlite),
-        ("PostgreSQL", Backend::Postgres),
-    ]
-    .map(|(description, backend)| EndedGroupRerunTestCase {
-        description,
-        backend,
-        expected_group: RunStatus::Failed,
-        expected_selections: vec![
-            ("failed:", vec!["source:shop.customers"]),
-            ("skipped:", vec!["model:customers"]),
-            (
-                "run:",
-                vec!["model:customers", "model:orders", "source:shop.customers"],
-            ),
-        ],
-    });
+        EndedGroupRerunTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_group: RunStatus::Failed,
+            expected_selections: vec![
+                ("failed:", vec!["source:shop.customers"]),
+                ("skipped:", vec!["model:customers"]),
+                (
+                    "run:",
+                    vec!["model:customers", "model:orders", "source:shop.customers"],
+                ),
+            ],
+        },
+        EndedGroupRerunTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_group: RunStatus::Failed,
+            expected_selections: vec![
+                ("failed:", vec!["source:shop.customers"]),
+                ("skipped:", vec!["model:customers"]),
+                (
+                    "run:",
+                    vec!["model:customers", "model:orders", "source:shop.customers"],
+                ),
+            ],
+        },
+    ];
     let mut completed = 0;
     for test_case in test_cases {
         run(async {

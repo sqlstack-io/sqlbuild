@@ -323,27 +323,38 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
             BTreeSet::from(["orders".to_owned()]),
         )])
     };
-    let test_cases = [Backend::Sqlite, Backend::Postgres]
-        .into_iter()
-        .flat_map(|backend| {
-            [
-                GroupRetrySweepTestCase {
-                    description: "the first retry recovers",
-                    backend,
-                    retry_outcomes: vec![SUCCESS],
-                    expected_retries: vec![(orders_only(), RunStatus::Success, 0)],
-                },
-                GroupRetrySweepTestCase {
-                    description: "every retry fails until the second, the last",
-                    backend,
-                    retry_outcomes: vec![FAILED, FAILED],
-                    expected_retries: vec![
-                        (orders_only(), RunStatus::Failed, 1),
-                        (orders_only(), RunStatus::Failed, 0),
-                    ],
-                },
-            ]
-        });
+    let test_cases = [
+        GroupRetrySweepTestCase {
+            description: "SQLite: the first retry recovers",
+            backend: Backend::Sqlite,
+            retry_outcomes: vec![SUCCESS],
+            expected_retries: vec![(orders_only(), RunStatus::Success, 0)],
+        },
+        GroupRetrySweepTestCase {
+            description: "SQLite: every retry fails until the second, the last",
+            backend: Backend::Sqlite,
+            retry_outcomes: vec![FAILED, FAILED],
+            expected_retries: vec![
+                (orders_only(), RunStatus::Failed, 1),
+                (orders_only(), RunStatus::Failed, 0),
+            ],
+        },
+        GroupRetrySweepTestCase {
+            description: "PostgreSQL: the first retry recovers",
+            backend: Backend::Postgres,
+            retry_outcomes: vec![SUCCESS],
+            expected_retries: vec![(orders_only(), RunStatus::Success, 0)],
+        },
+        GroupRetrySweepTestCase {
+            description: "PostgreSQL: every retry fails until the second, the last",
+            backend: Backend::Postgres,
+            retry_outcomes: vec![FAILED, FAILED],
+            expected_retries: vec![
+                (orders_only(), RunStatus::Failed, 1),
+                (orders_only(), RunStatus::Failed, 0),
+            ],
+        },
+    ];
     let mut completed = 0;
     for test_case in test_cases {
         run(async {

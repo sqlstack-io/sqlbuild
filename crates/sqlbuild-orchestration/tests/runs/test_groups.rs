@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{
-    finish, publish_audit_results, publish_dependency_group, slot_counts, succeed,
+    claim_exactly, finish, publish_audit_results, publish_dependency_group, slot_counts, succeed,
     succeed_ignoring_audit_failures,
 };
 use crate::runs::tests::helpers::snapshot;
@@ -698,42 +698,68 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
 fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_every_member_succeeded()
  {
     const SUCCESS: (NodeOutcome, RunOutcome) = (NodeOutcome::Success, RunOutcome::Success);
-    let test_cases = [Backend::Sqlite, Backend::Postgres]
-        .into_iter()
-        .flat_map(|backend| {
-            [
-                GroupWarnTestCase {
-                    description: "every member succeeds",
-                    backend,
-                    members: [
-                        ("staging_job", SUCCESS),
-                        ("marts_job", SUCCESS),
-                        ("inventory_job", SUCCESS),
-                    ],
-                    expected_group: RunStatus::Success,
-                },
-                GroupWarnTestCase {
-                    description: "the first member warns",
-                    backend,
-                    members: [
-                        ("staging_job", (NodeOutcome::Warn, RunOutcome::Warn)),
-                        ("marts_job", SUCCESS),
-                        ("inventory_job", SUCCESS),
-                    ],
-                    expected_group: RunStatus::Warn,
-                },
-                GroupWarnTestCase {
-                    description: "a later member warns",
-                    backend,
-                    members: [
-                        ("staging_job", SUCCESS),
-                        ("marts_job", SUCCESS),
-                        ("inventory_job", (NodeOutcome::Warn, RunOutcome::Warn)),
-                    ],
-                    expected_group: RunStatus::Warn,
-                },
-            ]
-        });
+    let test_cases = [
+        GroupWarnTestCase {
+            description: "SQLite: every member succeeds",
+            backend: Backend::Sqlite,
+            members: [
+                ("staging_job", SUCCESS),
+                ("marts_job", SUCCESS),
+                ("inventory_job", SUCCESS),
+            ],
+            expected_group: RunStatus::Success,
+        },
+        GroupWarnTestCase {
+            description: "SQLite: the first member warns",
+            backend: Backend::Sqlite,
+            members: [
+                ("staging_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+                ("marts_job", SUCCESS),
+                ("inventory_job", SUCCESS),
+            ],
+            expected_group: RunStatus::Warn,
+        },
+        GroupWarnTestCase {
+            description: "SQLite: a later member warns",
+            backend: Backend::Sqlite,
+            members: [
+                ("staging_job", SUCCESS),
+                ("marts_job", SUCCESS),
+                ("inventory_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+            ],
+            expected_group: RunStatus::Warn,
+        },
+        GroupWarnTestCase {
+            description: "PostgreSQL: every member succeeds",
+            backend: Backend::Postgres,
+            members: [
+                ("staging_job", SUCCESS),
+                ("marts_job", SUCCESS),
+                ("inventory_job", SUCCESS),
+            ],
+            expected_group: RunStatus::Success,
+        },
+        GroupWarnTestCase {
+            description: "PostgreSQL: the first member warns",
+            backend: Backend::Postgres,
+            members: [
+                ("staging_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+                ("marts_job", SUCCESS),
+                ("inventory_job", SUCCESS),
+            ],
+            expected_group: RunStatus::Warn,
+        },
+        GroupWarnTestCase {
+            description: "PostgreSQL: a later member warns",
+            backend: Backend::Postgres,
+            members: [
+                ("staging_job", SUCCESS),
+                ("marts_job", SUCCESS),
+                ("inventory_job", (NodeOutcome::Warn, RunOutcome::Warn)),
+            ],
+            expected_group: RunStatus::Warn,
+        },
+    ];
     let mut completed = 0;
     for test_case in test_cases {
         run(async {
@@ -780,18 +806,22 @@ fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_ev
             let outcomes: BTreeMap<&str, (NodeOutcome, RunOutcome)> =
                 test_case.members.into_iter().collect();
             let mut ended: Vec<String> = Vec::new();
-            for _ in 0..3 {
-                advance_groups(store, &lease, (&limits, scope))
-                    .await
-                    .expect("advance group");
-                while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
-                    .await
-                    .expect("claim member")
-                {
+            for count in [1, 2] {
+                for _ in 0..2 {
+                    advance_groups(store, &lease, (&limits, scope))
+                        .await
+                        .expect("advance group");
+                }
+                for claim in claim_exactly(store, &lease, (&limits, count)).await {
                     let job = claim.request.job_key.clone().expect("member");
                     finish(store, &claim, outcomes[job.as_str()]).await;
                     ended.push(job);
                 }
+            }
+            for _ in 0..2 {
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
             }
             ended.sort_unstable();
             assert_eq!(
@@ -821,16 +851,21 @@ fn given_group_members_that_warn_when_the_group_ends_then_it_ends_warn_unless_ev
 fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_none_of_its_members_start_until_the_first_ends()
  {
     let test_cases = [
-        ("SQLite", Backend::Sqlite),
-        ("PostgreSQL", Backend::Postgres),
-    ]
-    .map(|(description, backend)| GroupOverlapTestCase {
-        description,
-        backend,
-        expected_waiting: (RunStatus::Queued, true),
-        expected_order: vec![0, 0, 0, 1, 1, 1],
-        expected_statuses: (RunStatus::Success, RunStatus::Success),
-    });
+        GroupOverlapTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_waiting: (RunStatus::Queued, true),
+            expected_order: vec![0, 0, 0, 1, 1, 1],
+            expected_statuses: (RunStatus::Success, RunStatus::Success),
+        },
+        GroupOverlapTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_waiting: (RunStatus::Queued, true),
+            expected_order: vec![0, 0, 0, 1, 1, 1],
+            expected_statuses: (RunStatus::Success, RunStatus::Success),
+        },
+    ];
     let mut completed = 0;
     for test_case in test_cases {
         run(async {
@@ -902,14 +937,13 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
             );
 
             let mut order = Vec::new();
-            for _ in 0..6 {
-                advance_groups(store, &lease, (&limits, scope))
-                    .await
-                    .expect("advance groups");
-                while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
-                    .await
-                    .expect("claim member")
-                {
+            for count in [1, 2, 1, 2] {
+                for _ in 0..2 {
+                    advance_groups(store, &lease, (&limits, scope))
+                        .await
+                        .expect("advance groups");
+                }
+                for claim in claim_exactly(store, &lease, (&limits, count)).await {
                     order.push(
                         groups
                             .iter()
@@ -918,6 +952,11 @@ fn given_a_running_group_when_another_run_of_it_is_requested_then_it_waits_and_n
                     );
                     succeed(store, &claim).await;
                 }
+            }
+            for _ in 0..2 {
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("finish groups");
             }
             let runs = list_runs(store, scope, 100).await.expect("runs").runs;
             let status = |group: Uuid| {

@@ -720,19 +720,27 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
 fn given_a_group_member_writing_a_node_another_run_holds_when_it_is_claimed_then_it_waits_and_takes_the_node_when_that_run_ends()
  {
     let test_cases = [
-        ("SQLite", Backend::Sqlite),
-        ("PostgreSQL", Backend::Postgres),
-    ]
-    .map(|(description, backend)| GroupMemberWriteClaimTestCase {
-        description,
-        backend,
-        expected_while_held: (
-            BTreeMap::from([("orders", "orders_refresh_job")]),
-            BTreeMap::from([("orders", vec!["marts_job"])]),
-        ),
-        expected_after_release: (BTreeMap::from([("orders", "marts_job")]), BTreeMap::new()),
-        expected_group: RunStatus::Success,
-    });
+        GroupMemberWriteClaimTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_while_held: (
+                BTreeMap::from([("orders", "orders_refresh_job")]),
+                BTreeMap::from([("orders", vec!["marts_job"])]),
+            ),
+            expected_after_release: (BTreeMap::from([("orders", "marts_job")]), BTreeMap::new()),
+            expected_group: RunStatus::Success,
+        },
+        GroupMemberWriteClaimTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_while_held: (
+                BTreeMap::from([("orders", "orders_refresh_job")]),
+                BTreeMap::from([("orders", vec!["marts_job"])]),
+            ),
+            expected_after_release: (BTreeMap::from([("orders", "marts_job")]), BTreeMap::new()),
+            expected_group: RunStatus::Success,
+        },
+    ];
     let mut completed = 0;
     for test_case in test_cases {
         run(async {
