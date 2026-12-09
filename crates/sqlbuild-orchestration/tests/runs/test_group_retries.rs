@@ -403,12 +403,16 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                 advance_groups(store, lease, (&limits, scope))
                     .await
                     .expect("advance during the delay");
-                assert!(
-                    claim_next_run(store, lease, &limits, Some(scope))
-                        .await
-                        .expect("claim during the delay")
-                        .is_none(),
-                    "{}: the retry waits out its delay",
+                assert_eq!(
+                    (
+                        run_record(store, &started, retry).await.status,
+                        claim_next_run(store, lease, &limits, Some(scope))
+                            .await
+                            .expect("claim during the delay")
+                            .is_none()
+                    ),
+                    (RunStatus::Queued, true),
+                    "{}: the retry stays queued and starts nothing during its delay",
                     test_case.description
                 );
                 wait_out_retry_delay(
@@ -421,6 +425,12 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
                 advance_groups(store, lease, (&limits, scope))
                     .await
                     .expect("start the retry");
+                assert_eq!(
+                    run_record(store, &started, retry).await.status,
+                    RunStatus::Running,
+                    "{}: the retry starts once its delay has passed",
+                    test_case.description
+                );
                 let members = rows(
                     store,
                     "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1",
