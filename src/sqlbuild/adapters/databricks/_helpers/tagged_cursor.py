@@ -1,0 +1,54 @@
+"""A Databricks cursor that tags each statement with the current SQLBuild attribution."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlbuild.runtime.observability.main.statement_tags import statement_tags
+
+_QUERY_TAGS_ARGUMENT: str = "query_tags"
+
+
+class TaggedDatabricksCursor:
+    """Pass `query_tags` with every statement unless the caller passed its own."""
+
+    def __init__(self, raw_cursor: Any) -> None:
+        object.__setattr__(self, "raw_cursor", raw_cursor)
+
+    def execute(self, operation: str, *args: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault(_QUERY_TAGS_ARGUMENT, _query_tags())
+        result: Any = self.raw_cursor.execute(operation, *args, **kwargs)
+        return self if result is self.raw_cursor else result
+
+    def executemany(self, operation: str, *args: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault(_QUERY_TAGS_ARGUMENT, _query_tags())
+        result: Any = self.raw_cursor.executemany(operation, *args, **kwargs)
+        return self if result is self.raw_cursor else result
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(self.raw_cursor, name, value)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.raw_cursor, name)
+
+    def __enter__(self) -> TaggedDatabricksCursor:
+        self.raw_cursor.__enter__()
+        return self
+
+    def __exit__(self, *exception: object) -> Any:
+        return self.raw_cursor.__exit__(*exception)
+
+    def __iter__(self) -> TaggedDatabricksCursor:
+        return self
+
+    def __next__(self) -> Any:
+        return next(self.raw_cursor)
+
+
+def _query_tags() -> dict[str, str | None]:
+    """Databricks takes string values, so the attempt number travels as text."""
+
+    return {
+        f"sqlbuild_{key}" if key != "app" else key: str(value)
+        for key, value in statement_tags().items()
+    }
