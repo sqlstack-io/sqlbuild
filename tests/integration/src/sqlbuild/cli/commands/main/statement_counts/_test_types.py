@@ -112,3 +112,17 @@ class CatalogReadTestCase:
     description: str
     sizes: tuple[tuple[int, int], ...]
     expected_whole_catalog_reads: tuple[dict[str, int], ...]
+
+
+@dataclass(frozen=True)
+class ClonePreparationTestCase:
+    """Clone sizes, and what every size sends before its first object and after its last.
+
+    Finalization also writes the copied fingerprints, one INSERT per ``fingerprints_per_insert``.
+    """
+
+    description: str
+    sizes: tuple[int, ...]
+    expected_preparation: dict[str, int]
+    expected_finalization: dict[str, int]
+    fingerprints_per_insert: int

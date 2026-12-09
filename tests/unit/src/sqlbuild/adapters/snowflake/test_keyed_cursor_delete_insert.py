@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import ReplacementKey
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeKeyedCursorDeleteInsertTestCase,
     SnowflakeKeyedDeleteInsertFailureTestCase,
@@ -60,7 +61,7 @@ def test_given_cursor_window_when_replacing_then_snowflake_commits_deletes_with_
         cursor_start="2026-01-02",
         cursor_end="2026-01-03",
         statement_recorder=StatementRecorder(),
-        unique_key=test_case.unique_key,
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
     assert len(adapter.executed) == len(test_case.expected_prefixes)
@@ -101,8 +102,8 @@ def test_given_failure_after_delete_when_keyed_delete_insert_then_snowflake_roll
             connection=object(),
             destination="ANALYTICS.MARTS.ORDERS",
             sql="SELECT * FROM ANALYTICS.MARTS.ORDERS__DELTA",
-            unique_key=("order_id",),
             statement_recorder=StatementRecorder(),
+            key=ReplacementKey(columns=("order_id",)),
         )
 
     assert len(adapter.executed) == len(test_case.expected_prefixes)

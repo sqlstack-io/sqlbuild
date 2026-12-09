@@ -230,10 +230,13 @@ jobs:
         run: |
           npm ci
           npm run build
-      # The Windows extension wheel is the largest, close to PyPI's file size limit, so its dist
-      # build compiles each crate as one codegen unit; see the dist profile in Cargo.toml.
-      - name: Compile the Windows dist build with one codegen unit
-        if: inputs.prebuilt-run-id == '' && runner.os == 'Windows' && inputs.cargo-profile == 'dist'
+      # One codegen unit per crate shrinks a wheel by about a fifth, and the Linux builds take no
+      # longer this way. macOS keeps 16 units: one unit ran past the job timeout there. See the
+      # dist profile in Cargo.toml.
+      - name: Compile the Linux and Windows dist builds with one codegen unit
+        if: >-
+          inputs.prebuilt-run-id == '' && inputs.cargo-profile == 'dist'
+          && runner.os != 'macOS'
         shell: bash
         run: echo "CARGO_PROFILE_DIST_CODEGEN_UNITS=1" >> "${GITHUB_ENV}"
       # A Linux dist build can need more memory than the hosted runner has; see the action.
@@ -367,10 +370,11 @@ jobs:
           path: dist
           run-id: ${{ inputs.prebuilt-run-id }}
           github-token: ${{ github.token }}
-      # Catches a wheel too large for PyPI on the pull request that grows it; Publish checks every
-      # distribution again before it uploads any.
+      # Catches a shipped wheel too large for PyPI in nightly and release builds, which build the
+      # dist profile; Publish checks every distribution again before it uploads any. Pull request
+      # builds use the release profile, whose wheels never ship and run larger.
       - name: Check wheel sizes against the PyPI upload limit
-        if: inputs.prebuilt-run-id == ''
+        if: inputs.prebuilt-run-id == '' && inputs.cargo-profile == 'dist'
         shell: bash
         run: scripts/check_distribution_sizes.sh dist/*.whl
       - name: Smoke test installed wheels and native console entry points

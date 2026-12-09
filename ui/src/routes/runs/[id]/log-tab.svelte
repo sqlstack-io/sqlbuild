@@ -379,7 +379,7 @@
 								{@const code = e.code ? `[${e.code}]` : ''}
 								{@const at = code ? said.indexOf(code) : -1}
 								<span class="said" class:whole={!e.details?.length} title={said}><b class="glyph" style:color={e.tone}>{said.slice(0, 1)}</b>{#if at > 0}{said.slice(1, at)}<span class="code" data-testid="error-code">{e.code}</span>{said.slice(at + code.length)}{:else}{said.slice(1)}{/if}</span>
-								{#if e.node?.status === 'failed'}{@const a = attemptOf(e.runId)}{#if a}<span class="attempt" data-testid="row-attempt">attempt {a.k}/{a.n}</span>{/if}{/if}
+								{#if e.node?.status === 'failed'}{@const a = attemptOf(e.runId)}{#if a}<span class="attempt" data-testid="row-attempt">attempt {a.k}/{a.n}{#if a.next?.queued}<span class="next">{` → retry queued${a.next.position !== null ? ` #${a.next.position}` : ''}`}</span>{:else if a.next}<span class="next">{' → '}<a href={to(`/runs/${a.next.id}`)} title="Open attempt {a.next.k}, run {shortRunId(a.next.id)}">attempt {a.next.k}</a></span>{/if}</span>{/if}{/if}
 							{:else}
 								<span class="said" class:whole={!e.details?.length} title={e.text}>{e.text}</span>
 							{/if}
@@ -605,6 +605,15 @@
 		color: var(--sb-text-faint);
 		font-size: 11.5px;
 		white-space: nowrap;
+	}
+	/* What follows a failed attempt, its retry queued or started: the news on the line, so brighter than the attempt. */
+	.attempt .next {
+		color: var(--muted-foreground);
+	}
+	.attempt a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.earlier {
 		margin: 4px 0 0;

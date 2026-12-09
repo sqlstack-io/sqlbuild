@@ -10,7 +10,6 @@ use pyo3::types::{PyBool, PyDict, PyDictMethods, PyList, PyString, PyTuple};
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 
-use sqlbuild_analysis::planner_strategy::main::group_replacement_refusal::group_replacement_refusal;
 use sqlbuild_analysis::planner_strategy::main::materialization_type::materialization_type;
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
 use sqlbuild_analysis::planner_strategy::main::table_layout::table_layout_rows;
@@ -59,7 +58,6 @@ use sqlbuild_python_project::compiled_views::main::compiled_models::relative_pat
 use sqlbuild_python_project::planner_strategy::constants::CUSTOM_MATERIALIZATION;
 use sqlbuild_python_project::planner_strategy::constants::DDL_SEPARATOR;
 use sqlbuild_python_project::planner_strategy::constants::ENFORCED_CONTRACT;
-use sqlbuild_python_project::planner_strategy::constants::GROUP_REPLACEMENT_UNSUPPORTED_CODE;
 use sqlbuild_python_project::planner_strategy::constants::MICROBATCH_MODE;
 use sqlbuild_python_project::planner_strategy::constants::TABLE_RECREATING_ACTIONS;
 use sqlbuild_python_project::planner_strategy::models::ModelEntryDecisions;
@@ -663,25 +661,6 @@ pub(crate) fn assemble_model_plan_entry<'py>(
     )?;
     let unique_key: Bound<'py, PyTuple> = string_list(&values.0, "unique_key")?;
     let replace_key: Bound<'py, PyTuple> = string_list(&values.0, "replace_key")?;
-    if let Some(refusal) = group_replacement_refusal(
-        &model_name(model)?,
-        (
-            &request.dialect.syntax("adapter_name")?.str()?.to_string(),
-            request
-                .dialect
-                .syntax("sql_analysis_dialect_name")?
-                .extract::<Option<String>>()?
-                .as_deref(),
-        ),
-        !replace_key.is_empty()?,
-    ) {
-        return Err(input_error(
-            py,
-            ErrorId::CompileInput,
-            &refusal,
-            Some(GROUP_REPLACEMENT_UNSUPPORTED_CODE),
-        ));
-    }
     let merge_exclude: Bound<'py, PyTuple> =
         config_text_tuple(py, &values, "merge_exclude_columns")?
             .unwrap_or_else(|| PyTuple::empty(py));

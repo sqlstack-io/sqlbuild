@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlbuild._native import SeedCsvSettings
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo, FunctionDefinition
+from sqlbuild.adapter.contract.models import ColumnInfo, FunctionDefinition, ReplacementKey
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 
@@ -150,7 +150,7 @@ class MaterializationMixin(ABC):
         connection: Any,
         destination: str,
         sql: str,
-        unique_key: str | tuple[str, ...],
+        key: ReplacementKey,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
     ) -> int | None:
@@ -169,8 +169,8 @@ class MaterializationMixin(ABC):
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        key: ReplacementKey,
         cursor_type: str | None = None,
-        unique_key: tuple[str, ...] = (),
     ) -> int | None:
         """Delete rows by cursor range then insert from a SELECT statement."""
         ...

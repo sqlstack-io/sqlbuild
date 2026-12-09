@@ -40,6 +40,14 @@ class CursorValue:
 
 
 @dataclass(frozen=True)
+class ReplacementKey:
+    """The key whose target rows a delete_insert replaces; `groups` when each names many rows."""
+
+    columns: tuple[str, ...]
+    groups: bool = False
+
+
+@dataclass(frozen=True)
 class ColumnInfo:
     """One column from a warehouse relation."""
 

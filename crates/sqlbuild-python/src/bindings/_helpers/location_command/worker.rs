@@ -184,7 +184,9 @@ fn command_request<'py>(
                 ("compiled_project", compiled.clone()),
             ],
         )?,
-        RunCommand::Clone => replaced(&request, &[("discovered_inputs", discovered.clone())])?,
+        RunCommand::Clone | RunCommand::Janitor => {
+            replaced(&request, &[("discovered_inputs", discovered.clone())])?
+        }
         _ => request,
     };
     let given: BTreeSet<String> = settings.keys().cloned().collect();

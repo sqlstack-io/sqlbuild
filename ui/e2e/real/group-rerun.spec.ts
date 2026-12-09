@@ -65,7 +65,7 @@ test('Rerun failed retries the failed job inside the running group run, on the v
 	if (await queuedFold.isVisible()) await queuedFold.click();
 	await expect(retryRow).toHaveCount(1);
 	await expect(retryRow.getByRole('button', { name: 'load_job', exact: true })).toBeVisible();
-	await expect(retryRow).not.toContainText('failed');
+	await expect(retryRow.locator('.counts')).not.toContainText('failed');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	server.release();
 	await server.until('the group run to end', async () => !['queued', 'running'].includes((await server.status(groupRunId)) ?? 'queued'));
