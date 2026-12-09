@@ -85,6 +85,8 @@ pub(crate) fn validate_authority(
                 | RunChange::Compiled { .. }
                 | RunChange::Planned { .. }
                 | RunChange::ClaimsReleased { .. }
+                | RunChange::WarehouseUser { .. }
+                | RunChange::UntaggedStatements { .. }
         ),
         RunAuthority::Worker { run_id, claim_id } => {
             run_id == request.run_id
@@ -103,6 +105,8 @@ pub(crate) fn validate_authority(
                         | RunChange::Recovered
                         | RunChange::ClaimsReleased { .. }
                         | RunChange::AuditFailuresIgnored { .. }
+                        | RunChange::WarehouseUser { .. }
+                        | RunChange::UntaggedStatements { .. }
                         | RunChange::SinkDeliveries { .. }
                         | RunChange::NodesHeldBack { .. }
                         | RunChange::Finished {
@@ -172,6 +176,8 @@ pub(crate) fn validate_change(
         | RunChange::Planned { .. }
         | RunChange::ClaimsReleased { .. }
         | RunChange::AuditFailuresIgnored { .. }
+        | RunChange::WarehouseUser { .. }
+        | RunChange::UntaggedStatements { .. }
         | RunChange::SinkDeliveries { .. }
         | RunChange::NodesHeldBack { .. } => {
             matches!(state.status, Running | Unresponsive)

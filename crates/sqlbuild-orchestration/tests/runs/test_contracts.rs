@@ -92,6 +92,10 @@ mod test_selection;
 mod test_start_message;
 #[path = "test_stored_requests.rs"]
 mod test_stored_requests;
+#[path = "takeovers/helpers.rs"]
+mod takeover_helpers;
+#[path = "test_takeovers.rs"]
+mod test_takeovers;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
 #[path = "test_unreadable_runs.rs"]

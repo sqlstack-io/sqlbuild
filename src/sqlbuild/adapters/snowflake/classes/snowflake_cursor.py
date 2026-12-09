@@ -30,6 +30,7 @@ from sqlbuild.runtime.observability.main.current_execution_identity import (
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import StatementListener
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.untagged_statement_sent import untagged_statement_sent
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.cost")
 _QUERY_TAG_PARAMETER: str = "QUERY_TAG"
@@ -176,6 +177,7 @@ class _SnowflakeCursor:
                     retry_kwargs: dict[str, Any] = _with_execution_deadline(
                         kwargs=_without_query_tag(kwargs=kwargs)
                     )
+                    untagged_statement_sent()
                     try:
                         result = operation(sql, *args, **retry_kwargs)
                     except Exception as retry_error:

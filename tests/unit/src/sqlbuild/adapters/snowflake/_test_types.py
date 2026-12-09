@@ -572,3 +572,12 @@ class SnowflakeSessionQueryTagTestCase:
     session_parameters: dict[str, object]
     # The first 20 characters of the `user` key of SQLBuild's tag; "" when it has none.
     expected_user_prefix: str
+
+
+@dataclass(frozen=True)
+class SnowflakeUntaggedStatementTestCase:
+    description: str
+    # How many times Snowflake rejects the statement's tag before running it.
+    rejections: int
+    # How many statements a run reporting untagged statements hears of.
+    expected_reports: int

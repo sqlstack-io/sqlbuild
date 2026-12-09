@@ -20,6 +20,7 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import duckshop_orchestration
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    LostRunTakeoverTestCase,
     LostWorkerTestCase,
     ScheduledWorker,
     WorkerExecutionTestCase,
@@ -27,6 +28,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     cancel_running_statement,
     location_process,
+    queue_job_run,
     running_statement,
     scheduled_worker,
     wait_for_interpreter,
@@ -62,6 +64,57 @@ def fulfil(ctx: AssetContext) -> None:
     (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
     time.sleep(120)
 '''
+
+_HELD_ON_FIRST_BUILD: str = '''\
+import os
+import time
+from pathlib import Path
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.refs import model
+
+DIRECTORY = Path({directory!r})
+
+
+@asset(depends_on=model("orders"))
+def fulfil(ctx: AssetContext) -> None:
+    """On the first build, say which process builds this and hold until it is killed."""
+    if (DIRECTORY / "held").exists():
+        return
+    (DIRECTORY / "held").write_text("")
+    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
+    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
+    time.sleep(120)
+'''
+
+_RECORDED_CANCEL: str = '''\
+from pathlib import Path
+
+from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter
+from sqlbuild.adapter.contract.models import RunStatementsCancellation
+
+_CANCEL = DuckDbBackedAdapter.cancel_run_statements
+
+
+def _recorded(self, *, connection, run_id, principal, untagged_statements):
+    """Record each run whose statements are looked for, then answer for the warehouse."""
+    with (Path({directory!r}) / "cancelled").open("a") as cancelled:
+        cancelled.write(run_id + "\\n")
+    return {answer}
+
+
+DuckDbBackedAdapter.cancel_run_statements = _recorded
+'''
+
+_CONFIRMED: str = (
+    "_CANCEL(self, connection=connection, run_id=run_id, principal=principal, "
+    "untagged_statements=untagged_statements)"
+)
+
+_UNCONFIRMED: str = (
+    "RunStatementsCancellation(confirmed=False, "
+    "reason=f\"can't confirm run {run_id}'s statements stopped: this warehouse can't find them\")"
+)
 
 _LOADER_HELD_UNTIL_KILLED: str = '''\
 import os
@@ -412,7 +465,10 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
         files=node_module_files(
             test_case.node_module, test_case.node_source.format(directory=str(tmp_path))
         )
-        | test_case.files,
+        | node_module_files(
+            "python/nodes/warehouse.py",
+            _RECORDED_CANCEL.format(directory=str(tmp_path), answer=test_case.answer),
+        ),
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
@@ -473,3 +529,74 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
     assert message is not None, failure["message"]
     heard: datetime = datetime.strptime(message["heard"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
     assert heard_before.replace(microsecond=0) <= heard <= killed_at, (heard_before, failure)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux process signals")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LostRunTakeoverTestCase(
+            description="a warehouse that confirms the lost run stopped lets the next run build",
+            case="confirmed",
+            answer=_CONFIRMED,
+            expected_reason_names_lost_run=False,
+        ),
+        LostRunTakeoverTestCase(
+            description="a warehouse that can't confirm it fails the node the lost run held",
+            case="unconfirmed",
+            answer=_UNCONFIRMED,
+            expected_reason_names_lost_run=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_killed_mid_node_when_the_next_run_takes_the_node_then_it_stops_the_lost_run_first(
+    test_case: LostRunTakeoverTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected: dict[str, Any] = json.loads(
+        Path("benchmarks/duckshop/edge_cases/orchestration/lost_run_takeover.json").read_text()
+    )["cases"][test_case.case]
+    execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="",
+        expected_status="failed",
+        expected_rows=[],
+        files=node_module_files(
+            "python/nodes/fulfil.py", _HELD_ON_FIRST_BUILD.format(directory=str(tmp_path))
+        )
+        | node_module_files(
+            "python/nodes/warehouse.py",
+            _RECORDED_CANCEL.format(directory=str(tmp_path), answer=test_case.answer),
+        ),
+        default_job_files={
+            "orchestration/jobs/annual_orders_job.toml": (
+                'name = "annual_orders_job"\n'
+                'description = "Build orders, then fulfil them."\n'
+                'select = "orders fulfil"\n'
+            )
+        },
+    )
+    with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
+        pid: int = wait_for_interpreter(worker.process, tmp_path / "worker.pid", worker.log)
+        os.kill(pid, signal.SIGKILL)
+        lost: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+        next_run: str = queue_job_run(worker.api.location_id, "annual_orders_job")
+        run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=next_run)
+        with sqlite3.connect(worker.control_store) as control:
+            nodes: dict[str, list[str | None]] = {
+                key: [status, code]
+                for key, status, code in control.execute(
+                    "SELECT node_key, status, error_code FROM sqb_run_nodes "
+                    "WHERE run_id=? AND kind='node'",
+                    (next_run,),
+                ).fetchall()
+            }
+
+    assert lost["status"] == "failed", worker.log.read_text()
+    assert run["status"] == expected["expected_status"], worker.log.read_text()
+    assert nodes == expected["expected_statuses"]
+    assert (tmp_path / "cancelled").read_text().split() == [lost["run_id"]]
+    assert (lost["run_id"] in str(run["status_reason"])) == (
+        test_case.expected_reason_names_lost_run
+    ), run

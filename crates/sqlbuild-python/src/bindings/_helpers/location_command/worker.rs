@@ -67,6 +67,7 @@ use sqlbuild_python_project::project_snapshot::main::control_server_lost::contro
 use sqlbuild_python_project::project_snapshot::main::published_upstream::published_upstream;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
+use sqlbuild_python_project::native_host::main::untagged_statements_scope::untagged_statements_scope;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use sqlbuild_python_project::project_snapshot::types::NodeKeys;
 
@@ -361,6 +362,10 @@ pub(super) fn execute_worker<'py>(
             write_stderr(py, &format!("{}\n", error.value(py)))?;
             return Err(error);
         }
+        if !frozen.write_set.is_empty() {
+            let inputs = (&project.adapter, &discovered, &arguments.value("project_dir")?);
+            worker.record_warehouse_user(py, inputs, &frozen.target)?;
+        }
         record_compiled_vars(py, (&owner, &frozen), (arguments, input, &project))?;
         let (request, scope, frozen_job) =
             command_request(py, (&discovered, &upstream), arguments, (&owner, compiled))?;
@@ -377,18 +382,21 @@ pub(super) fn execute_worker<'py>(
         ]
         .map(|(name, value)| (name, PyString::new(py, value).into_any()));
         let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
+        let untagged = untagged_statements_scope(py, &worker)?;
         with_group_upstream(worker.seeded_keys(), || {
             within(&command_tags, |_| {
-                within(&scope, |_| match frozen_job {
-                    (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
-                        run_cancellable(py, &worker, (&request, &discovered))
-                    }),
-                    (None, Some(pinned), _) => within_pinned_build(&pinned, || {
-                        run_cancellable(py, &worker, (&request, &discovered))
-                    }),
-                    (None, None, given) => with_given_settings(given, || {
-                        run_cancellable(py, &worker, (&request, &discovered))
-                    }),
+                within(&untagged, |_| {
+                    within(&scope, |_| match frozen_job {
+                        (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                            run_cancellable(py, &worker, (&request, &discovered))
+                        }),
+                        (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                            run_cancellable(py, &worker, (&request, &discovered))
+                        }),
+                        (None, None, given) => with_given_settings(given, || {
+                            run_cancellable(py, &worker, (&request, &discovered))
+                        }),
+                    })
                 })
             })
         })

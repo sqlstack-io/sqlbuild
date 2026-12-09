@@ -10,4 +10,5 @@ pub mod seed_column_type;
 pub mod sensor_declaration;
 pub(crate) mod sensor_selection;
 pub mod target_location;
+pub mod untagged_statements_scope;
 pub mod write_stderr_line;

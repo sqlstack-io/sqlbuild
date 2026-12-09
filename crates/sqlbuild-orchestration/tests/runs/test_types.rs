@@ -1382,3 +1382,36 @@ pub(crate) struct SkipRootsTestCase {
     /// How orders_job ends once its worker runs as told.
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }
+
+/// How the first run to start `orders` ended.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LostRunEnding {
+    /// Its worker vanished; the scheduler failed its running nodes as lost and ended it.
+    LostWorker,
+    /// Its cancelled worker was killed for not stopping; the scheduler ended it cancelled.
+    KilledAfterCancel,
+    /// Its worker stopped its statements and reported the run cancelled itself.
+    WorkerCancelled,
+}
+
+/// A run that started `orders` and ended as `ending`, and the takeover a later run writing `orders` gets.
+pub(crate) struct TakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    /// Whether another run builds `orders` cleanly before the later run claims it.
+    pub(crate) rebuilt: bool,
+    /// The takeover's warehouse user and untagged statements; `None` when there is none.
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}
+
+/// A run waiting for `orders` while a run that started it holds it, until that run ends as `ending`.
+pub(crate) struct GrantedTakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    /// What the waiting run waits for while the holder holds it.
+    pub(crate) expected_while_held: &'static [&'static str],
+    /// The takeover the heartbeat granting `orders` names: its warehouse user and untagged statements.
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}

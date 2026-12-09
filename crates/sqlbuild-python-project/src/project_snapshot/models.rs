@@ -8,7 +8,7 @@ use crate::compiled_project::constants::SOFT_SKIP_MODE;
 use crate::compiled_project::constants::SQL_TEST_KEY_PREFIX;
 use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
-use crate::native_host::models::DeferredCost;
+use crate::native_host::models::{DeferredCost, LostStatements};
 use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
 use crate::project_snapshot::_helpers::snapshot::recorded_failures::recorded_failure;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
@@ -52,6 +52,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
 use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
 use sqlbuild_orchestration::runs::main::execution::run_verdict::run_verdict;
 use sqlbuild_orchestration::runs::models::NodeAction;
@@ -64,6 +65,7 @@ use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
 use sqlbuild_orchestration::runs::models::RunOutcome;
 use sqlbuild_orchestration::runs::models::RunReasonCode;
+use sqlbuild_orchestration::runs::models::Takeover;
 use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
@@ -92,7 +94,9 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::project_snapshot::constants::{GRANT_POLL, MISSING_SECRET_CODE};
+use crate::project_snapshot::constants::{
+    GRANT_POLL, LOST_RUN_STATEMENTS_CODE, MISSING_SECRET_CODE,
+};
 
 /// A data-only publication; this object never contains adapters, connections or user callables.
 #[pyclass(frozen, module = "sqlbuild._native")]
@@ -258,6 +262,12 @@ pub struct WorkerBuild {
     logs: NodeLogSender,
     /// A clone's or janitor's plan nodes, once reported; they replace the frozen selection as the run's nodes.
     planned: Mutex<Option<BTreeSet<String>>>,
+    /// Stops a lost run's warehouse statements through the run's target.
+    lost_statements: LostStatements,
+    /// Each lost run this run took nodes over from, with why its statements couldn't be confirmed stopped; `None` once they were.
+    taken_over: Mutex<BTreeMap<Uuid, Option<String>>>,
+    /// Statements the run sent without its tag, after the warehouse rejected the tag.
+    untagged_statements: AtomicU32,
 }
 
 impl WorkerBuild {
@@ -285,6 +295,9 @@ impl WorkerBuild {
             released: Mutex::default(),
             first_failure: Mutex::default(),
             planned: Mutex::default(),
+            lost_statements: LostStatements::default(),
+            taken_over: Mutex::default(),
+            untagged_statements: AtomicU32::new(0),
         });
         worker.get().with_owner(worker.py(), |owner| {
             start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
@@ -487,6 +500,80 @@ impl WorkerBuild {
     pub fn check_cancelled(&self, py: Python<'_>) -> PyResult<()> {
         if self.worker.bind(py).get().cancel_requested(py) {
             return Err(PyKeyboardInterrupt::new_err("run cancellation requested"));
+        }
+        Ok(())
+    }
+
+    /// Record the warehouse user the run's `target` of the project `inputs` describe connects as, which a run taking over its nodes stops its statements under; lost runs' statements are stopped through the same target.
+    pub fn record_warehouse_user(
+        &self,
+        py: Python<'_>,
+        inputs: (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &Bound<'_, PyAny>),
+        target: &str,
+    ) -> PyResult<()> {
+        let Some(user) = self.lost_statements.start(inputs, target)? else {
+            return Ok(());
+        };
+        self.worker
+            .bind(py)
+            .get()
+            .change(py, WAREHOUSE_USER_KEY, RunChange::WarehouseUser { user })
+    }
+
+    /// Count a statement the run sent without its tag, reporting the count each time it doubles; a run taking over its nodes needs to know of any.
+    pub fn untagged_statement_sent(&self, py: Python<'_>) -> PyResult<()> {
+        let count: u32 = self.untagged_statements.fetch_add(1, Ordering::AcqRel) + 1;
+        if !count.is_power_of_two() {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            &format!("untagged-statements/{count}"),
+            RunChange::UntaggedStatements { count },
+        )
+    }
+
+    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015` and raise, which stops the build.
+    fn take_over(&self, py: Python<'_>, key: &str) -> PyResult<()> {
+        let takeovers: Vec<Takeover> = self
+            .worker
+            .bind(py)
+            .get()
+            .with_owner(py, |owner| Ok(owner.session.takeovers_of(key)))?;
+        for takeover in takeovers {
+            let known: Option<Option<String>> = self
+                .taken_over
+                .lock()
+                .map_err(|_| poisoned())?
+                .get(&takeover.run_id)
+                .cloned();
+            let unconfirmed: Option<String> = match known {
+                Some(unconfirmed) => unconfirmed,
+                None => {
+                    let unconfirmed: Option<String> = self.lost_statements.cancel(py, &takeover)?;
+                    self.taken_over
+                        .lock()
+                        .map_err(|_| poisoned())?
+                        .insert(takeover.run_id, unconfirmed.clone());
+                    unconfirmed
+                }
+            };
+            if let Some(reason) = unconfirmed {
+                let message: String = format!(
+                    "run {} ended without its worker stopping its statements, which may still write this node, and {reason}",
+                    takeover.run_id
+                );
+                self.complete(
+                    py,
+                    key,
+                    Completion {
+                        error_code: Some(LOST_RUN_STATEMENTS_CODE.to_owned()),
+                        error_message: Some(message.clone()),
+                        ..Completion::of(NodeOutcome::Failed)
+                    },
+                )?;
+                return Err(PyRuntimeError::new_err(message));
+            }
         }
         Ok(())
     }
@@ -720,6 +807,7 @@ impl WorkerBuild {
                 .map_err(|_| poisoned())?
                 .contains_key(key)
         {
+            self.take_over(py, key)?;
             self.worker.bind(py).get().change(
                 py,
                 &format!("node-started/{key}"),
@@ -1459,6 +1547,26 @@ impl WriteClaims {
             &event_key,
             RunChange::ClaimsReleased { node_keys },
         )
+    }
+}
+
+/// Counts each statement a worker build sends without its tag, when called.
+#[pyclass(frozen, module = "sqlbuild._native")]
+#[derive(Debug)]
+pub struct UntaggedStatements {
+    build: Arc<WorkerBuild>,
+}
+
+impl UntaggedStatements {
+    pub fn new(build: Arc<WorkerBuild>) -> Self {
+        Self { build }
+    }
+}
+
+#[pymethods]
+impl UntaggedStatements {
+    fn __call__(&self, py: Python<'_>) -> PyResult<()> {
+        self.build.untagged_statement_sent(py)
     }
 }
 

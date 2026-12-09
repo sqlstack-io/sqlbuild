@@ -1,9 +1,11 @@
 //! The execution owner drains its heartbeat before worker runtime teardown.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
-use crate::runs::models::HeartbeatResponse;
+use uuid::Uuid;
+
+use crate::runs::models::{HeartbeatResponse, Takeover};
 use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
 use crate::worker::models::WorkerSession;
@@ -41,22 +43,51 @@ impl WorkerSession {
             .clone()
     }
 
+    /// The ended runs whose statements may still write `node`, which the run must stop before writing it.
+    #[must_use]
+    pub fn takeovers_of(&self, node: &str) -> Vec<Takeover> {
+        self.takeovers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .filter(|takeover| takeover.node_keys.contains(node))
+            .cloned()
+            .collect()
+    }
+
     /// Take what a heartbeat sent outside the session's own loop.
     pub fn observe(&self, heartbeat: HeartbeatResponse) {
-        observe((&self.cancel_requested, &self.waiting_nodes), heartbeat);
+        observe(
+            (&self.cancel_requested, &self.waiting_nodes, &self.takeovers),
+            heartbeat,
+        );
     }
 }
 
-/// Cancellation only ever turns on; waits only ever shrink, so a stale response grants nothing back.
+/// Cancellation only ever turns on; waits only ever shrink, so a stale response grants nothing back. A granted node's takeovers are recorded before its wait ends.
 pub(crate) fn observe(
-    (cancelled, waiting): (
+    (cancelled, waiting, takeovers): (
         &std::sync::atomic::AtomicBool,
         &std::sync::Mutex<BTreeSet<String>>,
+        &std::sync::Mutex<BTreeMap<Uuid, Takeover>>,
     ),
     heartbeat: HeartbeatResponse,
 ) {
     if heartbeat.cancel_requested {
         cancelled.store(true, Ordering::Release);
+    }
+    {
+        let mut known = takeovers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for takeover in heartbeat.takeovers {
+            match known.get_mut(&takeover.run_id) {
+                Some(recorded) => recorded.node_keys.extend(takeover.node_keys),
+                None => {
+                    known.insert(takeover.run_id, takeover);
+                }
+            }
+        }
     }
     waiting
         .lock()

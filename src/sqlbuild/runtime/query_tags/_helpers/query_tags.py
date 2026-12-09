@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from types import MappingProxyType
@@ -27,6 +27,9 @@ _COMMAND_ARGUMENT: str = "command"
 
 _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
     "sqlbuild_invocation_query_tags", default=MappingProxyType({})
+)
+_UNTAGGED_LISTENER: ContextVar[Callable[[], None] | None] = ContextVar(
+    "sqlbuild_untagged_statement_listener", default=None
 )
 
 
@@ -56,6 +59,25 @@ def invocation_tags_scope(
         yield _INVOCATION_TAGS.get()
     finally:
         _INVOCATION_TAGS.reset(token)
+
+
+@contextmanager
+def untagged_statements_reported(listener: Callable[[], None]) -> Iterator[None]:
+    """Call `listener` for each statement sent without its tag inside this scope."""
+
+    token: Token[Callable[[], None] | None] = _UNTAGGED_LISTENER.set(listener)
+    try:
+        yield
+    finally:
+        _UNTAGGED_LISTENER.reset(token)
+
+
+def untagged_statement_sent() -> None:
+    """Tell the scope's listener, if any, that a statement is going without its tag."""
+
+    listener: Callable[[], None] | None = _UNTAGGED_LISTENER.get()
+    if listener is not None:
+        listener()
 
 
 def statement_tags() -> dict[str, str | int]:

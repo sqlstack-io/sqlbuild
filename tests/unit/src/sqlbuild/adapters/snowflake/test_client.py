@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, cast
@@ -28,6 +29,9 @@ from sqlbuild.adapter.contract.types import (
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import FunctionLanguage
+from sqlbuild.runtime.query_tags.main.untagged_statements_reported import (
+    untagged_statements_reported,
+)
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
     SnowflakeExpressionInferenceProfileTestCase,
@@ -59,6 +63,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeTableFunctionColumnsErrorTestCase,
     SnowflakeTableFunctionRunTestCase,
     SnowflakeTableTypeDdlTestCase,
+    SnowflakeUntaggedStatementTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.snowflake.helpers import (
     FakeSnowflakeDescribeConnection,
@@ -1689,3 +1694,42 @@ def test_given_session_query_tag_when_executing_then_sqlbuild_tag_keeps_it(
     assert len(statement_params["QUERY_TAG"]) <= 2000
     assert tag["app"] == "sqlbuild"
     assert str(tag.get("user", ""))[:20] == test_case.expected_user_prefix
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeUntaggedStatementTestCase(
+            description="a statement sent again without the tag Snowflake rejected is reported",
+            rejections=1,
+            expected_reports=1,
+        ),
+        SnowflakeUntaggedStatementTestCase(
+            description="a tagged statement is not",
+            rejections=0,
+            expected_reports=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_snowflake_rejecting_the_tag_when_executing_then_the_untagged_statement_is_reported(
+    test_case: SnowflakeUntaggedStatementTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_connection: FakeSnowflakeRawConnection
+    _, raw_connection = install_fake_snowflake_connector(monkeypatch)
+
+    def reject() -> FakeSnowflakeRawConnection:
+        raise RuntimeError("Invalid value for parameter QUERY_TAG")
+
+    outcomes: Iterator[Callable[[], FakeSnowflakeRawConnection]] = iter(
+        [reject] * test_case.rejections + [lambda: raw_connection]
+    )
+    monkeypatch.setattr(raw_connection, "execute", lambda sql, **kwargs: next(outcomes)())
+    connection: Any = SnowflakeAdapter().connect({"account": "acct", "user": "u"})
+    reports: list[None] = []
+
+    with untagged_statements_reported(lambda: reports.append(None)):
+        connection.execute("SELECT 1")
+
+    assert len(reports) == test_case.expected_reports, test_case.description

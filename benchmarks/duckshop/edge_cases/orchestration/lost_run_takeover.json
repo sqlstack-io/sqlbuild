@@ -1,0 +1,31 @@
+{
+  "description": "A local worker is killed with SIGKILL while it builds the fulfil asset, so its statements may outlive it. A run that takes no node over from a lost run never looks for statements. The next run of the job holds fulfil free from its start and looks for the lost run's statements, once, before it writes fulfil: when the warehouse confirms they stopped it builds fulfil, and when it can't, fulfil fails with R015 naming the lost run, nothing writes it, and the run fails.",
+  "cases": {
+    "confirmed": {
+      "expected_status": "success",
+      "expected_statuses": {
+        "model:orders": [
+          "success",
+          null
+        ],
+        "asset:fulfil": [
+          "success",
+          null
+        ]
+      }
+    },
+    "unconfirmed": {
+      "expected_status": "failed",
+      "expected_statuses": {
+        "model:orders": [
+          "success",
+          null
+        ],
+        "asset:fulfil": [
+          "failed",
+          "R015"
+        ]
+      }
+    }
+  }
+}

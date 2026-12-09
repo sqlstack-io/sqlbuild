@@ -46,8 +46,6 @@ RUN_STATEMENTS_CONFIRM_SECONDS: float = 60.0
 RUN_STATEMENTS_POLL_SECONDS: float = 2.0
 RUN_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_-]+")
 UNRECORDED_PRINCIPAL: str = "an unrecorded user"
-# The run ID the start-up check looks for; no run has it, so the check finds and cancels nothing.
-ACCESS_CHECK_RUN_PREFIX: str = "access-check-"
 SAME_CREDENTIALS_REMEDY: str = "Run with the same credentials."
 UNTAGGED_STATEMENTS_MESSAGE: str = (
     "the run sent {count} without its tag after the warehouse rejected the tag, and untagged "

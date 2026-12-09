@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.classes.lost_run_statements import LostRunStatements
 from sqlbuild.adapter.contract.exceptions import (
     RunStatementsUnconfirmedError,
     SqlStatementExecutionError,
 )
-from sqlbuild.adapter.contract.main.run_statements_access import run_statements_access
 from sqlbuild.adapter.contract.models import QueryResult, RunStatementsCancellation
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
@@ -26,8 +28,8 @@ from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRunJobsTestCase,
     DatabricksHttpPathTestCase,
     DatabricksRunQueriesTestCase,
-    RunStatementsAccessErrorTestCase,
-    RunStatementsAccessTestCase,
+    LostRunCancelErrorTestCase,
+    LostRunUserTestCase,
     RunStatementsCancellationTestCase,
     SqlServerKillErrorTestCase,
     WarehouseQueryErrorTestCase,
@@ -628,87 +630,91 @@ def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_c
 @pytest.mark.parametrize(
     "test_case",
     [
-        RunStatementsAccessTestCase(
-            description="snowflake can list its own tagged statements",
+        LostRunUserTestCase(
+            description="snowflake asks only for its user",
             adapter=SnowflakeAdapter(),
-            answers=(("QUERY_HISTORY", ((),)), ("CURRENT_USER()", ((("ETL",),),))),
-            expected_warning=None,
-            expected_unsent=("SYSTEM$CANCEL_QUERY",),
+            answers=(("CURRENT_USER()", ((("ETL",),),)),),
+            expected_user="ETL",
+            expected_unsent=("QUERY_HISTORY", "SYSTEM$CANCEL_QUERY"),
         ),
-        RunStatementsAccessTestCase(
-            description="clickhouse can list its own queries on every host",
+        LostRunUserTestCase(
+            description="clickhouse asks only for its user",
             adapter=ClickHouseAdapter(),
-            answers=(
-                ("SELECT currentUser()", ((("etl",),),)),
-                ("system.clusters", ((("shop",),),)),
-            ),
-            expected_warning=None,
-            expected_unsent=("KILL QUERY",),
+            answers=(("SELECT currentUser()", ((("etl",),),)),),
+            expected_user="etl",
+            expected_unsent=("system.clusters", "system.processes", "KILL QUERY"),
         ),
-        RunStatementsAccessTestCase(
-            description="duckdb has nothing to list, since statements run in the worker",
+        LostRunUserTestCase(
+            description="duckdb asks nothing of its databases",
             adapter=DuckDbAdapter(),
-            answers=(("duckdb_databases()", (((0,),),)),),
-            expected_warning=None,
-        ),
-        RunStatementsAccessTestCase(
-            description="motherduck warns, as its statements don't name their run",
-            adapter=MotherDuckAdapter(),
             answers=(),
-            expected_warning=(
-                "can't confirm a lost run's MotherDuck statements stopped: MotherDuck statements "
-                "don't name the run that started them"
-            ),
+            expected_user=None,
+            expected_unsent=("duckdb_databases()",),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_worker_connection_when_checking_it_at_start_up_then_it_warns_only_when_it_couldnt_stop_a_lost_run(
-    test_case: RunStatementsAccessTestCase, monkeypatch: pytest.MonkeyPatch
+def test_given_a_write_run_starting_when_it_records_its_warehouse_user_then_it_lists_no_statements(
+    test_case: LostRunUserTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     warehouse: ScriptedWarehouse = ScriptedWarehouse(test_case.answers)
     monkeypatch.setattr(test_case.adapter, "query", warehouse.query)
     monkeypatch.setattr(test_case.adapter, "execute", warehouse.execute)
+    lost: LostRunStatements = _lost_run_statements(test_case.adapter, monkeypatch)
 
-    warning: str | None = run_statements_access(test_case.adapter, connection=object())
+    user: str | None = lost.user()
 
-    assert warning == test_case.expected_warning
-    assert [fragment for fragment in test_case.expected_unsent if warehouse.sent(fragment)] == []
+    assert user == test_case.expected_user, test_case.description
+    assert sum(map(warehouse.sent, test_case.expected_unsent)) == 0, test_case.description
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
-        RunStatementsAccessErrorTestCase(
-            description="snowflake names the error that stopped it listing its statements",
+        LostRunCancelErrorTestCase(
+            description="snowflake names the error that stopped it listing the lost run",
             adapter=SnowflakeAdapter(),
-            user_sql="SELECT CURRENT_USER()",
-            expected_warning=(
-                "can't confirm a lost run's Snowflake statements stopped: Insufficient privileges"
+            expected_reason=(
+                f"can't confirm run {_RUN_ID}'s Snowflake statements stopped: "
+                "Insufficient privileges"
             ),
         ),
-        RunStatementsAccessErrorTestCase(
-            description="clickhouse names the error that stopped it listing its queries",
+        LostRunCancelErrorTestCase(
+            description="clickhouse names the error that stopped it listing the lost run",
             adapter=ClickHouseAdapter(),
-            user_sql="SELECT currentUser()",
-            expected_warning=(
-                "can't confirm a lost run's ClickHouse queries stopped: Insufficient privileges"
+            expected_reason=(
+                f"can't confirm run {_RUN_ID}'s ClickHouse queries stopped: Insufficient privileges"
             ),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_credential_that_cant_list_statements_when_checking_it_at_start_up_then_the_warning_names_why(
-    test_case: RunStatementsAccessErrorTestCase, monkeypatch: pytest.MonkeyPatch
+def test_given_a_credential_that_cant_list_statements_when_taking_over_a_lost_run_then_the_reason_names_why(
+    test_case: LostRunCancelErrorTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def query(*, connection: object, sql: str, limit: int | None) -> QueryResult:
-        del connection, limit
-        if test_case.user_sql in sql:
-            return QueryResult(rows=(("etl",),))
+        del connection, sql, limit
         raise RuntimeError("Insufficient privileges")
 
     monkeypatch.setattr(test_case.adapter, "query", query)
+    lost: LostRunStatements = _lost_run_statements(test_case.adapter, monkeypatch)
 
-    warning: str | None = run_statements_access(test_case.adapter, connection=object())
+    reason: str | None = lost.cancel(run_id=_RUN_ID, principal="etl", untagged_statements=0)
 
-    assert warning == test_case.expected_warning
+    assert reason == test_case.expected_reason, test_case.description
+
+
+def _lost_run_statements(
+    adapter: BaseAdapter, monkeypatch: pytest.MonkeyPatch
+) -> LostRunStatements:
+    """A stopper for `adapter` whose connections are placeholders."""
+
+    monkeypatch.setattr(
+        "sqlbuild.adapter.contract.classes.lost_run_statements.resolve_target_connection_config",
+        lambda **_: {},
+    )
+    monkeypatch.setattr(adapter, "connect", lambda config: object())
+    monkeypatch.setattr(adapter, "close", lambda connection: None)
+    return LostRunStatements(
+        adapter=adapter, discovered_inputs=None, project_dir=Path("."), target="development"
+    )

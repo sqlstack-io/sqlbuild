@@ -893,6 +893,16 @@ symbols = ["invocation_tags_scope"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
 
 [[targets.python.dead_code.roots]]
+modules = ["sqlbuild.runtime.query_tags.main.untagged_statements_reported"]
+symbols = ["untagged_statements_reported"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
+modules = ["sqlbuild.adapter.contract.classes.lost_run_statements"]
+symbols = ["LostRunStatements"]
+reason = "Native code resolves these through the sqlbuild._native_host name table."
+
+[[targets.python.dead_code.roots]]
 modules = ["sqlbuild.runtime.observability.main.lifecycle_event_from_json"]
 symbols = ["lifecycle_event_from_json"]
 reason = "Native code resolves these through the sqlbuild._native_host name table."
