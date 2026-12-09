@@ -1,0 +1,14 @@
+//! What a worker session shares with its heartbeat thread.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
+
+use uuid::Uuid;
+
+use crate::runs::models::Takeover;
+
+/// The nodes other runs still hold, which only ever shrinks.
+pub type WaitingNodes = Mutex<BTreeSet<String>>;
+
+/// Each lost run whose statements may still write nodes this run holds, by run ID.
+pub type KnownTakeovers = Mutex<BTreeMap<Uuid, Takeover>>;

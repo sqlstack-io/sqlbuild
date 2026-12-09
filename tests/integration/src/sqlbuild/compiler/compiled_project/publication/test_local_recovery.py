@@ -65,26 +65,25 @@ def fulfil(ctx: AssetContext) -> None:
     time.sleep(120)
 '''
 
-_HELD_ON_FIRST_BUILD: str = '''\
+_LOADER_HELD_ON_FIRST_LOAD: str = '''\
 import os
 import time
 from pathlib import Path
 
-from sqlbuild.assets import AssetContext, asset
-from sqlbuild.refs import model
+from sqlbuild.loaders import loader
 
 DIRECTORY = Path({directory!r})
 
 
-@asset(depends_on=model("orders"))
-def fulfil(ctx: AssetContext) -> None:
-    """On the first build, say which process builds this and hold until it is killed."""
-    if (DIRECTORY / "held").exists():
-        return
-    (DIRECTORY / "held").write_text("")
-    (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
-    (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
-    time.sleep(120)
+@loader(write_strategy="replace")
+def raw_held(ctx):
+    """On the first load, say which process loads this and hold until it is killed."""
+    if not (DIRECTORY / "held").exists():
+        (DIRECTORY / "held").write_text("")
+        (DIRECTORY / "worker.pid.partial").write_text(str(os.getpid()))
+        (DIRECTORY / "worker.pid.partial").rename(DIRECTORY / "worker.pid")
+        time.sleep(120)
+    return []
 '''
 
 _RECORDED_CANCEL: str = '''\
@@ -465,10 +464,7 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
         files=node_module_files(
             test_case.node_module, test_case.node_source.format(directory=str(tmp_path))
         )
-        | node_module_files(
-            "python/nodes/warehouse.py",
-            _RECORDED_CANCEL.format(directory=str(tmp_path), answer=test_case.answer),
-        ),
+        | test_case.files,
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
@@ -558,22 +554,23 @@ def test_given_a_worker_killed_mid_node_when_the_next_run_takes_the_node_then_it
     )["cases"][test_case.case]
     execution: WorkerExecutionTestCase = WorkerExecutionTestCase(
         description=test_case.description,
-        model_sql="SELECT 1 AS amount",
+        model_sql='SELECT CAST(order_id AS BIGINT) AS amount FROM __source("raw_held")',
         warehouse_query="",
         expected_status="failed",
         expected_rows=[],
         files=node_module_files(
-            "python/nodes/fulfil.py", _HELD_ON_FIRST_BUILD.format(directory=str(tmp_path))
+            "python/nodes/loads.py", _LOADER_HELD_ON_FIRST_LOAD.format(directory=str(tmp_path))
         )
         | node_module_files(
             "python/nodes/warehouse.py",
             _RECORDED_CANCEL.format(directory=str(tmp_path), answer=test_case.answer),
-        ),
+        )
+        | {"sql/sources/raw.yml": _HELD_SOURCE},
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
-                'description = "Build orders, then fulfil them."\n'
-                'select = "orders fulfil"\n'
+                'description = "Load raw orders, then build orders."\n'
+                'select = "+orders"\n'
             )
         },
     )

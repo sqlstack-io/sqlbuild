@@ -533,7 +533,7 @@ impl WorkerBuild {
         )
     }
 
-    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015` and raise, which stops the build.
+    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015`, make that the run's reason, and raise, which stops the build.
     fn take_over(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         let takeovers: Vec<Takeover> = self
             .worker
@@ -572,6 +572,7 @@ impl WorkerBuild {
                         ..Completion::of(NodeOutcome::Failed)
                     },
                 )?;
+                self.refuse(&message)?;
                 return Err(PyRuntimeError::new_err(message));
             }
         }

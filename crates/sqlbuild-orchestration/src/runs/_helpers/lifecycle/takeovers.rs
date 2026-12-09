@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
-    NODE_WAITS_EVENT, NODES_PER_STATEMENT, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_USER_KEY,
-    WORKER_LOST_ERROR_CODE,
+    NODE_WAITS_EVENT, NODES_PER_STATEMENT, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
 };
 use crate::runs::models::{NodeWait, RunChange, RunRequest, Takeover};
 use crate::store::errors::ControlError;
@@ -161,7 +161,10 @@ async fn unreported_ends(
     let mut ends: BTreeMap<String, Uuid> = BTreeMap::new();
     for run in runs {
         for key in UNREPORTED_END_KEYS {
-            ends.insert(Uuid::new_v5(&claim_id(run), key.as_bytes()).to_string(), run);
+            ends.insert(
+                Uuid::new_v5(&claim_id(run), key.as_bytes()).to_string(),
+                run,
+            );
         }
     }
     let mut ended: BTreeSet<Uuid> = BTreeSet::new();

@@ -80,8 +80,12 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             };
             let store = &fixture.store;
             let (lease, scope) = setup(store).await;
-            let first =
-                start_run(store, &lease, &request(scope, 1, 0, &["customers", "orders"])).await;
+            let first = start_run(
+                store,
+                &lease,
+                &request(scope, 1, 0, &["customers", "orders"]),
+            )
+            .await;
             started_orders(store, &first).await;
             end(store, (&lease, &first), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
@@ -159,7 +163,10 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
                 .expect("heartbeat once granted");
             assert_eq!(
                 (granted.waiting_nodes, granted.takeovers),
-                (BTreeSet::new(), expected(&holder, test_case.expected_takeover)),
+                (
+                    BTreeSet::new(),
+                    expected(&holder, test_case.expected_takeover)
+                ),
                 "{}: the grant names the run to stop",
                 test_case.description
             );

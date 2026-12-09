@@ -1,27 +1,22 @@
 //! A dedicated native runtime keeps heartbeat IO independent of warehouse work and Python's GIL.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use uuid::Uuid;
-
-use crate::runs::models::{RunExecution, Takeover};
+use crate::runs::models::RunExecution;
 use crate::worker::_helpers::session::observe;
 use crate::worker::constants::HEARTBEAT_INTERVAL;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
+use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 /// Heartbeat every interval. Once none has reached the server for `grace`, mark control lost and cancel the session, so the build cancels its statements and starts nothing more before the server's silence limit.
 async fn heartbeat_loop(
     client: WorkerClient,
     (cancelled, (waiting, takeovers), lost): (
         Arc<AtomicBool>,
-        (
-            Arc<Mutex<BTreeSet<String>>>,
-            Arc<Mutex<BTreeMap<Uuid, Takeover>>>,
-        ),
+        (Arc<WaitingNodes>, Arc<KnownTakeovers>),
         Arc<AtomicBool>,
     ),
     (mut stop, grace): (tokio::sync::watch::Receiver<bool>, Duration),

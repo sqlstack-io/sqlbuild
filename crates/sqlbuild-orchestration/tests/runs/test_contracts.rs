@@ -8,6 +8,8 @@ pub(crate) mod helpers;
 mod monitor_helpers;
 #[path = "retries/helpers.rs"]
 pub(crate) mod retry_helpers;
+#[path = "takeovers/helpers.rs"]
+mod takeover_helpers;
 #[path = "termination/helpers.rs"]
 pub(crate) mod terminal_helpers;
 #[path = "test_adhoc.rs"]
@@ -92,8 +94,6 @@ mod test_selection;
 mod test_start_message;
 #[path = "test_stored_requests.rs"]
 mod test_stored_requests;
-#[path = "takeovers/helpers.rs"]
-mod takeover_helpers;
 #[path = "test_takeovers.rs"]
 mod test_takeovers;
 #[path = "test_types.rs"]

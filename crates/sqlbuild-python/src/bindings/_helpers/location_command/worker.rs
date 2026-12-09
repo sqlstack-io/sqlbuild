@@ -62,12 +62,12 @@ use sqlbuild_python_project::job_settings::main::with_frozen_job::with_frozen_jo
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
 use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
+use sqlbuild_python_project::native_host::main::untagged_statements_scope::untagged_statements_scope;
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
 use sqlbuild_python_project::project_snapshot::main::published_upstream::published_upstream;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
-use sqlbuild_python_project::native_host::main::untagged_statements_scope::untagged_statements_scope;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 use sqlbuild_python_project::project_snapshot::types::NodeKeys;
 
@@ -363,7 +363,11 @@ pub(super) fn execute_worker<'py>(
             return Err(error);
         }
         if !frozen.write_set.is_empty() {
-            let inputs = (&project.adapter, &discovered, &arguments.value("project_dir")?);
+            let inputs = (
+                &project.adapter,
+                &discovered,
+                &arguments.value("project_dir")?,
+            );
             worker.record_warehouse_user(py, inputs, &frozen.target)?;
         }
         record_compiled_vars(py, (&owner, &frozen), (arguments, input, &project))?;

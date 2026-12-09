@@ -1,14 +1,13 @@
 //! The execution owner drains its heartbeat before worker runtime teardown.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
-
-use uuid::Uuid;
 
 use crate::runs::models::{HeartbeatResponse, Takeover};
 use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::CONTROL_GRACE_VARIABLE;
 use crate::worker::models::WorkerSession;
+use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 impl WorkerSession {
     /// Cancellation and credential revocation are monotonic for one pinned worker invocation.
@@ -68,8 +67,8 @@ impl WorkerSession {
 pub(crate) fn observe(
     (cancelled, waiting, takeovers): (
         &std::sync::atomic::AtomicBool,
-        &std::sync::Mutex<BTreeSet<String>>,
-        &std::sync::Mutex<BTreeMap<Uuid, Takeover>>,
+        &WaitingNodes,
+        &KnownTakeovers,
     ),
     heartbeat: HeartbeatResponse,
 ) {
