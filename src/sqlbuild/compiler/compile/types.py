@@ -66,7 +66,7 @@ type RelationKeyRow = tuple[
     bool,
     list[str] | None,
     list[tuple[str, list[str], bool]],
-    list[tuple[str, str | None]],
+    list[tuple[str, list[str]]],
 ]
 
 

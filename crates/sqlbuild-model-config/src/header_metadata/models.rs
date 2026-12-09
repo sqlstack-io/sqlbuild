@@ -52,7 +52,8 @@ pub struct ColumnRequest<'a> {
     /// The label messages name, such as `model` or `schema 'orders'`.
     pub label: &'a str,
     pub require_columns: bool,
-    pub allow_migrate_from: bool,
+    /// The MODEL header's own columns, the only ones that may set `migrate_from`, `key` and `references`.
+    pub model_header: bool,
 }
 
 /// One MODEL column.
@@ -64,6 +65,64 @@ pub struct ParsedColumn<N> {
     pub description: Option<N>,
     pub audits: Vec<ParsedAudit<N>>,
     pub migrate_from: Option<N>,
+    /// Whether the column is the table's single-column primary key (`key primary`).
+    pub primary_key: bool,
+    /// The single-column foreign key `references (to ..., field ...)` declares.
+    pub references: Option<ParsedReference<N>>,
+}
+
+/// A foreign key's target call, such as `__ref("customers")`, and the target column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedReference<N> {
+    pub to: N,
+    pub field: N,
+}
+
+/// One foreign key: its columns, the target call they reference, and the target's columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForeignKey {
+    pub columns: Vec<String>,
+    pub to: String,
+    pub fields: Vec<String>,
+}
+
+/// A table's declared primary key columns, in key order, and its foreign keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeclaredKeys {
+    pub primary: Vec<String>,
+    pub foreign: Vec<ForeignKey>,
+}
+
+/// The authored-node values the generated key audits are built from, owned by the caller.
+#[derive(Clone, Debug)]
+pub struct KeyVocabulary<N> {
+    pub not_null: N,
+    pub unique: N,
+    pub relationships: N,
+    pub to: N,
+    pub field: N,
+    pub columns: N,
+    pub fields: N,
+    pub error: N,
+    pub not_nullable: N,
+}
+
+impl<N> KeyVocabulary<N> {
+    /// The same vocabulary borrowed, for headers parsed as references to their nodes.
+    #[must_use]
+    pub const fn borrowed(&self) -> KeyVocabulary<&N> {
+        KeyVocabulary {
+            not_null: &self.not_null,
+            unique: &self.unique,
+            relationships: &self.relationships,
+            to: &self.to,
+            field: &self.field,
+            columns: &self.columns,
+            fields: &self.fields,
+            error: &self.error,
+            not_nullable: &self.not_nullable,
+        }
+    }
 }
 
 /// The MODEL header's columns and model-level audits, each parsed or stopped on its own.

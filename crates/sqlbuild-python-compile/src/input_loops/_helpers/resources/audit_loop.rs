@@ -10,11 +10,12 @@ use sqlbuild_analysis::compiled_project::main::merge_call_site_references::merge
 use sqlbuild_analysis::compiled_project::models::SchemaColumnFact;
 use sqlbuild_attachments::audits::main::attached_model_reference_error::attached_model_reference_error;
 use sqlbuild_attachments::audits::main::audit_reference_error::audit_reference_error;
+use sqlbuild_attachments::audits::main::key_audit_name::key_audit_name;
 use sqlbuild_attachments::audits::main::render_attached_audit::render_attached_audit;
 use sqlbuild_attachments::audits::main::resolve_audit_policies::resolve_audit_policies;
 use sqlbuild_attachments::audits::main::singular_audit_resources::singular_audit_resources;
 use sqlbuild_attachments::audits::models::{
-    AuditAttachment, AuditRendering, PolicySource, SingularAuditResources,
+    ArgumentValue, AuditAttachment, AuditRendering, PolicySource, SingularAuditResources,
 };
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
@@ -38,7 +39,10 @@ use crate::input_loops::models::NativeModelLoop;
 use sqlbuild_project::models::AttachedTarget;
 use sqlbuild_project::models::ReferenceRow;
 use sqlbuild_python_base::compile_context::main::delta::record_source_reads::record_source_reads;
+use sqlbuild_python_base::records::main::construct::new_error_with_fields::new_error_with_fields;
+use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::model_config::main::headers::thresholds::thresholds;
 use sqlbuild_python_front::model_config::models::HeaderColumns;
 use sqlbuild_python_front::model_config::models::NativeModelValidator;
@@ -49,6 +53,7 @@ use sqlbuild_python_project::compiled_project::models::AuditFileRow;
 use sqlbuild_python_project::compiled_project::models::AuditSettings;
 use sqlbuild_python_project::resource_views::models::AuditHandles;
 use sqlbuild_python_project::resource_views::types::AttachedAudit;
+use std::path::PathBuf;
 
 const THRESHOLDS_KEY: &str = "thresholds";
 const MINIMUM_SAMPLES_KEY: &str = "minimum_samples";
@@ -60,14 +65,14 @@ const ALWAYS_RUN_KEY: &str = "always_run";
 const COLUMN_ARGUMENT: &str = "column";
 const RELATION_ARGUMENT: &str = "relation";
 const SINGULAR_AUDIT_CODE: &str = "P004";
-const BUILT_IN_SHADOW_CODE: &str = "P003";
+const RESERVED_NAME_CODE: &str = "P003";
 const AUDIT_RESOURCE_TYPE: &str = "audit";
 const MODEL_TARGET: &str = "model";
 const SOURCE_TARGET: &str = "source";
 const SEED_TARGET: &str = "seed";
 
-/// Generic definitions by name, and the warnings for project ones overriding built-ins.
-type Definitions<'a, 'py> = (HashMap<String, Definition<'a>>, Vec<Bound<'py, PyAny>>);
+/// Generic definitions by name: the built-ins and the project's own.
+type Definitions<'a> = HashMap<String, Definition<'a>>;
 
 /// One generic definition: its file row and its only block.
 struct Definition<'a> {
@@ -76,15 +81,15 @@ struct Definition<'a> {
     builtin: bool,
 }
 
-/// Every singular audit, then each owner's attached audits, and the built-in shadow warnings.
+/// Every singular audit, then each owner's attached audits.
 pub(crate) fn attached_audits<'py>(
     model_loop: &NativeModelLoop,
     context: &LoopContext<'_, 'py>,
     inputs: (&[AuditFileRow], Vec<AttachmentOwner<'py>>),
     settings: &AuditSettings,
-) -> PyResult<(Vec<AttachedAudit>, Vec<Bound<'py, PyAny>>)> {
+) -> PyResult<Vec<AttachedAudit>> {
     let (files, owners) = inputs;
-    let (definitions, shadows) = generic_definitions(context, files, &settings.builtins)?;
+    let definitions: Definitions<'_> = generic_definitions(context, files, &settings.builtins)?;
     let scope = AuditScope {
         model_loop,
         context,
@@ -106,16 +111,16 @@ pub(crate) fn attached_audits<'py>(
             )?);
         }
     }
-    Ok((audits, shadows))
+    Ok(audits)
 }
 
-/// `index_generic_audit_definitions` merged over the built-ins, with P003 for each override.
-fn generic_definitions<'a, 'py>(
-    context: &LoopContext<'_, 'py>,
+/// The built-in and project generic definitions; a project one may not reuse a built-in's name.
+fn generic_definitions<'a>(
+    context: &LoopContext<'_, '_>,
     files: &'a [AuditFileRow],
     builtins: &'a [AuditFileRow],
-) -> PyResult<Definitions<'a, 'py>> {
-    let py: Python<'py> = context.host.py();
+) -> PyResult<Definitions<'a>> {
+    let py: Python<'_> = context.host.py();
     let mut project: BTreeMap<String, Definition<'a>> = BTreeMap::new();
     for file in files.iter().filter(|file| file.generic) {
         let [block] = file.blocks.as_slice() else {
@@ -153,8 +158,7 @@ fn generic_definitions<'a, 'py>(
             },
         );
     }
-    let mut shadows: Vec<Bound<'py, PyAny>> = Vec::new();
-    let mut definitions: HashMap<String, Definition<'a>> = HashMap::new();
+    let mut definitions: Definitions<'a> = HashMap::new();
     for builtin in builtins {
         if let Some(block) = builtin.blocks.first() {
             definitions.insert(
@@ -169,38 +173,41 @@ fn generic_definitions<'a, 'py>(
     }
     for (name, definition) in project {
         if definitions.contains_key(&name) {
-            shadows.push(shadow_warning(
+            let message: String = format!(
+                "{} defines generic audit '{name}', which is a built-in audit name; rename the \
+                 file to give the audit its own name",
+                definition.file.relative_path
+            );
+            return Err(reserved_name_error(
                 context,
-                &name,
+                &message,
                 &definition.file.relative_path,
             )?);
         }
         definitions.insert(name, definition);
     }
-    Ok((definitions, shadows))
+    Ok(definitions)
 }
 
-/// The P003 warning for a project audit that overrides a built-in one.
-fn shadow_warning<'py>(
-    context: &LoopContext<'_, 'py>,
-    name: &str,
+/// The P003 error for a project audit reusing a built-in name, located at the audit's file.
+fn reserved_name_error(
+    context: &LoopContext<'_, '_>,
+    message: &str,
     relative_path: &str,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = context.host.py();
-    let fields: Bound<'py, PyDict> = PyDict::new(py);
-    fields.set_item("phase", "compile")?;
-    fields.set_item("severity", "warning")?;
-    fields.set_item("code", BUILT_IN_SHADOW_CODE)?;
-    fields.set_item(
-        "message",
-        format!("project audit '{name}' overrides built-in audit '{name}'"),
+) -> PyResult<PyErr> {
+    let py: Python<'_> = context.host.py();
+    let location: Bound<'_, PyAny> = new_record(
+        py,
+        RecordId::SourceLocation,
+        (PathBuf::from(relative_path), 1, 1),
+        None,
     )?;
-    fields.set_item("path", context.classes.path_class.call1((relative_path,))?)?;
-    fields.set_item(
-        "help",
-        "rename the project audit if this override is unintended",
-    )?;
-    context.classes.compiler_diagnostic.call((), Some(&fields))
+    Ok(new_error_with_fields(
+        py,
+        ErrorId::CompileInput,
+        (message, Some(RESERVED_NAME_CODE), None),
+        &[("location", location)],
+    ))
 }
 
 /// The loop, its context and the settings each audit is attached with.
@@ -406,6 +413,7 @@ impl<'py> AuditScope<'_, 'py> {
         if let Some(column) = column {
             implicit.push((COLUMN_ARGUMENT.to_owned(), column.to_owned()));
         }
+        let explicit: Vec<(String, ArgumentValue)> = instance.arguments()?;
         let rendering: AuditRendering = render_attached_audit(
             &AuditAttachment {
                 owner_label: owner_file.to_owned(),
@@ -415,7 +423,7 @@ impl<'py> AuditScope<'_, 'py> {
                 sql_body: definition.block.sql_body.clone(),
                 evidence_sql: definition.block.evidence_sql.clone(),
                 implicit_arguments: implicit,
-                explicit_arguments: instance.arguments()?,
+                explicit_arguments: explicit.clone(),
                 has_thresholds,
                 threshold_error,
                 instance_severity,
@@ -461,7 +469,10 @@ impl<'py> AuditScope<'_, 'py> {
         let evidence_limit: Py<PyAny> = instance.field("evidence_limit")?.unbind();
         let always_run: bool = instance.field(ALWAYS_RUN_KEY)?.is_truthy()?;
         let usages: Py<PyTuple> = PyTuple::new(py, usages)?.unbind();
-        let name: Option<String> = instance.field("name")?.extract()?;
+        let name: Option<String> = match instance.field("name")?.extract()? {
+            Some(name) => Some(name),
+            None => key_audit_name((&definition_name, definition.builtin), &explicit),
+        };
         let description: Option<String> = instance.field("description")?.extract()?;
         let meta: Option<JsonValue> = self.meta(instance, &label)?;
         Ok(AttachedAudit {

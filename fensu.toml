@@ -1405,6 +1405,10 @@ paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/resource_attachment.rs"]
+reason = "attach_functions and attach_audits each run one kept-loop pass for their own resource kind, with different inputs (model references against attachment owners) and different project stores; appended_views already shares the view step."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-model-config/src/declarations/_helpers/names.rs", "crates/sqlbuild-model-config/src/sql_tests/_helpers/parameters.rs"]
 reason = "Each parses an identifier with its own error: a declaration failure naming the declaration site, against a SQL test parameter error naming the test file; both share is_ascii_identifier for the check itself."
 
@@ -2590,7 +2594,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/model_loop/model_loop_schema.rs=1",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/model_loop/model_loop_visibility.rs=5",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/attachment.rs=10",
-    "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/audit_loop.rs=10",
+    "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/audit_loop.rs=8",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/function_loop.rs=2",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/loop_classes.rs=10",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/resource_diagnostics.rs=5",

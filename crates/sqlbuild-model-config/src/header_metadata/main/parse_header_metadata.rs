@@ -20,7 +20,7 @@ pub fn parse_header_metadata<N: AuthoredNode>(
                 path,
                 label: MODEL_LABEL,
                 require_columns: false,
-                allow_migrate_from: true,
+                model_header: true,
             },
         ),
         audits: audit_list(

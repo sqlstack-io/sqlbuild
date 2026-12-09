@@ -24,12 +24,45 @@ pub(super) fn schema_column_summary(columns: &Value) -> String {
         path: SCHEMA_PATH,
         label: "schema 'orders'",
         require_columns: true,
-        allow_migrate_from: false,
+        model_header: false,
     };
     parse_schema_columns(columns, request).map_or_else(stop_summary, |parsed| {
         parsed
             .iter()
             .map(|column| text(Some(&column.name)))
+            .collect::<Vec<String>>()
+            .join(",")
+    })
+}
+
+/// Each column's declared keys as `name[ primary][ -> to.field]`, or the first parse error.
+pub(super) fn key_summary(columns: &Value) -> String {
+    let request = ColumnRequest {
+        path: MODEL_PATH,
+        label: "model",
+        require_columns: true,
+        model_header: true,
+    };
+    parse_schema_columns(columns, request).map_or_else(stop_summary, |parsed| {
+        parsed
+            .iter()
+            .map(|column| {
+                format!(
+                    "{}{}{}",
+                    text(Some(&column.name)),
+                    ["", " primary"][usize::from(column.primary_key)],
+                    column
+                        .references
+                        .as_ref()
+                        .map_or(String::new(), |reference| {
+                            format!(
+                                " -> {}.{}",
+                                text(Some(&reference.to)),
+                                text(Some(&reference.field))
+                            )
+                        })
+                )
+            })
             .collect::<Vec<String>>()
             .join(",")
     })
@@ -148,4 +181,111 @@ pub(super) fn family(pattern: Option<&'static str>) -> Value {
     ];
     let pattern = pattern.map(|pattern| ("name_pattern", Value::Str(pattern)));
     map(&entries.into_iter().chain(pattern).collect::<Vec<_>>())
+}
+
+/// The keys a MODEL header declares as one line, or its first error with `| help`.
+pub(super) fn keys_summary(columns: &Value, keys: &Value, inherited: &[&str]) -> String {
+    let inherited: Vec<String> = inherited.iter().map(|name| (*name).to_owned()).collect();
+    let request = ColumnRequest {
+        path: MODEL_PATH,
+        label: "model",
+        require_columns: false,
+        model_header: true,
+    };
+    parse_schema_columns(columns, request)
+        .and_then(|parsed| {
+            crate::header_metadata::_helpers::declared_keys::declared_keys(
+                &parsed,
+                keys,
+                (MODEL_PATH, "model", &inherited),
+            )
+        })
+        .map_or_else(
+            |error| format!("{} | {}", error.message, error.help.unwrap_or_default()),
+            |declared| {
+                std::iter::once(format!("primary={}", declared.primary.join("+")))
+                    .chain(declared.foreign.iter().map(|key| {
+                        format!(
+                            "fk={}->{}({})",
+                            key.columns.join("+"),
+                            key.to,
+                            key.fields.join("+")
+                        )
+                    }))
+                    .collect::<Vec<String>>()
+                    .join(" ")
+            },
+        )
+}
+
+/// A list of column names.
+pub(super) fn names(items: &[&'static str]) -> Value {
+    Value::List(items.iter().map(|item| Value::Str(item)).collect())
+}
+
+/// The key audit vocabulary as test values.
+pub(super) fn vocabulary() -> crate::header_metadata::models::KeyVocabulary<Value> {
+    crate::header_metadata::models::KeyVocabulary {
+        not_null: Value::Str("not_null"),
+        unique: Value::Str("unique"),
+        relationships: Value::Str("relationships"),
+        to: Value::Str("to"),
+        field: Value::Str("field"),
+        columns: Value::Str("columns"),
+        fields: Value::Str("fields"),
+        error: Value::Str("error"),
+        not_nullable: Value::Bool(false),
+    }
+}
+
+/// Columns as `name nullable audit@severity,...` then model audits after key audits attach, or the error.
+pub(super) fn key_audits_summary(columns: &Value, audits: &Value, keys: &Value) -> String {
+    let metadata = parse_header_metadata(columns, audits, MODEL_PATH);
+    let vocabulary = vocabulary();
+    let outcome = metadata.columns.and_then(|parsed| {
+        let (parsed, _) =
+            crate::header_metadata::main::attach_column_key_audits::attach_column_key_audits(
+                parsed,
+                keys,
+                &vocabulary,
+                (MODEL_PATH, "model", &[]),
+            )?;
+        let model_audits =
+            crate::header_metadata::main::attach_model_key_audits::attach_model_key_audits(
+                metadata.audits?,
+                keys,
+                &vocabulary,
+                (MODEL_PATH, "model"),
+            )?;
+        Ok((parsed, model_audits))
+    });
+    outcome.map_or_else(stop_summary, |(parsed, model_audits)| {
+        parsed
+            .iter()
+            .map(|column| {
+                format!(
+                    "{} {} {}",
+                    text(Some(&column.name)),
+                    column
+                        .nullable
+                        .as_ref()
+                        .map_or("-".to_owned(), |value| format!("{value:?}")),
+                    column
+                        .audits
+                        .iter()
+                        .map(audit_summary)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            })
+            .chain(std::iter::once(
+                model_audits
+                    .iter()
+                    .map(audit_summary)
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ))
+            .collect::<Vec<String>>()
+            .join(" | ")
+    })
 }
