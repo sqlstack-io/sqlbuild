@@ -1113,6 +1113,15 @@ pub(crate) struct GroupOverlapTestCase {
     pub(crate) expected_statuses: (RunStatus, RunStatus),
 }
 
+/// A group run that ended failed, and what each past-run selector naming it selects.
+pub(crate) struct EndedGroupRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_group: RunStatus,
+    /// Each selector prefix, with the node keys a build naming the group through it selects.
+    pub(crate) expected_selections: Vec<(&'static str, Vec<&'static str>)>,
+}
+
 /// A person's cancel of a running member, and how each dependent's dependency policy reacts.
 pub(crate) struct CancelledUpstreamTestCase {
     pub(crate) description: &'static str,
