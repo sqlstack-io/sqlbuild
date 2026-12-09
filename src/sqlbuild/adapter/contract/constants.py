@@ -1,5 +1,7 @@
 """Adapter constants."""
 
+import re
+
 INTEGER_TYPE_TOKEN: str = "INT"
 TYPED_OBJECT_ENTRY_PART_COUNT: int = 2
 TABLE_RELATION_TYPE_NAMES: frozenset[str] = frozenset(
@@ -39,3 +41,9 @@ HIGHEST_INTEGER_CURSOR: str = str(2**63 - 1)
 PHYSICAL_STORAGE_CONFIG_KEY: str = "physical_storage"
 KEY_MATCH: str = "{target} = {source}"
 NULL_SAFE_KEY_MATCH: str = "({target} = {source} OR ({target} IS NULL AND {source} IS NULL))"
+
+RUN_STATEMENTS_CONFIRM_SECONDS: float = 60.0
+RUN_STATEMENTS_POLL_SECONDS: float = 2.0
+RUN_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_-]+")
+UNRECORDED_PRINCIPAL: str = "an unrecorded user"
+SAME_CREDENTIALS_REMEDY: str = "Run with the same credentials."

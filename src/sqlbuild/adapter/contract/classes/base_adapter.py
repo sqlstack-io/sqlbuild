@@ -71,6 +71,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -173,6 +174,20 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
 
         del connection
         return False
+
+    def cancel_run_statements(
+        self, *, connection: Any, run_id: str, principal: str | None
+    ) -> RunStatementsCancellation:
+        """Fail closed: this adapter can't find a run's statements in the warehouse."""
+
+        del connection, principal
+        return RunStatementsCancellation(
+            confirmed=False,
+            reason=(
+                f"can't confirm run {run_id}'s {self.adapter_name} statements stopped: "
+                "this adapter can't find a run's statements"
+            ),
+        )
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

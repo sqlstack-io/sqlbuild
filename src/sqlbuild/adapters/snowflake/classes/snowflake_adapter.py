@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
 from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    SAME_CREDENTIALS_REMEDY,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -60,12 +61,15 @@ from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
+from sqlbuild.adapter.contract.main.current_warehouse_user import current_warehouse_user
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.layout_items import layout_items
+from sqlbuild.adapter.contract.main.other_principal_reason import other_principal_reason
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.read_seed_csv_rows import read_seed_csv_rows
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
+from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -92,6 +96,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -174,6 +179,7 @@ from sqlbuild.adapters.snowflake.classes.state_table_retention_fallbacks import 
 )
 from sqlbuild.adapters.snowflake.constants import (
     BASE_TABLE_METADATA_TYPE,
+    CANCEL_QUERY_SQL,
     CREDIT_PRICE_CACHE_DIR,
     CURRENT_DATABASE_ATTRIBUTE,
     DEFAULT_RATE_SOURCE,
@@ -186,6 +192,7 @@ from sqlbuild.adapters.snowflake.constants import (
     PLATFORM_DETECTION_VARIABLE,
     PYTHON_TABLE_FUNCTION_HANDLER,
     QUERY_TAG_PARAMETER,
+    RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
     SESSION_PARAMETERS_KEY,
@@ -3360,6 +3367,52 @@ class SnowflakeAdapter(
 
         connection.active_statements.cancel(raw_connection=connection.raw_connection)
         return True
+
+    def cancel_run_statements(
+        self, *, connection: Any, run_id: str, principal: str | None
+    ) -> RunStatementsCancellation:
+        """Cancel the run's statements, found by the `run_id` in their QUERY_TAG.
+
+        Query history shows another user's statements only with MONITOR on their warehouse, so
+        statements another user ran fail closed instead of looking finished.
+        """
+
+        statements: str = "Snowflake statements"
+        worker: str | None = current_warehouse_user(adapter=self, connection=connection)
+        if principal is None or principal != worker:
+            return RunStatementsCancellation(
+                confirmed=False,
+                reason=other_principal_reason(
+                    run_id=run_id,
+                    statements=statements,
+                    ran_as=principal,
+                    worker=worker,
+                    remedy=SAME_CREDENTIALS_REMEDY,
+                ),
+            )
+        needle: str = self._quote_sql_string(
+            json.dumps({"run_id": run_id}, separators=(",", ":"))[1:-1]
+        )
+        return stop_run_statements(
+            run_id=run_id,
+            statements=statements,
+            list_running=lambda: tuple(
+                str(row[0])
+                for row in self.query(
+                    connection=connection,
+                    sql=RUN_QUERIES_SQL.format(needle=needle),
+                    limit=None,
+                ).rows
+            ),
+            cancel=lambda query_id: self._cancel_query(connection=connection, query_id=query_id),
+        )
+
+    def _cancel_query(self, *, connection: Any, query_id: str) -> None:
+        _ = self.query(
+            connection=connection,
+            sql=CANCEL_QUERY_SQL.format(query_id=self._quote_sql_string(query_id)),
+            limit=None,
+        )
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Run the output query once and read its persisted result through RESULT_SCAN."""

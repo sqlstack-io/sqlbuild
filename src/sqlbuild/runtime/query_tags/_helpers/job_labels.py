@@ -17,6 +17,12 @@ _RENAMED_KEYS: dict[str, str] = {
 _SKIPPED_KEYS: frozenset[str] = frozenset({"app"})
 
 
+def run_job_label(run_id: str) -> tuple[str, str]:
+    """The label name and value every job of run `run_id` carries."""
+
+    return _LABEL_PREFIX + _RENAMED_KEYS["run_id"], _label_value(run_id)
+
+
 def job_labels() -> dict[str, str]:
     """`sqlbuild_*` job labels, values cut to BigQuery's lowercase characters and 63 long."""
 
@@ -25,5 +31,9 @@ def job_labels() -> dict[str, str]:
         if key in _SKIPPED_KEYS:
             continue
         name: str = _LABEL_PREFIX + _RENAMED_KEYS.get(key, key)
-        labels[name] = _LABEL_DISALLOWED.sub("_", str(value).lower())[:_LABEL_VALUE_LIMIT]
+        labels[name] = _label_value(str(value))
     return labels
+
+
+def _label_value(value: str) -> str:
+    return _LABEL_DISALLOWED.sub("_", value.lower())[:_LABEL_VALUE_LIMIT]

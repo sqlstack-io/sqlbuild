@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from sqlbuild.adapters.databricks.constants import QUERY_TAG_PREFIX, QUERY_TAG_VALUE_CHARACTERS
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _QUERY_TAGS_ARGUMENT: str = "query_tags"
-_TAG_PREFIX: str = "sqlbuild_"
 _UNPREFIXED_KEYS: frozenset[str] = frozenset({"app"})
-_TAG_VALUE_CHARACTERS: int = 128
 
 
 class TaggedDatabricksCursor:
@@ -56,8 +55,8 @@ def _query_tags() -> dict[str, str | None]:
     """String values up to Databricks' 128 characters, so the attempt number travels as text."""
 
     return {
-        key if key in _UNPREFIXED_KEYS else f"{_TAG_PREFIX}{key}": str(value)[
-            :_TAG_VALUE_CHARACTERS
+        key if key in _UNPREFIXED_KEYS else f"{QUERY_TAG_PREFIX}{key}": str(value)[
+            :QUERY_TAG_VALUE_CHARACTERS
         ]
         for key, value in statement_tags().items()
     }

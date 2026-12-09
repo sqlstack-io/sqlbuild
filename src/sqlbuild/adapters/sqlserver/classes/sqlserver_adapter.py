@@ -65,6 +65,7 @@ from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
+from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -89,6 +90,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -126,10 +128,15 @@ from sqlbuild.adapters.sqlserver.constants import (
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
+    HIDDEN_SESSIONS_MESSAGE,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
+    KILL_SESSION_SQL,
     PROGRAM_NAME_CHARACTERS,
+    RUN_SESSION_PREFIX,
+    RUN_SESSIONS_SQL,
+    SEES_ALL_SESSIONS_SQL,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
@@ -2994,6 +3001,44 @@ class SqlServerAdapter(
 
         connection.cancel_active_statements()
         return True
+
+    def cancel_run_statements(
+        self, *, connection: Any, run_id: str, principal: str | None
+    ) -> RunStatementsCancellation:
+        """End the run's sessions, named by the program_name they connect with.
+
+        Seeing other sessions takes VIEW SERVER STATE whoever ran them, so without it the check
+        fails closed instead of finding nothing.
+        """
+
+        del principal
+        program_name: str = f"{RUN_SESSION_PREFIX}{run_id}"
+        return stop_run_statements(
+            run_id=run_id,
+            statements="SQL Server sessions",
+            list_running=lambda: self._run_sessions(
+                connection=connection, program_name=program_name
+            ),
+            cancel=lambda session_id: self._kill_session(
+                connection=connection, session_id=session_id
+            ),
+        )
+
+    def _run_sessions(self, *, connection: Any, program_name: str) -> tuple[int, ...]:
+        sees_all: tuple[tuple[object, ...], ...] = self.query(
+            connection=connection, sql=SEES_ALL_SESSIONS_SQL, limit=1
+        ).rows
+        if not sees_all or str(sees_all[0][0]) != "1":
+            raise RuntimeError(HIDDEN_SESSIONS_MESSAGE)
+        rows: tuple[tuple[object, ...], ...] = self.query(
+            connection=connection,
+            sql=RUN_SESSIONS_SQL.format(program_name=program_name),
+            limit=None,
+        ).rows
+        return tuple(int(str(row[0])) for row in rows)
+
+    def _kill_session(self, *, connection: Any, session_id: int) -> None:
+        _ = self.execute(connection=connection, sql=KILL_SESSION_SQL.format(session_id=session_id))
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

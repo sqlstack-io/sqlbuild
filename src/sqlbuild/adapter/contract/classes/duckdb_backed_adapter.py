@@ -89,6 +89,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     TableFreshnessMetadata,
@@ -178,6 +179,14 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
 
         connection.interrupt()
         return True
+
+    def cancel_run_statements(
+        self, *, connection: Any, run_id: str, principal: str | None
+    ) -> RunStatementsCancellation:
+        """Confirmed: DuckDB runs statements in the process that issued them, so none outlive it."""
+
+        del connection, run_id, principal
+        return RunStatementsCancellation(confirmed=True)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

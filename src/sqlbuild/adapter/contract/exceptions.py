@@ -45,3 +45,11 @@ class UnsupportedTypedSqlRenderingError(AdapterUserError, SqlValueRenderingError
                 f"{reason_text}"
             )
         )
+
+
+class RunStatementsUnconfirmedError(RuntimeError):
+    """Raised while confirming a run's statements stopped, with the whole reason it can't."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason

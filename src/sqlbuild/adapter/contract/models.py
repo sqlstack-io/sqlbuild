@@ -477,3 +477,16 @@ class LifeCycleEvent:
     kind: LifeCycleEventKind
     content: str
     level: LogLevel | None = None
+
+
+@dataclass(frozen=True)
+class RunStatementsCancellation:
+    """Whether a run's warehouse statements are confirmed stopped, and why not when they aren't.
+
+    `cancelled` counts the statements this check cancelled; `reason` is set exactly when
+    `confirmed` is False and says what the caller can do about it.
+    """
+
+    confirmed: bool
+    cancelled: int = 0
+    reason: str | None = None

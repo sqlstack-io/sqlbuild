@@ -11,6 +11,7 @@ from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBacked
 from sqlbuild.adapter.contract.classes.microbatch import MicrobatchMixin
 from sqlbuild.adapter.contract.classes.observations import ObservationsMixin
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.models import RunStatementsCancellation
 from sqlbuild.adapter.contract.types import BuiltinAdapter, LoaderLogicalType
 from sqlbuild.adapters.motherduck.constants import (
     EMPTY_CONNECTION_VALUE,
@@ -29,6 +30,20 @@ class MotherDuckAdapter(
     adapter_name: ClassVar[str] = BuiltinAdapter.MOTHERDUCK.value
     history_reads_wake_compute: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "duckdb"
+
+    def cancel_run_statements(
+        self, *, connection: Any, run_id: str, principal: str | None
+    ) -> RunStatementsCancellation:
+        """Fail closed: MotherDuck runs statements on its servers, which don't name their run."""
+
+        del connection, principal
+        return RunStatementsCancellation(
+            confirmed=False,
+            reason=(
+                f"can't confirm run {run_id}'s MotherDuck statements stopped: MotherDuck "
+                "statements don't name the run that started them"
+            ),
+        )
 
     def render_loader_rows_select(
         self,
