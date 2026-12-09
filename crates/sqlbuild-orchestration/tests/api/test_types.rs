@@ -952,6 +952,6 @@ pub(crate) struct ReleaseHandshakeTestCase {
     pub(crate) expected_poll: (u16, Option<&'static str>, Option<&'static str>, bool),
     /// The worker's execution read status.
     pub(crate) expected_worker_status: u16,
-    /// Whether the location's health names the refusal it received.
+    /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }

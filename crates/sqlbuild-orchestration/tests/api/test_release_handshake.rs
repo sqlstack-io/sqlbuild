@@ -174,7 +174,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             let worker_status = client
                 .get(format!("{}/api/runs/{run_id}/execution", api.url))
                 .bearer_auth(&worker_token.bearer)
-                .headers(named)
+                .headers(named.clone())
                 .send()
                 .await
                 .expect("execution")
@@ -221,6 +221,21 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             .await
             .expect("check in on the server's release");
             let shown_after_check_in = shown_refusal().await;
+            client
+                .post(format!("{}/api/locations/{location_id}/work/poll", api.url))
+                .bearer_auth(&location_token.bearer)
+                .headers(named)
+                .json(&poll)
+                .send()
+                .await
+                .expect("poll again after another check-in");
+            let audited = rows(
+                store,
+                "SELECT event_id FROM sqb_security_audit WHERE action='location.release_refused'",
+                vec![],
+            )
+            .await
+            .len();
             assert_eq!(
                 (
                     (
@@ -230,7 +245,8 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                         !claimed[0]["claim_id"].is_null()
                     ),
                     worker_status,
-                    (shown, shown_after_check_in)
+                    (shown, shown_after_check_in),
+                    audited
                 ),
                 (
                     (
@@ -246,7 +262,8 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                             .then(|| test_case.expected_poll.2.map(str::to_owned))
                             .flatten(),
                         None
-                    )
+                    ),
+                    usize::from(test_case.expected_refusal_shown)
                 ),
                 "{}",
                 test_case.description

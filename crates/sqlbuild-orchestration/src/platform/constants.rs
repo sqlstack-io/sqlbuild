@@ -137,3 +137,5 @@ pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
 pub(crate) const RELEASE_REFUSED: &str = "location.release_refused";
 /// A location retrying with another release has its refusal audited at most once an hour per release it names, unless it checked in between.
 pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: i64 = 3600;
+/// A refusal is audited at most once in this many seconds per release it names, even while another process of the location checks in.
+pub(crate) const RELEASE_REFUSAL_REPEAT_SECONDS: i64 = 60;

@@ -21,6 +21,7 @@ use crate::releases::main::release_version::release_version;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
+/// Authenticate a machine bearer and refuse one on another SQLBuild release; a location's refusal is audited, and a failed audit write never replaces the refusal it reads.
 pub(crate) async fn authenticate(
     State(store): State<ControlStore>,
     mut request: Request,
@@ -49,7 +50,6 @@ pub(crate) async fn authenticate(
             let client = client_release(request.headers());
             let context = context_of(&request);
             let refusal = (location_id, client.as_deref(), message.as_str());
-            // A failed audit write never takes the place of the refusal the location reads.
             drop(record_release_refusal(&store, &context, refusal).await);
         }
         return Err(release_refusal(message));
