@@ -162,3 +162,15 @@ class ClickHouseCopyGenerationTestCase:
     description: str
     copy_kind: str
     expected_copy_shares_generation: bool
+
+
+@dataclass(frozen=True)
+class RunStatementsCancelTestCase:
+    """A statement long enough to find and cancel while its run runs, and how that ends."""
+
+    description: str
+    sql: str
+    expected_confirmed: bool = True
+    expected_cancelled_any: bool = True
+    expected_statement_failed: bool = True
+    expected_within_seconds: float = 60.0

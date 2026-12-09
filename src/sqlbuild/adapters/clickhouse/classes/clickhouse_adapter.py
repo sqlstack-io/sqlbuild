@@ -39,7 +39,10 @@ from sqlbuild.adapter.contract.classes.observations import ObservationsMixin
 from sqlbuild.adapter.contract.classes.snapshot_sql import SnapshotSql
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
-from sqlbuild.adapter.contract.constants import DIFF_LEFT_SIDE, DIFF_RIGHT_SIDE
+from sqlbuild.adapter.contract.constants import (
+    DIFF_LEFT_SIDE,
+    DIFF_RIGHT_SIDE,
+)
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
@@ -69,6 +72,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -105,6 +109,7 @@ from sqlbuild.adapters.clickhouse._helpers.partition_rewrite import (
     generation_comment,
     rewrite_partitions,
 )
+from sqlbuild.adapters.clickhouse._helpers.query_ids import query_id_owner
 from sqlbuild.adapters.clickhouse._helpers.relation_usage import read_relation_usage
 from sqlbuild.adapters.clickhouse._helpers.snapshot_rewrite import (
     nullable_offset_windows,
@@ -121,6 +126,7 @@ from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHou
 from sqlbuild.adapters.clickhouse.classes.partition_locks import PartitionLocks
 from sqlbuild.adapters.clickhouse.classes.relation_write_locks import RelationWriteLocks
 from sqlbuild.adapters.clickhouse.constants import (
+    CLUSTER_PROCESSES,
     DEFAULT_COLUMN_DEFAULT_KIND,
     DEFAULT_DATABASE,
     EXACT_ROW_COUNT_ENGINES,
@@ -129,6 +135,8 @@ from sqlbuild.adapters.clickhouse.constants import (
     FRESH_GENERATION_CLAUSE,
     GENERATION_COMMENT_PREFIX,
     HIGHEST_TIMESTAMP_CURSOR,
+    KILL_RUN_QUERY_SQL,
+    LOCAL_PROCESSES,
     LOWEST_TIMESTAMP_CURSOR,
     MAX_IDENTIFIER_LENGTH,
     MAX_QUERY_SIZE_BYTES,
@@ -142,6 +150,8 @@ from sqlbuild.adapters.clickhouse.constants import (
     OUTPUT_COLUMN_NAME_CODE,
     RELATION_NOT_FOUND_CODES,
     RELATION_SEPARATOR,
+    RUN_QUERIES_SQL,
+    SHARED_CLUSTER_SQL,
     STATE_TABLE_ENGINE_KEYWORD,
     STATE_TIMESTAMP_TYPE,
     VIEW_ENGINES,
@@ -242,6 +252,55 @@ class ClickHouseAdapter(
         """Kill the connection's running queries by query ID from a side client."""
 
         return bool(connection.cancel_active_statements())
+
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Kill the run's queries, found by the `sqlbuild-<run>-` part of their query IDs."""
+
+        marker: str = quote_string(f"{query_id_owner(run_id)}-")
+        return self._stop_own_run_statements(
+            untagged_statements=untagged_statements,
+            connection=connection,
+            run_id=run_id,
+            principal=principal,
+            statements="ClickHouse queries",
+            list_running=lambda: self._run_queries(connection=connection, marker=marker),
+            cancel=lambda query_id: self._kill_run_query(connection=connection, query_id=query_id),
+        )
+
+    def _run_queries(self, *, connection: Any, marker: str) -> tuple[str, ...]:
+        cluster: str | None = self._shared_cluster(connection=connection)
+        processes: str = (
+            LOCAL_PROCESSES if cluster is None else CLUSTER_PROCESSES.format(cluster=cluster)
+        )
+        rows: tuple[tuple[object, ...], ...] = self.query(
+            connection=connection,
+            sql=RUN_QUERIES_SQL.format(processes=processes, marker=marker),
+            limit=None,
+        ).rows
+        return tuple(str(row[0]) for row in rows)
+
+    def _kill_run_query(self, *, connection: Any, query_id: str) -> None:
+        cluster: str | None = self._shared_cluster(connection=connection)
+        _ = self.execute(
+            connection=connection,
+            sql=KILL_RUN_QUERY_SQL.format(
+                on_cluster="" if cluster is None else f" ON CLUSTER {cluster}",
+                query_id=quote_string(query_id),
+            ),
+        )
+
+    def _shared_cluster(self, *, connection: Any) -> str | None:
+        rows: tuple[tuple[object, ...], ...] = self.query(
+            connection=connection, sql=SHARED_CLUSTER_SQL, limit=1
+        ).rows
+        return quote_string(str(rows[0][0])) if rows else None
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         cursor: Any = self.execute(connection=connection, sql=sql)

@@ -49,9 +49,11 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
     NULL_SAFE_KEY_MATCH,
+    UNRECORDED_PRINCIPAL,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
+    RunStatementsUnconfirmedError,
     UnsupportedTypedSqlRenderingError,
 )
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
@@ -87,6 +89,7 @@ from sqlbuild.adapter.contract.models import (
     RowDiffSampling,
     RowDiffTolerance,
     RowDiffTolerances,
+    RunStatementsCancellation,
     SchemaDiffResult,
     SnapshotChangeTarget,
     SnapshotSqlDialect,
@@ -151,15 +154,19 @@ from sqlbuild.adapters.bigquery.constants import (
     NOT_FOUND_ERROR_CLASS_NAME,
     NUMERIC_FRACTION_DIGITS,
     NUMERIC_INTEGER_DIGITS,
+    OTHER_PRINCIPAL_JOBS_REMEDY,
+    REDACTED_JOB_FIELD,
     SELECT_STATEMENT_TYPE,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
     TIMESTAMP_TYPE_TOKEN,
+    UNFINISHED_JOB_STATES,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
+from sqlbuild.runtime.query_tags.main.run_job_label import run_job_label
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.bigquery")
@@ -1577,6 +1584,68 @@ class BigQueryAdapter(
 
         connection.cancel_active_jobs()
         return True
+
+    def cancel_run_statements(
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
+    ) -> RunStatementsCancellation:
+        """Cancel the run's unfinished jobs, found by their `sqlbuild_run` label."""
+
+        from google.api_core.exceptions import Forbidden
+
+        try:
+            worker: str | None = self._warehouse_user(connection=connection)
+        except Exception as error:
+            return self._unconfirmed(run_id=run_id, statements="BigQuery jobs", detail=str(error))
+        all_users: bool = principal is None or principal != worker
+        denied: str = self._other_principal_detail(
+            ran_as=principal,
+            worker=worker,
+            remedy=OTHER_PRINCIPAL_JOBS_REMEDY.format(worker=worker or UNRECORDED_PRINCIPAL),
+        )
+        label: tuple[str, str] = run_job_label(run_id)
+
+        def list_running() -> tuple[tuple[str, str | None], ...]:
+            try:
+                jobs: tuple[Any, ...] = self._unfinished_jobs(
+                    connection=connection, all_users=all_users
+                )
+            except Forbidden as error:
+                raise RunStatementsUnconfirmedError(denied) from error
+            if any(REDACTED_JOB_FIELD not in job.to_api_repr() for job in jobs):
+                raise RunStatementsUnconfirmedError(denied)
+            name, value = label
+            return tuple(
+                (str(job.job_id), job.location)
+                for job in jobs
+                if (job.labels or {}).get(name) == value
+            )
+
+        def cancel(job: tuple[str, str | None]) -> None:
+            try:
+                connection.client.cancel_job(job[0], location=job[1])
+            except Forbidden as error:
+                raise RunStatementsUnconfirmedError(denied) from error
+
+        return self._stop_run_statements(
+            untagged_statements=untagged_statements,
+            run_id=run_id,
+            statements="BigQuery jobs",
+            list_running=list_running,
+            cancel=cancel,
+        )
+
+    def _unfinished_jobs(self, *, connection: Any, all_users: bool) -> tuple[Any, ...]:
+        """Pending and running jobs; another user's come without a configuration if redacted."""
+
+        jobs: list[Any] = []
+        for state in UNFINISHED_JOB_STATES:
+            jobs.extend(connection.client.list_jobs(all_users=all_users, state_filter=state))
+        return tuple(jobs)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
         """Return whether ``list_relations`` reports every relation in this scope."""

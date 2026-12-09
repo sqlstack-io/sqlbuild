@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.models import RelationRowCountEstimate
+from sqlbuild.adapter.contract.models import QueryResult, RelationRowCountEstimate
 
 
 class FetchedRows:
@@ -366,3 +366,113 @@ def estimate_pages(
             for page in pages
         )
     )
+
+
+class ScriptedWarehouse:
+    """Stands in for `query` and `execute`, answering SQL by its text; the last row set repeats."""
+
+    def __init__(
+        self, answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
+    ) -> None:
+        self._answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...] = answers
+        self._served: dict[str, int] = {}
+        self.statements: list[str] = []
+
+    def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
+        del connection, limit
+        return QueryResult(rows=self._rows(sql))
+
+    def execute(self, *, connection: Any, sql: str) -> None:
+        del connection
+        _ = self._rows(sql)
+
+    def sent(self, fragment: str) -> int:
+        """How many statements sent so far contain `fragment`."""
+
+        return sum(map(lambda statement: fragment in statement, self.statements))
+
+    def _rows(self, sql: str) -> tuple[tuple[object, ...], ...]:
+        self.statements.append(sql)
+        fragment, row_sets = next(
+            filter(lambda answer: answer[0] in sql, self._answers), ("", ((),))
+        )
+        served: int = self._served.get(fragment, 0)
+        self._served[fragment] = served + 1
+        return row_sets[min(served, len(row_sets) - 1)]
+
+
+@dataclass
+class ListedJob:
+    """The fields of a BigQuery job listing the run-job check reads."""
+
+    job_id: str
+    location: str | None
+    labels: dict[str, str]
+    api_repr: dict[str, object]
+
+    def to_api_repr(self) -> dict[str, object]:
+        return self.api_repr
+
+
+def _allow_listing() -> None:
+    return None
+
+
+def _deny_listing() -> None:
+    from google.api_core.exceptions import Forbidden
+
+    raise Forbidden("Access Denied: bigquery.jobs.listAll")
+
+
+_LIST_ALL_CHECKS: dict[bool, Callable[[], None]] = {False: _allow_listing, True: _deny_listing}
+
+
+class RunJobsClient:
+    """A BigQuery client double whose running jobs stop once cancelled."""
+
+    def __init__(self, *, jobs: tuple[ListedJob, ...], list_all_denied: bool) -> None:
+        self._jobs: dict[str, ListedJob] = {job.job_id: job for job in jobs}
+        self._list_all_denied: bool = list_all_denied
+        self.all_users: list[bool] = []
+        self.cancelled: list[str] = []
+
+    def list_jobs(self, *, all_users: bool, state_filter: str) -> tuple[ListedJob, ...]:
+        self.all_users.append(all_users)
+        _LIST_ALL_CHECKS[all_users and self._list_all_denied]()
+        return {"running": tuple(self._jobs.values())}.get(state_filter, ())
+
+    def cancel_job(self, job_id: str, *, location: str | None) -> None:
+        del location
+        self.cancelled.append(job_id)
+        del self._jobs[job_id]
+
+
+class RestResponse:
+    """A REST response carrying a fixed JSON body."""
+
+    def __init__(self, body: dict[str, Any]) -> None:
+        self._body: dict[str, Any] = body
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict[str, Any]:
+        return self._body
+
+
+class ScriptedRestApi:
+    """Stands in for `requests.request`, answering by method, status filter and page token."""
+
+    def __init__(self, responses: dict[tuple[str, str | None, str | None], dict[str, Any]]) -> None:
+        self._responses: dict[tuple[str, str | None, str | None], dict[str, Any]] = responses
+        self.requested: list[tuple[str, str]] = []
+
+    def request(self, method: str, url: str, **kwargs: Any) -> RestResponse:
+        self.requested.append((method, url))
+        params: dict[str, Any] = kwargs.get("params") or {}
+        key: tuple[str, str | None, str | None] = (
+            method,
+            params.get("filter_by.statuses"),
+            params.get("page_token"),
+        )
+        return RestResponse(self._responses.get(key, {"res": []}))
