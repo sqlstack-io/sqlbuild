@@ -61,9 +61,8 @@
 
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	const edgeTypes = { count: CountEdge };
-	// Automatic fits stop at a zoom where cards stay readable; the fit button and the wheel go further, to the whole graph.
-	// A phone is too narrow for that, so there the whole graph fits the screen, and pinching zooms in.
-	const fitFloor = $derived(navDrawer.narrow ? 0.1 : READABLE_ZOOM);
+	// Fits, including the fit button, stop at a zoom where cards stay readable; pinching or the wheel zooms out to the whole graph.
+	const FIT_FLOOR = READABLE_ZOOM;
 
 	// The graph is the catalog: every node in the current snapshot with its
 	// build state. Later refreshes update card data in place so positions,
@@ -698,13 +697,12 @@
 			bind:viewport={flow.viewport}
 			bind:setViewport={flow.setViewport}
 			bind:fitted={flow.fitted}
-			{fitFloor}
-			readable={!navDrawer.narrow}
+			fitFloor={FIT_FLOOR}
 			controls="fit"
 			showLock
 			{nodeTypes}
 			{edgeTypes}
-			fitViewOptions={{ padding: 0.08, maxZoom: 1, minZoom: fitFloor }}
+			fitViewOptions={{ padding: 0.08, maxZoom: 1, minZoom: FIT_FLOOR }}
 			minZoom={0.05}
 			onpaneclick={() => (pickedBox = null)}
 			elementsSelectable
