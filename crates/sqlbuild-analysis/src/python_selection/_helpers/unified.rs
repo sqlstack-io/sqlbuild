@@ -50,13 +50,18 @@ fn sql_keys(atoms: &Atoms) -> Vec<ObjectKey> {
         .collect()
 }
 
-/// Python's `resolve_python_sql_run_selectors`.
+/// Python's `resolve_python_sql_run_selectors`. A whole job's nodes already hold what the job builds, less what its own exclude leaves out, so they are not expanded again.
 pub(crate) fn run_selection(
     context: &SelectionContext<'_>,
     select: &[String],
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
+    let (jobs, others): (Vec<String>, Vec<String>) = select
+        .iter()
+        .flat_map(|group| group.split_whitespace())
+        .map(str::to_owned)
+        .partition(|token| selects_jobs(context, token));
     let mut selected: Atoms = if select.is_empty() {
         let mut every: Atoms =
             sql_atoms(context.sql.graph.names.iter().map(|(_, key)| key.clone()));
@@ -69,7 +74,7 @@ pub(crate) fn run_selection(
         );
         every
     } else {
-        groups(context, select)?
+        groups(context, &others)?
     };
     let excluded: Atoms = excluded(context, exclude)?;
     selected = selected.difference(&excluded).cloned().collect();
@@ -79,6 +84,7 @@ pub(crate) fn run_selection(
         BuildResources::SELECTION,
     ));
     selected.extend(required.difference(&excluded).cloned());
+    selected.extend(groups(context, &jobs)?.difference(&excluded).cloned());
     let is_check =
         |atom: &Atom| matches!(atom, Atom::Python(name) if context.nodes.is_kind(name, CHECK_KIND));
     let checks: Vec<&str> = selected
@@ -581,6 +587,29 @@ fn both_error(name: &str) -> SelectorError {
              resource names must be globally unique"
         ),
     )
+}
+
+/// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that names only a job, without expansion or intersection.
+fn selects_jobs(context: &SelectionContext<'_>, token: &str) -> bool {
+    if token.contains(INTERSECTION_SEPARATOR) {
+        return false;
+    }
+    match parse_selector(token) {
+        Ok(ParsedSelector::Kind {
+            kind,
+            value,
+            upstream: false,
+            downstream: false,
+        }) => {
+            kind == JOB_KIND
+                || kind == JOBPATH_KIND
+                || (kind == NAME_KIND
+                    && is_job(context, &value)
+                    && !context.sql_names.contains_key(value.as_str())
+                    && context.nodes.named(&value).is_empty())
+        }
+        _ => false,
+    }
 }
 
 fn is_job(context: &SelectionContext<'_>, value: &str) -> bool {

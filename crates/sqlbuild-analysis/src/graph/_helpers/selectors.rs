@@ -35,6 +35,7 @@ pub(crate) fn error(code: &'static str, message: String) -> SelectorError {
     }
 }
 
+/// The nodes `select` less `exclude` selects, with the functions and seeds they need. A whole job's nodes already hold what the job builds, less what its own exclude leaves out, so they are not expanded again.
 pub(crate) fn resolve(
     graph: &ProjectGraph,
     select: &[String],
@@ -44,17 +45,49 @@ pub(crate) fn resolve(
     if select.is_empty() && exclude.is_empty() {
         return Ok(all().into_iter().collect());
     }
+    let (jobs, others): (Vec<String>, Vec<String>) = select
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+        .map(str::to_owned)
+        .partition(|token| whole_job(graph, token));
     let selected: Keys = if select.is_empty() {
         all()
     } else {
-        tokens(graph, select)?
+        tokens(graph, &others)?
     };
     let excluded: Keys = tokens(graph, exclude)?;
     let scoped: Keys = selected.difference(&excluded).cloned().collect();
-    Ok(build_resources(graph, &scoped, BuildResources::SELECTION)
+    let mut built: Keys = build_resources(graph, &scoped, BuildResources::SELECTION)
         .difference(&excluded)
         .cloned()
-        .collect())
+        .collect();
+    built.extend(tokens(graph, &jobs)?.difference(&excluded).cloned());
+    Ok(built.into_iter().collect())
+}
+
+/// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that names only a job, without expansion or intersection.
+pub(crate) fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
+    if token.contains(INTERSECTION_SEPARATOR) {
+        return false;
+    }
+    match parse(token) {
+        Ok(ParsedSelector::Kind {
+            kind,
+            value,
+            upstream: false,
+            downstream: false,
+        }) => {
+            kind == JOB_KIND
+                || kind == JOBPATH_KIND
+                || (kind == NAME_KIND
+                    && graph.key_named(&value).is_none()
+                    && graph
+                        .jobs
+                        .as_ref()
+                        .is_some_and(|jobs| jobs.contains_key(&value)))
+        }
+        _ => false,
+    }
 }
 
 /// Python's `expand_required_build_resources`: the functions a selected scope calls, with the functions those call, and the seeds anywhere upstream of it.

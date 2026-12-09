@@ -14,6 +14,14 @@ use crate::store::main::decompress::decompress;
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
 
+/// Every function in `function_snapshot`, so a selection may gain any of them.
+const EVERY_FUNCTION: &[&str] = &[
+    "table_fn:customer_lookup",
+    "udf:order_bonus",
+    "udf:order_double",
+    "udf:order_round",
+];
+
 #[test]
 fn given_a_published_snapshot_when_each_reader_reads_it_then_every_body_arrives_as_hex_and_one_copy_is_shared()
  {
@@ -116,11 +124,13 @@ fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_functio
         NeededFunctionsTestCase {
             description: "a model gains no function a model it reads calls, nor one its source's loader reads",
             selection: &["model:orders"],
+            allowed: EVERY_FUNCTION,
             expected_needed: &["model:orders"],
         },
         NeededFunctionsTestCase {
             description: "models gain each function they call, with the functions those call",
             selection: &["model:customers", "model:stg_orders"],
+            allowed: EVERY_FUNCTION,
             expected_needed: &[
                 "model:customers",
                 "model:stg_orders",
@@ -130,20 +140,30 @@ fn given_a_narrowed_selection_when_its_functions_are_found_then_only_the_functio
             ],
         },
         NeededFunctionsTestCase {
+            description: "a model gains no function its run did not write, but still the ones that function calls",
+            selection: &["model:stg_orders"],
+            allowed: &["udf:order_round"],
+            expected_needed: &["model:stg_orders", "udf:order_round"],
+        },
+        NeededFunctionsTestCase {
             description: "a Python asset gains nothing from the models it reads",
             selection: &["asset:export_orders"],
+            allowed: EVERY_FUNCTION,
             expected_needed: &["asset:export_orders"],
         },
         NeededFunctionsTestCase {
             description: "a load gains nothing through the Python node it depends on",
             selection: &["load:raw_exports"],
+            allowed: EVERY_FUNCTION,
             expected_needed: &["load:raw_exports"],
         },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
         for test_case in &test_cases {
-            let Some(observed) = run(needed_functions_on_snapshot(backend, test_case.selection))
-            else {
+            let Some(observed) = run(needed_functions_on_snapshot(
+                backend,
+                (test_case.selection, test_case.allowed),
+            )) else {
                 continue;
             };
             assert_eq!(

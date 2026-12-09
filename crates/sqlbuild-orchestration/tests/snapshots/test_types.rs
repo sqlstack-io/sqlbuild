@@ -84,6 +84,8 @@ pub(super) struct SnapshotFilesKeptTestCase {
 pub(super) struct NeededFunctionsTestCase {
     pub(super) description: &'static str,
     pub(super) selection: &'static [&'static str],
+    /// The functions the selection may gain, as the run it narrows writes them.
+    pub(super) allowed: &'static [&'static str],
     /// The selection with the functions a build of it plans.
     pub(super) expected_needed: &'static [&'static str],
 }

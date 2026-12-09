@@ -36,6 +36,10 @@ _PROJECT_FILES: dict[str, str] = {
     "sql/models/report.sql": (
         "MODEL (description 'Report.', materialized table);\nSELECT amount FROM __ref(\"mart\")\n"
     ),
+    "orchestration/jobs/mart_job.toml": (
+        'name = "mart_job"\ndescription = "The mart, with the functions another job creates."\n'
+        'select = "mart"\nexclude = "kind:udf"\n'
+    ),
 }
 _EVERYTHING: tuple[str, ...] = ("build",)
 
@@ -88,6 +92,22 @@ _PYTHON_FUNCTION_FILES: dict[str, str] = {
             command_args=("build", "--select", "mart", "--exclude", "kind:udf"),
             expected_exit_code=0,
             expected_present=("Completed successfully",),
+            expected_absent=("udf__tax",),
+        ),
+        CalledFunctionsTestCase(
+            description="a job that excludes the function its model calls leaves it to the warehouse",
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--select", "job:mart_job"),
+            expected_exit_code=0,
+            expected_present=("Completed successfully",),
+            expected_absent=("udf__tax", "udf__rate"),
+        ),
+        CalledFunctionsTestCase(
+            description="a model selected beside such a job still builds the function it calls",
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--select", "job:mart_job", "staging"),
+            expected_exit_code=0,
+            expected_present=("udf__rate", "Completed successfully"),
             expected_absent=("udf__tax",),
         ),
         CalledFunctionsTestCase(

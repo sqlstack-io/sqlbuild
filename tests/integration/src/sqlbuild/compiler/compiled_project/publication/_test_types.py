@@ -1500,3 +1500,14 @@ class RuntimePlanStepsTestCase:
     previews: str
     # Each step the runtime reports, in order, before it replies with the plan.
     expected_steps: list[str]
+
+
+@dataclass(frozen=True)
+class FunctionRerunTestCase:
+    description: str
+    # The job's exclude line, or "" for a job that excludes nothing.
+    exclude: str
+    # Each run's frozen selection: the first run's, then its rerun from failure's.
+    expected_selections: tuple[list[str], list[str]]
+    # The functions each run creates, which are the functions its write set holds.
+    expected_functions: list[str]

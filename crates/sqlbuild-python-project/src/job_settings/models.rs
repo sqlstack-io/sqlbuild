@@ -24,11 +24,12 @@ pub struct FrozenRunFlags {
     pub job_build: Option<String>,
 }
 
-/// A frozen job run's job, the selectors of its frozen nodes, its settings, and the `(select, exclude)` its snapshot recorded as written, absent from older snapshots.
+/// A frozen job run's job, the selectors of its frozen nodes, the functions they call that it did not freeze, its settings, and the `(select, exclude)` its snapshot recorded as written, absent from older snapshots.
 #[derive(Debug)]
 pub struct FrozenJob {
     pub job: String,
     pub selectors: Vec<String>,
+    pub exclude: Vec<String>,
     pub settings: BTreeMap<String, Value>,
     pub written: Option<(Vec<String>, Vec<String>)>,
 }

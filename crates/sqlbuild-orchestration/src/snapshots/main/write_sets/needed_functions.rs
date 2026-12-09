@@ -10,11 +10,11 @@ use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// `selection` with the functions its nodes call, and the functions those call, in the snapshot's SQL graph, which the planner adds back to any selection it resolves: a narrowed or refitted selection selects them, so a build of it writes only what its run froze. A function a model upstream of the selection calls is that model's, not the selection's. Python nodes, and the loaders and Python inputs published `deps` also name, are not in that graph, so the walk neither starts nor passes through them.
+/// `selection` with the functions its nodes call, and the functions those call, in the snapshot's SQL graph, each only where `allowed` holds it: the writers of the run it narrows, or the published selection of the job it refits. A build of the frozen nodes plans exactly the functions its selection holds, so a narrowed or refitted selection selects the ones its job built and leaves out the ones its job excluded, and the build writes only what its run froze. A function a model upstream of the selection calls is that model's, not the selection's. Python nodes, and the loaders and Python inputs published `deps` also name, are not in that graph, so the walk neither starts nor passes through them.
 pub(crate) async fn needed_functions(
     store: &ControlStore,
     snapshot_id: Uuid,
-    selection: &BTreeSet<String>,
+    (selection, allowed): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> Result<BTreeSet<String>, ControlError> {
     let nodes = snapshot_nodes(store, snapshot_id).await?;
     let in_graph = |key: &&str| GRAPH_KINDS.contains(&kind(key));
@@ -39,7 +39,9 @@ pub(crate) async fn needed_functions(
                 .filter_map(Value::as_str)
                 .filter(|dep| FUNCTION_NODE_KINDS.contains(&kind(dep)))
             {
-                needed.insert(called.to_owned());
+                if allowed.contains(called) {
+                    needed.insert(called.to_owned());
+                }
                 pending.push(called);
             }
         }
