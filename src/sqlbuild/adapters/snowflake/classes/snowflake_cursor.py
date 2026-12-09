@@ -12,10 +12,11 @@ from types import TracebackType
 from typing import Any
 from uuid import uuid4
 
-from sqlbuild._native import SQLBUILD_QUERY_TAG_APP, CostContext, record_statement
+from sqlbuild._native import CostContext, record_statement
 from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
     SnowflakeActiveStatements,
 )
+from sqlbuild.adapters.snowflake.constants import QUERY_TAG_CHARACTERS
 from sqlbuild.cost.models import CostResourceContext, StatementExecutionTelemetry
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
@@ -28,6 +29,7 @@ from sqlbuild.runtime.observability.main.current_execution_identity import (
 )
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import StatementListener
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.cost")
 _QUERY_TAG_PARAMETER: str = "QUERY_TAG"
@@ -36,9 +38,16 @@ _STATEMENT_PARAMETER_ERROR_FRAGMENT: str = "STATEMENT PARAMETER"
 _RAW_CURSOR_ATTRIBUTE: str = "raw_cursor"
 _ON_EXECUTED_ATTRIBUTE: str = "on_executed"
 _STATEMENTS_ATTRIBUTE: str = "statements"
+_SESSION_QUERY_TAG_ATTRIBUTE: str = "session_query_tag"
 _OWN_ATTRIBUTES: frozenset[str] = frozenset(
-    {_RAW_CURSOR_ATTRIBUTE, _ON_EXECUTED_ATTRIBUTE, _STATEMENTS_ATTRIBUTE}
+    {
+        _RAW_CURSOR_ATTRIBUTE,
+        _ON_EXECUTED_ATTRIBUTE,
+        _STATEMENTS_ATTRIBUTE,
+        _SESSION_QUERY_TAG_ATTRIBUTE,
+    }
 )
+_USER_TAG_KEY: str = "user"
 _EXECUTEMANY_INTENT: str = "executemany"
 
 
@@ -58,10 +67,12 @@ class _SnowflakeCursor:
         *,
         on_executed: StatementListener | None = None,
         statements: SnowflakeActiveStatements | None = None,
+        session_query_tag: str | None = None,
     ) -> None:
         object.__setattr__(self, _RAW_CURSOR_ATTRIBUTE, raw_cursor)
         object.__setattr__(self, _ON_EXECUTED_ATTRIBUTE, on_executed)
         object.__setattr__(self, _STATEMENTS_ATTRIBUTE, statements or SnowflakeActiveStatements())
+        object.__setattr__(self, _SESSION_QUERY_TAG_ATTRIBUTE, session_query_tag)
 
     def __setattr__(self, name: str, value: Any) -> None:
         if name in _OWN_ATTRIBUTES:
@@ -70,43 +81,46 @@ class _SnowflakeCursor:
         setattr(self.raw_cursor, name, value)
 
     def execute(self, sql: str, *args: Any, **kwargs: Any) -> Any:
-        context: CostResourceContext | None = CostContext.current()
-        statement_id: str = _statement_id()
-        deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
-        tagged_kwargs, query_tag_injected = _with_query_tag(
-            kwargs=deadline_kwargs, context=context, statement_id=statement_id
+        return self._run(
+            operation=self.raw_cursor.execute, intent="execute", sql=sql, args=args, kwargs=kwargs
         )
-        try:
-            return self._execute_with_telemetry(
-                operation=self.raw_cursor.execute,
-                sql=sql,
-                args=args,
-                kwargs=tagged_kwargs,
-                context=context,
-                statement_id=statement_id,
-                query_tag_injected=query_tag_injected,
-                intent="execute",
-            )
-        finally:
-            self._notify_executed(sql=sql)
 
     def executemany(self, sql: str, *args: Any, **kwargs: Any) -> Any:
+        return self._run(
+            operation=self.raw_cursor.executemany,
+            intent=_EXECUTEMANY_INTENT,
+            sql=sql,
+            args=args,
+            kwargs=kwargs,
+        )
+
+    def _run(
+        self,
+        *,
+        operation: Callable[..., Any],
+        intent: str,
+        sql: str,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> Any:
         context: CostResourceContext | None = CostContext.current()
         statement_id: str = _statement_id()
         deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
         tagged_kwargs, query_tag_injected = _with_query_tag(
-            kwargs=deadline_kwargs, context=context, statement_id=statement_id
+            kwargs=deadline_kwargs,
+            statement_id=statement_id,
+            session_query_tag=self.session_query_tag,
         )
         try:
             return self._execute_with_telemetry(
-                operation=self.raw_cursor.executemany,
+                operation=operation,
                 sql=sql,
                 args=args,
                 kwargs=tagged_kwargs,
                 context=context,
                 statement_id=statement_id,
                 query_tag_injected=query_tag_injected,
-                intent=_EXECUTEMANY_INTENT,
+                intent=intent,
             )
         finally:
             self._notify_executed(sql=sql)
@@ -298,31 +312,34 @@ class _SnowflakeCursor:
 def _with_query_tag(
     *,
     kwargs: dict[str, Any],
-    context: CostResourceContext | None,
     statement_id: str,
+    session_query_tag: str | None,
 ) -> tuple[dict[str, Any], bool]:
+    """Tag the statement with SQLBuild's JSON, keeping the session's own tag under `user`."""
+
     tagged_kwargs: dict[str, Any] = dict(kwargs)
-    if context is None:
-        return tagged_kwargs, False
     statement_params: dict[str, str] = dict(tagged_kwargs.get("_statement_params") or {})
     if _QUERY_TAG_PARAMETER in statement_params:
         return tagged_kwargs, False
-    statement_params[_QUERY_TAG_PARAMETER] = json.dumps(
-        {
-            "app": SQLBUILD_QUERY_TAG_APP,
-            "attempt": context.attempt,
-            "phase": context.phase,
-            "resource_name": context.resource_name,
-            "resource_type": context.resource_type,
-            "run_id": context.run_id,
-            "statement_id": statement_id,
-            "v": 1,
-        },
+    tags: dict[str, object] = {**statement_tags(), "statement_id": statement_id, "v": 1}
+    user_tag: str = session_query_tag or ""
+    tag: str = _query_tag_json(tags=tags, user_tag=user_tag)
+    while len(tag) > QUERY_TAG_CHARACTERS and user_tag:
+        user_tag = user_tag[: max(0, len(user_tag) - (len(tag) - QUERY_TAG_CHARACTERS))]
+        tag = _query_tag_json(tags=tags, user_tag=user_tag)
+    statement_params[_QUERY_TAG_PARAMETER] = tag
+    tagged_kwargs["_statement_params"] = statement_params
+    return tagged_kwargs, True
+
+
+def _query_tag_json(*, tags: dict[str, object], user_tag: str) -> str:
+    """SQLBuild's tag as compact JSON, with the session's own tag under `user` when it has one."""
+
+    return json.dumps(
+        {**tags, **({_USER_TAG_KEY: user_tag} if user_tag else {})},
         separators=(",", ":"),
         sort_keys=True,
     )
-    tagged_kwargs["_statement_params"] = statement_params
-    return tagged_kwargs, True
 
 
 def _with_execution_deadline(*, kwargs: dict[str, Any]) -> dict[str, Any]:

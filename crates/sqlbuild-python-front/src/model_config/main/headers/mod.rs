@@ -1,5 +1,6 @@
 pub mod audit_tuple;
 pub mod family_specs;
+pub mod key_audit_columns;
 pub mod native_column_record;
 pub mod native_schema_column;
 pub mod parsed_audit_identity;

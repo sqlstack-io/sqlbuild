@@ -46,7 +46,10 @@ pub fn header_facts(values: &[(String, AuthoredValue)], path: &str) -> HeaderFac
                 return None;
             };
             let columns: Vec<ParsedColumn<NativeNode<'_>>> = exact.then_some(columns)?;
-            Some(columns.iter().map(native_column).collect())
+            let declares_keys = columns
+                .iter()
+                .any(|column| column.primary_key || column.references.is_some());
+            (!declares_keys).then(|| columns.iter().map(native_column).collect())
         });
     HeaderFacts {
         entries: facts,

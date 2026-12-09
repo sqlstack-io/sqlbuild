@@ -603,6 +603,9 @@ from sqlbuild.runtime.output_capture.models import CommandOutputRecord as Comman
 from sqlbuild.runtime.output_capture.models import OutputCaptureContext as OutputCaptureContext
 from sqlbuild.runtime.output_capture.types import CommandOutputStream as CommandOutputStream
 from sqlbuild.runtime.output_capture.types import OutputRecordPriority as OutputRecordPriority
+from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope as invocation_tags_scope,
+)
 from sqlbuild.sql_values.exceptions import SqlValueRenderingError as SqlValueRenderingError
 
 package_file: str

@@ -343,3 +343,12 @@ class BigQueryGroupReplacementTestCase:
     description: str
     key: ReplacementKey
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryJobLabelsTestCase:
+    description: str
+    target: str
+    run_id: str
+    resource_name: str
+    expected_labels: dict[str, str]

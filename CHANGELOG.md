@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.334.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.333.0...v0.334.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* declared primary and foreign keys backed by built-in audits ([#2111](https://github.com/sqlstack-io/sqlbuild/issues/2111))
+
+### Features
+
+* declared primary and foreign keys backed by built-in audits ([#2111](https://github.com/sqlstack-io/sqlbuild/issues/2111)) ([8a2657d](https://github.com/sqlstack-io/sqlbuild/commit/8a2657df46d041dc9637607abd3254689c52729e))
+
+
+### Bug Fixes
+
+* never read a CTX-templated target schema as a schema name ([#2119](https://github.com/sqlstack-io/sqlbuild/issues/2119)) ([8273173](https://github.com/sqlstack-io/sqlbuild/commit/8273173c4b49189582d85fe6cc61f56aa23c2432))
+* seeds resolve CTX target templates and read quoted CSV headers ([#2101](https://github.com/sqlstack-io/sqlbuild/issues/2101)) ([99b81a4](https://github.com/sqlstack-io/sqlbuild/commit/99b81a4ea15d42448a982c90d58b6ab6a3827850))
+* **ui:** Lineage fits a phone screen ([#2112](https://github.com/sqlstack-io/sqlbuild/issues/2112)) ([4890895](https://github.com/sqlstack-io/sqlbuild/commit/48908959cfde20c8f2f6dbd367b669c6026a3c4d))
+* **ui:** the run timeline measures its scale without forcing a layout ([#2118](https://github.com/sqlstack-io/sqlbuild/issues/2118)) ([3788679](https://github.com/sqlstack-io/sqlbuild/commit/3788679aa48434fa1bcf10f596ea84e24ca81fbf))
+
+## [0.333.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.332.0...v0.333.0) (2026-12-09)
+
+
+### Features
+
+* **ui:** the demo's logo leads back to sqlbuild.com ([#2105](https://github.com/sqlstack-io/sqlbuild/issues/2105)) ([e81c0c9](https://github.com/sqlstack-io/sqlbuild/commit/e81c0c9e623fce0d4fd7f2054d4eb5a20e8314ca))
+
+
+### Bug Fixes
+
+* a build creates only the functions its selected nodes call, and exclude applies last ([#2083](https://github.com/sqlstack-io/sqlbuild/issues/2083)) ([2abfb2d](https://github.com/sqlstack-io/sqlbuild/commit/2abfb2d89d1058d1c331b40f98b95301f527a2a4))
+* **ui:** check, trigger and job pages fit a phone screen ([#2108](https://github.com/sqlstack-io/sqlbuild/issues/2108)) ([6d295f5](https://github.com/sqlstack-io/sqlbuild/commit/6d295f5a955f52bc16e9eb7cc271a43c9f9c1215))
+* **ui:** Runs filter help and Cost's toolbar fit a phone screen ([#2110](https://github.com/sqlstack-io/sqlbuild/issues/2110)) ([7515700](https://github.com/sqlstack-io/sqlbuild/commit/7515700cffcd72502ad323235c9590fe37f55712))
+* **ui:** Settings, Changes, Plan and catalog pages fit a phone screen ([#2109](https://github.com/sqlstack-io/sqlbuild/issues/2109)) ([5afe007](https://github.com/sqlstack-io/sqlbuild/commit/5afe007949a9a6f17d1495153dd0e8fbfd085ed6))
+* **ui:** the run timeline fits a phone screen ([#2107](https://github.com/sqlstack-io/sqlbuild/issues/2107)) ([cae786e](https://github.com/sqlstack-io/sqlbuild/commit/cae786eb981a7c44b7392edf89b4a7a7231280c0))
+
 ## [0.332.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.331.0...v0.332.0) (2026-12-09)
 
 

@@ -1,10 +1,37 @@
 //! Authored MODEL header metadata keys the native parser recognises.
 
 /// Keys one MODEL column mapping may declare.
-pub const MODEL_COLUMN_KEYS: [&str; 5] =
-    ["type", "nullable", "description", "audits", "migrate_from"];
+pub const MODEL_COLUMN_KEYS: [&str; 7] = [
+    "type",
+    "nullable",
+    "description",
+    "audits",
+    "migrate_from",
+    "key",
+    "references",
+];
+/// The column key that marks a single-column primary key, and its only value.
+pub const KEY_COLUMN_KEY: &str = "key";
+pub const PRIMARY_KEY_VALUE: &str = "primary";
+/// The column key declaring a single-column foreign key, and its two arguments.
+pub const REFERENCES_COLUMN_KEY: &str = "references";
+pub const REFERENCES_TARGET_ARGUMENT: &str = "to";
+pub const REFERENCES_FIELD_ARGUMENT: &str = "field";
+/// The calls a foreign key's `to` may name: a model, source or seed in the project.
+pub const KEY_TARGET_CALLS: [&str; 3] = ["__ref(", "__source(", "__seed("];
+/// The model- or schema-level block of composite keys, and the entries it and each foreign key take.
+pub const KEYS_KEY: &str = "keys";
+pub const KEYS_PRIMARY_ENTRY: &str = "primary";
+pub const KEYS_FOREIGN_ENTRY: &str = "foreign";
+pub const FOREIGN_COLUMNS_ENTRY: &str = "columns";
+pub const FOREIGN_FIELDS_ENTRY: &str = "fields";
+/// The shape each `keys (foreign [...])` entry must have.
+pub const FOREIGN_SHAPE: &str = "must be a list of (columns [...], to __ref(\"...\"), fields [...]) naming a model, source or seed";
 /// The column key a MODEL header may declare and a SCHEMA declaration may not.
 pub const MIGRATE_FROM_KEY: &str = "migrate_from";
+/// The column keys only a MODEL header's own columns may set.
+pub const MODEL_HEADER_COLUMN_KEYS: [&str; 3] =
+    [MIGRATE_FROM_KEY, KEY_COLUMN_KEY, REFERENCES_COLUMN_KEY];
 /// Audit options that are not passed to the audit as arguments.
 pub const AUDIT_OPTION_KEYS: [&str; 9] = [
     "name",
@@ -28,6 +55,10 @@ pub const ABOVE_OPERATOR: &str = "above";
 pub const AUDIT_SEVERITIES: [&str; 2] = ["warn", "error"];
 /// The audit that contradicts `nullable = true`.
 pub const NOT_NULL_AUDIT_NAME: &str = "not_null";
+/// The built-in audits a declared key generates, and the severity they run at.
+pub const UNIQUE_AUDIT_NAME: &str = "unique";
+pub const RELATIONSHIPS_AUDIT_NAME: &str = "relationships";
+pub const KEY_AUDIT_SEVERITY: &str = "error";
 /// The enum membership audit and its ordered values argument.
 pub const ACCEPTED_VALUES_AUDIT: &str = "accepted_values";
 pub const ACCEPTED_VALUES_ARGUMENT: &str = "values";

@@ -564,3 +564,11 @@ class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
     expected_sql: str
+
+
+@dataclass(frozen=True)
+class SnowflakeSessionQueryTagTestCase:
+    description: str
+    session_parameters: dict[str, object]
+    # The first 20 characters of the `user` key of SQLBuild's tag; "" when it has none.
+    expected_user_prefix: str

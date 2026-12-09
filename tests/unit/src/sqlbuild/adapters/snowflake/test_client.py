@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -50,6 +51,7 @@ from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeSchemaDiffTestCase,
     SnowflakeSchemaExistsTestCase,
     SnowflakeSeedReplaceTestCase,
+    SnowflakeSessionQueryTagTestCase,
     SnowflakeTableFreshnessBatchTestCase,
     SnowflakeTableFreshnessMetadataErrorTestCase,
     SnowflakeTableFreshnessMetadataTestCase,
@@ -1639,3 +1641,51 @@ def test_given_a_seed_replacing_its_table_when_loading_then_it_drops_only_the_ta
         )
 
     assert tuple(executed) == test_case.expected_statements, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeSessionQueryTagTestCase(
+            description="a QUERY_TAG in session_parameters is kept under user in SQLBuild's tag",
+            session_parameters={"query_tag": "team-finance"},
+            expected_user_prefix="team-finance",
+        ),
+        SnowflakeSessionQueryTagTestCase(
+            description="without a session QUERY_TAG the tag has no user key",
+            session_parameters={"TIMEZONE": "UTC"},
+            expected_user_prefix="",
+        ),
+        SnowflakeSessionQueryTagTestCase(
+            description="a long session QUERY_TAG is cut so the tag fits Snowflake's 2,000",
+            session_parameters={"QUERY_TAG": "x" * 3000},
+            expected_user_prefix="x" * 20,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_session_query_tag_when_executing_then_sqlbuild_tag_keeps_it(
+    test_case: SnowflakeSessionQueryTagTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_connection: FakeSnowflakeRawConnection
+    _, raw_connection = install_fake_snowflake_connector(monkeypatch)
+    sent: list[dict[str, Any]] = []
+
+    def execute(sql: str, **kwargs: Any) -> FakeSnowflakeRawConnection:
+        del sql
+        sent.append(kwargs)
+        return raw_connection
+
+    monkeypatch.setattr(raw_connection, "execute", execute)
+    connection: Any = SnowflakeAdapter().connect(
+        {"account": "acct", "user": "u", "session_parameters": test_case.session_parameters}
+    )
+
+    connection.execute("SELECT 1")
+
+    statement_params: Any = sent[-1]["_statement_params"]
+    tag: dict[str, object] = json.loads(statement_params["QUERY_TAG"])
+    assert len(statement_params["QUERY_TAG"]) <= 2000
+    assert tag["app"] == "sqlbuild"
+    assert str(tag.get("user", ""))[:20] == test_case.expected_user_prefix

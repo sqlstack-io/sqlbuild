@@ -141,6 +141,28 @@ class CalendarGrainCursorBoundaryE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredKeysBuildE2ETestCase:
+    """Test case for the audits a model's declared keys add to its build."""
+
+    description: str
+    customer_rows: str
+    order_rows: str
+    expected_exit_code: int
+    expected_failed_audits: tuple[str, ...]
+    expected_order_key_audit_runs: int
+
+
+@dataclass(frozen=True)
+class DeclaredKeyCompileErrorE2ETestCase:
+    """Test case for the compile errors a declared primary key raises."""
+
+    description: str
+    model_settings: str
+    column_metadata: str
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class EnumContractBuildE2ETestCase:
     """Test case for enum-backed contract enforcement."""
 
@@ -2255,3 +2277,22 @@ class DeclaredOrderChangeE2ETestCase:
     expected_action: str
     # The table's columns in order after the second build.
     expected_columns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class FunctionTargetTemplateE2ETestCase:
+    """A target schema template a function and a model both resolve, and where each lands."""
+
+    description: str
+    target_schema: str
+    expected_function_schema: str
+    expected_model_schema: str
+
+
+@dataclass(frozen=True)
+class ModelKeyAuditNamesE2ETestCase:
+    """Rows for a model with two model-level unique audits, and which one fails."""
+
+    description: str
+    order_rows: str
+    expected_failed_audits: tuple[str, ...]

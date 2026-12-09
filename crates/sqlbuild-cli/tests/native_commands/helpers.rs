@@ -3,6 +3,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use crate::test_types::{ServiceTestCase, TestControl};
+use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 use sqlbuild_orchestration::tls::main::client_builder::client_builder;
 
 pub(crate) fn isolated_binary(directory: &Path) -> std::path::PathBuf {
@@ -20,6 +21,8 @@ pub(crate) fn start_control(arguments: &[&str]) -> TestControl {
 }
 
 pub(crate) fn start_control_in(directory: tempfile::TempDir, arguments: &[&str]) -> TestControl {
+    // The test's own clients act as locations and workers of the server's release.
+    set_release_version(env!("CARGO_PKG_VERSION"));
     isolated_binary(directory.path());
     let stderr = directory.path().join("control.log");
     let child = spawn_control((directory.path(), &stderr), arguments);

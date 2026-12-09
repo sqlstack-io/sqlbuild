@@ -2040,8 +2040,10 @@ class NativeCompiledProject:
             bool,
             tuple[str | None, str | None],
             tuple[str | None, str | None] | None,
+            tuple[str | None, str | None],
             bool,
             object,
+            str,
         ],
     ) -> list[NativeFunctionInput]: ...
     def record_function_deps(self, deps: list[list[tuple[str, str]]]) -> None: ...
@@ -2057,7 +2059,7 @@ class NativeCompiledProject:
     ) -> tuple[list[CompileSqlTestInput], list[CompileSqlScenarioInput]]: ...
     def attach_audits(
         self, files: list[tuple[object, ...]], settings: dict[str, object]
-    ) -> tuple[list[NativeAuditInput], list[CompilerDiagnostic]]: ...
+    ) -> list[NativeAuditInput]: ...
     def record_audit_scope_deps(self, deps: list[list[tuple[str, str]]]) -> None: ...
     def compiled_audit(self, index: int) -> NativeCompiledAudit: ...
     def graph_builds(self) -> int: ...
@@ -14864,8 +14866,14 @@ class CompileInputError(ValueError):
     code: str
     message: str
     help: str | None
+    location: SourceLocation | None
     def __init__(
-        self, message: str, *, code: str | None = None, help: str | None = None
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        help: str | None = None,
+        location: SourceLocation | None = None,
     ) -> None: ...
 
 class SqlTestReferenceError(CompileInputError):

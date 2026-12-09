@@ -177,18 +177,18 @@ def test_given_required_coverage_missing_when_checking_then_harness_fails_and_sa
     [
         ProjectExpectationTestCase(
             description="expected_code_only_reported_as_warning",
-            extra_arguments=("--expect", "failure:P003"),
+            extra_arguments=("--expect", "failure:C216"),
             expected_exit_code=1,
             expected_lines=(
-                "DIFF project/built-in-audit-shadow",
+                "DIFF project/orphan-audit-factory",
                 "- corpus expectation at expected failure",
             ),
         ),
         ProjectExpectationTestCase(
             description="expected_code_is_the_first_error",
-            extra_arguments=("--expect", "failure:S010"),
+            extra_arguments=("--expect", "failure:S024"),
             expected_exit_code=0,
-            expected_lines=("OK   project/built-in-audit-shadow",),
+            expected_lines=("OK   project/orphan-audit-factory",),
         ),
     ],
     ids=lambda case: case.description,
@@ -201,7 +201,7 @@ def test_given_failure_expectation_when_code_is_not_the_first_error_then_harness
             work_dir=tmp_path / "work",
             extra=test_case.extra_arguments,
             project=write_failure_case_project(
-                tmp_path / "built-in-audit-shadow", name="built-in-audit-shadow"
+                tmp_path / "orphan-audit-factory", name="orphan-audit-factory"
             ),
         )
     )

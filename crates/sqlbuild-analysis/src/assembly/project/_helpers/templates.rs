@@ -26,6 +26,8 @@ pub(crate) struct TemplateInputs<'a> {
     pub(crate) variables: &'a [(String, Variable)],
     /// Python's `os.environ.get` of each name the templates may read.
     pub(crate) environment: &'a [(String, Option<String>)],
+    /// The run's id and target name.
+    pub(crate) run: &'a (Option<String>, Option<String>),
     pub(crate) reads: RefCell<Vec<InputRead>>,
 }
 

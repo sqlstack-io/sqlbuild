@@ -20,6 +20,7 @@ from sqlbuild.adapters.snowflake.constants import (
     CHAINS_NOT_FOLLOWED_NOTICE,
     CLONE_STATEMENT_PATTERN,
     SQLBUILD_QUERY_TAG_FRAGMENT,
+    SQLBUILD_RESOURCE_TAG_FRAGMENT,
     USAGE_NAME_CHUNK_SIZE,
     USAGE_UNAVAILABLE_REASON,
 )
@@ -110,7 +111,8 @@ def usage_query(*, object_names: tuple[str, ...], window_seconds: int) -> UsageQ
         "SELECT 1 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY AS query "
         "WHERE query.query_id = candidate.query_id "
         f"AND query.start_time >= {since} "
-        "AND (CONTAINS(COALESCE(query.query_tag, ''), %s) "
+        "AND ((CONTAINS(COALESCE(query.query_tag, ''), %s) "
+        f"AND CONTAINS(query.query_tag, '{SQLBUILD_RESOURCE_TAG_FRAGMENT}')) "
         "OR (STARTSWITH(query.query_type, 'CREATE') "
         "AND REGEXP_LIKE(query.query_text, %s, 'is'))))), "
         "via AS ("

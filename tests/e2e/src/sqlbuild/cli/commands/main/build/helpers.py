@@ -2725,3 +2725,71 @@ def built_table_columns(*, project_dir: Path) -> tuple[str, ...]:
             ),
         )
     )
+
+
+DECLARED_KEYS_PROJECT_TOML: str = (
+    dedent(
+        """
+        name = "declared_keys_project"
+        adapter = "duckdb"
+
+        [connection]
+        database = "declared_keys.duckdb"
+
+        [rules]
+        select = []
+        """
+    ).strip()
+    + "\n"
+)
+CLEAN_ORDER_KEY_CUSTOMERS: str = "('eu', 1), ('eu', 2), ('us', 1)"
+CLEAN_ORDER_KEY_ORDERS: str = "(1, 'eu', 1), (2, NULL, 9), (3, 'us', 1)"
+
+
+def declared_keys_project(tmp_path: Path, customer_rows: str, order_rows: str) -> Path:
+    """Write a customers/orders project whose models declare a composite PK and FK."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="declared_keys_project",
+        repo_files={
+            "sqlbuild_project.toml": DECLARED_KEYS_PROJECT_TOML,
+            "sql/models/customers.sql": dedent(
+                f"""
+                MODEL (description "Customers per region.",
+                  materialized table,
+                  columns (
+                    region (type VARCHAR),
+                    customer_id (type INTEGER),
+                  ),
+                  keys (primary [region, customer_id]),
+                );
+
+                SELECT * FROM (VALUES {customer_rows}) AS t(region, customer_id)
+                """
+            ).strip()
+            + "\n",
+            "sql/models/orders.sql": dedent(
+                f"""
+                MODEL (description "Orders with their customer.",
+                  materialized table,
+                  columns (
+                    order_id (type INTEGER, key primary, audits [unique (severity warn)]),
+                    region (type VARCHAR),
+                    customer_id (type INTEGER),
+                  ),
+                  keys (foreign [
+                    (
+                      columns [region, customer_id],
+                      to __ref("customers"),
+                      fields [region, customer_id],
+                    ),
+                  ]),
+                );
+
+                SELECT * FROM (VALUES {order_rows}) AS t(order_id, region, customer_id)
+                """
+            ).strip()
+            + "\n",
+        },
+    )

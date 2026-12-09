@@ -326,6 +326,35 @@ pub(crate) fn expanded_template<'py>(
     label: &str,
     preserve: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let options: TemplateOptions = TemplateOptions {
+        allow_context: false,
+        preserve_context_tokens: preserve,
+        preserve_unknown_context: false,
+    };
+    expanded_from(context, value, label, (PyDict::new(value.py()), options))
+}
+
+/// `expand_config_templates` reading `CTX:` keys from `values`; a key not in it is refused by name.
+pub(crate) fn expanded_with_context<'py>(
+    context: &LoopContext<'_, 'py>,
+    value: &Bound<'py, PyAny>,
+    label: &str,
+    values: Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let options: TemplateOptions = TemplateOptions {
+        allow_context: true,
+        preserve_context_tokens: false,
+        preserve_unknown_context: false,
+    };
+    expanded_from(context, value, label, (values, options))
+}
+
+fn expanded_from<'py>(
+    context: &LoopContext<'_, 'py>,
+    value: &Bound<'py, PyAny>,
+    label: &str,
+    (values, options): (Bound<'py, PyDict>, TemplateOptions),
+) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = value.py();
     let hooks = &context.classes.sql_hooks;
     let host: PythonHost<'py> = PythonHost::new(
@@ -333,15 +362,10 @@ pub(crate) fn expanded_template<'py>(
         TemplateSources(
             hooks.effective_vars.clone(),
             hooks.environment.clone(),
-            PyDict::new(py),
+            values,
         ),
         label,
     );
-    let options: TemplateOptions = TemplateOptions {
-        allow_context: false,
-        preserve_context_tokens: preserve,
-        preserve_unknown_context: false,
-    };
     let result: Result<Bound<'py, PyAny>, Stop> = expanded(&host, value, options);
     let reads: Vec<(String, String)> = host
         .into_reads()

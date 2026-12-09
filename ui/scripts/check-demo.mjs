@@ -5,7 +5,8 @@
 // The directory is the output of demo-pages.mjs, served here at /demo. A page breaks when it throws,
 // shows a "Couldn't load" panel or the replay's "no recording of this page", or requests a demo file
 // that returns an error, such as a missing script, links to a page of this site outside /demo, or shows a feature the UI no longer has. Each plan the recording holds is opened too, with
-// every section, "Show more" page and diff. Every broken page is listed with its reasons.
+// every section, "Show more" page and diff. Every page is then opened again at a phone's width, where it
+// breaks if it scrolls sideways. Every broken page is listed with its reasons.
 
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
@@ -79,6 +80,27 @@ for (const path of all) {
 	const outside = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => new URL(a.href)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/demo')).map((u) => u.pathname + u.search));
 	for (const href of outside) reasons.push(`links outside the demo: ${href}`);
 	if (reasons.length) broken.push({ path: path || '(overview)', reasons: [...new Set(reasons)] });
+}
+
+// On a phone no page may scroll sideways: neither the document nor the scroller that holds the page's body
+// (a PageBody, or a catalog node's own body). Boxes inside a page that scroll on their own, such as tables,
+// tabs and code, may.
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+for (const path of all) {
+	await phone.goto(`${origin}/demo/${path}`, { waitUntil: 'networkidle' });
+	if (path.startsWith('plan?')) await phone.locator(PLAN_SHOWN).first().waitFor({ timeout: 30_000 }).catch(() => {});
+	const sideways = await phone.evaluate(() => {
+		const over = [document.documentElement.scrollWidth - innerWidth];
+		for (const body of document.querySelectorAll('.page-body, .asset-body'))
+			for (let el = body; el && el !== document.body; el = el.parentElement)
+				if (/auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
+		return Math.max(...over);
+	});
+	if (sideways <= 1) continue;
+	const reason = `scrolls sideways by ${sideways}px at 390px wide`;
+	const known = broken.find((b) => b.path === (path || '(overview)'));
+	if (known) known.reasons.push(reason);
+	else broken.push({ path: path || '(overview)', reasons: [reason] });
 }
 await browser.close();
 server.close();

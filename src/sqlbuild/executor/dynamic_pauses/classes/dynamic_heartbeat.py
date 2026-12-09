@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from contextvars import copy_context
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -26,7 +27,10 @@ class DynamicHeartbeat:
         self._interval_seconds: float = interval_seconds
         self._stopped: threading.Event = threading.Event()
         self._thread: threading.Thread = threading.Thread(
-            target=self._beat, name="sqlbuild-dynamic-heartbeat", daemon=True
+            target=copy_context().run,
+            args=(self._beat,),
+            name="sqlbuild-dynamic-heartbeat",
+            daemon=True,
         )
         self.failure: Exception | None = None
 

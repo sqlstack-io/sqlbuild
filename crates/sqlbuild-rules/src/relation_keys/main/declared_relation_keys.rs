@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::relation_keys::_helpers::declared_keys::{non_null_unique_columns, trusted_unique_key};
+use crate::relation_keys::_helpers::declared_keys::{non_null_unique_keys, trusted_unique_key};
 use crate::relation_keys::constants::{RELATION_KIND_REF, RELATION_KIND_SEED};
 use crate::relation_keys::models::DeclaredRelation;
 
@@ -11,9 +11,7 @@ pub fn declared_relation_keys(
     let mut keys: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
     for relation in relations {
         let mut found: Vec<Vec<String>> = trusted_unique_key(relation);
-        for column in non_null_unique_columns(relation) {
-            found.push(vec![column]);
-        }
+        found.extend(non_null_unique_keys(relation));
         if relation.at_most_one_row {
             found.push(Vec::new());
         }

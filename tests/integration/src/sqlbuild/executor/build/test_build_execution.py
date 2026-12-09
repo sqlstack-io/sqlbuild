@@ -62,7 +62,6 @@ _RAW_ORDERS_WITH_NOT_NULL_AUDIT: str = (
     "        audits:\n"
     "          - not_null\n"
 )
-_NOT_NULL_AUDIT: str = 'AUDIT ();\n\nSELECT @column FROM __ref("@model") WHERE @column IS NULL'
 _TABLE_WITH_ID_NOT_NULL_AUDIT: str = (
     "MODEL (description 'Test model.', materialized table, columns (id (audits [not_null])));\n\n"
 )
@@ -359,7 +358,6 @@ _FAILING_TEST_SQL: str = (
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT 1 AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             run_audits=False,
             expected_status=BuildStatus.SUCCESS,
@@ -372,7 +370,6 @@ _FAILING_TEST_SQL: str = (
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT 1 AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.SUCCESS,
             expected_success_count=1,
@@ -452,7 +449,6 @@ _FAILING_TEST_SQL: str = (
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML_WARN,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT NULL AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.SUCCESS,
             expected_success_count=1,
@@ -539,7 +535,6 @@ _FAILING_TEST_SQL: str = (
                     'table_promotion_mode = "immediate"\n'
                 ),
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT NULL AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.SUCCESS,
             expected_success_count=1,
@@ -568,7 +563,6 @@ _FAILING_TEST_SQL: str = (
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML_IMMEDIATE,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT 5 AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.SUCCESS,
             expected_success_count=1,
@@ -628,7 +622,6 @@ def test_given_build_plan_when_executing_then_succeeds(
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/stg_orders.sql": _VIEW_WITH_ID_NOT_NULL_AUDIT
                 + "SELECT 1 AS id, 'alice' AS name",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.SUCCESS,
             expected_success_count=1,
@@ -711,7 +704,6 @@ def test_given_view_build_plan_when_executing_then_fails(
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/stg_orders.sql": _VIEW_WITH_ID_NOT_NULL_AUDIT
                 + "SELECT 1 AS id, 'alice' AS name",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             run_audits=False,
             expected_status=BuildStatus.SUCCESS,
@@ -1008,7 +1000,6 @@ def test_given_view_with_run_audits_false_when_executing_then_succeeds(
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT NULL AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.FAILED,
             expected_failure_count=1,
@@ -1153,7 +1144,6 @@ def test_given_view_with_run_audits_false_when_executing_then_succeeds(
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML_IMMEDIATE,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT NULL AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             expected_status=BuildStatus.FAILED,
             expected_failure_count=1,
@@ -1231,7 +1221,6 @@ def test_given_view_with_run_audits_false_when_executing_then_succeeds(
             project_files={
                 "sqlbuild_project.toml": _PROJECT_YML,
                 "sql/models/orders.sql": _TABLE_WITH_ID_NOT_NULL_AUDIT + "SELECT NULL AS id",
-                "sql/audits/generic/not_null.sql": _NOT_NULL_AUDIT,
             },
             setup_sql=("CREATE TABLE main.orders AS SELECT 999 AS id",),
             expected_status=BuildStatus.FAILED,
