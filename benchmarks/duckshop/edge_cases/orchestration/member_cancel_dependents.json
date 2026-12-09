@@ -1,0 +1,61 @@
+{
+  "description": "A nightly group stages customers, then builds orders, inventory and products from them, one member per dependency policy. While staging runs, a person cancels it. The member whose policy is skip ends skipped, naming who cancelled staging and why. The partial member and the run member both launch and skip what reads customers, because a person stopped staging on purpose. The group run ends cancelled, naming the cancel, rather than failed.",
+  "node_deps": {
+    "products": [
+      "customers"
+    ]
+  },
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    },
+    "inventory_job": {
+      "description": "Build inventory",
+      "selection": [
+        "inventory"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage, then build orders, inventory and products",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ],
+        "inventory_job": [
+          "staging_job"
+        ],
+        "products_job": [
+          "staging_job"
+        ]
+      },
+      "dependency_failure": {
+        "inventory_job": "skip",
+        "products_job": "run"
+      }
+    }
+  }
+}

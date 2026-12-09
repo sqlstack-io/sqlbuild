@@ -27,7 +27,7 @@ from sqlbuild._native import cursor_sentinel_to_token as sentinel_to_token
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
-from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.models import ColumnInfo, ReplacementKey
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
@@ -1263,14 +1263,17 @@ def _execute_dml(
                 cursor_end=cursor_end,
                 columns=dml_columns,
                 statement_recorder=statement_recorder,
+                key=ReplacementKey(
+                    columns=_cursor_replacement_key(entry=entry, unique_key=unique_key),
+                    groups=bool(entry.replace_key),
+                ),
                 cursor_type=entry.cursor_type,
-                unique_key=_cursor_replacement_key(entry=entry, unique_key=unique_key),
             )
         return adapter.delete_insert(
             connection=connection,
             destination=target_qualified,
             sql=dml_sql,
-            unique_key=unique_key,
+            key=ReplacementKey(columns=unique_key, groups=bool(entry.replace_key)),
             columns=dml_columns,
             statement_recorder=statement_recorder,
         )

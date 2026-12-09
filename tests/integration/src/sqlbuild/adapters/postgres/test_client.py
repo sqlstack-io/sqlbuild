@@ -11,6 +11,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
     QueryResult,
+    ReplacementKey,
     RowDiffColumnResult,
     RowDiffResult,
     RowDiffSampleCell,
@@ -224,8 +225,8 @@ def test_given_null_key_parts_when_delete_inserting_then_postgres_replaces_match
         connection=connection,
         destination=target,
         sql=test_case.delete_insert_sql,
-        unique_key=test_case.unique_key,
         statement_recorder=build_statement_recorder(),
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
     rows: tuple[tuple[object, ...], ...] = fetch_rows(

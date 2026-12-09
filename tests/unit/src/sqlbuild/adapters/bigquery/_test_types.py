@@ -7,6 +7,7 @@ from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     RelationUsageReport,
+    ReplacementKey,
     RowDiffResult,
     RowDiffSampleRow,
     SchemaDiffResult,
@@ -335,3 +336,10 @@ class TableLayoutReplaceTestCase:
     error_message: str
     expected_statements: tuple[str, ...]
     expected_error: str | None
+
+
+@dataclass(frozen=True)
+class BigQueryGroupReplacementTestCase:
+    description: str
+    key: ReplacementKey
+    expected_statements: tuple[str, ...]
