@@ -1,13 +1,14 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
 use crate::api::models::ControlClient;
-use crate::credentials::models::AuditRetention;
+use crate::credentials::models::{AuditRetention, ReleaseRefusal};
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    JobGroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
-    RunNodeFailure, RunOutcome, RunTrigger,
+    PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
+    RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
@@ -270,6 +271,8 @@ pub struct PersonLocationHealth {
     pub warehouse_sync: WarehouseSyncState,
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
+    /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
+    pub release_refusal: Option<ReleaseRefusal>,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.

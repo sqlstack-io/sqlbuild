@@ -14,22 +14,18 @@ use crate::job_settings::_helpers::named_job_build_settings::scoped_job_build_se
 use crate::job_settings::models::PinnedBuild;
 use crate::job_settings::types::PinnedJobs;
 
-/// The pinned jobs less `skipped` nodes, their `job:` tokens and `command`'s flags for their build-wide settings, less those `given`.
+/// The pinned jobs, their `job:` tokens and `command`'s flags for their build-wide settings, less those `given`.
 pub(crate) fn pinned_build(
     py: Python<'_>,
     (command, directory): (&str, (PathBuf, Option<String>)),
     (jobs, given): (&BTreeMap<String, PinnedJob>, BTreeSet<String>),
-    skipped: &BTreeMap<String, String>,
 ) -> PyResult<PinnedBuild> {
     let pinned: PinnedJobs = jobs
         .iter()
         .map(|(name, job)| {
             Ok((
                 name.clone(),
-                (
-                    frozen_key_selectors(&job.selection, skipped)?,
-                    job.settings.clone(),
-                ),
+                (frozen_key_selectors(&job.selection)?, job.settings.clone()),
             ))
         })
         .collect::<PyResult<_>>()?;

@@ -26,7 +26,7 @@ use crate::runs::tests::retry_helpers::{
 use crate::runs::tests::test_types::{
     MemberRetryRefusalTestCase, MemberRetryScopeTestCase, NodeLimitedMemberRetryTestCase,
     ReplacedMemberRetryTestCase, RerunGroupMemberRetryTestCase, ResumeDenialTestCase,
-    ResumedMemberRetryTestCase, UnstartedMemberRetryTestCase,
+    ResumedMemberRetryTestCase, SkippedMemberResumeTestCase, UnstartedMemberRetryTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
@@ -287,6 +287,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
                 node_finished("products", NodeOutcome::Success),
                 RunChange::Finished {
@@ -976,6 +977,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
                 node_finished("orders", NodeOutcome::Failed),
                 RunChange::Finished {
@@ -1591,4 +1593,122 @@ fn given_a_running_member_blocked_by_two_failures_when_a_person_retries_both_the
         });
     }
     assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_member_its_skip_policy_ended_when_a_person_retries_the_failed_upstream_and_it_succeeds_then_the_member_runs_again()
+ {
+    let test_cases = [
+        SkippedMemberResumeTestCase {
+            description: "SQLite, a node of the load failed",
+            backend: Backend::Sqlite,
+            upstream_failure: (NodeOutcome::Failed, RunOutcome::Failed),
+            expected_outcome: (true, RunStatus::Success, None),
+        },
+        SkippedMemberResumeTestCase {
+            description: "PostgreSQL, a node of the load failed",
+            backend: Backend::Postgres,
+            upstream_failure: (NodeOutcome::Failed, RunOutcome::Failed),
+            expected_outcome: (true, RunStatus::Success, None),
+        },
+        SkippedMemberResumeTestCase {
+            description: "SQLite, the load's nodes built and its run failed",
+            backend: Backend::Sqlite,
+            upstream_failure: (NodeOutcome::Success, RunOutcome::Failed),
+            expected_outcome: (true, RunStatus::Success, None),
+        },
+        SkippedMemberResumeTestCase {
+            description: "PostgreSQL, the load's nodes built and its run failed",
+            backend: Backend::Postgres,
+            upstream_failure: (NodeOutcome::Success, RunOutcome::Failed),
+            expected_outcome: (true, RunStatus::Success, None),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_group_case(
+                store,
+                ("member_retry_resumes_skipped.json", false, view_only()),
+            )
+            .await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let admin = (&started.context, started.people.0);
+            let mut first = claim_ready(store, &started).await;
+            first.insert(
+                started.staging.request.job_key.clone().unwrap_or_default(),
+                started.staging.clone(),
+            );
+            finish(store, &first["loads_job"], test_case.upstream_failure).await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the load fails");
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
+            assert_eq!(
+                runs.iter()
+                    .find(|record| record.job_key.as_deref() == Some("orders_job"))
+                    .map(|record| record.status),
+                Some(RunStatus::Skipped),
+                "{}: orders_job ends skipped without running",
+                test_case.description
+            );
+            let request = member_retry(&started, ("loads_job", RetryMemberScope::WholeJob));
+            assert!(
+                request_member_retry(store, admin, &request)
+                    .await
+                    .expect("retry"),
+                "{}: queued",
+                test_case.description
+            );
+            let retried = claim_ready(store, &started).await;
+            finish(
+                store,
+                &retried["loads_job"],
+                (NodeOutcome::Success, RunOutcome::Success),
+            )
+            .await;
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance after the load's retry");
+            let resumed = claim_ready(store, &started).await;
+            for orders in resumed.get("orders_job").into_iter() {
+                finish(store, orders, (NodeOutcome::Success, RunOutcome::Success)).await;
+            }
+            finish(
+                store,
+                &first["products_job"],
+                (NodeOutcome::Success, RunOutcome::Success),
+            )
+            .await;
+            for _ in 0..2 {
+                advance_groups(store, lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
+            let group = runs
+                .iter()
+                .find(|record| record.run_id == started.group)
+                .expect("group");
+            assert_eq!(
+                (
+                    resumed.contains_key("orders_job"),
+                    group.status,
+                    group.reason_code
+                ),
+                test_case.expected_outcome,
+                "{}: orders_job runs again once the load recovers, and the group ends on the latest attempts",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 4, "both backends run");
 }

@@ -558,6 +558,8 @@ pub struct ModelExecutionResult<V> {
     pub hook_results: Vec<HookExecutionResult>,
     pub skip_mode: Option<SkipMode>,
     pub skip_reason: Option<String>,
+    /// The node whose failure or skip held this one back, when one did.
+    pub skipped_because_of: Option<String>,
     pub error_code: Option<String>,
     pub error_help: Option<String>,
     pub error_message: Option<String>,
@@ -600,6 +602,8 @@ pub struct SeedExecutionResult {
     pub error_message: Option<String>,
     pub warning_messages: Vec<String>,
     pub skip_reason: Option<String>,
+    /// The node whose failure or skip held this one back, when one did.
+    pub skipped_because_of: Option<String>,
     /// Why it failed, as the site that failed it recorded; none unless it failed.
     pub failure: Option<FailureRecord>,
 }
@@ -617,6 +621,8 @@ pub struct FunctionExecutionResult {
     pub warning_messages: Vec<String>,
     pub lifecycle_events: Vec<LifeCycleEvent>,
     pub skip_reason: Option<String>,
+    /// The node whose failure or skip held this one back, when one did.
+    pub skipped_because_of: Option<String>,
     /// Why it failed, as the site that failed it recorded; none unless it failed.
     pub failure: Option<FailureRecord>,
 }
@@ -635,6 +641,8 @@ pub struct LoadExecutionResult<V> {
     pub lifecycle_events: Vec<LifeCycleEvent>,
     pub skip_mode: Option<SkipMode>,
     pub skip_reason: Option<String>,
+    /// The node whose failure or skip held this one back, when one did.
+    pub skipped_because_of: Option<String>,
     pub error_message: Option<String>,
     pub result_payload: Option<V>,
     pub result_metadata: Vec<(String, V)>,

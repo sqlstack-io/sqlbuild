@@ -15,7 +15,6 @@ use std::time::Duration;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
-use serde_json::Value;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -53,6 +52,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::models::InvocationRecall;
 use sqlbuild_python_output::result_output::main::results::discard_reports::discard_reports;
+use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_project::compiled_project::constants::SQL_TEST_KEY_PREFIX;
 use sqlbuild_python_project::compiled_views::main::project::sql_tests::sql_tests;
 use sqlbuild_python_project::job_settings::main::frozen_pins::frozen_pins;
@@ -64,6 +64,7 @@ use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pin
 use sqlbuild_python_project::job_settings::models::{FrozenJob, FrozenRunFlags, PinnedBuild};
 use sqlbuild_python_project::project_snapshot::main::attached_nodes::attached_nodes;
 use sqlbuild_python_project::project_snapshot::main::control_server_lost::control_server_lost;
+use sqlbuild_python_project::project_snapshot::main::published_upstream::published_upstream;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapshot;
 use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationWorker;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
@@ -91,20 +92,6 @@ pub(super) fn blocked_nodes(project: &Bound<'_, PyAny>) -> PyResult<NodeKeys> {
     Ok(blocked)
 }
 
-/// Each snapshot node's direct upstream node keys.
-fn upstream_nodes(snapshot: &NativeOrchestrationSnapshot) -> BTreeMap<String, Vec<String>> {
-    snapshot
-        .input
-        .nodes
-        .iter()
-        .map(|(key, node)| {
-            let deps = node.definition.get("deps").and_then(Value::as_array);
-            let deps = deps.into_iter().flatten().filter_map(Value::as_str);
-            (key.clone(), deps.map(str::to_owned).collect())
-        })
-        .collect()
-}
-
 /// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
 type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>, BTreeSet<String>);
 
@@ -130,12 +117,7 @@ fn command_request<'py>(
         job_build,
     } = frozen_run_flags(&frozen, &arguments.value("project_dir")?)?;
     let command: RunCommand = frozen.command;
-    let skipped = &execution.skipped_nodes;
-    let pinned = frozen_pins(
-        &arguments.value("project_dir")?,
-        &frozen,
-        (&settings, skipped),
-    )?;
+    let pinned = frozen_pins(&arguments.value("project_dir")?, &frozen, &settings)?;
     let mut argv: Vec<Bound<'py, PyString>> = std::iter::once(command.as_str().to_owned())
         .chain(flags)
         .chain(pinned.iter().flat_map(|pinned| pinned.flags.clone()))
@@ -153,7 +135,7 @@ fn command_request<'py>(
         PyString::new(py, "--no-color"),
     ]);
     argv.extend(machine_output.iter().map(|flag| PyString::new(py, flag)));
-    let selection = frozen_selectors(&frozen, &execution.skipped_nodes, upstream)?;
+    let selection = frozen_selectors(&frozen, upstream)?;
     let flags = selection.ad_hoc_flags(job_build.is_none(), pinned.as_ref());
     argv.extend(flags.iter().map(|flag| PyString::new(py, flag)));
     let parsed = parse_cli_invocation(py, argv, false)?;
@@ -337,15 +319,8 @@ pub(super) fn execute_worker<'py>(
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))?,
     )?;
-    let upstream: BTreeMap<String, Vec<String>> = upstream_nodes(snapshot);
-    let worker = WorkerBuild::new(
-        &owner,
-        (
-            attached_nodes(&snapshot.input.nodes),
-            blocked,
-            upstream.clone(),
-        ),
-    )?;
+    let upstream: BTreeMap<String, Vec<String>> = published_upstream(snapshot);
+    let worker = WorkerBuild::new(&owner, (attached_nodes(&snapshot.input.nodes), blocked))?;
     if let Some(recall) = recall {
         *recall
             .worker
@@ -357,7 +332,7 @@ pub(super) fn execute_worker<'py>(
         if let Some(message) = environment_var_os(ENV_FILE_ERROR_VARIABLE) {
             let reason: String =
                 format!("Couldn't run: {}; nothing ran", message.to_string_lossy());
-            worker.refuse(&reason)?;
+            worker.refuse_unplanned(py, snapshot, &reason)?;
             write_stderr(py, &format!("{reason}\n"))?;
             return Err(PyValueError::new_err(reason));
         }
@@ -371,7 +346,7 @@ pub(super) fn execute_worker<'py>(
         }
         let frozen = owner.get().execution(py)?.claim.request;
         if let Some(reason) = unconfigured_warehouse(&discovered, &frozen)? {
-            worker.refuse(reason)?;
+            worker.refuse_unplanned(py, snapshot, reason)?;
             write_stderr(py, &format!("Run refused: {reason}\n"))?;
             return Err(PyValueError::new_err(reason));
         }
@@ -381,7 +356,7 @@ pub(super) fn execute_worker<'py>(
             key_secret_blocks((&discovered, &field(compiled, "project")?), &selected)?;
         if !blocks.is_empty() {
             let (failures, reason) = missing_secret_failures(&blocks, &project_dir);
-            worker.fail_missing_secrets(py, &failures, &reason)?;
+            worker.fail_missing_secrets(py, (snapshot, &failures), &reason)?;
             let error: PyErr = secret_block_error(py, &blocks, &project_dir);
             write_stderr(py, &format!("{}\n", error.value(py)))?;
             return Err(error);
@@ -402,17 +377,19 @@ pub(super) fn execute_worker<'py>(
         ]
         .map(|(name, value)| (name, PyString::new(py, value).into_any()));
         let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
-        within(&command_tags, |_| {
-            within(&scope, |_| match frozen_job {
-                (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
-                    run_cancellable(py, &worker, (&request, &discovered))
-                }),
-                (None, Some(pinned), _) => within_pinned_build(&pinned, || {
-                    run_cancellable(py, &worker, (&request, &discovered))
-                }),
-                (None, None, given) => with_given_settings(given, || {
-                    run_cancellable(py, &worker, (&request, &discovered))
-                }),
+        with_group_upstream(worker.seeded_keys(), || {
+            within(&command_tags, |_| {
+                within(&scope, |_| match frozen_job {
+                    (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
+                    (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
+                    (None, None, given) => with_given_settings(given, || {
+                        run_cancellable(py, &worker, (&request, &discovered))
+                    }),
+                })
             })
         })
     })();

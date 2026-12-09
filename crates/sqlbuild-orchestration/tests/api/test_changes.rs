@@ -112,6 +112,10 @@ fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse
                         first.url
                     ))
                     .bearer_auth(&token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("foreign subscription")
@@ -132,6 +136,10 @@ fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse
             let response = client
                 .post(format!("{path}/snapshots"))
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .json(&input)
                 .send()
                 .await

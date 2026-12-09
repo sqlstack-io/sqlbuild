@@ -458,6 +458,8 @@ pub enum ApiErrorCode {
     /// A pinned snapshot the request reads no longer decodes.
     UnreadableSnapshot,
     RateLimited,
+    /// The location or worker runs a different SQLBuild release than the server.
+    ReleaseMismatch,
     /// A code from a newer server than this client.
     #[serde(other)]
     Other,
@@ -490,6 +492,7 @@ impl ApiErrorCode {
             Self::NotCheckingIn => "not_checking_in",
             Self::UnreadableSnapshot => "unreadable_snapshot",
             Self::RateLimited => "rate_limited",
+            Self::ReleaseMismatch => "release_mismatch",
             Self::Other => "other",
         }
     }

@@ -9,11 +9,11 @@ use sqlbuild_orchestration::runs::models::{RunCommand, RunRequest};
 use crate::job_settings::_helpers::pinned_build::pinned_build;
 use crate::job_settings::models::PinnedBuild;
 
-/// A build's pinned jobs, less `skipped` nodes and the `settings` its command line gives; `None` for a job's run or another verb.
+/// A build's pinned jobs, less the `settings` its command line gives; `None` for a job's run or another verb.
 pub fn frozen_pins(
     project_dir: &Bound<'_, PyAny>,
     frozen: &RunRequest,
-    (settings, skipped): (&BTreeMap<String, Value>, &BTreeMap<String, String>),
+    settings: &BTreeMap<String, Value>,
 ) -> PyResult<Option<PinnedBuild>> {
     if frozen.command != RunCommand::Build || frozen.job_key.is_some() {
         return Ok(None);
@@ -25,7 +25,6 @@ pub fn frozen_pins(
         project_dir.py(),
         (command, directory),
         (&frozen.jobs, given),
-        skipped,
     )
     .map(Some)
 }

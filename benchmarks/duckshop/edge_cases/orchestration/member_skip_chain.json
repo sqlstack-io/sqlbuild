@@ -1,0 +1,29 @@
+{
+  "description": "A nightly group whose chain_job holds a node that may skip itself on purpose, customers, with inventory and products below it; orders_job reads products. The worker records products as skipped because of inventory, an intermediate node, so the server follows the chain to customers, the node that ended first, before telling orders_job why it skips.",
+  "jobs": {
+    "chain_job": {
+      "description": "Build customers, then inventory and products from them",
+      "selection": ["customers", "inventory", "products"]
+    },
+    "orders_job": {
+      "description": "Build orders from products",
+      "selection": ["orders"]
+    }
+  },
+  "node_deps": {
+    "customers": [],
+    "inventory": ["customers"],
+    "products": ["inventory"],
+    "orders": ["products"]
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Build the chain, then orders",
+      "selection": ["customers", "inventory", "orders", "products"],
+      "jobs": {
+        "chain_job": [],
+        "orders_job": ["chain_job"]
+      }
+    }
+  }
+}

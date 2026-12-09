@@ -6,6 +6,7 @@ pub mod job_group_members;
 pub mod model_nodes;
 pub mod orchestration_selectors;
 pub mod providers_document;
+pub mod published_upstream;
 pub mod python_declarations;
 pub mod register_snapshot;
 pub mod resource_nodes;

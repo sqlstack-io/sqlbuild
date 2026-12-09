@@ -1,4 +1,4 @@
-//! A run row the store can't read is named by a marker in its listing window; the rows beside it still list and page, and a queued one fails on its own instead of stopping admission.
+//! A run row the store can't read is named by a marker in its listing window; the rows beside it still list and page, and a queued one fails on its own instead of stopping admission, as does one pinned to a snapshot another SQLBuild release published.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::constants::RUN_TERMINATED_EVENT;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -231,6 +230,123 @@ fn given_an_unreadable_queued_run_ahead_of_good_ones_when_the_scheduler_claims_t
 }
 
 #[test]
+fn given_a_queued_run_pinned_to_another_release_s_snapshot_when_the_scheduler_claims_then_it_fails_before_launch_and_the_rest_are_admitted()
+ {
+    let reason: &str = "this run's snapshot was published by SQLBuild 99.0.0 and the server runs SQLBuild 0.0.0-test; publish it again from a location that runs SQLBuild 0.0.0-test";
+    let test_cases = [
+        UnreadableQueuedRunTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_queue: (vec![1, 2, 3], vec![]),
+            expected_claims: vec![Some(2), Some(3), None],
+            expected_status: "failed",
+            expected_reason: reason,
+            expected_reason_code: Some(RunReasonCode::ReleaseMismatch),
+        },
+        UnreadableQueuedRunTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_queue: (vec![1, 2, 3], vec![]),
+            expected_claims: vec![Some(2), Some(3), None],
+            expected_status: "failed",
+            expected_reason: reason,
+            expected_reason_code: Some(RunReasonCode::ReleaseMismatch),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let older = create_location(store, "older orders", "test-admin")
+                .await
+                .expect("older location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let mut other_release = snapshot(older);
+            other_release.sqb_version = "99.0.0".into();
+            let other_release = publish_snapshot(store, &other_release)
+                .await
+                .expect("snapshot from another release");
+            let scope = (location, published.snapshot_id);
+            request_runs(
+                store,
+                &[
+                    request((older, other_release.snapshot_id), 1, 3, &["orders"]),
+                    request(scope, 2, 2, &["products"]),
+                    request(scope, 3, 1, &["customers"]),
+                ],
+            )
+            .await;
+            let queue = (
+                run_numbers(&listed(store, location, RunsListing::Queue(10)).await).0,
+                run_numbers(&listed(store, older, RunsListing::Queue(10)).await).0,
+            );
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let mut claims: Vec<Option<u128>> = Vec::new();
+            for _ in 0..3 {
+                claims.push(
+                    claim_next_run(store, &lease, &BTreeMap::new(), None)
+                        .await
+                        .expect("claim past the other release's run")
+                        .map(|claim| claim.request.run_id.as_u128()),
+                );
+            }
+            let ended = rows(
+                store,
+                "SELECT status, status_reason, launched_at FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(Uuid::from_u128(1))],
+            )
+            .await;
+            let terminated = rows(
+                store,
+                "SELECT payload FROM recall_events WHERE event_type=$1 AND invocation_id=$2",
+                vec![
+                    Parameter::Text(RUN_TERMINATED_EVENT.into()),
+                    Parameter::Text(format!("scheduler/{}", Uuid::from_u128(1))),
+                ],
+            )
+            .await;
+            let reason_code: Option<RunReasonCode> = serde_json::from_value(
+                json_column(&terminated[0]["payload"])["change"]["change"]["reason_code"].clone(),
+            )
+            .expect("a reason code or none");
+
+            assert_eq!(
+                (
+                    ([queue.1, queue.0].concat(), Vec::<u128>::new()),
+                    claims,
+                    ended[0]["status"].as_str().unwrap_or_default(),
+                    ended[0]["status_reason"].as_str().unwrap_or_default(),
+                    reason_code,
+                    ended[0]["launched_at"].is_null(),
+                ),
+                (
+                    test_case.expected_queue,
+                    test_case.expected_claims,
+                    test_case.expected_status,
+                    test_case.expected_reason,
+                    test_case.expected_reason_code,
+                    true,
+                ),
+                "{}: the scheduler fails the run pinned to another release's snapshot before launch and admits the others",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
 fn given_a_queued_row_whose_run_id_cannot_be_read_when_the_scheduler_claims_then_it_is_skipped_and_the_rest_are_admitted()
  {
     // PostgreSQL stores run IDs as UUIDs, so only SQLite can hold a run ID that doesn't parse.
@@ -336,7 +452,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -361,7 +477,8 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`; \
+                     build_customers was skipped: skipped because load_orders did not succeed",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -382,7 +499,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -407,7 +524,8 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`; \
+                     build_customers was skipped: skipped because load_orders did not succeed",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -451,12 +569,15 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 .iter()
                 .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
             {
-                let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
-                    .await
-                    .expect("nodes build_customers skips");
-                commit(transaction).await.expect("commit");
-                skipped_by_dependant.push(skipped);
+                let execution = crate::runs::main::execution::run_execution::run_execution(
+                    store,
+                    (claim.request.run_id, claim.claim_id),
+                )
+                .await
+                .expect("execution")
+                .expect("claimed");
+                skipped_by_dependant
+                    .push(crate::runs::tests::helpers::core_skips(store, &execution).await);
             }
             for claim in claimed
                 .iter()

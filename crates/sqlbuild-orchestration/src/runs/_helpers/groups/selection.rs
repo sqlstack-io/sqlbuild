@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use uuid::Uuid;
+
 use crate::declarations::models::DependencyFailure;
+use crate::group_outcomes::models::{EndedNode, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::load_group;
-use crate::runs::constants::SKIPPED_RUN_NODE_STATUS;
-use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
+use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
-use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -105,84 +105,91 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
         .unwrap_or_default()
 }
 
-/// Nodes the worker skips because a sibling member's nodes did not succeed, unless their root only skipped itself; for a member whose policy is `run`, only those downstream of a cancelled member, which a person stopped on purpose.
-pub(crate) async fn skipped_nodes(
+/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended.
+pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
-) -> Result<(ControlTransaction, BTreeMap<String, String>), ControlError> {
-    let Some(parent_id) = request.parent_run_id else {
-        return Ok((transaction, BTreeMap::new()));
+) -> Result<(ControlTransaction, Vec<UpstreamOutcome>), ControlError> {
+    let (Some(parent_id), Some(name)) = (request.parent_run_id, request.job_key.as_deref()) else {
+        return Ok((transaction, Vec::new()));
     };
     let (transaction, group) = load_group(transaction, parent_id).await?;
+    let members: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
+    let upstream: BTreeSet<&str> = member_dependencies(&group, name)
+        .into_iter()
+        .filter(|job| members.contains(job))
+        .collect();
+    if upstream.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
     let runs_regardless = group
         .parent
         .request_json
         .job_key
         .as_ref()
         .and_then(|parent| group.definitions.groups.get(parent))
-        .zip(request.job_key.as_deref())
-        .is_some_and(|(declaration, name)| {
+        .is_some_and(|declaration| {
             declaration.member_dependency_failure(name) == DependencyFailure::Run
         });
-    let only_cancelled = if runs_regardless {
-        " AND r.status='cancelled'"
-    } else {
-        ""
-    };
-    let (transaction, rows) = query(transaction,
-        &format!("SELECT n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-         WHERE r.parent_run_id=$1 AND r.run_id<>$2 AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES}) \
-         AND NOT {SUPERSEDED_CHILD}{only_cancelled}"),
-        vec![Parameter::Id(parent_id), Parameter::Id(request.run_id)]).await?;
-    let ended: BTreeMap<String, (String, String)> = rows
-        .into_iter()
-        .filter_map(|row| {
-            let key = row.get("node_key")?.as_str()?.to_owned();
-            let status = row.get("status")?.as_str()?.to_owned();
-            let cause = row
-                .get("skipped_because_of")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or(&key)
-                .to_owned();
-            Some((key, (status, cause)))
-        })
-        .collect();
-    let failures: BTreeMap<String, String> = ended
-        .iter()
-        .filter(|(_, (_, cause))| {
-            ended.get(cause).is_none_or(|(status, root_cause)| {
-                status != SKIPPED_RUN_NODE_STATUS || root_cause != cause
-            })
-        })
-        .map(|(key, (_, cause))| (key.clone(), cause.clone()))
-        .collect();
-    if failures.is_empty() {
-        return Ok((transaction, BTreeMap::new()));
+    let now = transaction.now;
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT r.run_id, r.job_key, r.status FROM sqb_runs r JOIN sqb_runs m ON m.run_id=$2 \
+         WHERE r.parent_run_id=$1 AND r.job_key IS NOT NULL AND r.ended_at IS NOT NULL \
+         AND r.ended_at <= COALESCE(m.claimed_at, $3) ORDER BY r.ended_at, r.run_id",
+        vec![
+            Parameter::Id(parent_id),
+            Parameter::Id(request.run_id),
+            Parameter::Time(now),
+        ],
+    )
+    .await?;
+    let mut attempts: Vec<(String, Uuid, RunStatus)> = Vec::new();
+    for row in rows {
+        let Some(job) = row["job_key"].as_str().filter(|job| upstream.contains(job)) else {
+            continue;
+        };
+        let status: RunStatus = serde_json::from_value(row["status"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        attempts.push((job.to_owned(), run_id, status));
     }
-    let nodes = snapshot_nodes(&transaction.store, request.snapshot_id).await?;
-    let mut skipped: BTreeMap<String, String> = BTreeMap::new();
-    for selected in &request.selection {
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
-        let mut pending = vec![selected.as_str()];
-        while let Some(key) = pending.pop() {
-            if !seen.insert(key) {
-                continue;
-            }
-            if let Some(cause) = failures.get(key) {
-                skipped.insert(selected.clone(), cause.clone());
-                break;
-            }
-            if let Some(node) = nodes.get(key)
-                && let Some(deps) = node
-                    .definition
-                    .get("deps")
-                    .and_then(serde_json::Value::as_array)
-            {
-                pending.extend(deps.iter().filter_map(serde_json::Value::as_str));
-            }
-        }
+    let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
+    if let Some(job) = upstream.iter().find(|job| !ran.contains(**job)) {
+        return Err(ControlError::Invalid(format!(
+            "{name} runs after {job}, which has not ended"
+        )));
     }
-    Ok((transaction, skipped))
+    let mut ended: BTreeMap<String, EndedNode> = BTreeMap::new();
+    for (job, run_id, member) in attempts {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT n.node_key, n.status, n.skipped_because_of, e.payload \
+             FROM sqb_run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             WHERE n.run_id=$1 AND n.kind='node'",
+            vec![Parameter::Id(run_id)],
+        )
+        .await?;
+        ended.extend(rows.into_iter().filter_map(|row| {
+            let key: String = row.get("node_key")?.as_str()?.to_owned();
+            Some((
+                key.clone(),
+                EndedNode {
+                    key,
+                    status: row.get("status")?.as_str()?.to_owned(),
+                    skipped_because_of: row["skipped_because_of"].as_str().map(str::to_owned),
+                    soft_skip: row["payload"]["change"]["change"]["soft_skip"].as_bool()
+                        == Some(true),
+                    member,
+                    job: Some(job.clone()),
+                },
+            ))
+        }));
+    }
+    let ended: Vec<EndedNode> = ended.into_values().collect();
+    Ok((transaction, upstream_seeds(&ended, runs_regardless)))
 }
 
 /// Completed jobs omitted from a retry do not sever explicit ordering between retained jobs.

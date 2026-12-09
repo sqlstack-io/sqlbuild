@@ -203,6 +203,10 @@ async fn post(
     let response = client
         .post(url)
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::TEST_RELEASE,
+        )
         .json(body)
         .send()
         .await

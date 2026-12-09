@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::releases::main::release_version::release_version;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
@@ -70,18 +71,72 @@ pub(crate) async fn fail_unreadable_record(
     lease: &SchedulerLease,
     (run_id, detail): (Uuid, &str),
 ) -> Result<ControlTransaction, ControlError> {
+    fail_queued(
+        transaction,
+        lease,
+        (run_id, b"unreadable-run-record"),
+        (
+            format!("{RUN_RECORD_UNREADABLE}: {detail}"),
+            RunReasonCode::RunRecordUnreadable,
+        ),
+    )
+    .await
+}
+
+/// Under the savepoint `candidate_claim`, end the queued run `run_id` failed before launch when another SQLBuild release than the server's published its snapshot `snapshot_id`, rolling the savepoint back and releasing it; whether it did.
+pub(crate) async fn fail_other_release(
+    transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    (run_id, snapshot_id): (Uuid, Uuid),
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let Some(server) = release_version() else {
+        return Ok((transaction, false));
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT sqb_version FROM sqb_snapshots WHERE snapshot_id=$1",
+        vec![Parameter::Id(snapshot_id)],
+    )
+    .await?;
+    let published_by: Option<&str> = rows
+        .first()
+        .and_then(|row| row.get("sqb_version"))
+        .and_then(serde_json::Value::as_str);
+    let Some(published_by) = published_by.filter(|published_by| *published_by != server) else {
+        return Ok((transaction, false));
+    };
+    let reason: String = format!(
+        "this run's snapshot was published by SQLBuild {published_by} and the server runs SQLBuild {server}; publish it again from a location that runs SQLBuild {server}"
+    );
+    let (transaction, _) =
+        query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
+    let (transaction, _) = query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+    let transaction = fail_queued(
+        transaction,
+        lease,
+        (run_id, b"other-release-snapshot"),
+        (reason, RunReasonCode::ReleaseMismatch),
+    )
+    .await?;
+    Ok((transaction, true))
+}
+
+/// End the queued run `run_id` failed with `reason` and `code` under the scheduler's lease; `cause` names the change, so a retried claim records it once.
+async fn fail_queued(
+    transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    (run_id, cause): (Uuid, &[u8]),
+    (reason, code): (String, RunReasonCode),
+) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = change_run_in(
         transaction,
         (
             RunAuthority::Scheduler(lease),
             &RunChangeRequest {
-                event_id: Uuid::new_v5(&run_id, b"unreadable-run-record"),
+                event_id: Uuid::new_v5(&run_id, cause),
                 run_id,
                 claim_id: None,
-                change: failed_with(
-                    format!("{RUN_RECORD_UNREADABLE}: {detail}"),
-                    RunReasonCode::RunRecordUnreadable,
-                ),
+                change: failed_with(reason, code),
             },
         ),
         None,

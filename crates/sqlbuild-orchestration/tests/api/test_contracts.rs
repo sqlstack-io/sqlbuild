@@ -138,6 +138,8 @@ mod test_read_transactions;
 mod test_reads;
 #[path = "test_recall_delivery.rs"]
 mod test_recall_delivery;
+#[path = "test_release_handshake.rs"]
+mod test_release_handshake;
 #[path = "test_republish.rs"]
 mod test_republish;
 #[path = "test_republish_load.rs"]

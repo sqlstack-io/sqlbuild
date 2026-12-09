@@ -120,12 +120,12 @@ pub(crate) type MemberSkip<'a> = (
 
 /// How a group run whose members have all ended ends.
 #[derive(Debug)]
-pub(crate) enum GroupVerdict<'a> {
+pub(crate) enum GroupVerdict {
     /// Someone cancelled the group run.
     Cancelled,
     Failed,
     /// Members were cancelled, and nothing failed: the group ends cancelled, naming them.
-    MembersCancelled(Vec<crate::runs::models::JobGroupMember<'a>>),
+    MembersCancelled,
     Warn,
     Success,
 }

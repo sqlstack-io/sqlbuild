@@ -130,7 +130,7 @@ async fn note_use(
 }
 
 /// The sign-in guard's context, or one built from the socket peer where no guard ran.
-fn context_of(request: &Request) -> AuditContext {
+pub(crate) fn context_of(request: &Request) -> AuditContext {
     request
         .extensions()
         .get::<AuditContext>()

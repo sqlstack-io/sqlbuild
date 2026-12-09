@@ -15,3 +15,4 @@ pub(crate) mod snapshot_providers;
 pub(crate) mod snapshot_resources;
 pub(crate) mod snapshot_roles;
 pub(crate) mod snapshot_worker;
+pub(crate) mod unplanned_held_back;

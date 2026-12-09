@@ -1,5 +1,6 @@
 //! Authenticate machine bearers before buffering; scope checks stay in each owning endpoint.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -9,13 +10,18 @@ use axum::response::Response;
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::password_transport::private_cache_control;
+use crate::api::_helpers::authentication::service_keys::context_of;
+use crate::api::constants::VERSION_HEADER;
 use crate::api::errors::ApiError;
-use crate::api::models::{DevelopmentAuthorities, DevelopmentScope, ReadResource};
+use crate::api::models::{ApiErrorCode, DevelopmentAuthorities, DevelopmentScope, ReadResource};
 use crate::credentials::main::tokens::authenticate_token::authenticate_token;
 use crate::credentials::models::{CredentialScope, TokenIdentity};
+use crate::platform::main::health::record_release_refusal::record_release_refusal;
+use crate::releases::main::release_version::release_version;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
+/// Authenticate a machine bearer and refuse one on another SQLBuild release; a location's refusal is audited, and a failed audit write never replaces the refusal it reads.
 pub(crate) async fn authenticate(
     State(store): State<ControlStore>,
     mut request: Request,
@@ -27,6 +33,7 @@ pub(crate) async fn authenticate(
         Err(_) if development.is_some() => None,
         Err(error) => return Err(error),
     };
+    let machine: bool = identity.is_some();
     let identity = identity
         .or_else(|| {
             development.map(|scope| TokenIdentity {
@@ -38,6 +45,15 @@ pub(crate) async fn authenticate(
             })
         })
         .ok_or_else(unauthorized)?;
+    if machine && let Err(message) = same_release(request.headers(), &identity) {
+        if let CredentialScope::Location { location_id } = identity.scope {
+            let client = client_release(request.headers());
+            let context = context_of(&request);
+            let refusal = (location_id, client.as_deref(), message.as_str());
+            drop(record_release_refusal(&store, &context, refusal).await);
+        }
+        return Err(release_refusal(message));
+    }
     request.extensions_mut().insert(identity);
     let mut response = next.run(request).await;
     private_cache_control(&mut response);
@@ -52,6 +68,67 @@ pub(crate) fn bearer(headers: &HeaderMap) -> Result<&str, ApiError> {
         .map_err(|_| unauthorized())?
         .strip_prefix("Bearer ")
         .ok_or_else(unauthorized)
+}
+
+/// Refuse a location or worker that names a different SQLBuild release than this server's, or none, before it can poll, claim, publish or report; old and new releases never share work. A development session's own requests carry no bearer and are not checked: its location runs the server's own executable. The request-ID layer logs each refusal.
+fn same_release(headers: &HeaderMap, identity: &TokenIdentity) -> Result<(), String> {
+    let server: Option<&str> = release_version();
+    let client = client_release(headers);
+    if client.as_deref() == server {
+        return Ok(());
+    }
+    let who: &str = match identity.scope {
+        CredentialScope::Location { .. } => "location",
+        CredentialScope::Run { .. } => "worker",
+    };
+    Err(release_mismatch(
+        who,
+        client.as_deref(),
+        server.unwrap_or("unknown"),
+    ))
+}
+
+/// The release a location or worker named in its request, if it named one; a name that isn't UTF-8 is kept, lossily, as another release.
+fn client_release(headers: &HeaderMap) -> Option<Cow<'_, str>> {
+    headers
+        .get(VERSION_HEADER)
+        .map(|value| String::from_utf8_lossy(value.as_bytes()))
+}
+
+/// Refuse a snapshot its location's runtime compiled with a different SQLBuild release than this server's; a worker could not run it.
+pub(crate) fn same_snapshot_release(compiled_by: &str) -> Result<(), ApiError> {
+    let server: Option<&str> = release_version();
+    if server == Some(compiled_by) {
+        return Ok(());
+    }
+    let client: Option<&str> = Some(compiled_by).filter(|version| !version.is_empty());
+    Err(release_refusal(release_mismatch(
+        "location's runtime",
+        client,
+        server.unwrap_or("unknown"),
+    )))
+}
+
+fn release_refusal(message: String) -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        message,
+        decision_id: None,
+        code: Some(ApiErrorCode::ReleaseMismatch),
+        field: None,
+        cause: None,
+    }
+}
+
+/// Why a `who` running release `client`, or a release too old to name one, may not work with a server running `server`.
+pub(crate) fn release_mismatch(who: &str, client: Option<&str>, server: &str) -> String {
+    let client: String = client.map_or_else(
+        || "an older SQLBuild that doesn't name its version".to_owned(),
+        |client| format!("SQLBuild {client}"),
+    );
+    format!(
+        "this {who} runs {client} and the server runs SQLBuild {server}; run the same SQLBuild version on both"
+    )
 }
 
 fn unauthorized() -> ApiError {

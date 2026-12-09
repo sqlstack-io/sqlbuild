@@ -10,6 +10,7 @@ import pytest
 from sqlbuild._native import BuildVerdicts, DiscoveredPythonNode, PythonNodeGraph, SourceEntry
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
+from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
     _record_scheduler_skips,
     execute_ingress_python_loader_nodes,
@@ -212,7 +213,7 @@ def test_given_ingress_task_and_asset_when_executing_then_each_completion_follow
     "test_case",
     (
         IngressSchedulerSkipLifecycleTestCase(
-            description="scheduler bypasses downstream loader and task exactly once",
+            description="scheduler bypasses downstream loader and task exactly once, reporting both with their root",
             expected_resource_ids=("source:raw_orders", "asset:bypassed_task"),
             expected_event_types=(
                 "resource_attempt_started",
@@ -266,12 +267,14 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
                 kind="loader",
                 status=LifecycleNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
+                skipped_because_of="asset:prepare_ingress_orders",
             ),
             LifecycleNodeResult(
                 name="bypassed_task",
                 kind="asset",
                 status=LifecycleNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
+                skipped_because_of="asset:prepare_ingress_orders",
             ),
         )
     )
@@ -295,7 +298,13 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
     assert tuple(events[index].resource_id for index in (0, 2)) == test_case.expected_resource_ids
-    assert completed == [accumulator.load_results_by_name["load_ingress_orders"]]
+    load: LoadExecutionResult = accumulator.load_results_by_name["load_ingress_orders"]
+    bypassed: PythonNodeExecutionResult = accumulator.python_results_by_name["bypassed_task"]
+    assert completed == [load, bypassed]
+    assert [load.skipped_because_of, bypassed.skipped_because_of] == [
+        "asset:prepare_ingress_orders",
+        "asset:prepare_ingress_orders",
+    ], "each skip names the node its hold started from, so another member reads the same root"
     assert events[0].resource_attempt_id == events[1].resource_attempt_id
     assert events[2].resource_attempt_id == events[3].resource_attempt_id
     assert events[0].resource_attempt_id != events[2].resource_attempt_id

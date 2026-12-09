@@ -30,6 +30,7 @@ pub fn execution_graph(
         }
     }
     let mut downstream: Vec<Vec<usize>> = vec![Vec::new(); names.len()];
+    let mut upstream: Vec<Vec<usize>> = vec![Vec::new(); names.len()];
     let mut count: usize = 0;
     let mut seen: HashSet<(usize, usize)> = HashSet::new();
     for (up, down) in edges {
@@ -38,6 +39,7 @@ pub fn execution_graph(
             && seen.insert((up, down))
         {
             downstream[up].push(down);
+            upstream[down].push(up);
             if let Some(upstreams) = any_of_upstreams.get_mut(&down) {
                 upstreams.push(up);
             }
@@ -64,6 +66,7 @@ pub fn execution_graph(
         names,
         index,
         downstream,
+        upstream,
         checks: checked,
         gates: gated,
         any_of: any_of_upstreams,

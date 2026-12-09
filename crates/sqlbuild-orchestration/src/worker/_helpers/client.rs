@@ -1,16 +1,13 @@
 //! A worker's authenticated HTTP requests carry only its own run and claim.
 
-use reqwest::header::HeaderValue;
 use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
 use crate::api::errors::ClientError;
 use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
-use crate::api::main::client_response_headers::client_response_headers;
 use crate::api::models::MutationResponse;
 use crate::run_output::models::OutputPublication;
-use crate::runs::constants::{ACCEPTS_HEADER, NODE_WARNINGS_CAPABILITY, REASON_CODES_CAPABILITY};
 use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;
@@ -68,23 +65,15 @@ impl WorkerClient {
             .spawn(move || send(&independent, &runtime))?)
     }
 
-    /// Fetch the launcher's immutable request, not the location's latest deployment; a field this release can't read refuses it rather than run part of what was asked. What the server takes beyond the first report contract comes in a header, which older workers ignore.
+    /// Fetch the launcher's immutable request, not the location's latest deployment; a field this release can't read refuses it rather than run part of what was asked.
     pub async fn execution(&self) -> Result<RunExecution, WorkerError> {
-        let (headers, body): (_, serde_json::Value) = client_response_headers(
+        let body: serde_json::Value = client_response(
             self.connection
                 .client
                 .get(format!("{}execution", self.run_url)),
         )
         .await?;
-        let mut execution: RunExecution = read_execution(body)?;
-        let accepts = |capability: &str| {
-            headers
-                .get_all(ACCEPTS_HEADER)
-                .iter()
-                .any(|value| lists_capability(value, capability))
-        };
-        execution.accepts_node_warnings = accepts(NODE_WARNINGS_CAPABILITY);
-        execution.accepts_reason_codes = accepts(REASON_CODES_CAPABILITY);
+        let execution: RunExecution = read_execution(body)?;
         if execution.claim.request.run_id != self.run_id
             || execution.claim.claim_id != self.claim_id
         {
@@ -179,12 +168,4 @@ impl WorkerClient {
         )
         .await?)
     }
-}
-
-/// Whether one `x-sqlbuild-accepts` header line lists `capability` among its comma-separated capabilities.
-fn lists_capability(value: &HeaderValue, capability: &str) -> bool {
-    value
-        .as_bytes()
-        .split(|byte| *byte == b',')
-        .any(|listed| listed.trim_ascii() == capability.as_bytes())
 }

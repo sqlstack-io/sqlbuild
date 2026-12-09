@@ -6,8 +6,46 @@ use uuid::Uuid;
 use crate::platform::constants::SYNC_STALL_SECONDS;
 use crate::platform::models::{
     FailingSync, LocationFact, LocationHealth, LocationHealthObservation, RunningSync, StalledSync,
-    WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress, WarehouseSyncState,
+    SyncRequest, WarehouseReadFailure, WarehouseSyncFailure, WarehouseSyncProgress,
+    WarehouseSyncState,
 };
+use crate::store::errors::ControlError;
+use crate::store::main::query_records::query_records;
+use crate::store::models::{ControlTransaction, Parameter};
+
+/// The sync of `target` from its newest report, with the newest request for one the location hasn't started.
+pub(crate) async fn target_sync(
+    transaction: ControlTransaction,
+    observations: &[LocationHealthObservation],
+    (location_id, target): (Uuid, &str),
+) -> Result<(ControlTransaction, WarehouseSyncState), ControlError> {
+    let mut sync = sync_state(observations, (target, transaction.now));
+    let (transaction, requested) = pending_sync(transaction, (location_id, target)).await?;
+    sync.requested = requested;
+    Ok((transaction, sync))
+}
+
+/// The newest sync someone asked for that the location hasn't started, while the request lasts, naming who asked.
+async fn pending_sync(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+) -> Result<(ControlTransaction, Option<SyncRequest>), ControlError> {
+    let now = transaction.now;
+    let (transaction, requests) = query_records::<SyncRequest>(
+        transaction,
+        "SELECT w.requested_at, COALESCE(p.name, w.requested_by) AS requested_by FROM sqb_location_work w \
+         LEFT JOIN sqb_principals p ON 'principal:' || p.principal_id = w.requested_by \
+         WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
+         AND w.request_json->'work'->>'kind'='sync_warehouse' ORDER BY w.requested_at DESC LIMIT 1",
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+            Parameter::Time(now),
+        ],
+    )
+    .await?;
+    Ok((transaction, requests.into_iter().next()))
+}
 
 /// The sync of `target` at `now` from its newest report: running since when and stalled, or failing; not the request.
 pub(crate) fn sync_state(

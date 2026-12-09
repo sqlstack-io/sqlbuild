@@ -45,6 +45,23 @@ def write_planner_project(
 ) -> None:
     """A crate of the given Rust `files`, with XSB080 covering `planner_paths`."""
 
+    write_rust_rule_project(
+        root=root,
+        rule=("planner_reads", "XSB080", "planner_paths"),
+        entries=tuple(f"{path}=Plans through WarehouseReads." for path in planner_paths),
+        files=files,
+    )
+
+
+def write_rust_rule_project(
+    *, root: Path, rule: tuple[str, str, str], entries: tuple[str, ...], files: dict[str, str]
+) -> None:
+    """A crate of the given Rust `files`, checked by `rule`: its module, code and option."""
+
+    module: str
+    code: str
+    option: str
+    module, code, option = rule
     repository: Path = Path(__file__).resolve().parents[4]
     shutil.copytree(
         repository / "scripts/fensu_policy",
@@ -64,12 +81,12 @@ def write_planner_project(
     (crate / "src/lib.rs").write_text(modules)
     for name, source in files.items():
         (crate / "src" / name).write_text(source)
-    entries: str = ", ".join(f'"{path}=Plans through WarehouseReads."' for path in planner_paths)
+    listed: str = ", ".join(f'"{entry}"' for entry in entries)
     (root / "fensu.toml").write_text(
         '[targets.rust]\nanalyzer = "rust"\nroots = ["crates"]\n'
-        'rule_modules = ["scripts.fensu_policy.rules.planner_reads"]\n'
-        'select = ["XSB080"]\n\n'
-        f"[targets.rust.rule_options.XSB080]\nplanner_paths = [{entries}]\n"
+        f'rule_modules = ["scripts.fensu_policy.rules.{module}"]\n'
+        f'select = ["{code}"]\n\n'
+        f"[targets.rust.rule_options.{code}]\n{option} = [{listed}]\n"
     )
 
 
