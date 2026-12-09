@@ -53,6 +53,7 @@ from sqlbuild.adapter.contract.constants import (
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
+    RunStatementsUnconfirmedError,
     UnsupportedTypedSqlRenderingError,
 )
 from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
@@ -65,7 +66,6 @@ from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -137,6 +137,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
     SEES_ALL_SESSIONS_SQL,
+    SEES_ALL_SESSIONS_VALUE,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
@@ -3005,15 +3006,11 @@ class SqlServerAdapter(
     def cancel_run_statements(
         self, *, connection: Any, run_id: str, principal: str | None
     ) -> RunStatementsCancellation:
-        """End the run's sessions, named by the program_name they connect with.
-
-        Seeing other sessions takes VIEW SERVER STATE whoever ran them, so without it the check
-        fails closed instead of finding nothing.
-        """
+        """End the run's sessions, named by the program_name they connect with."""
 
         del principal
         program_name: str = f"{RUN_SESSION_PREFIX}{run_id}"
-        return stop_run_statements(
+        return self._stop_run_statements(
             run_id=run_id,
             statements="SQL Server sessions",
             list_running=lambda: self._run_sessions(
@@ -3028,8 +3025,8 @@ class SqlServerAdapter(
         sees_all: tuple[tuple[object, ...], ...] = self.query(
             connection=connection, sql=SEES_ALL_SESSIONS_SQL, limit=1
         ).rows
-        if not sees_all or str(sees_all[0][0]) != "1":
-            raise RuntimeError(HIDDEN_SESSIONS_MESSAGE)
+        if not sees_all or str(sees_all[0][0]) != SEES_ALL_SESSIONS_VALUE:
+            raise RunStatementsUnconfirmedError(HIDDEN_SESSIONS_MESSAGE)
         rows: tuple[tuple[object, ...], ...] = self.query(
             connection=connection,
             sql=RUN_SESSIONS_SQL.format(program_name=program_name),

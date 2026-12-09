@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 
 import pytest
 
@@ -20,9 +19,17 @@ from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRunJobsTestCase,
+    DatabricksRunQueriesTestCase,
     RunStatementsCancellationTestCase,
 )
-from tests.unit.src.sqlbuild.adapters.helpers import ListedJob, RunJobsClient, ScriptedWarehouse
+from tests.unit.src.sqlbuild.adapters.helpers import (
+    ListedJob,
+    RunJobsClient,
+    ScriptedRestApi,
+    ScriptedWarehouse,
+)
+
+_ACTIVE: tuple[object, ...] = (101, "active")
 
 _RUN_ID: str = "run-7"
 
@@ -61,10 +68,44 @@ _RUN_ID: str = "run-7"
             description="postgres cancels the run's active backend and leaves its idle one",
             adapter=PostgresAdapter(),
             principal="etl",
-            answers=(("pg_stat_activity", (((101, "active"), (102, "idle")), ((102, "idle"),))),),
+            answers=(("pg_stat_activity", ((_ACTIVE, (102, "idle")), ((102, "idle"),))),),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
-            expected_sql=("application_name = 'sqlbuild-run-7'", "pg_cancel_backend(101)"),
-            unexpected_sql=("pg_cancel_backend(102)",),
+            expected_sent=(
+                ("application_name = 'sqlbuild-run-7'", 2),
+                ("pg_cancel_backend(101)", 1),
+                ("pg_cancel_backend(102)", 0),
+            ),
+        ),
+        RunStatementsCancellationTestCase(
+            description="a statement still listed after its cancel is asked again",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            answers=(("pg_stat_activity", ((_ACTIVE,), (_ACTIVE,), ())),),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=1),
+            expected_sent=(("pg_cancel_backend(101)", 2),),
+        ),
+        RunStatementsCancellationTestCase(
+            description="a statement the run submits while the check waits is cancelled too",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            answers=(("pg_stat_activity", ((_ACTIVE,), ((103, "active"),), ())),),
+            expected=RunStatementsCancellation(confirmed=True, cancelled=2),
+            expected_sent=(("pg_cancel_backend(101)", 1), ("pg_cancel_backend(103)", 1)),
+        ),
+        RunStatementsCancellationTestCase(
+            description="a statement still running a minute after its cancel fails closed",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            answers=(("pg_stat_activity", ((_ACTIVE,),)),),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                cancelled=1,
+                reason=(
+                    "can't confirm run run-7's Postgres statements stopped: 1 still running "
+                    "60 s after they were cancelled"
+                ),
+            ),
+            expected_sent=(("pg_cancel_backend(101)", 30),),
         ),
         RunStatementsCancellationTestCase(
             description="postgres fails closed on a session whose state this role can't read",
@@ -79,7 +120,22 @@ _RUN_ID: str = "run-7"
                     "pg_signal_backend to this worker's role, or run with the same credentials"
                 ),
             ),
-            unexpected_sql=("pg_cancel_backend",),
+            expected_sent=(("pg_cancel_backend", 0),),
+        ),
+        RunStatementsCancellationTestCase(
+            description="a run ID that can't be written into SQL as it is never reaches the warehouse",
+            adapter=PostgresAdapter(),
+            principal="etl",
+            run_id="run'; DROP TABLE orders; --",
+            answers=(),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm Postgres statements stopped: "
+                    "\"run'; DROP TABLE orders; --\" isn't a run ID"
+                ),
+            ),
+            expected_sent=(("pg_stat_activity", 0),),
         ),
         RunStatementsCancellationTestCase(
             description="sql server ends the run's sessions once it can see every session",
@@ -90,7 +146,7 @@ _RUN_ID: str = "run-7"
                 ("dm_exec_sessions", (((55,),), ())),
             ),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
-            expected_sql=("program_name = N'sqlbuild-run-7'", "KILL 55"),
+            expected_sent=(("program_name = N'sqlbuild-run-7'", 2), ("KILL 55", 1)),
         ),
         RunStatementsCancellationTestCase(
             description="sql server without VIEW SERVER STATE fails closed instead of seeing none",
@@ -105,7 +161,7 @@ _RUN_ID: str = "run-7"
                     "CONNECTION to end them, to this worker's login"
                 ),
             ),
-            unexpected_sql=("dm_exec_sessions",),
+            expected_sent=(("dm_exec_sessions", 0),),
         ),
         RunStatementsCancellationTestCase(
             description="clickhouse kills the run's queries on every host of its cluster",
@@ -117,10 +173,10 @@ _RUN_ID: str = "run-7"
                 ("system.processes", ((("sqlbuild-run_7-ab12",),), ())),
             ),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
-            expected_sql=(
-                "clusterAllReplicas('shop_cluster', system.processes)",
-                "position(query_id, 'sqlbuild-run_7-')",
-                "KILL QUERY ON CLUSTER 'shop_cluster' WHERE query_id = 'sqlbuild-run_7-ab12'",
+            expected_sent=(
+                ("clusterAllReplicas('shop_cluster', system.processes)", 2),
+                ("position(query_id, 'sqlbuild-run_7-')", 2),
+                ("KILL QUERY ON CLUSTER 'shop_cluster' WHERE query_id = 'sqlbuild-run_7-ab12'", 1),
             ),
         ),
         RunStatementsCancellationTestCase(
@@ -135,7 +191,7 @@ _RUN_ID: str = "run-7"
                     "this worker is etl. Run with the same credentials."
                 ),
             ),
-            unexpected_sql=("system.processes",),
+            expected_sent=(("system.processes", 0),),
         ),
         RunStatementsCancellationTestCase(
             description="snowflake cancels the statements whose query tag names the run",
@@ -146,10 +202,10 @@ _RUN_ID: str = "run-7"
                 ("CURRENT_USER()", ((("ETL",),),)),
             ),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
-            expected_sql=(
-                "QUERY_HISTORY_BY_USER(USER_NAME => CURRENT_USER(), RESULT_LIMIT => 1000)",
-                'CONTAINS(QUERY_TAG, \'"run_id":"run-7"\')',
-                "SYSTEM$CANCEL_QUERY('01b-q1')",
+            expected_sent=(
+                ("QUERY_HISTORY_BY_USER(USER_NAME => CURRENT_USER(), RESULT_LIMIT => 1000)", 2),
+                ('CONTAINS(QUERY_TAG, \'"run_id":"run-7"\')', 2),
+                ("SYSTEM$CANCEL_QUERY('01b-q1')", 1),
             ),
         ),
         RunStatementsCancellationTestCase(
@@ -164,7 +220,7 @@ _RUN_ID: str = "run-7"
                     "unrecorded user, this worker is ETL. Run with the same credentials."
                 ),
             ),
-            unexpected_sql=("QUERY_HISTORY",),
+            expected_sent=(("QUERY_HISTORY", 0),),
         ),
         RunStatementsCancellationTestCase(
             description="databricks fails closed on statements another user ran",
@@ -194,13 +250,13 @@ def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_sto
     monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
     result: RunStatementsCancellation = test_case.adapter.cancel_run_statements(
-        connection=object(), run_id=_RUN_ID, principal=test_case.principal
+        connection=object(), run_id=test_case.run_id, principal=test_case.principal
     )
 
     assert result == test_case.expected
-    sent: str = "\n".join(warehouse.statements)
-    assert [fragment for fragment in test_case.expected_sql if fragment not in sent] == []
-    assert [fragment for fragment in test_case.unexpected_sql if fragment in sent] == []
+    assert {fragment: warehouse.sent(fragment) for fragment, _ in test_case.expected_sent} == dict(
+        test_case.expected_sent
+    )
 
 
 @pytest.mark.parametrize(
@@ -276,50 +332,50 @@ def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_lab
     assert tuple(client.cancelled) == test_case.expected_cancelled
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksRunQueriesTestCase(
+            description="every query-history page is read and only the run's statements kept",
+            responses={
+                ("GET", "RUNNING", None): {
+                    "res": [
+                        {
+                            "query_id": "q1",
+                            "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}],
+                        },
+                        {
+                            "query_id": "q2",
+                            "query_tags": [{"key": "sqlbuild_run_id", "value": "run-8"}],
+                        },
+                    ],
+                    "has_next_page": True,
+                    "next_page_token": "page-2",
+                },
+                ("GET", None, "page-2"): {
+                    "res": [
+                        {
+                            "query_id": "q3",
+                            "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}],
+                        },
+                        {"query_id": "q4"},
+                    ],
+                    "has_next_page": False,
+                },
+            },
+            expected_found=("q1", "q3"),
+            expected_cancel_url="https://shop.cloud.databricks.com/api/2.0/sql/statements/q1/cancel",
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_databricks_query_history_pages_when_listing_run_queries_then_reads_every_page(
-    monkeypatch: pytest.MonkeyPatch,
+    test_case: DatabricksRunQueriesTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import requests
 
-    pages: dict[str | None, dict[str, Any]] = {
-        None: {
-            "res": [
-                {"query_id": "q1", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}]},
-                {"query_id": "q2", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-8"}]},
-            ],
-            "has_next_page": True,
-            "next_page_token": "page-2",
-        },
-        "page-2": {
-            "res": [
-                {"query_id": "q3", "query_tags": [{"key": "sqlbuild_run_id", "value": "run-7"}]},
-                {"query_id": "q4"},
-            ],
-            "has_next_page": False,
-        },
-    }
-    requested: list[tuple[str, str, dict[str, object] | None]] = []
-
-    class Response:
-        def __init__(self, body: dict[str, Any]) -> None:
-            self._body: dict[str, Any] = body
-
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict[str, Any]:
-            return self._body
-
-    def request(method: str, url: str, **kwargs: Any) -> Response:
-        params: dict[str, object] | None = kwargs.get("params")
-        requested.append((method, url, params))
-        if method == "POST":
-            return Response({})
-        if params and params.get("filter_by.statuses") != "RUNNING" and "page_token" not in params:
-            return Response({"res": []})
-        return Response(pages[None if not params else params.get("page_token")])  # type: ignore[index]
-
-    monkeypatch.setattr(requests, "request", request)
+    api: ScriptedRestApi = ScriptedRestApi(test_case.responses)
+    monkeypatch.setattr(requests, "request", api.request)
     connection: _DatabricksConnection = _DatabricksConnection(
         object(), server_hostname="https://shop.cloud.databricks.com/", token="t"
     )
@@ -327,8 +383,5 @@ def test_given_databricks_query_history_pages_when_listing_run_queries_then_read
     found: tuple[str, ...] = connection.run_queries(run_id=_RUN_ID)
     connection.cancel_statement("q1")
 
-    assert found == ("q1", "q3")
-    assert requested[-1][:2] == (
-        "POST",
-        "https://shop.cloud.databricks.com/api/2.0/sql/statements/q1/cancel",
-    )
+    assert found == test_case.expected_found
+    assert api.requested[-1] == ("POST", test_case.expected_cancel_url)

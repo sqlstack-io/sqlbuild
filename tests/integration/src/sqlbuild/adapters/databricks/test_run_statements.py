@@ -6,7 +6,9 @@ import pytest
 
 from sqlbuild.adapter.contract.models import RunStatementsCancellation
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
-from tests.integration.src.sqlbuild.adapters._test_types import RunStatementsCancelTestCase
+from tests.integration.src.sqlbuild.adapters.databricks._test_types import (
+    RunStatementsCancelTestCase,
+)
 from tests.integration.src.sqlbuild.adapters.databricks.helpers import (
     build_databricks_connection_config,
 )
@@ -40,5 +42,9 @@ def test_given_a_run_statement_running_when_another_connection_cancels_the_run_t
     finally:
         adapter.close(worker)
 
-    assert (result.confirmed, result.cancelled >= 1, error is not None) == (True, True, True)
-    assert seconds < test_case.max_seconds
+    assert (result.confirmed, result.cancelled > 0, error is not None) == (
+        test_case.expected_confirmed,
+        test_case.expected_cancelled_any,
+        test_case.expected_statement_failed,
+    )
+    assert seconds < test_case.expected_within_seconds

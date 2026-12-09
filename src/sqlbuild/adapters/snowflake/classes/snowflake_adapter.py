@@ -51,7 +51,6 @@ from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
 from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
-    SAME_CREDENTIALS_REMEDY,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -61,15 +60,12 @@ from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
-from sqlbuild.adapter.contract.main.current_warehouse_user import current_warehouse_user
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.layout_items import layout_items
-from sqlbuild.adapter.contract.main.other_principal_reason import other_principal_reason
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.read_seed_csv_rows import read_seed_csv_rows
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -3371,33 +3367,16 @@ class SnowflakeAdapter(
     def cancel_run_statements(
         self, *, connection: Any, run_id: str, principal: str | None
     ) -> RunStatementsCancellation:
-        """Cancel the run's statements, found by the `run_id` in their QUERY_TAG.
+        """Cancel the run's statements, found by the `run_id` in their QUERY_TAG."""
 
-        Only this user's history is read, since another user's needs MONITOR on their warehouse:
-        statements another user ran fail closed instead of looking finished. Snowflake lists
-        unfinished statements ahead of finished ones, so the newest 1,000 hold them all unless
-        the user has more than 1,000 in flight at once.
-        """
-
-        statements: str = "Snowflake statements"
-        worker: str | None = current_warehouse_user(adapter=self, connection=connection)
-        if principal is None or principal != worker:
-            return RunStatementsCancellation(
-                confirmed=False,
-                reason=other_principal_reason(
-                    run_id=run_id,
-                    statements=statements,
-                    ran_as=principal,
-                    worker=worker,
-                    remedy=SAME_CREDENTIALS_REMEDY,
-                ),
-            )
         needle: str = self._quote_sql_string(
             json.dumps({"run_id": run_id}, separators=(",", ":"))[1:-1]
         )
-        return stop_run_statements(
+        return self._stop_own_run_statements(
+            connection=connection,
             run_id=run_id,
-            statements=statements,
+            principal=principal,
+            statements="Snowflake statements",
             list_running=lambda: tuple(
                 str(row[0])
                 for row in self.query(

@@ -48,20 +48,16 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
-    SAME_CREDENTIALS_REMEDY,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
     complete_table_freshness_results,
 )
-from sqlbuild.adapter.contract.main.current_warehouse_user import current_warehouse_user
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
-from sqlbuild.adapter.contract.main.other_principal_reason import other_principal_reason
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -1175,30 +1171,15 @@ class DatabricksAdapter(
     def cancel_run_statements(
         self, *, connection: Any, run_id: str, principal: str | None
     ) -> RunStatementsCancellation:
-        """Cancel the run's statements, found in query history by their `sqlbuild_run_id` tag.
+        """Cancel the run's statements, found in query history by their `sqlbuild_run_id` tag."""
 
-        Query history shows another user's statements only to admins and warehouse monitors, so
-        statements another user ran fail closed instead of looking finished.
-        """
-
-        statements: str = "Databricks statements"
-        worker: str | None = current_warehouse_user(adapter=self, connection=connection)
-        if principal is None or principal != worker:
-            return RunStatementsCancellation(
-                confirmed=False,
-                reason=other_principal_reason(
-                    run_id=run_id,
-                    statements=statements,
-                    ran_as=principal,
-                    worker=worker,
-                    remedy=SAME_CREDENTIALS_REMEDY,
-                ),
-            )
-        return stop_run_statements(
+        return self._stop_own_run_statements(
+            connection=connection,
             run_id=run_id,
-            statements=statements,
+            principal=principal,
+            statements="Databricks statements",
             list_running=lambda: connection.run_queries(run_id=run_id),
-            cancel=connection.cancel_statement,
+            cancel=lambda statement_id: connection.cancel_statement(statement_id),
         )
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:

@@ -28,6 +28,7 @@ from sqlbuild.adapter.contract.classes.historical_timestamp_snapshot_sql import 
     HistoricalTimestampSnapshotSql,
 )
 from sqlbuild.adapter.contract.classes.retention_adapter import RetentionAdapterMixin
+from sqlbuild.adapter.contract.classes.run_statements import RunStatementsMixin
 from sqlbuild.adapter.contract.classes.runs_table import RunsTableMixin
 from sqlbuild.adapter.contract.classes.snapshot_sql import SnapshotSql
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -113,7 +114,7 @@ _COLLECTION_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
 )
 
 
-class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
+class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, StrictAdapter):
     """Adapter base with ANSI SQL defaults."""
 
     adapter_name: ClassVar[str]
@@ -181,12 +182,10 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, StrictAdapter):
         """Fail closed: this adapter can't find a run's statements in the warehouse."""
 
         del connection, principal
-        return RunStatementsCancellation(
-            confirmed=False,
-            reason=(
-                f"can't confirm run {run_id}'s {self.adapter_name} statements stopped: "
-                "this adapter can't find a run's statements"
-            ),
+        return self._unconfirmed(
+            run_id=run_id,
+            statements=f"{self.adapter_name} statements",
+            detail="this adapter can't find a run's statements",
         )
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:

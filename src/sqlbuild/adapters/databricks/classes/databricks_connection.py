@@ -5,6 +5,7 @@ import threading
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
+from sqlbuild.adapter.contract.exceptions import RunStatementsUnconfirmedError
 from sqlbuild.adapters.databricks.classes.tagged_databricks_cursor import TaggedDatabricksCursor
 from sqlbuild.adapters.databricks.constants import (
     CANCEL_STATEMENT_PATH,
@@ -62,14 +63,13 @@ class _DatabricksConnection:
                 "max_results": QUERY_HISTORY_PAGE_SIZE,
             }
             while True:
-                page: dict[str, Any] = self._rest("GET", QUERY_HISTORY_PATH, params=params).json()
+                page: dict[str, Any] = self._rest(
+                    method="GET", path=QUERY_HISTORY_PATH, params=params
+                ).json()
                 found.extend(
                     str(query["query_id"])
                     for query in page.get("res") or ()
-                    if any(
-                        tag.get("key") == RUN_QUERY_TAG_KEY and tag.get("value") == value
-                        for tag in query.get("query_tags") or ()
-                    )
+                    if _tagged_with_run(query=query, value=value)
                 )
                 if not page.get("has_next_page") or not page.get("next_page_token"):
                     break
@@ -79,13 +79,15 @@ class _DatabricksConnection:
     def cancel_statement(self, statement_id: str) -> None:
         """Ask Databricks to cancel one statement, whichever session started it."""
 
-        _ = self._rest("POST", CANCEL_STATEMENT_PATH.format(statement_id=statement_id))
+        _ = self._rest(method="POST", path=CANCEL_STATEMENT_PATH.format(statement_id=statement_id))
 
-    def _rest(self, method: str, path: str, *, params: dict[str, object] | None = None) -> Any:
+    def _rest(self, *, method: str, path: str, params: dict[str, object] | None = None) -> Any:
         import requests
 
         if not self._server_hostname or not self._token:
-            raise RuntimeError("this connection has no workspace host and token for the REST API")
+            raise RunStatementsUnconfirmedError(
+                "this connection has no workspace host and token for the REST API"
+            )
         host: str = self._server_hostname.removeprefix("https://").rstrip("/")
         response: Any = requests.request(
             method,
@@ -132,3 +134,10 @@ class _DatabricksConnection:
             raw_cursor.execute(sql)
         finally:
             raw_cursor.close()
+
+
+def _tagged_with_run(*, query: dict[str, Any], value: str) -> bool:
+    """Whether a query-history entry carries the run tag with `value`."""
+
+    tags: tuple[dict[str, Any], ...] = tuple(query.get("query_tags") or ())
+    return any(tag.get("key") == RUN_QUERY_TAG_KEY and tag.get("value") == value for tag in tags)

@@ -137,12 +137,7 @@ class StrictAdapter(
     def cancel_run_statements(
         self, *, connection: Any, run_id: str, principal: str | None
     ) -> RunStatementsCancellation:
-        """Cancel the statements run `run_id` still has in the warehouse and confirm they stopped.
-
-        `principal` is the warehouse user that run connected as, or None when it wasn't recorded.
-        The result is confirmed only when nothing of the run's can still be running; anything this
-        connection can't see or cancel fails closed with a reason.
-        """
+        """Cancel run `run_id`'s warehouse statements, run as `principal`; confirm they stopped."""
         ...
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
@@ -252,19 +253,17 @@ class OwnTableLocationTestCase:
 
 @dataclass(frozen=True)
 class RunStatementsCancellationTestCase:
-    """A warehouse's scripted answers to one adapter's run-statement check, and what it reports.
-
-    `answers` pairs a piece of SQL with the rows each successive statement containing it returns;
-    `expected_sql` lists text the statements sent must include, in order of first appearance.
-    """
+    """A warehouse's scripted answers to one adapter's run-statement check, and what it reports."""
 
     description: str
     adapter: StrictAdapter
     principal: str | None
+    # A piece of SQL, and the rows successive statements containing it return.
     answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
     expected: RunStatementsCancellation
-    expected_sql: tuple[str, ...] = ()
-    unexpected_sql: tuple[str, ...] = ()
+    # A piece of SQL, and how many statements sent contain it.
+    expected_sent: tuple[tuple[str, int], ...] = ()
+    run_id: str = "run-7"
 
 
 @dataclass(frozen=True)
@@ -279,3 +278,13 @@ class BigQueryRunJobsTestCase:
     expected_all_users: bool
     expected_cancelled: tuple[str, ...]
     list_all_denied: bool = False
+
+
+@dataclass(frozen=True)
+class DatabricksRunQueriesTestCase:
+    """Query-history pages, keyed by method, status and page token, and the run's statements."""
+
+    description: str
+    responses: dict[tuple[str, str | None, str | None], dict[str, Any]]
+    expected_found: tuple[str, ...]
+    expected_cancel_url: str

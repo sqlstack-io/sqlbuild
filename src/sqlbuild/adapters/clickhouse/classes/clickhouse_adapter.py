@@ -42,17 +42,13 @@ from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
 from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
-    SAME_CREDENTIALS_REMEDY,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
-from sqlbuild.adapter.contract.main.current_warehouse_user import current_warehouse_user
 from sqlbuild.adapter.contract.main.estimates_by_name import estimates_by_name
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
-from sqlbuild.adapter.contract.main.other_principal_reason import other_principal_reason
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.stop_run_statements import stop_run_statements
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
@@ -260,29 +256,14 @@ class ClickHouseAdapter(
     def cancel_run_statements(
         self, *, connection: Any, run_id: str, principal: str | None
     ) -> RunStatementsCancellation:
-        """Kill the run's queries, found by the `sqlbuild-<run>-` part of their query IDs.
+        """Kill the run's queries, found by the `sqlbuild-<run>-` part of their query IDs."""
 
-        Another user's queries fail closed. A server in a cluster is searched on every host of
-        its largest cluster, since a query may have started on any of them.
-        """
-
-        statements: str = "ClickHouse queries"
-        worker: str | None = current_warehouse_user(adapter=self, connection=connection)
-        if principal is None or principal != worker:
-            return RunStatementsCancellation(
-                confirmed=False,
-                reason=other_principal_reason(
-                    run_id=run_id,
-                    statements=statements,
-                    ran_as=principal,
-                    worker=worker,
-                    remedy=SAME_CREDENTIALS_REMEDY,
-                ),
-            )
         marker: str = quote_string(f"{query_id_owner(run_id)}-")
-        return stop_run_statements(
+        return self._stop_own_run_statements(
+            connection=connection,
             run_id=run_id,
-            statements=statements,
+            principal=principal,
+            statements="ClickHouse queries",
             list_running=lambda: self._run_queries(connection=connection, marker=marker),
             cancel=lambda query_id: self._kill_run_query(connection=connection, query_id=query_id),
         )

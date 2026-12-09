@@ -21,6 +21,7 @@ SEES_ALL_SESSIONS_SQL: str = (
     "WHEN SERVERPROPERTY('EngineEdition') = 5 "
     "AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DATABASE STATE') = 1 THEN 1 ELSE 0 END"
 )
+SEES_ALL_SESSIONS_VALUE: str = "1"
 HIDDEN_SESSIONS_MESSAGE: str = (
     "without VIEW SERVER STATE this worker sees only its own sessions; grant it, with ALTER ANY "
     "CONNECTION to end them, to this worker's login"

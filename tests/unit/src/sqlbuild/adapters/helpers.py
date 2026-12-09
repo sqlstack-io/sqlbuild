@@ -369,18 +369,13 @@ def estimate_pages(
 
 
 class ScriptedWarehouse:
-    """Stands in for an adapter's `query` and `execute`, answering SQL by the text it contains.
-
-    Each answer is a sequence of row sets; successive matching statements take the next one and
-    the last repeats. Statements matching no answer return no rows.
-    """
+    """Stands in for `query` and `execute`, answering SQL by its text; the last row set repeats."""
 
     def __init__(
         self, answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
     ) -> None:
-        self._answers: list[tuple[str, list[tuple[tuple[object, ...], ...]]]] = [
-            (fragment, list(row_sets)) for fragment, row_sets in answers
-        ]
+        self._answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...] = answers
+        self._served: dict[str, int] = {}
         self.statements: list[str] = []
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
@@ -391,12 +386,19 @@ class ScriptedWarehouse:
         del connection
         _ = self._rows(sql)
 
+    def sent(self, fragment: str) -> int:
+        """How many statements sent so far contain `fragment`."""
+
+        return sum(map(lambda statement: fragment in statement, self.statements))
+
     def _rows(self, sql: str) -> tuple[tuple[object, ...], ...]:
         self.statements.append(sql)
-        for fragment, row_sets in self._answers:
-            if fragment in sql:
-                return row_sets.pop(0) if len(row_sets) > 1 else row_sets[0]
-        return ()
+        fragment, row_sets = next(
+            filter(lambda answer: answer[0] in sql, self._answers), ("", ((),))
+        )
+        served: int = self._served.get(fragment, 0)
+        self._served[fragment] = served + 1
+        return row_sets[min(served, len(row_sets) - 1)]
 
 
 @dataclass
@@ -406,6 +408,19 @@ class ListedJob:
     job_id: str
     location: str | None
     labels: dict[str, str]
+
+
+def _allow_listing() -> None:
+    return None
+
+
+def _deny_listing() -> None:
+    from google.api_core.exceptions import Forbidden
+
+    raise Forbidden("Access Denied: bigquery.jobs.listAll")
+
+
+_LIST_ALL_CHECKS: dict[bool, Callable[[], None]] = {False: _allow_listing, True: _deny_listing}
 
 
 class RunJobsClient:
@@ -418,14 +433,42 @@ class RunJobsClient:
         self.cancelled: list[str] = []
 
     def list_jobs(self, *, all_users: bool, state_filter: str) -> tuple[ListedJob, ...]:
-        from google.api_core.exceptions import Forbidden
-
         self.all_users.append(all_users)
-        if all_users and self._list_all_denied:
-            raise Forbidden("Access Denied: bigquery.jobs.listAll")
-        return tuple(self._jobs.values()) if state_filter == "running" else ()
+        _LIST_ALL_CHECKS[all_users and self._list_all_denied]()
+        return {"running": tuple(self._jobs.values())}.get(state_filter, ())
 
     def cancel_job(self, job_id: str, *, location: str | None) -> None:
         del location
         self.cancelled.append(job_id)
         del self._jobs[job_id]
+
+
+class RestResponse:
+    """A REST response carrying a fixed JSON body."""
+
+    def __init__(self, body: dict[str, Any]) -> None:
+        self._body: dict[str, Any] = body
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict[str, Any]:
+        return self._body
+
+
+class ScriptedRestApi:
+    """Stands in for `requests.request`, answering by method, status filter and page token."""
+
+    def __init__(self, responses: dict[tuple[str, str | None, str | None], dict[str, Any]]) -> None:
+        self._responses: dict[tuple[str, str | None, str | None], dict[str, Any]] = responses
+        self.requested: list[tuple[str, str]] = []
+
+    def request(self, method: str, url: str, **kwargs: Any) -> RestResponse:
+        self.requested.append((method, url))
+        params: dict[str, Any] = kwargs.get("params") or {}
+        key: tuple[str, str | None, str | None] = (
+            method,
+            params.get("filter_by.statuses"),
+            params.get("page_token"),
+        )
+        return RestResponse(self._responses.get(key, {"res": []}))

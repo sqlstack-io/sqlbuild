@@ -32,16 +32,3 @@ class ColumnNameKeyTestCase:
     description: str
     name: str
     expected_key: str
-
-
-@dataclass(frozen=True)
-class StopRunStatementsTestCase:
-    """What a warehouse lists on each look, and the cancellation the check reports."""
-
-    description: str
-    listings: tuple[tuple[str, ...], ...]
-    expected_confirmed: bool
-    expected_cancelled: tuple[str, ...]
-    expected_reason: str | None
-    run_id: str = "0193f1d2-orders-run"
-    list_error: Exception | None = None
