@@ -35,6 +35,39 @@ pub(super) fn schema_column_summary(columns: &Value) -> String {
     })
 }
 
+/// Each column's declared keys as `name[ primary][ -> to.field]`, or the first parse error.
+pub(super) fn key_summary(columns: &Value) -> String {
+    let request = ColumnRequest {
+        path: SCHEMA_PATH,
+        label: "schema 'orders'",
+        require_columns: true,
+        allow_migrate_from: false,
+    };
+    parse_schema_columns(columns, request).map_or_else(stop_summary, |parsed| {
+        parsed
+            .iter()
+            .map(|column| {
+                format!(
+                    "{}{}{}",
+                    text(Some(&column.name)),
+                    column.primary_key.then_some(" primary").unwrap_or_default(),
+                    column
+                        .references
+                        .as_ref()
+                        .map_or(String::new(), |reference| {
+                            format!(
+                                " -> {}.{}",
+                                text(Some(&reference.to)),
+                                text(Some(&reference.field))
+                            )
+                        })
+                )
+            })
+            .collect::<Vec<String>>()
+            .join(",")
+    })
+}
+
 /// The schema file path the parse errors name.
 pub(super) const SCHEMA_PATH: &str = "/project/schemas/orders.sql";
 
@@ -148,4 +181,43 @@ pub(super) fn family(pattern: Option<&'static str>) -> Value {
     ];
     let pattern = pattern.map(|pattern| ("name_pattern", Value::Str(pattern)));
     map(&entries.into_iter().chain(pattern).collect::<Vec<_>>())
+}
+
+/// The keys a SCHEMA `orders` declares as one line, or its first error with `| help`.
+pub(super) fn keys_summary(columns: &Value, keys: &Value) -> String {
+    let request = ColumnRequest {
+        path: SCHEMA_PATH,
+        label: "schema 'orders'",
+        require_columns: false,
+        allow_migrate_from: false,
+    };
+    parse_schema_columns(columns, request)
+        .and_then(|parsed| {
+            crate::header_metadata::main::declared_keys::declared_keys(
+                &parsed,
+                keys,
+                (SCHEMA_PATH, "schema 'orders'"),
+            )
+        })
+        .map_or_else(
+            |error| format!("{} | {}", error.message, error.help.unwrap_or_default()),
+            |declared| {
+                std::iter::once(format!("primary={}", declared.primary.join("+")))
+                    .chain(declared.foreign.iter().map(|key| {
+                        format!(
+                            "fk={}->{}({})",
+                            key.columns.join("+"),
+                            key.to,
+                            key.fields.join("+")
+                        )
+                    }))
+                    .collect::<Vec<String>>()
+                    .join(" ")
+            },
+        )
+}
+
+/// A list of column names.
+pub(super) fn names(items: &[&'static str]) -> Value {
+    Value::List(items.iter().map(|item| Value::Str(item)).collect())
 }

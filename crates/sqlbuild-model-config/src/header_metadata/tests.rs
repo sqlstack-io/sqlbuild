@@ -1,3 +1,5 @@
+#[path = "tests/test_declared_keys.rs"]
+mod declared_keys;
 #[path = "tests/test_header_extensions.rs"]
 mod header_extensions;
 #[path = "tests/helpers.rs"]

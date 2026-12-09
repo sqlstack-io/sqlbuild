@@ -47,3 +47,12 @@ pub(super) struct MeasurementContractTestCase {
     pub(super) fields: (&'static str, Option<&'static str>, Option<&'static str>),
     pub(super) expected_result: Result<(), &'static str>,
 }
+
+/// One table's columns and `keys` block, and the keys they declare or the first error.
+pub(super) struct DeclaredKeysTestCase {
+    pub(super) description: &'static str,
+    pub(super) columns: Value,
+    pub(super) keys: Value,
+    /// `primary=a+b fk=a+b->to(c+d) ...`, or the first error and its help.
+    pub(super) expected_keys: &'static str,
+}

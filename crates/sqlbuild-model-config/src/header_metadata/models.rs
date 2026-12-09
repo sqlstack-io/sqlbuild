@@ -64,6 +64,32 @@ pub struct ParsedColumn<N> {
     pub description: Option<N>,
     pub audits: Vec<ParsedAudit<N>>,
     pub migrate_from: Option<N>,
+    /// Whether the column is the table's single-column primary key (`key primary`).
+    pub primary_key: bool,
+    /// The single-column foreign key `references (to ..., field ...)` declares.
+    pub references: Option<ParsedReference<N>>,
+}
+
+/// A foreign key's target call, such as `__ref("customers")`, and the target column.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParsedReference<N> {
+    pub to: N,
+    pub field: N,
+}
+
+/// One foreign key: its columns, the target call they reference, and the target's columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForeignKey {
+    pub columns: Vec<String>,
+    pub to: String,
+    pub fields: Vec<String>,
+}
+
+/// A table's declared primary key columns, in key order, and its foreign keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeclaredKeys {
+    pub primary: Vec<String>,
+    pub foreign: Vec<ForeignKey>,
 }
 
 /// The MODEL header's columns and model-level audits, each parsed or stopped on its own.

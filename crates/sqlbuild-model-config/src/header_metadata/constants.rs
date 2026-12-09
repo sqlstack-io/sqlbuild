@@ -1,8 +1,32 @@
 //! Authored MODEL header metadata keys the native parser recognises.
 
 /// Keys one MODEL column mapping may declare.
-pub const MODEL_COLUMN_KEYS: [&str; 5] =
-    ["type", "nullable", "description", "audits", "migrate_from"];
+pub const MODEL_COLUMN_KEYS: [&str; 7] = [
+    "type",
+    "nullable",
+    "description",
+    "audits",
+    "migrate_from",
+    "key",
+    "references",
+];
+/// The column key that marks a single-column primary key, and its only value.
+pub const KEY_COLUMN_KEY: &str = "key";
+pub const PRIMARY_KEY_VALUE: &str = "primary";
+/// The column key declaring a single-column foreign key, and its two arguments.
+pub const REFERENCES_COLUMN_KEY: &str = "references";
+pub const REFERENCES_TARGET_ARGUMENT: &str = "to";
+pub const REFERENCES_FIELD_ARGUMENT: &str = "field";
+/// The calls a foreign key's `to` may name: a model, source or seed in the project.
+pub const KEY_TARGET_CALLS: [&str; 3] = ["__ref(", "__source(", "__seed("];
+/// The model- or schema-level block of composite keys, and the entries it and each foreign key take.
+pub const KEYS_KEY: &str = "keys";
+pub const KEYS_PRIMARY_ENTRY: &str = "primary";
+pub const KEYS_FOREIGN_ENTRY: &str = "foreign";
+pub const FOREIGN_COLUMNS_ENTRY: &str = "columns";
+pub const FOREIGN_FIELDS_ENTRY: &str = "fields";
+/// The shape each `keys (foreign [...])` entry must have.
+pub const FOREIGN_SHAPE: &str = "must be a list of (columns [...], to __ref(\"...\"), fields [...]) naming a model, source or seed";
 /// The column key a MODEL header may declare and a SCHEMA declaration may not.
 pub const MIGRATE_FROM_KEY: &str = "migrate_from";
 /// Audit options that are not passed to the audit as arguments.

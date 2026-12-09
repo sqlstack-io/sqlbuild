@@ -6,13 +6,16 @@ const MISSING_COLUMNS: &str = "must declare at least one column";
 
 use crate::errors::ConfigError;
 use crate::header_metadata::_helpers::audits::audit_list;
+use crate::header_metadata::_helpers::keys::is_target_call;
 use crate::header_metadata::_helpers::text::{
     Site, entry, non_blank_text, optional_bool, optional_text,
 };
 use crate::header_metadata::constants::{
-    MIGRATE_FROM_KEY, MODEL_COLUMN_KEYS, NOT_NULL_AUDIT_NAME, NULLABLE_NOT_NULL_CODE,
+    KEY_COLUMN_KEY, MIGRATE_FROM_KEY, MODEL_COLUMN_KEYS, NOT_NULL_AUDIT_NAME,
+    NULLABLE_NOT_NULL_CODE, PRIMARY_KEY_VALUE, REFERENCES_COLUMN_KEY, REFERENCES_FIELD_ARGUMENT,
+    REFERENCES_TARGET_ARGUMENT,
 };
-use crate::header_metadata::models::{ColumnRequest, ParsedColumn};
+use crate::header_metadata::models::{ColumnRequest, ParsedColumn, ParsedReference};
 use crate::types::{AuthoredNode, NodeKind};
 
 /// Parse an authored columns mapping; Python's `None` declares no columns unless they are required.
@@ -95,6 +98,21 @@ fn column<N: AuthoredNode>(
         .with_code(NULLABLE_NOT_NULL_CODE)
         .with_help("remove the not_null audit or set nullable = false"));
     }
+    let primary_key: bool = match entry(&entries, KEY_COLUMN_KEY) {
+        None => false,
+        Some(value) if value.is_text(PRIMARY_KEY_VALUE) => true,
+        Some(_) => return Err(site.error("key must be primary")),
+    };
+    if primary_key && declares_nullable {
+        return Err(ConfigError::compile(format!(
+            "{path} column '{text}' cannot set nullable = true and key primary"
+        ))
+        .with_code(NULLABLE_NOT_NULL_CODE)
+        .with_help("a primary key column is never null; remove nullable = true"));
+    }
+    let references: Option<ParsedReference<N>> = entry(&entries, REFERENCES_COLUMN_KEY)
+        .map(|value| reference(value, site))
+        .transpose()?;
     Ok(ParsedColumn {
         name: name.clone(),
         column_type: optional_text(entry(&entries, "type"), site, "type")?,
@@ -102,6 +120,36 @@ fn column<N: AuthoredNode>(
         description: optional_text(entry(&entries, "description"), site, "description")?,
         audits,
         migrate_from: optional_text(entry(&entries, MIGRATE_FROM_KEY), site, MIGRATE_FROM_KEY)?,
+        primary_key,
+        references,
+    })
+}
+
+/// `references (to __ref("..."), field "...")`: exactly a target call and the column it names.
+fn reference<N: AuthoredNode>(
+    value: &N,
+    site: Site<'_>,
+) -> Result<ParsedReference<N>, ConfigError> {
+    let shape =
+        "references must be (to __ref(\"...\"), field \"...\") naming a model, source or seed";
+    if value.kind() != NodeKind::Map {
+        return Err(site.error(shape));
+    }
+    let entries = value.entries();
+    let (Some(to), Some(field), 2) = (
+        entry(&entries, REFERENCES_TARGET_ARGUMENT),
+        entry(&entries, REFERENCES_FIELD_ARGUMENT),
+        entries.len(),
+    ) else {
+        return Err(site.error(shape));
+    };
+    let is_call: bool = to.with_text(is_target_call).unwrap_or(false);
+    if !is_call || non_blank_text(field).is_none() {
+        return Err(site.error(shape));
+    }
+    Ok(ParsedReference {
+        to: to.clone(),
+        field: field.clone(),
     })
 }
 

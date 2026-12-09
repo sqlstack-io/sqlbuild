@@ -2,6 +2,7 @@ pub mod audit_factory_references;
 pub mod check_measurement_contract;
 pub mod check_threshold_bound;
 pub mod check_threshold_pair;
+pub mod declared_keys;
 pub mod json_meta_problem;
 pub mod merged_audit_identities;
 pub mod parse_audit_list;
