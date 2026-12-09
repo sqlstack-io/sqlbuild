@@ -210,7 +210,7 @@ async fn rerun_allowed(
     transaction: ControlTransaction,
     source: &RunRequest,
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    if source.kind != RunKind::Group {
+    if source.kind != RunKind::JobGroup {
         return Ok((transaction, source.write_set.clone()));
     }
     let (transaction, mut frozen) = frozen_definitions(transaction, [source.snapshot_id]).await?;

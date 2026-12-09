@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::constants::{JOB_KIND, JOBPATH_KIND, NAME_KIND};
+use crate::graph::constants::{JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND};
 use crate::graph::errors::SelectorError;
 
 /// Dependency lists indexed without losing project insertion order.
@@ -111,7 +111,7 @@ pub enum ParsedSelector {
 }
 
 impl ParsedSelector {
-    /// Whether this selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that `only_a_job` says names only a job, without expansion.
+    /// Whether this selects whole jobs: `job:<name>`, `job_group:<name>`, `jobpath:<path>`, or a bare name that `only_a_job` says names only a job, without expansion.
     pub fn selects_whole_job(&self, only_a_job: impl Fn(&str) -> bool) -> bool {
         match self {
             Self::Kind {
@@ -120,7 +120,10 @@ impl ParsedSelector {
                 upstream: false,
                 downstream: false,
             } => {
-                kind == JOB_KIND || kind == JOBPATH_KIND || (kind == NAME_KIND && only_a_job(value))
+                kind == JOB_KIND
+                    || kind == JOB_GROUP_KIND
+                    || kind == JOBPATH_KIND
+                    || (kind == NAME_KIND && only_a_job(value))
             }
             _ => false,
         }
