@@ -1670,9 +1670,9 @@ def test_given_session_query_tag_when_executing_then_sqlbuild_tag_keeps_it(
 ) -> None:
     raw_connection: FakeSnowflakeRawConnection
     _, raw_connection = install_fake_snowflake_connector(monkeypatch)
-    sent: list[dict[str, object]] = []
+    sent: list[dict[str, Any]] = []
 
-    def execute(sql: str, **kwargs: object) -> FakeSnowflakeRawConnection:
+    def execute(sql: str, **kwargs: Any) -> FakeSnowflakeRawConnection:
         del sql
         sent.append(kwargs)
         return raw_connection

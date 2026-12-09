@@ -2210,11 +2210,15 @@ class PostgresAdapter(
             connect_config.pop(TEMPORARY_TEST_FUNCTIONS_KEY, self.temporary_test_functions)
         )
         connect_config[APPLICATION_NAME_KEY] = session_name(
-            user_name=connect_config.get(APPLICATION_NAME_KEY)
-            or conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or "")).get(
-                APPLICATION_NAME_KEY
+            user_name=str(
+                connect_config.get(APPLICATION_NAME_KEY)
+                or conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or "")).get(
+                    APPLICATION_NAME_KEY
+                )
+                or os.environ.get(APPLICATION_NAME_VARIABLE)
+                or ""
             )
-            or os.environ.get(APPLICATION_NAME_VARIABLE),
+            or None,
             limit=APPLICATION_NAME_BYTES,
         )
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
