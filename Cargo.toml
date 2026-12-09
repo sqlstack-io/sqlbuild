@@ -325,10 +325,10 @@ debug = false
 [profile.release]
 strip = "symbols"
 
-# Released wheels: Cargo's default 16 codegen units per crate. One unit made the binaries about an
-# eighth smaller but doubled build time, and macOS wheel builds took 60-90 minutes. Only the Windows
-# wheel, the largest and closest to PyPI's file size limit, builds with one unit: Build
-# Distributions sets CARGO_PROFILE_DIST_CODEGEN_UNITS there.
+# Released wheels: Cargo's default 16 codegen units per crate. One unit makes the Linux x86_64
+# extension wheel about a fifth smaller (90 to 70 MiB) in the same build time, so Build
+# Distributions sets CARGO_PROFILE_DIST_CODEGEN_UNITS=1 for Linux and Windows. macOS keeps 16
+# units, because one unit ran its builds past the 90-minute job timeout.
 [profile.dist]
 inherits = "release"
 
