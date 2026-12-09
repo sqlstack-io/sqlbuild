@@ -1351,3 +1351,27 @@ pub(crate) struct SkippedMemberResumeTestCase {
         Option<crate::runs::models::RunReasonCode>,
     ),
 }
+
+/// A node of a member, as (node, outcome, the node it was skipped because of, its message).
+pub(crate) type ChainNode = (
+    &'static str,
+    crate::runs::models::NodeOutcome,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+/// A member that reads nodes other members did not build, and what the server tells its worker to skip.
+pub(crate) struct SkipRootsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The DuckShop orchestration case.
+    pub(crate) case: &'static str,
+    /// How chain_job's nodes end, and how chain_job ends.
+    pub(crate) chain: (&'static [ChainNode], crate::runs::models::RunOutcome),
+    /// What orders_job's worker skips, as (node, root).
+    pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
+    /// The roots made on purpose that orders_job's worker is told, with their reasons.
+    pub(crate) expected_intended: &'static [(&'static str, Option<&'static str>)],
+    /// How orders_job ends once its worker runs as told.
+    pub(crate) expected_orders: crate::runs::models::RunStatus,
+}

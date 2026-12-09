@@ -2,9 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use uuid::Uuid;
+
+use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunRequest,
+    RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -221,8 +225,38 @@ pub(crate) async fn check_finish(
             Ok((key, (settled, cause)))
         })
         .collect::<Result<BTreeMap<_, _>, ControlError>>()?;
-    if run_verdict(&nodes).0 != outcome {
+    let elsewhere = nodes.iter().any(|(key, (_, cause))| {
+        cause
+            .as_ref()
+            .is_some_and(|cause| cause != key && !nodes.contains_key(cause))
+    });
+    let (transaction, intended) = if elsewhere {
+        intended_skips(transaction, request.run_id).await?
+    } else {
+        (transaction, BTreeMap::new())
+    };
+    if run_verdict(&nodes, &intended).0 != outcome {
         return Err(mismatch());
     }
     Ok(transaction)
+}
+
+/// The roots another member of run `run_id`'s group did not run on purpose, as its worker was told them.
+async fn intended_skips(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, BTreeMap<String, Option<String>>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok((transaction, BTreeMap::new()));
+    };
+    let request: RunRequest = serde_json::from_value(row["request_json"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, (_, intended)) = skipped_nodes(transaction, &request).await?;
+    Ok((transaction, intended))
 }

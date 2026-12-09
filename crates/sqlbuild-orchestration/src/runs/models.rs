@@ -1037,6 +1037,9 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// Each root of a skip in `skipped_nodes` that another member did not run on purpose, with the reason it gave; those skips don't fail this run. Left out when none, so older workers still read the execution.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub intended_skips: BTreeMap<String, Option<String>>,
     /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_select: Option<String>,

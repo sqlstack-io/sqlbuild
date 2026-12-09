@@ -1,0 +1,34 @@
+{
+  "description": "A nightly group whose orders_job reads inventory, which chain_job skips on purpose below customers, and products, which products_job fails to build. A real failure wins over a skip made on purpose, so orders_job skips naming products, and ends blocked.",
+  "jobs": {
+    "chain_job": {
+      "description": "Build customers, then inventory from them",
+      "selection": ["customers", "inventory"]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": ["products"]
+    },
+    "orders_job": {
+      "description": "Build orders from inventory and products",
+      "selection": ["orders"]
+    }
+  },
+  "node_deps": {
+    "customers": [],
+    "inventory": ["customers"],
+    "products": [],
+    "orders": ["inventory", "products"]
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Build the chain and products, then orders",
+      "selection": ["customers", "inventory", "orders", "products"],
+      "jobs": {
+        "chain_job": [],
+        "products_job": [],
+        "orders_job": ["chain_job", "products_job"]
+      }
+    }
+  }
+}

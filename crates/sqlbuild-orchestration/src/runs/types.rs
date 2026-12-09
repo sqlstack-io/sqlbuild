@@ -129,3 +129,17 @@ pub(crate) enum GroupVerdict<'a> {
     Warn,
     Success,
 }
+
+/// The nodes a group member skips because another member's node did not succeed, each with its root, and each root another member did not run on purpose, with the reason it gave.
+pub(crate) type SkippedNodes = (BTreeMap<String, String>, BTreeMap<String, Option<String>>);
+
+/// A node another member of the group ended without success, as the member's latest attempt left it.
+#[derive(Debug)]
+pub(crate) struct EndedNode {
+    pub(crate) status: String,
+    /// The node it was skipped because of, or its own key when it was not skipped because of another.
+    pub(crate) cause: String,
+    pub(crate) message: Option<String>,
+    /// How the member it is in ended.
+    pub(crate) member: String,
+}

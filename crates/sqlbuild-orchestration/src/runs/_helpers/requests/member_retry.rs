@@ -10,7 +10,7 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
-use crate::runs::_helpers::groups::selection::skipped_nodes;
+use crate::runs::_helpers::groups::selection::{member_dependencies, skipped_nodes};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
@@ -174,7 +174,7 @@ pub(crate) async fn member_retry_in(
     Ok((transaction, true))
 }
 
-/// The next attempt of each other member, of the nodes it skipped because of a node `retry` builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one those its worker skips. Each waits for `retry` as the member's dependents do, and ends skipped again, naming the cause, if `retry` fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. Each attempt with the actor it was authorized as, in member order; nothing is written, so a denial, which commits its audit, leaves no attempt behind.
+/// The next attempt of each other member, of the nodes it skipped because of a node `retry` or another resumed attempt builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one those its worker skips; and every node of a member its `skip` policy ended because a member that runs again ended without success. Each waits for what it reads as the member's dependents do, and ends skipped again, naming the cause, if that fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. Each attempt with the actor it was authorized as, in member order; nothing is written, so a denial, which commits its audit, leaves no attempt behind.
 async fn resumed_attempts(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Uuid),
@@ -182,62 +182,83 @@ async fn resumed_attempts(
 ) -> Result<(ControlTransaction, Vec<(RunRequest, String)>), ControlError> {
     let group_id = group.parent.request_json.run_id;
     let (mut transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
-    let mut resumed: Vec<(RunRequest, String)> = Vec::new();
-    for member in &group.children {
-        let latest = &member.request_json;
-        let Some(job) = latest.job_key.as_ref() else {
-            continue;
-        };
-        if latest.job_key == retry.job_key {
-            continue;
-        }
-        let selection: BTreeSet<String> = if member.state.status.is_terminal() {
-            let first = Uuid::new_v5(&group_id, job.as_bytes());
-            latest_nodes
-                .iter()
-                .filter(|((attempt, _), node)| {
-                    *attempt == first
-                        && node.status == SKIPPED_RUN_NODE_STATUS
-                        && node
-                            .skipped_because_of
-                            .as_ref()
-                            .is_some_and(|cause| retry.selection.contains(cause))
-                })
-                .map(|((_, key), _)| key.clone())
-                .collect()
-        } else if member.state.worker_instance.is_some() {
-            let skipped;
-            (transaction, skipped) = skipped_nodes(transaction, latest).await?;
-            skipped
-                .into_iter()
-                .filter(|(_, cause)| retry.selection.contains(cause))
-                .map(|(key, _)| key)
-                .collect()
-        } else {
-            continue;
-        };
-        if selection.is_empty() {
-            continue;
-        }
-        if member.state.status.is_terminal() {
-            let own;
-            (transaction, own) = member_unfinished(transaction, latest).await?;
-            if !own.is_empty() {
+    let mut rebuilt: BTreeSet<String> = retry.selection.clone();
+    let mut again: BTreeSet<&str> = retry.job_key.as_deref().into_iter().collect();
+    let mut resumed: Vec<(usize, RunRequest, String)> = Vec::new();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (order, member) in group.children.iter().enumerate() {
+            let latest = &member.request_json;
+            let Some(job) = latest.job_key.as_deref() else {
+                continue;
+            };
+            if again.contains(job) {
                 continue;
             }
+            let first = Uuid::new_v5(&group_id, job.as_bytes());
+            let skipped_by_policy = member.state.status == RunStatus::Skipped
+                && member_dependencies(group, job)
+                    .iter()
+                    .any(|upstream| again.contains(upstream));
+            let selection: BTreeSet<String> = if member.state.status.is_terminal() {
+                latest_nodes
+                    .iter()
+                    .filter(|((attempt, _), node)| {
+                        *attempt == first
+                            && node.status == SKIPPED_RUN_NODE_STATUS
+                            && (skipped_by_policy
+                                || node
+                                    .skipped_because_of
+                                    .as_ref()
+                                    .is_some_and(|cause| rebuilt.contains(cause)))
+                    })
+                    .map(|((_, key), _)| key.clone())
+                    .collect()
+            } else if member.state.worker_instance.is_some() {
+                let skipped;
+                (transaction, (skipped, _)) = skipped_nodes(transaction, latest).await?;
+                skipped
+                    .into_iter()
+                    .filter(|(_, cause)| rebuilt.contains(cause))
+                    .map(|(key, _)| key)
+                    .collect()
+            } else {
+                continue;
+            };
+            if selection.is_empty() {
+                continue;
+            }
+            if member.state.status.is_terminal() && !skipped_by_policy {
+                let own;
+                (transaction, own) = member_unfinished(transaction, latest).await?;
+                if !own.is_empty() {
+                    continue;
+                }
+            }
+            let next;
+            (transaction, next) = resume_request(transaction, (latest, retry), selection).await?;
+            let authorized;
+            (transaction, authorized) = authorize_execution(
+                transaction,
+                (context, credentials),
+                (&next, Action::RunRerun),
+            )
+            .await?;
+            rebuilt.extend(next.selection.iter().cloned());
+            again.insert(job);
+            resumed.push((order, next, authorized.actor));
+            grew = true;
         }
-        let next;
-        (transaction, next) = resume_request(transaction, (latest, retry), selection).await?;
-        let authorized;
-        (transaction, authorized) = authorize_execution(
-            transaction,
-            (context, credentials),
-            (&next, Action::RunRerun),
-        )
-        .await?;
-        resumed.push((next, authorized.actor));
     }
-    Ok((transaction, resumed))
+    resumed.sort_by_key(|(order, _, _)| *order);
+    Ok((
+        transaction,
+        resumed
+            .into_iter()
+            .map(|(_, next, actor)| (next, actor))
+            .collect(),
+    ))
 }
 
 /// The member's next attempt after `latest`, building `selection` once `retry` has run, with what its first attempt in the group run writes of it, found on the version `latest` runs.

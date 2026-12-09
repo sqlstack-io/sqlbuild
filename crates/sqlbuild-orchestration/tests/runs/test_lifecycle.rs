@@ -955,7 +955,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     ((*node).to_owned(), (*outcome, cause.map(str::to_owned)))
                 })
                 .collect();
-            let (outcome, reason) = run_verdict(&facts);
+            let (outcome, reason) = run_verdict(&facts, &BTreeMap::new());
             assert_eq!(
                 (outcome, reason.as_deref()),
                 (test_case.expected_outcome, test_case.expected_reason),

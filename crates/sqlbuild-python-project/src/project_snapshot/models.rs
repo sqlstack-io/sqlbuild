@@ -37,6 +37,8 @@ use pyo3::pymethods;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyStringMethods;
+use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
+use sqlbuild_core::execution_graph::models::SkipCause;
 use sqlbuild_core::models::ResourceKind;
 use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
@@ -297,8 +299,19 @@ impl WorkerBuild {
                 .map(drop)
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })?;
-        for key in state.execution.skipped_nodes.keys() {
-            state.complete(worker.py(), key, Completion::of(NodeOutcome::Skipped))?;
+        for (key, root) in &state.execution.skipped_nodes {
+            let on_purpose = state.execution.intended_skips.get(root).map(|reason| {
+                let name = root.split_once(':').map_or(root.as_str(), |(_, name)| name);
+                let wording = skip_reason(name, SkipCause::NotRun);
+                reason
+                    .as_ref()
+                    .map_or_else(|| wording.clone(), |reason| format!("{wording}: {reason}"))
+            });
+            let completion = Completion {
+                error_message: on_purpose,
+                ..Completion::of(NodeOutcome::Skipped)
+            };
+            state.complete(worker.py(), key, completion)?;
         }
         Ok(state)
     }
@@ -1264,7 +1277,10 @@ impl WorkerBuild {
             };
             self.complete(py, key, Completion::of(outcome))?;
         }
-        let (verdict, _) = run_verdict(&*self.completed.lock().map_err(|_| poisoned())?);
+        let (verdict, _) = run_verdict(
+            &*self.completed.lock().map_err(|_| poisoned())?,
+            &self.execution.intended_skips,
+        );
         let outcome = if cancelled {
             RunOutcome::Cancelled
         } else if exit_code != 0 {
@@ -1280,7 +1296,10 @@ impl WorkerBuild {
         if let Some(failure) = self.first_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok(failure);
         }
-        let (_, reason) = run_verdict(&*self.completed.lock().map_err(|_| poisoned())?);
+        let (_, reason) = run_verdict(
+            &*self.completed.lock().map_err(|_| poisoned())?,
+            &self.execution.intended_skips,
+        );
         Ok(reason.unwrap_or_else(|| format!("the command exited with code {exit_code}")))
     }
 

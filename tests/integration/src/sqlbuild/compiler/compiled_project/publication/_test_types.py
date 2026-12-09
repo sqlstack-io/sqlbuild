@@ -302,6 +302,9 @@ class IntendedSkipGroupTestCase:
     expected_group: str
     # Each member's status, by job.
     expected_members: dict[str, str]
+    # Nodes whose recorded cause differs from one build's, with the cause they name: a soft skip
+    # names no cause in one build, while another member names the first node held back.
+    cross_member_causes: dict[str, str]
 
 
 @dataclass(frozen=True)

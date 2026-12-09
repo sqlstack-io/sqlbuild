@@ -136,7 +136,7 @@ pub(crate) fn group_verdict<'a>(
     let bad = group
         .members()
         .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
-        || run_verdict(facts).0 == RunOutcome::Failed;
+        || run_verdict(facts, &BTreeMap::new()).0 == RunOutcome::Failed;
     let cancelled = cancelled_members(group);
     let failed = group.members().any(|member| {
         !matches!(

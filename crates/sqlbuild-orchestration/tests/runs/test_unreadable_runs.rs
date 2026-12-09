@@ -452,7 +452,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
             {
                 let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
+                let (transaction, (skipped, _)) = skipped_nodes(transaction, &claim.request)
                     .await
                     .expect("nodes build_customers skips");
                 commit(transaction).await.expect("commit");

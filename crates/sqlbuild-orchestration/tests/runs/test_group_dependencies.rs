@@ -204,3 +204,208 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
         });
     }
 }
+
+#[test]
+fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_them_then_it_skips_naming_the_root_and_only_a_failure_blocks_it()
+ {
+    use crate::runs::main::execution::run_execution::run_execution;
+    use crate::runs::main::execution::run_verdict::run_verdict;
+    use crate::runs::models::RunChange;
+    use crate::runs::tests::retry_helpers::{
+        claim_ready, report, run_record, start_group_case, view_only,
+    };
+    use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
+
+    const SKIPPED_CHAIN: &[ChainNode] = &[
+        (
+            "customers",
+            NodeOutcome::Skipped,
+            None,
+            Some("production only"),
+        ),
+        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+        ("products", NodeOutcome::Skipped, Some("inventory"), None),
+    ];
+    const NOT_RUN_CHAIN: &[ChainNode] = &[
+        ("customers", NodeOutcome::NotRun, None, None),
+        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+        ("products", NodeOutcome::Skipped, Some("inventory"), None),
+    ];
+    const SHORT_CHAIN: &[ChainNode] = &[
+        (
+            "customers",
+            NodeOutcome::Skipped,
+            None,
+            Some("production only"),
+        ),
+        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+    ];
+    let test_cases = [
+        SkipRootsTestCase {
+            description: "SQLite: a skip made on purpose, recorded through an intermediate node",
+            backend: Backend::Sqlite,
+            case: "member_skip_chain.json",
+            chain: (SKIPPED_CHAIN, RunOutcome::Success),
+            expected_skipped: &[("orders", "customers")],
+            expected_intended: &[("customers", Some("production only"))],
+            expected_orders: RunStatus::Success,
+        },
+        SkipRootsTestCase {
+            description: "PostgreSQL: a skip made on purpose, recorded through an intermediate node",
+            backend: Backend::Postgres,
+            case: "member_skip_chain.json",
+            chain: (SKIPPED_CHAIN, RunOutcome::Success),
+            expected_skipped: &[("orders", "customers")],
+            expected_intended: &[("customers", Some("production only"))],
+            expected_orders: RunStatus::Success,
+        },
+        SkipRootsTestCase {
+            description: "SQLite: a root left not run by a member that failed",
+            backend: Backend::Sqlite,
+            case: "member_skip_chain.json",
+            chain: (NOT_RUN_CHAIN, RunOutcome::Failed),
+            expected_skipped: &[("orders", "customers")],
+            expected_intended: &[],
+            expected_orders: RunStatus::Blocked,
+        },
+        SkipRootsTestCase {
+            description: "PostgreSQL: a root left not run by a member that failed",
+            backend: Backend::Postgres,
+            case: "member_skip_chain.json",
+            chain: (NOT_RUN_CHAIN, RunOutcome::Failed),
+            expected_skipped: &[("orders", "customers")],
+            expected_intended: &[],
+            expected_orders: RunStatus::Blocked,
+        },
+        SkipRootsTestCase {
+            description: "SQLite: a failure beside a skip made on purpose wins",
+            backend: Backend::Sqlite,
+            case: "member_skip_beside_failure.json",
+            chain: (SHORT_CHAIN, RunOutcome::Success),
+            expected_skipped: &[("orders", "products")],
+            expected_intended: &[],
+            expected_orders: RunStatus::Blocked,
+        },
+        SkipRootsTestCase {
+            description: "PostgreSQL: a failure beside a skip made on purpose wins",
+            backend: Backend::Postgres,
+            case: "member_skip_beside_failure.json",
+            chain: (SHORT_CHAIN, RunOutcome::Success),
+            expected_skipped: &[("orders", "products")],
+            expected_intended: &[],
+            expected_orders: RunStatus::Blocked,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let started = start_group_case(store, (test_case.case, false, view_only())).await;
+            let (limits, lease) = (BTreeMap::new(), &started.lease);
+            let scope = (started.location_id, "development");
+            let mut first = claim_ready(store, &started).await;
+            first.insert(
+                started.staging.request.job_key.clone().unwrap_or_default(),
+                started.staging.clone(),
+            );
+            let chain = &first["chain_job"];
+            report(store, chain, RunChange::Started).await;
+            for (node, outcome, cause, message) in test_case.chain.0 {
+                let change = RunChange::NodeFinished {
+                    node_key: (*node).into(),
+                    outcome: *outcome,
+                    rows_affected: None,
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: cause.map(str::to_owned),
+                    error_message: message.map(str::to_owned),
+                    phase: None,
+                    action: None,
+                    warnings: Vec::new(),
+                };
+                report(store, chain, change).await;
+            }
+            let ended = RunChange::Finished {
+                outcome: test_case.chain.1,
+                reason: "worker finished".into(),
+                reason_code: None,
+                exit_code: Some(0),
+            };
+            report(store, chain, ended).await;
+            if let Some(products) = first.get("products_job") {
+                finish(store, products, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            }
+            advance_groups(store, lease, (&limits, scope))
+                .await
+                .expect("advance once the upstream members end");
+            let orders = &claim_ready(store, &started).await["orders_job"];
+            let execution = run_execution(store, (orders.request.run_id, orders.claim_id))
+                .await
+                .expect("execution")
+                .expect("claimed");
+            assert_eq!(
+                (
+                    execution.skipped_nodes.clone(),
+                    execution.intended_skips.clone()
+                ),
+                (
+                    test_case
+                        .expected_skipped
+                        .iter()
+                        .map(|(node, root)| ((*node).to_owned(), (*root).to_owned()))
+                        .collect(),
+                    test_case
+                        .expected_intended
+                        .iter()
+                        .map(|(root, reason)| ((*root).to_owned(), reason.map(str::to_owned)))
+                        .collect(),
+                ),
+                "{}: orders_job skips naming the root, and is told which roots were made on purpose",
+                test_case.description
+            );
+            report(store, orders, RunChange::Started).await;
+            let mut facts = BTreeMap::new();
+            for (node, root) in &execution.skipped_nodes {
+                facts.insert(node.clone(), (NodeOutcome::Skipped, Some(root.clone())));
+                let change = RunChange::NodeFinished {
+                    node_key: node.clone(),
+                    outcome: NodeOutcome::Skipped,
+                    rows_affected: None,
+                    table_rows: None,
+                    no_change_reason: None,
+                    error_code: None,
+                    skipped_because_of: Some(root.clone()),
+                    error_message: None,
+                    phase: None,
+                    action: None,
+                    warnings: Vec::new(),
+                };
+                report(store, orders, change).await;
+            }
+            let (outcome, _) = run_verdict(&facts, &execution.intended_skips);
+            let finished = RunChange::Finished {
+                outcome,
+                reason: "worker finished".into(),
+                reason_code: None,
+                exit_code: Some(0),
+            };
+            report(store, orders, finished).await;
+            assert_eq!(
+                run_record(store, &started, orders.request.run_id)
+                    .await
+                    .status,
+                test_case.expected_orders,
+                "{}: only a failure upstream blocks orders_job, and the server takes its verdict",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 6, "both backends run");
+}

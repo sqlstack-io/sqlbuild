@@ -4148,6 +4148,11 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
                 "orders_job": "success",
                 "totals_job": "success",
             },
+            cross_member_causes=(
+                {}
+                if mode == "hard"
+                else {"model:gated_orders": "model:gated", "model:gated_totals": "model:gated"}
+            ),
         )
         for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
         for mode in ("hard", "soft")
@@ -4203,10 +4208,14 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             "WHERE run_id=? AND kind='node' ORDER BY node_key",
             alone["run_id"],
         )
+        expected_nodes: list[tuple[Any, ...]] = [
+            (key, status, test_case.cross_member_causes.get(key, cause))
+            for key, status, cause in as_one
+        ]
         assert (group["status"], members, as_members) == (
             test_case.expected_group,
             test_case.expected_members,
-            as_one,
+            expected_nodes,
         ), (
             f"group: {group['status']} {members} {as_members}\n"
             f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
