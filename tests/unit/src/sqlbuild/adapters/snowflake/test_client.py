@@ -1649,12 +1649,17 @@ def test_given_a_seed_replacing_its_table_when_loading_then_it_drops_only_the_ta
         SnowflakeSessionQueryTagTestCase(
             description="a QUERY_TAG in session_parameters is kept under user in SQLBuild's tag",
             session_parameters={"query_tag": "team-finance"},
-            expected_user_tag="team-finance",
+            expected_user_prefix="team-finance",
         ),
         SnowflakeSessionQueryTagTestCase(
             description="without a session QUERY_TAG the tag has no user key",
             session_parameters={"TIMEZONE": "UTC"},
-            expected_user_tag=None,
+            expected_user_prefix="",
+        ),
+        SnowflakeSessionQueryTagTestCase(
+            description="a long session QUERY_TAG is cut so the tag fits Snowflake's 2,000",
+            session_parameters={"QUERY_TAG": "x" * 3000},
+            expected_user_prefix="x" * 20,
         ),
     ],
     ids=lambda case: case.description,
@@ -1681,5 +1686,6 @@ def test_given_session_query_tag_when_executing_then_sqlbuild_tag_keeps_it(
 
     statement_params: Any = sent[-1]["_statement_params"]
     tag: dict[str, object] = json.loads(statement_params["QUERY_TAG"])
+    assert len(statement_params["QUERY_TAG"]) <= 2000
     assert tag["app"] == "sqlbuild"
-    assert tag.get("user") == test_case.expected_user_tag
+    assert str(tag.get("user", ""))[:20] == test_case.expected_user_prefix

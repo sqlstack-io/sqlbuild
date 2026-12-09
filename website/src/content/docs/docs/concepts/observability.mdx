@@ -104,7 +104,7 @@ SQLBuild keeps what your connection settings already set:
 
 | Setting you set | What SQLBuild does |
 |-----------------|--------------------|
-| Snowflake `QUERY_TAG` in `session_parameters` | Keeps it under `user` in SQLBuild's tag |
+| Snowflake `QUERY_TAG` in `session_parameters` | Keeps it under `user` in SQLBuild's tag, shortened if the tag would pass Snowflake's 2,000 characters |
 | Postgres `application_name`, in the connection, `conninfo` or `PGAPPNAME` | Keeps it in front of `sqlbuild-<run>` |
 | ClickHouse `query_id` | Keeps it at the start of each ID |
 | ClickHouse `log_comment` | Leaves it in place of SQLBuild's tags |

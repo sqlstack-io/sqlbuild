@@ -570,5 +570,5 @@ class TableLayoutTestCase:
 class SnowflakeSessionQueryTagTestCase:
     description: str
     session_parameters: dict[str, object]
-    # The `user` key of SQLBuild's statement tag; None when the tag has no such key.
-    expected_user_tag: str | None
+    # The first 20 characters of the `user` key of SQLBuild's tag; "" when it has none.
+    expected_user_prefix: str

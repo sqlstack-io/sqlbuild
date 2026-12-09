@@ -16,6 +16,7 @@ from sqlbuild._native import CostContext, record_statement
 from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
     SnowflakeActiveStatements,
 )
+from sqlbuild.adapters.snowflake.constants import QUERY_TAG_CHARACTERS
 from sqlbuild.cost.models import CostResourceContext, StatementExecutionTelemetry
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
@@ -321,18 +322,25 @@ def _with_query_tag(
     statement_params: dict[str, str] = dict(tagged_kwargs.get("_statement_params") or {})
     if _QUERY_TAG_PARAMETER in statement_params:
         return tagged_kwargs, False
-    statement_params[_QUERY_TAG_PARAMETER] = json.dumps(
-        {
-            **statement_tags(),
-            **({_USER_TAG_KEY: session_query_tag} if session_query_tag else {}),
-            "statement_id": statement_id,
-            "v": 1,
-        },
+    tags: dict[str, object] = {**statement_tags(), "statement_id": statement_id, "v": 1}
+    user_tag: str = session_query_tag or ""
+    tag: str = _query_tag_json(tags=tags, user_tag=user_tag)
+    while len(tag) > QUERY_TAG_CHARACTERS and user_tag:
+        user_tag = user_tag[: max(0, len(user_tag) - (len(tag) - QUERY_TAG_CHARACTERS))]
+        tag = _query_tag_json(tags=tags, user_tag=user_tag)
+    statement_params[_QUERY_TAG_PARAMETER] = tag
+    tagged_kwargs["_statement_params"] = statement_params
+    return tagged_kwargs, True
+
+
+def _query_tag_json(*, tags: dict[str, object], user_tag: str) -> str:
+    """SQLBuild's tag as compact JSON, with the session's own tag under `user` when it has one."""
+
+    return json.dumps(
+        {**tags, **({_USER_TAG_KEY: user_tag} if user_tag else {})},
         separators=(",", ":"),
         sort_keys=True,
     )
-    tagged_kwargs["_statement_params"] = statement_params
-    return tagged_kwargs, True
 
 
 def _with_execution_deadline(*, kwargs: dict[str, Any]) -> dict[str, Any]:

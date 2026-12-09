@@ -58,7 +58,9 @@ class LoadSession:
             )
             return
         if self._adapter.adapter_name == CLICKHOUSE_ADAPTER:
-            _load_clickhouse(connection=self._connection, table=table, file=Path(file))
+            self._context.copy().run(
+                _load_clickhouse, connection=self._connection, table=table, file=Path(file)
+            )
             return
         raise LoadSessionError(f"a {self._adapter.adapter_name} session cannot load Parquet files")
 

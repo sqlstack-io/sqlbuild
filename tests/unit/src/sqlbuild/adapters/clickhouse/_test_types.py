@@ -150,3 +150,11 @@ class ClickHouseCancelQuotingTestCase:
     description: str
     user_query_id: str
     expected_kill_prefix: str
+
+
+@dataclass(frozen=True)
+class ClickHouseInsertTagsTestCase:
+    description: str
+    # "csv" or "parquet": which bulk insert runs.
+    insert: str
+    expected_query_id_prefix: str

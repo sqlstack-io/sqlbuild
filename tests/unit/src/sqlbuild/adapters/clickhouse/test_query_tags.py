@@ -12,6 +12,7 @@ from sqlbuild.observability import invocation_scope, run_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
     ClickHouseCancelQuotingTestCase,
+    ClickHouseInsertTagsTestCase,
     ClickHouseQueryTagTestCase,
 )
 
@@ -144,3 +145,48 @@ def test_given_a_quoted_user_query_id_when_cancelling_then_the_kill_quotes_it(
 
     (kill,) = killer.commands
     assert kill.startswith(test_case.expected_kill_prefix)
+
+
+class _InsertingClient:
+    def __init__(self) -> None:
+        self.settings: list[dict[str, object]] = []
+
+    def raw_insert(self, *, settings: dict[str, object], **options: object) -> None:
+        del options
+        self.settings.append(settings)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseInsertTagsTestCase(
+            description="a CSV bulk insert names the run in its query ID",
+            insert="csv",
+            expected_query_id_prefix="sqlbuild-run_1-",
+        ),
+        ClickHouseInsertTagsTestCase(
+            description="a Parquet bulk insert names the run in its query ID",
+            insert="parquet",
+            expected_query_id_prefix="sqlbuild-run_1-",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_run_when_clickhouse_bulk_inserts_then_the_insert_is_tagged(
+    test_case: ClickHouseInsertTagsTestCase,
+) -> None:
+    client: _InsertingClient = _InsertingClient()
+    connection: _ClickHouseConnection = _ClickHouseConnection(
+        client=client, interrupt_client_factory=None, user_settings={}
+    )
+    inserts: dict[str, Any] = {
+        "csv": lambda: connection.insert_csv(table="t", column_names=("id",), payload=b"1\n"),
+        "parquet": lambda: connection.insert_parquet(table="t", payload=b""),
+    }
+
+    with invocation_scope("i-1"), run_scope("run-1"):
+        inserts[test_case.insert]()
+
+    (settings,) = client.settings
+    assert str(settings["query_id"]).startswith(test_case.expected_query_id_prefix)
+    assert json.loads(str(settings["log_comment"]))["run_id"] == "run-1"

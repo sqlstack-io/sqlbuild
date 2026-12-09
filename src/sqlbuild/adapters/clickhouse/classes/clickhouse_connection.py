@@ -94,14 +94,22 @@ class _ClickHouseConnection:
             table=table,
             column_names=list(column_names),
             insert_block=payload,
-            settings={"input_format_csv_empty_as_default": 0},
+            settings={
+                "input_format_csv_empty_as_default": 0,
+                **self._tag_settings(query_id=self._query_id()),
+            },
             fmt="CSV",
         )
 
     def insert_parquet(self, *, table: str, payload: bytes) -> None:
         """Bulk insert one Parquet file; ClickHouse reads each column into its declared type."""
 
-        self.client.raw_insert(table=table, insert_block=payload, fmt="Parquet")
+        self.client.raw_insert(
+            table=table,
+            insert_block=payload,
+            settings=self._tag_settings(query_id=self._query_id()),
+            fmt="Parquet",
+        )
 
     def cancel_active_statements(self) -> bool:
         """Kill this connection's running queries from a separate client."""
