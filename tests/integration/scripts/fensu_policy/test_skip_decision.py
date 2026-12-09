@@ -10,6 +10,13 @@ from tests.integration.scripts.fensu_policy.helpers import check_rust, write_rus
 
 _PUBLISHER: tuple[str, ...] = ("crates/sqlbuild-python/src/snapshot.rs=Publishes node deps.",)
 _SNAPSHOT: str = 'pub fn publish(node: &mut Node) { node.definition["deps"] = deps(); }\n'
+_VERDICTS: tuple[str, ...] = (
+    "crates/sqlbuild-python/src/verdicts.rs=Records every outcome and decides soft skips.",
+)
+_RECORDING: str = (
+    "use sqlbuild_core::execution_graph::main::record_outcome::record_outcome;\n"
+    "pub fn record() { record_outcome(); }\n"
+)
 
 
 @pytest.mark.parametrize(
@@ -89,15 +96,6 @@ def test_given_rust_reading_published_deps_when_checking_then_only_unallowed_cod
     assert result.stdout.count("XSB082") == len(test_case.expected_faults), result.stdout
     assert all(fault in result.stdout for fault in test_case.expected_faults), result.stdout
     assert "src/snapshot.rs:" not in result.stdout
-
-
-_VERDICTS: tuple[str, ...] = (
-    "crates/sqlbuild-python/src/verdicts.rs=Records every outcome and decides soft skips.",
-)
-_RECORDING: str = (
-    "use sqlbuild_core::execution_graph::main::record_outcome::record_outcome;\n"
-    "pub fn record() { record_outcome(); }\n"
-)
 
 
 @pytest.mark.parametrize(

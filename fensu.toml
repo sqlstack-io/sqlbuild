@@ -1913,8 +1913,8 @@ allowed_paths = [
 [targets.rust.rule_options.XSB083]
 allowed_paths = [
     "crates/sqlbuild-orchestration/src/group_outcomes/main/held_back.rs=Seeds core with the upstream outcomes its caller hands it; it decides no soft skip.",
-    "crates/sqlbuild-python/src/bindings/_helpers/build_command/verdicts.rs=BuildVerdicts records every outcome of a build, and its stands decides whether a soft-skipped load's relation still stands.",
-    "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Names what a run refused before it planned would have held back; nothing runs, so no soft skip is decided.",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/verdicts.rs=BuildVerdicts records every outcome of a build, asking KeptOutputs whether what a soft-skipped node last produced still stands.",
+    "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Names what a run refused before it planned would have held back; with no warehouse to ask, a kept load counts as not run.",
 ]
 
 [targets.rust.rule_options.XSB080]

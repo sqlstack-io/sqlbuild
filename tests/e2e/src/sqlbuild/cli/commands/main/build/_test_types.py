@@ -2178,6 +2178,14 @@ class FailedUpstreamControlE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SoftSkippedLoadAuditE2ETestCase:
+    """A first build of the audited round-trip failed-upstream case whose fetch skips softly."""
+
+    description: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class NodeKindRegistryTestCase:
     """Every node kind, each either downstream of a failure in a build or never so."""
 

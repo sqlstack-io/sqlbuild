@@ -1,5 +1,4 @@
-"""Rules keeping the decision of which nodes to skip in core's execution graph, and of whether a
-soft skip keeps a node's output in BuildVerdicts."""
+"""Rules keeping what a build skips in core's execution graph, and soft skips in BuildVerdicts."""
 
 from __future__ import annotations
 

@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{pyclass, pymethods};
 use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
@@ -16,13 +16,12 @@ use sqlbuild_core::execution_graph::models::{
     ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
-use sqlbuild_orchestration::group_outcomes::models::{
-    HeldBackNode, UpstreamNodeOutcome, UpstreamOutcome,
-};
+use sqlbuild_orchestration::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::warehouse_access::models::KeptOutputs;
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -84,58 +83,8 @@ pub(crate) struct BuildVerdicts {
     planned: HashSet<String>,
     /// The graph ids a Python node's result records to: a loader's source loads, else its own node.
     python_ids: HashMap<String, Vec<String>>,
-    /// Where to ask whether a source's relation exists; none for a command without a plan.
-    relations: Option<SourceRelations>,
-    /// For each node an upstream member kept, the root its skip started from, which a node kept because of it names as one build does.
-    kept_roots: Mutex<HashMap<String, String>>,
-}
-
-/// Whether the warehouse holds a source's relation, asked once per source, when a soft skip of its load first needs to know.
-struct SourceRelations {
-    adapter: Py<PyAny>,
-    connection_config: Py<PyAny>,
-    /// The plan's sources by name.
-    sources: Py<PyAny>,
-    known: Mutex<HashMap<String, bool>>,
-}
-
-impl SourceRelations {
-    fn exists(&self, py: Python<'_>, name: &str) -> PyResult<bool> {
-        if let Some(&known) = self.known.lock().map_err(|_| poisoned())?.get(name) {
-            return Ok(known);
-        }
-        let found: bool = match self.sources.bind(py).get_item(name).ok() {
-            Some(entry) => {
-                let table: Bound<'_, PyAny> = native_field(&entry, "table")?;
-                let kwargs: Bound<'_, PyDict> = PyDict::new(py);
-                kwargs.set_item("database", native_field(&entry, "database")?)?;
-                kwargs.set_item("schema", native_field(&entry, "schema")?)?;
-                kwargs.set_item(
-                    "name",
-                    if table.is_truthy()? {
-                        table
-                    } else {
-                        native_field(&entry, "name")?
-                    },
-                )?;
-                let adapter: &Bound<'_, PyAny> = self.adapter.bind(py);
-                let connection: Bound<'_, PyAny> =
-                    adapter.call_method1("connect", (self.connection_config.bind(py),))?;
-                kwargs.set_item("connection", &connection)?;
-                let found = adapter.call_method("relation_exists", (), Some(&kwargs));
-                let closed = adapter.call_method1("close", (connection,));
-                let found: bool = found?.is_truthy()?;
-                closed?;
-                found
-            }
-            None => false,
-        };
-        self.known
-            .lock()
-            .map_err(|_| poisoned())?
-            .insert(name.to_owned(), found);
-        Ok(found)
-    }
+    /// What the nodes it keeps last produced: whether it stands, and where their skips started; a build that reads sources sets it.
+    pub(crate) kept: KeptOutputs,
 }
 
 impl BuildVerdicts {
@@ -232,39 +181,13 @@ impl BuildVerdicts {
             sql_ids,
             planned,
             python_ids,
-            relations: None,
-            kept_roots: Mutex::new(HashMap::new()),
-        }
-    }
-
-    /// These verdicts asking `adapter`, through `connection_config`, whether a source of `plan` stands when a soft skip of its load needs to know.
-    pub(crate) fn reading_sources(
-        mut self,
-        plan: &Bound<'_, PyAny>,
-        (adapter, connection_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    ) -> PyResult<Self> {
-        self.relations = Some(SourceRelations {
-            adapter: adapter.clone().unbind(),
-            connection_config: connection_config.clone().unbind(),
-            sources: native_field(plan, "source_map")?.unbind(),
-            known: Mutex::new(HashMap::new()),
-        });
-        Ok(self)
-    }
-
-    /// Whether what the node `id` last produced still stands, so that a soft skip of it lets its readers run: for a load, whether the warehouse holds its source's relation, which a command without a plan, or a loader whose source the plan doesn't load, cannot ask and takes as missing; any other node's output stands.
-    fn stands(&self, py: Python<'_>, id: &str) -> PyResult<bool> {
-        match (id.split_once(':'), &self.relations) {
-            (Some(("source", source)), Some(relations)) => relations.exists(py, source),
-            (Some(("source" | "loader", _)), _) => Ok(false),
-            _ => Ok(true),
+            kept: KeptOutputs::default(),
         }
     }
 
     /// Record how the nodes of a group's upstream members ended, as one build of both would have recorded them, `python` naming the Python nodes this build runs; a node of this run's own selection is left for it to decide, while one another member ended stays as it ended even when this build's plan includes it. Returns each node the seeds hold back, with its root's member, why, and the chain from the root.
     pub(crate) fn seed(
         &self,
-        py: Python<'_>,
         (upstream, selected): (&[UpstreamOutcome], &BTreeSet<String>),
         python: impl Iterator<Item = PyResult<String>>,
     ) -> PyResult<Vec<HeldBackNode>> {
@@ -272,22 +195,7 @@ impl BuildVerdicts {
         for name in python {
             runs.extend(ids_of(&self.python_ids, &name?));
         }
-        let mut seeds: Vec<UpstreamOutcome> = Vec::new();
-        for seed in upstream {
-            if selected.contains(&seed.node_key) {
-                continue;
-            }
-            let mut seed: UpstreamOutcome = seed.clone();
-            if seed.outcome == UpstreamNodeOutcome::Kept && !self.stands(py, &seed.node_key)? {
-                seed.outcome = UpstreamNodeOutcome::NotRun;
-            } else if let (UpstreamNodeOutcome::Kept, Some(root)) = (seed.outcome, &seed.root) {
-                self.kept_roots
-                    .lock()
-                    .map_err(|_| poisoned())?
-                    .insert(seed.node_key.clone(), root.node_key.clone());
-            }
-            seeds.push(seed);
-        }
+        let seeds: Vec<UpstreamOutcome> = self.kept.seeds(upstream, selected)?;
         let mut outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
         let own = runs.iter().map(String::as_str);
         let held;
@@ -301,7 +209,6 @@ impl BuildVerdicts {
         let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
         let soft: bool =
             !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
-        let load: bool = result.hasattr("source_name")?;
         let outcome: Outcome = match status.as_str() {
             SUCCESS_STATUS => Outcome::Succeeded,
             FAILED_STATUS => Outcome::Failed,
@@ -309,7 +216,7 @@ impl BuildVerdicts {
             _ => Outcome::NotRun,
         };
         let mut ids: Vec<String> = Vec::new();
-        if load {
+        if result.hasattr("source_name")? {
             ids.push(format!(
                 "source:{}",
                 native_field(result, "source_name")?.str()?
@@ -321,24 +228,19 @@ impl BuildVerdicts {
             ids.extend(ids_of(&self.python_ids, &name));
         }
         for id in ids {
-            self.record_id(result.py(), &id, outcome)?;
+            self.record_id(&id, outcome)?;
         }
         Ok(())
     }
 
     /// Record how the SQL node `key` ended.
     pub(crate) fn record_key(&self, key: &Bound<'_, PyAny>, outcome: NodeOutcome) -> PyResult<()> {
-        self.record_id(key.py(), &sql_id(key)?, outcome.into())
-            .map(drop)
+        self.record_id(&sql_id(key)?, outcome.into()).map(drop)
     }
 
     /// Record how the node `id` ended; one kept is not run when what it last produced no longer stands.
-    fn record_id(&self, py: Python<'_>, id: &str, outcome: Outcome) -> PyResult<Vec<String>> {
-        let outcome: Outcome = if outcome == Outcome::Kept && !self.stands(py, id)? {
-            Outcome::NotRun
-        } else {
-            outcome
-        };
+    fn record_id(&self, id: &str, outcome: Outcome) -> PyResult<Vec<String>> {
+        let outcome: Outcome = self.kept.recorded(id, outcome)?;
         let mut outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
         let (next, newly) =
             record_outcome(&self.graph, std::mem::take(&mut *outcomes), id, outcome);
@@ -347,7 +249,7 @@ impl BuildVerdicts {
     }
 
     /// The verdict of the Python node `name` when it does not run, recording it as not run.
-    fn decide_node(&self, py: Python<'_>, name: &str) -> PyResult<Option<Verdict>> {
+    fn decide_node(&self, name: &str) -> PyResult<Option<Verdict>> {
         let ids: Vec<String> = ids_of(&self.python_ids, name);
         let mut first: Option<Verdict> = None;
         for id in &ids {
@@ -361,9 +263,7 @@ impl BuildVerdicts {
             return Ok(None);
         };
         for id in &ids {
-            let kept: bool = matches!(verdict, Verdict::Keep { .. });
-            let outcome: Outcome = if kept { Outcome::Kept } else { Outcome::NotRun };
-            self.record_id(py, id, outcome)?;
+            self.record_id(id, self.kept.ended(id, &verdict))?;
         }
         Ok(Some(verdict))
     }
@@ -372,19 +272,10 @@ impl BuildVerdicts {
         self.verdict_at(&sql_id(key)?)
     }
 
-    /// Whether the node `id` runs; one kept because of a node an upstream member kept names that node's root.
+    /// Whether the node `id` runs; one kept names where the skip it keeps for started.
     fn verdict_at(&self, id: &str) -> PyResult<Verdict> {
-        let decided: Verdict = {
-            let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
-            verdict(&self.graph, &outcomes, id)
-        };
-        let Verdict::Keep { root } = decided else {
-            return Ok(decided);
-        };
-        let kept_roots = self.kept_roots.lock().map_err(|_| poisoned())?;
-        Ok(Verdict::Keep {
-            root: kept_roots.get(&root).cloned().unwrap_or(root),
-        })
+        let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
+        Ok(self.kept.name(verdict(&self.graph, &outcomes, id)))
     }
 
     /// The plan keys of the SQL nodes among `ids`.
@@ -436,7 +327,7 @@ impl BuildVerdicts {
         key: &Bound<'py, PyAny>,
         outcome: &Bound<'py, NodeOutcome>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let newly: Vec<String> = self.record_id(py, &sql_id(key)?, (*outcome.get()).into())?;
+        let newly: Vec<String> = self.record_id(&sql_id(key)?, (*outcome.get()).into())?;
         tuple(py, &self.keys(py, newly.iter().map(String::as_str))?)
     }
 
@@ -462,21 +353,13 @@ impl BuildVerdicts {
     }
 
     /// Whether the Python node `name` runs: when it does not, records it as not run and says why, `hard` or `soft`, and which node's outcome held it back, by graph id such as `model:orders`.
-    fn skip_node(
-        &self,
-        py: Python<'_>,
-        name: &str,
-    ) -> PyResult<Option<(String, &'static str, String)>> {
-        Ok(self.decide_node(py, name)?.and_then(skip_of))
+    fn skip_node(&self, name: &str) -> PyResult<Option<(String, &'static str, String)>> {
+        Ok(self.decide_node(name)?.and_then(skip_of))
     }
 
     /// Why the Python check `name` does not run, `hard` or `soft` as `skip` words it, and whether a failure blocks it.
-    fn skip_check(
-        &self,
-        py: Python<'_>,
-        name: &str,
-    ) -> PyResult<Option<(String, &'static str, bool)>> {
-        let verdict: Option<Verdict> = self.decide_node(py, name)?;
+    fn skip_check(&self, name: &str) -> PyResult<Option<(String, &'static str, bool)>> {
+        let verdict: Option<Verdict> = self.decide_node(name)?;
         let failed: bool = matches!(
             verdict,
             Some(Verdict::Skip {
@@ -490,8 +373,8 @@ impl BuildVerdicts {
     }
 
     /// Why the Python node `name`, which never became ready, did not run; records it as not run.
-    fn not_run(&self, py: Python<'_>, name: &str) -> PyResult<(String, &'static str, String)> {
-        if let Some(skip) = self.skip_node(py, name)? {
+    fn not_run(&self, name: &str) -> PyResult<(String, &'static str, String)> {
+        if let Some(skip) = self.skip_node(name)? {
             return Ok(skip);
         }
         let mut waited: Option<String> = None;
@@ -510,7 +393,7 @@ impl BuildVerdicts {
             )));
         };
         for id in ids_of(&self.python_ids, name) {
-            self.record_id(py, &id, Outcome::NotRun)?;
+            self.record_id(&id, Outcome::NotRun)?;
         }
         Ok((
             skip_reason(name_of(&upstream), SkipCause::NotRun),

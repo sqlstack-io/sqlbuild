@@ -30,6 +30,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_base::warehouse_access::models::KeptOutputs;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_relation_targets::build_project_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
@@ -461,20 +462,16 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let worker: Option<&WorkerBuild> = context.worker.as_deref();
     let upstream = worker.map_or(&[][..], WorkerBuild::upstream_outcomes);
     let python = Some((&lifecycle.graph, &loader_gates));
-    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
-        py,
-        BuildVerdicts::build(&plan_output, python, upstream)?
-            .reading_sources(&plan_output, (&adapter, &connection_config))?,
-    )?;
+    let mut built: BuildVerdicts = BuildVerdicts::build(&plan_output, python, upstream)?;
+    built.kept = KeptOutputs::new(&plan_output, (&adapter, &connection_config))?;
+    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(py, built)?;
     let ingress_names: Bound<'py, PyAny> =
         native_field(&lifecycle.plan, "ingress_python_node_names")?;
     if let Some(worker) = worker {
         let read_side = native_field(&lifecycle.plan, "read_side_python_node_names")?;
         let runs = ingress_names.try_iter()?.chain(read_side.try_iter()?);
         let names = runs.map(|name| name?.extract::<String>());
-        let held = verdicts
-            .get()
-            .seed(py, (upstream, worker.selection()), names)?;
+        let held = verdicts.get().seed((upstream, worker.selection()), names)?;
         worker.nodes_held_back(py, held)?;
     }
     let required: Bound<'py, PyAny> = call_with(
