@@ -1,0 +1,46 @@
+{
+  "description": "A nightly group stages customers, then builds orders and inventory from them, and retries twice, ten minutes apart, when it fails. Orders fails while staging and inventory succeed, so the group fails. Its retry waits out the delay and reruns only orders. When the retry succeeds the group's attempts stop there; when every retry fails, the second is the last.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    },
+    "inventory_job": {
+      "description": "Build inventory",
+      "selection": [
+        "inventory"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage, then build orders and inventory",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ],
+        "inventory_job": [
+          "staging_job"
+        ]
+      },
+      "on_failure": {
+        "retries": 2,
+        "retry_delay_seconds": 600
+      }
+    }
+  }
+}

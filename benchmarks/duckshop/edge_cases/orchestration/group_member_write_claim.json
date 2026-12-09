@@ -1,0 +1,38 @@
+{
+  "description": "A nightly group stages customers, then builds orders. While staging runs, a refresh of orders outside the group starts and takes orders. When the group's orders member starts, it waits for orders until the refresh ends, then takes it over and builds it; two runs never write orders at once.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    },
+    "orders_refresh_job": {
+      "description": "Refresh orders",
+      "selection": [
+        "orders"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": [
+        "customers",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      }
+    }
+  }
+}
