@@ -46,12 +46,12 @@ pub(crate) fn seed(
     seed_outcome(seed, defaults, target).ok()
 }
 
-/// The seed's namespace, or the message of the compile error resolving it.
+/// The seed's namespace, or the error resolving it.
 pub(crate) fn seed_outcome(
     seed: SeedSpec,
     defaults: ExpectedNamespace,
     target: Option<TargetSpec>,
-) -> Result<Namespace, String> {
+) -> Result<Namespace, AssemblyError> {
     let (name, database, schema) = seed;
     let (default_database, default_schema, seed_database, seed_schema) = defaults;
     seed_target(
@@ -70,10 +70,6 @@ pub(crate) fn seed_outcome(
         target.map(namespace_target).as_ref(),
         &template_inputs(&variables()),
     )
-    .map_err(|error| match error {
-        AssemblyError::CompileInput { message, .. } => message,
-        other => format!("{other:?}"),
-    })
 }
 
 /// The seed's namespace with `environment` set, and the reads its templates made.

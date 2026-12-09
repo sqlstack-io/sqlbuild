@@ -98,3 +98,10 @@ pub(crate) struct OptOutHelpTestCase {
     pub(crate) model_owned: bool,
     pub(crate) expected_help: &'static str,
 }
+
+/// A target template a seed cannot resolve, and the compile error naming why.
+pub(crate) struct SeedTargetErrorTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) target_schema: &'static str,
+    pub(crate) expected_message: &'static str,
+}

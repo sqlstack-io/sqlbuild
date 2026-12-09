@@ -1,10 +1,11 @@
+use crate::assembly::project::errors::AssemblyError;
 use crate::assembly::project::models::InputRead;
 use crate::assembly::project::tests::helpers::{
     all_valid, deps, namespace, seed, seed_outcome, seed_reads, source, valid,
 };
 use crate::assembly::project::tests::test_types::{
-    DepsTestCase, EnvironmentTestCase, SeedTestCase, SourceTestCase, SyntaxBatchTestCase,
-    SyntaxTestCase, keys,
+    DepsTestCase, EnvironmentTestCase, SeedTargetErrorTestCase, SeedTestCase, SourceTestCase,
+    SyntaxBatchTestCase, SyntaxTestCase, keys,
 };
 
 #[test]
@@ -254,15 +255,36 @@ fn given_model_sql_when_validating_syntax_then_matches_python_or_raises() {
 }
 
 #[test]
-fn given_a_target_template_naming_a_key_seeds_lack_when_resolving_then_the_error_names_it() {
-    let outcome = seed_outcome(
-        ("countries", None, None),
-        (Some("analytics"), Some("main"), None, None),
-        Some((None, Some("dev_${CTX:destination.schema}"), None)),
-    );
+fn given_target_templates_naming_keys_seeds_lack_when_resolving_then_the_error_names_the_key() {
+    let test_cases = [
+        SeedTargetErrorTestCase {
+            description: "a destination key, which a target template never reads",
+            target_schema: "dev_${CTX:destination.schema}",
+            expected_message: "target schema references unknown CTX key 'destination.schema'",
+        },
+        SeedTargetErrorTestCase {
+            description: "a key no node defines",
+            target_schema: "dev_${CTX:model.owner}",
+            expected_message: "target schema references unknown CTX key 'model.owner'",
+        },
+    ];
+    for test_case in test_cases {
+        let outcome = seed_outcome(
+            ("countries", None, None),
+            (Some("analytics"), Some("main"), None, None),
+            Some((None, Some(test_case.target_schema), None)),
+        );
 
-    let message = outcome.expect_err("an unknown context key must be refused");
-    assert!(message.contains("destination.schema"), "{message}");
+        assert_eq!(
+            outcome,
+            Err(AssemblyError::CompileInput {
+                message: test_case.expected_message.to_owned(),
+                help: None,
+            }),
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]
