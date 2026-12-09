@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use axum::Extension;
 use axum::extract::ConnectInfo;
 use reqwest::{Client, RequestBuilder};
 use serde_json::{Value, json};
@@ -9,7 +10,7 @@ use tower::ServiceExt;
 
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::models::{
-    ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
+    ApiAuthentication, HumanLogin, ServerFacts, TrustedProxyAuthentication, UnknownProxyUsers,
 };
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
@@ -71,6 +72,7 @@ pub(crate) async fn send_from_peer(
     request.extensions_mut().insert(ConnectInfo(peer));
     routes
         .with_state(store.clone())
+        .layer(Extension(ServerFacts::default()))
         .oneshot(request)
         .await
         .expect("response")
