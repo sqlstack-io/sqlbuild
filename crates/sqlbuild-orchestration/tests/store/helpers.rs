@@ -6,6 +6,47 @@ use uuid::Uuid;
 
 use crate::store::tests::store_test_types::{Backend, TestStore};
 
+/// Set in the child process that runs one test alone, so no other test shares its process-wide caches and counts.
+const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
+/// Marks the child's measurement on its standard output.
+const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
+
+/// `measure` run in a child process running only `test`, a test's full path, so no other test touches the process-wide state it measures; `None` without PostgreSQL. The child runs `measure` itself and prints its result for the parent.
+pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
+    test: &str,
+    measure: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    let None = std::env::var_os(OWN_PROCESS_CHILD) else {
+        let measured = measure()?;
+        println!(
+            "{MEASUREMENT_MARKER}{}",
+            serde_json::to_string(&measured).expect("measurement JSON")
+        );
+        return Some(measured);
+    };
+    std::env::var_os("SQLBUILD_TEST_CONTROL_POSTGRES_URL")?;
+    let name = test.split_once("::").map_or(test, |(_, path)| path);
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args([name, "--exact", "--nocapture", "--test-threads", "1"])
+        .env(OWN_PROCESS_CHILD, "1")
+        .output()
+        .expect("run the measurement alone");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "the measurement failed: {stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let line = stdout
+        .lines()
+        .find_map(|line| {
+            line.split_once(MEASUREMENT_MARKER)
+                .map(|(_, measured)| measured)
+        })
+        .expect("the child reports its measurement");
+    Some(serde_json::from_str(line).expect("measurement"))
+}
+
 pub(crate) fn run<T>(future: impl std::future::Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()

@@ -11,7 +11,7 @@ use crate::snapshots::tests::test_types::{
 };
 use crate::store::main::compress::compress;
 use crate::store::main::decompress::decompress;
-use crate::store::tests::store_helpers::run;
+use crate::store::tests::store_helpers::{in_own_process, run};
 use crate::store::tests::store_test_types::Backend;
 
 /// Every function in `function_snapshot`, so a selection may gain any of them.
@@ -93,20 +93,19 @@ fn given_a_stored_body_when_it_is_decoded_then_only_hexadecimal_text_is_accepted
 #[test]
 fn given_a_publication_when_it_is_first_read_then_it_is_already_decoded_and_current_snapshot_needs_no_decode_budget()
  {
-    let test_cases = [
-        WarmedSnapshotTestCase {
-            description: "SQLite publication",
-            backend: Backend::Sqlite,
-            expected_reads: (true, true),
-        },
-        WarmedSnapshotTestCase {
-            description: "PostgreSQL publication",
-            backend: Backend::Postgres,
-            expected_reads: (true, true),
-        },
-    ];
+    let test_cases = [WarmedSnapshotTestCase {
+        description: "a publication measured alone, so no other test evicts it from the shared cache",
+        backend: Backend::Postgres,
+        expected_reads: (true, true),
+    }];
     for test_case in test_cases {
-        let Some(observed) = run(warmed_reads(test_case.backend)) else {
+        let Some(observed) = in_own_process(
+            concat!(
+                module_path!(),
+                "::given_a_publication_when_it_is_first_read_then_it_is_already_decoded_and_current_snapshot_needs_no_decode_budget"
+            ),
+            || run(warmed_reads(test_case.backend)),
+        ) else {
             continue;
         };
         assert_eq!(

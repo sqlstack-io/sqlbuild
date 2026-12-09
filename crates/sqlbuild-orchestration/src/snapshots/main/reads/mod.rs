@@ -17,4 +17,3 @@ pub mod snapshot_cell;
 pub(crate) mod snapshot_database_files;
 pub mod snapshot_files_kept;
 pub(crate) mod snapshot_nodes;
-pub(crate) mod warm_snapshot_nodes;

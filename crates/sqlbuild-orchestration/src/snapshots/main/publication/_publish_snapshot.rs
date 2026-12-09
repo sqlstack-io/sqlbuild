@@ -1,4 +1,4 @@
-//! Publish a complete generation and its current pointer in one transaction, then decode it for its first reader in the background.
+//! Publish a complete generation and its current pointer in one transaction.
 
 use std::collections::BTreeMap;
 
@@ -9,7 +9,6 @@ use crate::declarations::main::publish_definitions::publish_definitions;
 use crate::declarations::main::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::_helpers::publication::{store_changes, store_nodes};
-use crate::snapshots::main::reads::warm_snapshot_nodes::warm_snapshot_nodes;
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -100,6 +99,5 @@ pub(crate) async fn publish_snapshot_with_defaults(
         .changes
         .insert(Change::Snapshot(input.location_id, input.target.clone()));
     commit(transaction).await?;
-    warm_snapshot_nodes(store, record.snapshot_id);
     Ok(record)
 }
