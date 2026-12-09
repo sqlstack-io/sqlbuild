@@ -67,7 +67,7 @@ pub fn attach_checks<'py>(
         scan_cache.call_method0("save")?;
         Ok(attached)
     })?;
-    let (audits, audit_diagnostics) = attach_audits(
+    let audits = attach_audits(
         native_project,
         items(discovered_inputs, "audit_files")?
             .into_iter()
@@ -79,9 +79,8 @@ pub fn attach_checks<'py>(
         diagnostic_settings(discovered_inputs, source_inputs)?.extract()?;
     let (orphans, descriptions, cursors) =
         resource_diagnostics(&native_project.borrow(), py, &settings)?;
-    let diagnostics: Vec<Bound<'py, PyAny>> = audit_diagnostics
+    let diagnostics: Vec<Bound<'py, PyAny>> = orphans
         .into_iter()
-        .chain(orphans)
         .chain(descriptions)
         .chain(cursors)
         .collect();

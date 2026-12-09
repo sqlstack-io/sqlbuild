@@ -108,7 +108,7 @@ def test_given_source_when_compiling_then_native_project_holds_its_attached_entr
             source_yml=(
                 "sources:\n"
                 "  - name: raw_orders\n"
-                "    audits:\n      - unique:\n          column: order_id\n"
+                "    audits:\n      - unique:\n          columns: [order_id]\n"
                 "    columns:\n"
                 "      - name: order_id\n        type: INTEGER\n        nullable: false\n"
                 "        description: Order in ${region}.\n"

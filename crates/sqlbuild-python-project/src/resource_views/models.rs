@@ -506,11 +506,11 @@ pub struct SourceHandles {
     pub usages: Py<PyTuple>,
 }
 
-/// What a source declares about its keys: its column facts and `(audit, column argument)` rows.
+/// What a source declares about its keys: its column facts and `(audit, key columns)` rows.
 #[derive(Debug)]
 pub struct SourceKeyFacts {
     pub columns: Vec<SchemaColumnFact>,
-    pub audits: Vec<(String, Option<String>)>,
+    pub audits: Vec<(String, Vec<String>)>,
 }
 
 /// A source record's key facts and entries, each built once from its Python values.

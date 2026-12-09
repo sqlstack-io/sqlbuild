@@ -40,6 +40,7 @@ MODEL (
 ```
 
 See [Audits](../audits.md) for built-in audits, custom audits, arguments, severity, and incremental run scope.
+A column can also declare `key primary` or `references`; see [Declared keys](keys.md).
 
 In incremental and snapshot models, an inline column can also declare `migrate_from <old column>` to rename the existing warehouse column in place and keep its history. See [Column migrations](column-migrations.md). Reusable `SCHEMA()` declarations don't accept `migrate_from`; a bound model adds it to an inherited column in its own header.
 

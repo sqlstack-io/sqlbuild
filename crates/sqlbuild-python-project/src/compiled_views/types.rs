@@ -28,5 +28,5 @@ pub type RelationKeyTuple = (
     bool,
     Option<Vec<String>>,
     Vec<(String, Vec<String>, bool)>,
-    Vec<(String, Option<String>)>,
+    Vec<(String, Vec<String>)>,
 );

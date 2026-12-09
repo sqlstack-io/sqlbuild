@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 
 use crate::input_loops::_helpers::resources::audit_loop::model_owner;
 use crate::input_loops::_helpers::resources::audit_loop::resource_owner;
@@ -77,9 +77,11 @@ pub(crate) fn attach_functions(
             .run_functions(host.bind(py), rows, settings, &models)?;
     let count: usize = attached.len();
     let first: usize = project.borrow_mut().extend_functions(attached);
-    Ok((first..first + count)
-        .map(|index| NativeFunctionInput::new(project.clone().unbind(), index))
-        .collect())
+    Ok(appended_views(
+        project,
+        first..first + count,
+        NativeFunctionInput::new,
+    ))
 }
 
 /// Attach every SQL test case, then every scenario, with the kept loop.
@@ -119,28 +121,37 @@ pub(crate) fn attach_sql_tests(
     )
 }
 
-/// Attach singular, then resource-attached, audits; return views and override warnings.
+/// Attach singular, then resource-attached, audits, and return a view of each.
 pub(crate) fn attach_audits<'py>(
     project: &Bound<'py, NativeCompiledProject>,
     files: Vec<AuditFileRow>,
     settings: AuditSettings,
-) -> PyResult<(Vec<NativeAuditInput>, Vec<Bound<'py, PyAny>>)> {
+) -> PyResult<Vec<NativeAuditInput>> {
     let py: Python<'py> = project.py();
     let (model_loop, host) = project.borrow().attachment_loop(py)?;
     let model_loop: &Bound<'_, NativeModelLoop> = model_loop.bind(py).cast()?;
     let owners: Vec<AttachmentOwner<'py>> = attachment_owners(&project.borrow(), py)?;
-    let (attached, shadows) =
-        model_loop
-            .get()
-            .run_audits(host.bind(py), &files, owners, &settings)?;
+    let attached = model_loop
+        .get()
+        .run_audits(host.bind(py), &files, owners, &settings)?;
     let count: usize = attached.len();
     let first: usize = project.borrow_mut().extend_audits(attached);
-    Ok((
-        (first..first + count)
-            .map(|index| NativeAuditInput::new(project.clone().unbind(), index))
-            .collect(),
-        shadows,
+    Ok(appended_views(
+        project,
+        first..first + count,
+        NativeAuditInput::new,
     ))
+}
+
+/// A view of each record the project just appended at `indexes`.
+fn appended_views<T>(
+    project: &Bound<'_, NativeCompiledProject>,
+    indexes: std::ops::Range<usize>,
+    view: fn(Py<NativeCompiledProject>, usize) -> T,
+) -> Vec<T> {
+    indexes
+        .map(|index| view(project.clone().unbind(), index))
+        .collect()
 }
 
 /// Each schema-attached model, then each source and seed, with the audits attached to it.
