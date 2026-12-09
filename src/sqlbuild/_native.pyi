@@ -7096,6 +7096,7 @@ class JanitorCommandRequest(NativeRecord):
     as_target: str | None
     verbose: bool
     json_output: bool
+    discovered_inputs: DiscoveredProjectInputs | None
     def __init__(
         self,
         project_dir: Path | None,
@@ -7109,6 +7110,7 @@ class JanitorCommandRequest(NativeRecord):
         as_target: str | None = None,
         verbose: bool = False,
         json_output: bool = False,
+        discovered_inputs: DiscoveredProjectInputs | None = None,
     ) -> None: ...
 
 class LoadCommandRequest(NativeRecord):

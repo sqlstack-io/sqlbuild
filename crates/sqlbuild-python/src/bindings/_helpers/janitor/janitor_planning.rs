@@ -175,12 +175,6 @@ fn review_schema_candidates<'py>(
 }
 
 /// The plan for a project whose target schemas list nothing beyond query-diff artifacts.
-/// Publish the warehouse reads that began at `started` as the run's inspection, and when they ended.
-fn inspected_since(py: Python<'_>, started: Instant) -> PyResult<Instant> {
-    publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
-    Ok(Instant::now())
-}
-
 fn artifact_only_plan<'py>(
     (project, warehouse): (&Bound<'py, PyAny>, &Warehouse<'py>),
     settings: &JanitorSettings,
@@ -264,7 +258,8 @@ pub(crate) fn build_plan<'py>(
             &prune_schemas,
             settings.state_history_versions,
         )?;
-        let inspected: Instant = inspected_since(py, started)?;
+        publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
+        let inspected: Instant = Instant::now();
         return Ok((
             artifact_only_plan(
                 (project, warehouse),
@@ -294,7 +289,8 @@ pub(crate) fn build_plan<'py>(
             completed(inspection, target_schemas.len())?;
             Ok((facts, prunes))
         })?;
-    let inspected: Instant = inspected_since(py, started)?;
+    publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
+    let inspected: Instant = Instant::now();
     let old_names: OldNamePlanning<'py> = plan_old_name_views(
         (project, warehouse),
         (&managed, &facts.relations),

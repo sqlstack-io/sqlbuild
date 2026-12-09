@@ -3,10 +3,9 @@
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::invocation_phases::constants::{
-    CONNECTED_PHASE, PLANNED_PHASE, STARTED_EXECUTION_PHASE,
-};
+use sqlbuild_python_base::invocation_phases::constants::PLANNED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::publish_started_execution::publish_started_execution;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -191,14 +190,6 @@ pub(crate) fn connect_janitor_warehouse<'py>(
     match connected {
         Ok(connection) => {
             connection_timing(&progress, "on_connection_complete", started)?;
-            publish_invocation_phase(
-                py,
-                &InvocationPhase {
-                    count: Some(1),
-                    name: Some(compiled.adapter_name.str()?.extract()?),
-                    ..phase_since(CONNECTED_PHASE, started)
-                },
-            )?;
             Ok(connection)
         }
         Err(error) => {
@@ -318,6 +309,7 @@ pub(crate) fn build_janitor_execution_plan<'py>(
                 py,
                 &InvocationPhase {
                     count: Some(i64::try_from(candidates).unwrap_or(i64::MAX)),
+                    name: Some(format!("{candidates} selected")),
                     ..phase_since(PLANNED_PHASE, inspected)
                 },
             )?;
@@ -381,14 +373,7 @@ pub(crate) fn execute_janitor_cleanup<'py>(
         &native_field(invocation, "selected_target")?,
     )?
     .limit;
-    publish_invocation_phase(
-        py,
-        &InvocationPhase {
-            phase: STARTED_EXECUTION_PHASE,
-            count: Some(concurrency),
-            ..InvocationPhase::default()
-        },
-    )?;
+    publish_started_execution(py, concurrency)?;
     let connection_progress: Bound<'py, PyAny> = Bound::new(
         py,
         ConnectionProgressReporter::new(
