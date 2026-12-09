@@ -322,3 +322,22 @@ pub(crate) fn key_arguments(
     ));
     Ok(derived)
 }
+
+/// The names a list argument holds, or `None` when it is absent or holds something else.
+pub(crate) fn listed<'a>(
+    arguments: &'a [(String, ArgumentValue)],
+    argument: &str,
+) -> Option<Vec<&'a str>> {
+    let (_, ArgumentValue::List(items) | ArgumentValue::Tuple(items)) =
+        arguments.iter().find(|(name, _)| name == argument)?
+    else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|item| match item {
+            ArgumentValue::Text(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
+}

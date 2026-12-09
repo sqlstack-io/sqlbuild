@@ -53,6 +53,8 @@ pub(super) struct DeclaredKeysTestCase {
     pub(super) description: &'static str,
     pub(super) columns: Value,
     pub(super) keys: Value,
+    /// The columns a bound `model_schema` declares.
+    pub(super) inherited: &'static [&'static str],
     /// `primary=a+b fk=a+b->to(c+d) ...`, or the first error and its help.
     pub(super) expected_keys: &'static str,
 }

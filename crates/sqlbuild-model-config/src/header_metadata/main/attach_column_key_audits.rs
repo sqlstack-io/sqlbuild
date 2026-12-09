@@ -12,9 +12,9 @@ pub fn attach_column_key_audits<N: AuthoredNode>(
     columns: Vec<ParsedColumn<N>>,
     keys: &N,
     vocabulary: &KeyVocabulary<N>,
-    (path, label): (&str, &str),
+    (path, label, inherited): (&str, &str, &[String]),
 ) -> Result<(Vec<ParsedColumn<N>>, DeclaredKeys), ConfigError> {
-    let declared: DeclaredKeys = declared_keys(&columns, keys, (path, label))?;
+    let declared: DeclaredKeys = declared_keys(&columns, keys, (path, label, inherited))?;
     let mut attached: Vec<ParsedColumn<N>> = Vec::with_capacity(columns.len());
     for mut column in columns {
         let name: String = column.name.text().unwrap_or_default();

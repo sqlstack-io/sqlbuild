@@ -47,7 +47,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             customer_rows=CLEAN_ORDER_KEY_CUSTOMERS,
             order_rows=f"{CLEAN_ORDER_KEY_ORDERS}, (4, 'us', 7)",
             expected_exit_code=1,
-            expected_failed_audits=("relationships__region__customer_id",),
+            expected_failed_audits=("relationships__region__customer_id__customers",),
             expected_order_key_audit_runs=1,
         ),
         DeclaredKeysBuildE2ETestCase(

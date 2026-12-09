@@ -30,6 +30,7 @@ use crate::input_loops::_helpers::model::model_loop_inputs::present;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::DeclaredColumns;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::ModelSchema;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::merged_columns;
+use crate::input_loops::_helpers::model_loop::model_loop_schema::schema_column_names;
 use crate::input_loops::_helpers::model_loop::model_loop_schema::schema_enums;
 use sqlbuild_discovery::model_files::models::{HeaderFacts, NativeColumn};
 use sqlbuild_python_base::compile_driver::constants::NATIVE_HEADER_COLUMNS;
@@ -57,7 +58,6 @@ const AUDIT_FACTORIES_KEY: &str = "audit_factories";
 const KEYS_KEY: &str = "keys";
 const STRIP_METHOD: &str = "strip";
 const ENUMS_FIELD: &str = "enums";
-const NAME_FIELD: &str = "name";
 
 /// What a model's header schema entry is attached from.
 pub(crate) struct HeaderSource<'a, 'py> {
@@ -147,13 +147,22 @@ pub(crate) fn header_schema<'py>(
     let keys_node = config_node_of(&typed, KEYS_KEY)?;
     let vocabulary = key_vocabulary();
     let vocabulary = vocabulary.borrowed();
-    let site: (&str, &str) = (source.relative_path, "model");
+    let inherited: Vec<String> = match source.schema {
+        Some(schema) => schema_column_names(schema)?,
+        None => Vec::new(),
+    };
+    let site: (&str, &str, &[String]) = (source.relative_path, "model", &inherited);
     let (parsed_columns, declared_keys) = metadata
         .columns
         .and_then(|parsed| attach_column_key_audits(parsed, &keys_node.as_ref(), &vocabulary, site))
         .map_err(|error| raised_config_error(py, error))?;
     if let Some(schema) = source.schema {
-        reject_inherited_primary_key(context, source, schema, &declared_keys.primary)?;
+        reject_inherited_primary_key(
+            context,
+            source,
+            (&schema.name, &inherited),
+            &declared_keys.primary,
+        )?;
     }
     let model_path: &Bound<'py, PyAny> = &source.model_file.path_objects(py)?.1;
     let local_columns: DeclaredColumns = match native {
@@ -183,7 +192,9 @@ pub(crate) fn header_schema<'py>(
         .map_err(|error| raised_config_error(py, error))?;
     let parsed_audits = metadata
         .audits
-        .and_then(|parsed| attach_model_key_audits(parsed, &keys_node.as_ref(), &vocabulary, site))
+        .and_then(|parsed| {
+            attach_model_key_audits(parsed, &keys_node.as_ref(), &vocabulary, (site.0, site.1))
+        })
         .map_err(|error| raised_config_error(py, error))?;
     let references: Vec<String> = match factories {
         Some(_) => {
@@ -351,16 +362,15 @@ fn description(
 fn reject_inherited_primary_key(
     context: &LoopContext<'_, '_>,
     source: &HeaderSource<'_, '_>,
-    schema: &ModelSchema<'_>,
+    (schema, inherited): (&str, &[String]),
     primary: &[String],
 ) -> PyResult<()> {
-    for column in native_field(&schema.declaration, COLUMNS_KEY)?.try_iter()? {
-        let name: String = native_field(&column?, NAME_FIELD)?.extract()?;
-        if primary.iter().any(|key| key.eq_ignore_ascii_case(&name)) {
+    for name in inherited {
+        if primary.iter().any(|key| key.eq_ignore_ascii_case(name)) {
             let message: String = format!(
-                "{} model primary key column '{name}' comes from schema '{}'; a primary key must \
-                 be one of the model's own columns",
-                source.relative_path, schema.name
+                "{} model primary key column '{name}' comes from schema '{schema}'; a primary key \
+                 must be one of the model's own columns",
+                source.relative_path
             );
             return Err(compile_error(context.classes, &message, None));
         }

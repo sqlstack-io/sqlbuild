@@ -6,11 +6,11 @@ use crate::header_metadata::_helpers::text::Site;
 use crate::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use crate::types::AuthoredNode;
 
-/// The keys `columns` and the `keys` block declare, refusing a second or ambiguous primary key.
+/// The keys `columns` and the `keys` block declare; `inherited` names the bound schema's columns.
 pub(crate) fn declared_keys<N: AuthoredNode>(
     columns: &[ParsedColumn<N>],
     keys: &N,
-    (path, label): (&str, &str),
+    (path, label, inherited): (&str, &str, &[String]),
 ) -> Result<DeclaredKeys, ConfigError> {
     let site = Site {
         path,
@@ -20,6 +20,7 @@ pub(crate) fn declared_keys<N: AuthoredNode>(
     let declared: Vec<String> = columns
         .iter()
         .map(|column| column.name.text().unwrap_or_default())
+        .chain(inherited.iter().cloned())
         .collect();
     let block: Vec<(N, N)> = block_entries(keys, site)?;
     Ok(DeclaredKeys {

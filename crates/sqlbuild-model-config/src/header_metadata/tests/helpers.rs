@@ -184,7 +184,8 @@ pub(super) fn family(pattern: Option<&'static str>) -> Value {
 }
 
 /// The keys a MODEL header declares as one line, or its first error with `| help`.
-pub(super) fn keys_summary(columns: &Value, keys: &Value) -> String {
+pub(super) fn keys_summary(columns: &Value, keys: &Value, inherited: &[&str]) -> String {
+    let inherited: Vec<String> = inherited.iter().map(|name| (*name).to_owned()).collect();
     let request = ColumnRequest {
         path: MODEL_PATH,
         label: "model",
@@ -196,7 +197,7 @@ pub(super) fn keys_summary(columns: &Value, keys: &Value) -> String {
             crate::header_metadata::_helpers::declared_keys::declared_keys(
                 &parsed,
                 keys,
-                (MODEL_PATH, "model"),
+                (MODEL_PATH, "model", &inherited),
             )
         })
         .map_or_else(
@@ -247,7 +248,7 @@ pub(super) fn key_audits_summary(columns: &Value, audits: &Value, keys: &Value) 
                 parsed,
                 keys,
                 &vocabulary,
-                (MODEL_PATH, "model"),
+                (MODEL_PATH, "model", &[]),
             )?;
         let model_audits =
             crate::header_metadata::main::attach_model_key_audits::attach_model_key_audits(

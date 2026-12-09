@@ -77,7 +77,11 @@ pub(crate) fn attach_functions(
             .run_functions(host.bind(py), rows, settings, &models)?;
     let count: usize = attached.len();
     let first: usize = project.borrow_mut().extend_functions(attached);
-    Ok(appended_views(project, first..first + count, NativeFunctionInput::new))
+    Ok(appended_views(
+        project,
+        first..first + count,
+        NativeFunctionInput::new,
+    ))
 }
 
 /// Attach every SQL test case, then every scenario, with the kept loop.
@@ -132,7 +136,11 @@ pub(crate) fn attach_audits<'py>(
         .run_audits(host.bind(py), &files, owners, &settings)?;
     let count: usize = attached.len();
     let first: usize = project.borrow_mut().extend_audits(attached);
-    Ok(appended_views(project, first..first + count, NativeAuditInput::new))
+    Ok(appended_views(
+        project,
+        first..first + count,
+        NativeAuditInput::new,
+    ))
 }
 
 /// A view of each record the project just appended at `indexes`.
