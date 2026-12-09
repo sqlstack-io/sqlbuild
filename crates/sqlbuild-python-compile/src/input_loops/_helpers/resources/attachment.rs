@@ -37,6 +37,7 @@ use sqlbuild_python_project::compiled_project::models::ScenarioRow;
 use sqlbuild_python_project::compiled_project::models::TestBlockRow;
 use sqlbuild_python_project::compiled_project::models::TestFileRow;
 use sqlbuild_python_project::compiled_project::types::LoaderRow;
+use sqlbuild_python_project::compiled_project::types::RunContext;
 use sqlbuild_python_project::compiled_project::types::SourceRow;
 use sqlbuild_python_project::compiled_project::types::TestCaseRow;
 use sqlbuild_python_project::sql_test_glue::constants::SQL_TEST_CTE_SCAN_ALGORITHM;
@@ -161,6 +162,7 @@ pub(crate) fn attach_resources<'py>(
                 "discovered_inputs",
                 "native_project",
                 "settings",
+                "run",
                 "no_sql_validation",
                 "python_functions_inherit_default_namespace",
             ],
@@ -175,6 +177,7 @@ pub(crate) fn attach_resources<'py>(
         Bound<'py, PyAny>,
         String,
     ) = arguments.value("settings")?.extract()?;
+    let run: RunContext = arguments.value("run")?.extract()?;
     let no_sql_validation: bool = arguments.flag("no_sql_validation")?;
     let python_functions_inherit_default_namespace: bool =
         arguments.flag("python_functions_inherit_default_namespace")?;
@@ -209,6 +212,7 @@ pub(crate) fn attach_resources<'py>(
                 either(&defaults, ("function_schema", "schema"))?,
             ),
             target: target_namespace(&target_config)?,
+            run,
             inherit: python_functions_inherit_default_namespace,
             kind: function_kind.unbind(),
             dataframe: native_field(&defaults, "function_dataframe")?.extract()?,
