@@ -188,6 +188,25 @@
 	let scaleRect = $state<DOMRectReadOnly>();
 	const scaleW = $derived(scaleRect?.width ?? 0);
 	const labelEvery = $derived(scaleW ? Math.max(1, Math.ceil((ticks.length * 44) / scaleW)) : 1);
+	// A tick's label sits to the right of its tick (an hour about 37px wide, a 7d day such as "Wed 30" about 46px) and
+	// the Now tag is centred on now (about 34px), so a label that would run into the tag or past the right edge is left out.
+	const labelled = $derived.by(() => {
+		const step = WINDOWS[windowKey].tick;
+		const every = labelEvery;
+		const at = nowPct;
+		const w = scaleW;
+		const labelW = windowKey === '7d' ? 46 : 37;
+		const out: typeof ticks = [];
+		for (const t of ticks) {
+			if (Math.round(t.t / step) % every !== 0) continue;
+			const p = pct(t.t);
+			const x = (p / 100) * w;
+			const now = (at / 100) * w;
+			const fits = w ? x < w - labelW && (x < now - 17 - labelW || x > now + 18) : p < 97 && Math.abs(p - at) > 3;
+			if (fits) out.push(t);
+		}
+		return out;
+	});
 	let hover = $state<{ run: Bar; x: number; y: number } | null>(null);
 	const clock = (t: number) =>
 		new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -231,7 +250,7 @@
 					{/if}
 				</div>
 				<div class="ticks">
-					{#each ticks.filter((t) => Math.round(t.t / WINDOWS[windowKey].tick) % labelEvery === 0 && pct(t.t) < 97 && Math.abs(pct(t.t) - nowPct) > 3) as t (t.t)}<span style:left="{pct(t.t)}%">{t.label}</span>{/each}
+					{#each labelled as t (t.t)}<span style:left="{pct(t.t)}%">{t.label}</span>{/each}
 					{#if nowPct >= 0 && nowPct <= 100}<em class="now-tag" style:left="{nowPct}%">Now</em>{/if}
 				</div>
 			</div>
