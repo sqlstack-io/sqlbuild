@@ -48,6 +48,21 @@ pub(crate) fn scan_line(state: &LocationMetadataSync, scans: usize) -> String {
     )
 }
 
+/// One page's read in the location's log, e.g. `Warehouse history page: fingerprints, 2,000 rows, 1,840 KB in 3.2 s`.
+pub(crate) fn page_line(
+    state: &LocationMetadataSync,
+    (rows, bytes): (u64, u64),
+    elapsed: std::time::Duration,
+) -> String {
+    format!(
+        "Warehouse history page: {}, {}, {} KB in {:.1} s\n",
+        state.kind().as_str().replace('_', " "),
+        rows_text(rows),
+        format_thousands(i128::from(bytes.div_ceil(1000))),
+        elapsed.as_secs_f64()
+    )
+}
+
 /// Where a sync has got to; a clean report of the last table's last page completes it.
 pub(crate) fn sync_progress(state: &LocationMetadataSync, clean: bool) -> WarehouseSyncProgress {
     let kinds = (state.locations.len() * WarehouseHistoryKind::ALL.len()) as u64;
@@ -75,13 +90,13 @@ pub(crate) fn rows_text(rows: u64) -> String {
     )
 }
 
-/// When the next safety sync is due once this report's page completes the sync; `None` without a timed one.
+/// When the next safety sync is due once this report's clean page completes the sync; `None` without a timed one.
 pub(crate) fn completed_sync_next_at(
     state: &LocationMetadataSync,
-    failure: Option<WarehouseSyncFailure>,
+    clean: bool,
     now: DateTime<Utc>,
 ) -> Option<DateTime<Utc>> {
-    let completes = sync_progress(state, failure.is_none()).completed;
+    let completes = sync_progress(state, clean).completed;
     completes.then(|| safety_sync_at(state, now)).flatten()
 }
 
@@ -111,10 +126,11 @@ pub(crate) fn metadata_health_of(
     now: DateTime<Utc>,
 ) -> LocationHealth {
     let halted: bool = read.is_some_and(|(_, halts)| halts);
+    let clean: bool = failure.is_none() && read.is_none();
     let next_sync_at = if halted {
         safety_sync_at(state, now)
     } else {
-        completed_sync_next_at(state, failure, now)
+        completed_sync_next_at(state, clean, now)
     };
     let read_failure = read.and_then(|(read, _)| read.cause());
     let waits: u64 = state
@@ -141,7 +157,7 @@ pub(crate) fn metadata_health_of(
             .map(|(read, _)| read.reason().chars().take(METADATA_ERROR_CHARS).collect()),
         progress: Some(WarehouseSyncProgress {
             halted,
-            ..sync_progress(state, failure.is_none())
+            ..sync_progress(state, clean)
         }),
         next_sync_at,
         mirrored_records: state.progress.scan_mirrored,

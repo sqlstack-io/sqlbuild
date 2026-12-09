@@ -522,6 +522,8 @@ class SinceSelectionE2ETestCase:
     expected_fragments: tuple[str, ...]
     unexpected_fragments: tuple[str, ...] = field(default_factory=tuple)
     deletions: tuple[str, ...] = field(default_factory=tuple)
+    # Files the base commit has besides the since project's own.
+    base_files: Mapping[str, str] = field(default_factory=dict)
     # The git command run after the edits; `commit --all` makes them part of HEAD.
     git_after_edits: tuple[str, ...] = ("status", "--short")
 

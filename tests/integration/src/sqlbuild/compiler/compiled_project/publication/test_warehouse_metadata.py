@@ -1435,7 +1435,9 @@ def test_given_fingerprint_history_when_read_in_isolated_pages_then_legacy_retri
             assert predecessor.execute("PRAGMA journal_mode=DELETE").fetchone() == (journal_mode,)
     pages: list[dict[str, Any]] = [page()]
     while pages[-1]["next_after"] is not None:
-        assert len(pages[-1]["next_after"]) == 13
+        assert len(pages[-1]["next_after"]) == 11, (
+            "the cursor leaves out the encoded definition and metadata"
+        )
         pages.append(page(pages[-1]["next_after"]))
         assert len(pages) < 4
     assert tuple(len(item["records"]) for item in pages) == (

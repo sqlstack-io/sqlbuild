@@ -46,9 +46,10 @@ const SOURCE_SHAPE_FIELDS: [&str; 3] = ["columns", "contract", "type_enforcement
 /// Project-local adapter modules.
 const ADAPTERS_DIRECTORY: &str = sqlbuild_core::constants::ADAPTERS_PATH;
 /// Project configuration fields that other nodes fingerprint, or that do not shape compiled SQL.
-const PROJECT_CONFIG_ELSEWHERE: [&str; 12] = [
+const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
     "name",
     "settings",
+    "setting_keys",
     "vars",
     "defaults",
     "path_defaults",
@@ -62,7 +63,7 @@ const PROJECT_CONFIG_ELSEWHERE: [&str; 12] = [
 ];
 const LOCAL_CONFIG_ELSEWHERE: [&str; 4] = ["settings", "setting_overrides", "vars", "scenario"];
 /// Settings that tune how a run executes or validates, not what a node computes.
-const RUNTIME_SETTINGS: [&str; 14] = [
+const RUNTIME_SETTINGS: [&str; 15] = [
     "sql_analysis",
     "require_sql_analysis",
     "allow_warehouse_round_trips",
@@ -74,10 +75,13 @@ const RUNTIME_SETTINGS: [&str; 14] = [
     "scenario_timeout_seconds",
     "delta_compile",
     "ignore_audit_failures",
+    "run_tests",
     "record_run_host",
     "test_run_on",
     "scenario_run_on",
 ];
+/// Target settings that tune how a run executes, not what its nodes compute.
+const TARGET_RUNTIME_SETTINGS: [&str; 1] = ["run_tests"];
 const PYTHON_SUFFIX: &str = ".py";
 /// Discovered Python node collections, in `PYTHON_NODE_KINDS` order.
 const PYTHON_NODE_COLLECTIONS: [&str; 3] =
@@ -385,11 +389,11 @@ fn connection_node(
     let mut parts: Vec<String> = vec![
         fingerprints.canonical_digest(
             &native_field(discovered, "project_config")?,
-            (&PROJECT_CONFIG_ELSEWHERE, &[]),
+            (&PROJECT_CONFIG_ELSEWHERE, &TARGET_RUNTIME_SETTINGS),
         )?,
         fingerprints.canonical_digest(
             &native_field(discovered, "local_config")?,
-            (&LOCAL_CONFIG_ELSEWHERE, &[]),
+            (&LOCAL_CONFIG_ELSEWHERE, &TARGET_RUNTIME_SETTINGS),
         )?,
         text_of(&native_field(project, "effective_target_name")?)?,
     ];

@@ -87,8 +87,12 @@ const JOBS: [string, number, number, string, string[]][] = [
 	['marts_weekly_rebuild', 1 / 7, 72, 'Large', ['marts', 'intermediate']],
 	['forecasts_daily', 1, 7.5, 'Medium', ['ml/scoring', 'finance/revenue']],
 	['suppliers_weekly', 1 / 7, 3.1, 'Small', ['staging/partners']],
-	['data_quality', 4, 0.6, 'Small', ['python/checks', 'marts/core']]
+	['data_quality', 4, 0.6, 'Small', ['python/checks', 'marts/core']],
+	['pricing_rebuild', 1, 0.01, 'Large', ['intermediate/pricing']],
+	['partner_feeds_reconciliation_hourly_backfill', 24, 0.3, 'Large', ['staging/partners/feeds']]
 ];
+/** Jobs whose runs in the last 4 days cost this many times more: one from almost nothing, one with a long name. */
+const JUMPS: Record<string, number> = { pricing_rebuild: 2000, partner_feeds_reconciliation_hourly_backfill: 8 };
 /** What runs started by hand or from the CLI built. */
 const MANUAL_FOLDERS = ['marts/core', 'intermediate/pricing'];
 /** Credits an hour by size, for warehouse time. */
@@ -142,7 +146,7 @@ function build(now: number) {
 	for (const [job, perDay, credits, size] of JOBS) {
 		const every = 86_400_000 / perDay;
 		for (let at = start + rand() * every; at < now; at += every) {
-			const noisy = credits * (0.7 + rand() * 0.6) * (rand() < 0.01 ? 5 + rand() * 4 : 1) * (at > now - 9 * 86_400_000 && job === 'events_hourly' ? 1.45 : 1);
+			const noisy = credits * (0.7 + rand() * 0.6) * (rand() < 0.01 ? 5 + rand() * 4 : 1) * (at > now - 9 * 86_400_000 && job === 'events_hourly' ? 1.45 : 1) * (at > now - 4 * 86_400_000 ? (JUMPS[job] ?? 1) : 1);
 			const roll = rand();
 			const status: RunStatus = now - at < every && now - at < 1_200_000 ? 'running' : roll < 0.06 ? 'failed' : 'success';
 			const spent = status === 'failed' ? noisy * 0.3 : noisy;

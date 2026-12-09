@@ -1,20 +1,11 @@
 //! The verbose build execution context.
 
+use crate::build_command::_helpers::run_mode::run_mode;
 use crate::build_command::_helpers::text::{display_value, sanitize};
 use crate::build_command::constants::{CONTEXT_LABEL_WIDTH, NOT_SET};
 use crate::build_command::models::RunContextFacts;
 use crate::cli_text::models::{CliDocument, CliStyle, NamedWarehouseText, WarehousePlacement};
 use crate::number_text::main::format_thousands::format_thousands;
-
-/// `true`, the nodes of the named jobs that rebuild theirs from scratch, or `false`.
-fn full_refresh(facts: &RunContextFacts) -> String {
-    match facts.full_refresh_jobs.as_slice() {
-        _ if facts.full_refresh => true.to_string(),
-        [] => false.to_string(),
-        [job] => format!("nodes of job {}", sanitize(job)),
-        jobs => format!("nodes of jobs {}", sanitize(&jobs.join(", "))),
-    }
-}
 
 fn date_vars(facts: &RunContextFacts) -> String {
     match &facts.date_vars {
@@ -50,6 +41,7 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
             ),
         });
     }
+    let (full_refresh, run_tests) = run_mode(facts);
     let rows: Vec<(String, String)> = [
         ("command", sanitize(&facts.command)),
         ("run_id", display_value(facts.run_id.as_deref())),
@@ -61,7 +53,8 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
             "concurrency",
             format!("{} configured limit", facts.concurrency),
         ),
-        ("full_refresh", full_refresh(facts)),
+        ("full_refresh", full_refresh),
+        ("run_tests", run_tests),
         (
             "selected",
             format!(

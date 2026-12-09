@@ -43,15 +43,33 @@ test('a job’s name drills in by selecting it, and the breadcrumb and Back go u
 	await expect(page.locator('.selection-bar')).not.toContainText('job:');
 });
 
-test('a Change cell whose tone a refresh rewrites keeps its column’s alignment and ellipsis', async ({ page }) => {
+test('a job whose cost jumped from almost nothing shows the dollars and what it was, uncut', async ({ page }) => {
 	await open(page, '/cost?mock&costs');
-	const cell = rows(page).first().locator('td.change');
-	await expect(cell).toHaveClass(/\bnum\b.*\btrunc\b|\btrunc\b.*\bnum\b/);
-	// A refresh that keeps the rows drawn sets the cell's class whole, as Svelte does for `class="change {tone}"`.
-	await cell.evaluate((td) => td.setAttribute('class', `change ${td.classList.contains('up') ? 'down' : 'up'}`));
-	await expect(cell).toHaveClass(/\bnum\b/);
-	await expect(cell).toHaveClass(/\btrunc\b/);
+	const cell = rows(page).filter({ hasText: 'pricing_rebuild' }).locator('td.change');
+	await expect(cell).toHaveText(/^\+\$\d[\d,.]* \(was \$0\.\d\d\)$/);
 	expect(await cell.evaluate((td) => getComputedStyle(td).textAlign)).toBe('right');
+	expect(await cell.evaluate((td) => td.scrollWidth <= td.clientWidth)).toBe(true);
+});
+
+test('the biggest changes cut a long job name and keep it whole on hover', async ({ page }) => {
+	await open(page, '/cost?mock&costs');
+	const name = page.locator('.movers .mover-name', { hasText: 'partner_feeds_reconciliation' });
+	await expect(name).toHaveAttribute('title', 'partner_feeds_reconciliation_hourly_backfill');
+	expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
+test('a column header sorts every level, and again the other way', async ({ page }) => {
+	await open(page, '/cost?mock&costs');
+	const runs = async () => (await rows(page).locator('td:nth-child(4)').allInnerTexts()).map((t) => Number(t.replace(/,/g, '')));
+	await page.getByRole('button', { name: 'Sort by Runs' }).click();
+	await expect(page).toHaveURL(/sort=runs/);
+	const down = await runs();
+	expect(down).toEqual([...down].sort((a, b) => b - a));
+	await page.getByRole('button', { name: 'Sort by Runs, descending' }).click();
+	await expect(page).toHaveURL(/dir=asc/);
+	await expect(rows(page).first().locator('td:nth-child(4)')).not.toHaveText(String(down[0]));
+	const up = await runs();
+	expect(up).toEqual([...up].sort((a, b) => a - b));
 });
 
 test('a click anywhere on a row, or Enter, opens it in place; Expand and Collapse all', async ({ page }) => {

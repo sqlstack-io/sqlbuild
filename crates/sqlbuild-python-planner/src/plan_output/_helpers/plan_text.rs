@@ -36,7 +36,7 @@ use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_python_project::compiled_project::constants::{
-    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY,
+    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
 };
 use sqlbuild_python_project::compiled_project::main::named_warehouses::named_warehouses;
 
@@ -610,6 +610,17 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
         )?))?,
+        run_tests_sources: {
+            let sources = mapping_get(&metadata, RUN_TESTS_SOURCES_KEY)?;
+            if sources.is_none() {
+                Vec::new()
+            } else {
+                sources
+                    .extract::<std::collections::BTreeMap<String, bool>>()?
+                    .into_iter()
+                    .collect()
+            }
+        },
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,
