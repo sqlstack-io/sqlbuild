@@ -69,6 +69,10 @@ test.beforeAll(async () => {
 	server.remove('sql/models/marts/customer_counts.sql');
 	server.write('sql/models/marts/customer_orders.sql', COUNTS('\n  migrate_from customer_counts,'));
 	await server.until('the rename to publish', async () => (await server.generation()) === 2);
+	// The location plans from the server's synced copy of the warehouse and finds the renamed table by its old relation
+	// there. Its first sync can still be running, and a plan made before the copy lists that relation calls
+	// customer_orders a first run.
+	await server.until('the synced copy to list customer_counts', async () => server.query(`SELECT count(*) FROM sqb_warehouse_catalog WHERE record_json->>'name' = 'customer_counts'`).trim() !== '0');
 });
 
 test.afterEach(async ({}, info) => {
