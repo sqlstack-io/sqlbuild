@@ -123,6 +123,7 @@ use sqlbuild_orchestration::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClient, LocationWorkPoll,
     WarehouseSyncFailure,
 };
+use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::{OutputSettings, OutputStore};
 use sqlbuild_orchestration::runs::types::RunHandoff;
@@ -132,7 +133,6 @@ use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::store::main::open_store::open_store;
-use sqlbuild_orchestration::store::main::set_release_version::set_release_version;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;

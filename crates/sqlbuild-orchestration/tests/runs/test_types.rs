@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
-    JobGroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1333,4 +1334,51 @@ pub(crate) struct UnreadableCancelTestCase {
     pub(crate) backend: Backend,
     pub(crate) cancel_group: bool,
     pub(crate) expected_cancel: (bool, &'static str, &'static str),
+}
+
+/// A member its skip policy ended without running once the load it waits for failed, and a person's retry of the load, which succeeds.
+pub(crate) struct SkippedMemberResumeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How the load's first attempt ends: its nodes' outcome and its own.
+    pub(crate) upstream_failure: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    /// Whether the skipped member runs again, then the group's status and reason code once it ends.
+    pub(crate) expected_outcome: (
+        bool,
+        crate::runs::models::RunStatus,
+        Option<crate::runs::models::RunReasonCode>,
+    ),
+}
+
+/// A node of a member, as (node, outcome, the node it was skipped because of, its message).
+pub(crate) type ChainNode = (
+    &'static str,
+    crate::runs::models::NodeOutcome,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
+/// A member that reads nodes other members did not build, and what its build, told how they ended, skips.
+pub(crate) struct SkipRootsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The DuckShop orchestration case.
+    pub(crate) case: &'static str,
+    /// How chain_job's nodes end, and how chain_job ends.
+    pub(crate) chain: (&'static [ChainNode], crate::runs::models::RunOutcome),
+    /// What orders_job's worker skips, as (node, root).
+    pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
+    /// The roots made on purpose among the upstream outcomes orders_job's worker is told.
+    pub(crate) expected_intended: &'static [&'static str],
+    /// What orders_job's build records of holding orders back: the root's member, why, and the chain from the root to orders.
+    pub(crate) expected_held_back: Option<(
+        &'static str,
+        crate::group_outcomes::models::HeldBackKind,
+        &'static [&'static str],
+    )>,
+    /// How orders_job ends once its worker runs as told.
+    pub(crate) expected_orders: crate::runs::models::RunStatus,
 }

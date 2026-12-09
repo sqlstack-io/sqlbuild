@@ -6,12 +6,13 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     requests::request_job_run::request_job_run,
 };
-use crate::runs::models::{JobGroupRootFailure, JobRunRequest, NodeOutcome, RunOutcome};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{group_snapshot, json_column, rows};
 use crate::runs::tests::test_types::GroupRootFailureTestCase;

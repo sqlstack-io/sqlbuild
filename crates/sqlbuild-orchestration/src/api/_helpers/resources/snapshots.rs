@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::_helpers::authentication::bearer::require_location;
+use crate::api::_helpers::authentication::bearer::{require_location, same_snapshot_release};
 use crate::api::_helpers::resources::docker_image;
 use crate::api::_helpers::resources::request_json::request_json;
 use crate::api::constants::DECOMPRESSED_BODY_BYTES;
@@ -25,7 +25,7 @@ use crate::store::models::ControlStore;
     request_body = SnapshotInput,
     responses((status = 200, body = SnapshotRecord), (status = 400, body = crate::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
-        (status = 409, description = "Stale generation"), (status = 413, description = "Body over its wire or decompressed bound"),
+        (status = 409, description = "Stale generation, or a snapshot from another SQLBuild release"), (status = 413, description = "Body over its wire or decompressed bound"),
         (status = 415, description = "Content encoding other than gzip")), security(("bearer" = [])))]
 pub(crate) async fn publish(
     State(store): State<ControlStore>,
@@ -61,6 +61,9 @@ pub(crate) async fn publish(
             field: None,
             cause: None,
         });
+    }
+    if development.is_none() {
+        same_snapshot_release(&input.sqb_version)?;
     }
     let pause_new = if let Some(Extension(scope)) = development {
         if scope.location_id != location_id || scope.target != target {

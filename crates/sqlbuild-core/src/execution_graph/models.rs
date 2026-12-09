@@ -43,6 +43,8 @@ pub struct ExecutionGraph {
     pub(crate) names: Vec<String>,
     pub(crate) index: HashMap<String, usize>,
     pub(crate) downstream: Vec<Vec<usize>>,
+    /// Each node's upstream nodes, the reverse of `downstream`.
+    pub(crate) upstream: Vec<Vec<usize>>,
     /// The nodes a test checks, which its failure also holds back.
     pub(crate) checks: HashMap<usize, Vec<usize>>,
     /// A node's gating upstreams; one succeeded frontier gate runs it, else any unsucceeded gate keeps it.

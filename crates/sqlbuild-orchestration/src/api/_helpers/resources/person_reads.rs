@@ -26,6 +26,7 @@ use crate::declarations::main::read_person_providers::read_person_providers;
 use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
 };
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::health::main::failing_forwarding::failing_forwarding;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
@@ -50,10 +51,9 @@ use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
 use crate::runs::models::{
-    JobGroupRootFailure, NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily,
-    RunIgnoredAuditFailure, RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead,
-    RunNodeErrorsRequest, RunNodeFailure, RunNodeRecord, RunOutput, RunStatementRecord,
-    RunStatementSql,
+    NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily, RunIgnoredAuditFailure,
+    RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
+    RunNodeRecord, RunOutput, RunStatementRecord, RunStatementSql,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;

@@ -24,15 +24,9 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
     )
 }
 
-/// One selector per frozen key that `skipped` does not name, in key order.
-pub(crate) fn frozen_key_selectors(
-    keys: &BTreeSet<String>,
-    skipped: &BTreeMap<String, String>,
-) -> PyResult<Vec<String>> {
-    keys.iter()
-        .filter(|key| !skipped.contains_key(*key))
-        .map(|key| frozen_selector(key))
-        .collect()
+/// One selector per frozen key, in key order.
+pub(crate) fn frozen_key_selectors(keys: &BTreeSet<String>) -> PyResult<Vec<String>> {
+    keys.iter().map(|key| frozen_selector(key)).collect()
 }
 
 /// An exclude selector per function `selection`'s nodes call, directly or through other functions, that `selection` leaves out, given each snapshot node's direct upstream keys. A build of the frozen nodes then plans only the functions its run froze and leaves the others to the warehouse, as the job's exclude did; a selection that holds every function it calls excludes nothing.

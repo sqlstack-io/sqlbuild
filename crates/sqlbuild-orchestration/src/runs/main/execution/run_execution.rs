@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
-use crate::runs::_helpers::groups::selection::skipped_nodes;
+use crate::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::runs::_helpers::lifecycle::claims::{job_group_key, waiting_nodes};
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
@@ -50,7 +50,8 @@ pub async fn run_execution(
             Ok((fields["node_key"].clone(), fields["node_hash"].clone()))
         })
         .collect::<Result<_, ControlError>>()?;
-    let (transaction, skipped_nodes) = skipped_nodes(transaction, &metadata.request_json).await?;
+    let (transaction, upstream_outcomes) =
+        upstream_outcomes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
     let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
     let (transaction, mut documents) = read_snapshot_documents(
@@ -77,13 +78,11 @@ pub async fn run_execution(
         environment_hash: metadata.environment_hash,
         sqb_version: metadata.sqb_version,
         node_hashes,
-        skipped_nodes,
+        upstream_outcomes,
         discovered,
         waiting_nodes,
         job_select,
         job_exclude,
-        accepts_node_warnings: true,
-        accepts_reason_codes: true,
     }))
 }
 

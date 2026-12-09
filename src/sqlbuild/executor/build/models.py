@@ -170,6 +170,7 @@ class SeedExecutionResult:
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    skipped_because_of: str | None = None
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
@@ -187,6 +188,7 @@ class FunctionExecutionResult:
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
+    skipped_because_of: str | None = None
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 

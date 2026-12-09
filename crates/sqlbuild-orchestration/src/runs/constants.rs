@@ -12,15 +12,6 @@ pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
 
-/// The execution response header naming the report fields a server takes beyond the first worker contract. Older workers read the execution body strictly but ignore headers, so a capability goes here.
-pub(crate) const ACCEPTS_HEADER: &str = "x-sqlbuild-accepts";
-/// The `ACCEPTS_HEADER` value of a server that takes a node's warnings on `node_finished`.
-pub(crate) const NODE_WARNINGS_CAPABILITY: &str = "node-warnings";
-/// The `ACCEPTS_HEADER` value of a server that takes a reason code on `finished`.
-pub(crate) const REASON_CODES_CAPABILITY: &str = "reason-codes";
-/// The `ACCEPTS_HEADER` value this server sends: every capability above.
-pub(crate) const SERVER_CAPABILITIES: &str = "node-warnings, reason-codes";
-
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
 
@@ -107,6 +98,8 @@ pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
+/// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
+pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;

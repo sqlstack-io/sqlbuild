@@ -196,6 +196,7 @@ async fn finish_reporting(
                 phase: None,
                 action: None,
                 warnings: Vec::new(),
+                soft_skip: false,
             }),
     );
     changes.extend(reported);
@@ -313,8 +314,8 @@ pub(crate) async fn member_reactions(
         .await
         .expect("execution")
         .expect("claimed");
-        let mut skipped: Vec<(&'static str, &'static str)> = execution
-            .skipped_nodes
+        let skips = crate::runs::tests::helpers::core_skips(store, &execution).await;
+        let mut skipped: Vec<(&'static str, &'static str)> = skips
             .iter()
             .map(|(node, cause)| {
                 (
@@ -462,6 +463,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 

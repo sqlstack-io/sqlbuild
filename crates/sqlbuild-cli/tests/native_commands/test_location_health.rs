@@ -165,7 +165,7 @@ fn given_location_health_reports_when_checking_health_then_down_falling_back_or_
                 let health: Value = serde_json::from_str(report).expect("health JSON");
                 let response = client
                     .post(format!("{url}/api/locations/{location_id}/health"))
-                    .bearer_auth(&bearer)
+                    .bearer_auth(&bearer).header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
                     .json(&json!({"event_id": Uuid::now_v7(), "session_id": session_id, "target": "development", "health": health}))
                     .send()
                     .await
@@ -182,7 +182,7 @@ fn given_location_health_reports_when_checking_health_then_down_falling_back_or_
             for _ in 0..test_case.other_target_connections {
                 let response = client
                     .post(format!("{url}/api/locations/{location_id}/health"))
-                    .bearer_auth(&bearer)
+                    .bearer_auth(&bearer).header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
                     .json(&json!({"event_id": Uuid::now_v7(), "session_id": session_id, "target": "production", "health": {"kind": "connection", "generation": 4, "healthy": true}}))
                     .send()
                     .await

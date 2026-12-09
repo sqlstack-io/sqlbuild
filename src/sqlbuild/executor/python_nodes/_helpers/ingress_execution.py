@@ -555,10 +555,11 @@ def _record_scheduler_skips(
                     resource_name=source_entry.name,
                     run_id=run_id,
                 ) as lifecycle:
-                    skipped_result: LoadExecutionResult = skipped_load_result(
-                        source=source_entry,
-                        reason=result.skip_reason,
-                        mode=skip_mode,
+                    skipped_result: LoadExecutionResult = replace(
+                        skipped_load_result(
+                            source=source_entry, reason=result.skip_reason, mode=skip_mode
+                        ),
+                        skipped_because_of=result.skipped_because_of,
                     )
                     results.record_load_result(name=result.name, result=skipped_result)
                     with (
@@ -587,18 +588,18 @@ def _record_scheduler_skips(
                 resource_name=discovered_node.name,
                 run_id=run_id,
             ) as lifecycle:
-                results.record_python_result(
-                    name=result.name,
-                    result=PythonNodeExecutionResult(
-                        node_name=result.name,
-                        kind=discovered_node.kind,
-                        status=PythonNodeStatus.SKIPPED,
-                        skip_reason=result.skip_reason,
-                        skip_mode=skip_mode,
-                        skipped_because_of=result.skipped_because_of,
-                    ),
+                skipped_node: PythonNodeExecutionResult = PythonNodeExecutionResult(
+                    node_name=result.name,
+                    kind=discovered_node.kind,
+                    status=PythonNodeStatus.SKIPPED,
+                    skip_reason=result.skip_reason,
+                    skip_mode=skip_mode,
+                    skipped_because_of=result.skipped_because_of,
                 )
+                results.record_python_result(name=result.name, result=skipped_node)
                 lifecycle.skipped(skip_code="scheduler", skip_mode=skip_mode.value)
+            if callbacks.on_node_complete is not None:
+                callbacks.on_node_complete(skipped_node)
 
 
 def _to_executable_python_node(node: DiscoveredPythonNode) -> ExecutablePythonNode:

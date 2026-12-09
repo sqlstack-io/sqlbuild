@@ -92,6 +92,7 @@ const AUDIT_ONLY: Record<string, string> = {
 	'job.run_requested': 'Requested a job run',
 	'location.created': 'Created location',
 	'location.work_requested': 'Asked a location to work',
+	'location.release_refused': 'Refused location: other SQLBuild version',
 	'oidc.flow.created': 'Started SSO sign-in',
 	'oidc.flow.consumed': 'Finished SSO sign-in',
 	'oidc.authenticated': 'Signed in with SSO',

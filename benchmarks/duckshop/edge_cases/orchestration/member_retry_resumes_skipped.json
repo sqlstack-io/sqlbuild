@@ -1,0 +1,45 @@
+{
+  "description": "A nightly group loads customers while products builds on its own, then builds orders and inventory from customers, skipping orders_job entirely when the load does not succeed. The load fails, so orders_job ends skipped without running. A person then retries the load inside the still-running group run, and it succeeds: orders_job's skipped nodes should resume as its next attempt, so the group ends on every member's latest attempt. The load fails in two ways: a node of its own fails, or all its nodes build and the run fails anyway, as when a check fails, which leaves orders_job's skips with no node to name as their cause.",
+  "jobs": {
+    "loads_job": {
+      "description": "Load customers",
+      "selection": [
+        "customers"
+      ]
+    },
+    "orders_job": {
+      "description": "Build orders and inventory from customers",
+      "selection": [
+        "inventory",
+        "orders"
+      ]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": [
+        "products"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Load customers, then build what reads them, beside products",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "loads_job": [],
+        "orders_job": [
+          "loads_job"
+        ],
+        "products_job": []
+      },
+      "dependency_failure": {
+        "orders_job": "skip"
+      }
+    }
+  }
+}

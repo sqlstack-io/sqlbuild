@@ -102,6 +102,7 @@ pub(crate) async fn read_triggers(
         .expect("HTTP client")
         .get(endpoint)
         .bearer_auth(bearer)
+        .header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
         .timeout(std::time::Duration::from_secs(5))
         .send()
         .await
@@ -144,6 +145,7 @@ pub(crate) async fn keyed_bootstrap_status(url: &str, key: &str) -> u16 {
         .get(format!("{url}/api/control/bootstrap"))
         .header(reqwest::header::HOST, "10.20.30.40:8000")
         .bearer_auth(key)
+        .header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
         .send()
         .await
         .expect("keyed request")

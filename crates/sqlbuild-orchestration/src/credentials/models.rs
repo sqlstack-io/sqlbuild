@@ -47,6 +47,14 @@ pub struct SecurityAuditEvent {
     pub actor_kind: Option<PrincipalKind>,
 }
 
+/// The server's newest refusal of a location that runs another SQLBuild release than the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReleaseRefusal {
+    pub refused_at: DateTime<Utc>,
+    /// The refusal the location received, naming both releases.
+    pub reason: String,
+}
+
 /// A principal signs in as a person, or calls with an API key as a service account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]

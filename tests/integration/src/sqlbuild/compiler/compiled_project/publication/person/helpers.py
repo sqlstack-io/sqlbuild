@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
-from functools import partial
+from functools import cache, partial
 from http.cookies import SimpleCookie
 from pathlib import Path
 from subprocess import Popen
@@ -23,6 +23,23 @@ import pytest
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     SnapshotApi,
 )
+
+
+@cache
+def sqlbuild_version() -> str:
+    """The SQLBuild version under test, which a location or worker names on every request."""
+    shown: str = subprocess.run(
+        [str(Path(sys.executable).with_name("sqb")), "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return shown.split()[-1]
+
+
+def bearer_headers(bearer: str) -> dict[str, str]:
+    """A location's or worker's request headers: its bearer and the SQLBuild version it runs."""
+    return {"Authorization": f"Bearer {bearer}", "x-sqlbuild-version": sqlbuild_version()}
 
 
 def provision_person(
@@ -82,7 +99,7 @@ def verify_compute_transport(api: SnapshotApi, session: tuple[str, str], run_id:
     assert metadata[0]["run_id"] == run_id
     assert not ({"sql", "compiled_sql", "output", "rows", "evidence"} & metadata[0].keys())
     path: str = f"/api/locations/{api.location_id}/targets/development/runs/{run_id}"
-    headers: dict[str, str] = {"Authorization": "Bearer " + api.bearer}
+    headers: dict[str, str] = {**bearer_headers(api.bearer)}
     with urlopen(Request(api.url + path + "/invocations", headers=headers), timeout=5) as response:
         invocations: list[dict[str, Any]] = json.load(response)
     assert any(row["invocation_id"].startswith("worker/") for row in invocations)
@@ -331,7 +348,7 @@ def verify_connection_test_transport(
             Request(
                 api.url + path,
                 data=json.dumps(body).encode(),
-                headers=person_headers(("", "")) | {"Authorization": "Bearer " + api.bearer},
+                headers=person_headers(("", "")) | {**bearer_headers(api.bearer)},
             ),
             timeout=5,
         )

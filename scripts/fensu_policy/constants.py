@@ -505,6 +505,17 @@ SYNCED_COPY_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     ),
 )
 SYNCED_COPY_PATTERN: str = r"\b(?:SyncedReads|WarehouseAccessRefusedError)\b"
+SNAPSHOT_DEPS_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="allowed_paths",
+    default=(),
+    description=(
+        "`path=reason` entries for the Rust files or directories that may read a published "
+        "node's `deps`."
+    ),
+)
+SNAPSHOT_DEPS_PATTERN: str = (
+    r"""\.get\("deps"\)|(?<=[\w)\]])\["deps"\]|\(definition,\s*"deps"\)|\bupstream_keys\("""
+)
 PLANNER_READ_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="planner_paths",
     default=(),

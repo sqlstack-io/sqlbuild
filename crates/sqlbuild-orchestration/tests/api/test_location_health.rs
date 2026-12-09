@@ -96,6 +96,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let response = client
                 .post(&url)
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .json(&changed)
                 .send()
                 .await
@@ -104,6 +108,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let response = client
                 .post(&other_url)
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .json(&heartbeat)
                 .send()
                 .await
@@ -112,6 +120,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let response = client
                 .get(&other_url)
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("foreign history");
@@ -124,7 +136,7 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
                 .await
                 .expect("anonymous report");
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-            let response = client.post(&url).bearer_auth(&token.bearer).json(&json!({
+            let response = client.post(&url).bearer_auth(&token.bearer).header(crate::api::constants::VERSION_HEADER, crate::releases::constants::TEST_RELEASE).json(&json!({
                 "event_id": Uuid::now_v7(), "session_id": heartbeat.session_id, "target": heartbeat.target,
                 "health": { "kind": "heartbeat", "unexpected": "must not disappear" },
             })).send().await.expect("strict health schema");
@@ -151,6 +163,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let response = client
                 .post(&url)
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .json(&connection)
                 .send()
                 .await
@@ -169,6 +185,10 @@ fn given_scoped_location_observations_when_retried_or_read_then_history_and_auth
             let response = client
                 .get(&url)
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("health history");
