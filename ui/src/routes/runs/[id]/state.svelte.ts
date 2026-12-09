@@ -176,7 +176,7 @@ export function createRunDetailState(runId: string) {
 	const familyRes = createResource((client, scope) => afterPaint().then(() => client.getRunFamily(scope, runId)));
 	const spanLimit = $derived.by(() => {
 		const family = familyRes.data;
-		const first = family?.run.kind === 'group' ? family.run.snapshotGeneration : null;
+		const first = family?.run.kind === 'job_group' ? family.run.snapshotGeneration : null;
 		const newest = app.snapshot?.generation ?? null;
 		if (!family || first === null || newest === null || newest <= first) return 0;
 		const moved = family.children.some((c) => c.startedAt && c.snapshotGeneration !== null && c.snapshotGeneration !== first);
@@ -417,7 +417,7 @@ export function createRunDetailState(runId: string) {
 	/** Plan these: the plan page for the selection, as the job (or the group) would build it. */
 	const planLink = $derived(
 		selection.select.trim()
-			? planHref(selection.select.trim().split(/\s+/), 'build', { job: run?.kind === 'group' ? undefined : (run?.jobKey ?? undefined), exclude: selection.exclude.trim() ? selection.exclude.trim().split(/\s+/) : [] })
+			? planHref(selection.select.trim().split(/\s+/), 'build', { job: run?.kind === 'job_group' ? undefined : (run?.jobKey ?? undefined), exclude: selection.exclude.trim() ? selection.exclude.trim().split(/\s+/) : [] })
 			: null
 	);
 

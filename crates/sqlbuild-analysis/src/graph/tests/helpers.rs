@@ -266,7 +266,7 @@ fn orders_jobs(files: bool) -> BTreeMap<String, JobSelection> {
         written: None,
         file: files.then(|| format!("orchestration/jobs/{file}")),
     };
-    let group = |members: &[&str]| JobSelection::Group {
+    let group = |members: &[&str]| JobSelection::JobGroup {
         members: members.iter().map(|value| (*value).to_owned()).collect(),
     };
     BTreeMap::from([
@@ -298,6 +298,7 @@ fn orders_jobs(files: bool) -> BTreeMap<String, JobSelection> {
                 keys: vec![("model".to_owned(), "customers".to_owned())],
                 written: None,
                 file: Some("orchestration/job_groups/published_group.toml".to_owned()),
+                group: true,
             },
         ),
         (

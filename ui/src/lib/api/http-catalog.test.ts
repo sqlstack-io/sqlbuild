@@ -184,16 +184,16 @@ describe('catalog node detail', () => {
 
 describe('catalog node runs and jobs', () => {
 	const snapshot = '01a1b000-0000-7000-8000-000000000001';
-	const job = (key: string, kind: 'job' | 'group', selection: string[]): W['JobRecord'] => ({ job_key: key, kind, description: key, selection, pools: [], snapshot_id: snapshot, overlap: 'queue', work: { command: 'build', clone_from: null } });
+	const job = (key: string, kind: 'job' | 'job_group', selection: string[]): W['JobRecord'] => ({ job_key: key, kind, description: key, selection, pools: [], snapshot_id: snapshot, overlap: 'queue', work: { command: 'build', clone_from: null } });
 	const trigger = (id: string, jobKey: string) => ({ trigger_id: id, job_key: jobKey }) as W['TriggerRecord'];
 	const run = (id: string, status: string, extra: Partial<W['NodeRunRecord']> = {}): W['NodeRunRecord'] => ({ run_id: id, job_key: 'orders', queued_at: '2026-11-08T05:59:00Z', status, ...extra });
 
 	it('lists the jobs and groups that select the node with their own triggers only', () => {
-		const jobs = [job('orders', 'job', ['model:orders']), job('nightly', 'group', ['model:orders', 'model:customers']), job('customers', 'job', ['model:customers'])];
+		const jobs = [job('orders', 'job', ['model:orders']), job('nightly', 'job_group', ['model:orders', 'model:customers']), job('customers', 'job', ['model:customers'])];
 		const jobsOfOrders = nodeJobsOf('model:orders', jobs, [trigger('t1', 'orders'), trigger('t2', 'customers'), trigger('t3', 'orders')]);
 		expect(jobsOfOrders).toEqual([
 			{ key: 'orders', kind: 'job', triggerIds: ['t1', 't3'] },
-			{ key: 'nightly', kind: 'group', triggerIds: [] }
+			{ key: 'nightly', kind: 'job_group', triggerIds: [] }
 		]);
 	});
 

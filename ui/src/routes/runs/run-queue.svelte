@@ -50,7 +50,7 @@
 					</td>
 					<td>
 						{#if q.run.jobKey}<a class="link" href={to(`/jobs/${q.run.jobKey}`)}>{q.run.jobKey}</a>{:else}<span class="muted">Ad hoc</span>{/if}
-						{#if q.run.parentRunId}<div class="cell-desc">in group run <a class="link code" href={to(`/runs/${q.run.parentRunId}`)}>{shortRunId(q.run.parentRunId)}</a></div>{/if}
+						{#if q.run.parentRunId}<div class="cell-desc">in job group run <a class="link code" href={to(`/runs/${q.run.parentRunId}`)}>{shortRunId(q.run.parentRunId)}</a></div>{/if}
 					</td>
 					<td class="num">{q.run.priority}</td>
 					<td class="muted" title={formatStamp(q.run.queuedAt)}>{formatAgo(q.run.queuedAt, app.now)}</td>

@@ -27,8 +27,26 @@ fn given_attached_jobs_when_resolving_then_jobs_select_their_own_nodes() {
             expected_names: &["customer_orders", "orders", "tax"],
         },
         JobSelectorTestCase {
-            description: "a group selects the union of its jobs",
-            select: &["job:daily_group"],
+            description: "a job group selects the union of its jobs",
+            select: &["job_group:daily_group"],
+            exclude: &[],
+            expected_names: &["customers", "orders", "tax"],
+        },
+        JobSelectorTestCase {
+            description: "a bare job group name needs no prefix",
+            select: &["daily_group"],
+            exclude: &[],
+            expected_names: &["customers", "orders", "tax"],
+        },
+        JobSelectorTestCase {
+            description: "a published job group selects as one",
+            select: &["job_group:published_group"],
+            exclude: &[],
+            expected_names: &["customers"],
+        },
+        JobSelectorTestCase {
+            description: "a job group pattern matches job group names only",
+            select: &["job_group:*a*"],
             exclude: &[],
             expected_names: &["customers", "orders", "tax"],
         },
@@ -197,9 +215,45 @@ fn given_job_selectors_when_unresolvable_then_fails_with_message() {
             expected_error: ("S007", "unknown selector name 'missing'", None),
         },
         JobSelectorErrorTestCase {
+            description: "a job prefix naming a job group names the job group prefix",
+            attached: true,
+            select: &["job:daily_group"],
+            expected_error: (
+                "S007",
+                "'job:daily_group' names a job group, and job: selects jobs only",
+                Some("select it with 'job_group:daily_group'"),
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a job prefix naming a published job group names the job group prefix",
+            attached: true,
+            select: &["job:published_group"],
+            expected_error: (
+                "S007",
+                "'job:published_group' names a job group, and job: selects jobs only",
+                Some("select it with 'job_group:published_group'"),
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a job group prefix naming a job names the job prefix",
+            attached: true,
+            select: &["job_group:nightly"],
+            expected_error: (
+                "S007",
+                "'job_group:nightly' names a job, and job_group: selects job groups only",
+                Some("select it with 'job:nightly'"),
+            ),
+        },
+        JobSelectorErrorTestCase {
+            description: "a job pattern matching only job groups matches nothing",
+            attached: true,
+            select: &["job:*_group"],
+            expected_error: ("S007", "unknown job pattern '*_group'", None),
+        },
+        JobSelectorErrorTestCase {
             description: "a group with an unknown member",
             attached: true,
-            select: &["job:ghost_group"],
+            select: &["job_group:ghost_group"],
             expected_error: (
                 "S007",
                 "job group 'ghost_group' names unknown job 'ghost'",

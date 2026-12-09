@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_discovery::orchestration_files::models::{GroupFile, OrchestrationInventory};
+use sqlbuild_discovery::orchestration_files::models::{JobGroupFile, OrchestrationInventory};
 
 use crate::job_settings::_helpers::build_job_settings::build_job_settings;
 use crate::job_settings::main::declared_runs::declared_runs;
 use crate::job_settings::main::job_setting_spec::job_setting_spec;
-use crate::job_settings::models::{DeclaredRun, GroupAgreement};
+use crate::job_settings::models::{DeclaredRun, JobGroupAgreement};
 
 /// `run` keeping only the settings a group's jobs must agree on.
 fn agreed_settings_only(run: DeclaredRun) -> DeclaredRun {
@@ -21,7 +21,7 @@ fn agreed_settings_only(run: DeclaredRun) -> DeclaredRun {
                 .into_iter()
                 .filter(|(name, _)| {
                     job_setting_spec(name)
-                        .is_some_and(|spec| spec.group == GroupAgreement::EachBuild)
+                        .is_some_and(|spec| spec.group == JobGroupAgreement::EachBuild)
                 })
                 .collect(),
             retry,
@@ -35,7 +35,7 @@ fn agreed_settings_only(run: DeclaredRun) -> DeclaredRun {
 #[must_use]
 pub fn group_setting_mismatch(
     inventory: &OrchestrationInventory,
-    group: &GroupFile,
+    group: &JobGroupFile,
 ) -> Option<String> {
     let mut targets: BTreeSet<Option<&str>> = BTreeSet::from([None]);
     targets.extend(group.run.targets.iter().map(|target| Some(target.as_str())));
@@ -53,7 +53,7 @@ pub fn group_setting_mismatch(
             .into_iter()
             .map(|(name, run)| (name, agreed_settings_only(run)))
             .collect();
-        let Some(DeclaredRun::Group { members }) = declared.get(&group.run.name.value) else {
+        let Some(DeclaredRun::JobGroup { members }) = declared.get(&group.run.name.value) else {
             continue;
         };
         if let Err(conflict) = build_job_settings(members, &declared) {

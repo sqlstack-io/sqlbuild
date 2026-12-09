@@ -270,7 +270,7 @@ pub struct DeclaredAt {
 
 /// A virtual parent shares run controls, but only its physical children claim node writers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct GroupDefinition {
+pub struct JobGroupDefinition {
     #[serde(flatten)]
     pub job: JobDefinition,
     pub jobs: BTreeMap<String, BTreeSet<String>>,
@@ -285,7 +285,7 @@ pub struct GroupDefinition {
     pub pin_version: bool,
 }
 
-impl GroupDefinition {
+impl JobGroupDefinition {
     /// What `member` does when a job it depends on failed.
     #[must_use]
     pub fn member_dependency_failure(&self, member: &str) -> DependencyFailure {
@@ -402,7 +402,7 @@ pub struct TriggerDefinition {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Definitions {
     pub jobs: BTreeMap<String, JobDefinition>,
-    pub groups: BTreeMap<String, GroupDefinition>,
+    pub groups: BTreeMap<String, JobGroupDefinition>,
     pub triggers: BTreeMap<String, TriggerDefinition>,
     pub sensors: BTreeMap<String, SensorDefinition>,
     pub roles: Option<serde_json::Value>,
@@ -667,13 +667,13 @@ pub(crate) enum StoredSchedule {
 
 /// Each member job's waits, why it waits (the first lineage edge found, as node and upstream), and its cycles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GroupWaits {
+pub struct JobGroupWaits {
     pub edges: BTreeMap<String, BTreeSet<String>>,
     pub reasons: BTreeMap<(String, String), (String, String)>,
-    pub cycles: Vec<GroupCycle>,
+    pub cycles: Vec<JobGroupCycle>,
 }
 
-impl GroupWaits {
+impl JobGroupWaits {
     /// One line per cycle in job group `group`, then the shared-read hint when a cycle passes through a seed or shared node.
     #[must_use]
     pub fn cycle_message(&self, group: &str) -> Option<String> {
@@ -699,7 +699,7 @@ impl GroupWaits {
 
 /// Members that wait on each other, named as one cycle among them with a reason per wait.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GroupCycle {
+pub struct JobGroupCycle {
     pub description: String,
     /// Whether a wait in the cycle reads a seed or a node that more than one member builds.
     pub shared_read: bool,

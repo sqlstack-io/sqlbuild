@@ -12,8 +12,8 @@
 	// Every Run button opens this page with its command. A build is planned by the location (`sqb plan`)
 	// from the server's synced copy of the warehouse metadata; other verbs show the server's dry run.
 	// Nothing is queued until Run is pressed.
-	// A command that selects within one job (`job:<name>`, `job:<name>,<selector>`) starts a run of that job;
-	// any other is an ad-hoc command. Both are read from the command alone, which is exactly what runs.
+	// A command that selects within one job or job group (`job:<name>`, `job_group:<name>,<selector>`) starts
+	// a run of it; any other is an ad-hoc command. Both are read from the command alone, which is exactly what runs.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -74,7 +74,7 @@
 	const typing = $derived(!!jobRun && settled.typing);
 	const verb = $derived(parts.verb);
 	const jobProblem = $derived(jobRun ? jobRunProblem(parts) : null);
-	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing) : commandTokens(cmd), priority: 0 });
+	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(cmd), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
 	/** In the demo, the commands its recording planned; any other command has no plan to show. */
 	let demoPlans = $state<string[][] | null>(null);

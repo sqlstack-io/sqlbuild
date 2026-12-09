@@ -320,7 +320,7 @@ export const JOB_DEFS: JobDef[] = [
 	},
 	{
 		key: 'nightly_all',
-		kind: 'group',
+		kind: 'job_group',
 		description: 'Sources, the core build, activity models, then reporting',
 		select: null,
 		exclude: [],
@@ -347,7 +347,7 @@ export const JOB_DEFS: JobDef[] = [
 	},
 	{
 		key: 'close_of_business',
-		kind: 'group',
+		kind: 'job_group',
 		description: 'Revenue first, then activity and customer segments',
 		select: null,
 		exclude: [],
@@ -400,7 +400,7 @@ JOB_DEFS.push(
 	),
 	{
 		key: BIG_GROUP,
-		kind: 'group',
+		kind: 'job_group',
 		description: 'Every warehouse step, in stages',
 		select: null,
 		exclude: [],
@@ -457,7 +457,7 @@ export function selectorTerms(job: JobDef): string[] {
 export function jobNodes(key: string): string[] {
 	const job = jobDef(key);
 	if (!job) return [];
-	if (job.kind === 'group') return [...new Set(job.members.flatMap(jobNodes))];
+	if (job.kind === 'job_group') return [...new Set(job.members.flatMap(jobNodes))];
 	return writeSetOf(selectorTerms(job), job.exclude);
 }
 
@@ -485,7 +485,7 @@ export function resolvedConcurrencyOf(job: JobDef | undefined): ResolvedConcurre
 }
 
 /** The jobs and groups asking a pool for more than this server allows, as the server's pool_capped warning names them. */
-export function poolCapWarnings(): { jobKey: string; kind: 'job' | 'group'; pool: string; amount: number; cap: number; message: string }[] {
+export function poolCapWarnings(): { jobKey: string; kind: 'job' | 'job_group'; pool: string; amount: number; cap: number; message: string }[] {
 	return JOB_DEFS.flatMap((job) =>
 		Object.entries(job.pools)
 			.filter(([pool, amount]) => amount > serverLimitOf(pool))
@@ -890,7 +890,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const select = seed.select ?? (job ? selectorTerms(job) : []);
 		const exclude = seed.exclude ?? job?.exclude ?? [];
 		const flags = seed.flags ?? Object.fromEntries(Object.entries(job?.settings ?? {}).map(([k, v]) => [k, v === true ? true : String(v)]));
-		const nodes = job?.kind === 'group' ? [] : (seed.nodes ?? writeSetOf(select, exclude));
+		const nodes = job?.kind === 'job_group' ? [] : (seed.nodes ?? writeSetOf(select, exclude));
 		const tick = seed.tick != null && trig ? tickAt(trig.name, seed.tick) : null;
 		let cancel: CancelProgress | null = null;
 		if (seed.cancel) {
@@ -926,7 +926,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		};
 		const run: Run = {
 			id: seed.id,
-			kind: seed.job === null ? 'adhoc' : job?.kind === 'group' ? 'group' : 'job',
+			kind: seed.job === null ? 'adhoc' : job?.kind === 'job_group' ? 'job_group' : 'job',
 			origin: seed.origin,
 			// Terminal statuses are derived from node outcomes by the store.
 			status: ended ? 'success' : started != null ? 'running' : launched != null ? 'launched' : 'queued',
@@ -936,7 +936,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			jobKey: seed.job,
 			parentRunId: seed.parent ?? null,
 			rootRunId: seed.parent ?? seed.id,
-			childRunCount: job?.kind === 'group' ? job.members.length : 0,
+			childRunCount: job?.kind === 'job_group' ? job.members.length : 0,
 			waitingFor: [],
 			triggerId: trig ? triggerId(trig.name) : null,
 			triggerName: trig?.name ?? null,
@@ -1169,7 +1169,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		if (!spec || !t.jobKey || spec.historyDays === 0) return;
 		const rand = rng(index * 7919 + 101);
 		const job = jobDef(t.jobKey)!;
-		const typical = job.kind === 'group' ? 0 : t.jobKey === 'core_build' ? 7 : t.jobKey === 'activity_microbatch' ? 3 : 4;
+		const typical = job.kind === 'job_group' ? 0 : t.jobKey === 'core_build' ? 7 : t.jobKey === 'activity_microbatch' ? 3 : 4;
 		const count = Math.floor((spec.historyDays * 1440) / spec.everyMin);
 		const skip = fixtureTicks.get(t.name) ?? new Set();
 		const missed: number[] = [];
@@ -1214,7 +1214,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			}
 			const id = genId(rand);
 			const ageMin = (now - due) / MIN;
-			if (job.kind === 'group') {
+			if (job.kind === 'job_group') {
 				const failing = rand() < 0.15;
 				const stages = t.jobKey === 'nightly_all' ? nightlyStages : [['revenue_refresh'], ['activity_microbatch', 'customer_segments']];
 				const childSeeds: Partial<Record<string, Partial<Seed>>> = Object.fromEntries(stages.flat().map((m) => [m, { durationMin: 2 + rand() * 5 }]));
@@ -1226,7 +1226,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			const rec = records.find((r) => r.run.id === id)!;
 			rec.run.tickScheduledFor = new Date(due).toISOString();
 			rec.run.tickId = tickId(t.name, due);
-			if (job.kind === 'group') for (const child of records.filter((r) => r.run.parentRunId === id)) {
+			if (job.kind === 'job_group') for (const child of records.filter((r) => r.run.parentRunId === id)) {
 				child.run.tickScheduledFor = rec.run.tickScheduledFor;
 				child.run.tickId = rec.run.tickId;
 			}

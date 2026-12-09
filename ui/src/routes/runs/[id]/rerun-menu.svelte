@@ -38,7 +38,7 @@
 	const hrefOf = (r: (typeof rows)[number]) => buildHref({ select: presetText(r, runId), exclude: '' });
 	// A group run still under way retries its failed jobs inside itself; once it has ended, a rerun is a new run.
 	// A group whose cancel was requested takes no retries: the server says it has ended.
-	const retrying = $derived(view.active && view.run?.kind === 'group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
+	const retrying = $derived(view.active && view.run?.kind === 'job_group' && !detail?.cancel && retriableJobs(detail?.children ?? []).length > 0);
 	const canRetry = $derived(app.can('run.rerun'));
 	// A clone or janitor run reruns its own request, so its job's settings hold: a clone what didn't copy or every
 	// object, a janitor whole, which needs no menu.

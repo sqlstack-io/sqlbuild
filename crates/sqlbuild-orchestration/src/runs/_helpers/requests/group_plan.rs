@@ -17,7 +17,7 @@ use crate::runs::models::{
     RunKind, RunRequest,
 };
 use crate::runs::models::{PlanJob, PlanRequest};
-use crate::runs::types::{CommandPlanner, FrozenCommand, GroupedBuild};
+use crate::runs::types::{CommandPlanner, FrozenCommand, JobGroupBuild};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -45,10 +45,10 @@ pub(in crate::runs) async fn frozen_command(
             .await?;
             return Ok((transaction, frozen.map(|frozen| (frozen, None))));
         }
-        Ok(Some(GroupedBuild::Merged(groups))) => {
+        Ok(Some(JobGroupBuild::Merged(groups))) => {
             return Ok((transaction, Err(group_refusal(&groups))));
         }
-        Ok(Some(GroupedBuild::Members(group, commands))) => (group, commands),
+        Ok(Some(JobGroupBuild::Members(group, commands))) => (group, commands),
     };
     let mut together: Option<FrozenAdhoc> = None;
     let mut members: Vec<(String, RunRequest)> = Vec::new();
@@ -203,9 +203,9 @@ async fn frozen_job_plan(
     };
     let (transaction, frozen) =
         frozen_job_request(transaction, (context, Some(planner)), &launch).await?;
-    if frozen.kind == RunKind::Group {
+    if frozen.kind == RunKind::JobGroup {
         return Err(ControlError::Invalid(format!(
-            "{} is a job group; plan it with `sqb build --select job:{}`, which plans each member as the group's run builds it",
+            "{} is a job group; plan it with `sqb build --select job_group:{}`, which plans each member as the group's run builds it",
             job.job_key, job.job_key
         )));
     }

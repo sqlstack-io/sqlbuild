@@ -1052,7 +1052,7 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
             )
             == test_case.expected_skipped
         )
-        assert {(alert["group_run_id"], alert["started_generation"]) for alert in alerts} <= {
+        assert {(alert["job_group_run_id"], alert["started_generation"]) for alert in alerts} <= {
             (group.group_id, 1)
         }
         with restarted_scheduler(group):

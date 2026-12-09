@@ -27,7 +27,7 @@ use crate::runs::models::{
     AdhocCheckRequest, AdhocPermission, AdhocRunRequest, CachedPublication, CommandPlan,
     FrozenAdhoc, RerunFit, RunCommand, RunKind, RunOrigin, RunRequest, RunSoFar, RunStatus,
 };
-use crate::runs::types::{CommandPlanner, GroupedBuild, PastRuns};
+use crate::runs::types::{CommandPlanner, JobGroupBuild, PastRuns};
 use crate::snapshots::main::write_sets::held_write_set::held_write_set;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -54,8 +54,8 @@ pub(crate) async fn frozen_adhoc_request(
     .await?;
     if let Ok(Some(grouped)) = grouped {
         let groups: Vec<String> = match grouped {
-            GroupedBuild::Members(group, _) => vec![group],
-            GroupedBuild::Merged(groups) => groups,
+            JobGroupBuild::Members(group, _) => vec![group],
+            JobGroupBuild::Merged(groups) => groups,
         };
         return Ok((transaction, Err(group_refusal(&groups))));
     }
@@ -72,12 +72,15 @@ pub(crate) async fn frozen_adhoc_request(
 pub(in crate::runs) fn group_refusal(groups: &[String]) -> String {
     if let [group] = groups {
         return format!(
-            "{ADHOC_GROUP_CODE}: job:{group} is a job group, which an ad-hoc run would build as one \
+            "{ADHOC_GROUP_CODE}: job_group:{group} is a job group, which an ad-hoc run would build as one \
              build; run the group instead (its Run, or job_key \"{group}\"), which builds each \
              member as its own build"
         );
     }
-    let named: Vec<String> = groups.iter().map(|group| format!("job:{group}")).collect();
+    let named: Vec<String> = groups
+        .iter()
+        .map(|group| format!("job_group:{group}"))
+        .collect();
     let keys: Vec<String> = groups.iter().map(|group| format!("\"{group}\"")).collect();
     format!(
         "{ADHOC_GROUP_CODE}: {} are job groups, which an ad-hoc run would build as one build; run \

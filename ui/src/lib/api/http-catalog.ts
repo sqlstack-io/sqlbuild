@@ -126,7 +126,7 @@ export function findNode(nodes: CatalogNode[], ref: string): CatalogNode | null 
 export function nodeJobsOf(nodeKey: string, jobs: Wire['JobRecord'][], triggers: Wire['TriggerRecord'][]): NodeJob[] {
 	return jobs
 		.filter((job) => job.selection.includes(nodeKey))
-		.map((job) => ({ key: job.job_key, kind: job.kind === 'group' ? 'group' : 'job', triggerIds: triggers.filter((t) => t.job_key === job.job_key).map((t) => t.trigger_id) }));
+		.map((job) => ({ key: job.job_key, kind: job.kind === 'job_group' ? 'job_group' : 'job', triggerIds: triggers.filter((t) => t.job_key === job.job_key).map((t) => t.trigger_id) }));
 }
 
 const FINISHED: readonly NodeOutcome[] = ['success', 'warn', 'failed', 'skipped'];

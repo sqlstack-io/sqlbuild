@@ -70,7 +70,7 @@ fn given_named_jobs_when_resolving_node_settings_then_only_their_own_selected_no
         },
         NodeJobSettingsTestCase {
             description: "naming a group names its jobs; a shared node keeps both jobs' limits",
-            select: &["job:daily_group"],
+            select: &["job_group:daily_group"],
             exclude: &[],
             expected_node_jobs: BTreeMap::from([
                 ("orders", vec!["orders_job"]),

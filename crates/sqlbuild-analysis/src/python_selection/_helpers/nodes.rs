@@ -7,6 +7,7 @@ use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_core::text::main::glob_match::glob_match;
 
 use crate::assembly::project::types::ObjectKey;
+use crate::graph::constants::JOB_GROUP_KIND;
 use crate::graph::errors::SelectorError;
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::models::{EdgeDirection, ParsedSelector, ProjectGraph};
@@ -361,9 +362,9 @@ pub(crate) fn sql_names(graph: &ProjectGraph) -> HashMap<&str, &ObjectKey> {
         .collect()
 }
 
-/// Whether a part of `token` is a `job:` selector; jobs select only SQL resources.
+/// Whether a part of `token` is a `job:` or `job_group:` selector; jobs select only SQL resources.
 pub(crate) fn names_job(token: &str) -> bool {
     token.split(INTERSECTION_SEPARATOR).any(|part| {
-        matches!(parse_selector(part), Ok(ParsedSelector::Kind { kind, .. }) if kind == JOB_KIND)
+        matches!(parse_selector(part), Ok(ParsedSelector::Kind { kind, .. }) if kind == JOB_KIND || kind == JOB_GROUP_KIND)
     })
 }

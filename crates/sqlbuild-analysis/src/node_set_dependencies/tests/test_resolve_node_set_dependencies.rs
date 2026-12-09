@@ -14,6 +14,12 @@ fn given_job_and_tag_dependencies_when_resolving_then_each_reduces_to_its_end_no
             expected_ends: &[&["model 'order_items'", "model 'orders'"]],
         },
         EndNodesTestCase {
+            description: "a job group ends where its jobs end",
+            groups: &[("single_group", &["single"])],
+            sets: &[("job", "single_group", None)],
+            expected_ends: &[&["model 'customers'"]],
+        },
+        EndNodesTestCase {
             description: "a job of one node ends in it",
             groups: &[],
             sets: &[("job", "single", None)],

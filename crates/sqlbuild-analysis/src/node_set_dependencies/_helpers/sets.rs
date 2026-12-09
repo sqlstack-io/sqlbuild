@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use crate::graph::constants::JOB_GROUP_KIND;
 use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::combined::Combined;
@@ -75,10 +76,18 @@ pub(crate) fn members(
         .as_deref()
         .map(|exclude| exclude.split_whitespace().map(str::to_owned).collect())
         .unwrap_or_default();
+    let kind: &str = match catalog.get(&dependency.name) {
+        Some(JobSelection::JobGroup { .. } | JobSelection::Resolved { group: true, .. })
+            if dependency.kind == JOB_SET =>
+        {
+            JOB_GROUP_KIND
+        }
+        _ => &dependency.kind,
+    };
     let selected: RunSelection = resolve_python_sql_nodes(
         sql,
         python,
-        &[format!("{}:{}", dependency.kind, dependency.name)],
+        &[format!("{kind}:{}", dependency.name)],
         &exclude,
     )
     .map_err(|error| {

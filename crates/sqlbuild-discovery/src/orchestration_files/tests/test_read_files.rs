@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, GroupDependencies, InitialStatus, JanitorFile,
+    DependencyFailure, DependencySettings, InitialStatus, JanitorFile, JobGroupDependencies,
     JobWorkFile, Overlap, RetryPolicy, ScheduleFile, ScheduleSource, WaitFor,
 };
 use crate::orchestration_files::tests::helpers::{at, group_members, written};
@@ -428,12 +428,12 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
         GroupDependenciesTestCase {
             description: "no dependencies table keeps today's behaviour",
             dependencies: "",
-            expected_dependencies: Ok(GroupDependencies::default()),
+            expected_dependencies: Ok(JobGroupDependencies::default()),
         },
         GroupDependenciesTestCase {
             description: "defaults and a member override",
             dependencies: "[dependencies]\nwait_for = \"job\"\non_failure = \"run\"\n\n[dependencies.partner_export_job]\non_failure = \"skip\"\n",
-            expected_dependencies: Ok(GroupDependencies {
+            expected_dependencies: Ok(JobGroupDependencies {
                 defaults: DependencySettings {
                     wait_for: Some(WaitFor::Job),
                     on_failure: Some(DependencyFailure::Run),
@@ -451,7 +451,7 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
         GroupDependenciesTestCase {
             description: "partial is the explicit default",
             dependencies: "dependencies = { on_failure = \"partial\" }\n",
-            expected_dependencies: Ok(GroupDependencies {
+            expected_dependencies: Ok(JobGroupDependencies {
                 defaults: DependencySettings {
                     wait_for: None,
                     on_failure: Some(DependencyFailure::Partial),

@@ -38,6 +38,7 @@ const READINGS: [string, string, string][] = [
 	['stg_*', '', 'nodes named like stg_*'],
 	['orders~revenue', '', 'nodes on the paths from orders to revenue'],
 	['job:nightly', 'tag:deprecated', 'the nodes of job nightly, minus nodes tagged deprecated'],
+	['job_group:nightly_group', '', 'the nodes of job group nightly_group'],
 	['', 'kind:seed source:raw', 'every node, minus seeds or source raw']
 ];
 
@@ -159,10 +160,20 @@ describe('selection outside the bar', () => {
 		[{ part: 0, type: 'path', value: 'models/x' }, 'No folder models/x.'],
 		[{ part: 0, type: null, value: 'models/x' }, 'No folder models/x.'],
 		[{ part: 0, type: 'job', value: 'nightly' }, 'No job called nightly.'],
+		[{ part: 0, type: 'job_group', value: 'nightly' }, 'No job group called nightly.'],
 		[{ part: 0, type: 'kind', value: 'modle' }, 'No node kind called modle.'],
 		[{ part: 0, type: null, value: 'stg_*' }, 'Nothing matches stg_*.']
 	])('words a refused %o as the design does', (refused, text) => {
 		expect(problemText({ ...problem, refused })).toBe(text);
+	});
+
+	it("words a typo the same way when sqb suggests a name", () => {
+		expect(problemText({ ...problem, code: 'S007', message: "unknown job name 'nighly'", help: "did you mean 'nightly'?", refused: { part: 0, type: 'job', value: 'nighly' } })).toBe('No job called nighly.');
+	});
+
+	it('keeps the message and help when a job prefix names a job group', () => {
+		const refusal = { ...problem, code: 'S007', message: "'job:daily' names a job group, and job: selects jobs only", help: "select it with 'job_group:daily'", refused: { part: 0, type: 'job', value: 'daily' } };
+		expect(problemText(refusal)).toBe("'job:daily' names a job group, and job: selects jobs only; select it with 'job_group:daily'.");
 	});
 
 	it("falls back to sqb's message when the refused part is unknown", () => {
@@ -178,7 +189,8 @@ const VOCAB: SelectionVocabulary = {
 		{ value: 'daily', count: 2 }
 	],
 	paths: [{ value: 'models/staging', count: 9 }],
-	jobs: [],
+	jobs: [{ value: 'daily_orders_job', count: 3 }],
+	jobGroups: [{ value: 'daily_job_group', count: 7 }],
 	jobPaths: [],
 	sources: [],
 	seeds: [],
@@ -205,6 +217,11 @@ describe('suggestions', () => {
 
 	it('offers only that type’s values after a colon', () => {
 		expect(suggest('tag:fin', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['tag:finance']);
+	});
+
+	it('offers jobs after job: and job groups after job_group:, as each selector takes them', () => {
+		expect(suggest('job:daily', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['job:daily_orders_job']);
+		expect(suggest('job_group:daily', VOCAB, []).flatMap((g) => g.items.map((i) => i.insert))).toEqual(['job_group:daily_job_group']);
 	});
 
 	it('offers audit names after audit:, as an audit selector takes them', () => {

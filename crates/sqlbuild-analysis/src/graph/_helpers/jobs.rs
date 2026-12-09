@@ -23,13 +23,23 @@ pub(crate) fn attach_with(
     resolve_job: impl Fn(&ProjectGraph, &[String], &[String]) -> Result<Keys, SelectorError>,
 ) -> ProjectGraph {
     graph.jobs = None;
+    graph.job_groups = catalog
+        .iter()
+        .filter(|(_, selection)| {
+            matches!(
+                selection,
+                JobSelection::JobGroup { .. } | JobSelection::Resolved { group: true, .. }
+            )
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
     graph.job_files = catalog
         .iter()
         .filter_map(|(name, selection)| match selection {
             JobSelection::Job { file, .. } | JobSelection::Resolved { file, .. } => {
                 Some((name.clone(), file.clone()))
             }
-            JobSelection::Group { .. } | JobSelection::Unselectable { .. } => None,
+            JobSelection::JobGroup { .. } | JobSelection::Unselectable { .. } => None,
         })
         .collect();
     let mut resolved: BTreeMap<String, Result<Keys, SelectorError>> = BTreeMap::new();
@@ -44,12 +54,12 @@ pub(crate) fn attach_with(
                 message: format!("job '{name}' selects no nodes: {reason}"),
                 help: None,
             }),
-            JobSelection::Group { .. } => continue,
+            JobSelection::JobGroup { .. } => continue,
         };
         resolved.insert(name.clone(), keys);
     }
     for (name, selection) in &catalog {
-        if let JobSelection::Group { members } = selection {
+        if let JobSelection::JobGroup { members } = selection {
             let mut keys: Keys = Keys::new();
             let mut failure: Option<SelectorError> = None;
             for member in members {

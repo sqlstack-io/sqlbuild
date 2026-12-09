@@ -33,7 +33,7 @@ export function rerunChoices(detail: RunDetail, selected: readonly string[], can
 	choices.push({
 		mode: 'all',
 		label: 'Rerun all',
-		help: `Whole ${run.kind === 'group' ? 'group' : run.kind === 'adhoc' ? 'selection' : 'job'}`,
+		help: `Whole ${run.kind === 'job_group' ? 'job group' : run.kind === 'adhoc' ? 'selection' : 'job'}`,
 		disabledReason: common
 	});
 	return choices;

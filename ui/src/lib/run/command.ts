@@ -103,16 +103,16 @@ export function tokenAt(text: string, caret: number): TokenContext {
  * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
  * from the command alone.
  */
-export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; exclude?: string[]; flags?: CommandParts['flags'] } = {}): string {
+export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags'] } = {}): string {
 	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
-	const command = narrowing.job ? `sqb ${jobBuildTokens(narrowing.job, parts).join(' ')}` : buildCommand(parts);
+	const command = narrowing.job ? `sqb ${jobBuildTokens(narrowing.job, parts, narrowing.jobGroup).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
-/** The plan of a job's run narrowed by a selection: each selector intersected with `job:<name>`, as `sqb build` reads it. */
-export function jobSelectionHref(job: string, selection: { select: string; exclude: string }): string {
+/** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
+export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }).join(' ')}`)}`;
+	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).join(' ')}`)}`;
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -213,27 +213,29 @@ export function settledJobCommand(parts: CommandParts): { parts: CommandParts; t
 	return { parts: { ...parts, flags }, typing: Object.keys(flags).length !== Object.keys(parts.flags).length };
 }
 
-/** The `sqb build` command that selects what a narrowed run of `job` builds: each selector intersected with the job. */
-export function jobBuildTokens(job: string, parts: CommandParts): string[] {
-	const out = ['build', '--select', ...(parts.select.length ? parts.select.map((s) => `job:${job},${s}`) : [`job:${job}`])];
+/** The `sqb build` command that selects what a narrowed run of `job`, a job group with `jobGroup`, builds: each selector intersected with it. */
+export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = false): string[] {
+	const whole = `${jobGroup ? 'job_group' : 'job'}:${job}`;
+	const out = ['build', '--select', ...(parts.select.length ? parts.select.map((s) => `${whole},${s}`) : [whole])];
 	if (parts.exclude.length) out.push('--exclude', ...parts.exclude);
 	for (const [flag, value] of Object.entries(parts.flags)) out.push(...(value === true ? [flag] : [flag, value]));
 	return out;
 }
 
 /**
- * The job a command runs, read from the command alone: a build whose every selector is `job:<name>`, or
- * `job:<name>,<selector>` within it, for one job, with only the options a job run takes. `narrowing` is
- * what it selects within the job, empty when it names the whole job. Any other command is an ad-hoc build.
+ * The job or job group a command runs, read from the command alone: a build whose every selector is
+ * `job:<name>` or `job_group:<name>`, or that within it after a comma, for one of them, with only the
+ * options a job run takes. `narrowing` is what it selects within it, empty when it names the whole job.
+ * Any other command is an ad-hoc build.
  */
-export function commandJob(parts: CommandParts): { job: string; narrowing: CommandParts } | null {
+export function commandJob(parts: CommandParts): { job: string; jobGroup: boolean; narrowing: CommandParts } | null {
 	if (parts.verb !== 'build' || !parts.select.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
-	const job = /^job:([^,+]+)(,|$)/.exec(parts.select[0])?.[1];
+	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
-	const whole = `job:${job}`;
+	const whole = `${kind}:${job}`;
 	if (!parts.select.every((s) => s === whole || (s.startsWith(`${whole},`) && s.length > whole.length + 1))) return null;
 	const select = parts.select.includes(whole) ? [] : parts.select.map((s) => s.slice(whole.length + 1));
-	return { job, narrowing: { ...parts, select } };
+	return { job, jobGroup: kind === 'job_group', narrowing: { ...parts, select } };
 }
 
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */

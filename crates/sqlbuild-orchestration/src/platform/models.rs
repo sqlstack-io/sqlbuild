@@ -6,7 +6,7 @@ use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    GroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
+    JobGroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
     RunNodeFailure, RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
@@ -921,7 +921,9 @@ pub enum PlatformEvent {
     VersionSkipped {
         location_id: Uuid,
         target: String,
-        group_run_id: Uuid,
+        /// Stored events written before the rename say `group_run_id`, which still reads.
+        #[serde(alias = "group_run_id")]
+        job_group_run_id: Uuid,
         /// The member's run that first passed over the version.
         run_id: Uuid,
         job_key: String,
@@ -967,7 +969,7 @@ pub struct RunFailureEvent {
     pub upstream_skipped_node_count: i64,
     /// A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs.
     #[serde(default)]
-    pub root_failures: Vec<GroupRootFailure>,
+    pub root_failures: Vec<JobGroupRootFailure>,
     #[serde(default)]
     pub root_failure_count: i64,
     /// A group run's versions its members passed over as they started, each with why; empty for other runs.

@@ -139,6 +139,7 @@ fn pinned_catalog(
                 keys: Vec::new(),
                 written: None,
                 file: declared_file.clone(),
+                group: false,
             },
             false => JobSelection::Job {
                 select: select.clone(),
@@ -325,7 +326,7 @@ pub(crate) fn catalog_where(
     for (_, group) in &inventory.groups {
         add(
             &group.run,
-            JobSelection::Group {
+            JobSelection::JobGroup {
                 members: group
                     .jobs
                     .iter()

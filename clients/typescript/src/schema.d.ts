@@ -2394,7 +2394,7 @@ export interface components {
             /** Format: uuid */
             event_id: string;
             /** Format: uuid */
-            group_run_id: string;
+            job_group_run_id: string;
             job_key: string;
             reason: string;
         };
@@ -3119,18 +3119,6 @@ export interface components {
             role_key: string;
             target?: string | null;
         };
-        /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
-        GroupRootFailure: {
-            /** @description The other member jobs holding a node skipped because of it, by key. */
-            blocked_jobs: string[];
-            /** Format: int64 */
-            blocked_node_count: number;
-            /** @description The first 20 nodes skipped because of it, or left unrun in its job, by key. */
-            blocked_nodes: string[];
-            job_key: string;
-            /** @description Null when the job failed before any node, such as when its project couldn't load. */
-            node_key?: string | null;
-        };
         /**
          * @description A part of the server whose health is reported.
          * @enum {string}
@@ -3235,6 +3223,18 @@ export interface components {
             targets: string[];
             /** @description What a run of the job does, as on `JobRecord`. */
             work: components["schemas"]["RunWork"];
+        };
+        /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
+        JobGroupRootFailure: {
+            /** @description The other member jobs holding a node skipped because of it, by key. */
+            blocked_jobs: string[];
+            /** Format: int64 */
+            blocked_node_count: number;
+            /** @description The first 20 nodes skipped because of it, or left unrun in its job, by key. */
+            blocked_nodes: string[];
+            job_key: string;
+            /** @description Null when the job failed before any node, such as when its project couldn't load. */
+            node_key?: string | null;
         };
         JobMember: {
             job_key: string;
@@ -4559,8 +4559,11 @@ export interface components {
             prunes_at: string;
             target: string;
         } | {
-            /** Format: uuid */
-            group_run_id: string;
+            /**
+             * Format: uuid
+             * @description Stored events written before the rename say `group_run_id`, which still reads.
+             */
+            job_group_run_id: string;
             job_key: string;
             /** @enum {string} */
             kind: "version_skipped";
@@ -5032,7 +5035,7 @@ export interface components {
         /** @description A person's retry of a member job inside its group run, which is still going: the member's next attempt there. */
         RetryMemberRequest: {
             /** Format: uuid */
-            group_run_id: string;
+            job_group_run_id: string;
             job_key: string;
             reason: string;
             /**
@@ -5251,7 +5254,7 @@ export interface components {
             /** Format: uuid */
             claim_id: string;
             /** @description The job key of the group this run is a member of; recovery listings leave it unset. */
-            group_key?: string | null;
+            job_group_key?: string | null;
             request: components["schemas"]["RunRequest"];
         };
         /**
@@ -5370,7 +5373,7 @@ export interface components {
             /** Format: int64 */
             root_failure_count?: number;
             /** @description A group run's first 20 root failures, by job and node, each with what it held back; for a blocked member, those that held it back; empty for other runs. */
-            root_failures?: components["schemas"]["GroupRootFailure"][];
+            root_failures?: components["schemas"]["JobGroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
             run_kind: components["schemas"]["RunKind"];
@@ -5441,7 +5444,7 @@ export interface components {
             violation_count?: number | null;
         };
         /** @enum {string} */
-        RunKind: "job" | "group" | "adhoc";
+        RunKind: "job" | "job_group" | "adhoc";
         /** @description A listing of runs: those it read, and a marker for each row in the same window it couldn't read. */
         RunListing: {
             /** @description Newest first, or the queue in claim order. */
@@ -5980,9 +5983,11 @@ export interface components {
         SelectionVocabulary: {
             /** @description `audit:` names: the audits each name selects, one per target it is attached to. */
             audits?: components["schemas"]["VocabularyEntry"][];
+            /** @description `job_group:` names: the nodes each job group's member jobs select. */
+            job_groups?: components["schemas"]["VocabularyEntry"][];
             /** @description `jobpath:` folders below `orchestration/jobs`: the nodes the jobs declared below each select, at any depth. */
             job_paths: components["schemas"]["VocabularyEntry"][];
-            /** @description `job:` names: the nodes each job or job group selects. */
+            /** @description `job:` names: the nodes each job selects. */
             jobs: components["schemas"]["VocabularyEntry"][];
             /** @description `kind:` values: the nodes of each kind. */
             kinds: components["schemas"]["VocabularyEntry"][];
@@ -6076,7 +6081,7 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             /** @description A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise. */
-            root_failures?: components["schemas"]["GroupRootFailure"][];
+            root_failures?: components["schemas"]["JobGroupRootFailure"][];
             /** Format: uuid */
             run_id: string;
             /** Format: int64 */
@@ -10560,7 +10565,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupRootFailure"][];
+                    "application/json": components["schemas"]["JobGroupRootFailure"][];
                 };
             };
             /** @description Session rejected */

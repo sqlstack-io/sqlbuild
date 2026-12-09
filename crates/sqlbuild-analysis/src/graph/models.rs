@@ -41,6 +41,8 @@ pub struct ProjectGraph {
     pub(crate) name_index: HashMap<String, usize>,
     /// Each job and job group's resolved selection, or why it fails; `None` until a command attaches jobs.
     pub jobs: Option<BTreeMap<String, Result<BTreeSet<ObjectKey>, SelectorError>>>,
+    /// The names in `jobs` that are job groups, which `job_group:` selects and `job:` refuses.
+    pub job_groups: BTreeSet<String>,
     /// Each attached job's declaration file relative to the project, such as `orchestration/jobs/billing/post.toml`, or `None` where its catalog does not know it; `jobpath:` selects by it.
     pub job_files: BTreeMap<String, Option<String>>,
     /// The functions each job's selectors name without walking the graph, which alone take its settings; a job absent here gives them to every function it selects.
@@ -73,7 +75,7 @@ pub enum JobSelection {
         /// The file the job is declared in, relative to the project; `None` where the catalog does not know it, such as a frozen run's pinned jobs.
         file: Option<String>,
     },
-    Group {
+    JobGroup {
         members: Vec<String>,
     },
     /// A selection already resolved, such as a published job's, with its `(select, exclude)` as written where known; without them, every function it selects takes its settings.
@@ -82,6 +84,8 @@ pub enum JobSelection {
         written: Option<(Vec<String>, Vec<String>)>,
         /// As for [`JobSelection::Job`].
         file: Option<String>,
+        /// Whether it is a job group's, which `job_group:` selects.
+        group: bool,
     },
     /// A job that selects no nodes, such as a janitor job; naming it is an error that says why.
     Unselectable {

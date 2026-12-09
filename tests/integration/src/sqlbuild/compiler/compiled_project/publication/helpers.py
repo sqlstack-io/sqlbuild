@@ -3514,7 +3514,7 @@ def retry_group_member(
         "/api/control/runs/retry-member",
         body={
             "run_id": str(uuid4()),
-            "group_run_id": group.group_id,
+            "job_group_run_id": group.group_id,
             "job_key": job_key,
             "scope": scope,
             "reason": "The feed is fixed",
@@ -3704,7 +3704,7 @@ def member_cancel_response(group: CancelGroup, job_key: str) -> tuple[int, Any]:
         data=json.dumps(
             {
                 "event_id": str(uuid4()),
-                "group_run_id": group.group_id,
+                "job_group_run_id": group.group_id,
                 "job_key": job_key,
                 "reason": MEMBER_CANCEL_REASON,
             }
@@ -3766,7 +3766,7 @@ def retry_cancelled_member(group: CancelGroup, job_key: str) -> Any:
         "/api/control/runs/retry-member",
         body={
             "run_id": str(uuid4()),
-            "group_run_id": group.group_id,
+            "job_group_run_id": group.group_id,
             "job_key": job_key,
             "scope": "unfinished_nodes",
             "reason": "The orders feed is fixed",

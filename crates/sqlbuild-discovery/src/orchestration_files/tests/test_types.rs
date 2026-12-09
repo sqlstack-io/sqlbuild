@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::orchestration_files::models::{
-    FilePosition, GroupDependencies, JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile,
+    FilePosition, JobGroupDependencies, JobWorkFile, Overlap, Positioned, RetryPolicy, ScheduleFile,
 };
 
 pub(super) struct JobReadTestCase {
@@ -51,7 +51,7 @@ pub(super) struct InventoryErrorTestCase {
 pub(super) struct GroupDependenciesTestCase {
     pub(super) description: &'static str,
     pub(super) dependencies: &'static str,
-    pub(super) expected_dependencies: Result<GroupDependencies, (&'static str, FilePosition)>,
+    pub(super) expected_dependencies: Result<JobGroupDependencies, (&'static str, FilePosition)>,
 }
 
 pub(super) struct PoolCheckTestCase {

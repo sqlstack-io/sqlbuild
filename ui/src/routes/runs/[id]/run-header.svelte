@@ -49,7 +49,7 @@
 				: run.work.command === 'janitor'
 					? { text: 'janitor', title: `Cleans up what ${run.target} no longer builds` }
 					: null,
-			run.parentRunId ? { text: `in group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the group run this job ran in' } : null,
+			run.parentRunId ? { text: `in job group ${shortRunId(run.parentRunId)}`, href: `/runs/${run.parentRunId}`, title: 'Open the job group run this job ran in' } : null,
 			run.triggerId
 				? { text: `${runOriginLabel[run.origin].toLowerCase()}${run.triggerName ? `: ${run.triggerName}` : ''}`, href: `/triggers/${run.triggerId}`, title: 'Open what started this run' }
 				: run.rerunOfRunId
@@ -93,7 +93,7 @@
 					</span>
 				</div>
 				<div class="actions">
-					{#if rerun && (!view.active || run.kind === 'group')}<RerunMenu {view} />{/if}
+					{#if rerun && (!view.active || run.kind === 'job_group')}<RerunMenu {view} />{/if}
 					{#if view.active}
 						<span title={!app.can('run.cancel') ? "You don't have permission to cancel (run.cancel)" : cancelRequested ? 'Cancel already requested; see the progress below' : 'Stops the run: running queries are cancelled, then the run is stopped'}>
 							<Button

@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::declarations::models::{Definitions, GroupDefinition, JobDefinition};
+use crate::declarations::models::{Definitions, JobDefinition, JobGroupDefinition};
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 
@@ -88,7 +88,7 @@ fn same_limits(
 }
 
 /// Wait reasons are shown, never scheduled by: each names a wait of its member and two snapshot nodes.
-fn known_reasons(group: &GroupDefinition, input: &SnapshotInput) -> bool {
+fn known_reasons(group: &JobGroupDefinition, input: &SnapshotInput) -> bool {
     for (member, reasons) in &group.wait_reasons {
         let Some(waits) = group.jobs.get(member) else {
             return false;

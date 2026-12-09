@@ -24,6 +24,8 @@ mod test_provider_secrets;
 mod test_recall_backlogs;
 #[path = "test_skipped_event_dismissal.rs"]
 mod test_skipped_event_dismissal;
+#[path = "test_stored_run_kind.rs"]
+mod test_stored_run_kind;
 #[path = "test_sync_health.rs"]
 mod test_sync_health;
 #[path = "test_sync_state.rs"]

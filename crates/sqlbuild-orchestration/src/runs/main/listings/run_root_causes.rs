@@ -35,7 +35,7 @@ pub(crate) async fn run_root_causes(
     let parent: Option<Uuid> =
         serde_json::from_value(run["parent_run_id"].clone()).map_err(invalid)?;
     let (mut transaction, mut roots) = (transaction, Vec::new());
-    if kind == RunKind::Group {
+    if kind == RunKind::JobGroup {
         (transaction, roots) = root_failures(transaction, run_id).await?;
     } else if let (RunStatus::Blocked, Some(parent), Some(job)) =
         (status, parent, run["job_key"].as_str())

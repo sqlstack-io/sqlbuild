@@ -1,0 +1,3 @@
+name = "nightly_job_group"
+description = "Nightly, as one job group an asset depends on."
+jobs = ["nightly_job"]

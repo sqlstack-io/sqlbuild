@@ -9,7 +9,7 @@ use sqlbuild_core::event_export::constants::{
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::declarations::models::{Definitions, GroupDefinition};
+use crate::declarations::models::{Definitions, JobGroupDefinition};
 use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, refreeze_queued_run};
@@ -166,7 +166,10 @@ async fn version_fit(
     let Some(group) = definitions.groups.get(group_key) else {
         return Ok((
             transaction,
-            Fit::Skipped("group_removed", format!("removes the group {group_key}")),
+            Fit::Skipped(
+                "group_removed",
+                format!("removes the job group {group_key}"),
+            ),
         ));
     };
     let Some(job) = definitions
@@ -275,7 +278,7 @@ async fn record_versions(
         let platform = PlatformEvent::VersionSkipped {
             location_id: starting.location_id,
             target: starting.target.clone(),
-            group_run_id: parent_id,
+            job_group_run_id: parent_id,
             run_id: starting.run_id,
             job_key: job_key.clone(),
             skipped_generation: skip.generation,
@@ -351,7 +354,7 @@ async fn group_policy(
     let Some(job_key) = group
         .job_key
         .as_ref()
-        .filter(|_| group.kind == RunKind::Group)
+        .filter(|_| group.kind == RunKind::JobGroup)
     else {
         return Ok((transaction, None));
     };
@@ -371,7 +374,7 @@ pub(crate) async fn version_policies(
 ) -> Result<ControlTransaction, ControlError> {
     let pinned: BTreeSet<Uuid> = runs
         .iter()
-        .filter(|run| run.kind == RunKind::Group)
+        .filter(|run| run.kind == RunKind::JobGroup)
         .map(|run| run.snapshot_id)
         .collect();
     let (transaction, mut frozen) = frozen_definitions(transaction, pinned.iter().copied()).await?;
@@ -385,7 +388,7 @@ pub(crate) async fn version_policies(
             Err(error) => return Err(error),
         }
     }
-    for run in runs.iter_mut().filter(|run| run.kind == RunKind::Group) {
+    for run in runs.iter_mut().filter(|run| run.kind == RunKind::JobGroup) {
         run.version_policy = run
             .job_key
             .as_ref()
@@ -402,7 +405,7 @@ pub(crate) async fn skipped_versions(
 ) -> Result<ControlTransaction, ControlError> {
     let groups: Vec<Uuid> = runs
         .iter()
-        .filter(|run| run.kind == RunKind::Group)
+        .filter(|run| run.kind == RunKind::JobGroup)
         .map(|run| run.run_id)
         .collect();
     let (transaction, mut skipped) = group_skipped_versions(transaction, &groups).await?;
@@ -462,7 +465,7 @@ pub(crate) async fn group_skipped_versions(
 }
 
 /// What a group's `pin_version` declares.
-fn declared_policy(group: &GroupDefinition) -> VersionPolicy {
+fn declared_policy(group: &JobGroupDefinition) -> VersionPolicy {
     if group.pin_version {
         VersionPolicy::Pinned
     } else {

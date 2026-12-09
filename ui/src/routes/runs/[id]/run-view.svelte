@@ -291,7 +291,7 @@
 						{/snippet}
 						{#snippet trailing()}
 							{#if view.planLink && planCount}
-								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
+								<a class="plan" href={to(view.planLink)} data-testid="plan-these" title="Open the plan page for this selection{view.run?.jobKey && view.run.kind !== 'job_group' ? ` as ${view.run.jobKey} builds it` : ''}">Plan these {planCount} →</a>
 							{:else}
 								<span class="plan off" title="Select nodes first">Plan these →</span>
 							{/if}

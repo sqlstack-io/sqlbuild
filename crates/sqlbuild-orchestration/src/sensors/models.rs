@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
 use crate::platform::models::PlatformEventKind;
-use crate::runs::models::{GroupRootFailure, NodeOutcome, RunOutcome};
+use crate::runs::models::{JobGroupRootFailure, NodeOutcome, RunOutcome};
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -226,7 +226,7 @@ pub enum SensorEvent {
         url: Option<String>,
         /// A group run's first 20 root failures, or for a blocked member the ones that held it back; empty otherwise.
         #[serde(default)]
-        root_failures: Vec<GroupRootFailure>,
+        root_failures: Vec<JobGroupRootFailure>,
         #[serde(default)]
         failed_node_count: i64,
         #[serde(default)]

@@ -9,11 +9,12 @@ use axum::response::IntoResponse;
 
 use crate::platform::models::{
     LocationHealth, LocationHealthObservation, LocationHealthReport, PlatformEvent,
-    PlatformEventEnvelope,
+    PlatformEventEnvelope, RunFailureEvent,
 };
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
+use crate::runs::models::{RunKind, RunOutcome, RunTrigger, RunTriggerKind};
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
@@ -616,4 +617,55 @@ pub(crate) async fn deliver_all(store: &ControlStore) -> Vec<PlatformEventEnvelo
     stop.send(()).expect("stop receiver");
     server.await.expect("server task").expect("server stopped");
     state.lock().expect("receiver").requests.clone()
+}
+
+/// The job group run the stored events name.
+pub(crate) const JOB_GROUP_RUN: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001);
+
+/// A job group run's failure as a release before the `job_group` rename stored it, with `run_kind` `group`.
+pub(crate) fn stored_run_failure(location: Uuid) -> PlatformEvent {
+    PlatformEvent::RunFailed(Box::new(RunFailureEvent {
+        run_id: JOB_GROUP_RUN,
+        run_kind: RunKind::JobGroup,
+        job_key: Some("daily_job_group".into()),
+        location_id: location,
+        target: "development".into(),
+        outcome: RunOutcome::Failed,
+        url: None,
+        trigger: RunTrigger {
+            kind: RunTriggerKind::Manual,
+            name: None,
+            person: None,
+        },
+        started_at: None,
+        ended_at: None,
+        duration_ms: None,
+        error: None,
+        failed_nodes: Vec::new(),
+        failed_node_count: 0,
+        failed_audits: Vec::new(),
+        failed_audit_count: 0,
+        succeeded_node_count: 0,
+        skipped_nodes: Vec::new(),
+        skipped_node_count: 0,
+        upstream_skipped_node_count: 0,
+        root_failures: Vec::new(),
+        root_failure_count: 0,
+        skipped_versions: Vec::new(),
+    }))
+}
+
+/// A member passing over a version, as a release before the rename stored it, with `group_run_id`.
+pub(crate) fn stored_version_skipped(location: Uuid) -> PlatformEvent {
+    PlatformEvent::VersionSkipped {
+        location_id: location,
+        target: "development".into(),
+        job_group_run_id: JOB_GROUP_RUN,
+        run_id: Uuid::now_v7(),
+        job_key: "orders_job".into(),
+        skipped_generation: 3,
+        started_generation: 2,
+        reason_code: "writes_more".into(),
+        message: "makes orders_job also write customers".into(),
+    }
 }
