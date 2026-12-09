@@ -1,4 +1,5 @@
 pub(in crate::snapshots) mod _publish_snapshot;
+pub(in crate::snapshots) mod _warm_snapshot_nodes;
 pub mod canonical_json_bytes;
 pub mod next_remote_generation;
 pub(crate) mod prune_snapshots;
