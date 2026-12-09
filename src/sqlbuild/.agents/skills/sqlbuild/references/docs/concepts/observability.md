@@ -127,9 +127,9 @@ other characters become `_`. Databricks tag values are cut to 128 characters. Po
 ### Adding your own text to a build's tags
 
 Set `query_tag` on a model, in a job's `[settings]`, or with `sqb build --query-tag`, and the
-statements that build each SQL node carry your text. Python models, loaders and checks don't carry
-it. `--query-tag` wins over a model's own `query_tag`, which wins over a job's. A SQL test carries the text only when every node it covers
-has the same one.
+statements that build each SQL node carry your text. Python nodes (assets, loaders and checks)
+don't carry it. `--query-tag` wins over a model's own `query_tag`, which wins over a job's. A SQL
+test carries the text only when every node it covers has the same one.
 
 | Warehouse | Where your text appears |
 |-----------|-------------------------|
