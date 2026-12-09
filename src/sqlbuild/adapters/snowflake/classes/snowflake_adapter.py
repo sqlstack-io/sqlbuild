@@ -3365,7 +3365,12 @@ class SnowflakeAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Cancel the run's statements, found by the `run_id` in their QUERY_TAG."""
 
@@ -3373,6 +3378,7 @@ class SnowflakeAdapter(
             json.dumps({"run_id": run_id}, separators=(",", ":"))[1:-1]
         )
         return self._stop_own_run_statements(
+            untagged_statements=untagged_statements,
             connection=connection,
             run_id=run_id,
             principal=principal,

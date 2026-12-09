@@ -318,11 +318,16 @@ class SqliteAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Confirmed: SQLite runs statements in the process that issued them, so none outlive it."""
 
-        del connection, run_id, principal
+        del connection, run_id, principal, untagged_statements
         return RunStatementsCancellation(confirmed=True)
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:

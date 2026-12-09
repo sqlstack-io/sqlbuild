@@ -229,6 +229,41 @@ _RUN_ID: str = "run-7"
             ),
         ),
         RunStatementsCancellationTestCase(
+            description="snowflake fails closed on untagged statements even with none listed",
+            adapter=SnowflakeAdapter(),
+            principal="ETL",
+            untagged_statements=3,
+            answers=(("QUERY_HISTORY", ((),)), ("CURRENT_USER()", ((("ETL",),),))),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason=(
+                    "can't confirm run run-7's Snowflake statements stopped: the run sent 3 "
+                    "without its tag after the warehouse rejected the tag, and untagged "
+                    "statements can't be found to cancel"
+                ),
+            ),
+        ),
+        RunStatementsCancellationTestCase(
+            description="snowflake still cancels the run's tagged statements when some were untagged",
+            adapter=SnowflakeAdapter(),
+            principal="ETL",
+            untagged_statements=1,
+            answers=(
+                ("QUERY_HISTORY", ((("01b-q1",),), ())),
+                ("CURRENT_USER()", ((("ETL",),),)),
+            ),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                cancelled=1,
+                reason=(
+                    "can't confirm run run-7's Snowflake statements stopped: the run sent 1 "
+                    "without its tag after the warehouse rejected the tag, and untagged "
+                    "statements can't be found to cancel"
+                ),
+            ),
+            expected_sent=(("SYSTEM$CANCEL_QUERY('01b-q1')", 1),),
+        ),
+        RunStatementsCancellationTestCase(
             description="snowflake fails closed when the run's user wasn't recorded",
             adapter=SnowflakeAdapter(),
             principal=None,
@@ -270,7 +305,10 @@ def test_given_run_statements_when_adapter_cancels_then_reports_whether_they_sto
     monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
     result: RunStatementsCancellation = test_case.adapter.cancel_run_statements(
-        connection=object(), run_id=test_case.run_id, principal=test_case.principal
+        connection=object(),
+        run_id=test_case.run_id,
+        principal=test_case.principal,
+        untagged_statements=test_case.untagged_statements,
     )
 
     assert result == test_case.expected
@@ -369,6 +407,7 @@ def test_given_bigquery_run_jobs_when_cancelling_then_lists_by_principal_and_lab
         connection=type("Connection", (), {"client": client})(),
         run_id=_RUN_ID,
         principal=test_case.principal,
+        untagged_statements=0,
     )
 
     assert result == test_case.expected
@@ -500,7 +539,7 @@ def test_given_the_worker_user_unreadable_when_cancelling_then_fails_closed(
     monkeypatch.setattr(test_case.adapter, "query", query)
 
     result: RunStatementsCancellation = test_case.adapter.cancel_run_statements(
-        connection=object(), run_id=_RUN_ID, principal="etl"
+        connection=object(), run_id=_RUN_ID, principal="etl", untagged_statements=0
     )
 
     assert result == test_case.expected_result
@@ -549,7 +588,7 @@ def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_c
     monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
     result: RunStatementsCancellation = adapter.cancel_run_statements(
-        connection=object(), run_id=_RUN_ID, principal="etl"
+        connection=object(), run_id=_RUN_ID, principal="etl", untagged_statements=0
     )
 
     assert result == test_case.expected_result

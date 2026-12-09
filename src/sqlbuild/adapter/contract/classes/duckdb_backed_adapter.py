@@ -183,11 +183,16 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Confirmed unless a database it attached runs statements outside this process."""
 
-        del principal
+        del principal, untagged_statements
         rows: tuple[tuple[object, ...], ...] = self.query(
             connection=connection, sql=REMOTE_DATABASES_SQL, limit=1
         ).rows

@@ -254,12 +254,18 @@ class ClickHouseAdapter(
         return bool(connection.cancel_active_statements())
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Kill the run's queries, found by the `sqlbuild-<run>-` part of their query IDs."""
 
         marker: str = quote_string(f"{query_id_owner(run_id)}-")
         return self._stop_own_run_statements(
+            untagged_statements=untagged_statements,
             connection=connection,
             run_id=run_id,
             principal=principal,

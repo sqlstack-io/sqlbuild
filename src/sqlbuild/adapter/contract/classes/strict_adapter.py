@@ -135,9 +135,14 @@ class StrictAdapter(
 
     @abstractmethod
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Cancel run `run_id`'s warehouse statements, run as `principal`; confirm they stopped."""
+        """Cancel run `run_id`'s statements, run as `principal`; untagged ones fail closed."""
         ...
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:

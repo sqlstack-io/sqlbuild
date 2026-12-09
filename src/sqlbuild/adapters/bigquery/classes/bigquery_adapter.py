@@ -1586,7 +1586,12 @@ class BigQueryAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Cancel the run's unfinished jobs, found by their `sqlbuild_run` label."""
 
@@ -1627,7 +1632,11 @@ class BigQueryAdapter(
                 raise RunStatementsUnconfirmedError(denied) from error
 
         return self._stop_run_statements(
-            run_id=run_id, statements="BigQuery jobs", list_running=list_running, cancel=cancel
+            untagged_statements=untagged_statements,
+            run_id=run_id,
+            statements="BigQuery jobs",
+            list_running=list_running,
+            cancel=cancel,
         )
 
     def _unfinished_jobs(self, *, connection: Any, all_users: bool) -> tuple[Any, ...]:

@@ -47,6 +47,10 @@ RUN_STATEMENTS_POLL_SECONDS: float = 2.0
 RUN_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_-]+")
 UNRECORDED_PRINCIPAL: str = "an unrecorded user"
 SAME_CREDENTIALS_REMEDY: str = "Run with the same credentials."
+UNTAGGED_STATEMENTS_MESSAGE: str = (
+    "the run sent {count} without its tag after the warehouse rejected the tag, and untagged "
+    "statements can't be found to cancel"
+)
 REMOTE_DATABASES_SQL: str = (
     "SELECT count(*) FROM duckdb_databases() WHERE NOT internal "
     "AND (type NOT IN ('duckdb', 'sqlite') OR coalesce(path, '') LIKE 'md:%')"

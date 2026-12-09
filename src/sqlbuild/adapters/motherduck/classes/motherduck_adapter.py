@@ -32,11 +32,16 @@ class MotherDuckAdapter(
     sql_analysis_dialect_name: ClassVar[str | None] = "duckdb"
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Fail closed: MotherDuck runs statements on its servers, which don't name their run."""
 
-        del connection, principal
+        del connection, principal, untagged_statements
         return RunStatementsCancellation(
             confirmed=False,
             reason=(

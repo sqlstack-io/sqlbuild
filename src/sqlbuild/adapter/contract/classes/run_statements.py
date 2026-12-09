@@ -12,6 +12,7 @@ from sqlbuild.adapter.contract.constants import (
     RUN_STATEMENTS_POLL_SECONDS,
     SAME_CREDENTIALS_REMEDY,
     UNRECORDED_PRINCIPAL,
+    UNTAGGED_STATEMENTS_MESSAGE,
 )
 from sqlbuild.adapter.contract.models import RunStatementsCancellation
 
@@ -26,8 +27,9 @@ class RunStatementsMixin:
         statements: str,
         list_running: Callable[[], Sequence[StatementT]],
         cancel: Callable[[StatementT], None],
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Cancel what `list_running` finds until it finds nothing; errors and timeouts fail."""
+        """Cancel what `list_running` finds until it finds nothing; untagged statements fail."""
 
         if not RUN_ID_PATTERN.fullmatch(run_id):
             return RunStatementsCancellation(
@@ -40,7 +42,12 @@ class RunStatementsMixin:
             while True:
                 running: tuple[StatementT, ...] = tuple(list_running())
                 if not running:
-                    return RunStatementsCancellation(confirmed=True, cancelled=len(cancelled))
+                    return self._finished(
+                        run_id=run_id,
+                        statements=statements,
+                        cancelled=len(cancelled),
+                        untagged_statements=untagged_statements,
+                    )
                 if time.monotonic() >= deadline:
                     return self._unconfirmed(
                         run_id=run_id,
@@ -70,6 +77,7 @@ class RunStatementsMixin:
         statements: str,
         list_running: Callable[[], Sequence[StatementT]],
         cancel: Callable[[StatementT], None],
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Stop the run's statements when this worker ran them; another principal's fail closed."""
 
@@ -86,8 +94,26 @@ class RunStatementsMixin:
                 ),
             )
         return self._stop_run_statements(
-            run_id=run_id, statements=statements, list_running=list_running, cancel=cancel
+            run_id=run_id,
+            statements=statements,
+            list_running=list_running,
+            cancel=cancel,
+            untagged_statements=untagged_statements,
         )
+
+    def _finished(
+        self, *, run_id: str, statements: str, cancelled: int, untagged_statements: int
+    ) -> RunStatementsCancellation:
+        """Confirmed once none are listed, unless some were sent without the run's tag."""
+
+        if untagged_statements:
+            return self._unconfirmed(
+                run_id=run_id,
+                statements=statements,
+                detail=UNTAGGED_STATEMENTS_MESSAGE.format(count=untagged_statements),
+                cancelled=cancelled,
+            )
+        return RunStatementsCancellation(confirmed=True, cancelled=cancelled)
 
     def _warehouse_user(self, *, connection: Any) -> str | None:
         """The principal this connection runs as, read the way the runs table records it."""

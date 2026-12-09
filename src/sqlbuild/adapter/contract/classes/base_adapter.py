@@ -177,11 +177,16 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         return False
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Fail closed: this adapter can't find a run's statements in the warehouse."""
 
-        del connection, principal
+        del connection, principal, untagged_statements
         return self._unconfirmed(
             run_id=run_id,
             statements=f"{self.adapter_name} statements",

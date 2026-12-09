@@ -1169,11 +1169,17 @@ class DatabricksAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Cancel the run's statements, found in query history by their `sqlbuild_run_id` tag."""
 
         return self._stop_own_run_statements(
+            untagged_statements=untagged_statements,
             connection=connection,
             run_id=run_id,
             principal=principal,

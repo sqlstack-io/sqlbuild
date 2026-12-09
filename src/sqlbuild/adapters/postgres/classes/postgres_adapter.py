@@ -216,13 +216,19 @@ class PostgresAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """Cancel the run's active backends, named by the application_name its sessions carry."""
 
         del principal
         tag: str = f"{RUN_SESSION_PREFIX}{run_id}"
         return self._stop_run_statements(
+            untagged_statements=untagged_statements,
             run_id=run_id,
             statements="Postgres statements",
             list_running=lambda: self._run_backends(connection=connection, tag=tag),

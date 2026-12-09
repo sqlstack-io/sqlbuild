@@ -264,6 +264,8 @@ class RunStatementsCancellationTestCase:
     # A piece of SQL, and how many statements sent contain it.
     expected_sent: tuple[tuple[str, int], ...] = ()
     run_id: str = "run-7"
+    # Statements the run sent without its tag, which the check can't find.
+    untagged_statements: int = 0
 
 
 @dataclass(frozen=True)

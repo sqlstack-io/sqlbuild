@@ -3005,13 +3005,19 @@ class SqlServerAdapter(
         return True
 
     def cancel_run_statements(
-        self, *, connection: Any, run_id: str, principal: str | None
+        self,
+        *,
+        connection: Any,
+        run_id: str,
+        principal: str | None,
+        untagged_statements: int,
     ) -> RunStatementsCancellation:
         """End the run's sessions, named by the program_name they connect with."""
 
         del principal
         program_name: str = f"{RUN_SESSION_PREFIX}{run_id}"
         return self._stop_run_statements(
+            untagged_statements=untagged_statements,
             run_id=run_id,
             statements="SQL Server sessions",
             list_running=lambda: self._run_sessions(

@@ -58,7 +58,10 @@ def cancel_running_run(
     ):
         time.sleep(1)
         result = adapter.cancel_run_statements(
-            connection=worker_connection, run_id=run_id, principal=principal
+            connection=worker_connection,
+            run_id=run_id,
+            principal=principal,
+            untagged_statements=0,
         )
     thread.join(timeout=_FIND_SECONDS)
     return result, outcome[0], time.monotonic() - started
