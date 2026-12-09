@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.332.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.331.0...v0.332.0) (2026-12-09)
+
+
+### Features
+
+* set run_tests per target and project ([9fe33f6](https://github.com/sqlstack-io/sqlbuild/commit/9fe33f68b6089e7d201c1e1a3230845a889ced40))
+* **ui:** cost page shows dollar change, one share, daily bars and biggest movers ([#2100](https://github.com/sqlstack-io/sqlbuild/issues/2100)) ([5b7383f](https://github.com/sqlstack-io/sqlbuild/commit/5b7383f82fb8c296a61c11659772ef5a42aebff6))
+* **ui:** show the running SQLBuild version and SQLStack in the sidebar ([#2099](https://github.com/sqlstack-io/sqlbuild/issues/2099)) ([3489413](https://github.com/sqlstack-io/sqlbuild/commit/348941335b94f2f14cb0072a03a437ebfaf5db7b))
+
+
+### Bug Fixes
+
+* adding a [settings] key or changing run_tests no longer makes sqb test --since select every test ([9fe33f6](https://github.com/sqlstack-io/sqlbuild/commit/9fe33f68b6089e7d201c1e1a3230845a889ced40))
+* **ui:** the demo's cost days end on the visitor's day ([#2102](https://github.com/sqlstack-io/sqlbuild/issues/2102)) ([d48811a](https://github.com/sqlstack-io/sqlbuild/commit/d48811ad80558ee72481aa7cf9f25a2351f14314))
+
 ## [0.331.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.330.0...v0.331.0) (2026-12-09)
 
 
