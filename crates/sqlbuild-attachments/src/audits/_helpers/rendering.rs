@@ -1,12 +1,13 @@
 //! Python's argument merge, SQL rendering and policy resolution for one attachment.
 
 use crate::audits::_helpers::parameters::{
-    RenderStop, parameter_matches, render_parameterized_sql,
+    RenderStop, parameter_matches, render_parameterized_sql, render_value,
 };
 use crate::audits::_helpers::policies::{resolve_run_scope, resolve_severity};
 use crate::audits::constants::{
+    COLUMN_ARGUMENT, COLUMNS_ARGUMENT, COLUMNS_PRESENT_ARGUMENT, FIELD_ARGUMENT, FIELDS_ARGUMENT,
     MODEL_RESOURCE, RELATION_REFERENCE_CALLS, RELATIONSHIPS_AUDIT, RELATIONSHIPS_TARGET_ARGUMENT,
-    SEED_RESOURCE, SOURCE_RESOURCE,
+    SEED_RESOURCE, SOURCE_RESOURCE, UNIQUE_AUDIT, UNMATCHED_ARGUMENT,
 };
 use crate::audits::models::{ArgumentValue, AuditAttachment, PolicySource};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
@@ -115,6 +116,13 @@ pub(crate) fn unused_argument(attachment: &AuditAttachment) -> Option<String> {
                 .map(|item| item.name),
         );
     }
+    if is_builtin(attachment, RELATIONSHIPS_AUDIT) {
+        used.extend([
+            RELATIONSHIPS_TARGET_ARGUMENT,
+            FIELD_ARGUMENT,
+            FIELDS_ARGUMENT,
+        ]);
+    }
     let implicit: Vec<&str> = attachment
         .implicit_arguments
         .iter()
@@ -137,7 +145,7 @@ pub(crate) fn unused_argument(attachment: &AuditAttachment) -> Option<String> {
 
 /// The error for a built-in `relationships` audit whose `to` is not a relation reference call.
 pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> Option<String> {
-    if attachment.definition_path.is_some() || attachment.definition_name != RELATIONSHIPS_AUDIT {
+    if !is_builtin(attachment, RELATIONSHIPS_AUDIT) {
         return None;
     }
     let target: &str =
@@ -158,9 +166,178 @@ pub(crate) fn unreferenced_relationship_target(attachment: &AuditAttachment) -> 
     }
     let name: &str = target.trim().trim_matches(['"', '\'', '`']);
     Some(format!(
-        "{} audit 'relationships' argument 'to' is {target}, not a relation reference; write \
+        "{} audit '{}' argument 'to' is {target}, not a relation reference; write \
          to __ref(\"{name}\") (or __source or __seed) so the audit reads the built relation and \
          runs after it",
-        attachment.owner_label
+        attachment.owner_label, attachment.definition_name
     ))
+}
+
+/// Whether `attachment` is the built-in audit `name`, not a project definition.
+fn is_builtin(attachment: &AuditAttachment, name: &str) -> bool {
+    attachment.definition_path.is_none() && attachment.definition_name == name
+}
+
+/// The column names one list argument holds, or why it is not a list of names.
+fn names(
+    attachment: &AuditAttachment,
+    arguments: &[(String, ArgumentValue)],
+    argument: &str,
+) -> Result<Vec<String>, String> {
+    let invalid = || {
+        format!(
+            "{} audit '{}' argument '{argument}' must be a non-empty list of column names",
+            attachment.owner_label, attachment.definition_name
+        )
+    };
+    let Some((_, ArgumentValue::List(items) | ArgumentValue::Tuple(items))) =
+        arguments.iter().find(|(name, _)| name == argument)
+    else {
+        return Err(invalid());
+    };
+    let names: Vec<String> = items
+        .iter()
+        .map(|item| match item {
+            ArgumentValue::Text(name) => Some(name.clone()),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(invalid)?;
+    if names.is_empty() {
+        return Err(invalid());
+    }
+    Ok(names)
+}
+
+/// The names `(one, list)` passes, as a list; a column-level audit passing neither misses `one`.
+fn one_or_list(
+    attachment: &AuditAttachment,
+    arguments: &[(String, ArgumentValue)],
+    (one, list): (&str, &str),
+    column_level: bool,
+) -> Result<Vec<String>, String> {
+    let single: Option<&ArgumentValue> = arguments
+        .iter()
+        .find_map(|(name, value)| (name == one).then_some(value));
+    let listed: bool = arguments.iter().any(|(name, _)| name == list);
+    match (single, listed) {
+        (Some(_), true) => Err(format!(
+            "{} audit '{}' passes both '{one}' and '{list}'; pass one of them",
+            attachment.owner_label, attachment.definition_name
+        )),
+        (Some(ArgumentValue::Text(name)), false) => Ok(vec![name.clone()]),
+        (None, false) if column_level => Err(format!(
+            "{} is missing argument '{one}' for generic audit '{}'",
+            attachment.owner_label, attachment.definition_name
+        )),
+        _ => names(attachment, arguments, list),
+    }
+}
+
+/// The SQL that finds child rows with no parent row: `NOT IN` for one column, else `NOT EXISTS`.
+fn unmatched(columns: &[String], fields: &[String], target: &str) -> String {
+    if let ([column], [field]) = (columns, fields) {
+        return format!(
+            "{column} NOT IN (\n    SELECT {field}\n    FROM {target}\n    WHERE {field} IS NOT NULL\n  )"
+        );
+    }
+    let keys: Vec<String> = fields
+        .iter()
+        .enumerate()
+        .map(|(index, field)| format!("{field} AS sqlbuild_parent_key_{}", index + 1))
+        .collect();
+    let matched: Vec<String> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| format!("parent.sqlbuild_parent_key_{} = {column}", index + 1))
+        .collect();
+    format!(
+        "NOT EXISTS (\n    SELECT 1\n    FROM (SELECT {} FROM {target}) AS parent\n    WHERE {}\n  )",
+        keys.join(", "),
+        matched.join("\n      AND ")
+    )
+}
+
+/// The key columns, their presence test and, for `relationships`, the unmatched-row test.
+pub(crate) fn key_arguments(
+    attachment: &AuditAttachment,
+    arguments: &[(String, ArgumentValue)],
+) -> Result<Vec<(String, ArgumentValue)>, String> {
+    let relationships: bool = is_builtin(attachment, RELATIONSHIPS_AUDIT);
+    if !relationships && !is_builtin(attachment, UNIQUE_AUDIT) {
+        return Ok(Vec::new());
+    }
+    let column_level: bool = arguments.iter().any(|(name, _)| name == COLUMN_ARGUMENT);
+    let columns: Vec<String> = one_or_list(
+        attachment,
+        arguments,
+        (COLUMN_ARGUMENT, COLUMNS_ARGUMENT),
+        column_level,
+    )?;
+    let present: Vec<String> = columns
+        .iter()
+        .map(|column| format!("{column} IS NOT NULL"))
+        .collect();
+    let mut derived: Vec<(String, ArgumentValue)> = vec![(
+        COLUMNS_PRESENT_ARGUMENT.to_owned(),
+        ArgumentValue::Text(present.join(" AND ")),
+    )];
+    if !arguments.iter().any(|(name, _)| name == COLUMNS_ARGUMENT) {
+        derived.push((
+            COLUMNS_ARGUMENT.to_owned(),
+            ArgumentValue::List(columns.iter().cloned().map(ArgumentValue::Text).collect()),
+        ));
+    }
+    if !relationships {
+        return Ok(derived);
+    }
+    let fields: Vec<String> = one_or_list(
+        attachment,
+        arguments,
+        (FIELD_ARGUMENT, FIELDS_ARGUMENT),
+        column_level,
+    )?;
+    if columns.len() != fields.len() {
+        return Err(format!(
+            "{} audit '{}' names {} columns but {} fields; list one field for each column",
+            attachment.owner_label,
+            attachment.definition_name,
+            columns.len(),
+            fields.len()
+        ));
+    }
+    let target: String = arguments
+        .iter()
+        .find(|(name, _)| name == RELATIONSHIPS_TARGET_ARGUMENT)
+        .and_then(|(_, value)| render_value(value, false))
+        .ok_or_else(|| {
+            format!(
+                "{} is missing argument '{RELATIONSHIPS_TARGET_ARGUMENT}' for generic audit '{}'",
+                attachment.owner_label, attachment.definition_name
+            )
+        })?;
+    derived.push((
+        UNMATCHED_ARGUMENT.to_owned(),
+        ArgumentValue::Text(unmatched(&columns, &fields, &target)),
+    ));
+    Ok(derived)
+}
+
+/// The names a list argument holds, or `None` when it is absent or holds something else.
+pub(crate) fn listed<'a>(
+    arguments: &'a [(String, ArgumentValue)],
+    argument: &str,
+) -> Option<Vec<&'a str>> {
+    let (_, ArgumentValue::List(items) | ArgumentValue::Tuple(items)) =
+        arguments.iter().find(|(name, _)| name == argument)?
+    else {
+        return None;
+    };
+    items
+        .iter()
+        .map(|item| match item {
+            ArgumentValue::Text(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
 }

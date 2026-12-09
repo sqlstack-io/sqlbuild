@@ -443,7 +443,7 @@ pub(crate) const COMPILER_ERRORS: &[ErrorSpec] = &[
         doc: "Raised when discovered inputs cannot be attached into a compile view.",
         class_attributes: &[("code", ClassValue::Text("P001"))],
         required: &[],
-        optional: &[],
+        optional: &["location"],
         fixed: &[],
     },
     ErrorSpec {

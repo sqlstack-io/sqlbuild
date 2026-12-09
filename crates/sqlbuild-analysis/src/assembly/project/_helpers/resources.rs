@@ -16,6 +16,7 @@ pub(crate) fn project_resources(request: &ProjectRequest) -> ProjectResources {
     let inputs = TemplateInputs {
         variables: &request.variables,
         environment: &request.environment,
+        run: &request.run,
         reads: RefCell::new(Vec::new()),
     };
     let mut resources = ProjectResources {

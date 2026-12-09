@@ -25,6 +25,7 @@ pub(super) struct SeedHeaderTestCase {
     pub(super) description: &'static str,
     pub(super) csv_text: &'static str,
     pub(super) declared_columns: &'static [&'static str],
+    pub(super) csv: CsvSettings,
     pub(super) expected_failure: Result<(), String>,
 }
 

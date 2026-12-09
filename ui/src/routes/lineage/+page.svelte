@@ -35,6 +35,7 @@
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
 	import { READABLE_ZOOM, absolutePosition as positionOn, viewKeeping, type Viewport } from '$lib/lineage/fit';
+	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
@@ -60,7 +61,7 @@
 
 	const nodeTypes = { asset: AssetNode, folder: FolderNode, folderBox: JobBoxNode, stub: StubNode };
 	const edgeTypes = { count: CountEdge };
-	// Automatic fits stop at a zoom where cards stay readable; the fit button and the wheel go further, to the whole graph.
+	// Fits, including the fit button, stop at a zoom where cards stay readable; pinching or the wheel zooms out to the whole graph.
 	const FIT_FLOOR = READABLE_ZOOM;
 
 	// The graph is the catalog: every node in the current snapshot with its
@@ -507,7 +508,8 @@
 	function selectByName(name: string) {
 		// A node inside a closed folder isn't drawn; selecting it opens the folders around it.
 		const id = flow.nodes.find((node) => node.data.name === name)?.id ?? (grouped && catalogByKey.has(name) ? name : undefined);
-		if (id) selectModel(id);
+		// On a phone the whole graph is too small to read, so the view centres on the node instead.
+		if (id) selectModel(id, navDrawer.narrow);
 	}
 
 	/**
@@ -535,7 +537,8 @@
 		const node = nodes.find((n) => n.id === id);
 		const at = positionOn(nodes, id);
 		if (!node || !at || !graphPanel || !node.measured?.width) return null;
-		const { width, height } = graphPanel.getBoundingClientRect();
+		const { width } = graphPanel.getBoundingClientRect();
+		const height = visibleHeight(graphPanel);
 		const zoom = Math.max(flow.viewport.zoom, 0.75);
 		const w = node.measured.width;
 		const h = node.measured.height ?? CARD_HEIGHT;
@@ -606,8 +609,15 @@
 		const panel = graphPanel.getBoundingClientRect();
 		const drawer = graphPanel.parentElement?.querySelector('.sql-drawer')?.getBoundingClientRect();
 		const width = Math.min(panel.right, drawer?.left ?? Infinity) - panel.left;
-		const next = viewKeeping(flow.nodes, node.id, flow.viewport, { width, height: panel.height });
+		const next = viewKeeping(flow.nodes, node.id, flow.viewport, { width, height: visibleHeight(graphPanel) });
 		if (next) flow.setViewport(next);
+	}
+	/** The graph's visible height: on a phone the details are a sheet over its bottom, so it ends where the sheet starts. */
+	function visibleHeight(panel: HTMLElement) {
+		const { top, bottom } = panel.getBoundingClientRect();
+		const sheet = panel.parentElement?.querySelector<HTMLElement>('.inspector-panel');
+		const overlaid = sheet && getComputedStyle(sheet).position === 'absolute';
+		return Math.min(bottom, overlaid ? sheet.getBoundingClientRect().top : Infinity) - top;
 	}
 	async function resetLayout() {
 		neighbourhoodOnly = false;

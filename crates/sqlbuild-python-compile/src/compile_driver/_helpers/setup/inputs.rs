@@ -360,6 +360,17 @@ fn attached_resources<'py>(
                     .into_any(),
                 ),
                 (
+                    "run",
+                    PyTuple::new(
+                        py,
+                        [
+                            native_field(context, "run_id")?,
+                            native_field(context, "effective_target_name")?,
+                        ],
+                    )?
+                    .into_any(),
+                ),
+                (
                     "no_sql_validation",
                     request.no_sql_validation.bind(py).clone(),
                 ),
