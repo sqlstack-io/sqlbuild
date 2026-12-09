@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.333.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.332.0...v0.333.0) (2026-12-09)
+
+
+### Features
+
+* **ui:** the demo's logo leads back to sqlbuild.com ([#2105](https://github.com/sqlstack-io/sqlbuild/issues/2105)) ([e81c0c9](https://github.com/sqlstack-io/sqlbuild/commit/e81c0c9e623fce0d4fd7f2054d4eb5a20e8314ca))
+
+
+### Bug Fixes
+
+* a build creates only the functions its selected nodes call, and exclude applies last ([#2083](https://github.com/sqlstack-io/sqlbuild/issues/2083)) ([2abfb2d](https://github.com/sqlstack-io/sqlbuild/commit/2abfb2d89d1058d1c331b40f98b95301f527a2a4))
+* **ui:** check, trigger and job pages fit a phone screen ([#2108](https://github.com/sqlstack-io/sqlbuild/issues/2108)) ([6d295f5](https://github.com/sqlstack-io/sqlbuild/commit/6d295f5a955f52bc16e9eb7cc271a43c9f9c1215))
+* **ui:** Runs filter help and Cost's toolbar fit a phone screen ([#2110](https://github.com/sqlstack-io/sqlbuild/issues/2110)) ([7515700](https://github.com/sqlstack-io/sqlbuild/commit/7515700cffcd72502ad323235c9590fe37f55712))
+* **ui:** Settings, Changes, Plan and catalog pages fit a phone screen ([#2109](https://github.com/sqlstack-io/sqlbuild/issues/2109)) ([5afe007](https://github.com/sqlstack-io/sqlbuild/commit/5afe007949a9a6f17d1495153dd0e8fbfd085ed6))
+* **ui:** the run timeline fits a phone screen ([#2107](https://github.com/sqlstack-io/sqlbuild/issues/2107)) ([cae786e](https://github.com/sqlstack-io/sqlbuild/commit/cae786eb981a7c44b7392edf89b4a7a7231280c0))
+
 ## [0.332.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.331.0...v0.332.0) (2026-12-09)
 
 
