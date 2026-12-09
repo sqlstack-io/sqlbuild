@@ -5,6 +5,7 @@ import threading
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
+from sqlbuild.adapters.databricks.classes.tagged_databricks_cursor import TaggedDatabricksCursor
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,
@@ -38,7 +39,9 @@ class _DatabricksConnection:
         self.raw_connection.close()
 
     def cursor(self) -> ObservedCursor:
-        return ObservedCursor(raw_cursor=self.raw_connection.cursor(), adapter="databricks")
+        return ObservedCursor(
+            raw_cursor=TaggedDatabricksCursor(self.raw_connection.cursor()), adapter="databricks"
+        )
 
     def cancel_active_statements(self) -> None:
         """Ask Databricks to cancel each statement this connection is running."""

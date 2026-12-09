@@ -129,11 +129,13 @@ from sqlbuild.adapters.sqlserver.constants import (
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
+    PROGRAM_NAME_CHARACTERS,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
+from sqlbuild.runtime.query_tags.main.session_name import session_name
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.sqlserver")
@@ -255,6 +257,7 @@ class SqlServerAdapter(
             user=str(config.get("user", config.get("username", "sa"))),
             password=str(config.get("password", "")),
             database=str(config.get("database", config.get("dbname", "master"))),
+            appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
             autocommit=True,
         )
         return _SqlServerConnection(raw_connection)

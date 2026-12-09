@@ -165,11 +165,15 @@ class FakeBigQueryClient:
         self.statement_type: str | None = statement_type
         self.num_dml_affected_rows: object | None = num_dml_affected_rows
         self.queries: list[tuple[str, str | None]] = []
+        self.job_configs: list[Any] = []
         self.dataset_ids: list[str] = []
         self.dataset: object = dataset or object()
 
-    def query(self, sql: str, *, location: str | None) -> FakeBigQueryJob | FakeBigQueryFailingJob:
+    def query(
+        self, sql: str, *, location: str | None, job_config: Any = None
+    ) -> FakeBigQueryJob | FakeBigQueryFailingJob:
         self.queries.append((sql, location))
+        self.job_configs.append(job_config)
         return FakeBigQueryJob(
             self.rows,
             statement_type=self.statement_type,
@@ -186,8 +190,11 @@ class FakeBigQueryFailingClient(FakeBigQueryClient):
         super().__init__()
         self.query_error = query_error
 
-    def query(self, sql: str, *, location: str | None) -> FakeBigQueryFailingJob:
+    def query(
+        self, sql: str, *, location: str | None, job_config: Any = None
+    ) -> FakeBigQueryFailingJob:
         self.queries.append((sql, location))
+        self.job_configs.append(job_config)
         return FakeBigQueryFailingJob(self.query_error)
 
 
@@ -200,8 +207,11 @@ class FakeBigQueryFirstQueryFailingClient(FakeBigQueryClient):
             FakeBigQueryFailingJob(first_error)
         ]
 
-    def query(self, sql: str, *, location: str | None) -> FakeBigQueryJob | FakeBigQueryFailingJob:
+    def query(
+        self, sql: str, *, location: str | None, job_config: Any = None
+    ) -> FakeBigQueryJob | FakeBigQueryFailingJob:
         self.queries.append((sql, location))
+        self.job_configs.append(job_config)
         jobs: list[FakeBigQueryJob | FakeBigQueryFailingJob] = [
             *self.pending,
             FakeBigQueryJob(self.rows, statement_type=self.statement_type),

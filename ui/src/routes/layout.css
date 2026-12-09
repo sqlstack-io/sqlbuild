@@ -33,7 +33,7 @@
 	--secondary: #f6f7f9;
 	--secondary-foreground: #171a1f;
 	--muted: #f6f7f9;
-	--muted-foreground: #626a76;
+	--muted-foreground: #565d68;
 	--accent: #f3f5f7;
 	--accent-foreground: #171a1f;
 	--destructive: #c74757;
@@ -46,7 +46,7 @@
 	--chart-4: #aa6c16;
 	--chart-5: #16825c;
 	--sidebar: #ffffff;
-	--sidebar-foreground: #626a76;
+	--sidebar-foreground: #565d68;
 	--sidebar-primary: #2677d9;
 	--sidebar-primary-foreground: #ffffff;
 	--sidebar-accent: rgba(38, 119, 217, 0.10);
@@ -63,7 +63,7 @@
 	/* Needs building: changed nodes use --sb-stale; nodes only behind an upstream rebuild use this lighter purple. */
 	--sb-behind: #a089d3;
 	--sb-secondary: #16826f;
-	--sb-text-faint: #98a0ad;
+	--sb-text-faint: #868e9b;
 	--sb-surface-low: #f7f8fa;
 	--sb-surface-high: #ffffff;
 	--sb-inset: #fbfcfe;

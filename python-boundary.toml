@@ -258,6 +258,11 @@ rule = 1
 note = "Deadline the executor scheduler and warehouse cursors enforce."
 
 [[stays]]
+path = "runtime/query_tags"
+rule = 1
+note = "Statement tag scopes the executor sets and warehouse cursors read."
+
+[[stays]]
 path = "runtime/compute_logs/classes"
 rule = 1
 note = "Rule 1 capture shim: sys.stdout/sys.stderr tees and a logging.Handler that record Python output from user code, adapters and the executor (_dispatch_with_compute_logs.py, compile_command/reuse_attempt.rs); record retention, SQL redaction, identity and severity are native (compute_diagnostic_log_fields) and storage is native LocalFilesystemComputeLogStorage."

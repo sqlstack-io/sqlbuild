@@ -23,3 +23,10 @@ class CommittedRowsTestCase:
     # Each source's one CSV file, as (source name, file text).
     sources: tuple[tuple[str, str], ...]
     expected_final_total: int
+
+
+@dataclass(frozen=True)
+class LoadSessionTagsTestCase:
+    description: str
+    # The tags every statement SQLLoad's threads send names.
+    expected_tags: dict[str, str]

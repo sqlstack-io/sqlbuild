@@ -935,24 +935,34 @@ fn execute_parsed_invocation<'py>(
             PyString::new(py, recall.audit_evidence.setting()).into_any(),
         )],
     )?;
-    let dispatched: PyResult<Bound<'py, PyAny>> = within(&evidence_scope, |_| {
-        if policy.creates_project {
-            call_with(&operation.into_any(), &[])
-        } else {
-            call_with(
-                &host_entry(py, FacadeHost::DispatchWithComputeLogs)?,
-                &[
-                    ("args", args),
-                    ("identity", identity.clone()),
-                    ("operation", operation.into_any()),
-                    ("recall", recall_sink),
-                    (
-                        "capture",
-                        PyBool::new(py, policy.captured).to_owned().into_any(),
-                    ),
-                ],
-            )
-        }
+    let tags_scope: Bound<'py, PyAny> = call_with(
+        &host_entry(py, ExecutorHost::InvocationTagsScope)?,
+        &[
+            ("args", args.clone()),
+            ("target", recall.target.clone().into_bound_py_any(py)?),
+            ("external_context", external_context(py)?),
+        ],
+    )?;
+    let dispatched: PyResult<Bound<'py, PyAny>> = within(&tags_scope, |_| {
+        within(&evidence_scope, |_| {
+            if policy.creates_project {
+                call_with(&operation.into_any(), &[])
+            } else {
+                call_with(
+                    &host_entry(py, FacadeHost::DispatchWithComputeLogs)?,
+                    &[
+                        ("args", args),
+                        ("identity", identity.clone()),
+                        ("operation", operation.into_any()),
+                        ("recall", recall_sink),
+                        (
+                            "capture",
+                            PyBool::new(py, policy.captured).to_owned().into_any(),
+                        ),
+                    ],
+                )
+            }
+        })
     });
     let dispatched: PyResult<Bound<'py, PyAny>> = dispatched.and_then(|code| {
         if code.is_instance_of::<PyInt>() {

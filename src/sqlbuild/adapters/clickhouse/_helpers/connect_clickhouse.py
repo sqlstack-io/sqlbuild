@@ -80,7 +80,9 @@ def connect_clickhouse(
     if settings_if_allowed and _may_change_settings(client):
         for name, value in pinned.items():
             client.set_client_setting(name, value)
-    return _ClickHouseConnection(client=client, interrupt_client_factory=create_client)
+    return _ClickHouseConnection(
+        client=client, interrupt_client_factory=create_client, user_settings=user_settings
+    )
 
 
 def _may_change_settings(client: Any) -> bool:

@@ -20,6 +20,7 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class _BigQueryConnection:
@@ -66,11 +67,11 @@ class _BigQueryConnection:
             deadline.enforce()
         build: ExecutionDeadline | None = current_build_deadline()
         job_location: str | None = location or self.location
-        if build is None and not query_parameters:
-            return self.client.query(sql, location=job_location)
         from google.cloud import bigquery
 
-        job_config: Any = bigquery.QueryJobConfig(query_parameters=list(query_parameters))
+        job_config: Any = bigquery.QueryJobConfig(
+            query_parameters=list(query_parameters), labels=job_labels()
+        )
         if build is not None:
             job_config.job_timeout_ms = max(1, math.ceil(build.remaining_seconds * 1000))
         return self.client.query(sql, location=job_location, job_config=job_config)
