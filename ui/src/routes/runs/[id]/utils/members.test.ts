@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
 import type { QueueEntry } from '$lib/api';
-import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, queuedJobs, spanVersions, retriedMembers } from './members';
+import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, nextAttempt, queuedJobs, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -62,6 +62,20 @@ describe("a group run's queued jobs", () => {
 			publish: { upstream: true, position: 3, retry: null },
 			late: { upstream: true, position: null, retry: null }
 		});
+	});
+
+	it("retries the failed attempt a person's retry follows, not the automatic one it replaced, and doesn't call a blocked job's next attempt a retry", () => {
+		// Orders failed; its automatic attempt 2 was replaced by a person's attempt 2 and cancelled. Stage was blocked
+		// by it and is queued again.
+		const cancelled = job('auto', 'orders_job', 'cancelled', 2, at(9), at(8));
+		const replacing = { ...job('mine', 'orders_job', 'queued', 2, null, at(9)), rerunOfRunId: 'auto' } as Run;
+		const rows = [job('o1', 'orders_job', 'failed', null, at(7), at(0)), cancelled, replacing, job('s1', 'stage_job', 'blocked', null, at(7), at(0)), job('s2', 'stage_job', 'queued', 2, null, at(9))];
+		const failedNodes = [{ runId: 'o1', nodeKey: 'model:x', status: 'failed' }, { runId: 'o1', nodeKey: 'model:y', status: 'failed' }] as RunNode[];
+		const read = queuedJobs(rows, failedNodes, [])!;
+		expect(read.get('mine')!.retry).toEqual({ prior: rows[0], failed: 2 });
+		expect(read.get('s2')!.retry).toBeNull();
+		expect(nextAttempt(rows, rows[0])?.id).toBe('mine');
+		expect(nextAttempt(rows, replacing)).toBeNull();
 	});
 
 	it('knows nothing while the queue is unread', () => {

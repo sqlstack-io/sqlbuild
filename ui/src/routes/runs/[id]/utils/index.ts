@@ -2,7 +2,7 @@ export { axisTicks, formatSpan, formatTick, tickStep } from './axis';
 export { bannersFor, cancelWords } from './banners';
 export { costSummary, formatQueryCost, runCostOf } from '$lib/operate/cost';
 export { EVENT_CATEGORIES, eventCategory, eventSummary, logEntries, withoutAuditQueries, rowsText, soFarText, type LogEntry } from './events';
-export { attemptLabel, baseVersion, currentNodes, groupNodeRows, latestAttempts, memberVersionTag, queuedJobs, spanVersions, retriedMembers, type QueuedJob } from './members';
+export { attemptLabel, baseVersion, currentNodes, groupNodeRows, latestAttempts, memberVersionTag, nextAttempt, queuedJobs, spanVersions, retriedMembers, type QueuedJob } from './members';
 export { groupNodes, notRunReason, progressOf } from './nodes';
 export { rerunChoices } from './rerun';
 export { bottomTabs } from './tabs';

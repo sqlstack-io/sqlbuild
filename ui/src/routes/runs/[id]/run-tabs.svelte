@@ -9,7 +9,7 @@
 	import StatementsTab from './statements-tab.svelte';
 	import CostTab from './cost-tab.svelte';
 	import type { BottomTab } from './types';
-	import { bottomTabs, errorHeadline, pythonPlace } from './utils';
+	import { bottomTabs, errorHeadline, nextAttempt, pythonPlace } from './utils';
 	import { countsOf, logParts, perPart, type LogBudget, type LogEntry, type LogPart } from './utils/events';
 	import type { RunNode, RunNodeError } from '$lib/api';
 	import type { Attempt } from './types';
@@ -92,7 +92,7 @@
 			const n = c.jobKey ? (most.get(c.jobKey) ?? 1) : 1;
 			if (n <= 1) continue;
 			const k = c.memberAttempt ?? 1;
-			const after = children.filter((o) => o.jobKey === c.jobKey && (o.memberAttempt ?? 1) > k).sort((a, b) => (a.memberAttempt ?? 1) - (b.memberAttempt ?? 1))[0];
+			const after = nextAttempt(children, c);
 			const next = after ? { id: after.id, k: after.memberAttempt ?? 1, queued: after.status === 'queued', position: view.queued?.get(after.id)?.position ?? null } : null;
 			by.set(c.id, { k, n, at: c.startedAt ?? c.queuedAt, version: c.snapshotGeneration, next });
 		}

@@ -199,7 +199,7 @@ export function createRunDetailState(runId: string) {
 	const active = $derived(!!run && isActiveRun(run.status));
 	// The location's queue, read only while a job of this run is queued: what each waits on and its place.
 	const anyQueued = $derived(!!detail?.children.some((c) => c.status === 'queued'));
-	const queueRes = createResource((client, scope) => (anyQueued && client.supports('listQueue') ? client.listQueue(scope) : Promise.resolve(null)), ['runs'], BULKY);
+	const queueRes = createResource((client, scope) => (anyQueued && client.supports('listQueue') ? client.listQueue(scope) : Promise.resolve(null)), ['runs'], { ...BULKY, raw: true });
 	const queued = $derived(anyQueued ? queuedJobs(detail?.children ?? [], nodes, queueRes.data ?? null) : null);
 	const progress = $derived(progressOf(counted));
 	const nodeGroups = $derived(groupNodes(nodes, active));

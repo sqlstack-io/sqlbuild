@@ -67,8 +67,20 @@ export function latestAttempts(children: readonly Run[]): Run[] {
 export type QueuedJob = { upstream: boolean; position: number | null; retry: { prior: Run; failed: number } | null };
 
 /**
+ * The attempt that followed `run` in its job: the next attempt number, and of two with that number (a person's retry
+ * that replaced a waiting automatic one), the later queued; null when none followed.
+ */
+export function nextAttempt(children: readonly Run[], run: Run): Run | null {
+	const k = run.memberAttempt ?? 1;
+	const later = children.filter((o) => o.jobKey === run.jobKey && (o.memberAttempt ?? 1) > k);
+	return later.sort((a, b) => (a.memberAttempt ?? 1) - (b.memberAttempt ?? 1) || b.queuedAt.localeCompare(a.queuedAt))[0] ?? null;
+}
+
+/**
  * Each queued job's latest attempt and what holds it back, by run ID, from the location's queue; null while the
  * queue is unread. A job the queue read doesn't list counts as waiting on upstream jobs, as nothing says it is ready.
+ * A job is a retry when its last attempt that ended, other than one a retry replaced and cancelled, failed; a blocked
+ * job queued again once what held it was retried is not.
  */
 export function queuedJobs(children: readonly Run[], nodes: readonly RunNode[], queue: readonly QueueEntry[] | null): Map<string, QueuedJob> | null {
 	if (!queue) return null;
@@ -76,8 +88,8 @@ export function queuedJobs(children: readonly Run[], nodes: readonly RunNode[], 
 	const queued = latestAttempts(children).filter((c) => c.status === 'queued');
 	const prior = new Map<string, Run>();
 	for (const run of queued) {
-		const before = children.filter((c) => c.jobKey === run.jobKey && c.id !== run.id && c.endedAt).sort((a, b) => (b.memberAttempt ?? 1) - (a.memberAttempt ?? 1) || b.queuedAt.localeCompare(a.queuedAt));
-		if (before.length) prior.set(run.id, before[0]);
+		const before = children.filter((c) => c.jobKey === run.jobKey && c.id !== run.id && c.endedAt && !(c.status === 'cancelled' && !c.startedAt)).sort((a, b) => (b.memberAttempt ?? 1) - (a.memberAttempt ?? 1) || b.queuedAt.localeCompare(a.queuedAt));
+		if (before[0]?.status === 'failed') prior.set(run.id, before[0]);
 	}
 	const priorIds = new Set([...prior.values()].map((r) => r.id));
 	const failed = new Map<string, number>();
