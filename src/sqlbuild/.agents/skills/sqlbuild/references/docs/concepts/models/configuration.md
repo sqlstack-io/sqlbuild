@@ -58,6 +58,7 @@ which accepts any keys.
 | `audit_factories` | Audit factories that generate audit cases for this model; see [Audits](../audits.md) |
 | `max_duration` | Time limit for one build attempt of this model, or `"disabled"`; see [Execution time limit](#execution-time-limit) |
 | `warehouse` | Name of a warehouse of the build target, such as `'large'`, to build this model on; see [A model's own warehouse](../adapters/snowflake.md#a-models-own-warehouse) |
+| `query_tag` | Your own text, such as `'finance'`, in the tag of every statement this model's build sends; see [Adding your own text to a build's tags](../observability.md#adding-your-own-text-to-a-builds-tags) |
 
 ## Descriptions
 
