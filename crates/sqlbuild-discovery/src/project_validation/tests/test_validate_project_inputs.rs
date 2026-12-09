@@ -1,7 +1,7 @@
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::project_validation::main::validate_project_inputs::validate_project_inputs;
 use crate::project_validation::models::{
-    NodeKind, ProjectFacts, SeedFileFact, SourceFact, SourceFileFact, ValidationFailure,
+    CsvSettings, NodeKind, ProjectFacts, SeedFileFact, SourceFact, SourceFileFact, ValidationFailure,
 };
 use crate::project_validation::tests::helpers::{
     collision, model, model_at, named, node, on, path_default_facts, seed_header_outcome,
@@ -258,6 +258,22 @@ fn given_seed_csv_headers_when_validating_then_reports_python_tuple_reprs() {
             ),
         },
         SeedHeaderTestCase {
+            description: "a quoted header passes, as the seed loaders read it",
+            csv_text: "\"code\",\"label\"\nGB,United Kingdom\n",
+            declared_columns: &["code", "label"],
+            expected_failure: Ok(()),
+        },
+        SeedHeaderTestCase {
+            description: "a quoted header naming other columns still fails",
+            csv_text: "\"code\",\"name\"\nGB,United Kingdom\n",
+            declared_columns: &["code", "label"],
+            expected_failure: failure(
+                FailureKind::Seed,
+                "sql/seeds/countries.csv header ('code', 'name') does not match declared seed \
+                 columns ('code', 'label') for 'countries'",
+            ),
+        },
+        SeedHeaderTestCase {
             description: "a duplicate header column",
             csv_text: "code,code\n",
             declared_columns: &["code", "code"],
@@ -278,12 +294,56 @@ fn given_seed_csv_headers_when_validating_then_reports_python_tuple_reprs() {
     ];
     for test_case in test_cases {
         assert_eq!(
-            seed_header_outcome(test_case.csv_text, test_case.declared_columns),
+            seed_header_outcome(
+                test_case.csv_text,
+                test_case.declared_columns,
+                CsvSettings::default(),
+            ),
             test_case.expected_failure,
             "{}",
             test_case.description
         );
     }
+}
+
+#[test]
+fn given_a_header_padded_with_spaces_when_validating_then_it_fails_until_the_seed_skips_initial_space()
+ {
+    let csv_text = "code, label,  region\nGB, United Kingdom, Europe\n";
+    let columns = ["code", "label", "region"];
+
+    let skipping = CsvSettings {
+        skipinitialspace: Some(true),
+        ..CsvSettings::default()
+    };
+
+    let padded = seed_header_outcome(csv_text, &columns, CsvSettings::default());
+    let skipped = seed_header_outcome(csv_text, &columns, skipping.clone());
+    let quoted_space = seed_header_outcome(
+        "code, \" label\", region\nGB, United Kingdom, Europe\n",
+        &columns,
+        skipping,
+    );
+
+    assert_eq!(
+        padded,
+        failure(
+            FailureKind::Seed,
+            "sql/seeds/countries.csv header has leading spaces before columns 'label', 'region'; \
+             set csv_settings: {skipinitialspace: true} on seed 'countries' to read the names \
+             without them",
+        )
+    );
+    assert_eq!(skipped, Ok(()));
+    assert_eq!(
+        quoted_space,
+        failure(
+            FailureKind::Seed,
+            "sql/seeds/countries.csv header ('code', ' label', 'region') does not match declared \
+             seed columns ('code', 'label', 'region') for 'countries'",
+        ),
+        "a space inside quotes stays, and skipinitialspace is already set"
+    );
 }
 
 #[test]

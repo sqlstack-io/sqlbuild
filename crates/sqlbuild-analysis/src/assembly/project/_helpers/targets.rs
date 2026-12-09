@@ -8,7 +8,7 @@ use crate::assembly::project::constants::{
 use crate::assembly::project::constants::{
     DESTINATION_DATABASE_CONTEXT, DESTINATION_QUALIFIED_CONTEXT, DESTINATION_SCHEMA_CONTEXT,
     DESTINATION_TABLE_CONTEXT, MODEL_ALIAS_CONTEXT, MODEL_DATABASE_CONTEXT, MODEL_NAME_CONTEXT,
-    MODEL_SCHEMA_CONTEXT, PRESERVE_TARGET_VALUE,
+    MODEL_SCHEMA_CONTEXT, PRESERVE_TARGET_VALUE, RUN_ID_CONTEXT, RUN_TARGET_CONTEXT,
 };
 use crate::assembly::project::errors::AssemblyError;
 use crate::assembly::project::models::{
@@ -91,11 +91,13 @@ pub(crate) fn seed_target(
     let (database, schema) = match target {
         None => (logical_database.clone(), logical_schema.clone()),
         Some(target) => {
-            let context = logical_context(
+            let (run_id, run_target) = inputs.run.clone();
+            let mut context = vec![(RUN_ID_CONTEXT, run_id), (RUN_TARGET_CONTEXT, run_target)];
+            context.extend(logical_context(
                 &seed.name,
                 logical_database.clone(),
                 logical_schema.clone(),
-            );
+            ));
             (
                 target_override(
                     target.database.as_ref(),
@@ -203,8 +205,7 @@ fn target_override(
     }
 }
 
-/// The context values a target's templates read for a seed: its name and logical namespace, as
-/// a model's target templates read the model's.
+/// A seed's name and logical namespace as `model.*`, which a target's templates read as a model's.
 fn logical_context(
     name: &str,
     database: Option<String>,

@@ -1,6 +1,6 @@
 use crate::assembly::project::models::InputRead;
 use crate::assembly::project::tests::helpers::{
-    all_valid, deps, namespace, seed, seed_reads, source, valid,
+    all_valid, deps, namespace, seed, seed_outcome, seed_reads, source, valid,
 };
 use crate::assembly::project::tests::test_types::{
     DepsTestCase, EnvironmentTestCase, SeedTestCase, SourceTestCase, SyntaxBatchTestCase,
@@ -87,6 +87,22 @@ fn given_seeds_when_resolving_targets_then_matches_python_or_raises() {
                 Some("dev_prod"),
                 Some("analytics"),
                 Some("main"),
+            )),
+        },
+        SeedTestCase {
+            description: "a target's templates read the seed's name, logical schema and run",
+            seed: ("countries", None, None),
+            defaults: (Some("analytics"), Some("main"), None, Some("raw")),
+            target: Some((
+                Some("${CTX:model.name}_db"),
+                Some("dev_${CTX:model.schema}_${CTX:run.target}_${CTX:run.id}"),
+                None,
+            )),
+            expected_namespace: Some((
+                Some("countries_db"),
+                Some("dev_raw_dev_run_7"),
+                Some("analytics"),
+                Some("raw"),
             )),
         },
         SeedTestCase {
@@ -235,6 +251,18 @@ fn given_model_sql_when_validating_syntax_then_matches_python_or_raises() {
             test_case.description
         );
     }
+}
+
+#[test]
+fn given_a_target_template_naming_a_key_seeds_lack_when_resolving_then_the_error_names_it() {
+    let outcome = seed_outcome(
+        ("countries", None, None),
+        (Some("analytics"), Some("main"), None, None),
+        Some((None, Some("dev_${CTX:destination.schema}"), None)),
+    );
+
+    let message = outcome.expect_err("an unknown context key must be refused");
+    assert!(message.contains("destination.schema"), "{message}");
 }
 
 #[test]

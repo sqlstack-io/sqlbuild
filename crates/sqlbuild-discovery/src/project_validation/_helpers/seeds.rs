@@ -112,6 +112,15 @@ fn seed_csv_header(
             )));
         }
     }
+    if entry.csv.skipinitialspace != Some(true)
+        && let Some(padded) = padded_columns(&header, &entry.columns)
+    {
+        return Err(seed_error(format!(
+            "{path} header has leading spaces before {padded}; set csv_settings: \
+             {{skipinitialspace: true}} on seed '{}' to read the names without them",
+            entry.name
+        )));
+    }
     if header != entry.columns {
         return Err(seed_error(format!(
             "{path} header {} does not match declared seed columns {} for '{}'",
@@ -121,6 +130,24 @@ fn seed_csv_header(
         )));
     }
     Ok(())
+}
+
+/// The columns a header pads with leading spaces, named, when trimming them gives the declared header.
+fn padded_columns(header: &[String], declared: &[String]) -> Option<String> {
+    let trimmed = header.iter().map(|column| column.trim_start_matches(' '));
+    if header.len() != declared.len() || !trimmed.eq(declared.iter().map(String::as_str)) {
+        return None;
+    }
+    let padded: Vec<String> = header
+        .iter()
+        .filter(|column| column.starts_with(' '))
+        .map(|column| format!("'{}'", column.trim_start_matches(' ')))
+        .collect();
+    match padded.as_slice() {
+        [] => None,
+        [column] => Some(format!("column {column}")),
+        columns => Some(format!("columns {}", columns.join(", "))),
+    }
 }
 
 /// Python's `repr` of a tuple of strings.
