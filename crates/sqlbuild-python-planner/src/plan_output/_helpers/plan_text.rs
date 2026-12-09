@@ -36,7 +36,7 @@ use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_python_project::compiled_project::constants::{
-    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY,
+    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
 };
 use sqlbuild_python_project::compiled_project::main::named_warehouses::named_warehouses;
 
@@ -610,10 +610,22 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
         )?))?,
+        run_tests_sources: {
+            let sources = mapping_get(&metadata, RUN_TESTS_SOURCES_KEY)?;
+            if sources.is_none() {
+                Vec::new()
+            } else {
+                sources
+                    .extract::<std::collections::BTreeMap<String, bool>>()?
+                    .into_iter()
+                    .collect()
+            }
+        },
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,
         audits_not_run: audits_not_run(&plan)?,
+        connection_functions: connection_function_names(&plan)?,
     })
 }
 
@@ -625,4 +637,14 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
         .collect();
     not_run.sort();
     Ok(not_run)
+}
+
+/// The names of the Python functions the build registers on each connection, sorted.
+pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let mut names: Vec<String> = native_field(plan, "connection_functions")?
+        .try_iter()?
+        .map(|entry| native_field(&entry?, "name")?.extract())
+        .collect::<PyResult<_>>()?;
+    names.sort();
+    Ok(names)
 }

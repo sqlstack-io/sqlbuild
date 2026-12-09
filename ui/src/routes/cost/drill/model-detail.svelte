@@ -29,7 +29,7 @@
 	}: { nodeKey: string; job: string | null; days: number; dates: string[]; price: CostPrice | null; daily: readonly number[] | null; jobs: DrillRow[]; jobHref: (row: DrillRow) => string | null } = $props();
 
 	const total = $derived(jobs.reduce((t, r) => t + r.credits, 0));
-	const jobRows = $derived<TreeRow[]>(jobs.map((row) => ({ row, depth: 0, id: row.key, open: false, parent: total, peak: jobs[0]?.credits ?? 0 })));
+	const jobRows = $derived<TreeRow[]>(jobs.map((row) => ({ row, depth: 0, id: row.key, open: false })));
 	const runs = createResource<NodeBuildCost[]>((client, scope) => client.listNodeCosts(scope, nodeKey, days), ['runs', 'warehouse_sync']);
 	const sorted = $derived([...(runs.data ?? [])].sort((a, b) => b.credits - a.credits));
 	let allRuns = $state(false);
@@ -46,7 +46,7 @@
 		{#if daily}<TrendArea {dates} values={[...daily]} {price} height={44} />{:else}<div class="loading-trend"></div>{/if}
 	</Panel>
 	<Panel title="Jobs" note={jobs.length === 1 ? 'one job' : `${jobs.length} jobs`} help="The jobs whose runs built this model, and the part of its cost each spent">
-		<DrillTable {price} rows={jobRows} name="Job" hrefOf={(r) => jobHref(r)} embedded selected={job} narrow />
+		<DrillTable {price} {total} shareLabel="% of model" rows={jobRows} name="Job" hrefOf={(r) => jobHref(r)} embedded selected={job} narrow />
 	</Panel>
 	<Panel title="Runs" note={runs.data ? `${groupedCount(runs.data.length)} in ${days} days` : undefined} help="The model's cost in each build, most expensive first">
 		<DataTable class="compact static framed" embedded columns={runColumns} rows={allRuns ? sorted.slice(0, 100) : sorted.slice(0, 8)} key={(r) => r.buildRunId} resource={runs} empty="No runs in this period.">

@@ -26,7 +26,7 @@ pub fn schema_columns<'py>(
         path,
         label,
         require_columns,
-        allow_migrate_from,
+        model_header: allow_migrate_from,
     };
     let columns = parse_columns(&PyNode(raw_columns.clone()), request)
         .map_err(|error| raised(py, error, declaration_errors))?;

@@ -2,15 +2,19 @@
 	import type { CostPrice } from '$lib/api';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import { change, costTitle, count, money, sharePct } from '../utils/format';
-	import type { DrillRow, TreeRow } from '../utils/tree';
-	import { SPARK_H, sparkPaths } from '../utils/spark';
+	import { change, changeTitle, costTitle, count, money, shareOf } from '../utils/format';
+	import type { DrillRow, Sort, SortKey, TreeRow } from '../utils/tree';
+	import { BAR_H, barsPath, dayAt } from '../utils/spark';
 
 	// A level's children ranked by cost, as the Catalog's folder tree draws its rows: a click on a
-	// row (or Enter, or the arrow keys) opens it in place, its name drills in. Bars are of the largest
-	// row beside it; the percentage is of the row's parent.
+	// row (or Enter, or the arrow keys) opens it in place, its name drills in. A row's share is of
+	// `total` and its bar is drawn at that fraction; its days are bars on the scale `scale` gives.
 	let {
 		price,
+		total,
+		shareLabel = '% of total',
+		days = 7,
+		scale = 0,
 		rows,
 		name,
 		hrefOf,
@@ -24,9 +28,18 @@
 		onfollow,
 		embedded = false,
 		narrow = false,
+		sort,
+		onsort,
 		empty = 'No cost in this period.'
 	}: {
 		price: CostPrice | null;
+		/** What a row's share is of. */
+		total: number;
+		shareLabel?: string;
+		/** The period, for the change's tooltip. */
+		days?: number;
+		/** The day's cost the per-day bars reach the top at, shared with the chart above. */
+		scale?: number;
 		rows: readonly TreeRow[];
 		name: string;
 		/** Where a row's name drills to; null for rows that can't be selected, such as builds by hand. */
@@ -44,8 +57,11 @@
 		/** A click on a row's name; the page may take the link in place instead of navigating. */
 		onfollow?: (event: MouseEvent, href: string) => void;
 		embedded?: boolean;
-		/** Leaves out queries and change, for a drawer. */
+		/** Leaves out the change, for a drawer. */
 		narrow?: boolean;
+		/** The order the rows are in; with `onsort`, the headers sort by their column. */
+		sort?: Sort;
+		onsort?: (by: SortKey) => void;
 		empty?: string;
 	} = $props();
 
@@ -67,13 +83,19 @@
 
 	const INDENT = 18;
 	const columns = $derived<TableColumn[]>([
-		{ id: 'name', label: name, minWidth: 220, ...(trend ? { width: '400px' } : {}) },
-		{ id: 'cost', label: 'Cost', width: '100px', align: 'right' },
-		{ id: 'share', label: 'Share', width: '116px', align: 'right', title: 'Share of the level above' },
-		{ id: 'runs', label: 'Runs', width: '72px', align: 'right' },
-		...(narrow ? [] : [{ id: 'queries', label: 'Queries', width: '84px', align: 'right' as const }, { id: 'change', label: 'Change', width: '82px', align: 'right' as const, title: 'Against the period before' }]),
-		...(trend ? [{ id: 'trend', label: 'Per day', minWidth: 140, truncate: false }] : [])
+		{ id: 'name', label: name, minWidth: 220 },
+		{ id: 'cost', label: 'Cost', width: '92px', align: 'right' },
+		{ id: 'share', label: shareLabel, width: '124px', align: 'right' },
+		{ id: 'runs', label: 'Runs', width: '64px', align: 'right' },
+		{ id: 'per-run', label: 'Per run', width: '84px', align: 'right', title: 'Cost divided by runs' },
+		...(narrow ? [] : [{ id: 'change', label: `vs previous ${days} days`, width: '200px', align: 'right' as const, truncate: false }]),
+		...(trend ? [{ id: 'trend', label: 'Per day', width: '176px', truncate: false }] : [])
 	]);
+	/** The columns a header click sorts by; share sorts as cost does, so it has none of its own. */
+	const SORTS: Record<string, SortKey> = { name: 'name', cost: 'cost', runs: 'runs', 'per-run': 'perRun', change: 'change' };
+	// A sortable header draws its own label, as a button.
+	const headed = $derived(onsort ? columns.map((c) => (SORTS[c.id] ? { ...c, label: '' } : c)) : columns);
+	const labelOf = (id: string) => columns.find((c) => c.id === id)?.label ?? '';
 	// A level's own rows are keyed by their place, so moving to another level updates the rows drawn
 	// in place; rows opened under them are keyed by their path, so opening a row draws only its rows.
 	const slots = $derived.by(() => {
@@ -83,13 +105,13 @@
 		return keys;
 	});
 	/** The day under the pointer as the trend's tooltip, set on the element: no state, no redraw. */
-	function dayTip(e: PointerEvent, days: readonly number[]) {
-		if (!dayTitle || !days.length) return;
+	function dayTip(e: PointerEvent, values: readonly number[]) {
+		if (!dayTitle || !values.length) return;
 		const svg = e.currentTarget as SVGSVGElement;
 		const box = svg.getBoundingClientRect();
-		const day = Math.min(days.length - 1, Math.max(0, Math.round(((e.clientX - box.left) / Math.max(1, box.width)) * (days.length - 1))));
+		const day = dayAt(e.clientX - box.left, box.width, values.length);
 		const title = svg.querySelector('title');
-		if (title) title.textContent = dayTitle(day, days[day]);
+		if (title) title.textContent = dayTitle(day, values[day]);
 	}
 	/** Each kind's icon, Lucide's shapes as one path: workflow, table, folder and open folder. */
 	const ICONS: Record<DrillRow['kind'] | 'open', string> = {
@@ -98,12 +120,18 @@
 		folder: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
 		open: 'm6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2'
 	};
-	const NO_SPARK = { area: '', line: '' };
 	const addTitle = (r: DrillRow) => (r.kind === 'job' ? `Add every node of ${r.key} to the selection` : r.kind === 'folder' ? `Add every node in ${r.key} to the selection` : `Add ${r.label} to the selection`);
 </script>
 
 <!-- Always windowed: a tree opened wide draws only the rows in view, and opening one never switches modes. -->
-<DataTable class="compact static drill {embedded ? 'framed' : ''}" {embedded} {columns} {rows} key={(r) => slots.get(r) ?? r.id} rowHeight={36} windowAbove={embedded ? undefined : 0} overscan={4} {empty} {onwindow}>
+<DataTable class="compact static drill {embedded ? 'framed' : ''}" {embedded} columns={headed} {rows} key={(r) => slots.get(r) ?? r.id} rowHeight={36} windowAbove={embedded ? undefined : 0} overscan={4} {empty} {onwindow}>
+	{#snippet head(c)}
+		{@const by = SORTS[c.id]}
+		{@const on = sort?.by === by}
+		{@const arrow = on ? (sort?.asc ? '↑' : '↓') : ''}
+		<!-- raw-button: a column header that sorts the table, drawn as the header's own text -->
+		<button class="sort" class:on onclick={() => onsort?.(by)} title="Sort by {labelOf(c.id).toLowerCase()}" aria-label="Sort by {labelOf(c.id)}{on ? (sort?.asc ? ', ascending' : ', descending') : ''}">{#if c.align === 'right' && arrow}<span class="arrow">{arrow}</span>{/if}{labelOf(c.id)}{#if c.align !== 'right' && arrow}<span class="arrow">{arrow}</span>{/if}</button>
+	{/snippet}
 	{#snippet row(t)}
 		{#if 'more' in t}
 			<tr class="more-row">
@@ -112,11 +140,11 @@
 			</tr>
 		{:else}
 			{@const r = t.row}
-			{@const c = change(r.credits, r.previous)}
+			{@const c = change(r.credits, r.previous, price)}
+			{@const share = shareOf(r.credits, total)}
 			{@const href = hrefOf(r, t.id)}
 			{@const opens = !!ontoggle && r.deeper}
-			{@const days = trend?.(r, t.id) ?? null}
-			{@const spark = days ? sparkPaths(days) : NO_SPARK}
+			{@const daily = trend?.(r, t.id) ?? null}
 			<!-- One row's markup with no blocks inside: what changes are attributes and text, so drawing many
 			     rows, or moving to another level, stays cheap. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -134,18 +162,17 @@
 					</div>
 				</td>
 				<td title={costTitle(r.credits, price)}>{money(r.credits, price)}</td>
-				<td><span class="share" style:--bar-part={t.peak > 0 ? r.credits / t.peak : 0}>{sharePct(r.credits, t.parent)}</span></td>
+				<td><span class="share" style:--bar-part={share.fraction}>{share.text}</span></td>
 				<td class="muted">{count(r.runs)}</td>
+				<td class="muted" title={r.runs ? costTitle(r.credits / r.runs, price) : undefined}>{r.runs ? money(r.credits / r.runs, price) : '—'}</td>
 				{#if !narrow}
-					<td class="muted">{count(r.queries)}</td>
-					<td class="change {c?.tone ?? ''}">{c?.text ?? '—'}</td>
+					<td class="change" title={changeTitle(r.credits, r.previous, price, days)}>{#if c}<span class={c.tone}>{c.delta}</span> <small>({c.note})</small>{:else}—{/if}</td>
 				{/if}
 				{#if trend}
 					<td>
-						<svg class="spark" class:loading={!days} viewBox="0 0 100 {SPARK_H}" preserveAspectRatio="none" role="img" aria-label="Cost per day of {r.label}" onpointermove={(e) => days && dayTip(e, days)}>
+						<svg class="bars" class:loading={!daily || scale <= 0} viewBox="0 0 {daily?.length || 1} {BAR_H}" preserveAspectRatio="none" role="img" aria-label="Cost per day of {r.label}" onpointermove={(e) => daily && dayTip(e, daily)}>
 							<title>Cost per day of {r.label}</title>
-							<path class="area" d={spark.area} />
-							<path class="line" d={spark.line} vector-effect="non-scaling-stroke" />
+							<path d={daily ? barsPath(daily, scale) : ''} />
 						</svg>
 					</td>
 				{/if}
@@ -170,20 +197,24 @@
 	.gone { display: none !important; }
 	.inner small:empty { display: none; }
 	.row-name.plain { color: inherit; cursor: inherit; }
-	.spark.loading { border-bottom: 1px dashed var(--inner-line); }
+	.bars.loading { border-bottom: 1px dashed var(--inner-line); }
 	tr[data-kind='model'] .row-name { font-family: var(--font-mono); font-size: 12px; }
 	/* The bar and the percentage in one element: the bar is its background, left of the text. */
 	.share { display: inline-block; width: 82px; padding-left: 48px; color: var(--muted-foreground); text-align: right; background: linear-gradient(var(--primary), var(--primary)) 0 50% / calc(40px * var(--bar-part, 0)) 4px no-repeat, linear-gradient(var(--inner-line), var(--inner-line)) 0 50% / 40px 4px no-repeat; }
-	.change.up { color: var(--sb-warning); }
-	.change.down { color: var(--sb-success); }
-	.change.flat { color: var(--sb-text-faint); }
+	.sort { color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+	.sort:hover, .sort.on { color: var(--foreground); }
+	.arrow { margin: 0 3px; }
+	.change { white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.change small { color: var(--muted-foreground); font-size: 11.5px; }
+	.change .up { color: var(--sb-warning); }
+	.change .down { color: var(--sb-success); }
+	.change .flat { color: var(--sb-text-faint); }
 	tr.selected { background: color-mix(in srgb, var(--primary) 12%, transparent); }
 	tr.selected td:first-child { box-shadow: inset 2px 0 0 var(--primary); }
 	.more { color: var(--primary); font-size: 12px; }
 	tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-	.spark { display: block; width: 100%; height: 20px; }
-	.spark .area { fill: color-mix(in srgb, var(--primary) 16%, transparent); }
-	.spark .line { fill: none; stroke: var(--primary); stroke-width: 1.3; stroke-linejoin: round; }
+	.bars { display: block; width: 100%; height: 20px; }
+	.bars path { fill: color-mix(in srgb, var(--primary) 70%, transparent); }
 	.add { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; color: var(--muted-foreground); font-size: 11px; opacity: 0; }
 	tr:hover .add, tr:focus-within .add { opacity: 1; }
 	.add:hover { border-color: var(--primary); color: var(--primary); }

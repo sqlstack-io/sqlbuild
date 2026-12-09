@@ -304,12 +304,18 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 .await
                 .expect("completed runs")
                 .runs;
+            let parent = runs
+                .iter()
+                .find(|run| run.run_id == request.run_id)
+                .expect("parent");
             assert_eq!(
-                runs.iter()
-                    .find(|run| run.run_id == request.run_id)
-                    .expect("parent")
-                    .status,
-                test_case.expected_status
+                (parent.status, parent.status_reason.as_deref()),
+                (
+                    test_case.expected_status,
+                    Some("all group children have durable terminal outcomes")
+                ),
+                "{}: a cancel of the group ends it, not the cancels it sent its members",
+                test_case.description
             );
             let standalone_claim = claim_next_run(store, &lease, &limits, Some(scope))
                 .await
@@ -480,6 +486,20 @@ fn given_group_members_with_different_audit_settings_when_run_then_each_keeps_it
             members: [("staging", false, 0), ("marts", true, 3)],
             expected_group_status: RunStatus::Success,
             expected_group_ignored: 3,
+        },
+        GroupMemberSettingsTestCase {
+            description: "SQLite, one member ignores a single failure",
+            backend: Backend::Sqlite,
+            members: [("staging", true, 1), ("marts", false, 0)],
+            expected_group_status: RunStatus::Success,
+            expected_group_ignored: 1,
+        },
+        GroupMemberSettingsTestCase {
+            description: "PostgreSQL, one member ignores a single failure",
+            backend: Backend::Postgres,
+            members: [("staging", false, 0), ("marts", true, 1)],
+            expected_group_status: RunStatus::Success,
+            expected_group_ignored: 1,
         },
     ];
     for test_case in test_cases {

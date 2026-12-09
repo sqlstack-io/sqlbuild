@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::main::setting_scope::setting_scope;
@@ -14,6 +14,7 @@ use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
 use crate::compile_driver::_helpers::jobs::job_node_settings::node_warehouses;
 use crate::compile_driver::_helpers::jobs::named_warehouses::named_warehouses_metadata;
+use crate::compile_driver::_helpers::jobs::run_tests_sources::planned_tests;
 use crate::compile_driver::models::PlannedJobSettings;
 use crate::compile_driver::types::{NamedWarehouse, PipelineFields};
 
@@ -43,6 +44,7 @@ pub fn job_plan_fields<'py>(
         )?;
         replaced(&plan_output, &[("metadata", metadata.into_any())])?
     };
+    let plan_output: Bound<'py, PyAny> = planned_tests(plan_output, job_settings, options)?;
     let Some(job_settings) = job_settings else {
         if models.is_empty() {
             return Ok((plan_output, Vec::new()));
@@ -56,13 +58,6 @@ pub fn job_plan_fields<'py>(
             ],
         ));
     };
-    let plan_output: Bound<'py, PyAny> = job_settings.apply_to_plan(
-        &plan_output,
-        (
-            &native_field(options, "cli_ignore_audit_failures")?,
-            native_field(options, "ignore_audit_failures")?.is_truthy()?,
-        ),
-    )?;
     let (limits, node_jobs) = job_settings.job_limits(
         &plan_output,
         given_settings()

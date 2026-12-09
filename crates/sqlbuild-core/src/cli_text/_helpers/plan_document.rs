@@ -2,19 +2,20 @@
 
 use crate::cli_text::_helpers::layout::surface_header;
 use crate::cli_text::_helpers::plan_sections::{
-    audit_lines, full_refresh_count_lines, functions_lines, load_lines, not_run_audit_lines,
-    plan_name_width, provider_usage_lines, pruned_lines, python_entry_lines, ready_summary,
-    reason_group_lines, remaining_stale_lines, routine_model_lines, seed_lines,
+    audit_lines, connection_function_lines, full_refresh_count_lines, functions_lines, load_lines,
+    not_run_audit_lines, plan_name_width, provider_usage_lines, pruned_lines, python_entry_lines,
+    ready_summary, reason_group_lines, remaining_stale_lines, routine_model_lines, seed_lines,
     source_freshness_lines, source_load_lines, warning_lines,
 };
 use crate::cli_text::_helpers::tree_rows::treeify;
 use crate::cli_text::constants::{
     IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE, PYTHON_INGRESS_TITLE,
-    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE,
+    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE,
 };
 use crate::cli_text::models::{
     CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,
 };
+use crate::plan_display::main::format_run_tests::format_run_tests;
 
 /// `job a` or `jobs a, b`.
 fn job_list(jobs: &[String]) -> String {
@@ -39,6 +40,12 @@ fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
             "{IGNORED_AUDIT_FAILURES_NOTICE} for the audits of {}",
             job_list(&report.ignore_audit_failure_jobs)
         )));
+    }
+    if !report.run_tests_sources.is_empty() {
+        lines.push(format!(
+            "{SQL_TESTS_TITLE}: {}",
+            format_run_tests(&report.run_tests_sources)
+        ));
     }
     for NamedWarehouseText {
         owner,
@@ -96,6 +103,7 @@ pub(crate) fn full_refresh_lines(
     lines.extend(seed_lines(report));
     lines.extend(audit_lines(report));
     lines.extend(not_run_audit_lines(report));
+    lines.extend(connection_function_lines(report));
     lines.extend(python_entry_lines(
         (report, READ_SIDE_PHASE, PYTHON_READ_SIDE_TITLE),
         width,
@@ -129,6 +137,7 @@ pub(crate) fn incremental_lines(report: &PlanTextReport, active: &[&ModelPlanTex
     lines.extend(seed_lines(report));
     lines.extend(audit_lines(report));
     lines.extend(not_run_audit_lines(report));
+    lines.extend(connection_function_lines(report));
     lines.extend(python_entry_lines(
         (report, READ_SIDE_PHASE, PYTHON_READ_SIDE_TITLE),
         width,

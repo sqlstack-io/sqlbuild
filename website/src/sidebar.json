@@ -69,6 +69,7 @@
 			"docs/concepts/models/contracts",
 			"docs/concepts/models/type-enforcement",
 			"docs/concepts/models/schemas",
+			"docs/concepts/models/keys",
 			{
 				"label": "Rules",
 				"collapsed": true,

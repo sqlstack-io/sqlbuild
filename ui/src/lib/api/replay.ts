@@ -25,7 +25,11 @@ export const READ_ONLY_MESSAGE = 'This demo is read-only. Run sqb dev on your ow
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const isTime = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value);
 
+const DAY = 86_400_000;
 const shiftTimes = (text: string, by: number) => text.replace(ISO, (iso) => new Date(Date.parse(iso) + by).toISOString());
+/** The days a cost read is bucketed by are plain dates, so they move by whole days, ending on the visitor's day as the server's would. */
+const shiftDates = (text: string, days: number) =>
+	days === 0 ? text : text.replace(/"dates":\[[^\]]*\]/g, (list) => list.replace(/\d{4}-\d{2}-\d{2}/g, (date) => new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10)));
 
 /** A body without its caller-chosen ids, so a replayed POST matches the recorded one. */
 function withoutIds(body: unknown): string {
@@ -45,19 +49,20 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
  * chose are answered for the recorded ones.
  */
 export function replayFetch(load: () => Promise<Recording>, now: () => number = Date.now): (request: Request) => Promise<Response> {
-	let recording: Promise<{ shift: number; responses: (RecordedResponse & { parsed: URL })[] }> | null = null;
+	let recording: Promise<{ shift: number; days: number; responses: (RecordedResponse & { parsed: URL })[] }> | null = null;
 	const ids = new Map<string, string>();
 	return async (request) => {
 		recording ??= load().then((r) => ({
 			shift: now() - Date.parse(r.recordedAt),
+			days: Math.floor(now() / DAY) - Math.floor(Date.parse(r.recordedAt) / DAY),
 			responses: r.responses.map((response) => ({ ...response, parsed: new URL(response.url, 'http://demo') }))
 		}));
-		const { shift, responses } = await recording;
+		const { shift, days, responses } = await recording;
 		const url = new URL(request.url, 'http://demo');
 		let path = url.pathname;
 		for (const [asked, recorded] of ids) path = path.replace(asked, recorded);
 		const answer = (found: RecordedResponse) =>
-			new Response(found.status === 204 ? null : shiftTimes(found.text, shift), { status: found.status, headers: { 'content-type': found.contentType } });
+			new Response(found.status === 204 ? null : shiftDates(shiftTimes(found.text, shift), days), { status: found.status, headers: { 'content-type': found.contentType } });
 
 		if (request.method !== 'GET') {
 			if (request.method === 'PUT' && PREFERENCE.test(path)) return json(200, { applied: true });

@@ -22,11 +22,10 @@ from sqlbuild._native import (
     sql_test_resource_id,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import FunctionInfo
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.executor.build.models import FunctionExecutionResult
-from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.functions.main._register_python_function import register_python_function
 from sqlbuild.executor.local.main._prune_local_conversion_cache import (
     prune_local_conversion_cache,
 )
@@ -489,26 +488,13 @@ def _register_connection_scoped_python_functions(
         function_entry: FunctionPlanEntry | None = function_entries.get(key)
         if function_entry is None or function_entry.language != FunctionLanguage.PYTHON:
             continue
-        result: FunctionExecutionResult = _register_python_function(
+        result: FunctionExecutionResult = register_python_function(
             adapter=adapter, connection=connection, function_entry=function_entry
         )
         if result.status == ExecutionStatus.SUCCESS:
             del missing_by_key[key]
             registered.append(function_entry)
     return tuple(registered)
-
-
-def _register_python_function(
-    *, adapter: BaseAdapter, connection: Any, function_entry: FunctionPlanEntry
-) -> FunctionExecutionResult:
-    return execute_function(
-        function_entry=function_entry,
-        adapter=adapter,
-        connection=connection,
-        statement_recorder=StatementRecorder(),
-        run_id="test",
-        query_change_tracking=False,
-    )
 
 
 def _install_python_test_functions(
@@ -522,34 +508,16 @@ def _install_python_test_functions(
 
     function_entry: FunctionPlanEntry
     for function_entry in functions.python_functions:
-        result: FunctionExecutionResult = _register_python_function(
+        result: FunctionExecutionResult = register_python_function(
             adapter=adapter, connection=connection, function_entry=function_entry
         )
-        if result.status == ExecutionStatus.SUCCESS or _function_exists(
-            adapter=adapter, connection=connection, function_entry=function_entry
-        ):
+        if result.status == ExecutionStatus.SUCCESS:
             continue
         raise TemporaryTestFunctionError(
             function_name=function_entry.name,
             connection=connection_label,
             reason=result.error_message or result.status.value,
         )
-
-
-def _function_exists(
-    *, adapter: BaseAdapter, connection: Any, function_entry: FunctionPlanEntry
-) -> bool:
-    """Whether the connection already sees the function, as connections to one database file do."""
-
-    destination: CompiledRelationLocation = function_entry.destination
-    return bool(
-        adapter.list_functions(
-            connection=connection,
-            database=destination.database,
-            schemas=(destination.schema,) if destination.schema is not None else None,
-            names=(destination.name,),
-        )
-    )
 
 
 def _group_function_names(

@@ -14,10 +14,11 @@ use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
+use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
     CHANGED_KEY, CONCURRENCY_JOBS_KEY, FULL_REFRESH_JOBS_KEY, IGNORE_AUDIT_FAILURES_JOBS_KEY,
-    RENAMED_REASON, WAREHOUSE_JOBS_KEY,
+    RENAMED_REASON, RUN_TESTS_JSON_KEY, WAREHOUSE_JOBS_KEY,
 };
 use crate::plan_output::main::any::any;
 use crate::plan_output::main::dict::dict;
@@ -34,7 +35,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_project::compiled_project::constants::{
     JOB_CONCURRENCY_KEY, JOB_FULL_REFRESH_KEY, JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY,
-    MODEL_WAREHOUSES_KEY,
+    MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
 };
 use std::collections::HashMap;
 
@@ -108,6 +109,10 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
                 .into_any(),
             ),
             ("audits_not_run", audits_not_run_json(py, &plan)?),
+            (
+                "connection_functions",
+                PyList::new(py, connection_function_names(&plan)?)?.into_any(),
+            ),
             ("providers", providers_json(&plan, &python_entries)?),
             (
                 "warnings",
@@ -165,6 +170,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
         (JOB_WAREHOUSES_KEY, WAREHOUSE_JOBS_KEY),
         (MODEL_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY),
         (JOB_CONCURRENCY_KEY, CONCURRENCY_JOBS_KEY),
+        (RUN_TESTS_SOURCES_KEY, RUN_TESTS_JSON_KEY),
     ] {
         let jobs: Bound<'_, PyAny> = mapping_get(&metadata, key)?;
         if !jobs.is_none() {

@@ -194,6 +194,8 @@ pub struct RunContextFacts {
     pub full_refresh_jobs: Vec<String>,
     /// Each named job whose nodes run on the warehouse it names.
     pub job_warehouses: Vec<NamedWarehouseText>,
+    /// What decided whether SQL unit tests run, with its value; empty when nothing set it.
+    pub run_tests_sources: Vec<(String, bool)>,
     pub selected_count: usize,
     pub total_count: usize,
     /// Valid ISO `start_date` and `end_date` variables.

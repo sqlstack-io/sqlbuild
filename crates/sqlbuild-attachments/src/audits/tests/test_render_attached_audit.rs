@@ -1,5 +1,7 @@
 use crate::audits::main::render_attached_audit::render_attached_audit;
-use crate::audits::models::{ArgumentValue, AuditAttachment, PolicySource};
+use crate::audits::models::{
+    ArgumentValue, AuditAttachment, AuditRendering, PolicySource, RenderedAudit,
+};
 use crate::audits::tests::helpers::{attachment, failed, rendered};
 use crate::audits::tests::test_types::AttachedAuditTestCase;
 
@@ -218,6 +220,155 @@ fn given_attached_audits_when_rendering_then_python_rendering_is_returned() {
         },
     ];
 
+    for test_case in test_cases {
+        assert_eq!(
+            render_attached_audit(&test_case.attachment, None),
+            test_case.expected_rendering,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_key_audits_when_rendering_then_one_column_keeps_its_sql_and_lists_match_in_order() {
+    let list = |names: &[&str]| {
+        ArgumentValue::List(
+            names
+                .iter()
+                .map(|name| ArgumentValue::Text((*name).to_owned()))
+                .collect(),
+        )
+    };
+    let target = || {
+        (
+            "to".to_owned(),
+            ArgumentValue::Text("__ref(\"customers\")".to_owned()),
+        )
+    };
+    let builtin = |name: &str, column: Option<&str>, explicit: Vec<(String, ArgumentValue)>| {
+        AuditAttachment {
+            owner_label: "sql/models/orders.sql".to_owned(),
+            definition_name: name.to_owned(),
+            definition_path: None,
+            sql_body: crate::audits::constants::BUILTIN_AUDITS
+                .iter()
+                .find(|(builtin, _)| *builtin == name)
+                .map(|(_, sql)| (*sql).to_owned())
+                .expect("the built-in is defined"),
+            evidence_sql: None,
+            implicit_arguments: std::iter::once(("relation".to_owned(), "orders".to_owned()))
+                .chain(column.map(|column| ("column".to_owned(), column.to_owned())))
+                .collect(),
+            explicit_arguments: explicit,
+            has_thresholds: false,
+            threshold_error: false,
+            instance_severity: Some("error".to_owned()),
+            default_severity: None,
+            instance_run_scope: None,
+            default_run_scope: None,
+        }
+    };
+    let sql = |text: &str| {
+        AuditRendering::Rendered(RenderedAudit {
+            sql_body: text.to_owned(),
+            evidence_sql: None,
+            policies: Ok(("error", PolicySource::Fallback)),
+        })
+    };
+    let test_cases = [
+        AttachedAuditTestCase {
+            description: "a column's unique renders the SQL it always has",
+            attachment: builtin("unique", Some("order_id"), Vec::new()),
+            expected_rendering: sql(
+                "SELECT order_id, COUNT(*) AS duplicate_count\nFROM orders\nWHERE order_id IS NOT \
+                 NULL\nGROUP BY order_id\nHAVING COUNT(*) > 1",
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "a model's unique over columns skips rows with any NULL key column",
+            attachment: builtin(
+                "unique",
+                None,
+                vec![("columns".to_owned(), list(&["region", "order_id"]))],
+            ),
+            expected_rendering: sql(
+                "SELECT region, order_id, COUNT(*) AS duplicate_count\nFROM orders\nWHERE region \
+                 IS NOT NULL AND order_id IS NOT NULL\nGROUP BY region, order_id\nHAVING COUNT(*) \
+                 > 1",
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "a column's relationships renders the NOT IN it always has",
+            attachment: builtin(
+                "relationships",
+                Some("customer_id"),
+                vec![
+                    target(),
+                    ("field".to_owned(), ArgumentValue::Text("id".to_owned())),
+                ],
+            ),
+            expected_rendering: sql(
+                "SELECT customer_id\nFROM orders\nWHERE customer_id IS NOT NULL\n  AND \
+                 customer_id NOT IN (\n    SELECT id\n    FROM __ref(\"customers\")\n    WHERE id \
+                 IS NOT NULL\n  )",
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "each listed column matches the field in the same position",
+            attachment: builtin(
+                "relationships",
+                None,
+                vec![
+                    ("columns".to_owned(), list(&["customer_id", "region"])),
+                    target(),
+                    ("fields".to_owned(), list(&["id", "region_code"])),
+                ],
+            ),
+            expected_rendering: sql(
+                "SELECT customer_id, region\nFROM orders\nWHERE customer_id IS NOT NULL AND \
+                 region IS NOT NULL\n  AND NOT EXISTS (\n    SELECT 1\n    FROM (SELECT id AS \
+                 sqlbuild_parent_key_1, region_code AS sqlbuild_parent_key_2 FROM \
+                 __ref(\"customers\")) AS parent\n    WHERE parent.sqlbuild_parent_key_1 = \
+                 customer_id\n      AND parent.sqlbuild_parent_key_2 = region\n  )",
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "fewer fields than columns stops rendering",
+            attachment: builtin(
+                "relationships",
+                None,
+                vec![
+                    ("columns".to_owned(), list(&["customer_id", "region"])),
+                    target(),
+                    ("fields".to_owned(), list(&["id"])),
+                ],
+            ),
+            expected_rendering: AuditRendering::Failed(
+                "sql/models/orders.sql audit 'relationships' names 2 columns but 1 fields; list \
+                 one field for each column"
+                    .to_owned(),
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "a column's relationships without field names the missing field",
+            attachment: builtin("relationships", Some("customer_id"), vec![target()]),
+            expected_rendering: AuditRendering::Failed(
+                "sql/models/orders.sql is missing argument 'field' for generic audit \
+                 'relationships'"
+                    .to_owned(),
+            ),
+        },
+        AttachedAuditTestCase {
+            description: "a model's unique without columns names the missing list",
+            attachment: builtin("unique", None, Vec::new()),
+            expected_rendering: AuditRendering::Failed(
+                "sql/models/orders.sql audit 'unique' argument 'columns' must be a non-empty list \
+                 of column names"
+                    .to_owned(),
+            ),
+        },
+    ];
     for test_case in test_cases {
         assert_eq!(
             render_attached_audit(&test_case.attachment, None),

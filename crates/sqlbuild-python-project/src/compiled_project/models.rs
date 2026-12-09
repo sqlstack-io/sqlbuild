@@ -945,12 +945,12 @@ impl NativeCompiledProject {
         (resource_attachment()?.sql_tests)(slf, files, scenarios, settings)
     }
 
-    /// Attach singular, then resource-attached, audits; return views and override warnings.
-    pub fn attach_audits<'py>(
-        slf: &Bound<'py, Self>,
+    /// Attach singular, then resource-attached, audits, and return a view of each.
+    pub fn attach_audits(
+        slf: &Bound<'_, Self>,
         files: Vec<AuditFileRow>,
         settings: AuditSettings,
-    ) -> PyResult<(Vec<NativeAuditInput>, Vec<Bound<'py, PyAny>>)> {
+    ) -> PyResult<Vec<NativeAuditInput>> {
         (resource_attachment()?.audits)(slf, files, settings)
     }
     /// Keep the scope dependency keys native project assembly resolved, in audit order.

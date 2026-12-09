@@ -58,10 +58,12 @@ pub(super) fn plan_report(models: Vec<ModelPlanText>) -> PlanTextReport {
         pre_build_lines: Vec::new(),
         ignore_audit_failures: false,
         ignore_audit_failure_jobs: Vec::new(),
+        run_tests_sources: Vec::new(),
         job_warehouses: Vec::new(),
         model_warehouses: Vec::new(),
         audits: Vec::new(),
         audits_not_run: Vec::new(),
+        connection_functions: Vec::new(),
     }
 }
 

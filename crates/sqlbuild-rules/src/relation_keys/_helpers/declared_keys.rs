@@ -1,4 +1,4 @@
-//! Unique keys one relation declares through its incremental config and column audits.
+//! Unique keys one relation declares through its incremental config and its audits.
 
 use crate::relation_keys::constants::{
     INCREMENTAL_MATERIALIZATION, KEY_PRESERVING_STRATEGIES, KEYED_DELETE_INSERT_STRATEGY,
@@ -19,30 +19,30 @@ pub(crate) fn trusted_unique_key(relation: &DeclaredRelation) -> Vec<Vec<String>
     }
 }
 
-/// Columns with a `unique` audit that are also non-null by audit or `nullable false`.
-pub(crate) fn non_null_unique_columns(relation: &DeclaredRelation) -> Vec<String> {
-    let mut unique: Vec<String> = Vec::new();
+/// Keys of `unique` audits, on a column or over a model-level `columns` list, whose every column is non-null by audit or `nullable false`.
+pub(crate) fn non_null_unique_keys(relation: &DeclaredRelation) -> Vec<Vec<String>> {
+    let mut keys: Vec<Vec<String>> = Vec::new();
     let mut not_null: Vec<String> = Vec::new();
     for column in &relation.columns {
         if has_audit(column, UNIQUE_AUDIT) {
-            unique.push(column.name.clone());
+            keys.push(vec![column.name.clone()]);
         }
         if has_audit(column, NOT_NULL_AUDIT) || column.not_nullable {
             not_null.push(str::to_lowercase(&column.name));
         }
     }
-    for (definition, argument) in &relation.audits {
-        let Some(argument) = argument else {
-            continue;
-        };
-        if definition == NOT_NULL_AUDIT {
-            not_null.push(str::to_lowercase(argument));
-        } else if definition == UNIQUE_AUDIT {
-            unique.push(argument.clone());
+    for (definition, columns) in &relation.audits {
+        if definition == UNIQUE_AUDIT && !columns.is_empty() {
+            keys.push(columns.clone());
+        } else if definition == NOT_NULL_AUDIT {
+            not_null.extend(columns.iter().map(|column| str::to_lowercase(column)));
         }
     }
-    unique.retain(|column| not_null.contains(&str::to_lowercase(column)));
-    unique
+    keys.retain(|key| {
+        key.iter()
+            .all(|column| not_null.contains(&str::to_lowercase(column)))
+    });
+    keys
 }
 
 fn has_audit(column: &DeclaredKeyColumn, name: &str) -> bool {

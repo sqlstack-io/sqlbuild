@@ -1511,6 +1511,44 @@ class RunRecordSchemasTestCase:
 
 
 @dataclass(frozen=True)
+class CalledFunctionsTestCase:
+    """Builds run first, then one command, and what its output names."""
+
+    description: str
+    earlier_builds: tuple[tuple[str, ...], ...]
+    command_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ConnectionFunctionsTestCase:
+    """One command on a project whose Python function the adapter keeps per connection, or not."""
+
+    description: str
+    persists_python_functions: bool
+    earlier_builds: tuple[tuple[str, ...], ...]
+    command_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RunTestsLevelTestCase:
+    """Where `run_tests` is set, a command, and what its output shows about SQL unit tests."""
+
+    description: str
+    target_settings: dict[str, str]
+    settings: str
+    command_args: tuple[str, ...]
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+    local_settings: str = ""
+
+
+@dataclass(frozen=True)
 class JobSettingsBuildTestCase:
     description: str
     build_args: tuple[str, ...]

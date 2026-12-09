@@ -121,6 +121,20 @@ _SLOT_FILES: dict[str, str] = {
             ),
         ),
         SinceSelectionE2ETestCase(
+            description="turning tests off for the project and a target changes no definition",
+            base_files={_PROJECT_CONFIG: _FILES[_PROJECT_CONFIG] + "\n[targets.prod]\n"},
+            edits={
+                _PROJECT_CONFIG: _FILES[_PROJECT_CONFIG]
+                + "\n[settings]\nrun_tests = false\n\n[targets.prod]\nrun_tests = false\n"
+            },
+            command=_TEST_COMMAND,
+            expected_exit_code=0,
+            expected_fragments=(
+                "Changed since main: no definition changes",
+                "No tests are affected by the changes since main",
+            ),
+        ),
+        SinceSelectionE2ETestCase(
             description="an edited test file selects that test",
             edits={
                 "tests/unit/test_open_orders.sql": _FILES["tests/unit/test_open_orders.sql"]
@@ -212,7 +226,7 @@ def test_given_changes_since_ref_when_testing_then_runs_only_affected_tests(
     tmp_path: Path, test_case: SinceSelectionE2ETestCase
 ) -> None:
     project: Path = prepare_since_repository(
-        tmp_path=tmp_path, extra_files={_ARCHIVE: _ARCHIVE_SQL}
+        tmp_path=tmp_path, extra_files={_ARCHIVE: _ARCHIVE_SQL, **test_case.base_files}
     )
     write_project_files(project_dir=project, files=test_case.edits)
     delete_project_files(project_dir=project, relative_paths=test_case.deletions)

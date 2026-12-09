@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
-    coerce_mapping, get, has, key_name, keyed, member, object, object_mapping, optional_bool,
-    optional_choice, optional_int, optional_nullable_int, optional_str, optional_text_field,
-    string_sequence, text_or_none, value_or_none,
+    bool_or_none, coerce_mapping, get, has, key_name, keyed, member, object, object_mapping,
+    optional_bool, optional_choice, optional_int, optional_nullable_bool, optional_nullable_int,
+    optional_str, optional_text_field, string_sequence, text_or_none, value_or_none,
 };
 use crate::project::_helpers::keys::{Place, reject_removed_virtual_keys, validate_allowed_keys};
 use crate::project::_helpers::targets::seconds_value;
@@ -15,8 +15,9 @@ use crate::project::_helpers::values::{int_below, python_equal};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, DEFAULT_RUN_ON,
     DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY, DISABLED_VALUE,
-    IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, SCENARIO_RUN_ON_KEY,
-    SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY,
+    IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
+    SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
+    UNIT_TEST_MAX_REAL_MODELS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -322,6 +323,10 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
                 IGNORE_AUDIT_FAILURES_KEY,
                 false,
             )?)),
+        ),
+        (
+            RUN_TESTS_KEY,
+            bool_or_none(optional_nullable_bool(mapping, RUN_TESTS_KEY)?),
         ),
         (
             RECORD_RUN_HOST_KEY,

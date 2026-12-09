@@ -11,6 +11,7 @@ Online: https://sqlbuild.com/docs/concepts/functions/
 - Scalar UDFs
 - Table functions
 - References inside functions
+- Functions in a build
 - Change propagation
 - Project layout
 - Python function options
@@ -198,6 +199,23 @@ These references are resolved at compile time and create DAG edges. If a referen
 A SQL function uses macros, constants, and enums available from its file under `sql/functions/sql/`.
 See [How Visibility Works](declaration-scopes/visibility.md) to limit declarations to one
 function folder or to that folder and its children.
+
+## Functions in a build
+
+A build creates the functions its selected nodes call, and the functions those functions call. A
+function that only an unselected upstream model calls belongs to that model's build: selecting
+`orders_report` alone doesn't recreate the functions its upstream marts call.
+
+`exclude`, on the command line or in a job, applies after called functions are added, so
+`exclude = "kind:udf"` keeps every scalar UDF out of the build. A selected model that calls an
+excluded function runs against the function already in the warehouse; when the function isn't
+there, the model fails with `N010` naming it.
+
+DuckDB and MotherDuck keep Python functions on each connection rather than in the warehouse.
+There a build registers the Python functions its selected nodes call, directly or through an
+unselected view, that it doesn't create itself, including those `exclude` matches. It registers
+them on each of its connections. The registration creates nothing in the warehouse and takes no
+claim, and the plan lists those functions under **Registered for this connection**.
 
 ## Change propagation
 
