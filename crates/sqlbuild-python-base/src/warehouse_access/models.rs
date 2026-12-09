@@ -323,9 +323,10 @@ impl KeptOutputs {
     ) -> PyResult<Vec<UpstreamOutcome>> {
         let (seeds, roots) = standing_seeds(upstream, selected, |id| self.stands(id))?;
         *self.roots.lock().unwrap_or_else(PoisonError::into_inner) = roots;
-        *self.jobs.lock().unwrap_or_else(PoisonError::into_inner) = upstream
+        *self.jobs.lock().unwrap_or_else(PoisonError::into_inner) = seeds
             .iter()
             .filter_map(|seed| seed.root.as_ref())
+            .filter(|root| !selected.contains(&root.node_key))
             .filter_map(|root| Some((root.node_key.clone(), root.job_key.clone()?)))
             .collect();
         Ok(seeds)

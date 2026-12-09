@@ -523,5 +523,6 @@ fn poisoned() -> pyo3::PyErr {
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<BuildVerdicts>()?;
+    module.add_class::<SkipOrigin>()?;
     module.add_class::<NodeOutcome>()
 }

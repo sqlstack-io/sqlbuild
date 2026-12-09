@@ -40,6 +40,7 @@ _FETCH_FAILS: tuple[tuple[str, str], ...] = (("FAIL_FETCH", "1"),)
 _LOAD_FAILS: tuple[tuple[str, str], ...] = (("FAIL_LOAD", "1"),)
 _FETCH_SKIPS: tuple[tuple[str, str], ...] = (("SKIP_FETCH", "1"),)
 _FETCH_FAILED: dict[str, str] = {"node_key": "asset:fetch_orders", "kind": "failure"}
+_FETCH_SKIPPED: dict[str, str] = {"node_key": "asset:fetch_orders", "kind": "skipped"}
 _ALL_CALLS: tuple[str, ...] = (
     "bucket_orders",
     "bucket_totals",
@@ -215,10 +216,12 @@ def test_given_a_load_soft_skipped_on_a_first_run_when_building_then_audits_read
             },
         ),
         RecalledSkipCauseE2ETestCase(
-            description="a model over a load soft-skipped on a first run names the load as root",
+            description="kept nodes name where the soft skip began; a model over the load, the load",
             env=_FETCH_SKIPS,
             build_fails=False,
             expected_causes={
+                "asset:stage_orders": ("asset:clean_orders", _FETCH_SKIPPED),
+                "source:bucket_orders": ("asset:stage_orders", _FETCH_SKIPPED),
                 "model:orders_from_bucket": (
                     "source:bucket_orders",
                     {"node_key": "source:bucket_orders", "kind": "skipped"},
