@@ -230,10 +230,13 @@ jobs:
         run: |
           npm ci
           npm run build
-      # The Windows extension wheel is the largest, close to PyPI's file size limit, so its dist
-      # build compiles each crate as one codegen unit; see the dist profile in Cargo.toml.
-      - name: Compile the Windows dist build with one codegen unit
-        if: inputs.prebuilt-run-id == '' && runner.os == 'Windows' && inputs.cargo-profile == 'dist'
+      # One codegen unit per crate shrinks a wheel by about a fifth. Linux x86_64 builds the
+      # largest wheel and takes no longer this way; Windows takes it too. See the dist profile in
+      # Cargo.toml.
+      - name: Compile the Linux x86_64 and Windows dist builds with one codegen unit
+        if: >-
+          inputs.prebuilt-run-id == '' && inputs.cargo-profile == 'dist'
+          && (runner.os == 'Windows' || matrix.platform.name == 'linux-x86_64')
         shell: bash
         run: echo "CARGO_PROFILE_DIST_CODEGEN_UNITS=1" >> "${GITHUB_ENV}"
       # A Linux dist build can need more memory than the hosted runner has; see the action.
