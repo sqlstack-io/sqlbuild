@@ -30,7 +30,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
     provision_person,
 )
 
-
 _EXCLUDED_FUNCTIONS_RERUN: Path = Path(
     "benchmarks/duckshop/edge_cases/orchestration/excluded_functions_rerun"
 )
