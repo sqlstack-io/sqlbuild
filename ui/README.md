@@ -82,8 +82,8 @@ A recording holds one day of cost, so the recorder adds the 60 days before it as
 (`scripts/demo-sample-cost.mjs`). Each sample day repeats the recorded day's runs, at what each node
 really cost that day, give or take a tenth. The mart `sqb mv` renames has its old name on those days.
 The costliest job costs half as much until four days before, so the Cost page has a change to show.
-The demo's Cost page says earlier days are sample data. The recorder refuses a recording that already
-has cost before its last day.
+The Overview's cost card adds up the same days. Both say the days before today are sample data.
+The recorder refuses a recording that already has cost before its last day.
 
 To review a re-record, compare it with the last one and put the output in the pull request:
 

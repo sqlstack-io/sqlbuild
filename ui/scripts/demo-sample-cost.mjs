@@ -132,6 +132,32 @@ export function withSampleCost(responses, renamed = []) {
 			const sum = (field) => body.facts.reduce((total, f) => total + f[field], 0);
 			Object.assign(body, { credits: sum('credits'), previous_credits: sum('previous_credits'), seconds: sum('seconds'), queries: sum('queries'), bytes_scanned: sum('bytes_scanned') });
 			body.runs += dayRuns * (days - 1);
+		} else if (/\/targets\/[^/]+\/cost$/.test(url.pathname)) {
+			// The location's cost summary, which the Overview shows: the same sample days, by job, node and warehouse size.
+			const [before, runsBefore] = [body.credits, body.runs];
+			const into = (list, k, s, runs) => {
+				let group = list.find((g) => g.key === k);
+				if (!group) list.push((group = { key: k, credits: 0, usd: 0, seconds: 0, runs: 0 }));
+				group.credits += s.credits;
+				group.usd = add(group.usd, s.usd);
+				group.seconds += s.seconds;
+				group.runs += runs;
+			};
+			for (let back = 1; back < days; back++) {
+				for (const s of history[back - 1]) {
+					body.credits += s.credits;
+					body.usd = add(body.usd, s.usd);
+					into(body.by_node, s.f.node_key, s, s.runs);
+					into(body.by_job, s.f.job, s, 0);
+				}
+			}
+			for (const g of body.by_job) g.runs += (jobRuns.get(g.key) ?? 0) * (days - 1);
+			body.runs += dayRuns * (days - 1);
+			// Sample runs have no warehouse of their own, so each size keeps its share.
+			const scale = before > 0 ? body.credits / before : 1;
+			const runScale = runsBefore > 0 ? body.runs / runsBefore : 1;
+			for (const g of body.by_warehouse_size) Object.assign(g, { credits: g.credits * scale, usd: g.usd === null ? null : g.usd * scale, seconds: g.seconds * scale, runs: Math.round(g.runs * runScale) });
+			for (const list of [body.by_job, body.by_node]) list.sort((a, b) => b.credits - a.credits);
 		} else if (url.pathname.endsWith('/cost/series')) {
 			const groups = JSON.parse(url.searchParams.get('groups') ?? '[]');
 			groups.forEach((group, g) => {
