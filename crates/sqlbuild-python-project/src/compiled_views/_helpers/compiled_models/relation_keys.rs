@@ -20,7 +20,6 @@ const INCREMENTAL_MODE_CONFIG: &str = "incremental_mode";
 const INCREMENTAL_STRATEGY_CONFIG: &str = "incremental_strategy";
 const CURSOR_CONFIG: &str = "cursor";
 const UNIQUE_KEY_CONFIG: &str = "unique_key";
-pub(crate) const KEY_AUDIT_COLUMNS_ARGUMENT: &str = "columns";
 pub(crate) const RELATION_KIND_SEED: &str = "seed";
 pub(crate) const RELATION_KIND_SOURCE: &str = "source";
 

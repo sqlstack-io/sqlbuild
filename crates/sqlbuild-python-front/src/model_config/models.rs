@@ -48,6 +48,7 @@ use crate::model_config::main::config::config_node::config_node;
 use crate::model_config::main::config::config_object::config_object;
 use crate::model_config::main::config::native_config_error::native_config_error;
 use crate::model_config::main::headers::family_specs::family_specs;
+use crate::model_config::main::headers::key_audit_columns::key_audit_columns;
 use crate::model_config::main::headers::thresholds::thresholds;
 use crate::model_config::main::model_nodes::contract_classes::contract_classes;
 use crate::model_config::types::BuiltConfigValues;
@@ -89,7 +90,6 @@ use sqlbuild_model_config::config_values::types::HostObject;
 use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_ARGUMENT;
 use sqlbuild_model_config::header_metadata::constants::ACCEPTED_VALUES_AUDIT;
 use sqlbuild_model_config::header_metadata::constants::AUDITS_KEY;
-use sqlbuild_model_config::header_metadata::constants::UNIQUE_AUDIT_NAME;
 use sqlbuild_model_config::header_metadata::models::DynamicFamily;
 use sqlbuild_model_config::header_metadata::models::ParsedAudit;
 use sqlbuild_model_config::model_config_build::main::build_model_config::build_model_config;
@@ -820,10 +820,10 @@ impl HeaderAudits {
         let mut rows = Vec::with_capacity(self.count());
         for spec in self.instances(py) {
             let definition: String = spec.field("definition_name")?.extract()?;
-            let columns: Vec<String> = match spec.argument("columns")? {
-                Some(value) if definition == UNIQUE_AUDIT_NAME => value.extract()?,
-                _ => Vec::new(),
-            };
+            let columns: Vec<String> = key_audit_columns(
+                &definition,
+                (spec.argument("columns")?, spec.argument("column")?),
+            )?;
             rows.push((definition, columns));
         }
         Ok(rows)

@@ -52,7 +52,6 @@ _PROJECT_YML_CONFIRM_SCHEMA_CHANGE: str = (
 )
 
 
-
 @pytest.mark.parametrize(
     "test_case",
     [

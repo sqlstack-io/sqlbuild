@@ -3754,8 +3754,22 @@ def test_given_orchestration_selections_when_compiling_then_named_selector_limit
                     "  columns (\n    order_id (type NUMBER, nullable false),\n  ),\n"
                     "  audits [unique (columns [order_id])],\n);\n\n"
                     "SELECT\n  1 AS order_id,\n"
-                    "  PARSE_JSON('{\"customer\": \"c1\", \"lines\": [{\"sku\": \"a\", "
-                    "\"options\": [{\"code\": \"gift\"}]}]}') AS payload\n"
+                    '  PARSE_JSON(\'{"customer": "c1", "lines": [{"sku": "a", '
+                    '"options": [{"code": "gift"}]}]}\') AS payload\n'
+                ),
+            },
+            expected_findings=_PERFORMANCE_FINDINGS,
+        ),
+        PerformanceRulesIntegrationTestCase(
+            description="a model-level not_null on one column makes its unique column a key",
+            extra_models={
+                "sql/models/orders.sql": (
+                    'MODEL (\n  description "One row per order with its raw payload.",\n'
+                    "  columns (\n    order_id (type NUMBER, audits [unique]),\n  ),\n"
+                    "  audits [not_null (column order_id)],\n);\n\n"
+                    "SELECT\n  1 AS order_id,\n"
+                    '  PARSE_JSON(\'{"customer": "c1", "lines": [{"sku": "a", '
+                    '"options": [{"code": "gift"}]}]}\') AS payload\n'
                 ),
             },
             expected_findings=_PERFORMANCE_FINDINGS,

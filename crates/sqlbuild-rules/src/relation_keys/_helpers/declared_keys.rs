@@ -34,6 +34,8 @@ pub(crate) fn non_null_unique_keys(relation: &DeclaredRelation) -> Vec<Vec<Strin
     for (definition, columns) in &relation.audits {
         if definition == UNIQUE_AUDIT && !columns.is_empty() {
             keys.push(columns.clone());
+        } else if definition == NOT_NULL_AUDIT {
+            not_null.extend(columns.iter().map(|column| str::to_lowercase(column)));
         }
     }
     keys.retain(|key| {
