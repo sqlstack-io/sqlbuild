@@ -49,7 +49,15 @@ pub(crate) fn resolve(
         .iter()
         .flat_map(|selector| selector.split_whitespace())
         .map(str::to_owned)
-        .partition(|token| whole_job(graph, token));
+        .partition(|token| {
+            whole_job(token, |name| {
+                graph.key_named(name).is_none()
+                    && graph
+                        .jobs
+                        .as_ref()
+                        .is_some_and(|jobs| jobs.contains_key(name))
+            })
+        });
     let selected: Keys = if select.is_empty() {
         all()
     } else {
@@ -65,8 +73,8 @@ pub(crate) fn resolve(
     Ok(built.into_iter().collect())
 }
 
-/// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that names only a job, without expansion or intersection.
-fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
+/// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that `only_a_job` says names only a job, without expansion or intersection.
+pub(crate) fn whole_job(token: &str, only_a_job: impl Fn(&str) -> bool) -> bool {
     if token.contains(INTERSECTION_SEPARATOR) {
         return false;
     }
@@ -76,16 +84,7 @@ fn whole_job(graph: &ProjectGraph, token: &str) -> bool {
             value,
             upstream: false,
             downstream: false,
-        }) => {
-            kind == JOB_KIND
-                || kind == JOBPATH_KIND
-                || (kind == NAME_KIND
-                    && graph.key_named(&value).is_none()
-                    && graph
-                        .jobs
-                        .as_ref()
-                        .is_some_and(|jobs| jobs.contains_key(&value)))
-        }
+        }) => kind == JOB_KIND || kind == JOBPATH_KIND || (kind == NAME_KIND && only_a_job(&value)),
         _ => false,
     }
 }

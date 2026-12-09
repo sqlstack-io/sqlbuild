@@ -18,3 +18,4 @@ pub mod run_selector_ids;
 pub mod selector_name_help;
 pub mod selectors_need_jobs;
 pub mod unique_id_edges;
+pub mod whole_job;

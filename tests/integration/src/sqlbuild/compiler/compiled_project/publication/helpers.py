@@ -3486,9 +3486,10 @@ def started_and_frozen_functions(database: str, run_id: str) -> tuple[list[str],
     started: list[tuple[str]] = control_query(
         database,
         "SELECT node_key FROM sqb_run_nodes WHERE run_id=? AND kind='node' "
-        "AND started_at IS NOT NULL AND (node_key LIKE 'udf:%' OR node_key LIKE 'table_fn:%') "
-        "ORDER BY node_key",
+        "AND started_at IS NOT NULL AND (node_key LIKE ? OR node_key LIKE ?) ORDER BY node_key",
         run_id,
+        "udf:%",
+        "table_fn:%",
     )
     ((request,),) = control_query(
         database, "SELECT CAST(request_json AS TEXT) FROM sqb_runs WHERE run_id=?", run_id

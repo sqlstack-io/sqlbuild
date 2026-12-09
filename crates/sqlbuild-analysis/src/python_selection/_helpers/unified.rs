@@ -13,6 +13,7 @@ use crate::graph::main::build_resources::build_resources;
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::main::reachable_graph_keys::reachable_graph_keys;
 use crate::graph::main::resolve_selector_tokens::resolve_selector_tokens;
+use crate::graph::main::whole_job::whole_job;
 use crate::graph::models::{BuildResources, EdgeDirection, ParsedSelector};
 use crate::python_selection::_helpers::nodes::{
     Names, error, folder_root, select_nodes, selector_folder, unit_test_error,
@@ -589,27 +590,13 @@ fn both_error(name: &str) -> SelectorError {
     )
 }
 
-/// Whether `token` selects whole jobs: `job:<name>`, `jobpath:<path>`, or a bare name that names only a job, without expansion or intersection.
+/// Whether `token` selects whole jobs, a bare name counting only when it names no SQL resource or Python node.
 fn selects_jobs(context: &SelectionContext<'_>, token: &str) -> bool {
-    if token.contains(INTERSECTION_SEPARATOR) {
-        return false;
-    }
-    match parse_selector(token) {
-        Ok(ParsedSelector::Kind {
-            kind,
-            value,
-            upstream: false,
-            downstream: false,
-        }) => {
-            kind == JOB_KIND
-                || kind == JOBPATH_KIND
-                || (kind == NAME_KIND
-                    && is_job(context, &value)
-                    && !context.sql_names.contains_key(value.as_str())
-                    && context.nodes.named(&value).is_empty())
-        }
-        _ => false,
-    }
+    whole_job(token, |name| {
+        is_job(context, name)
+            && !context.sql_names.contains_key(name)
+            && context.nodes.named(name).is_empty()
+    })
 }
 
 fn is_job(context: &SelectionContext<'_>, value: &str) -> bool {
