@@ -90,20 +90,27 @@ pub(crate) fn seed_target(
     )?;
     let (database, schema) = match target {
         None => (logical_database.clone(), logical_schema.clone()),
-        Some(target) => (
-            target_override(
-                target.database.as_ref(),
+        Some(target) => {
+            let context = logical_context(
+                &seed.name,
                 logical_database.clone(),
-                inputs,
-                TARGET_DATABASE_LABEL,
-            )?,
-            target_override(
-                target.schema.as_ref(),
                 logical_schema.clone(),
-                inputs,
-                TARGET_SCHEMA_LABEL,
-            )?,
-        ),
+            );
+            (
+                target_override(
+                    target.database.as_ref(),
+                    logical_database.clone(),
+                    (inputs, &context),
+                    TARGET_DATABASE_LABEL,
+                )?,
+                target_override(
+                    target.schema.as_ref(),
+                    logical_schema.clone(),
+                    (inputs, &context),
+                    TARGET_SCHEMA_LABEL,
+                )?,
+            )
+        }
     };
     Ok(Namespace {
         database,
@@ -181,17 +188,34 @@ fn seed_text(
     expanded_text(raw, inputs, Some(context), label).map(Some)
 }
 
-/// `_apply_seed_target_overrides` for one dimension.
+/// `_apply_seed_target_overrides` for one dimension, reading the seed's logical context.
 fn target_override(
     raw: Option<&String>,
     logical: Option<String>,
-    inputs: &TemplateInputs<'_>,
+    (inputs, context): (&TemplateInputs<'_>, &Context<'_>),
     label: &str,
 ) -> Fact<Option<String>> {
     match raw {
-        Some(raw) if raw != PRESERVE_TARGET_VALUE => environment_text(Some(raw), inputs, label),
+        Some(raw) if raw != PRESERVE_TARGET_VALUE => {
+            expanded_text(raw, inputs, Some(context), label).map(Some)
+        }
         _ => Ok(logical),
     }
+}
+
+/// The context values a target's templates read for a seed: its name and logical namespace, as
+/// a model's target templates read the model's.
+fn logical_context(
+    name: &str,
+    database: Option<String>,
+    schema: Option<String>,
+) -> Vec<(&'static str, Option<String>)> {
+    vec![
+        (MODEL_NAME_CONTEXT, Some(name.to_owned())),
+        (MODEL_DATABASE_CONTEXT, database),
+        (MODEL_SCHEMA_CONTEXT, schema),
+        (MODEL_ALIAS_CONTEXT, Some(name.to_owned())),
+    ]
 }
 
 /// The context values a seed's own database and schema templates read.
@@ -205,16 +229,14 @@ fn seed_context(
         (None, Some(schema)) => Some(format!("{schema}.{name}")),
         _ => None,
     };
-    vec![
-        (MODEL_NAME_CONTEXT, Some(name.to_owned())),
-        (MODEL_DATABASE_CONTEXT, database.clone()),
-        (MODEL_SCHEMA_CONTEXT, schema.clone()),
-        (MODEL_ALIAS_CONTEXT, Some(name.to_owned())),
+    let mut context = logical_context(name, database.clone(), schema.clone());
+    context.extend([
         (DESTINATION_DATABASE_CONTEXT, database),
         (DESTINATION_SCHEMA_CONTEXT, schema),
         (DESTINATION_TABLE_CONTEXT, Some(name.to_owned())),
         (DESTINATION_QUALIFIED_CONTEXT, qualified),
-    ]
+    ]);
+    context
 }
 
 /// Python's `left or right` over optional text: an empty string falls through.

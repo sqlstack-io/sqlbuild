@@ -53,7 +53,10 @@ impl Dialect {
         };
         Self {
             delimiter: single(&settings.delimiter).unwrap_or(','),
-            quotechar: single(&settings.quotechar),
+            quotechar: match &settings.quotechar {
+                None => Some(DEFAULT_QUOTECHAR),
+                quotechar => single(quotechar),
+            },
             escapechar: single(&settings.escapechar),
             doublequote: settings.doublequote.unwrap_or(true),
             skipinitialspace: settings.skipinitialspace.unwrap_or(false),
@@ -357,10 +360,7 @@ fn each_record(
     complete: bool,
     mut on_record: impl FnMut(Vec<String>) -> bool,
 ) -> Result<bool, HeaderError> {
-    let mut dialect: Dialect = Dialect::new(settings, usize::MAX);
-    if settings.quotechar.is_none() {
-        dialect.quotechar = Some(DEFAULT_QUOTECHAR);
-    }
+    let dialect: Dialect = Dialect::new(settings, usize::MAX);
     let text: String = match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
         Err(error) if error.error_len().is_none() && !complete => {
