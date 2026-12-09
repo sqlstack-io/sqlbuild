@@ -71,7 +71,7 @@
 		<span class="grid">
 			<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
 			<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
-			<a href="https://sqlstack.io" target="_blank" rel="noreferrer" class="ms-[34%] whitespace-nowrap text-[11px] leading-[14px] text-[var(--sb-text-faint)] no-underline hover:text-foreground hover:underline" data-testid="by-sqlstack">by SQLStack</a>
+			<a href="https://sqlstack.io" target="_blank" rel="noreferrer" class="ms-[34%] whitespace-nowrap font-display text-[11px] leading-[14px] font-medium text-[var(--sb-text-faint)] no-underline hover:text-foreground hover:underline" data-testid="by-sqlstack">by SQLStack</a>
 		</span>
 		{#if toolVersion}
 			<!-- SQLBuild's own release, faint and in mono, unlike the deploy version the top bar shows. -->
