@@ -271,6 +271,16 @@ pub struct PersonLocationHealth {
     pub warehouse_sync: WarehouseSyncState,
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
+    /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
+    pub release_refusal: Option<ReleaseRefusal>,
+}
+
+/// The server's newest refusal of a location that runs another SQLBuild release than the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReleaseRefusal {
+    pub refused_at: DateTime<Utc>,
+    /// The refusal the location received, naming both releases.
+    pub reason: String,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.

@@ -225,6 +225,13 @@ fn given_invalid_or_conflicting_server_configuration_when_a_standalone_server_st
             arguments: &["--launchers", "launchers.json"],
             expected_error: "--launchers was replaced by --config: put its settings in the [[launchers.docker]] or [[launchers.local]] section",
         },
+        #[cfg(unix)]
+        ServerConfigurationTestCase {
+            description: "a local launcher's executable runs another SQLBuild version",
+            configuration: "[[launchers.local]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nmax_workers = 1\nproject_dir = \"/\"\nexecutable = \"/bin/true\"\n",
+            arguments: &[],
+            expected_error: "local launcher executable /bin/true runs an unknown SQLBuild version and the server runs SQLBuild",
+        },
         ServerConfigurationTestCase {
             description: "a launcher names a location the store does not have",
             configuration: "[[launchers.docker]]\nlocation = \"orders\"\ntarget = \"development\"\nserver_url = \"http://127.0.0.1:1\"\nmax_workers = 1\nsocket = \"/var/run/docker.sock\"\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n",

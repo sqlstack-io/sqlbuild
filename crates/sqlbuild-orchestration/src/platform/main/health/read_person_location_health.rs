@@ -13,6 +13,7 @@ use crate::platform::_helpers::health::pool_cap_warnings::{
 };
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::health::recent_health::recent_health;
+use crate::platform::_helpers::health::release_refusal::release_refusal;
 use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::platform::models::{
     LocationState, LocationVerdict, PersonLocationHealth, SyncRequest, TestedAt,
@@ -61,6 +62,8 @@ pub async fn read_person_location_health(
         (&warehouse_sync, tested_at),
         &problems.facts(),
     );
+    let (transaction, release_refusal) =
+        release_refusal(transaction, (location_id, target)).await?;
     let (transaction, jobs) = current_jobs(transaction, (location_id, target), caps).await?;
     commit(transaction).await?;
     if let Some(warning) =
@@ -74,6 +77,7 @@ pub async fn read_person_location_health(
         verdict,
         warehouse_sync,
         observations,
+        release_refusal,
     })
 }
 

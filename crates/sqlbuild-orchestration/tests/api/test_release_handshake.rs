@@ -1,4 +1,4 @@
-//! The server refuses a location or worker running another SQLBuild release, or one too old to name it, before it can claim work.
+//! The server refuses a location or worker running another SQLBuild release, or one too old to name it, before it can claim work, and the location's health says why until it checks in again.
 
 use chrono::{Duration, Utc};
 use serde_json::Value;
@@ -6,9 +6,12 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::ReleaseHandshakeTestCase;
+use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
+use crate::credentials::models::{AuditContext, CredentialScope, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::declarations::models::ServerPoolCaps;
+use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
@@ -29,7 +32,7 @@ use crate::tls::main::client_builder::client_builder;
 const SERVER_RELEASE: &str = "0.0.0-test";
 
 #[test]
-fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the_server_refuses_them_before_any_work_is_claimed()
+fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the_server_refuses_them_before_any_work_is_claimed_and_the_location_health_says_why()
  {
     let older = "this location runs SQLBuild 0.330.0 and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
     let unnamed = "this location runs an older SQLBuild that doesn't name its version and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
@@ -40,6 +43,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             sent: Some(SERVER_RELEASE),
             expected_poll: (200, None, None, true),
             expected_worker_status: 200,
+            expected_refusal_shown: false,
         },
         ReleaseHandshakeTestCase {
             description: "SQLite: an older release is refused and claims nothing",
@@ -47,6 +51,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             sent: Some("0.330.0"),
             expected_poll: (409, Some("release_mismatch"), Some(older), false),
             expected_worker_status: 409,
+            expected_refusal_shown: true,
         },
         ReleaseHandshakeTestCase {
             description: "SQLite: a release that names no version is refused and claims nothing",
@@ -54,6 +59,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             sent: None,
             expected_poll: (409, Some("release_mismatch"), Some(unnamed), false),
             expected_worker_status: 409,
+            expected_refusal_shown: true,
         },
         ReleaseHandshakeTestCase {
             description: "PostgreSQL: the server's own release claims the work",
@@ -61,6 +67,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             sent: Some(SERVER_RELEASE),
             expected_poll: (200, None, None, true),
             expected_worker_status: 200,
+            expected_refusal_shown: false,
         },
         ReleaseHandshakeTestCase {
             description: "PostgreSQL: an older release is refused and claims nothing",
@@ -68,6 +75,7 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             sent: Some("0.330.0"),
             expected_poll: (409, Some("release_mismatch"), Some(older), false),
             expected_worker_status: 409,
+            expected_refusal_shown: true,
         },
     ];
     let mut completed = 0;
@@ -175,6 +183,40 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
             )
             .await;
             let refusal = |key: &str| body.get(key).and_then(Value::as_str).map(str::to_owned);
+            let administrator = bootstrap_user(store, &audit, "orders-admin")
+                .await
+                .expect("administrator");
+            let caps = ServerPoolCaps::default();
+            let shown_refusal = || async {
+                read_person_location_health(
+                    store,
+                    (&audit, administrator),
+                    (location_id, &input.target),
+                    (
+                        DefaultRole::None,
+                        &caps,
+                        crate::runs::models::RunLogRetention::default(),
+                    ),
+                )
+                .await
+                .expect("location health")
+                .release_refusal
+                .map(|refused| refused.reason)
+            };
+            let shown = shown_refusal().await;
+            report_location_health(
+                store,
+                location_id,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id,
+                    target: input.target.clone(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("check in on the server's release");
+            let shown_after_check_in = shown_refusal().await;
             assert_eq!(
                 (
                     (
@@ -183,7 +225,8 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                         refusal("error"),
                         !claimed[0]["claim_id"].is_null()
                     ),
-                    worker_status
+                    worker_status,
+                    (shown, shown_after_check_in)
                 ),
                 (
                     (
@@ -192,7 +235,14 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                         test_case.expected_poll.2.map(str::to_owned),
                         test_case.expected_poll.3
                     ),
-                    test_case.expected_worker_status
+                    test_case.expected_worker_status,
+                    (
+                        test_case
+                            .expected_refusal_shown
+                            .then(|| test_case.expected_poll.2.map(str::to_owned))
+                            .flatten(),
+                        None
+                    )
                 ),
                 "{}",
                 test_case.description

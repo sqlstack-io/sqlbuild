@@ -4154,6 +4154,8 @@ export interface components {
         PersonLocationHealth: {
             /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
             observations: components["schemas"]["LocationHealthObservation"][];
+            /** @description Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again. */
+            release_refusal?: null | components["schemas"]["ReleaseRefusal"];
             state: components["schemas"]["LocationState"];
             /** @description The target's health as every page shows it: its worst open fact, and whether it stops runs. */
             verdict: components["schemas"]["LocationVerdict"];
@@ -4993,6 +4995,13 @@ export interface components {
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
+        };
+        /** @description The server's newest refusal of a location that runs another SQLBuild release than the server. */
+        ReleaseRefusal: {
+            /** @description The refusal the location received, naming both releases. */
+            reason: string;
+            /** Format: date-time */
+            refused_at: string;
         };
         /**
          * @description Where a republish request stands.

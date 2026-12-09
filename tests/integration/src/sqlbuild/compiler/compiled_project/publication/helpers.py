@@ -114,6 +114,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
     person_login,
     person_request,
     provision_person,
+    sqlbuild_version,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.integration.src.sqlbuild.executor.audit_results.main.helpers import build_record
@@ -1259,7 +1260,8 @@ def uncooperative_launcher(directory: Path, executable: str) -> Iterator[WorkerD
     del executable
     script: Path = directory / "worker"
     _ = script.write_text(
-        f"#!{sys.executable}\nimport os, signal, time\nfrom pathlib import Path\n"
+        f"#!{sys.executable}\nimport os, signal, sys, time\nfrom pathlib import Path\n"
+        f"if sys.argv[1:] == ['--version']:\n    sys.exit(print('sqb {sqlbuild_version()}'))\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "Path('worker.pid').write_text(str(os.getpid()))\n"
         "time.sleep(90)\n"

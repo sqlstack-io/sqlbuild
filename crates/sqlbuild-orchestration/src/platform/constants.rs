@@ -132,3 +132,8 @@ pub const SYNC_STALL_SECONDS: i64 = 600;
 
 /// The step unclaimed work reports.
 pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
+
+/// The audit action of a location request refused because the location runs another SQLBuild release.
+pub(crate) const RELEASE_REFUSED: &str = "location.release_refused";
+/// A location retrying with another release has its refusal audited at most once an hour per release it names.
+pub(crate) const RELEASE_REFUSAL_INTERVAL_SECONDS: u64 = 3600;

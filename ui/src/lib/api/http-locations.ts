@@ -191,7 +191,8 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		warehouseConnection: null,
 		warehouses: connectionDetailsOf(published)?.warehouses ?? [],
 		connectionTest: connectionTestOf(observations),
-		verdict: verdictOf(read.verdict)
+		verdict: verdictOf(read.verdict),
+		releaseRefusal: read.release_refusal ? { refusedAt: read.release_refusal.refused_at, reason: read.release_refusal.reason } : null
 	};
 }
 
