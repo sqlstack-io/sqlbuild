@@ -122,7 +122,7 @@ connection:
 | Connection | Role | Settings |
 | --- | --- | --- |
 | Referenced by a target (`connection`/`catalog_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](adapters.md)); optional `kind` must match `adapter` |
-| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), validated at load time |
+| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked with SQLLoad's own rules when the project compiles |
 
 ```toml
 [connections.shop_db]
@@ -142,8 +142,8 @@ retries = 3
 ```
 
 HTTP-only keys (`base_url`, `auth`, `headers`, `rate_limit`, `max_in_flight`, `retries`) are
-rejected on warehouse connections. `${ENV:...}` references in source connections expand when a load
-or loader uses them.
+rejected on warehouse connections. `${ENV:...}` references in source connections expand, and SQLLoad checks
+their values, when a load or loader uses them.
 
 ## Targets
 
