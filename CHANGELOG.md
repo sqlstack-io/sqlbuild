@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.330.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.329.0...v0.330.0) (2026-12-09)
+
+
+### Features
+
+* report a janitor run's preparation steps and discover its project once ([#2090](https://github.com/sqlstack-io/sqlbuild/issues/2090)) ([f4180fd](https://github.com/sqlstack-io/sqlbuild/commit/f4180fd21289c0b22e8769547195ad1625025c7c))
+* show which queued group jobs are ready for a worker and mark queued retries ([#2086](https://github.com/sqlstack-io/sqlbuild/issues/2086)) ([b864bd8](https://github.com/sqlstack-io/sqlbuild/commit/b864bd87372029a7723e0329b365b8728b2acadd))
+
+
+### Bug Fixes
+
+* build the Linux wheels with one codegen unit and fail any wheel over 95 MiB ([#2087](https://github.com/sqlstack-io/sqlbuild/issues/2087)) ([1643c67](https://github.com/sqlstack-io/sqlbuild/commit/1643c675c52b067864f88e727fe8c00fc578eb84))
+
 ## [0.329.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.328.0...v0.329.0) (2026-12-09)
 
 
