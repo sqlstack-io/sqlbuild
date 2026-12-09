@@ -12,7 +12,7 @@ from types import TracebackType
 from typing import Any
 from uuid import uuid4
 
-from sqlbuild._native import SQLBUILD_QUERY_TAG_APP, CostContext, record_statement
+from sqlbuild._native import CostContext, record_statement
 from sqlbuild.adapters.snowflake.classes.snowflake_active_statements import (
     SnowflakeActiveStatements,
 )
@@ -26,6 +26,7 @@ from sqlbuild.runtime.observability.classes.statement_lifecycle import Statement
 from sqlbuild.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
+from sqlbuild.runtime.observability.main.statement_tags import statement_tags
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import StatementListener
 
@@ -74,7 +75,7 @@ class _SnowflakeCursor:
         statement_id: str = _statement_id()
         deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
         tagged_kwargs, query_tag_injected = _with_query_tag(
-            kwargs=deadline_kwargs, context=context, statement_id=statement_id
+            kwargs=deadline_kwargs, statement_id=statement_id
         )
         try:
             return self._execute_with_telemetry(
@@ -95,7 +96,7 @@ class _SnowflakeCursor:
         statement_id: str = _statement_id()
         deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
         tagged_kwargs, query_tag_injected = _with_query_tag(
-            kwargs=deadline_kwargs, context=context, statement_id=statement_id
+            kwargs=deadline_kwargs, statement_id=statement_id
         )
         try:
             return self._execute_with_telemetry(
@@ -298,26 +299,14 @@ class _SnowflakeCursor:
 def _with_query_tag(
     *,
     kwargs: dict[str, Any],
-    context: CostResourceContext | None,
     statement_id: str,
 ) -> tuple[dict[str, Any], bool]:
     tagged_kwargs: dict[str, Any] = dict(kwargs)
-    if context is None:
-        return tagged_kwargs, False
     statement_params: dict[str, str] = dict(tagged_kwargs.get("_statement_params") or {})
     if _QUERY_TAG_PARAMETER in statement_params:
         return tagged_kwargs, False
     statement_params[_QUERY_TAG_PARAMETER] = json.dumps(
-        {
-            "app": SQLBUILD_QUERY_TAG_APP,
-            "attempt": context.attempt,
-            "phase": context.phase,
-            "resource_name": context.resource_name,
-            "resource_type": context.resource_type,
-            "run_id": context.run_id,
-            "statement_id": statement_id,
-            "v": 1,
-        },
+        {**statement_tags(), "statement_id": statement_id, "v": 1},
         separators=(",", ":"),
         sort_keys=True,
     )
