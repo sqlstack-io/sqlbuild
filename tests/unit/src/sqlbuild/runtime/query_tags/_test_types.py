@@ -8,3 +8,12 @@ class InvocationTagsTestCase:
     target: str | None
     external_context: dict[str, object]
     expected_tags: dict[str, str | int]
+
+
+@dataclass(frozen=True)
+class NestedInvocationTagsTestCase:
+    description: str
+    outer_external_context: dict[str, object]
+    inner_command: str
+    inner_target: str
+    expected_tags: dict[str, str | int]

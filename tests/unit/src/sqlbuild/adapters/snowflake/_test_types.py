@@ -564,3 +564,11 @@ class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
     expected_sql: str
+
+
+@dataclass(frozen=True)
+class SnowflakeSessionQueryTagTestCase:
+    description: str
+    session_parameters: dict[str, object]
+    # The `user` key of SQLBuild's statement tag; None when the tag has no such key.
+    expected_user_tag: str | None

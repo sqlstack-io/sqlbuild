@@ -127,6 +127,7 @@ def test_given_access_history_when_reading_usage_then_reads_match_candidates(
                 "AND direct_read.object_name = base.object_name",
                 "NOT EXISTS (SELECT 1 FROM SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY AS query",
                 "CONTAINS(COALESCE(query.query_tag, ''), %s)",
+                "AND CONTAINS(query.query_tag, '\"resource_type\":')",
                 "STARTSWITH(query.query_type, 'CREATE') AND REGEXP_LIKE(query.query_text, %s",
                 "COUNT(DISTINCT reads.query_id) AS query_count",
                 "BOOLOR_AGG(reads.direct) AS direct",

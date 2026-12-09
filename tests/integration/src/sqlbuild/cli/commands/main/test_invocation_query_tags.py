@@ -61,5 +61,7 @@ def test_given_a_cli_invocation_when_it_runs_statements_then_each_names_command_
     assert exit_code == 0, "".join(capsys.readouterr())
     assert seen
     assert all(tags.items() >= test_case.expected_invocation_tags.items() for tags in seen)
-    assert all(tags.get("run_id") for tags in seen)
+    assert len({tags.get("invocation_id") for tags in seen} - {None}) == 1
+    assert all(tags.get("invocation_id") for tags in seen)
+    assert all("run_id" in tags or "resource_name" not in tags for tags in seen)
     assert test_case.expected_resources <= {str(tags.get("resource_name")) for tags in seen}

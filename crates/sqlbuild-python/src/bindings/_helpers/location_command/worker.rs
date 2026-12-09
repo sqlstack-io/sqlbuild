@@ -396,16 +396,24 @@ pub(super) fn execute_worker<'py>(
             arguments.value("project_dir")?.extract()?,
             Some(frozen.target.clone()),
         );
-        within(&scope, |_| match frozen_job {
-            (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
-            (None, Some(pinned), _) => within_pinned_build(&pinned, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
-            (None, None, given) => with_given_settings(given, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
+        let tags = [
+            ("command", worker.command().as_str()),
+            ("target", frozen.target.as_str()),
+        ]
+        .map(|(name, value)| (name, PyString::new(py, value).into_any()));
+        let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
+        within(&command_tags, |_| {
+            within(&scope, |_| match frozen_job {
+                (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+                (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+                (None, None, given) => with_given_settings(given, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+            })
         })
     })();
     let code = result.as_ref().copied().unwrap_or(1);

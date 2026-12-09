@@ -31,6 +31,9 @@ USAGE_UNAVAILABLE_REASON: str = (
 )
 CHAINS_NOT_FOLLOWED_NOTICE: str = "view chains not followed: grant SNOWFLAKE.OBJECT_VIEWER"
 SQLBUILD_QUERY_TAG_FRAGMENT: str = f'"app":"{SQLBUILD_QUERY_TAG_APP}"'
+SQLBUILD_RESOURCE_TAG_FRAGMENT: str = '"resource_type":'
+SESSION_PARAMETERS_KEY: str = "session_parameters"
+QUERY_TAG_PARAMETER: str = "QUERY_TAG"
 _CLONE_IDENTIFIER: str = r'("[^"]*"|[A-Za-z_][A-Za-z0-9_$]*)'
 _CLONE_NAME: str = _CLONE_IDENTIFIER + r"(\s*\.\s*" + _CLONE_IDENTIFIER + r"){0,2}"
 _LEADING_COMMENTS: str = "(\\s|--[^\n]*\n|//[^\n]*\n|/\\*([^*]|\\*+[^*/])*\\*+/)*"

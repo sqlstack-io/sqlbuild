@@ -84,9 +84,10 @@ retention and access policy.
 
 ## Finding SQLBuild's statements in your warehouse
 
-Every statement SQLBuild sends names the command, target and run it belongs to, so you can find
-and cost a run in your warehouse's own query history. Statements a model, test or hook runs also
-name that resource, and runs started by a job name the job.
+Every statement SQLBuild sends names the command, target and invocation it belongs to, so you can
+find and cost a run in your warehouse's own query history. Statements inside a run also name the
+run, statements a model, test or hook runs name that resource, and runs started by a job name the
+job.
 
 | Warehouse | Where the tags appear |
 |-----------|-----------------------|
@@ -97,14 +98,20 @@ name that resource, and runs started by a job name the job.
 | Postgres | `application_name` is `sqlbuild-<run>` |
 | SQL Server | The program name is `sqlbuild-<run>` |
 
-SQLBuild keeps what your connection settings already set. A Postgres `application_name` stays in
-front of `sqlbuild-<run>`, a ClickHouse `query_id` stays at the start of each ID, and a ClickHouse
-`log_comment` you set replaces SQLBuild's tags there. On Snowflake, SQLBuild's tag applies to each
-statement, so it takes the place of a `QUERY_TAG` in your connection's `session_parameters`.
+Outside a run, `<run>` is the invocation's ID.
+
+SQLBuild keeps what your connection settings already set:
+
+| Setting you set | What SQLBuild does |
+|-----------------|--------------------|
+| Snowflake `QUERY_TAG` in `session_parameters` | Keeps it under `user` in SQLBuild's tag |
+| Postgres `application_name`, in the connection, `conninfo` or `PGAPPNAME` | Keeps it in front of `sqlbuild-<run>` |
+| ClickHouse `query_id` | Keeps it at the start of each ID |
+| ClickHouse `log_comment` | Leaves it in place of SQLBuild's tags |
 
 BigQuery label values keep only lowercase letters, digits, `_` and `-`, up to 63 characters, and
-other characters become `_`. Postgres limits `application_name` to 63 bytes, so SQLBuild shortens
-your part of it, never the run.
+other characters become `_`. Databricks tag values are cut to 128 characters. Postgres limits
+`application_name` to 63 bytes, so SQLBuild shortens your part of it, never the run.
 
 ## Failure semantics
 

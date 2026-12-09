@@ -7,6 +7,7 @@ import pytest
 
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
+from sqlbuild.observability import invocation_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
 from tests.unit.src.sqlbuild.adapters.databricks._test_types import DatabricksQueryTagsTestCase
 
@@ -42,6 +43,23 @@ class _RawConnection:
                 "app": "sqlbuild",
                 "sqlbuild_command": "build",
                 "sqlbuild_target": "prod",
+                "sqlbuild_invocation_id": "i-1",
+                "sqlbuild_run_id": "run-1",
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource_name": "orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+            },
+        ),
+        DatabricksQueryTagsTestCase(
+            description="a value past Databricks' 128 characters is cut to 128",
+            execute_options={},
+            target="t" * 200,
+            expected_query_tags={
+                "app": "sqlbuild",
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "t" * 128,
+                "sqlbuild_invocation_id": "i-1",
                 "sqlbuild_run_id": "run-1",
                 "sqlbuild_resource_type": "model",
                 "sqlbuild_resource_name": "orders",
@@ -64,8 +82,9 @@ def test_given_a_run_when_databricks_executes_then_the_statement_carries_query_t
     connection: _DatabricksConnection = _DatabricksConnection(raw)
 
     with (
+        invocation_scope("i-1"),
         invocation_tags_scope(
-            args=SimpleNamespace(command="build"), target="prod", external_context={}
+            args=SimpleNamespace(command="build"), target=test_case.target, external_context={}
         ),
         CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
     ):

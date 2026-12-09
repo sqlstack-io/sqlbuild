@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -122,6 +123,8 @@ from sqlbuild.adapters.postgres.classes.postgres_connection import _PostgresConn
 from sqlbuild.adapters.postgres.constants import (
     APPLICATION_NAME_BYTES,
     APPLICATION_NAME_KEY,
+    APPLICATION_NAME_VARIABLE,
+    CONNINFO_KEY,
     ROW_COUNT_RELATION_KINDS,
     TABLE_FUNCTION_RETURN_TYPE,
     TEMPORARY_TEST_FUNCTIONS_KEY,
@@ -2200,12 +2203,18 @@ class PostgresAdapter(
                 code="A401",
             ) from error
 
+        from psycopg.conninfo import conninfo_to_dict
+
         connect_config: dict[str, Any] = dict(config)
         self.temporary_test_functions = bool(
             connect_config.pop(TEMPORARY_TEST_FUNCTIONS_KEY, self.temporary_test_functions)
         )
         connect_config[APPLICATION_NAME_KEY] = session_name(
-            user_name=connect_config.get(APPLICATION_NAME_KEY),
+            user_name=connect_config.get(APPLICATION_NAME_KEY)
+            or conninfo_to_dict(str(connect_config.get(CONNINFO_KEY) or "")).get(
+                APPLICATION_NAME_KEY
+            )
+            or os.environ.get(APPLICATION_NAME_VARIABLE),
             limit=APPLICATION_NAME_BYTES,
         )
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)

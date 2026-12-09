@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import psycopg
@@ -30,6 +31,17 @@ from tests.unit.src.sqlbuild.adapters.postgres._test_types import (
             config={"host": "db", "application_name": "x" * 80},
             expected_application_name="x" * 48 + " sqlbuild-run-1",
         ),
+        PostgresApplicationNameTestCase(
+            description="an application_name in conninfo stays first",
+            config={"host": "db", "conninfo": "dbname=shop application_name=finance"},
+            expected_application_name="finance sqlbuild-run-1",
+        ),
+        PostgresApplicationNameTestCase(
+            description="PGAPPNAME from the environment stays first",
+            config={"host": "db"},
+            environment=(("PGAPPNAME", "finance"),),
+            expected_application_name="finance sqlbuild-run-1",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -43,6 +55,7 @@ def test_given_a_run_when_postgres_connects_then_application_name_names_the_run(
         return object()
 
     monkeypatch.setattr(psycopg, "connect", connect)
+    monkeypatch.setattr(os, "environ", dict(test_case.environment))
     with run_scope("run-1"):
         PostgresAdapter().connect(dict(test_case.config))
 

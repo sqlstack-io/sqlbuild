@@ -5,7 +5,6 @@ import threading
 import time
 from typing import Any
 
-from sqlbuild.adapters.bigquery._helpers.job_labels import job_labels
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
@@ -21,6 +20,7 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class _BigQueryConnection:

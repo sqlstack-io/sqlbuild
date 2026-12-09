@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from sqlbuild.adapters.clickhouse._helpers.type_text import quote_string
 from sqlbuild.adapters.clickhouse.classes.clickhouse_cursor import ClickHouseCursor
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
@@ -17,6 +18,7 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 )
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.query_tags.main.statement_owner import statement_owner
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _ROW_COUNT_KEYWORDS: tuple[str, ...] = ("INSERT",)
@@ -110,7 +112,7 @@ class _ClickHouseConnection:
             return True
         killer: Any = self._interrupt_client_factory()
         try:
-            identifiers: str = ", ".join(f"'{query_id}'" for query_id in running)
+            identifiers: str = ", ".join(quote_string(query_id) for query_id in running)
             killer.command(f"KILL QUERY WHERE query_id IN ({identifiers}) ASYNC")
         finally:
             killer.close()
@@ -122,14 +124,14 @@ class _ClickHouseConnection:
     def _query_id(self) -> str:
         """`sqlbuild-<run>-<uuid>` after any user `query_id`, findable by run and unique."""
 
-        run: object | None = statement_tags().get("run_id")
+        owner: str | None = statement_owner()
         parts: list[str] = []
         user_query_id: object | None = self._user_settings.get(_QUERY_ID_SETTING)
         if user_query_id is not None and str(user_query_id):
             parts.append(str(user_query_id))
         parts.append(_QUERY_ID_PREFIX)
-        if run is not None:
-            parts.append(_QUERY_ID_DISALLOWED.sub("_", str(run)))
+        if owner is not None:
+            parts.append(_QUERY_ID_DISALLOWED.sub("_", owner))
         parts.append(uuid.uuid4().hex)
         return "-".join(parts)
 

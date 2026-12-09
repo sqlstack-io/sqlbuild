@@ -1418,6 +1418,7 @@ def test_given_keyed_delta_in_a_cursor_window_when_bigquery_deletes_and_inserts_
                 "sqlbuild_command": "build",
                 "sqlbuild_target": "prod_eu",
                 "sqlbuild_job": "nightly",
+                "sqlbuild_invocation": "i-1",
                 "sqlbuild_run": "run-1",
                 "sqlbuild_resource_type": "model",
                 "sqlbuild_resource": "sales_orders",
@@ -1434,6 +1435,7 @@ def test_given_keyed_delta_in_a_cursor_window_when_bigquery_deletes_and_inserts_
                 "sqlbuild_command": "build",
                 "sqlbuild_target": "prod",
                 "sqlbuild_job": "nightly",
+                "sqlbuild_invocation": "i-1",
                 "sqlbuild_run": "r" * 63,
                 "sqlbuild_resource_type": "model",
                 "sqlbuild_resource": "orders",
@@ -1451,6 +1453,7 @@ def test_given_a_run_when_bigquery_submits_a_job_then_it_carries_sqlbuild_labels
     connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
 
     with (
+        invocation_scope("i-1"),
         invocation_tags_scope(
             args=SimpleNamespace(command="build"),
             target=test_case.target,

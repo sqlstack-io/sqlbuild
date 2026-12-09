@@ -17,6 +17,7 @@ from sqlbuild.runtime.observability.models import ExecutionIdentity
 _SESSION_NAME_PREFIX: str = "sqlbuild"
 _INTEGRATION_KEY: str = "integration"
 _JOB_NAME_KEY: str = "job_name"
+_CLONE_TARGET_ARGUMENT: str = "to_target"
 _TARGET_ARGUMENT: str = "target"
 _COMMAND_ARGUMENT: str = "command"
 
@@ -27,16 +28,25 @@ _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
 
 @contextmanager
 def invocation_tags_scope(
-    *, args: object, target: str | None, external_context: Mapping[str, object]
+    *,
+    command: str | None = None,
+    target: str | None = None,
+    args: object = None,
+    external_context: Mapping[str, object] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Install the command, target and orchestrated job every statement of an invocation names."""
+    """Install the command, target and job statements name; a nested scope keeps what it omits."""
 
     candidates: dict[str, object] = {
-        "command": getattr(args, _COMMAND_ARGUMENT, None),
-        "target": target or getattr(args, _TARGET_ARGUMENT, None),
-        "job": _job_name(external_context),
+        "command": command or getattr(args, _COMMAND_ARGUMENT, None),
+        "target": getattr(args, _CLONE_TARGET_ARGUMENT, None)
+        or target
+        or getattr(args, _TARGET_ARGUMENT, None),
+        "job": _job_name(external_context or {}),
     }
-    tags: dict[str, str] = {key: str(value) for key, value in candidates.items() if value}
+    tags: dict[str, str] = {
+        **_INVOCATION_TAGS.get(),
+        **{key: str(value) for key, value in candidates.items() if value},
+    }
     token: Token[Mapping[str, str]] = _INVOCATION_TAGS.set(MappingProxyType(tags))
     try:
         yield _INVOCATION_TAGS.get()
@@ -45,9 +55,14 @@ def invocation_tags_scope(
 
 
 def statement_tags() -> dict[str, str | int]:
-    """The current statement's attribution; the run is the invocation's when no run is active."""
+    """The current statement's attribution: invocation, and the run and resource when active."""
 
     tags: dict[str, str | int] = {"app": SQLBUILD_QUERY_TAG_APP, **_INVOCATION_TAGS.get()}
+    identity: ExecutionIdentity | None = current_execution_identity()
+    if identity is not None:
+        tags["invocation_id"] = identity.invocation_id
+        if identity.run_id:
+            tags["run_id"] = identity.run_id
     context: CostResourceContext | None = CostContext.current()
     if context is not None:
         tags.update(
@@ -57,18 +72,14 @@ def statement_tags() -> dict[str, str | int]:
             phase=context.phase,
             attempt=context.attempt,
         )
-        return tags
-    identity: ExecutionIdentity | None = current_execution_identity()
-    if identity is not None:
-        tags["run_id"] = identity.run_id or identity.invocation_id
     return tags
 
 
 def session_name(*, user_name: str | None, limit: int) -> str:
     """`sqlbuild-<run>` after the user's name within `limit` bytes; only their name is cut."""
 
-    run: str | int | None = statement_tags().get("run_id")
-    tag: str = _SESSION_NAME_PREFIX if run is None else f"{_SESSION_NAME_PREFIX}-{run}"
+    owner: str | None = statement_owner()
+    tag: str = _SESSION_NAME_PREFIX if owner is None else f"{_SESSION_NAME_PREFIX}-{owner}"
     tag = tag.encode()[:limit].decode(errors="ignore")
     if not user_name:
         return tag
@@ -77,6 +88,14 @@ def session_name(*, user_name: str | None, limit: int) -> str:
         return tag
     kept: str = user_name.encode()[:room].decode(errors="ignore")
     return f"{kept} {tag}"
+
+
+def statement_owner() -> str | None:
+    """The run a statement belongs to, or its invocation outside a run."""
+
+    tags: dict[str, str | int] = statement_tags()
+    owner: str | int | None = tags.get("run_id") or tags.get("invocation_id")
+    return None if owner is None else str(owner)
 
 
 def _job_name(external_context: Mapping[str, object]) -> str | None:

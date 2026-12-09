@@ -8,8 +8,12 @@ import pytest
 
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHouseConnection
+from sqlbuild.observability import invocation_scope, run_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
-from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import ClickHouseQueryTagTestCase
+from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
+    ClickHouseCancelQuotingTestCase,
+    ClickHouseQueryTagTestCase,
+)
 
 
 class _Result:
@@ -33,6 +37,7 @@ _TAGS: dict[str, object] = {
     "app": "sqlbuild",
     "attempt": 1,
     "command": "build",
+    "invocation_id": "i-1",
     "phase": "execute",
     "resource_name": "orders",
     "resource_type": "model",
@@ -74,6 +79,7 @@ def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_over
     )
 
     with (
+        invocation_scope("i-1"),
         invocation_tags_scope(
             args=SimpleNamespace(command="build"), target="prod", external_context={}
         ),
@@ -86,3 +92,55 @@ def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_over
     assert str(first["query_id"]).startswith(test_case.expected_query_id_prefix)
     assert first["query_id"] != second["query_id"]
     assert json.loads(str(first.get("log_comment", "null"))) == test_case.expected_log_comment
+
+
+class _Killer:
+    def __init__(self) -> None:
+        self.commands: list[str] = []
+
+    def command(self, sql: str) -> None:
+        self.commands.append(sql)
+
+    def close(self) -> None:
+        return None
+
+
+class _CancellingClient:
+    def __init__(self) -> None:
+        self.connection: _ClickHouseConnection | None = None
+
+    def query(self, sql: str, *, settings: dict[str, object]) -> _Result:
+        del sql, settings
+        assert self.connection is not None
+        self.connection.cancel_active_statements()
+        return _Result()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseCancelQuotingTestCase(
+            description="a quote in the user's query_id is escaped in KILL QUERY",
+            user_query_id="team's",
+            expected_kill_prefix="KILL QUERY WHERE query_id IN ('team\\'s-sqlbuild-run_1-",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_quoted_user_query_id_when_cancelling_then_the_kill_quotes_it(
+    test_case: ClickHouseCancelQuotingTestCase,
+) -> None:
+    killer: _Killer = _Killer()
+    client: _CancellingClient = _CancellingClient()
+    connection: _ClickHouseConnection = _ClickHouseConnection(
+        client=client,
+        interrupt_client_factory=lambda: killer,
+        user_settings={"query_id": test_case.user_query_id},
+    )
+    client.connection = connection
+
+    with invocation_scope("i-1"), run_scope("run-1"):
+        connection.execute("SELECT 1")
+
+    (kill,) = killer.commands
+    assert kill.startswith(test_case.expected_kill_prefix)

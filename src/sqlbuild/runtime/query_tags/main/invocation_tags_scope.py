@@ -10,11 +10,15 @@ from sqlbuild.runtime.query_tags._helpers.query_tags import (
 
 @contextmanager
 def invocation_tags_scope(
-    *, args: object, target: str | None, external_context: Mapping[str, object]
+    *,
+    command: str | None = None,
+    target: str | None = None,
+    args: object = None,
+    external_context: Mapping[str, object] | None = None,
 ) -> Iterator[Mapping[str, str]]:
     """Name the command, target and orchestrated job on every warehouse statement it runs."""
 
     with _invocation_tags_scope(
-        args=args, target=target, external_context=external_context
+        command=command, target=target, args=args, external_context=external_context
     ) as installed:
         yield installed

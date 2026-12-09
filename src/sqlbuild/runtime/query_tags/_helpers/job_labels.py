@@ -9,7 +9,11 @@ from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 _LABEL_PREFIX: str = "sqlbuild_"
 _LABEL_VALUE_LIMIT: int = 63
 _LABEL_DISALLOWED: re.Pattern[str] = re.compile(r"[^a-z0-9_-]")
-_RENAMED_KEYS: dict[str, str] = {"run_id": "run", "resource_name": "resource"}
+_RENAMED_KEYS: dict[str, str] = {
+    "invocation_id": "invocation",
+    "run_id": "run",
+    "resource_name": "resource",
+}
 _SKIPPED_KEYS: frozenset[str] = frozenset({"app"})
 
 

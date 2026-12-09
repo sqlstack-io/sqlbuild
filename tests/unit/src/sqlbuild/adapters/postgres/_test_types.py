@@ -168,3 +168,4 @@ class PostgresApplicationNameTestCase:
     description: str
     config: dict[str, object]
     expected_application_name: str
+    environment: tuple[tuple[str, str], ...] = ()
