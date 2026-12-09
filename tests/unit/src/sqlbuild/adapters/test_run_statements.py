@@ -10,7 +10,8 @@ from sqlbuild.adapter.contract.exceptions import (
     RunStatementsUnconfirmedError,
     SqlStatementExecutionError,
 )
-from sqlbuild.adapter.contract.models import RunStatementsCancellation
+from sqlbuild.adapter.contract.main.run_statements_access import run_statements_access
+from sqlbuild.adapter.contract.models import QueryResult, RunStatementsCancellation
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
@@ -25,6 +26,8 @@ from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRunJobsTestCase,
     DatabricksHttpPathTestCase,
     DatabricksRunQueriesTestCase,
+    RunStatementsAccessErrorTestCase,
+    RunStatementsAccessTestCase,
     RunStatementsCancellationTestCase,
     SqlServerKillErrorTestCase,
     WarehouseQueryErrorTestCase,
@@ -620,3 +623,92 @@ def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_c
     )
 
     assert result == test_case.expected_result
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunStatementsAccessTestCase(
+            description="snowflake can list its own tagged statements",
+            adapter=SnowflakeAdapter(),
+            answers=(("QUERY_HISTORY", ((),)), ("CURRENT_USER()", ((("ETL",),),))),
+            expected_warning=None,
+            expected_unsent=("SYSTEM$CANCEL_QUERY",),
+        ),
+        RunStatementsAccessTestCase(
+            description="clickhouse can list its own queries on every host",
+            adapter=ClickHouseAdapter(),
+            answers=(
+                ("SELECT currentUser()", ((("etl",),),)),
+                ("system.clusters", ((("shop",),),)),
+            ),
+            expected_warning=None,
+            expected_unsent=("KILL QUERY",),
+        ),
+        RunStatementsAccessTestCase(
+            description="duckdb has nothing to list, since statements run in the worker",
+            adapter=DuckDbAdapter(),
+            answers=(("duckdb_databases()", (((0,),),)),),
+            expected_warning=None,
+        ),
+        RunStatementsAccessTestCase(
+            description="motherduck warns, as its statements don't name their run",
+            adapter=MotherDuckAdapter(),
+            answers=(),
+            expected_warning=(
+                "can't confirm a lost run's MotherDuck statements stopped: MotherDuck statements "
+                "don't name the run that started them"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_worker_connection_when_checking_it_at_start_up_then_it_warns_only_when_it_couldnt_stop_a_lost_run(
+    test_case: RunStatementsAccessTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warehouse: ScriptedWarehouse = ScriptedWarehouse(test_case.answers)
+    monkeypatch.setattr(test_case.adapter, "query", warehouse.query)
+    monkeypatch.setattr(test_case.adapter, "execute", warehouse.execute)
+
+    warning: str | None = run_statements_access(test_case.adapter, connection=object())
+
+    assert warning == test_case.expected_warning
+    assert [fragment for fragment in test_case.expected_unsent if warehouse.sent(fragment)] == []
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunStatementsAccessErrorTestCase(
+            description="snowflake names the error that stopped it listing its statements",
+            adapter=SnowflakeAdapter(),
+            user_sql="SELECT CURRENT_USER()",
+            expected_warning=(
+                "can't confirm a lost run's Snowflake statements stopped: Insufficient privileges"
+            ),
+        ),
+        RunStatementsAccessErrorTestCase(
+            description="clickhouse names the error that stopped it listing its queries",
+            adapter=ClickHouseAdapter(),
+            user_sql="SELECT currentUser()",
+            expected_warning=(
+                "can't confirm a lost run's ClickHouse queries stopped: Insufficient privileges"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_credential_that_cant_list_statements_when_checking_it_at_start_up_then_the_warning_names_why(
+    test_case: RunStatementsAccessErrorTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def query(*, connection: object, sql: str, limit: int | None) -> QueryResult:
+        del connection, limit
+        if test_case.user_sql in sql:
+            return QueryResult(rows=(("etl",),))
+        raise RuntimeError("Insufficient privileges")
+
+    monkeypatch.setattr(test_case.adapter, "query", query)
+
+    warning: str | None = run_statements_access(test_case.adapter, connection=object())
+
+    assert warning == test_case.expected_warning

@@ -294,6 +294,30 @@ class WarehouseQueryErrorTestCase:
 
 
 @dataclass(frozen=True)
+class RunStatementsAccessTestCase:
+    """Scripted warehouse answers, and what the start-up check says about stopping a lost run."""
+
+    description: str
+    adapter: StrictAdapter
+    # A piece of SQL, and the rows successive statements containing it return.
+    answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
+    expected_warning: str | None
+    # A piece of SQL the check must never send.
+    expected_unsent: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RunStatementsAccessErrorTestCase:
+    """An adapter whose warehouse refuses to list running statements, and the start-up warning."""
+
+    description: str
+    adapter: StrictAdapter
+    # The user the connection runs as, answered before the listing fails.
+    user_sql: str
+    expected_warning: str
+
+
+@dataclass(frozen=True)
 class SqlServerKillErrorTestCase:
     """The SQL Server error a KILL raises, and what the run-session check reports."""
 
