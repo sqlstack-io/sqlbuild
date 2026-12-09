@@ -3248,7 +3248,8 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
         ),
         "sql/models/gated_orders.sql": (
             "MODEL (description 'Orders from gated rows and events.', materialized table);\n"
-            'SELECT g.gated_id, e.event_id FROM __ref("gated") AS g CROSS JOIN __ref("events") AS e\n'
+            'SELECT g.gated_id, e.event_id FROM __ref("gated") AS g '
+            'CROSS JOIN __ref("events") AS e\n'
         ),
         "sql/models/event_orders.sql": (
             "MODEL (description 'Orders from events.', materialized table);\n"
