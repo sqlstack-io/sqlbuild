@@ -5,7 +5,7 @@ import threading
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
-from sqlbuild.adapters.databricks._helpers.tagged_cursor import TaggedDatabricksCursor
+from sqlbuild.adapters.databricks.classes.tagged_databricks_cursor import TaggedDatabricksCursor
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,

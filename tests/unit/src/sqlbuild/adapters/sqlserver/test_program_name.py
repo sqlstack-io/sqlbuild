@@ -7,10 +7,27 @@ import pytest
 
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from sqlbuild.runtime.observability.main.run_scope import run_scope
+from tests.unit.src.sqlbuild.adapters.sqlserver._test_types import SqlServerProgramNameTestCase
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SqlServerProgramNameTestCase(
+            description="a connection is named after its run",
+            run_id="run-1",
+            expected_program_name="sqlbuild-run-1",
+        ),
+        SqlServerProgramNameTestCase(
+            description="a run ID past 128 characters is cut to SQL Server's program name limit",
+            run_id="r" * 200,
+            expected_program_name="sqlbuild-" + "r" * 119,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_run_when_sql_server_connects_then_the_program_name_names_the_run(
-    monkeypatch: pytest.MonkeyPatch,
+    test_case: SqlServerProgramNameTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     received: dict[str, Any] = {}
 
@@ -19,7 +36,7 @@ def test_given_a_run_when_sql_server_connects_then_the_program_name_names_the_ru
         return object()
 
     monkeypatch.setattr(pymssql, "connect", connect)
-    with run_scope("run-1"):
+    with run_scope(test_case.run_id):
         SqlServerAdapter().connect({"host": "db"})
 
-    assert received["appname"] == "sqlbuild-run-1"
+    assert received["appname"] == test_case.expected_program_name

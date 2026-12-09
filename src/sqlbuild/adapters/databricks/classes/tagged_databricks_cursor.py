@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.runtime.observability.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _QUERY_TAGS_ARGUMENT: str = "query_tags"
+_TAG_PREFIX: str = "sqlbuild_"
+_UNPREFIXED_KEYS: frozenset[str] = frozenset({"app"})
 
 
 class TaggedDatabricksCursor:
@@ -16,13 +18,11 @@ class TaggedDatabricksCursor:
         object.__setattr__(self, "raw_cursor", raw_cursor)
 
     def execute(self, operation: str, *args: Any, **kwargs: Any) -> Any:
-        kwargs.setdefault(_QUERY_TAGS_ARGUMENT, _query_tags())
-        result: Any = self.raw_cursor.execute(operation, *args, **kwargs)
+        result: Any = self.raw_cursor.execute(operation, *args, **_tagged(kwargs=kwargs))
         return self if result is self.raw_cursor else result
 
     def executemany(self, operation: str, *args: Any, **kwargs: Any) -> Any:
-        kwargs.setdefault(_QUERY_TAGS_ARGUMENT, _query_tags())
-        result: Any = self.raw_cursor.executemany(operation, *args, **kwargs)
+        result: Any = self.raw_cursor.executemany(operation, *args, **_tagged(kwargs=kwargs))
         return self if result is self.raw_cursor else result
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -45,10 +45,16 @@ class TaggedDatabricksCursor:
         return next(self.raw_cursor)
 
 
+def _tagged(*, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The caller's keyword arguments, with SQLBuild's tags unless it passed `query_tags`."""
+
+    return {_QUERY_TAGS_ARGUMENT: _query_tags(), **kwargs}
+
+
 def _query_tags() -> dict[str, str | None]:
     """Databricks takes string values, so the attempt number travels as text."""
 
     return {
-        f"sqlbuild_{key}" if key != "app" else key: str(value)
+        key if key in _UNPREFIXED_KEYS else f"{_TAG_PREFIX}{key}": str(value)
         for key, value in statement_tags().items()
     }

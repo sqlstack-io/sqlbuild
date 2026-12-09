@@ -26,9 +26,9 @@ from sqlbuild.runtime.observability.classes.statement_lifecycle import Statement
 from sqlbuild.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
-from sqlbuild.runtime.observability.main.statement_tags import statement_tags
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import StatementListener
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.cost")
 _QUERY_TAG_PARAMETER: str = "QUERY_TAG"

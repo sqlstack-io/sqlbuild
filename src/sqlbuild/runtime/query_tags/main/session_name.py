@@ -1,6 +1,6 @@
 """Connection session-name entrypoint."""
 
-from sqlbuild.runtime.observability._helpers.query_tags import session_name as _session_name
+from sqlbuild.runtime.query_tags._helpers.query_tags import session_name as _session_name
 
 
 def session_name(*, user_name: str | None, limit: int) -> str:

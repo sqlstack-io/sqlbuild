@@ -102,13 +102,9 @@ front of `sqlbuild-<run>`, a ClickHouse `query_id` stays at the start of each ID
 `log_comment` you set replaces SQLBuild's tags there. On Snowflake, SQLBuild's tag applies to each
 statement, so it takes the place of a `QUERY_TAG` in your connection's `session_parameters`.
 
-Details:
-
-- BigQuery label values keep only lowercase letters, digits, `_` and `-`, and at most 63
-  characters; other characters become `_`.
-- A Postgres `application_name` is limited to 63 bytes, so SQLBuild shortens your part of it, never
-  the run.
-- Statement-level Databricks query tags need `databricks-sql-connector` 4.2.6 or newer.
+BigQuery label values keep only lowercase letters, digits, `_` and `-`, up to 63 characters, and
+other characters become `_`. Postgres limits `application_name` to 63 bytes, so SQLBuild shortens
+your part of it, never the run.
 
 ## Failure semantics
 

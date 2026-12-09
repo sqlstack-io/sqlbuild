@@ -1,6 +1,6 @@
 """Statement query-tag entrypoint."""
 
-from sqlbuild.runtime.observability._helpers.query_tags import (
+from sqlbuild.runtime.query_tags._helpers.query_tags import (
     statement_tags as _statement_tags,
 )
 

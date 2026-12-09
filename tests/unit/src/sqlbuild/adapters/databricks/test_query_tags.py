@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
-from sqlbuild.runtime.observability.main.invocation_tags_scope import invocation_tags_scope
+from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
+from tests.unit.src.sqlbuild.adapters.databricks._test_types import DatabricksQueryTagsTestCase
 
 
 class _Cursor:
@@ -28,25 +32,43 @@ class _RawConnection:
         return self.cursors[-1]
 
 
-def test_given_a_run_when_databricks_executes_then_the_statement_carries_query_tags() -> None:
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksQueryTagsTestCase(
+            description="a statement carries the invocation, run and resource as string tags",
+            execute_options={},
+            expected_query_tags={
+                "app": "sqlbuild",
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "prod",
+                "sqlbuild_run_id": "run-1",
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource_name": "orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+            },
+        ),
+        DatabricksQueryTagsTestCase(
+            description="query_tags the caller passed are kept",
+            execute_options={"query_tags": {"team": "finance"}},
+            expected_query_tags={"team": "finance"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_run_when_databricks_executes_then_the_statement_carries_query_tags(
+    test_case: DatabricksQueryTagsTestCase,
+) -> None:
     raw: _RawConnection = _RawConnection()
     connection: _DatabricksConnection = _DatabricksConnection(raw)
 
     with (
-        invocation_tags_scope(command="build", target="prod"),
+        invocation_tags_scope(
+            args=SimpleNamespace(command="build"), target="prod", external_context={}
+        ),
         CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
     ):
-        connection.execute("SELECT 1")
-        connection.cursor().execute("SELECT 2", query_tags={"team": "finance"})
+        connection.cursor().execute("SELECT 1", **test_case.execute_options)
 
-    assert raw.cursors[0].calls[0]["query_tags"] == {
-        "app": "sqlbuild",
-        "sqlbuild_command": "build",
-        "sqlbuild_target": "prod",
-        "sqlbuild_run_id": "run-1",
-        "sqlbuild_resource_type": "model",
-        "sqlbuild_resource_name": "orders",
-        "sqlbuild_phase": "execute",
-        "sqlbuild_attempt": "1",
-    }
-    assert raw.cursors[1].calls[0]["query_tags"] == {"team": "finance"}
+    assert raw.cursors[0].calls[0]["query_tags"] == test_case.expected_query_tags

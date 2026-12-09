@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from sqlbuild.runtime.observability.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _LABEL_PREFIX: str = "sqlbuild_"
 _LABEL_VALUE_LIMIT: int = 63
@@ -14,10 +14,7 @@ _SKIPPED_KEYS: frozenset[str] = frozenset({"app"})
 
 
 def job_labels() -> dict[str, str]:
-    """Labels a job carries, such as `sqlbuild_run` and `sqlbuild_resource`, in BigQuery's form.
-
-    Values keep only lowercase letters, digits, `_` and `-`, at most 63 characters.
-    """
+    """`sqlbuild_*` job labels, values cut to BigQuery's lowercase characters and 63 long."""
 
     labels: dict[str, str] = {}
     for key, value in statement_tags().items():

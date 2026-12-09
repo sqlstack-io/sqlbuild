@@ -9,16 +9,16 @@ from types import MappingProxyType
 
 from sqlbuild._native import SQLBUILD_QUERY_TAG_APP, CostContext
 from sqlbuild.cost.models import CostResourceContext
-from sqlbuild.runtime.observability._helpers.identity import (
+from sqlbuild.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
-    current_invocation_external_context,
 )
 from sqlbuild.runtime.observability.models import ExecutionIdentity
-from sqlbuild.runtime.observability.types import JSONValue
 
 _SESSION_NAME_PREFIX: str = "sqlbuild"
 _INTEGRATION_KEY: str = "integration"
 _JOB_NAME_KEY: str = "job_name"
+_TARGET_ARGUMENT: str = "target"
+_COMMAND_ARGUMENT: str = "command"
 
 _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
     "sqlbuild_invocation_query_tags", default=MappingProxyType({})
@@ -26,15 +26,17 @@ _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
 
 
 @contextmanager
-def invocation_tags_scope(*, command: str, target: str | None) -> Iterator[Mapping[str, str]]:
+def invocation_tags_scope(
+    *, args: object, target: str | None, external_context: Mapping[str, object]
+) -> Iterator[Mapping[str, str]]:
     """Install the command, target and orchestrated job every statement of an invocation names."""
 
-    tags: dict[str, str] = {"command": command}
-    if target:
-        tags["target"] = target
-    job: str | None = _job_name(current_invocation_external_context())
-    if job:
-        tags["job"] = job
+    candidates: dict[str, object] = {
+        "command": getattr(args, _COMMAND_ARGUMENT, None),
+        "target": target or getattr(args, _TARGET_ARGUMENT, None),
+        "job": _job_name(external_context),
+    }
+    tags: dict[str, str] = {key: str(value) for key, value in candidates.items() if value}
     token: Token[Mapping[str, str]] = _INVOCATION_TAGS.set(MappingProxyType(tags))
     try:
         yield _INVOCATION_TAGS.get()
@@ -63,10 +65,7 @@ def statement_tags() -> dict[str, str | int]:
 
 
 def session_name(*, user_name: str | None, limit: int) -> str:
-    """`sqlbuild-<run>` for a connection, after the name the user set, within `limit` bytes.
-
-    The user's name is shortened, never the run, so a run's sessions stay findable.
-    """
+    """`sqlbuild-<run>` after the user's name within `limit` bytes; only their name is cut."""
 
     run: str | int | None = statement_tags().get("run_id")
     tag: str = _SESSION_NAME_PREFIX if run is None else f"{_SESSION_NAME_PREFIX}-{run}"
@@ -80,9 +79,9 @@ def session_name(*, user_name: str | None, limit: int) -> str:
     return f"{kept} {tag}"
 
 
-def _job_name(external_context: Mapping[str, JSONValue]) -> str | None:
-    integration: JSONValue | None = external_context.get(_INTEGRATION_KEY)
+def _job_name(external_context: Mapping[str, object]) -> str | None:
+    integration: object | None = external_context.get(_INTEGRATION_KEY)
     if not isinstance(integration, Mapping):
         return None
-    job: JSONValue | None = integration.get(_JOB_NAME_KEY)
+    job: object | None = integration.get(_JOB_NAME_KEY)
     return job if isinstance(job, str) and job else None

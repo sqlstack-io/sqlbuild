@@ -1810,3 +1810,13 @@ class MemoryReviewTestCase:
     expected_exit_code: int
     expected_status: str
     expected_node_statuses: dict[str, str]
+
+
+@dataclass(frozen=True)
+class InvocationQueryTagsTestCase:
+    description: str
+    argv: tuple[str, ...]
+    # The tags every statement of the invocation names, whichever resource it belongs to.
+    expected_invocation_tags: dict[str, str]
+    # The models whose own statements name them as their resource.
+    expected_resources: frozenset[str]

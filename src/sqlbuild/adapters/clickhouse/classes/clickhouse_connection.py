@@ -17,7 +17,7 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 )
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _ROW_COUNT_KEYWORDS: tuple[str, ...] = ("INSERT",)
 _QUERY_ID_PREFIX: str = "sqlbuild"
@@ -120,11 +120,7 @@ class _ClickHouseConnection:
         self.client.close()
 
     def _query_id(self) -> str:
-        """`sqlbuild-<run>-<uuid>`, after the user's own `query_id` when they set one.
-
-        The run in the ID lets a run's running queries be found and killed; the uuid keeps
-        concurrent queries apart, which a fixed user ID alone would not.
-        """
+        """`sqlbuild-<run>-<uuid>` after any user `query_id`, findable by run and unique."""
 
         run: object | None = statement_tags().get("run_id")
         parts: list[str] = []

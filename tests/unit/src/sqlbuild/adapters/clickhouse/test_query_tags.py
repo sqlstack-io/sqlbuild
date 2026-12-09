@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHouseConnection
-from sqlbuild.runtime.observability.main.invocation_tags_scope import invocation_tags_scope
+from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import ClickHouseQueryTagTestCase
 
 
@@ -73,7 +74,9 @@ def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_over
     )
 
     with (
-        invocation_tags_scope(command="build", target="prod"),
+        invocation_tags_scope(
+            args=SimpleNamespace(command="build"), target="prod", external_context={}
+        ),
         CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
     ):
         connection.execute("SELECT 1")
@@ -82,7 +85,4 @@ def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_over
     first, second = client.settings
     assert str(first["query_id"]).startswith(test_case.expected_query_id_prefix)
     assert first["query_id"] != second["query_id"]
-    if test_case.expected_log_comment is None:
-        assert "log_comment" not in first
-    else:
-        assert json.loads(str(first["log_comment"])) == test_case.expected_log_comment
+    assert json.loads(str(first.get("log_comment", "null"))) == test_case.expected_log_comment

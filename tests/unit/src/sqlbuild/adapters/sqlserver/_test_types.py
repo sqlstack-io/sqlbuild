@@ -175,3 +175,10 @@ class SqlServerSourceExpressionRelationTestCase:
     expression: str
     expected_relation: str | None
     expected_error_code: str | None
+
+
+@dataclass(frozen=True)
+class SqlServerProgramNameTestCase:
+    description: str
+    run_id: str
+    expected_program_name: str

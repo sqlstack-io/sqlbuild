@@ -233,3 +233,10 @@ class TableLayoutTestCase:
     description: str
     layout: dict[str, object]
     expected_clauses: str
+
+
+@dataclass(frozen=True)
+class DatabricksQueryTagsTestCase:
+    description: str
+    execute_options: dict[str, object]
+    expected_query_tags: dict[str, str]
