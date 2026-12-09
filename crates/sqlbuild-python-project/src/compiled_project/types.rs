@@ -26,12 +26,16 @@ pub type ResourceDiagnostics<'py> = (
     Vec<Bound<'py, PyAny>>,
 );
 
+/// The run's id and target name, as `${CTX:run.*}` reads them.
+pub type RunContext = (Option<String>, Option<String>);
+
 /// The tuple Python sends for a `FunctionSettings`, in field order.
 pub type FunctionSettingsTuple = (
     String,
     bool,
     (Option<String>, Option<String>),
     Option<(Option<String>, Option<String>)>,
+    RunContext,
     bool,
     Py<PyAny>,
     String,

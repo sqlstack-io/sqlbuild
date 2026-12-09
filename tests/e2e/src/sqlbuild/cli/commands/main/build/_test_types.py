@@ -2272,6 +2272,16 @@ class DeclaredOrderChangeE2ETestCase:
 
 
 @dataclass(frozen=True)
+class FunctionTargetTemplateE2ETestCase:
+    """A target schema template a function and a model both resolve, and where each lands."""
+
+    description: str
+    target_schema: str
+    expected_function_schema: str
+    expected_model_schema: str
+
+
+@dataclass(frozen=True)
 class ModelKeyAuditNamesE2ETestCase:
     """Rows for a model with two model-level unique audits, and which one fails."""
 

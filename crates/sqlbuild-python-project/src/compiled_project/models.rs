@@ -13,13 +13,13 @@ use crate::compiled_project::_helpers::project::INPUT_CLASSES_UNSET;
 use crate::compiled_project::_helpers::project::ModelTextsPy;
 use crate::compiled_project::_helpers::project::NamedType;
 use crate::compiled_project::types::AttachedSqlTests;
-use crate::compiled_project::types::FunctionSettingsTuple;
 use crate::compiled_project::types::LoaderRow;
 use crate::compiled_project::types::ResourceDiagnostics;
 use crate::compiled_project::types::SourceRow;
 use crate::compiled_project::types::SourceSettings;
 use crate::compiled_project::types::TestBlockTuple;
 use crate::compiled_project::types::TestCaseRow;
+use crate::compiled_project::types::{FunctionSettingsTuple, RunContext};
 use crate::compiled_views::models::CompiledViewClasses;
 use crate::compiled_views::models::NativeCompiledModel;
 use crate::compiled_views::models::NativeInputsView;
@@ -125,6 +125,8 @@ pub struct FunctionSettings {
     pub validate: bool,
     pub defaults: (Option<String>, Option<String>),
     pub target: Option<(Option<String>, Option<String>)>,
+    /// The run's id and target name, which a target's templates read as `run.id` and `run.target`.
+    pub run: RunContext,
     pub inherit: bool,
     pub kind: Py<PyAny>,
     /// The frame library of a Python table function whose parameter names none.
@@ -136,13 +138,14 @@ impl<'py> pyo3::FromPyObject<'_, 'py> for FunctionSettings {
 
     fn extract(value: pyo3::Borrowed<'_, 'py, pyo3::PyAny>) -> pyo3::PyResult<Self> {
         let value: &pyo3::Bound<'py, pyo3::PyAny> = &value;
-        let (adapter_name, validate, defaults, target, inherit, kind, dataframe): FunctionSettingsTuple =
+        let (adapter_name, validate, defaults, target, run, inherit, kind, dataframe): FunctionSettingsTuple =
             pyo3::types::PyAnyMethods::extract(value)?;
         Ok(Self {
             adapter_name,
             validate,
             defaults,
             target,
+            run,
             inherit,
             kind,
             dataframe,

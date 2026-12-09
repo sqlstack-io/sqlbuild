@@ -38,6 +38,7 @@ use crate::input_loops::_helpers::model::model_loop_inputs::reference_row;
 use crate::input_loops::_helpers::resources::source_loop::AuthoredExpansion;
 use crate::input_loops::_helpers::resources::source_loop::expanded_authored_sql;
 use crate::input_loops::_helpers::resources::source_loop::expanded_template;
+use crate::input_loops::_helpers::resources::source_loop::expanded_with_context;
 use crate::input_loops::_helpers::resources::source_loop::parse_checked;
 use crate::input_loops::_helpers::resources::source_loop::scoped_declarations;
 use crate::input_loops::models::NativeModelLoop;
@@ -60,6 +61,13 @@ const GENERIC_DIALECT: &str = "generic";
 const TABLE_RETURNS: &str = "TABLE";
 const DATABASE_KEY: &str = "database";
 const SCHEMA_KEY: &str = "schema";
+/// The `CTX:` keys a target's templates read for a function, as they read them for a model.
+const MODEL_NAME_CONTEXT: &str = "model.name";
+const MODEL_DATABASE_CONTEXT: &str = "model.database";
+const MODEL_SCHEMA_CONTEXT: &str = "model.schema";
+const MODEL_ALIAS_CONTEXT: &str = "model.alias";
+const RUN_ID_CONTEXT: &str = "run.id";
+const RUN_TARGET_CONTEXT: &str = "run.target";
 
 /// The reference kind of a source.
 const SOURCE_KIND: &str = "source";
@@ -71,7 +79,8 @@ struct FunctionScope<'a, 'py> {
     adapter_name: String,
     validate: bool,
     defaults: (Option<String>, Option<String>),
-    targets: (Option<String>, Option<String>),
+    /// The run's id and target name.
+    run: (Option<String>, Option<String>),
     target: Option<TargetNamespace>,
     inherit: bool,
     function_kind: Bound<'py, PyAny>,
@@ -91,6 +100,7 @@ pub(crate) fn attached_functions<'py>(
         validate,
         defaults: (default_database, default_schema),
         target,
+        run,
         inherit,
         kind,
         dataframe,
@@ -99,20 +109,13 @@ pub(crate) fn attached_functions<'py>(
         optional_template(context, default_database, "default function database")?,
         optional_template(context, default_schema, "default function schema")?,
     );
-    let targets = match &target {
-        Some((database, schema)) => (
-            environment_value(context, database.as_deref(), "target database")?,
-            environment_value(context, schema.as_deref(), "target schema")?,
-        ),
-        None => (None, None),
-    };
     let scope = FunctionScope {
         model_loop,
         context,
         adapter_name,
         validate,
         defaults,
-        targets,
+        run,
         target: target.map(|(database, schema)| TargetNamespace {
             database,
             schema,
@@ -168,8 +171,12 @@ fn sql_function(scope: &FunctionScope<'_, '_>, row: FunctionRow) -> PyResult<Att
     let (returns, return_columns): (String, Vec<NamedTypeRow>) =
         expanded_returns(context, &header, &label)?;
     raise_stage(context, &header, HeaderStage::Returns)?;
-    let namespace: FunctionNamespace =
-        function_namespace(scope, &header_values, &label, FunctionLanguage::Sql)?;
+    let namespace: FunctionNamespace = function_namespace(
+        scope,
+        &header_values,
+        (&name, &label),
+        FunctionLanguage::Sql,
+    )?;
     preserved(
         scope,
         &format!("SQL function '{name}'"),
@@ -265,8 +272,12 @@ fn python_function(scope: &FunctionScope<'_, '_>, row: FunctionRow) -> PyResult<
         expanded_returns(context, &header, &label)?;
     raise_stage(context, &header, HeaderStage::Returns)?;
     raise_stage(context, &header, HeaderStage::PythonValues)?;
-    let namespace: FunctionNamespace =
-        function_namespace(scope, &header_values, &label, FunctionLanguage::Python)?;
+    let namespace: FunctionNamespace = function_namespace(
+        scope,
+        &header_values,
+        (&name, &label),
+        FunctionLanguage::Python,
+    )?;
     preserved(
         scope,
         &format!("Python function '{name}'"),
@@ -376,23 +387,50 @@ fn optional_template(
         .transpose()
 }
 
-/// `_expand_function_environment_value`: a preserved target dimension is unset.
-fn environment_value(
-    context: &LoopContext<'_, '_>,
-    raw: Option<&str>,
-    label: &str,
-) -> PyResult<Option<String>> {
-    match raw {
-        None | Some(PRESERVE_TARGET_VALUE) => Ok(None),
-        Some(raw) => Ok(Some(header_template(context, raw, label)?)),
+/// The target's database and schema for one function, which read its namespace as `model.*`.
+fn target_namespace(
+    scope: &FunctionScope<'_, '_>,
+    name: &str,
+    (database, schema): (Option<&String>, Option<&String>),
+) -> PyResult<(Option<String>, Option<String>)> {
+    let Some(target) = &scope.target else {
+        return Ok((None, None));
+    };
+    let py: Python<'_> = scope.context.host.py();
+    let values: Bound<'_, PyDict> = PyDict::new(py);
+    for (key, value) in [
+        (MODEL_NAME_CONTEXT, Some(name)),
+        (MODEL_DATABASE_CONTEXT, database.map(String::as_str)),
+        (MODEL_SCHEMA_CONTEXT, schema.map(String::as_str)),
+        (MODEL_ALIAS_CONTEXT, Some(name)),
+        (RUN_ID_CONTEXT, scope.run.0.as_deref()),
+        (RUN_TARGET_CONTEXT, scope.run.1.as_deref()),
+    ] {
+        values.set_item(key, value)?;
     }
+    let mut expanded: [Option<String>; 2] = [None, None];
+    for (slot, (raw, label)) in expanded.iter_mut().zip([
+        (target.database.as_deref(), "target database"),
+        (target.schema.as_deref(), "target schema"),
+    ]) {
+        if let Some(raw) = raw.filter(|raw| *raw != PRESERVE_TARGET_VALUE) {
+            let text: Bound<'_, PyAny> = PyString::new(py, raw).into_any();
+            *slot = Some(
+                expanded_with_context(scope.context, &text, label, values.clone())?
+                    .str()?
+                    .extract()?,
+            );
+        }
+    }
+    let [database, schema] = expanded;
+    Ok((database, schema))
 }
 
 /// The function's namespace from its own string `database` and `schema` header values.
 fn function_namespace(
     scope: &FunctionScope<'_, '_>,
     header_values: &Bound<'_, PyDict>,
-    label: &str,
+    (name, label): (&str, &str),
     language: FunctionLanguage,
 ) -> PyResult<FunctionNamespace> {
     let mut header: [Option<String>; 2] = [None, None];
@@ -409,13 +447,21 @@ fn function_namespace(
         }
     }
     let [header_database, header_schema] = header;
+    let (target_database, target_schema) = target_namespace(
+        scope,
+        name,
+        (
+            header_database.as_ref().or(scope.defaults.0.as_ref()),
+            header_schema.as_ref().or(scope.defaults.1.as_ref()),
+        ),
+    )?;
     Ok(resolve_function_namespace(&NamespaceInputs {
         header_database,
         header_schema,
         default_database: scope.defaults.0.clone(),
         default_schema: scope.defaults.1.clone(),
-        target_database: scope.targets.0.clone(),
-        target_schema: scope.targets.1.clone(),
+        target_database,
+        target_schema,
         language,
         inherit_default_namespace: scope.inherit,
     }))
