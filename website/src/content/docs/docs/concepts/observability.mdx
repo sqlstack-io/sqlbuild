@@ -115,9 +115,9 @@ other characters become `_`. Databricks tag values are cut to 128 characters. Po
 
 ### Adding your own text to a build's tags
 
-Set `query_tag` on a model, in a job's `[settings]`, or with `sqb build --query-tag`, and every
-statement that node's build sends carries your text. `--query-tag` wins over a model's own
-`query_tag`, which wins over a job's. A SQL test carries the text only when every node it covers
+Set `query_tag` on a model, in a job's `[settings]`, or with `sqb build --query-tag`, and the
+statements that build each SQL node carry your text. Python models, loaders and checks don't carry
+it. `--query-tag` wins over a model's own `query_tag`, which wins over a job's. A SQL test carries the text only when every node it covers
 has the same one.
 
 | Warehouse | Where your text appears |
@@ -129,8 +129,9 @@ has the same one.
 | Postgres, SQL Server | Not shown; the session name only names the run |
 
 The text is at most 128 characters. On a BigQuery target it must also be a label value: lowercase
-letters, digits, `_` and `-`, at most 63 characters. Text that breaks these rules fails to compile
-with `C262`.
+letters a-z, digits, `_` and `-`, at most 63 characters. Text that breaks these rules fails with
+`C262`: a model's `query_tag` when the project compiles, a job's or `--query-tag` when the build
+plans.
 
 ## Failure semantics
 

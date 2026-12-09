@@ -41,6 +41,18 @@ fn given_query_tag_text_when_checking_then_only_text_a_warehouse_refuses_or_cuts
             expected_problem: true,
         },
         QueryTagProblemTestCase {
+            description: "a non-ASCII lowercase letter on BigQuery",
+            text: "café".to_owned(),
+            adapter: Some("bigquery"),
+            expected_problem: true,
+        },
+        QueryTagProblemTestCase {
+            description: "a non-ASCII lowercase letter on Snowflake",
+            text: "café".to_owned(),
+            adapter: Some("snowflake"),
+            expected_problem: false,
+        },
+        QueryTagProblemTestCase {
             description: "64 characters on BigQuery",
             text: "x".repeat(64),
             adapter: Some("bigquery"),

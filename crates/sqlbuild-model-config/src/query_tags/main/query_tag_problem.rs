@@ -27,12 +27,14 @@ pub fn query_tag_problem(text: &str, adapter: Option<&str>) -> Option<String> {
     }
     text.chars()
         .any(|character| {
-            !(character.is_lowercase() || character.is_ascii_digit() || "_-".contains(character))
+            !(character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || "_-".contains(character))
         })
         .then(|| {
             format!(
-                "{QUERY_TAG_KEY} {text:?} is not a BigQuery label value; use lowercase letters, \
-                 digits, `_` and `-`"
+                "{QUERY_TAG_KEY} {text:?} is not a BigQuery label value; use lowercase letters \
+                 a-z, digits, `_` and `-`"
             )
         })
 }

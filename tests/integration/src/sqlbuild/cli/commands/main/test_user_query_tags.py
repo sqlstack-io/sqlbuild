@@ -106,8 +106,14 @@ def test_given_query_tags_when_building_then_each_node_names_the_winning_text(
             expected_exit_code=1,
             expected_fragments=(
                 "C262",
-                "is not a BigQuery label value; use lowercase letters, digits, `_` and `-`",
+                "is not a BigQuery label value; use lowercase letters a-z, digits, `_` and `-`",
             ),
+        ),
+        BigQueryQueryTagCompileTestCase(
+            description="a non-ASCII lowercase letter fails instead of being rewritten",
+            query_tag="café",
+            expected_exit_code=1,
+            expected_fragments=("C262", "is not a BigQuery label value"),
         ),
         BigQueryQueryTagCompileTestCase(
             description="64 characters fail naming BigQuery's 63-character limit",
