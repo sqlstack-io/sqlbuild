@@ -7,7 +7,12 @@ from types import MappingProxyType
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo, RowDiffSampleRow, SnapshotChangeTarget
+from sqlbuild.adapter.contract.models import (
+    ColumnInfo,
+    ReplacementKey,
+    RowDiffSampleRow,
+    SnapshotChangeTarget,
+)
 from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 
@@ -184,8 +189,8 @@ def _delete_insert(adapter: SqliteAdapter, connection: Any, sql: str) -> None:
         connection=connection,
         destination="orders",
         sql=sql,
-        unique_key=("order_id",),
         statement_recorder=recorder(),
+        key=ReplacementKey(columns=("order_id",)),
     )
 
 
@@ -199,6 +204,7 @@ def _cursor_window(adapter: SqliteAdapter, connection: Any, sql: str) -> None:
         cursor_end="2026-01-03 00:00:00",
         cursor_type="timestamp",
         statement_recorder=recorder(),
+        key=ReplacementKey(columns=()),
     )
 
 
@@ -212,7 +218,7 @@ def _keyed_cursor_window(adapter: SqliteAdapter, connection: Any, sql: str) -> N
         cursor_end="2026-01-03 00:00:00",
         cursor_type="timestamp",
         statement_recorder=recorder(),
-        unique_key=("order_id",),
+        key=ReplacementKey(columns=("order_id",)),
     )
 
 

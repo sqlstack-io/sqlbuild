@@ -1,25 +1,35 @@
 //! An ad-hoc build that only reruns the runs its selectors name needs run.rerun; going beyond them needs run.adhoc.
 
+use std::collections::BTreeMap;
+
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
 use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
+use crate::runs::main::execution::{
+    advance_groups::advance_groups, claim_next_run::claim_next_run,
+};
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
+use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::models::{
-    AdhocRunRequest, PastRunResults, PersonRunRequest, RerunFit, RunCommand, RunKind,
+    AdhocCheckRequest, AdhocRunRequest, JobRunRequest, NodeOutcome, PastRunResults,
+    PersonRunRequest, RerunFit, RunCommand, RunKind, RunOutcome, RunStatus,
 };
+use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{
     adhoc_check, adhoc_fixture, adhoc_snapshot, beyond_rerun, check_projection, json_column, queue,
     request, rows, set_node_status,
 };
+use crate::runs::tests::retry_helpers::finish_as_executed;
 use crate::runs::tests::test_types::{
-    AdhocCommandTestCase, AdhocPerson, ExactKeyPlanner, RerunAuditTestCase, RerunScopeTestCase,
-    RunSoFarTestCase,
+    AdhocCommandTestCase, AdhocPerson, EndedGroupRerunTestCase, ExactKeyPlanner,
+    RerunAuditTestCase, RerunScopeTestCase, RunSoFarTestCase,
 };
 use crate::runs::types::PastRuns;
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -603,4 +613,172 @@ fn given_a_run_still_under_way_when_a_rerun_names_it_then_it_freezes_what_had_fa
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_a_group_run_that_ended_failed_when_a_rerun_names_it_then_each_past_run_selector_reads_what_its_members_left()
+ {
+    let test_cases = [
+        EndedGroupRerunTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_group: RunStatus::Failed,
+            expected_selections: vec![
+                ("failed:", vec!["source:shop.customers"]),
+                ("skipped:", vec!["model:customers"]),
+                (
+                    "run:",
+                    vec!["model:customers", "model:orders", "source:shop.customers"],
+                ),
+            ],
+        },
+        EndedGroupRerunTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_group: RunStatus::Failed,
+            expected_selections: vec![
+                ("failed:", vec!["source:shop.customers"]),
+                ("skipped:", vec!["model:customers"]),
+                (
+                    "run:",
+                    vec!["model:customers", "model:orders", "source:shop.customers"],
+                ),
+            ],
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "local-control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let (location_id, _, people) = adhoc_fixture(store, &context).await;
+            let operator = people.of(AdhocPerson::Operator);
+            let mut grouped = adhoc_snapshot(location_id);
+            grouped.generation = 2;
+            grouped.documents.insert(
+                "jobs".into(),
+                json!({
+                    "load_customers": {"description": "Load customers", "selection": ["source:shop.customers"]},
+                    "marts": {"description": "Build customers and orders", "selection": ["model:customers", "model:orders"]},
+                }),
+            );
+            grouped.documents.insert(
+                "groups".into(),
+                json!({"nightly": {"description": "Load, then build",
+                    "selection": ["model:customers", "model:orders", "source:shop.customers"],
+                    "jobs": {"load_customers": [], "marts": ["load_customers"]}}}),
+            );
+            publish_snapshot(store, &grouped)
+                .await
+                .expect("publish the group");
+            let group = Uuid::now_v7();
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: group,
+                    location_id,
+                    target: "development".into(),
+                    job_key: "nightly".into(),
+                    reason: "Build the nightly group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request group");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location_id, "development");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+            let load = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim the load")
+                .expect("load ready");
+            finish(store, &load, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("react to the failure");
+            let marts = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim marts")
+                .expect("marts runs what the failure leaves");
+            finish_as_executed(store, (&marts, RunOutcome::Failed)).await;
+            for _ in 0..2 {
+                advance_groups(store, &lease, (&limits, scope))
+                    .await
+                    .expect("finish group");
+            }
+            let status = rows(
+                store,
+                "SELECT status FROM sqb_runs WHERE run_id=$1",
+                vec![Parameter::Id(group)],
+            )
+            .await[0]["status"]
+                .clone();
+            assert_eq!(
+                status,
+                json!(test_case.expected_group),
+                "{}: the group ended",
+                test_case.description
+            );
+            let mut selections = Vec::new();
+            for (selector, _) in &test_case.expected_selections {
+                let check = check_adhoc_run(
+                    store,
+                    (&context, operator),
+                    &ExactKeyPlanner,
+                    &AdhocCheckRequest {
+                        location_id,
+                        target: "development".into(),
+                        command: vec!["build".into(), format!("{selector}{group}")],
+                        priority: 0,
+                    },
+                )
+                .await
+                .expect("dry run");
+                selections.push((
+                    *selector,
+                    check.selection,
+                    check.still_running.len(),
+                    check.error,
+                ));
+            }
+            assert_eq!(
+                selections,
+                test_case
+                    .expected_selections
+                    .iter()
+                    .map(|(selector, keys)| (
+                        *selector,
+                        keys.iter().map(|key| (*key).to_owned()).collect::<Vec<_>>(),
+                        0,
+                        None
+                    ))
+                    .collect::<Vec<_>>(),
+                "{}: an ended group's selectors read the outcomes its members gave it",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "both backends run");
 }

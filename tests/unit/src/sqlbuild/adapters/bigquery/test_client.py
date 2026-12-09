@@ -6,12 +6,14 @@ from decimal import Decimal
 import pytest
 
 from sqlbuild._native import FunctionArgument, FunctionReturnColumn, InferredNullability
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     ExpressionInferenceProfile,
     QueryResult,
     RelationInfo,
+    ReplacementKey,
     RowDiffColumnResult,
     RowDiffResult,
     RowDiffSampleCell,
@@ -41,6 +43,7 @@ from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryDmlLifecycleTestCase,
     BigQueryExecutionErrorTestCase,
     BigQueryExpressionInferenceProfileTestCase,
+    BigQueryGroupReplacementTestCase,
     BigQueryKeyedCursorMergeTestCase,
     BigQueryLoaderDecimalRowTestCase,
     BigQueryMergeExclusionTestCase,
@@ -1312,3 +1315,84 @@ def test_given_decimal_loader_value_when_rendering_rows_then_bigquery_casts_it_e
     )
 
     assert rendered_sql == test_case.expected_sql
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryGroupReplacementTestCase(
+            description="a replace key deletes every target row of each delta key, NULL included, then inserts the delta",
+            key=ReplacementKey(columns=("order_id",), groups=True),
+            expected_statements=(
+                "MERGE `example-project.dev.orders` AS __target USING (SELECT __key.`order_id` AS `order_id`, TRUE AS __sqb_replaced, NULL AS __sqb_row FROM (SELECT DISTINCT `order_id` FROM (SELECT order_id, status, updated_at FROM delta_orders)) AS __key UNION ALL SELECT __row.`order_id`, FALSE, __row FROM (SELECT order_id, status, updated_at FROM delta_orders) AS __row) AS __source ON __source.__sqb_replaced AND (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY TARGET AND NOT __source.__sqb_replaced THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.__sqb_row.`order_id`, __source.__sqb_row.`status`, __source.__sqb_row.`updated_at`)",
+            ),
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a unique key stays one keyed merge, which refuses duplicate delta keys",
+            key=ReplacementKey(columns=("order_id",)),
+            expected_statements=(
+                "MERGE INTO `example-project.dev.orders` AS __target USING (SELECT order_id, status, updated_at FROM delta_orders) AS __source ON (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) WHEN MATCHED THEN UPDATE SET `status` = __source.`status`, `updated_at` = __source.`updated_at` WHEN NOT MATCHED THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.`order_id`, __source.`status`, __source.`updated_at`)",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_keyed_delta_when_bigquery_deletes_and_inserts_then_sends_expected_statements(
+    test_case: BigQueryGroupReplacementTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    client: FakeBigQueryClient = FakeBigQueryClient(statement_type="MERGE")
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+
+    adapter.delete_insert(
+        connection=connection,
+        destination="`example-project.dev.orders`",
+        sql="SELECT order_id, status, updated_at FROM delta_orders",
+        key=test_case.key,
+        columns=("order_id", "status", "updated_at"),
+        statement_recorder=StatementRecorder(),
+    )
+
+    assert tuple(query for query, _ in client.queries) == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryGroupReplacementTestCase(
+            description="a composite replace key joins the delta's distinct key groups and deletes the window",
+            key=ReplacementKey(columns=("order_id", "status"), groups=True),
+            expected_statements=(
+                "MERGE `example-project.dev.orders` AS __target USING (SELECT __key.`order_id` AS `order_id`, __key.`status` AS `status`, TRUE AS __sqb_replaced, NULL AS __sqb_row FROM (SELECT DISTINCT `order_id`, `status` FROM (SELECT order_id, status, updated_at FROM delta_orders)) AS __key UNION ALL SELECT __row.`order_id`, __row.`status`, FALSE, __row FROM (SELECT order_id, status, updated_at FROM delta_orders) AS __row) AS __source ON __source.__sqb_replaced AND (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) AND (__target.`status` = __source.`status` OR (__target.`status` IS NULL AND __source.`status` IS NULL)) WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY TARGET AND NOT __source.__sqb_replaced THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.__sqb_row.`order_id`, __source.__sqb_row.`status`, __source.__sqb_row.`updated_at`) WHEN NOT MATCHED BY SOURCE AND __target.`updated_at` >= TIMESTAMP '2026-01-01T00:00:00' AND __target.`updated_at` < TIMESTAMP '2026-01-02T00:00:00' THEN DELETE",
+            ),
+        ),
+        BigQueryGroupReplacementTestCase(
+            description="a replace key with a cursor also deletes the rest of the window",
+            key=ReplacementKey(columns=("order_id",), groups=True),
+            expected_statements=(
+                "MERGE `example-project.dev.orders` AS __target USING (SELECT __key.`order_id` AS `order_id`, TRUE AS __sqb_replaced, NULL AS __sqb_row FROM (SELECT DISTINCT `order_id` FROM (SELECT order_id, status, updated_at FROM delta_orders)) AS __key UNION ALL SELECT __row.`order_id`, FALSE, __row FROM (SELECT order_id, status, updated_at FROM delta_orders) AS __row) AS __source ON __source.__sqb_replaced AND (__target.`order_id` = __source.`order_id` OR (__target.`order_id` IS NULL AND __source.`order_id` IS NULL)) WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY TARGET AND NOT __source.__sqb_replaced THEN INSERT (`order_id`, `status`, `updated_at`) VALUES (__source.__sqb_row.`order_id`, __source.__sqb_row.`status`, __source.__sqb_row.`updated_at`) WHEN NOT MATCHED BY SOURCE AND __target.`updated_at` >= TIMESTAMP '2026-01-01T00:00:00' AND __target.`updated_at` < TIMESTAMP '2026-01-02T00:00:00' THEN DELETE",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_keyed_delta_in_a_cursor_window_when_bigquery_deletes_and_inserts_then_sends_expected_statements(
+    test_case: BigQueryGroupReplacementTestCase,
+) -> None:
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    client: FakeBigQueryClient = FakeBigQueryClient(statement_type="MERGE")
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+
+    adapter.delete_insert_cursor(
+        connection=connection,
+        destination="`example-project.dev.orders`",
+        sql="SELECT order_id, status, updated_at FROM delta_orders",
+        cursor_column="updated_at",
+        cursor_start="2026-01-01T00:00:00",
+        cursor_end="2026-01-02T00:00:00",
+        columns=("order_id", "status", "updated_at"),
+        statement_recorder=StatementRecorder(),
+        key=test_case.key,
+    )
+
+    assert tuple(query for query, _ in client.queries) == test_case.expected_statements
