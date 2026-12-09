@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _LABEL_PREFIX: str = "sqlbuild_"
 _LABEL_VALUE_LIMIT: int = 63

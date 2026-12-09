@@ -20,7 +20,7 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.query_tags.main.job_labels import job_labels
+from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class _BigQueryConnection:

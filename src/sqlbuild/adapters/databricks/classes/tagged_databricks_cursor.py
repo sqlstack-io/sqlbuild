@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _QUERY_TAGS_ARGUMENT: str = "query_tags"
 _TAG_PREFIX: str = "sqlbuild_"
