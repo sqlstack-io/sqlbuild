@@ -3,7 +3,8 @@
 	import Loading from '$lib/components/loading.svelte';
 	import './layout.css';
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
+	import { beforeNavigate } from '$app/navigation';
 	import AppNav from '$lib/components/shell/app-nav.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { pageAvailable, pageLabel } from '$lib/nav';
@@ -26,6 +27,14 @@
 
 	onMount(() => {
 		if (!signingIn) void app.start();
+	});
+
+	// After a new build is published, this tab's code points at files that build replaced, so the
+	// next page opens with a full load rather than drawing unstyled first. A change within the same
+	// page, such as a filter written to the URL, needs no new files and stays in place.
+	beforeNavigate(({ willUnload, from, to }) => {
+		if (!updated.current || willUnload || !to?.url || to.route.id === from?.route.id) return;
+		location.href = to.url.href;
 	});
 </script>
 
