@@ -1014,7 +1014,7 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
-    /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded, so older workers still read the execution.
+    /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upstream_outcomes: Vec<UpstreamOutcome>,
     /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
@@ -1023,67 +1023,6 @@ pub struct RunExecution {
     /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_exclude: Option<String>,
-    /// Whether the server takes a node's warnings on `node_finished`. It travels in the execution response's `x-sqlbuild-accepts` header, never the body, which older workers refuse a new field in; an older server sends no header, so its workers leave warnings out.
-    #[serde(skip)]
-    pub accepts_node_warnings: bool,
-    /// Whether the server takes a reason code on `finished`, learned from the same header; an older server refuses the field, so its workers leave it out.
-    #[serde(skip)]
-    pub accepts_reason_codes: bool,
-    /// Whether the server takes whether a node skipped softly on `node_finished`, and `nodes_held_back`, learned from the same header.
-    #[serde(skip)]
-    pub accepts_skip_decisions: bool,
-}
-
-impl RunExecution {
-    /// `change` as this run's server takes it: a node's warnings, whether it skipped softly, and a finish's reason code left out when the server never said it accepts them, so an older server still records the outcome.
-    #[must_use]
-    pub fn reportable(&self, change: RunChange) -> RunChange {
-        match change {
-            RunChange::Finished {
-                outcome,
-                reason,
-                reason_code: Some(_),
-                exit_code,
-            } if !self.accepts_reason_codes => RunChange::Finished {
-                outcome,
-                reason,
-                reason_code: None,
-                exit_code,
-            },
-            RunChange::NodeFinished {
-                node_key,
-                outcome,
-                rows_affected,
-                table_rows,
-                no_change_reason,
-                error_code,
-                skipped_because_of,
-                error_message,
-                phase,
-                action,
-                warnings,
-                soft_skip,
-            } => RunChange::NodeFinished {
-                node_key,
-                outcome,
-                rows_affected,
-                table_rows,
-                no_change_reason,
-                error_code,
-                skipped_because_of,
-                error_message,
-                phase,
-                action,
-                warnings: if self.accepts_node_warnings {
-                    warnings
-                } else {
-                    Vec::new()
-                },
-                soft_skip: soft_skip && self.accepts_skip_decisions,
-            },
-            other => other,
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]

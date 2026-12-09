@@ -39,16 +39,6 @@ pub(crate) async fn newer_server(
     serve_over(real, edit, answer).await
 }
 
-/// Serve a server over `real` that predates node warnings, reason codes and upstream outcomes: its execution says nothing of them but sends the empty `skipped_nodes` it sent for every run, and it refuses a report that carries warnings or a reason code as unprocessable, as its strict reader did.
-pub(crate) async fn older_server(real: &str) -> TestApi {
-    serve_over(
-        real,
-        Some((&["skipped_nodes"], "{}")),
-        any(older_passthrough),
-    )
-    .await
-}
-
 async fn serve_over(real: &str, edit: NewerEdit, passthrough: MethodRouter<Newer>) -> TestApi {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -120,22 +110,6 @@ async fn passthrough(
     let method = reqwest::Method::from_bytes(method.as_str().as_bytes()).expect("method");
     let (status, response) = forward(&newer, method, (&run_id, &endpoint), (headers, body)).await;
     (status, response.bytes().await.expect("real API response"))
-}
-
-/// A report naming warnings or a reason code refused as unprocessable, as an older server's strict reader did; any other request passed through.
-async fn older_passthrough(
-    state: State<Newer>,
-    path: Path<(String, String)>,
-    method: Method,
-    headers: HeaderMap,
-    body: Bytes,
-) -> (StatusCode, Bytes) {
-    let names = |field: &[u8]| body.windows(field.len()).any(|part| part == field);
-    let newer_field = names(b"\"warnings\"") || names(b"\"reason_code\"");
-    let forwarded = (!newer_field).then(|| passthrough(state, path, method, headers, body));
-    OptionFuture::from(forwarded)
-        .await
-        .unwrap_or((StatusCode::UNPROCESSABLE_ENTITY, Bytes::new()))
 }
 
 /// A report naming a reason code, when the server refuses them, answered busy while `busy` lasts and then refused with the older server's reason; any other request passed through.

@@ -34,6 +34,3 @@ pub(crate) const OUTBOX_QUEUED_CHANGES: usize = 10_000;
 
 /// How much of a conflicting change's content the outbox quotes in its anomaly.
 pub(crate) const CHANGE_OPENING_CHARS: usize = 400;
-
-/// The field an older server sends on every execution, naming the nodes it decided to skip.
-pub(crate) const OLDER_SKIPPED_NODES: &str = "skipped_nodes";

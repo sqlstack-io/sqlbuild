@@ -1,4 +1,4 @@
-use crate::runs::models::{RunReasonCode, RunStatus};
+use crate::runs::models::RunStatus;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::store::tests::store_test_types::Backend;
@@ -103,22 +103,6 @@ pub(crate) struct NewerServer {
     pub(crate) real: String,
     pub(crate) edit: NewerEdit,
 }
-
-/// A server a worker reports a warned node to, and what the run then holds.
-pub(crate) struct NodeWarningsServerTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) backend: Backend,
-    /// Of the real API and a server over it that predates node warnings, the one the worker reports to.
-    pub(crate) server: for<'a> fn(&'a TestApi, &'a TestApi) -> &'a TestApi,
-    pub(crate) expected_record: ExpectedReportedRecord,
-}
-
-/// Whether the worker read that the server accepts warnings and reason codes, the node's status and warning count, and the run's status and reason code.
-pub(crate) type ExpectedReportedRecord = (
-    (bool, bool),
-    (&'static str, i64),
-    (RunStatus, Option<RunReasonCode>),
-);
 
 pub(crate) struct TestApi {
     pub(crate) url: String,
@@ -956,4 +940,16 @@ pub(crate) struct UnreadableRunListingTestCase {
     pub(crate) expected_unreadable: (serde_json::Value, serde_json::Value),
     /// The 200 body both run listings declare.
     pub(crate) expected_schema: serde_json::Value,
+}
+
+/// What a location and a worker name as their SQLBuild release, and what the server then does.
+pub(crate) struct ReleaseHandshakeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The `x-sqlbuild-version` both send; none for a release older than the header.
+    pub(crate) sent: Option<&'static str>,
+    /// The location's poll status, its refusal code and reason, and whether it claimed the work.
+    pub(crate) expected_poll: (u16, Option<&'static str>, Option<&'static str>, bool),
+    /// The worker's execution read status.
+    pub(crate) expected_worker_status: u16,
 }

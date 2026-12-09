@@ -83,3 +83,5 @@ pub(crate) const AUTH_PREFIX: &str = "/auth/";
 pub(crate) const UI_REFUSED_ENCODINGS: [&str; 3] = ["%2e", "%2f", "%5c"];
 pub(crate) const UI_DOT_SEGMENTS: [&str; 2] = [".", ".."];
 pub(crate) const UI_DOUBLE_SLASH: &str = "//";
+/// The header naming the SQLBuild release of a location or worker; the server refuses every machine request whose release differs from its own.
+pub(crate) const VERSION_HEADER: &str = "x-sqlbuild-version";

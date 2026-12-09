@@ -1,5 +1,6 @@
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::pymodule;
+use sqlbuild_orchestration::store::main::set_release_version::set_release_version;
 use sqlbuild_rules::constants::API_VERSION;
 
 use crate::bindings::_helpers::{
@@ -28,6 +29,7 @@ use sqlbuild_python_project::analysis::models::ProjectCatalog;
 
 #[pymodule]
 pub fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    set_release_version(env!("CARGO_PKG_VERSION"));
     register_records(
         module,
         record_behaviours::constants::GETTER_TABLES,

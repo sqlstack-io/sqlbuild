@@ -1,0 +1,206 @@
+//! The server refuses a location or worker running another SQLBuild release, or one too old to name it, before it can claim work.
+
+use chrono::{Duration, Utc};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::api::tests::helpers::{start_api, stop_api};
+use crate::api::tests::test_types::ReleaseHandshakeTestCase;
+use crate::credentials::main::tokens::issue_token::issue_token;
+use crate::credentials::models::{AuditContext, CredentialScope};
+use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::main::work::request_location_work::request_location_work;
+use crate::platform::models::{
+    LocationHealth, LocationHealthReport, LocationWork, LocationWorkPoll, LocationWorkRequest,
+    LocationWorkScope,
+};
+use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::tests::helpers::{queue, request, rows, snapshot};
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::Parameter;
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_test_types::Backend;
+use crate::tls::main::client_builder::client_builder;
+
+/// The release unit tests run as, on both sides.
+const SERVER_RELEASE: &str = "0.0.0-test";
+
+#[test]
+fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the_server_refuses_them_before_any_work_is_claimed()
+ {
+    let older = "this location runs SQLBuild 0.330.0 and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
+    let unnamed = "this location runs an older SQLBuild that doesn't name its version and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
+    let test_cases = [
+        ReleaseHandshakeTestCase {
+            description: "SQLite: the server's own release claims the work",
+            backend: Backend::Sqlite,
+            sent: Some(SERVER_RELEASE),
+            expected_poll: (200, None, None, true),
+            expected_worker_status: 200,
+        },
+        ReleaseHandshakeTestCase {
+            description: "SQLite: an older release is refused and claims nothing",
+            backend: Backend::Sqlite,
+            sent: Some("0.330.0"),
+            expected_poll: (409, Some("release_mismatch"), Some(older), false),
+            expected_worker_status: 409,
+        },
+        ReleaseHandshakeTestCase {
+            description: "SQLite: a release that names no version is refused and claims nothing",
+            backend: Backend::Sqlite,
+            sent: None,
+            expected_poll: (409, Some("release_mismatch"), Some(unnamed), false),
+            expected_worker_status: 409,
+        },
+        ReleaseHandshakeTestCase {
+            description: "PostgreSQL: the server's own release claims the work",
+            backend: Backend::Postgres,
+            sent: Some(SERVER_RELEASE),
+            expected_poll: (200, None, None, true),
+            expected_worker_status: 200,
+        },
+        ReleaseHandshakeTestCase {
+            description: "PostgreSQL: an older release is refused and claims nothing",
+            backend: Backend::Postgres,
+            sent: Some("0.330.0"),
+            expected_poll: (409, Some("release_mismatch"), Some(older), false),
+            expected_worker_status: 409,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location_id = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let input = snapshot(location_id);
+            let publication = publish_snapshot(store, &input).await.expect("publish");
+            let snapshot_id = publication.snapshot_id;
+            queue(
+                store,
+                &request((location_id, snapshot_id), 1, 0, &["orders"]),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("acquire")
+                .expect("leader");
+            let claim = claim_next_run(store, &lease, &std::collections::BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("queued run");
+            let session_id = Uuid::now_v7();
+            report_location_health(
+                store,
+                location_id,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id,
+                    target: input.target.clone(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("register the location");
+            let audit = AuditContext {
+                actor: "test-admin".into(),
+                granting_role: "admin".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let work = LocationWorkRequest {
+                request_id: Uuid::now_v7(),
+                location_id,
+                target: input.target.clone(),
+                reason: "Check orders connectivity".into(),
+                work: LocationWork::CheckConnection {},
+            };
+            request_location_work(store, (&audit, None), &work)
+                .await
+                .expect("queue work");
+            let expires = Utc::now() + Duration::hours(1);
+            let location = CredentialScope::Location { location_id };
+            let location_token = issue_token(store, &audit, location, expires)
+                .await
+                .expect("location token");
+            let (run_id, claim_id) = (claim.request.run_id, claim.claim_id);
+            let worker = CredentialScope::Run { run_id, claim_id };
+            let worker_token = issue_token(store, &audit, worker, expires)
+                .await
+                .expect("worker token");
+            let api = start_api(store).await;
+            let client = client_builder().build().expect("HTTP client");
+            let named = |request: reqwest::RequestBuilder| match test_case.sent {
+                Some(release) => request.header("x-sqlbuild-version", release),
+                None => request,
+            };
+            let poll = LocationWorkPoll {
+                session_id,
+                target: input.target.clone(),
+                scope: LocationWorkScope::All,
+            };
+            let polled = named(
+                client
+                    .post(format!("{}/api/locations/{location_id}/work/poll", api.url))
+                    .bearer_auth(&location_token.bearer)
+                    .json(&poll),
+            )
+            .send()
+            .await
+            .expect("poll");
+            let status = polled.status().as_u16();
+            let body: Value = polled.json().await.unwrap_or(Value::Null);
+            let worker_status = named(
+                client
+                    .get(format!("{}/api/runs/{run_id}/execution", api.url))
+                    .bearer_auth(&worker_token.bearer),
+            )
+            .send()
+            .await
+            .expect("execution")
+            .status()
+            .as_u16();
+            let claimed = rows(
+                store,
+                "SELECT claim_id FROM sqb_location_work WHERE request_id=$1",
+                vec![Parameter::Id(work.request_id)],
+            )
+            .await;
+            let refusal = |key: &str| body.get(key).and_then(Value::as_str).map(str::to_owned);
+            assert_eq!(
+                (
+                    (
+                        status,
+                        refusal("code"),
+                        refusal("error"),
+                        !claimed[0]["claim_id"].is_null()
+                    ),
+                    worker_status
+                ),
+                (
+                    (
+                        test_case.expected_poll.0,
+                        test_case.expected_poll.1.map(str::to_owned),
+                        test_case.expected_poll.2.map(str::to_owned),
+                        test_case.expected_poll.3
+                    ),
+                    test_case.expected_worker_status
+                ),
+                "{}",
+                test_case.description
+            );
+            completed += 1;
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 5, "both backends run");
+}

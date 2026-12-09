@@ -380,11 +380,11 @@ impl WorkerBuild {
         &self.execution.upstream_outcomes
     }
 
-    /// Report the run's nodes the build holds back because of how upstream members' nodes ended, once, before any of them finishes; a server that predates the report is told nothing.
+    /// Report the run's nodes the build holds back because of how upstream members' nodes ended, once, before any of them finishes.
     pub fn nodes_held_back(&self, py: Python<'_>, held_back: Vec<HeldBackNode>) -> PyResult<()> {
         let mut held_back = held_back;
         held_back.retain(|node| self.in_run(&node.node_key).unwrap_or(false));
-        if held_back.is_empty() || !self.execution.accepts_skip_decisions {
+        if held_back.is_empty() {
             return Ok(());
         }
         self.worker.bind(py).get().change(
@@ -1486,11 +1486,7 @@ impl NativeOrchestrationWorker {
         let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-refused");
         owner
             .runtime
-            .block_on(
-                owner
-                    .client
-                    .report(event_id, owner.session.execution.reportable(change)),
-            )
+            .block_on(owner.client.report(event_id, change))
             .err()
     }
 
@@ -1506,7 +1502,7 @@ impl NativeOrchestrationWorker {
                     event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
                     run_id: claim.request.run_id,
                     claim_id: Some(claim.claim_id),
-                    change: owner.session.execution.reportable(change),
+                    change,
                 },
             )
         };

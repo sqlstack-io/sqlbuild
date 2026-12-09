@@ -10,6 +10,7 @@ import pytest
 from sqlbuild._native import BuildVerdicts, DiscoveredPythonNode, PythonNodeGraph, SourceEntry
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
+from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import (
     _record_scheduler_skips,
     execute_ingress_python_loader_nodes,
@@ -297,11 +298,10 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
     assert tuple(events[index].resource_id for index in (0, 2)) == test_case.expected_resource_ids
-    assert completed == [
-        accumulator.load_results_by_name["load_ingress_orders"],
-        accumulator.python_results_by_name["bypassed_task"],
-    ]
-    assert [result.skipped_because_of for result in completed] == [
+    load: LoadExecutionResult = accumulator.load_results_by_name["load_ingress_orders"]
+    bypassed: PythonNodeExecutionResult = accumulator.python_results_by_name["bypassed_task"]
+    assert completed == [load, bypassed]
+    assert [load.skipped_because_of, bypassed.skipped_because_of] == [
         "asset:prepare_ingress_orders",
         "asset:prepare_ingress_orders",
     ], "each skip names the node its hold started from, so another member reads the same root"
