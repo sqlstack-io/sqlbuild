@@ -5,7 +5,12 @@ from decimal import Decimal
 
 import pytest
 
-from sqlbuild._native import FunctionArgument, FunctionReturnColumn, InferredNullability
+from sqlbuild._native import (
+    CostContext,
+    FunctionArgument,
+    FunctionReturnColumn,
+    InferredNullability,
+)
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
@@ -38,12 +43,15 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
+from sqlbuild.runtime.observability._helpers.identity import invocation_external_context_scope
+from sqlbuild.runtime.observability.main.invocation_tags_scope import invocation_tags_scope
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryConnectErrorTestCase,
     BigQueryDmlLifecycleTestCase,
     BigQueryExecutionErrorTestCase,
     BigQueryExpressionInferenceProfileTestCase,
     BigQueryGroupReplacementTestCase,
+    BigQueryJobLabelsTestCase,
     BigQueryKeyedCursorMergeTestCase,
     BigQueryLoaderDecimalRowTestCase,
     BigQueryMergeExclusionTestCase,
@@ -1396,3 +1404,61 @@ def test_given_keyed_delta_in_a_cursor_window_when_bigquery_deletes_and_inserts_
     )
 
     assert tuple(query for query, _ in client.queries) == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryJobLabelsTestCase(
+            description="labels lower-case values and replace characters BigQuery refuses",
+            target="Prod.EU",
+            run_id="run-1",
+            resource_name="Sales.Orders",
+            expected_labels={
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "prod_eu",
+                "sqlbuild_job": "nightly",
+                "sqlbuild_run": "run-1",
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource": "sales_orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+            },
+        ),
+        BigQueryJobLabelsTestCase(
+            description="a value longer than 63 characters is cut to 63",
+            target="prod",
+            run_id="r" * 70,
+            resource_name="orders",
+            expected_labels={
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "prod",
+                "sqlbuild_job": "nightly",
+                "sqlbuild_run": "r" * 63,
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource": "orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_run_when_bigquery_submits_a_job_then_it_carries_sqlbuild_labels(
+    test_case: BigQueryJobLabelsTestCase,
+) -> None:
+    client: FakeBigQueryClient = FakeBigQueryClient(statement_type="INSERT")
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+
+    with (
+        invocation_external_context_scope(
+            external_context={"integration": {"job_name": "nightly"}}
+        ),
+        invocation_tags_scope(command="build", target=test_case.target),
+        CostContext.scope(
+            run_id=test_case.run_id, resource_type="model", resource_name=test_case.resource_name
+        ),
+    ):
+        connection.execute("INSERT INTO t SELECT 1")
+
+    assert client.job_configs[0].labels == test_case.expected_labels

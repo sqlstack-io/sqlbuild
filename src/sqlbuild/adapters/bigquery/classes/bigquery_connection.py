@@ -5,6 +5,7 @@ import threading
 import time
 from typing import Any
 
+from sqlbuild.adapters.bigquery._helpers.job_labels import job_labels
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
@@ -66,11 +67,11 @@ class _BigQueryConnection:
             deadline.enforce()
         build: ExecutionDeadline | None = current_build_deadline()
         job_location: str | None = location or self.location
-        if build is None and not query_parameters:
-            return self.client.query(sql, location=job_location)
         from google.cloud import bigquery
 
-        job_config: Any = bigquery.QueryJobConfig(query_parameters=list(query_parameters))
+        job_config: Any = bigquery.QueryJobConfig(
+            query_parameters=list(query_parameters), labels=job_labels()
+        )
         if build is not None:
             job_config.job_timeout_ms = max(1, math.ceil(build.remaining_seconds * 1000))
         return self.client.query(sql, location=job_location, job_config=job_config)

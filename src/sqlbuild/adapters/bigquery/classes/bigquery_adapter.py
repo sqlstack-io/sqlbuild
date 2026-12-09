@@ -129,6 +129,7 @@ from sqlbuild.adapters.bigquery._helpers.grants import (
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
+from sqlbuild.adapters.bigquery._helpers.job_labels import job_labels
 from sqlbuild.adapters.bigquery._helpers.relation_usage import bigquery_relation_usage
 from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
@@ -2235,6 +2236,7 @@ class BigQueryAdapter(
         destination_table: str = self._strip_identifier_quotes(destination)
         job_config: Any = bigquery.CopyJobConfig(
             write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+            labels=job_labels(),
         )
         try:
             if self._layout_differs(
@@ -2555,6 +2557,7 @@ class BigQueryAdapter(
             source_format=bigquery.SourceFormat.CSV,
             skip_leading_rows=1,
             write_disposition=write_disposition,
+            labels=job_labels(),
         )
         if csv_settings.delimiter is not None:
             job_config.field_delimiter = csv_settings.delimiter

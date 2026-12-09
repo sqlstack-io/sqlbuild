@@ -101,8 +101,8 @@ class _BigQueryClient:
         self._job: Any = job
         self._events: list[LifecycleEvent] = events
 
-    def query(self, sql: str, *, location: str | None) -> Any:
-        del sql, location
+    def query(self, sql: str, *, location: str | None, job_config: Any = None) -> Any:
+        del sql, location, job_config
         assert self._events[-1].event_type == "statement_started"
         return self._job
 
