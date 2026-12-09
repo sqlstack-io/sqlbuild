@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from sqlbuild._native import (
+    SWAP_STAGING_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
     SqlLexicalSyntax,
@@ -2624,7 +2625,7 @@ class SqlServerAdapter(
 
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
-            relation=left, name=f"{self._relation_name(left)}__swap_staging"
+            relation=left, name=f"{self._relation_name(left)}{SWAP_STAGING_RELATION_SUFFIX}"
         )
         return (
             *self.render_rename(origin=left, destination=staging),

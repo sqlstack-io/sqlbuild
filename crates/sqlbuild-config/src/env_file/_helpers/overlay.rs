@@ -1,11 +1,13 @@
 //! The overlay and marker a load of the chosen env file gives every process.
 
 use std::collections::BTreeSet;
+
+use chrono::{DateTime, SecondsFormat, Utc};
 use std::ffi::OsString;
 use std::path::Path;
 
 use sqlbuild_core::process_environment::constants::ENV_FILE_MARKER_VARIABLE;
-use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
+use sqlbuild_core::process_environment::main::environment_without_env_file::environment_without_env_file;
 use sqlbuild_core::process_environment::main::marker_json::marker_json;
 use sqlbuild_core::process_environment::models::{EnvFileMarker, EnvironmentOverlay};
 
@@ -28,45 +30,52 @@ pub(crate) fn chosen_pairs(choice: &EnvFileChoice) -> Result<ChosenPairs, EnvFil
     }
 }
 
-/// The variables a load takes and those the environment already set, sorted; `previous` names an earlier load's.
+/// Every variable the file sets, and those the inherited environment sets to another value, sorted.
 pub(crate) fn taken_variables(
     pairs: Vec<(String, String)>,
-    previous: &[String],
 ) -> (
     Vec<(OsString, OsString)>,
     BTreeSet<String>,
     BTreeSet<String>,
 ) {
+    let inherited: Vec<(OsString, OsString)> = environment_without_env_file();
     let mut set: Vec<(OsString, OsString)> = Vec::new();
     let mut names: BTreeSet<String> = BTreeSet::new();
-    let mut overridden: BTreeSet<String> = BTreeSet::new();
+    let mut differing: BTreeSet<String> = BTreeSet::new();
     for (name, value) in pairs {
         if name == ENV_FILE_MARKER_VARIABLE {
             continue;
         }
-        let earlier: bool = previous.contains(&name);
-        if !earlier && environment_var_os(&name).is_some() {
-            overridden.insert(name);
-            continue;
+        let value = OsString::from(value);
+        if inherited
+            .iter()
+            .any(|(inherited, other)| *inherited == *name && *other != value)
+        {
+            differing.insert(name.clone());
         }
-        set.push((OsString::from(&name), OsString::from(value)));
+        set.push((OsString::from(&name), value));
         names.insert(name);
     }
-    (set, names, overridden)
+    (set, names, differing)
 }
 
-/// The overlay: the variables taken, an earlier load's variables this one drops removed, and the marker.
+/// The overlay: the file's variables, an earlier load's variables this one drops removed unless inherited, and the marker.
 pub(crate) fn overlay_with_marker(
     set: Vec<(OsString, OsString)>,
     previous: Vec<String>,
     marker: &EnvFileMarker,
 ) -> EnvironmentOverlay {
+    let inherited: BTreeSet<OsString> = environment_without_env_file()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
     let mut overlay = EnvironmentOverlay {
         set,
         remove: previous
             .into_iter()
             .filter(|name| !marker.names.contains(name))
             .map(OsString::from)
+            .filter(|name| !inherited.contains(name))
             .collect(),
     };
     overlay.set.push((
@@ -76,11 +85,21 @@ pub(crate) fn overlay_with_marker(
     overlay
 }
 
+/// When the file at `path` last changed, RFC 3339 in UTC; `None` when it can't be read now.
+fn modified_time(path: &Path) -> Option<String> {
+    match std::fs::metadata(path).and_then(|metadata| metadata.modified()) {
+        Ok(modified) => {
+            Some(DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Secs, true))
+        }
+        Err(_unreadable) => None,
+    }
+}
+
 /// The marker child processes inherit, so they don't load the same file again.
 pub(crate) fn marker_for(
     (project_dir, target): (&Path, Option<&str>),
     choice: &EnvFileChoice,
-    (loaded, names, overridden): (bool, BTreeSet<String>, BTreeSet<String>),
+    (loaded, names, differing): (bool, BTreeSet<String>, BTreeSet<String>),
 ) -> EnvFileMarker {
     let canonical = project_dir
         .canonicalize()
@@ -93,7 +112,12 @@ pub(crate) fn marker_for(
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned()),
         loaded,
+        modified: choice
+            .path
+            .as_deref()
+            .filter(|_| loaded)
+            .and_then(modified_time),
         names: names.into_iter().collect(),
-        overridden: overridden.into_iter().collect(),
+        differing: differing.into_iter().collect(),
     }
 }

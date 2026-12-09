@@ -3,13 +3,22 @@ from __future__ import annotations
 import pytest
 
 from sqlbuild._native import ModelPlanEntry, SchemaDynamicColumnFamily
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
+from sqlbuild.executor.run._helpers.validation.contracts import (
+    declared_order_sql,
+    validate_runtime_contract,
+)
 from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
+    DeclaredOrderProbeTestCase,
     RuntimeContractValidationTestCase,
 )
-from tests.unit.src.sqlbuild.executor.run._helpers.helpers import build_contract_model_plan_entry
+from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
+    RecordingConnection,
+    build_contract_model_plan_entry,
+    build_recording_adapter,
+)
 
 
 @pytest.mark.parametrize(
@@ -252,3 +261,56 @@ def test_given_invalid_runtime_contract_when_validating_then_raises(
 
     assert test_case.expected_valid is False
     assert exc_info.value.code == test_case.expected_error_code
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeclaredOrderProbeTestCase(
+            description="Snowflake still renames a selected name that keeps its authored case",
+            adapter_name="snowflake",
+            declared_names=('"order_id"', "amount"),
+            inferred_names=("order_id", "amount"),
+            produced_names=("ORDER_ID", "AMOUNT"),
+            expected_probes=1,
+            expected_sql_start='SELECT "ORDER_ID" AS "order_id", "AMOUNT" FROM (',
+        ),
+        DeclaredOrderProbeTestCase(
+            description="PostgreSQL runs no probe when a quoted declared name already matches",
+            adapter_name="postgres",
+            declared_names=('"listingId"',),
+            inferred_names=("listingId",),
+            produced_names=("listingId",),
+            expected_probes=0,
+            expected_sql_start="SELECT 1",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_declared_spelling_when_ordering_then_probes_only_when_a_rename_may_be_needed(
+    test_case: DeclaredOrderProbeTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter: BaseAdapter = build_recording_adapter(test_case.adapter_name)
+    probes: list[str] = []
+
+    def query_column_names(*, connection: object, sql: str) -> tuple[str, ...]:
+        probes.append(sql)
+        return test_case.produced_names
+
+    monkeypatch.setattr(adapter, "query_column_names", query_column_names)
+    entry: ModelPlanEntry = build_contract_model_plan_entry(
+        contract_enforced=True,
+        contract_columns=tuple(
+            ColumnInfo(name=name, type="BIGINT") for name in test_case.declared_names
+        ),
+        expected_output_columns=test_case.inferred_names,
+    )
+
+    sql: str = declared_order_sql(
+        adapter=adapter, connection=RecordingConnection(), entry=entry, sql="SELECT 1"
+    )
+
+    assert (len(probes), sql.startswith(test_case.expected_sql_start)) == (
+        test_case.expected_probes,
+        True,
+    ), sql

@@ -13,6 +13,7 @@ from functools import partial
 from typing import Any
 
 from sqlbuild._native import (
+    DELTA_RELATION_SUFFIX,
     AlignedInterval,
     BackfillAction,
     CursorBounds,
@@ -102,6 +103,10 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
 )
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
+from sqlbuild.executor.run._helpers.validation.contracts import (
+    declared_order_sql,
+    require_declared_columns,
+)
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
     empty_input_rebuild_error,
@@ -112,7 +117,6 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     substitute_cursor_sentinels,
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
-from sqlbuild.executor.run.constants import DELTA_RELATION_SUFFIX
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BatchWindow,
@@ -3104,10 +3108,19 @@ def _apply_microbatch_dml(
                     if staged_rows is not None
                     else _count_microbatch_delta_rows(context=context, targets=targets)
                 )
+                if context.entry.contract_enforced:
+                    require_declared_columns(
+                        entry=context.entry, names=tuple(column.name for column in delta_columns)
+                    )
                 context.adapter.create_table_as(
                     connection=context.connection,
                     destination=targets.target_qualified,
-                    sql=f"SELECT * FROM {targets.delta_qualified}",
+                    sql=declared_order_sql(
+                        adapter=context.adapter,
+                        connection=context.connection,
+                        entry=context.entry,
+                        sql=f"SELECT * FROM {targets.delta_qualified}",
+                    ),
                     config={
                         "table_type": context.entry.table_type,
                         "physical_storage": context.entry.physical_storage,

@@ -435,7 +435,7 @@ export function timesOf(row: TreeRow): RowTimes {
 
 /**
  * Nodes that need a look: running and failed ones, and, while the run is live, waiting ones whose
- * upstream nodes in the run have all built, held only for a free slot.
+ * upstream nodes in the run have all built, ready to start.
  */
 export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge[], live: boolean, startedJobs: ReadonlySet<string> | null = null): Set<string> {
 	const status = new Map(nodes.map((n) => [n.nodeKey, n.status]));

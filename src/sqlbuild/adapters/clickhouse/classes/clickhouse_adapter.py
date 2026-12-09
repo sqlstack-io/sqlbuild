@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, ClassVar, cast
 
 from sqlbuild._native import (
+    SNAPSHOT_REBUILD_INFIX,
+    SNAPSHOT_WORK_INFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
     SqlLexicalSyntax,
@@ -139,8 +141,6 @@ from sqlbuild.adapters.clickhouse.constants import (
     OUTPUT_COLUMN_NAME_CODE,
     RELATION_NOT_FOUND_CODES,
     RELATION_SEPARATOR,
-    SNAPSHOT_REBUILD_INFIX,
-    SNAPSHOT_WORK_INFIX,
     STATE_TABLE_ENGINE_KEYWORD,
     STATE_TIMESTAMP_TYPE,
     VIEW_ENGINES,

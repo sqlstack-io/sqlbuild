@@ -58,4 +58,5 @@ pub mod sql_tree;
 pub mod target_paths;
 pub mod type_system;
 pub mod warehouse_types;
+pub mod work_relations;
 pub mod worker_stack;

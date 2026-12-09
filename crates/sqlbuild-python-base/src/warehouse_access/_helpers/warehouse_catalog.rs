@@ -1,9 +1,12 @@
-//! Bounded catalog pages use adapter inspection, never model declarations or warehouse writes.
+//! Bounded catalog pages use adapter inspection and leave out, by name, build work relations and relations they can't read.
+
+use std::collections::HashSet;
 
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
+use sqlbuild_analysis::work_relations::main::is_work_relation_name::is_work_relation_name;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     CatalogRead, WarehouseCatalogColumn, WarehouseCatalogRecord, WarehouseHistoryPage,
@@ -79,6 +82,7 @@ pub(crate) fn read_catalog(
             ],
         )?
     };
+    let mut relations: Vec<(String, Bound<'_, PyAny>, Bound<'_, PyAny>)> = Vec::new();
     for item in listed.try_iter()? {
         let item = item?;
         let (relation, key) = if schema_scoped {
@@ -87,6 +91,13 @@ pub(crate) fn read_catalog(
             (item.clone(), field(&item, "name")?)
         };
         let name: String = field(&relation, "name")?.extract()?;
+        relations.push((name, relation, key));
+    }
+    let listed_names: HashSet<String> = relations
+        .iter()
+        .map(|(name, _, _)| name.to_lowercase())
+        .collect();
+    for (name, relation, key) in relations {
         if request
             .after
             .as_ref()
@@ -100,12 +111,26 @@ pub(crate) fn read_catalog(
     selected.sort_by(|left, right| left.0.cmp(&right.0));
     let more = selected.len() > limit;
     selected.truncate(limit);
+    let next_after = if more {
+        selected.last().map(|(name, _, _)| vec![Some(name.clone())])
+    } else {
+        None
+    };
+    let (work_relations, selected): (Vec<_>, Vec<_>) = selected
+        .into_iter()
+        .partition(|(name, _, _)| is_work_relation_name(name, &listed_names));
+    let work_relations: Vec<String> = work_relations
+        .into_iter()
+        .map(|(name, _, _)| name)
+        .collect();
     if selected.is_empty() {
         return Ok(WarehouseHistoryPage {
             records: Vec::new(),
-            next_after: None,
+            next_after,
             change_token: None,
             unchanged: false,
+            skipped_relations: Vec::new(),
+            work_relations,
         });
     }
     let keys = selected.iter().map(|(_, _, key)| key);
@@ -137,26 +162,13 @@ pub(crate) fn read_catalog(
         )?
     };
     let columns = columns.cast::<PyDict>()?;
-    let next_after = if more {
-        selected.last().map(|(name, _, _)| vec![Some(name.clone())])
-    } else {
-        None
-    };
     let mut records: Vec<WarehouseHistoryRecord> = Vec::new();
+    let mut skipped_relations: Vec<String> = Vec::new();
     for (name, relation_type, key) in selected {
-        let relation_columns = columns.get_item(key)?.ok_or_else(|| {
-            PyValueError::new_err(format!(
-                "catalog relation {}{}.{name} has no readable columns (a view whose query \
-                 fails, or no privilege on a table it reads); scan incomplete",
-                request
-                    .location
-                    .database
-                    .as_ref()
-                    .map(|database| format!("{database}."))
-                    .unwrap_or_default(),
-                request.location.schema
-            ))
-        })?;
+        let Some(relation_columns) = columns.get_item(key)? else {
+            skipped_relations.push(name);
+            continue;
+        };
         let mut decoded: Vec<WarehouseCatalogColumn> = Vec::new();
         for column in relation_columns.try_iter()? {
             let column = column?;
@@ -178,5 +190,7 @@ pub(crate) fn read_catalog(
         next_after,
         change_token: None,
         unchanged: false,
+        skipped_relations,
+        work_relations,
     })
 }

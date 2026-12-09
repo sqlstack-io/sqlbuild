@@ -783,4 +783,8 @@ TABLES: dict[str, Rows] = {
     "edge__variant_values": variant_values(),
     "edge__category_links": category_links(),
     "edge__supplier_notes": supplier_notes(),
+    "edge__supplier_notes_undeclared": supplier_notes(),
 }
+
+# Sources that declare no columns, each with the declared source whose columns type its rows.
+TYPED_LIKE: dict[str, str] = {"edge__supplier_notes_undeclared": "edge__supplier_notes"}

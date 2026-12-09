@@ -97,11 +97,19 @@ test("a clone run says what it did to each object, and reruns only what didn't c
 	const summary = page.getByTestId('run-summary');
 	await expect(summary).toHaveText(`${nodes.size} nodes 1 failed 1 warning 1 copied 1 view recreated`, { useInnerText: true });
 	// Every object that ran has a bar, from the worker's own start for it, after Preparing ends.
-	const bars = gantt.locator('.track .bar:not(.prep-bar)');
+	const bars = gantt.locator('.track .bar:not(.prep-bar, .prep-step)');
 	await expect(bars).toHaveCount(nodes.size);
 	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
 	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));
 	expect(starts.filter((s) => !(s >= prepEnd)), `Preparing ends at ${prepEnd}s`).toEqual([]);
+	// The Preparing bar splits into the worker's timed steps, in order and within it, each named on hover.
+	const prepStart = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--s')));
+	const steps = gantt.getByTestId('prep-step');
+	const spans = await steps.evaluateAll((els) => els.map((el) => ['--s', '--e'].map((v) => Number(getComputedStyle(el).getPropertyValue(v)))));
+	expect(spans.length, server.tail()).toBeGreaterThanOrEqual(5);
+	expect(spans.filter(([s, e]) => !(s >= prepStart && s <= e && e <= prepEnd)), `Preparing runs ${prepStart}s to ${prepEnd}s`).toEqual([]);
+	expect(spans.map(([, e]) => e)).toEqual(spans.map(([, e]) => e).sort((a, b) => a - b));
+	await expect(gantt.locator('[data-testid=prep-step][title^="Compiled project for target prod "]')).toHaveCount(1);
 	await page.screenshot({ path: test.info().outputPath('clone-run.png') });
 
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
@@ -157,13 +165,14 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	const asked = page.waitForRequest((r) => r.method() === 'POST' && /\/plans$/.test(new URL(r.url()).pathname));
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select job:clone_job')}`);
 	await asked;
-	await expect(page.getByRole('button', { name: 'Run' })).toBeDisabled();
+	// Run can start the job before its plan arrives, behind a question.
+	await expect(page.getByRole('button', { name: 'Run before the plan finishes' })).toBeEnabled();
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job,order_payments');
 	server.resumeLocation();
 	const rows = page.getByTestId('work-plan-node');
 	await expect(rows).toHaveCount(1, { timeout: 60_000 });
 	await expect(rows).toHaveAttribute('data-node', 'model:order_payments');
-	await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
 
 	// The restarted location published again, failing the first plan; the job is planned anew on the new publication.
 	await page.getByRole('textbox', { name: 'Command' }).fill('sqb build --select job:clone_job');
@@ -181,7 +190,7 @@ test("a clone job's plan lists what its run would do to each object, and Run sta
 	await page.screenshot({ path: test.info().outputPath('clone-plan.png') });
 
 	const before = new Set((await server.runs()).map((r) => r.run_id));
-	await page.getByRole('button', { name: 'Run' }).click();
+	await page.getByRole('button', { name: 'Run', exact: true }).click();
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]+$/, { timeout: 30_000 });
 	const run = (await server.runs()).find((r) => !before.has(r.run_id))!;
 	await server.until('the planned clone to end', async () => !['queued', 'launched', 'running'].includes((await server.status(run.run_id)) ?? 'queued'));

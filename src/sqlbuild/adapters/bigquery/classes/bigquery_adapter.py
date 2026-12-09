@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar, cast
 
 from sqlbuild._native import (
+    DELETE_INSERT_RELATION_SUFFIX,
     SeedCsvSettings,
     SourceFreshnessRecord,
     SqlLexicalSyntax,
@@ -1978,7 +1979,7 @@ class BigQueryAdapter(
     ) -> tuple[str, ...]:
         if columns is None:
             quoted_target: str = self._quote_identifier_path(destination)
-            staged: str = f"{quoted_target}__delete_insert"
+            staged: str = f"{quoted_target}{DELETE_INSERT_RELATION_SUFFIX}"
             key_condition: str = " AND ".join(
                 NULL_SAFE_KEY_MATCH.format(
                     target=f"{quoted_target}.{self.render_identifier(k)}",

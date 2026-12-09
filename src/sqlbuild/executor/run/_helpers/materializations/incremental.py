@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlbuild._native import (
+    DELTA_RELATION_SUFFIX,
     CursorBounds,
     CursorType,
     IncrementalMode,
@@ -66,7 +67,6 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import (
-    DELTA_RELATION_SUFFIX,
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
     RUN_STAGING_FAILED_CODE,

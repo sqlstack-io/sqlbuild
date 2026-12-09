@@ -565,3 +565,36 @@ pub(super) struct SinkReportTestCase {
     /// Whether the interpreter is kept, and how many reports the server got.
     pub(super) expected_outcome: (bool, usize),
 }
+
+/// An env file rewritten to `file` while a location interpreter runs, and whether its next compile restarts it.
+pub(super) struct CompilerRestartTestCase {
+    pub(super) description: &'static str,
+    pub(super) file: &'static str,
+    /// How many other reloads, such as the history reader's, install the file before the compile's own.
+    pub(super) reloads_first: usize,
+    pub(super) expected_restarted: bool,
+    /// An inherited variable and the value it has afterwards.
+    pub(super) expected_inherited: (&'static str, &'static str),
+}
+
+/// A test that runs in a fresh process, so its process-wide environment overlay is its own.
+pub(super) struct FreshProcessTestCase {
+    pub(super) description: &'static str,
+    pub(super) fresh_process_test: &'static str,
+    pub(super) expected_summary: &'static str,
+}
+
+/// The lines a location's interpreter writes for one plan request, and what reaches the location from them.
+pub(super) struct PlanStepsTestCase {
+    pub(super) description: &'static str,
+    pub(super) script: &'static str,
+    pub(super) expected_steps: Vec<&'static str>,
+    pub(super) expected_error: Option<&'static str>,
+}
+
+/// The lines a group plan's interpreter writes, and the step the location reports after each.
+pub(super) struct GroupStepsTestCase {
+    pub(super) description: &'static str,
+    pub(super) reported: Vec<serde_json::Value>,
+    pub(super) expected_steps: Vec<&'static str>,
+}

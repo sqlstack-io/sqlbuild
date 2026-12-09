@@ -75,9 +75,18 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
         exit_code: None,
     };
     let mut change = finished(Some(reason_code));
-    for attempt in 1..=REFUSAL_ATTEMPTS {
+    let mut attempt: usize = 1;
+    loop {
         match client.report(event_id, change.clone()).await {
-            Err(WorkerError::OlderServer) if attempt < REFUSAL_ATTEMPTS => {
+            Err(WorkerError::OlderServer(_))
+                if matches!(
+                    change,
+                    RunChange::Finished {
+                        reason_code: Some(_),
+                        ..
+                    }
+                ) =>
+            {
                 change = finished(None);
                 continue;
             }
@@ -86,6 +95,7 @@ async fn refuse(client: &WorkerClient, error: &WorkerError, tag: &[u8]) {
                 if attempt < REFUSAL_ATTEMPTS && status.as_u16() == STORE_BUSY_STATUS => {}
             _ => return,
         }
+        attempt += 1;
         tokio::time::sleep(REFUSAL_RETRY_DELAY).await;
     }
 }

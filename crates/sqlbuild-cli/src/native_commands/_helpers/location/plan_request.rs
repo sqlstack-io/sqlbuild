@@ -86,38 +86,61 @@ fn selected_name(key: &str) -> Result<String, String> {
     }
 }
 
-/// Ask the runtime for the plan; its output becomes the plan document, a failure the report it gave.
+/// Ask the runtime for the plan, passing each step it reports to `on_step`; its output becomes the plan document, a failure the report it gave.
 pub(crate) async fn run_plan(
     runtime: &mpsc::Sender<LocationRuntimeRequest>,
     request: Value,
+    on_step: impl Fn(&Value),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<LocationPlan>, ControlError> {
+    Ok(runtime_reply(runtime, request, on_step, stopped)
+        .await?
+        .map(|reply| {
+            reply.map_or_else(
+                || without_diffs(plan_failure(PLAN_NOT_PRODUCED)),
+                |reply| reply_plan(&reply),
+            )
+        }))
+}
+
+/// Send a plan `request` to the runtime and wait for its reply, passing each `plan_progress` line it writes first to `on_progress`; `None` when stopped first, and an empty reply when the runtime failed.
+async fn runtime_reply(
+    runtime: &mpsc::Sender<LocationRuntimeRequest>,
+    request: Value,
+    on_progress: impl Fn(&Value),
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<Option<Value>>, ControlError> {
     let (reply, answer) = oneshot::channel();
+    let (progress, mut reported) = mpsc::unbounded_channel();
     runtime
         .send(LocationRuntimeRequest::Plan(LocationPlanRequest {
             request,
             reply,
-            progress: None,
+            progress,
         }))
         .await
         .map_err(|_| ControlError::Invalid("location compiler stopped".into()))?;
     tokio::pin!(stopped);
-    let answer = tokio::select! {
-        result = &mut stopped => { result?; return Ok(None); },
-        answer = answer => answer,
+    tokio::pin!(answer);
+    let answer = loop {
+        tokio::select! {
+            biased;
+            result = &mut stopped => { result?; return Ok(None); },
+            Some(step) = reported.recv() => on_progress(&step),
+            answer = &mut answer => break answer,
+        }
     };
-    let reply = match answer {
-        Ok(Ok(reply)) => reply,
+    Ok(Some(match answer {
+        Ok(Ok(reply)) => Some(reply),
         Ok(Err(error)) => {
             drop(write_output(&[(
                 Stream::Stderr,
                 &format!("Location plan failed: {error}\n"),
             )]));
-            return Ok(Some(without_diffs(plan_failure(PLAN_NOT_PRODUCED))));
+            None
         }
-        Err(_) => return Ok(Some(without_diffs(plan_failure(PLAN_NOT_PRODUCED)))),
-    };
-    Ok(Some(reply_plan(&reply)))
+        Err(_) => None,
+    }))
 }
 
 /// The plan document of one plan reply from the runtime: its output, or the failure it reported.
@@ -129,45 +152,21 @@ pub(crate) fn reply_plan(reply: &Value) -> LocationPlan {
     }
 }
 
-/// Ask the runtime for a group plan of `members` requests in one call, reporting each member it starts through `on_member`; each member's plan in order, or `None` when stopped first. A runtime failure fails every member with its report.
+/// Ask the runtime for a group plan of `members` requests in one call, passing each member it starts and each of its steps to `on_progress`; each member's plan in order, or `None` when stopped first. A runtime failure fails every member with its report.
 pub(crate) async fn run_group_plan(
     runtime: &mpsc::Sender<LocationRuntimeRequest>,
     request: Value,
-    (members, on_member): (usize, impl Fn(&Value)),
+    (members, on_progress): (usize, impl Fn(&Value)),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<Vec<LocationPlan>>, ControlError> {
-    let (reply, answer) = oneshot::channel();
-    let (progress, mut reported) = mpsc::unbounded_channel();
-    runtime
-        .send(LocationRuntimeRequest::Plan(LocationPlanRequest {
-            request,
-            reply,
-            progress: Some(progress),
-        }))
-        .await
-        .map_err(|_| ControlError::Invalid("location compiler stopped".into()))?;
-    tokio::pin!(stopped);
-    tokio::pin!(answer);
-    let answer = loop {
-        tokio::select! {
-            result = &mut stopped => { result?; return Ok(None); },
-            Some(step) = reported.recv() => on_member(&step),
-            answer = &mut answer => break answer,
-        }
-    };
-    let failed = |message: &str| vec![without_diffs(plan_failure(message)); members];
-    Ok(Some(match answer {
-        Ok(Ok(reply)) => match reply["members"].as_array() {
-            Some(replies) if replies.len() == members => replies.iter().map(reply_plan).collect(),
-            _ => failed(PLAN_NOT_PRODUCED),
-        },
-        Ok(Err(error)) => {
-            drop(write_output(&[(
-                Stream::Stderr,
-                &format!("Location plan failed: {error}\n"),
-            )]));
-            failed(PLAN_NOT_PRODUCED)
-        }
-        Err(_) => failed(PLAN_NOT_PRODUCED),
-    }))
+    Ok(runtime_reply(runtime, request, on_progress, stopped)
+        .await?
+        .map(
+            |reply| match reply.as_ref().and_then(|reply| reply["members"].as_array()) {
+                Some(replies) if replies.len() == members => {
+                    replies.iter().map(reply_plan).collect()
+                }
+                _ => vec![without_diffs(plan_failure(PLAN_NOT_PRODUCED)); members],
+            },
+        ))
 }

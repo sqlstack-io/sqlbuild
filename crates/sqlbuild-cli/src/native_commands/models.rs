@@ -360,8 +360,8 @@ pub(crate) struct LocationLoad {
 pub(crate) struct LocationPlanRequest {
     pub(crate) request: serde_json::Value,
     pub(crate) reply: tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>,
-    /// Where each `plan_progress` line the runtime writes before its reply goes, for a group plan.
-    pub(crate) progress: Option<tokio::sync::mpsc::UnboundedSender<serde_json::Value>>,
+    /// Where each `plan_progress` line the runtime writes before its reply goes: a step, or a group plan's member.
+    pub(crate) progress: tokio::sync::mpsc::UnboundedSender<serde_json::Value>,
 }
 
 /// Work for the task that owns the warm runtime interpreter.
@@ -378,6 +378,8 @@ pub(crate) struct LocationCompiler {
     pub(crate) stdin: tokio::process::ChildStdin,
     pub(crate) stdout: tokio::io::BufReader<tokio::process::ChildStdout>,
     pub(crate) python_sources: Vec<PathStamp>,
+    /// The environment the interpreter started with, the env file marker aside, sorted.
+    pub(crate) environment: Vec<(std::ffi::OsString, std::ffi::OsString)>,
     /// What this interpreter's sinks had delivered at its last check.
     pub(crate) sinks: SinkTally,
 }
@@ -439,6 +441,8 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) scan_token: Option<String>,
     /// Whether any page of the current scan delivered records.
     pub(crate) scan_delivered: bool,
+    /// Catalog relations the current scan listed but couldn't read; the server keeps their mirrored rows.
+    pub(crate) scan_skipped: Vec<String>,
     /// The server already mirrors rows of the current scan's table, per its watermark.
     pub(crate) mirror_holds_rows: bool,
     /// One warm runtime interpreter and warehouse session serve every page of a synchronization.
@@ -627,6 +631,7 @@ impl LocationMetadataSync {
             self.limit = MAX_HISTORY_PAGE_RECORDS;
             self.scan_token = None;
             self.scan_delivered = false;
+            self.scan_skipped.clear();
         } else {
             self.applied = false;
         }

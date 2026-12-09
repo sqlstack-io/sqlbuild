@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.328.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.327.0...v0.328.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077))
+
+### Features
+
+* report each step of a clone run's preparation and split the Preparing bar into them ([#2081](https://github.com/sqlstack-io/sqlbuild/issues/2081)) ([607f60b](https://github.com/sqlstack-io/sqlbuild/commit/607f60be093218aae98c462178c401ee46dc35fb))
+
+
+### Bug Fixes
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077)) ([dbdc085](https://github.com/sqlstack-io/sqlbuild/commit/dbdc085c337f7b222e627a8bf5269ce4d615fceb))
+
+## [0.327.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.326.0...v0.327.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** name the run holding a node's write claim on its timeline row ([#2080](https://github.com/sqlstack-io/sqlbuild/issues/2080)) ([939bbd2](https://github.com/sqlstack-io/sqlbuild/commit/939bbd2c1dd434ee0f1cd81ac78d9e48ccb8aa90))
+
+
+### Bug Fixes
+
+* create a contracted table in declared order when compile can't name its columns ([#2079](https://github.com/sqlstack-io/sqlbuild/issues/2079)) ([9366776](https://github.com/sqlstack-io/sqlbuild/commit/9366776b07b0318b9e10bea259b244fda31c4382))
+
+## [0.326.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.325.0...v0.326.0) (2026-12-08)
+
+
+### Features
+
+* report each plan step while a location plans, and let Run start before the plan finishes ([#2074](https://github.com/sqlstack-io/sqlbuild/issues/2074)) ([0d559dd](https://github.com/sqlstack-io/sqlbuild/commit/0d559dd74bcd776a81ce6e91fce5360f18b99686))
+
+
+### Bug Fixes
+
+* the warehouse catalog sync no longer fails on build work relations or unreadable views ([#2076](https://github.com/sqlstack-io/sqlbuild/issues/2076)) ([d0985cb](https://github.com/sqlstack-io/sqlbuild/commit/d0985cba6f89bfc9ed7fe791947a7dc05281b5d4))
+
+## [0.325.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.1...v0.325.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* a newly created table with an enforced contract follows the contract's column order rather than the query's. Custom materializations that INSERT without a column list should name their columns.
+
+### Bug Fixes
+
+* create contracted tables in their declared column order ([#2069](https://github.com/sqlstack-io/sqlbuild/issues/2069)) ([46bf469](https://github.com/sqlstack-io/sqlbuild/commit/46bf46946bfca85b91fed4c908f7511b08bac58a))
+
+## [0.324.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.324.0...v0.324.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* a worker's refused report keeps the server's reason, and always resends a failure without its reason code ([#2071](https://github.com/sqlstack-io/sqlbuild/issues/2071)) ([68f4085](https://github.com/sqlstack-io/sqlbuild/commit/68f40850b9669802c70bffe159d6eb60d8b3bd5c))
+
 ## [0.324.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.323.1...v0.324.0) (2026-12-08)
 
 

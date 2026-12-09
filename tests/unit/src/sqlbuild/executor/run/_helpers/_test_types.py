@@ -429,6 +429,17 @@ class RuntimeContractValidationTestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredOrderProbeTestCase:
+    description: str
+    adapter_name: str
+    declared_names: tuple[str, ...]
+    inferred_names: tuple[str, ...]
+    produced_names: tuple[str, ...]
+    expected_probes: int
+    expected_sql_start: str
+
+
+@dataclass(frozen=True)
 class StagedPromotionTestCase:
     description: str
     adapter_name: str

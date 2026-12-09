@@ -78,6 +78,7 @@ def build_contract_model_plan_entry(
     contract_enforced: bool,
     contract_columns: tuple[ColumnInfo, ...],
     contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...] = (),
+    expected_output_columns: tuple[str, ...] | None = None,
 ) -> ModelPlanEntry:
     entry: ModelPlanEntry = build_result_model_plan_entry()
     return ModelPlanEntry(
@@ -94,6 +95,7 @@ def build_contract_model_plan_entry(
         contract_enforced=contract_enforced,
         contract_columns=contract_columns,
         contract_dynamic_columns=contract_dynamic_columns,
+        expected_output_columns=expected_output_columns,
     )
 
 

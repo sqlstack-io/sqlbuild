@@ -35,8 +35,12 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
+use sqlbuild_python_base::invocation_phases::constants::{CONNECTED_PHASE, PLANNED_PHASE};
+use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -50,7 +54,10 @@ use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_
 use sqlbuild_python_output::build_progress::models::PlanningProgressReporter;
 use sqlbuild_python_output::result_output::main::results::format_clone_execution_json::format_clone_execution_json;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
+use sqlbuild_python_planner::planner_entries::constants::PLANNING_PHASE;
 use sqlbuild_python_planner::planner_entries::types::PhaseTimings;
+use sqlbuild_python_planner::planner_phases::constants::{CONNECTING, DISCOVERING};
+use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 const CLONE_LOGGER: &str = "sqlbuild.clone";
@@ -136,6 +143,7 @@ fn invocation<'py>(
     let style: CliStyle = CliStyle { use_color };
     let stream: Bound<'py, PyAny> = py.import("sys")?.getattr(stream)?;
     let progress: Bound<'py, PlanningProgressReporter> = progress_reporter(&stream, style)?;
+    started_step(DISCOVERING);
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
     let discovered: Bound<'py, PyAny> = if supplied.is_none() {
@@ -236,12 +244,20 @@ fn connect<'py>(
     progress
         .get()
         .start(py, &format!("Connecting to {}...", invocation.adapter_name))?;
-    let started: Instant = Instant::now();
+    let started: Instant = started_step(CONNECTING);
     let connection: Bound<'py, PyAny> = within(
         &lifecycle(py, ("clone", "clone_target_connection"))?,
         |_| invocation.adapter.call_method1("connect", (&config,)),
     )
     .map_err(|error| connection_failure(&invocation.adapter, &error))?;
+    publish_invocation_phase(
+        py,
+        &InvocationPhase {
+            count: Some(1),
+            name: Some(invocation.adapter_name.clone()),
+            ..phase_since(CONNECTED_PHASE, started)
+        },
+    )?;
     let summary: String = format!(
         "{}  ({:.2}s)",
         invocation.adapter_name,
@@ -326,12 +342,26 @@ fn clone<'py>(
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, PhaseTimings)> {
     let (pipeline, mut timings) = prepare(request, invocation, (config, connection))?;
+    let planned: usize = destination_entry_count(&pipeline)?;
+    publish_invocation_phase(
+        request.py(),
+        &InvocationPhase {
+            phase: PLANNED_PHASE,
+            duration_ms: timings
+                .iter()
+                .find(|(phase, _)| phase == PLANNING_PHASE)
+                .map(|(_, seconds)| seconds * 1000.0),
+            count: Some(i64::try_from(planned).unwrap_or(i64::MAX)),
+            name: Some(format!("{planned} selected")),
+            detail: None,
+        },
+    )?;
     let origin: String = native_field(request, "origin_target_name")?.extract()?;
     write_line(
         &invocation.stream,
         &render_clone_header(
             (&origin, &invocation.destination),
-            destination_entry_count(&pipeline)?,
+            planned,
             invocation.style,
         ),
     )?;

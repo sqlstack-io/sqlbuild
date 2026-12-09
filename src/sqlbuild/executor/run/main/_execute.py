@@ -65,7 +65,10 @@ from sqlbuild.executor.run._helpers.materializations.table_cursor import (
 from sqlbuild.executor.run._helpers.materializations.view import (
     execute_view_entry as execute_view_entry,
 )
-from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
+from sqlbuild.executor.run._helpers.validation.contracts import (
+    declared_order_sql,
+    validate_runtime_contract,
+)
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
@@ -154,13 +157,27 @@ def execute_table_entry(
     )
     if pre_hook_exit is not None:
         return pre_hook_exit
+    try:
+        resolved_sql: str = declared_order_sql(
+            adapter=adapter, connection=connection, entry=entry, sql=cursor_resolution.resolved_sql
+        )
+    except Exception as exc:
+        return build_failed_result(
+            entry=entry,
+            phase=ExecutionPhase.STAGING,
+            error=exc,
+            warnings=warnings,
+            audit_results=audit_results,
+            statement_recorder=statement_recorder,
+            hook_results=hook_results,
+        )
 
     state: TableLifecycleState = TableLifecycleState(
         warnings=warnings,
         audit_results=audit_results,
         statement_recorder=statement_recorder,
         hook_results=hook_results,
-        resolved_sql=cursor_resolution.resolved_sql,
+        resolved_sql=resolved_sql,
     )
 
     if promotion_mode == TablePromotionMode.STAGED:
