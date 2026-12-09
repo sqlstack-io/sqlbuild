@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fails when any distribution is too large for PyPI. PyPI rejects files over 100 MiB for this
 # project, and an upload that hits the limit stops part way, leaving a release half published.
-# The limit sits 5 MiB under PyPI's, so a wheel that keeps growing fails on the pull request
-# that grows it, with room left to cut its size before a release can't upload.
+# The limit sits 5 MiB under PyPI's, so a wheel that keeps growing fails a nightly build first,
+# with room left to cut its size before a release can't upload.
 set -euo pipefail
 
 limit_mib=95
