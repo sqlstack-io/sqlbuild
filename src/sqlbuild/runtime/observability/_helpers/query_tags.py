@@ -16,6 +16,7 @@ from sqlbuild.runtime.observability._helpers.identity import (
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import JSONValue
 
+_SESSION_NAME_PREFIX: str = "sqlbuild"
 _INTEGRATION_KEY: str = "integration"
 _JOB_NAME_KEY: str = "job_name"
 
@@ -59,6 +60,24 @@ def statement_tags() -> dict[str, str | int]:
     if identity is not None:
         tags["run_id"] = identity.run_id or identity.invocation_id
     return tags
+
+
+def session_name(*, user_name: str | None, limit: int) -> str:
+    """`sqlbuild-<run>` for a connection, after the name the user set, within `limit` bytes.
+
+    The user's name is shortened, never the run, so a run's sessions stay findable.
+    """
+
+    run: str | int | None = statement_tags().get("run_id")
+    tag: str = _SESSION_NAME_PREFIX if run is None else f"{_SESSION_NAME_PREFIX}-{run}"
+    tag = tag.encode()[:limit].decode(errors="ignore")
+    if not user_name:
+        return tag
+    room: int = limit - len(tag.encode()) - 1
+    if room <= 0:
+        return tag
+    kept: str = user_name.encode()[:room].decode(errors="ignore")
+    return f"{kept} {tag}"
 
 
 def _job_name(external_context: Mapping[str, JSONValue]) -> str | None:

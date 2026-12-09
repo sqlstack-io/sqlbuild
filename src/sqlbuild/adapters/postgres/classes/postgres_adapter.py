@@ -120,6 +120,8 @@ from sqlbuild.adapters.postgres._helpers.grants import (
 from sqlbuild.adapters.postgres._helpers.view_rebind import render_postgres_view_rebind
 from sqlbuild.adapters.postgres.classes.postgres_connection import _PostgresConnection
 from sqlbuild.adapters.postgres.constants import (
+    APPLICATION_NAME_BYTES,
+    APPLICATION_NAME_KEY,
     ROW_COUNT_RELATION_KINDS,
     TABLE_FUNCTION_RETURN_TYPE,
     TEMPORARY_TEST_FUNCTIONS_KEY,
@@ -129,6 +131,7 @@ from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+from sqlbuild.runtime.observability.main.session_name import session_name
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.postgres")
@@ -2200,6 +2203,10 @@ class PostgresAdapter(
         connect_config: dict[str, Any] = dict(config)
         self.temporary_test_functions = bool(
             connect_config.pop(TEMPORARY_TEST_FUNCTIONS_KEY, self.temporary_test_functions)
+        )
+        connect_config[APPLICATION_NAME_KEY] = session_name(
+            user_name=connect_config.get(APPLICATION_NAME_KEY),
+            limit=APPLICATION_NAME_BYTES,
         )
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
         return _PostgresConnection(raw_connection)

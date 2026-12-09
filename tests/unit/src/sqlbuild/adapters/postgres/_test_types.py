@@ -161,3 +161,10 @@ class RefusedBeginTestCase:
     description: str
     expected_statements: tuple[str, ...]
     expected_in_transaction: bool
+
+
+@dataclass(frozen=True)
+class PostgresApplicationNameTestCase:
+    description: str
+    config: dict[str, object]
+    expected_application_name: str
