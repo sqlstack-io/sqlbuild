@@ -65,7 +65,11 @@ test("generated client preserves native scopes, replay, path encoding, SSE and b
         if (address) { clearTimeout(timer); resolve(`http://${address[1]}`); }
       });
     });
-    const client = createControlClient({ baseUrl, headers: { Authorization: `Bearer ${bearer}` } });
+    // A location names its release on every request; the server refuses any other.
+    const release = execFileSync(executable, ["--version"], { env, encoding: "utf8" }).trim().split(" ").at(-1)!;
+    const client = createControlClient({
+      baseUrl, headers: { Authorization: `Bearer ${bearer}`, "x-sqlbuild-version": release },
+    });
     const healthPath = "/api/locations/{location_id}/health";
     const params = { path: { location_id } };
     const body: components["schemas"]["LocationHealthReport"] = {
