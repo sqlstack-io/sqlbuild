@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.328.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.327.0...v0.328.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077))
+
+### Features
+
+* report each step of a clone run's preparation and split the Preparing bar into them ([#2081](https://github.com/sqlstack-io/sqlbuild/issues/2081)) ([607f60b](https://github.com/sqlstack-io/sqlbuild/commit/607f60be093218aae98c462178c401ee46dc35fb))
+
+
+### Bug Fixes
+
+* env_file wins over inherited variables and is read for every unit of work ([#2077](https://github.com/sqlstack-io/sqlbuild/issues/2077)) ([dbdc085](https://github.com/sqlstack-io/sqlbuild/commit/dbdc085c337f7b222e627a8bf5269ce4d615fceb))
+
 ## [0.327.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.326.0...v0.327.0) (2026-12-08)
 
 
