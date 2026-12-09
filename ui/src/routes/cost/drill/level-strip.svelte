@@ -2,12 +2,12 @@
 	import type { CostPrice } from '$lib/api';
 	import HelpTip from '$lib/components/help-tip.svelte';
 	import { CREDIT_PRICE_HINT, PRICE_SOURCE_LABEL, isEstimate } from '$lib/operate/cost';
-	import { change, costTitle, count, hours, money, priceHelp, sharePct } from '../utils/format';
+	import { change, changeTitle, costTitle, count, hours, money, priceHelp, shareOf } from '../utils/format';
 	import type { Totals } from '../utils/tree';
 
 	// The level's totals as one row of facts, with the price and where it came from.
 	let { totals, days, whole, price }: { totals: Totals; days: number; whole: number; price: CostPrice | null } = $props();
-	const c = $derived(change(totals.credits, totals.previous));
+	const c = $derived(change(totals.credits, totals.previous, price));
 </script>
 
 <dl class="strip">
@@ -15,8 +15,11 @@
 		<dt>Cost · {days} days</dt>
 		<dd><strong>{money(totals.credits, price)}</strong>{#if isEstimate(price?.source)}<small class="est" title="Priced at the list price: an estimate">est.</small>{/if}</dd>
 	</div>
-	<div><dt>Share of total</dt><dd>{sharePct(totals.credits, whole)}</dd></div>
-	<div title="{money(totals.previous, price)} in the {days} days before"><dt>Change</dt><dd class={c?.tone}>{c?.text ?? '—'}</dd></div>
+	<div title={changeTitle(totals.credits, totals.previous, price, days)}>
+		<dt>vs previous {days} days</dt>
+		<dd>{#if c}<span class={c.tone}>{c.delta}</span><small>({c.note})</small>{:else}—{/if}</dd>
+	</div>
+	{#if totals.credits < whole}<div><dt>% of total</dt><dd>{shareOf(totals.credits, whole).text}</dd></div>{/if}
 	<div><dt>Runs</dt><dd>{count(totals.runs)}</dd></div>
 	<div><dt>Queries</dt><dd>{count(totals.queries)}</dd></div>
 	<div><dt>Models</dt><dd>{count(totals.models)}</dd></div>
@@ -41,6 +44,6 @@
 	small { margin-left: 6px; color: var(--muted-foreground); font-size: 11.5px; font-weight: 400; }
 	small.est { color: var(--sb-warning); }
 	.big strong { font-size: 24px; letter-spacing: -0.02em; line-height: 1; }
-	dd.up { color: var(--sb-warning); }
-	dd.down { color: var(--sb-success); }
+	.up { color: var(--sb-warning); }
+	.down { color: var(--sb-success); }
 </style>

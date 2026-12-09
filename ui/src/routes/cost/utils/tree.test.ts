@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CostFact } from '$lib/api';
-import { MANUAL, folderIds, indexCost, type Level } from './tree';
+import { MANUAL, folderIds, indexCost, movers, type DrillRow, type Level, type Sort } from './tree';
 
 const fact = (job: string | null, nodeKey: string, folder: string, credits: number, runs = 2): CostFact => ({
 	job,
@@ -73,5 +73,25 @@ describe('the cost tree', () => {
 		]);
 		// Row ids are the path of ids from the level down, as the tree draws them.
 		expect(folderIds('staging/orders/web', 'staging')).toEqual(['/folder:staging/orders', '/folder:staging/orders/folder:staging/orders/web']);
+	});
+
+	it('ranks the biggest movers by dollars either way, leaving out rows that did not move', () => {
+		const row = (key: string, credits: number, previous: number): DrillRow => ({ kind: 'job', key, label: key, deeper: true, job: key, folder: null, credits, previous, seconds: 0, runs: 0, queries: 0, models: 0 });
+		expect(movers([row('a', 10, 9), row('b', 1, 8), row('c', 5, 5), row('d', 4, 0)]).map((r) => r.key)).toEqual(['b', 'd', 'a']);
+	});
+
+	it('sorts every level of the tree by any column, either way', () => {
+		const order = (sort: Sort, open = new Set<string>()) => index.rows(root, open, 25, sort).map((r) => ('row' in r ? `${r.depth}:${r.row.label}` : 'more'));
+		// Per run: nightly 9/2, by hand 0.5/1, hourly 1/24 — not the cost order.
+		expect(order({ by: 'perRun', asc: false })).toEqual(['0:nightly', '0:By hand or CLI', '0:hourly']);
+		expect(order({ by: 'runs', asc: false })).toEqual(['0:hourly', '0:nightly', '0:By hand or CLI']);
+		// Change is signed: rises first, or drops first ascending.
+		expect(order({ by: 'change', asc: true })).toEqual(['0:By hand or CLI', '0:hourly', '0:nightly']);
+		// Rows opened under a row are sorted too.
+		expect(order({ by: 'name', asc: true }, new Set(['/job:nightly']))).toEqual(['0:By hand or CLI', '0:hourly', '0:nightly', '1:revenue', '1:staging']);
+		expect(order({ by: 'name', asc: false }, new Set(['/job:nightly']))).toEqual(['0:nightly', '1:staging', '1:revenue', '0:hourly', '0:By hand or CLI']);
+		// A limit still hides the cheapest models, whatever the order: stg_orders costs most, so it stays.
+		const flat = { by: 'job' as const, job: 'nightly', folder: null, flat: true };
+		expect(index.rows(flat, new Set(), 1, { by: 'name', asc: true }).map((r) => ('more' in r ? `+${r.more}` : r.row.label))).toEqual(['stg_orders', '+2']);
 	});
 });
