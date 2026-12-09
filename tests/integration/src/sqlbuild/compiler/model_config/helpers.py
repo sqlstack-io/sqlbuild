@@ -145,6 +145,7 @@ MODEL_CONFIG_PROJECT: dict[str, str] = {
 
 LATER_VALIDATION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"is missing argument '[^']+' for generic audit '[^']+'$"),
+    re.compile(r"audit '[^']+' argument '[^']+' must be a non-empty list of column names$"),
     re.compile(r"passes argument '[^']+', which the audit's SQL in .+ never uses; remove .+$"),
     re.compile(r"column '[^']+' migrate_from must name one column of the model's existing table$"),
     re.compile(

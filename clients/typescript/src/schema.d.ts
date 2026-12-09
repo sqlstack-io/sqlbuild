@@ -2706,6 +2706,8 @@ export interface components {
             logout_url?: string | null;
             /** @description The signed-in person's own UI preferences. */
             preferences: components["schemas"]["PersonPreferences"];
+            /** @description The running SQLBuild version, the same on a server and on `sqb dev`. */
+            version: string;
         };
         /**
          * @description Which kind of control database failure an error is; the sentence people read follows from it.

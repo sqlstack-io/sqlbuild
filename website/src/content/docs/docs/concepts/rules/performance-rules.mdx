@@ -85,6 +85,8 @@ The Rule compares the unique keys SQLBuild knows from each relation's declaratio
 | Declaration | Key |
 |---|---|
 | A column with `nullable false` (or a `not_null` audit) and a `unique` audit | That column |
+| A model-level `unique (columns [...])` whose columns are all `nullable false` or have a `not_null` audit | Those columns |
+| A [primary key](/docs/concepts/models/keys) | Its columns |
 | An incremental model with `unique_key` and the `merge` strategy | The `unique_key` columns |
 | A seed whose file holds at most one data row | No columns |
 

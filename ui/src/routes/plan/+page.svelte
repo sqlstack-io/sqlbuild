@@ -1189,6 +1189,21 @@
 		flex: 1;
 		font-size: 12.5px;
 	}
+	/* Phones: the footer's message takes its own line above the job and the Run button. */
+	@media (max-width: 767px) {
+		.foot {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: 8px 14px;
+			padding: 10px 16px;
+		}
+		.why {
+			flex-basis: 100%;
+		}
+		.why:empty {
+			display: none;
+		}
+	}
 	code,
 	.mono {
 		font-family: var(--font-mono);

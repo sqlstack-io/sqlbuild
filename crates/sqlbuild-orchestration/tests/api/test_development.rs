@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin};
+use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
 use crate::credentials::main::identities::development_person::development_person;
 use crate::credentials::main::locations::development_location::development_location;
 use crate::credentials::main::locations::location_named::location_named;
@@ -17,7 +17,7 @@ use crate::snapshots::main::{
 };
 use crate::store::main::migrate_store::migrate_store;
 
-use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
+use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::DevelopmentTestCase;
 use crate::credentials::tests::helpers::location_state;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
@@ -119,7 +119,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                     .expect("retained development person"),
                 person
             );
-            let api = start_api_with_authentication(
+            let api = start_api_with_facts(
                 store,
                 ApiAuthentication {
                     login: HumanLogin::Development(DevelopmentScope {
@@ -131,6 +131,10 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                         listens_beyond_loopback: false,
                     }),
                     ..ApiAuthentication::default()
+                },
+                ServerFacts {
+                    version: "9.8.7".into(),
+                    ..ServerFacts::default()
                 },
             )
             .await;
@@ -146,6 +150,7 @@ fn given_development_when_defaults_publish_then_identity_audit_and_trigger_pause
                 .await
                 .expect("bootstrap body");
             assert_eq!(bootstrap["login_mode"], "disabled", "{bootstrap}");
+            assert_eq!(bootstrap["version"], "9.8.7", "{bootstrap}");
             assert_eq!(
                 bootstrap["access"]["principal_id"],
                 person.to_string(),

@@ -91,6 +91,7 @@ export function parseLocationKey(key: string): { locationId: string; target: str
 export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 	const authMode: AuthMode = wire.login_mode;
 	return {
+		serverVersion: wire.version,
 		authMode,
 		...(wire.logout_url ? { logoutUrl: wire.logout_url } : {}),
 		user: { kind: 'user', name: wire.access.name, displayName: wire.display_name ?? wire.access.name },

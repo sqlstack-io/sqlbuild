@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
@@ -165,7 +166,7 @@ async fn freeze(
     Ok((transaction, (context, frozen)))
 }
 
-/// What a rerun of `selection` builds and writes; a janitor rerun claims its source's whole target again. `selection`, for a build with the functions its nodes call, which every build of them plans, and the source run's writers among them and, for a build, every source they load.
+/// What a rerun of `selection` builds and writes; a janitor rerun claims its source's whole target again. `selection`, for a build with the functions its nodes call that the source run writes, or for a group the functions its pinned members select, which a build of them plans, and the source run's writers among them and, for a build, every source they load.
 pub(crate) async fn rerun_scope(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -174,8 +175,14 @@ pub(crate) async fn rerun_scope(
     if source.command == RunCommand::Janitor {
         return Ok((transaction, (selection.clone(), source.write_set.clone())));
     }
+    let (transaction, allowed) = rerun_allowed(transaction, source).await?;
     let selection: BTreeSet<String> = if source.command == RunCommand::Build {
-        needed_functions(&transaction.store, source.snapshot_id, selection).await?
+        needed_functions(
+            &transaction.store,
+            source.snapshot_id,
+            (selection, &allowed),
+        )
+        .await?
     } else {
         selection.clone()
     };
@@ -196,4 +203,22 @@ pub(crate) async fn rerun_scope(
         );
     }
     Ok((transaction, (selection, write_set)))
+}
+
+/// The nodes a rerun of `source` may add: its write set, or for a group, whose write set is empty and whose selection a rerun narrows, the selection the group pins in its snapshot.
+async fn rerun_allowed(
+    transaction: ControlTransaction,
+    source: &RunRequest,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    if source.kind != RunKind::JobGroup {
+        return Ok((transaction, source.write_set.clone()));
+    }
+    let (transaction, mut frozen) = frozen_definitions(transaction, [source.snapshot_id]).await?;
+    let definitions = frozen.take(source.snapshot_id)?;
+    let group = source
+        .job_key
+        .as_ref()
+        .and_then(|name| definitions.groups.get(name))
+        .ok_or_else(|| ControlError::Invalid("group is absent from the pinned snapshot".into()))?;
+    Ok((transaction, group.job.selection.clone()))
 }

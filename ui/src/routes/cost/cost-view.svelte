@@ -216,9 +216,11 @@
 	<span class="count">{count(topRows)} {topRows === 1 ? 'row' : 'rows'}</span>
 	<!-- The demo's recording holds the daily cost of the rows the page opens on; a deeper row's just has no trend there. -->
 	{#if series.failed && !DEMO}<span class="failed" role="alert">Daily cost failed to load: {series.failed}</span>{/if}
-	<span class="spacer"></span>
-	<Button variant="ghost" size="sm" onclick={() => (opened = { at: levelKey, ids: new Set(index.ids(level, 2)) })}>Expand all</Button>
-	<Button variant="ghost" size="sm" disabled={!open.size} onclick={() => (opened = { at: levelKey, ids: new Set() })}>Collapse all</Button>
+	<!-- One group, so on a narrow screen both buttons move to the next line together. -->
+	<span class="tree-actions">
+		<Button variant="ghost" size="sm" onclick={() => (opened = { at: levelKey, ids: new Set(index.ids(level, 2)) })}>Expand all</Button>
+		<Button variant="ghost" size="sm" disabled={!open.size} onclick={() => (opened = { at: levelKey, ids: new Set() })}>Collapse all</Button>
+	</span>
 </div>
 <div class="table-area">
 	<DrillTable price={read.price} total={read.credits} {days} {scale} {rows} {sort} onsort={sortBy} name={levelName} {hrefOf} moreHref={inJob ? () => href(selection.select, { flat: '1' }) : undefined} ontoggle={toggle} selected={modelKey} {trend} onadd={DEMO ? undefined : add} {dayTitle} onwindow={(r) => (range = r)} onfollow={follow} empty={refused ? 'No nodes selected.' : 'No cost in this period.'} />
@@ -278,7 +280,9 @@
 	.tree-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 45px; padding: 6px 20px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12.5px; }
 	.count { margin-left: 4px; }
 	.failed { color: var(--sb-error); }
-	.spacer { flex: 1; }
+	.tree-actions { display: flex; gap: 10px; margin-left: auto; }
+	/* At phone width the bar's padding and gaps shrink, so the top-level bar fits one line. */
+	@media (max-width: 767px) { .tree-bar { gap: 6px 8px; padding: 6px 16px; } }
 	.table-area { position: relative; display: flex; min-height: 0; flex: 1; flex-direction: column; }
 	.drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--card); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.25); }
 	.resize { position: absolute; top: 0; bottom: 0; left: -3px; z-index: 2; width: 6px; cursor: col-resize; }

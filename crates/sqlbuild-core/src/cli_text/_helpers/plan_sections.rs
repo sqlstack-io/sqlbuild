@@ -727,12 +727,7 @@ pub(crate) fn seed_lines(report: &PlanTextReport) -> Vec<String> {
 
 /// `Audits (N)`: the audits selected by name, which run whether or not their targets build.
 pub(crate) fn audit_lines(report: &PlanTextReport) -> Vec<String> {
-    if report.audits.is_empty() {
-        return Vec::new();
-    }
-    section_lines("Audits", &report.audits, &report.display, |audit| {
-        vec![format!("  {audit}")]
-    })
+    name_section_lines("Audits", &report.audits, &report.display)
 }
 
 /// `Audits not run (N)`: end-of-build audits that read something the target doesn't have, each naming what.
@@ -756,6 +751,23 @@ pub(crate) fn not_run_audit_lines(report: &PlanTextReport) -> Vec<String> {
             )]
         },
     )
+}
+
+/// `Registered for this connection (N)`: Python functions the adapter keeps per connection, which the build registers on each without creating or claiming them.
+pub(crate) fn connection_function_lines(report: &PlanTextReport) -> Vec<String> {
+    name_section_lines(
+        "Registered for this connection",
+        &report.connection_functions,
+        &report.display,
+    )
+}
+
+/// A section listing one name per row, or nothing when there are none.
+fn name_section_lines(title: &str, names: &[String], display: &DisplayLimit) -> Vec<String> {
+    if names.is_empty() {
+        return Vec::new();
+    }
+    section_lines(title, names, display, |name| vec![format!("  {name}")])
 }
 
 /// `Full refresh (N)` with one count row per materialization label, most common first.

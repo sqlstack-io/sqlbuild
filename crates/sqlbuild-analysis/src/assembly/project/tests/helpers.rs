@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::LazyLock;
 
 use sqlbuild_model_config::templates::models::Scalar;
 
@@ -6,6 +7,7 @@ use crate::assembly::project::_helpers::deps::audit_deps;
 use crate::assembly::project::_helpers::syntax::syntax_valid;
 use crate::assembly::project::_helpers::targets::{managed_source, seed_target};
 use crate::assembly::project::_helpers::templates::TemplateInputs;
+use crate::assembly::project::errors::AssemblyError;
 use crate::assembly::project::main::check_sql_syntax::check_sql_syntax;
 use crate::assembly::project::models::{
     AuditFacts, InputRead, Namespace, OpaqueRender, OpaqueVariable, Reference, SeedDefaults,
@@ -13,6 +15,10 @@ use crate::assembly::project::models::{
 };
 use crate::assembly::project::tests::test_types::{ExpectedNamespace, SeedSpec};
 use crate::assembly::project::types::ObjectKey;
+
+/// The run the test templates read: id `run_7` on target `dev`.
+static RUN: LazyLock<(Option<String>, Option<String>)> =
+    LazyLock::new(|| (Some("run_7".to_owned()), Some("dev".to_owned())));
 
 /// `(database, schema, loader schema)` of a selected target.
 type TargetSpec = (
@@ -37,6 +43,15 @@ pub(crate) fn seed(
     defaults: ExpectedNamespace,
     target: Option<TargetSpec>,
 ) -> Option<Namespace> {
+    seed_outcome(seed, defaults, target).ok()
+}
+
+/// The seed's namespace, or the error resolving it.
+pub(crate) fn seed_outcome(
+    seed: SeedSpec,
+    defaults: ExpectedNamespace,
+    target: Option<TargetSpec>,
+) -> Result<Namespace, AssemblyError> {
     let (name, database, schema) = seed;
     let (default_database, default_schema, seed_database, seed_schema) = defaults;
     seed_target(
@@ -55,7 +70,6 @@ pub(crate) fn seed(
         target.map(namespace_target).as_ref(),
         &template_inputs(&variables()),
     )
-    .ok()
 }
 
 /// The seed's namespace with `environment` set, and the reads its templates made.
@@ -68,6 +82,7 @@ pub(crate) fn seed_reads(
     let inputs = TemplateInputs {
         variables: &variables,
         environment,
+        run: &RUN,
         reads: RefCell::new(Vec::new()),
     };
     let resolved = seed_target(
@@ -160,6 +175,7 @@ fn template_inputs(variables: &[(String, Variable)]) -> TemplateInputs<'_> {
     TemplateInputs {
         variables,
         environment: &[],
+        run: &RUN,
         reads: RefCell::new(Vec::new()),
     }
 }

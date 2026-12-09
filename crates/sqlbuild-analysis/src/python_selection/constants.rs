@@ -44,6 +44,10 @@ pub(crate) const PATH_ROOT_ERROR: &str =
     "path selectors require an explicit root: use 'sql/models/' or 'python/nodes/'";
 pub(crate) const UNIT_TEST_ONLY_TEST_AND_BUILD: &str =
     "only `sqb test` and `sqb build` accept unit-test selectors";
-/// Codes `sqb check` ignores for an exclude token that matches no Python node.
-pub(crate) const IGNORED_EXCLUDE_CODES: [&str; 3] =
-    [UNKNOWN_NAME_CODE, UNKNOWN_TAG_CODE, UNKNOWN_PATH_CODE];
+/// Codes `sqb check` ignores for an exclude token that matches no Python node, such as `kind:udf`.
+pub(crate) const IGNORED_EXCLUDE_CODES: [&str; 4] = [
+    UNKNOWN_NAME_CODE,
+    UNKNOWN_TAG_CODE,
+    UNKNOWN_PATH_CODE,
+    UNMAPPED_KIND_CODE,
+];

@@ -196,7 +196,12 @@ async fn version_fit(
         ));
     }
     let selection: BTreeSet<String> = if request.command == RunCommand::Build {
-        needed_functions(&transaction.store, snapshot_id, &request.selection).await?
+        needed_functions(
+            &transaction.store,
+            snapshot_id,
+            (&request.selection, &job.selection),
+        )
+        .await?
     } else {
         request.selection.clone()
     };

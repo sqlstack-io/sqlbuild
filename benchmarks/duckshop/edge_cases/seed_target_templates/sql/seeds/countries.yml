@@ -1,0 +1,8 @@
+seeds:
+  - name: countries
+    description: Countries with a quoted header, placed by a target schema template of seed context.
+    columns:
+      - name: code
+        type: VARCHAR
+      - name: label
+        type: VARCHAR

@@ -467,6 +467,8 @@ pub struct PlanTextReport {
     pub audits: Vec<String>,
     /// End-of-build audits that won't run, each with the reads that don't exist in the target, sorted.
     pub audits_not_run: Vec<(String, Vec<String>)>,
+    /// Python functions the build registers on each of its connections without creating or claiming them, sorted.
+    pub connection_functions: Vec<String>,
 }
 
 /// The structural kind of a rendered plan line.

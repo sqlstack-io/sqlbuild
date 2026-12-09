@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.333.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.332.0...v0.333.0) (2026-12-09)
+
+
+### Features
+
+* **ui:** the demo's logo leads back to sqlbuild.com ([#2105](https://github.com/sqlstack-io/sqlbuild/issues/2105)) ([e81c0c9](https://github.com/sqlstack-io/sqlbuild/commit/e81c0c9e623fce0d4fd7f2054d4eb5a20e8314ca))
+
+
+### Bug Fixes
+
+* a build creates only the functions its selected nodes call, and exclude applies last ([#2083](https://github.com/sqlstack-io/sqlbuild/issues/2083)) ([2abfb2d](https://github.com/sqlstack-io/sqlbuild/commit/2abfb2d89d1058d1c331b40f98b95301f527a2a4))
+* **ui:** check, trigger and job pages fit a phone screen ([#2108](https://github.com/sqlstack-io/sqlbuild/issues/2108)) ([6d295f5](https://github.com/sqlstack-io/sqlbuild/commit/6d295f5a955f52bc16e9eb7cc271a43c9f9c1215))
+* **ui:** Runs filter help and Cost's toolbar fit a phone screen ([#2110](https://github.com/sqlstack-io/sqlbuild/issues/2110)) ([7515700](https://github.com/sqlstack-io/sqlbuild/commit/7515700cffcd72502ad323235c9590fe37f55712))
+* **ui:** Settings, Changes, Plan and catalog pages fit a phone screen ([#2109](https://github.com/sqlstack-io/sqlbuild/issues/2109)) ([5afe007](https://github.com/sqlstack-io/sqlbuild/commit/5afe007949a9a6f17d1495153dd0e8fbfd085ed6))
+* **ui:** the run timeline fits a phone screen ([#2107](https://github.com/sqlstack-io/sqlbuild/issues/2107)) ([cae786e](https://github.com/sqlstack-io/sqlbuild/commit/cae786eb981a7c44b7392edf89b4a7a7231280c0))
+
+## [0.332.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.331.0...v0.332.0) (2026-12-09)
+
+
+### Features
+
+* set run_tests per target and project ([9fe33f6](https://github.com/sqlstack-io/sqlbuild/commit/9fe33f68b6089e7d201c1e1a3230845a889ced40))
+* **ui:** cost page shows dollar change, one share, daily bars and biggest movers ([#2100](https://github.com/sqlstack-io/sqlbuild/issues/2100)) ([5b7383f](https://github.com/sqlstack-io/sqlbuild/commit/5b7383f82fb8c296a61c11659772ef5a42aebff6))
+* **ui:** show the running SQLBuild version and SQLStack in the sidebar ([#2099](https://github.com/sqlstack-io/sqlbuild/issues/2099)) ([3489413](https://github.com/sqlstack-io/sqlbuild/commit/348941335b94f2f14cb0072a03a437ebfaf5db7b))
+
+
+### Bug Fixes
+
+* adding a [settings] key or changing run_tests no longer makes sqb test --since select every test ([9fe33f6](https://github.com/sqlstack-io/sqlbuild/commit/9fe33f68b6089e7d201c1e1a3230845a889ced40))
+* **ui:** the demo's cost days end on the visitor's day ([#2102](https://github.com/sqlstack-io/sqlbuild/issues/2102)) ([d48811a](https://github.com/sqlstack-io/sqlbuild/commit/d48811ad80558ee72481aa7cf9f25a2351f14314))
+
 ## [0.331.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.330.0...v0.331.0) (2026-12-09)
 
 

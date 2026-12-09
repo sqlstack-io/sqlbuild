@@ -335,6 +335,31 @@
 	.inspector-panel {
 		height: 100%;
 	}
+	/* Phones: the details open as a sheet over the bottom of the graph, at full width, and can't be dragged wider. */
+	@media (max-width: 767px) {
+		.inspector-panel {
+			position: absolute;
+			z-index: 20;
+			right: 0;
+			bottom: 0;
+			left: 0;
+			width: auto !important;
+			height: 55%;
+			border-top: 1px solid var(--border);
+			border-radius: 8px 8px 0 0;
+			overflow: hidden;
+			box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.25);
+		}
+		.inspector-panel > aside {
+			border-left: 0;
+		}
+		.sb-inspector-handle {
+			display: none;
+		}
+		.sql-drawer {
+			width: 100%;
+		}
+	}
 	/* inspector resize handle */
 	.sb-inspector-handle::after {
 		content: '';

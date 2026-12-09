@@ -1687,7 +1687,7 @@ pub struct RelationKeyRow {
     pub has_cursor: bool,
     pub unique_key: Option<Vec<String>>,
     pub columns: Vec<(String, Vec<String>, bool)>,
-    pub audits: Vec<(String, Option<String>)>,
+    pub audits: Vec<(String, Vec<String>)>,
 }
 
 impl<'py> pyo3::FromPyObject<'_, 'py> for RelationKeyRow {
