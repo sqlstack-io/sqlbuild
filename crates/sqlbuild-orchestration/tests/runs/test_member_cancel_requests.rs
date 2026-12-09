@@ -401,7 +401,10 @@ fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_p
     ]);
     let expected_group = (
         RunStatus::Cancelled,
-        "staging_job cancelled by orders-admin: The customer extract is wrong",
+        "staging_job cancelled by orders-admin: The customer extract is wrong; \
+         inventory_job was skipped: skipped because staging_job was cancelled by orders-admin: The customer extract is wrong; \
+         marts_job was blocked: worker finished; \
+         products_job was blocked: worker finished",
     );
     let test_cases = [
         CancelledUpstreamTestCase {

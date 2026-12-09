@@ -128,11 +128,11 @@ pub(crate) fn cancelled_members(group: &JobGroupContext) -> Vec<JobGroupMember<'
 }
 
 /// How a settled group ends. A cancel of the group ends it cancelled; a failed member fails it, as does a cancelled one that failed earlier in the group run (`earlier_failure`); otherwise a cancelled member, and what it held back, ends it cancelled; then a warning warns it.
-pub(crate) fn group_verdict<'a>(
-    group: &'a JobGroupContext,
+pub(crate) fn group_verdict(
+    group: &JobGroupContext,
     (outcomes, facts): (&BTreeSet<String>, &GroupNodeFacts),
     earlier_failure: bool,
-) -> GroupVerdict<'a> {
+) -> GroupVerdict {
     let bad = group
         .members()
         .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
@@ -154,7 +154,7 @@ pub(crate) fn group_verdict<'a>(
     } else if bad && (failed || cancelled.is_empty()) {
         GroupVerdict::Failed
     } else if bad {
-        GroupVerdict::MembersCancelled(cancelled)
+        GroupVerdict::MembersCancelled
     } else if outcomes.contains("warn")
         || group
             .members()
@@ -164,24 +164,6 @@ pub(crate) fn group_verdict<'a>(
     } else {
         GroupVerdict::Success
     }
-}
-
-/// A group ended by cancelled members names each cancel and who asked, from the cancel requests `found`.
-pub(crate) fn members_cancelled_reason(
-    cancelled: &[JobGroupMember<'_>],
-    found: &BTreeMap<Uuid, Cancellation>,
-) -> String {
-    cancelled
-        .iter()
-        .map(|member| {
-            let job = member.job_key;
-            found.get(&member.run_id).map_or_else(
-                || format!("{job} cancelled"),
-                |cancel| format!("{job} {}", cancel.by()),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
 }
 
 /// The audit failures the group's members ignored between them, when there were any.
@@ -201,10 +183,10 @@ pub(crate) fn ignored_audit_failures(group: &JobGroupContext) -> Option<u32> {
 }
 
 /// The change that ends the group run with its verdict's outcome and `reason`.
-pub(crate) fn group_finished(verdict: &GroupVerdict<'_>, reason: String) -> RunChange {
+pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChange {
     let (outcome, reason_code) = match verdict {
         GroupVerdict::Failed => (RunOutcome::Failed, Some(RunReasonCode::MemberFailed)),
-        GroupVerdict::Cancelled | GroupVerdict::MembersCancelled(_) => {
+        GroupVerdict::Cancelled | GroupVerdict::MembersCancelled => {
             (RunOutcome::Cancelled, Some(RunReasonCode::Cancelled))
         }
         GroupVerdict::Warn => (RunOutcome::Warn, None),

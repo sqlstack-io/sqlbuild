@@ -312,7 +312,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 (parent.status, parent.status_reason.as_deref()),
                 (
                     test_case.expected_status,
-                    Some("all group children have durable terminal outcomes")
+                    Some("the group was cancelled by test-operator: Cancel the group")
                 ),
                 "{}: a cancel of the group ends it, not the cancels it sent its members",
                 test_case.description

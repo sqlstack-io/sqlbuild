@@ -208,13 +208,16 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
 #[test]
 fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_them_then_it_skips_naming_the_root_and_only_a_failure_blocks_it()
  {
+    use crate::credentials::models::DefaultRole;
     use crate::runs::main::execution::run_execution::run_execution;
     use crate::runs::main::execution::run_verdict::run_verdict;
+    use crate::runs::models::HeldBackKind;
     use crate::runs::models::RunChange;
     use crate::runs::tests::retry_helpers::{
         claim_ready, report, run_record, start_group_case, view_only,
     };
     use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
+    use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 
     const SKIPPED_CHAIN: &[ChainNode] = &[
         (
@@ -230,6 +233,16 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
         ("customers", NodeOutcome::NotRun, None, None),
         ("inventory", NodeOutcome::Skipped, Some("customers"), None),
         ("products", NodeOutcome::Skipped, Some("inventory"), None),
+    ];
+    const BUILT_CHAIN: &[ChainNode] = &[
+        (
+            "customers",
+            NodeOutcome::Skipped,
+            None,
+            Some("production only"),
+        ),
+        ("inventory", NodeOutcome::Success, None, None),
+        ("products", NodeOutcome::Success, None, None),
     ];
     const SHORT_CHAIN: &[ChainNode] = &[
         (
@@ -248,6 +261,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (SKIPPED_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "customers")],
             expected_intended: &[("customers", Some("production only"))],
+            expected_held_back: Some((
+                "chain_job",
+                HeldBackKind::Skipped,
+                &["customers", "inventory", "products", "orders"],
+            )),
             expected_orders: RunStatus::Success,
         },
         SkipRootsTestCase {
@@ -257,6 +275,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (SKIPPED_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "customers")],
             expected_intended: &[("customers", Some("production only"))],
+            expected_held_back: Some((
+                "chain_job",
+                HeldBackKind::Skipped,
+                &["customers", "inventory", "products", "orders"],
+            )),
             expected_orders: RunStatus::Success,
         },
         SkipRootsTestCase {
@@ -266,6 +289,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (NOT_RUN_CHAIN, RunOutcome::Failed),
             expected_skipped: &[("orders", "customers")],
             expected_intended: &[],
+            expected_held_back: Some((
+                "chain_job",
+                HeldBackKind::Failure,
+                &["customers", "inventory", "products", "orders"],
+            )),
             expected_orders: RunStatus::Blocked,
         },
         SkipRootsTestCase {
@@ -275,7 +303,32 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (NOT_RUN_CHAIN, RunOutcome::Failed),
             expected_skipped: &[("orders", "customers")],
             expected_intended: &[],
+            expected_held_back: Some((
+                "chain_job",
+                HeldBackKind::Failure,
+                &["customers", "inventory", "products", "orders"],
+            )),
             expected_orders: RunStatus::Blocked,
+        },
+        SkipRootsTestCase {
+            description: "SQLite: nodes another member built stop a skip made on purpose, as in one build",
+            backend: Backend::Sqlite,
+            case: "member_skip_chain.json",
+            chain: (BUILT_CHAIN, RunOutcome::Success),
+            expected_skipped: &[],
+            expected_intended: &[],
+            expected_held_back: None,
+            expected_orders: RunStatus::Success,
+        },
+        SkipRootsTestCase {
+            description: "PostgreSQL: nodes another member built stop a skip made on purpose, as in one build",
+            backend: Backend::Postgres,
+            case: "member_skip_chain.json",
+            chain: (BUILT_CHAIN, RunOutcome::Success),
+            expected_skipped: &[],
+            expected_intended: &[],
+            expected_held_back: None,
+            expected_orders: RunStatus::Success,
         },
         SkipRootsTestCase {
             description: "SQLite: a failure beside a skip made on purpose wins",
@@ -284,6 +337,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (SHORT_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "products")],
             expected_intended: &[],
+            expected_held_back: Some((
+                "products_job",
+                HeldBackKind::Failure,
+                &["products", "orders"],
+            )),
             expected_orders: RunStatus::Blocked,
         },
         SkipRootsTestCase {
@@ -293,6 +351,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             chain: (SHORT_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "products")],
             expected_intended: &[],
+            expected_held_back: Some((
+                "products_job",
+                HeldBackKind::Failure,
+                &["products", "orders"],
+            )),
             expected_orders: RunStatus::Blocked,
         },
     ];
@@ -368,18 +431,72 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 "{}: orders_job skips naming the root, and is told which roots were made on purpose",
                 test_case.description
             );
+            let events = read_person_run_events(
+                store,
+                (&started.context, started.people.0),
+                (
+                    (started.location_id, "development", orders.request.run_id),
+                    (0, 1000, &[]),
+                ),
+                DefaultRole::None,
+            )
+            .await
+            .expect("events")
+            .expect("run");
+            let held_back: Vec<_> = events
+                .into_iter()
+                .filter_map(|event| event.held_back)
+                .flatten()
+                .map(|held| {
+                    (
+                        held.node_key,
+                        held.root,
+                        held.root_job,
+                        held.kind,
+                        held.chain,
+                    )
+                })
+                .collect();
+            let expected_held_back: Vec<_> = test_case
+                .expected_held_back
+                .iter()
+                .zip(test_case.expected_skipped)
+                .map(|((job, kind, chain), (node, root))| {
+                    (
+                        (*node).to_owned(),
+                        (*root).to_owned(),
+                        Some((*job).to_owned()),
+                        *kind,
+                        chain
+                            .iter()
+                            .map(|key| (*key).to_owned())
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                held_back, expected_held_back,
+                "{}: orders_job's launch records what it holds back, from which member, why and through which nodes",
+                test_case.description
+            );
             report(store, orders, RunChange::Started).await;
             let mut facts = BTreeMap::new();
-            for (node, root) in &execution.skipped_nodes {
-                facts.insert(node.clone(), (NodeOutcome::Skipped, Some(root.clone())));
+            for node in &orders.request.selection {
+                let root = execution.skipped_nodes.get(node);
+                let outcome = if root.is_some() {
+                    NodeOutcome::Skipped
+                } else {
+                    NodeOutcome::Success
+                };
+                facts.insert(node.clone(), (outcome, root.cloned()));
                 let change = RunChange::NodeFinished {
                     node_key: node.clone(),
-                    outcome: NodeOutcome::Skipped,
+                    outcome,
                     rows_affected: None,
                     table_rows: None,
                     no_change_reason: None,
                     error_code: None,
-                    skipped_because_of: Some(root.clone()),
+                    skipped_because_of: root.cloned(),
                     error_message: None,
                     phase: None,
                     action: None,
@@ -407,5 +524,5 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             close_test_store(fixture).await;
         });
     }
-    assert_eq!(completed, 6, "both backends run");
+    assert_eq!(completed, 8, "both backends run");
 }

@@ -3153,6 +3153,22 @@ export interface components {
             /** @description The run writes each of these once a later heartbeat no longer lists it. */
             waiting_nodes?: string[];
         };
+        /**
+         * @description Why a node was held back: its root failed, was cancelled or was left unrun by a member that failed, or a member that succeeded did not run it on purpose.
+         * @enum {string}
+         */
+        HeldBackKind: "failure" | "skipped";
+        /** @description A node a group member's worker was told at launch to skip because of a node in another member. */
+        HeldBackNode: {
+            /** @description The nodes from the root to this one: the root's recorded chain in other members, then this member's own nodes. */
+            chain: string[];
+            kind: components["schemas"]["HeldBackKind"];
+            node_key: string;
+            /** @description The node the skip started from: the first along its recorded causes that did not succeed. */
+            root: string;
+            /** @description The job of the member the root is in. */
+            root_job?: string | null;
+        };
         /** @description What one insert batch did, per table. */
         InsertOutcome: {
             conflicts: components["schemas"]["ConflictEvidence"][];
@@ -5299,6 +5315,8 @@ export interface components {
             error_type?: string | null;
             event_id: string;
             event_type: string;
+            /** @description For a group member's launch: each node it was told to skip because of another member, and why. */
+            held_back?: components["schemas"]["HeldBackNode"][] | null;
             invocation_id: string;
             /** @description A summary of what an event names, such as a member retry, the command a worker started or why an audit was not run; never error or SQL text. */
             message?: string | null;
@@ -5330,6 +5348,10 @@ export interface components {
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
+            /** @description Each root of a skip in `skipped_nodes` that another member did not run on purpose, with the reason it gave; those skips don't fail this run. Left out when none, so older workers still read the execution. */
+            intended_skips?: {
+                [key: string]: string | null;
+            };
             /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
             job_exclude?: string | null;
             /** @description A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots. */

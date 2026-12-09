@@ -12,10 +12,10 @@ use crate::runs::_helpers::groups::admission::{
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::decisions::{
     cancelled_members, group_finished, group_node_results, group_settled, group_verdict,
-    ignored_audit_failures, members_cancelled_reason, members_to_cancel, members_to_skip,
-    skip_reason,
+    ignored_audit_failures, members_to_cancel, members_to_skip, skip_reason,
 };
 use crate::runs::_helpers::groups::member_failures::member_failures;
+use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
@@ -24,7 +24,6 @@ use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, NodeOutcome, QueueCandidate, RunChange,
     RunChangeRequest, RunKind, RunNodeRecord, RunOutcome, RunReasonCode, RunRecord, RunStatus,
 };
-use crate::runs::types::GroupVerdict;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -227,13 +226,8 @@ async fn finish_group(
     (transaction, earlier_failure) =
         failed_before_cancel(transaction, (parent_id, &cancelled)).await?;
     let verdict = group_verdict(group, (&outcomes, &facts), earlier_failure);
-    let mut reason = "all group children have durable terminal outcomes".to_owned();
-    if let GroupVerdict::MembersCancelled(members) = &verdict {
-        let ids: Vec<Uuid> = members.iter().map(|member| member.run_id).collect();
-        let found;
-        (transaction, found) = cancellations(transaction, &ids).await?;
-        reason = members_cancelled_reason(members, &found);
-    }
+    let reason;
+    (transaction, reason) = group_reason(transaction, (group, &verdict), &nodes).await?;
     if let Some(count) = ignored_audit_failures(group) {
         transaction = group_change(
             transaction,

@@ -1372,6 +1372,12 @@ pub(crate) struct SkipRootsTestCase {
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
     /// The roots made on purpose that orders_job's worker is told, with their reasons.
     pub(crate) expected_intended: &'static [(&'static str, Option<&'static str>)],
+    /// What orders_job's launch records of holding orders back: the root's member, why, and the chain from the root to orders.
+    pub(crate) expected_held_back: Option<(
+        &'static str,
+        crate::runs::models::HeldBackKind,
+        &'static [&'static str],
+    )>,
     /// How orders_job ends once its worker runs as told.
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }

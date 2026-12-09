@@ -7,7 +7,9 @@ use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
-use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
+use crate::runs::models::{
+    HeldBackKind, HeldBackNode, JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus,
+};
 use crate::runs::types::{EndedNode, SkippedNodes};
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -106,7 +108,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
         .unwrap_or_default()
 }
 
-/// Nodes the worker skips because a sibling member's node did not succeed, each naming its root: each recorded cause is followed to the node that ended first, and a failure wins over a skip made on purpose. A root counts as made on purpose when it was skipped or not run in a member that succeeded; those skip under every policy, while for a member whose policy is `run` failures count only from a cancelled member, which a person stopped on purpose. Also each root made on purpose, with the reason its member gave.
+/// Nodes the worker skips because a sibling member's node did not succeed, each naming its root, as one build of the same nodes would: a skip travels only through nodes that did not run, the member's own or those another member left unfinished, and stops at a node another member built or one outside the group, whose relation stands. Each recorded cause is followed to the node that ended first, and a failure wins over a skip made on purpose. A root counts as made on purpose when it was skipped or not run in a member that succeeded; those skip under every policy, while for a member whose policy is `run` failures count only from a cancelled member, which a person stopped on purpose. Also each root made on purpose, with the reason its member gave, and for each node held back, its root's member, why and the chain of nodes from the root to it.
 pub(crate) async fn skipped_nodes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -126,7 +128,7 @@ pub(crate) async fn skipped_nodes(
             declaration.member_dependency_failure(name) == DependencyFailure::Run
         });
     let (transaction, rows) = query(transaction,
-        &format!("SELECT n.node_key, n.status, n.skipped_because_of, e.payload, r.status AS member_status \
+        &format!("SELECT n.node_key, n.status, n.skipped_because_of, e.payload, r.status AS member_status, r.job_key \
          FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
          WHERE r.parent_run_id=$1 AND r.run_id<>$2 AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES}) \
@@ -144,11 +146,13 @@ pub(crate) async fn skipped_nodes(
                     .ok()
                     .and_then(|(message, _)| message),
                 member: text("member_status")?,
+                job: text("job_key"),
             };
             Some((key, node))
         })
         .collect();
-    let root_of = |key: &str| -> String {
+    let causes = |key: &'_ str| -> Vec<String> {
+        let mut chain: Vec<String> = vec![key.to_owned()];
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         let mut current = key;
         while let Some(node) = ended.get(current) {
@@ -156,9 +160,11 @@ pub(crate) async fn skipped_nodes(
                 break;
             }
             current = &node.cause;
+            chain.push(current.to_owned());
         }
-        current.to_owned()
+        chain
     };
+    let root_of = |key: &str| -> String { causes(key).pop().unwrap_or_default() };
     let on_purpose = |root: &str| {
         ended.get(root).is_some_and(|node| {
             matches!(node.status.as_str(), "skipped" | "not_run")
@@ -182,16 +188,20 @@ pub(crate) async fn skipped_nodes(
     let mut skipped: SkippedNodes = SkippedNodes::default();
     for selected in &request.selection {
         let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut came_from: BTreeMap<&str, &str> = BTreeMap::new();
         let mut pending = vec![selected.as_str()];
-        let mut found: Option<&(String, bool)> = None;
+        let mut found: Option<(&str, &(String, bool))> = None;
         while let Some(key) = pending.pop() {
             if !seen.insert(key) {
                 continue;
             }
             if let Some(hit) = roots.get(key) {
-                if found.is_none_or(|(root, intended)| (*intended, root) > (hit.1, &hit.0)) {
-                    found = Some(hit);
+                if found.is_none_or(|(_, (root, intended))| (*intended, root) > (hit.1, &hit.0)) {
+                    found = Some((key, hit));
                 }
+                continue;
+            }
+            if !request.selection.contains(key) && !ended.contains_key(key) {
                 continue;
             }
             if let Some(node) = nodes.get(key)
@@ -200,18 +210,43 @@ pub(crate) async fn skipped_nodes(
                     .get("deps")
                     .and_then(serde_json::Value::as_array)
             {
-                pending.extend(deps.iter().filter_map(serde_json::Value::as_str));
+                for dep in deps.iter().filter_map(serde_json::Value::as_str) {
+                    came_from.entry(dep).or_insert(key);
+                    pending.push(dep);
+                }
             }
         }
-        if let Some((root, intended)) = found {
-            skipped.0.insert(selected.clone(), root.clone());
-            if *intended {
-                let reason = ended
-                    .get(root.as_str())
-                    .and_then(|node| node.message.clone());
-                skipped.1.insert(root.clone(), reason);
-            }
+        let Some((reached, (root, intended))) = found else {
+            continue;
+        };
+        skipped.roots.insert(selected.clone(), root.clone());
+        if *intended {
+            let reason = ended
+                .get(root.as_str())
+                .and_then(|node| node.message.clone());
+            skipped.intended.insert(root.clone(), reason);
         }
+        let mut chain: Vec<String> = causes(reached);
+        chain.reverse();
+        let mut at = reached;
+        while at != selected.as_str() {
+            let Some(&next) = came_from.get(at) else {
+                break;
+            };
+            chain.push(next.to_owned());
+            at = next;
+        }
+        skipped.held_back.push(HeldBackNode {
+            node_key: selected.clone(),
+            root: root.clone(),
+            root_job: ended.get(root.as_str()).and_then(|node| node.job.clone()),
+            kind: if *intended {
+                HeldBackKind::Skipped
+            } else {
+                HeldBackKind::Failure
+            },
+            chain,
+        });
     }
     Ok((transaction, skipped))
 }

@@ -4,7 +4,7 @@ use crate::credentials::models::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{
-    CommandPlan, PastRunResults, PlannerResource, PublicationCache, PublishedJobs,
+    CommandPlan, PastRunResults, PlannerResource, PublicationCache, PublishedJobs, RunStatus,
     SelectionProblem, SelectionVocabulary,
 };
 
@@ -120,18 +120,26 @@ pub(crate) type MemberSkip<'a> = (
 
 /// How a group run whose members have all ended ends.
 #[derive(Debug)]
-pub(crate) enum GroupVerdict<'a> {
+pub(crate) enum GroupVerdict {
     /// Someone cancelled the group run.
     Cancelled,
     Failed,
     /// Members were cancelled, and nothing failed: the group ends cancelled, naming them.
-    MembersCancelled(Vec<crate::runs::models::JobGroupMember<'a>>),
+    MembersCancelled,
     Warn,
     Success,
 }
 
-/// The nodes a group member skips because another member's node did not succeed, each with its root, and each root another member did not run on purpose, with the reason it gave.
-pub(crate) type SkippedNodes = (BTreeMap<String, String>, BTreeMap<String, Option<String>>);
+/// What a group member skips because another member's node did not succeed.
+#[derive(Debug, Default)]
+pub(crate) struct SkippedNodes {
+    /// Each node it skips, with the node its skip started from.
+    pub(crate) roots: BTreeMap<String, String>,
+    /// Each root another member did not run on purpose, with the reason it gave.
+    pub(crate) intended: BTreeMap<String, Option<String>>,
+    /// Each node it skips, as its launch records it.
+    pub(crate) held_back: Vec<crate::runs::models::HeldBackNode>,
+}
 
 /// A node another member of the group ended without success, as the member's latest attempt left it.
 #[derive(Debug)]
@@ -142,4 +150,25 @@ pub(crate) struct EndedNode {
     pub(crate) message: Option<String>,
     /// How the member it is in ended.
     pub(crate) member: String,
+    /// The job of the member it is in.
+    pub(crate) job: Option<String>,
+}
+
+/// Why a group run ended as it did, from its members' latest attempts.
+#[derive(Debug, Default)]
+pub(crate) struct GroupReason {
+    /// Each member that failed, with what failed in it: its first failed node with code and message, else its own reason.
+    pub(crate) failed: Vec<(String, String)>,
+    /// Each member skipped or blocked because something upstream did not succeed, with its own reason naming it.
+    pub(crate) blocked: Vec<(String, RunStatus, String)>,
+    /// The cancels that ended members, or the group's own cancel.
+    pub(crate) cancelled: Vec<String>,
+    /// Each member whose latest attempt, after its first, succeeded, with that attempt.
+    pub(crate) recovered: Vec<(String, u8)>,
+    /// Each node a member that succeeded did not run on purpose, with the reason it gave.
+    pub(crate) intended: Vec<(String, Option<String>)>,
+    /// The group's members that select nothing on its target, so never ran.
+    pub(crate) selects_nothing: Vec<String>,
+    /// The warnings the group's nodes reported.
+    pub(crate) warnings: i64,
 }

@@ -9,11 +9,14 @@ use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
+use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, unreadable_run_id,
 };
-use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT};
+use crate::runs::constants::{
+    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_HELD_BACK_EVENT, NODES_PER_STATEMENT,
+};
 use crate::runs::models::{NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest};
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
@@ -277,6 +280,21 @@ pub(crate) async fn publish_claim(
     )
     .await?;
     let (transaction, waits) = reserve_nodes(transaction, &claim.request, claimed).await?;
+    let (transaction, skipped) = skipped_nodes(transaction, &claim.request).await?;
+    let (transaction, claimed) = if skipped.held_back.is_empty() {
+        (transaction, claimed)
+    } else {
+        append_run_event(
+            transaction,
+            (
+                claim.request.run_id,
+                Uuid::new_v5(&claim.claim_id, NODES_HELD_BACK_EVENT.as_bytes()),
+            ),
+            NODES_HELD_BACK_EVENT,
+            json!({"held_back": skipped.held_back}),
+        )
+        .await?
+    };
     let (transaction, cursor) = if waits.is_empty() {
         (transaction, claimed)
     } else {

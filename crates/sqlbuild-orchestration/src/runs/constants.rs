@@ -107,6 +107,8 @@ pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
+/// The event a claimed group member records for the nodes it is told to skip because of another member, each with its root and chain.
+pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;

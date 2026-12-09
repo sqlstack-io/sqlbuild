@@ -257,6 +257,6 @@ async fn intended_skips(
     };
     let request: RunRequest = serde_json::from_value(row["request_json"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, (_, intended)) = skipped_nodes(transaction, &request).await?;
-    Ok((transaction, intended))
+    let (transaction, skipped) = skipped_nodes(transaction, &request).await?;
+    Ok((transaction, skipped.intended))
 }

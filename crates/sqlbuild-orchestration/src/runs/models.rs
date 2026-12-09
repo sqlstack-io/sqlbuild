@@ -476,6 +476,27 @@ pub struct NodeWait {
     pub run_id: Option<Uuid>,
 }
 
+/// A node a group member's worker was told at launch to skip because of a node in another member.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct HeldBackNode {
+    pub node_key: String,
+    /// The node the skip started from: the first along its recorded causes that did not succeed.
+    pub root: String,
+    /// The job of the member the root is in.
+    pub root_job: Option<String>,
+    pub kind: HeldBackKind,
+    /// The nodes from the root to this one: the root's recorded chain in other members, then this member's own nodes.
+    pub chain: Vec<String>,
+}
+
+/// Why a node was held back: its root failed, was cancelled or was left unrun by a member that failed, or a member that succeeded did not run it on purpose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldBackKind {
+    Failure,
+    Skipped,
+}
+
 /// A queued run's place in claim order within its location and target, and what holds it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunQueueState {
@@ -791,6 +812,9 @@ pub struct RunEventRecord {
     /// For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_waits: Option<Vec<NodeWait>>,
+    /// For a group member's launch: each node it was told to skip because of another member, and why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_back: Option<Vec<HeldBackNode>>,
 }
 
 /// One error-severity audit failure a run or one of its current members let through; never its SQL or evidence.

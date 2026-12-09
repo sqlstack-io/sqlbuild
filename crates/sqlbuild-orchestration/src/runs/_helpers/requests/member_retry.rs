@@ -217,8 +217,9 @@ async fn resumed_attempts(
                     .collect()
             } else if member.state.worker_instance.is_some() {
                 let skipped;
-                (transaction, (skipped, _)) = skipped_nodes(transaction, latest).await?;
+                (transaction, skipped) = skipped_nodes(transaction, latest).await?;
                 skipped
+                    .roots
                     .into_iter()
                     .filter(|(_, cause)| rebuilt.contains(cause))
                     .map(|(key, _)| key)

@@ -55,6 +55,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
     SiblingAssetLoadTestCase,
+    SkipPastBuiltGroupTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -90,6 +91,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     loader_member_outcome,
     member_attempts,
     member_cancel_group,
+    member_cancel_group_reason,
     member_cancel_record,
     member_cancel_response,
     member_outcomes,
@@ -112,6 +114,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     selected_nodes,
     sensor_requests,
+    skip_past_built_group_files,
     skipped_member_reasons,
     snapshot_api,
     uncooperative_worker_pid,
@@ -3106,14 +3109,20 @@ def test_given_a_real_group_child_rebuild_when_a_node_sensor_matches_then_only_t
             ),
             expected_skip_reasons=MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
             expected_group=(
-                (
-                    "cancelled",
-                    {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage].replace(
-                        " was cancelled", " cancelled"
+                "cancelled" if via == "api" else "failed",
+                member_cancel_group_reason(
+                    (
+                        {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage]
+                        if via == "api"
+                        else STAGING_CANCEL.replace("orders-admin", "local-control-store-owner")
+                    ).replace(" was cancelled", " cancelled"),
+                    (
+                        MEMBER_CANCEL_OUTCOMES[mode, stage][0]
+                        if via == "api"
+                        else CANCEL_WITH_FAILED_REFUNDS
                     ),
-                )
-                if via == "api"
-                else ("failed", "all group children have durable terminal outcomes")
+                    MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
+                ),
             ),
             expected_alerts=[] if via == "api" else ["annual_orders_job_group", "refunds_job"],
             expected_refusal=(
@@ -3146,10 +3155,9 @@ def test_given_a_running_group_when_one_member_is_cancelled_then_what_reads_it_s
         ended: dict[str, Any] = wait_for_run(
             group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
         )
-        assert (ended["status"], ended["status_reason"]) == test_case.expected_group, (
-            member_outcomes(group),
-            group.worker.log.read_text(),
-        )
+        assert ended["status"] == test_case.expected_group[0] and re.fullmatch(
+            test_case.expected_group[1], ended["status_reason"]
+        ), (ended["status_reason"], member_outcomes(group), group.worker.log.read_text())
         assert member_outcomes(group) == test_case.expected_members
         assert (
             member_cancel_record(group, CANCELLED_MEMBER[test_case.stage])
@@ -4220,3 +4228,89 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             f"group: {group['status']} {members} {as_members}\n"
             f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
         )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SkipPastBuiltGroupTestCase(
+            f"{name}, {'the loaded tables exist' if tables_exist else 'a first run'}",
+            backend,
+            tables_exist,
+        )
+        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
+        for tables_exist in (True, False)
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_that_builds_past_a_skip_made_on_purpose_when_later_members_read_what_it_built_then_they_run_as_one_build_would(
+    test_case: SkipPastBuiltGroupTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        queued=("all_job", "annual_orders_job_group"),
+        files=skip_past_built_group_files(),
+        warehouse_setup=lambda path: (
+            duckdb.connect(str(path))
+            .execute(
+                "CREATE TABLE raw_fan AS SELECT 0 AS row_id; "
+                "CREATE TABLE raw_chain AS SELECT 0 AS row_id"
+                if test_case.tables_exist
+                else "SELECT 1"
+            )
+            .close()
+        ),
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        alone: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="all_job"
+        )
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        as_members: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.node_key, n.status FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
+            "ORDER BY n.node_key",
+            group["run_id"],
+        )
+        as_one: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT node_key, status FROM sqb_run_nodes WHERE run_id=? AND kind='node' "
+            "ORDER BY node_key",
+            alone["run_id"],
+        )
+        held_back: list[dict[str, Any]] = [
+            held
+            for (payload,) in control_query(
+                database,
+                "SELECT e.payload FROM recall_events e JOIN sqb_runs r "
+                "ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) "
+                "WHERE r.parent_run_id=? AND e.event_type='run_nodes_held_back'",
+                group["run_id"],
+            )
+            for held in (json.loads(payload) if isinstance(payload, str) else payload)["held_back"]
+        ]
+        assert (group["status"], as_members) == (alone["status"], as_one), (
+            f"group: {group['status']} {as_members}\n"
+            f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
+        )
+        assert [
+            (
+                held["node_key"],
+                held["root_job"],
+                held["chain"][0] == held["root"],
+                held["chain"][-1],
+            )
+            for held in held_back
+        ] == [("asset:rounds_chain", "feeds_job", True, "asset:rounds_chain")], held_back

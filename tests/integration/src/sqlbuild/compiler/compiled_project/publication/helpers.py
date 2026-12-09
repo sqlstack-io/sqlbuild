@@ -3286,6 +3286,87 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
     }
 
 
+def skip_past_built_group_files() -> dict[str, str]:
+    """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
+    fan-in over both feeds still runs and loads `raw_fan`, and a chain over the skipped feed alone
+    leaves `raw_chain` unloaded; views read the two sources. The rounds member's assets read the
+    views and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
+    source. `all_job` builds every node at once, as one member would."""
+    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    rounds: str = (
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.loaders import loader\n"
+        "from sqlbuild.refs import model\n\n\n"
+        '@asset(depends_on=model("fan_view"))\n'
+        "def rounds_fan(ctx):\n"
+        '    """Reads the fan-in\'s view."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
+        '@asset(depends_on=model("chain_view"))\n'
+        "def rounds_chain(ctx):\n"
+        '    """Reads the chain\'s view."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
+        "@loader(write_strategy='replace', depends_on=[rounds_fan])\n"
+        "def raw_rounds(ctx):\n"
+        '    """Rows back from the fan-in\'s side."""\n'
+        '    return [{"row_id": 3}]\n'
+    )
+    return {
+        "sqlbuild_project.toml": (
+            'name = "orders"\nadapter = "duckdb"\n'
+            '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            '[targets.development]\nschema = "main"\n'
+            "[settings]\nallow_warehouse_round_trips = true\n"
+        ),
+        "python/nodes/feeds/feed_pipeline/factory.py": (
+            edge_cases / "member_skip_past_built_factory.py"
+        ).read_text(),
+        **node_module_files("python/nodes/rounds/nodes.py", rounds),
+        "python/nodes/reports/report_rounds/asset.py": (
+            "from sqlbuild.assets import asset\n"
+            "from sqlbuild.refs import source\n\n\n"
+            '@asset(depends_on=source("raw_rounds"))\n'
+            "def report_rounds(ctx):\n"
+            '    """Reads the rows loaded back."""\n'
+            "    return ctx.result(materialized=True)\n"
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_fan\n    description: Fan-in rows.\n    managed: true\n"
+            "  - name: raw_chain\n    description: Chain rows.\n    managed: true\n"
+            "  - name: raw_rounds\n    description: Rows back.\n    managed: true\n"
+        ),
+        "sql/models/fan_view.sql": (
+            "MODEL (description 'The fan-in rows.', materialized view);\n"
+            'SELECT row_id FROM __source("raw_fan")\n'
+        ),
+        "sql/models/chain_view.sql": (
+            "MODEL (description 'The chain rows.', materialized view);\n"
+            'SELECT row_id FROM __source("raw_chain")\n'
+        ),
+        "orchestration/jobs/feeds_job.toml": (
+            'name = "feeds_job"\ndescription = "Run the feeds and their views."\n'
+            'select = "+fan_view +chain_view"\n'
+        ),
+        "orchestration/jobs/rounds_job.toml": (
+            'name = "rounds_job"\ndescription = "Read the views and load rows back."\n'
+            'select = "rounds_fan rounds_chain raw_rounds"\n'
+        ),
+        "orchestration/jobs/reports_job.toml": (
+            'name = "reports_job"\ndescription = "Report the rows loaded back."\n'
+            'select = "report_rounds"\n'
+        ),
+        "orchestration/jobs/all_job.toml": (
+            'name = "all_job"\ndescription = "Build every node at once."\n'
+            'select = "+report_rounds +rounds_fan +rounds_chain"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Run the feeds, read their views, then report."\n'
+            'jobs = ["feeds_job", "rounds_job", "reports_job"]\n'
+        ),
+    }
+
+
 def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
     """A group whose marts member reads one node of the staging member, which fails while `feed`
     holds no number, and whose gate member, after marts, waits until the test writes to `gate`."""
@@ -3643,6 +3724,31 @@ MEMBER_CANCEL_OUTCOMES: dict[
         ("skip", "skipped", [("report_job", f"skipped because {MARTS_CANCEL}")]),
     )
 }
+
+
+def member_cancel_group_reason(
+    cancel: str,
+    members: list[tuple[str, str, list[tuple[str, str, str | None]]]],
+    skip_reasons: list[tuple[str, str]],
+) -> str:
+    """The group's reason, as a pattern, once `cancel` ended a member: a failed member first, by
+    its node and any message, then the cancel, then each member the cancel skipped or blocked, by
+    job, naming what held it back as that member's own reason does."""
+    said: dict[str, str] = dict(skip_reasons)
+    failed: list[str] = [
+        re.escape(f"{job} failed: {nodes[0][0]} ") + ".+"
+        for job, status, nodes in sorted(members)
+        if status == "failed"
+    ]
+    held: list[str] = []
+    for job, status, nodes in sorted(members):
+        if status == "blocked":
+            key, _, cause = next(node for node in nodes if node[1] == "skipped")
+            held.append(re.escape(f"{job} was blocked: {key} was blocked by {cause}, which failed"))
+        elif status == "skipped":
+            held.append(re.escape(f"{job} was skipped: {said[job]}"))
+    return "; ".join([*failed, re.escape(cancel), *held])
+
 
 # How each member ends when an admin cancels staging_job mid-statement, every member set to `run`,
 # and refunds_job fails on its own.

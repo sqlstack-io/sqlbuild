@@ -308,6 +308,14 @@ class IntendedSkipGroupTestCase:
 
 
 @dataclass(frozen=True)
+class SkipPastBuiltGroupTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # Whether the loaded sources' tables exist before the first run.
+    tables_exist: bool
+
+
+@dataclass(frozen=True)
 class BlockedMemberTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
@@ -418,7 +426,7 @@ class MemberCancelTestCase:
     expected_cancel: tuple[str | None, str | None]
     # Each skipped member's status reason, as (job, reason).
     expected_skip_reasons: list[tuple[str, str]]
-    # The group run's status and status reason.
+    # The group run's status and a pattern its status reason matches.
     expected_group: tuple[str, str]
     # The jobs whose runs raised a run failure alert, sorted.
     expected_alerts: list[str]

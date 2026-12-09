@@ -50,8 +50,7 @@ pub async fn run_execution(
             Ok((fields["node_key"].clone(), fields["node_hash"].clone()))
         })
         .collect::<Result<_, ControlError>>()?;
-    let (transaction, (skipped_nodes, intended_skips)) =
-        skipped_nodes(transaction, &metadata.request_json).await?;
+    let (transaction, skipped) = skipped_nodes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
     let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
     let (transaction, mut documents) = read_snapshot_documents(
@@ -78,8 +77,8 @@ pub async fn run_execution(
         environment_hash: metadata.environment_hash,
         sqb_version: metadata.sqb_version,
         node_hashes,
-        skipped_nodes,
-        intended_skips,
+        skipped_nodes: skipped.roots,
+        intended_skips: skipped.intended,
         discovered,
         waiting_nodes,
         job_select,

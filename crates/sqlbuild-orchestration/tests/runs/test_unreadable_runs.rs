@@ -336,7 +336,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -361,7 +361,8 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`; \
+                     build_customers was skipped: skipped because load_orders did not succeed",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -382,7 +383,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -407,7 +408,8 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 (
                     "daily",
                     "failed",
-                    "all group children have durable terminal outcomes",
+                    "load_orders failed: run_record_unreadable: missing field `run_id`; \
+                     build_customers was skipped: skipped because load_orders did not succeed",
                 ),
                 ("load_inventory", "success", "synthetic child completed"),
                 (
@@ -452,11 +454,11 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
             {
                 let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, (skipped, _)) = skipped_nodes(transaction, &claim.request)
+                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
                     .await
                     .expect("nodes build_customers skips");
                 commit(transaction).await.expect("commit");
-                skipped_by_dependant.push(skipped);
+                skipped_by_dependant.push(skipped.roots);
             }
             for claim in claimed
                 .iter()
