@@ -15,6 +15,10 @@ const config = {
 		// `sqb server` serves the UI at the root; a build for another path, such as the static
 		// demo at `/demo`, sets SQB_UI_BASE and links through `$lib/paths`.
 		paths: { base: process.env.SQB_UI_BASE ?? '' },
+		// A tab opened before a new build asks for files that build replaced, and shows the page
+		// unstyled until it reloads. Checking for a new build each minute makes the next click a
+		// full page load instead.
+		version: { pollInterval: 60_000 },
 		// SPA mode: static build with client-side routing. There is no Node
 		// server in production; the SQLBuild server serves the built assets.
 		// The served page carries this policy as a meta tag with the hash of SvelteKit's start
