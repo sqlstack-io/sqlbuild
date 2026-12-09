@@ -1,6 +1,6 @@
 //! The build's verdicts: one execution graph over its SQL and Python nodes, and whether each runs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
 use pyo3::exceptions::PyRuntimeError;
@@ -140,9 +140,8 @@ impl BuildVerdicts {
             }
         }
         parts.nodes.extend(sql_ids.iter().cloned());
-        parts
-            .nodes
-            .extend(upstream.iter().flat_map(UpstreamOutcome::keys));
+        let seeded = upstream.iter().flat_map(UpstreamOutcome::keys);
+        parts.nodes.extend(seeded);
         Ok(Self::from_parts(parts, (sql_ids, planned), python_ids))
     }
 
@@ -182,10 +181,10 @@ impl BuildVerdicts {
         }
     }
 
-    /// Record how the nodes of a group's upstream members ended, as one build of both would have recorded them, `python` naming the Python nodes this build runs; a node this build runs is left for it to decide. Returns each node the seeds hold back, with its root's member, why, and the chain from the root.
+    /// Record how the nodes of a group's upstream members ended, as one build of both would have recorded them, `python` naming the Python nodes this build runs; a node of this run's own selection is left for it to decide, while one another member ended stays as it ended even when this build's plan includes it. Returns each node the seeds hold back, with its root's member, why, and the chain from the root.
     pub(crate) fn seed(
         &self,
-        upstream: &[UpstreamOutcome],
+        (upstream, selected): (&[UpstreamOutcome], &BTreeSet<String>),
         python: impl Iterator<Item = PyResult<String>>,
     ) -> PyResult<Vec<HeldBackNode>> {
         let mut runs: HashSet<String> = self.planned.clone();
@@ -195,7 +194,7 @@ impl BuildVerdicts {
         let mut outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
         let upstream = upstream
             .iter()
-            .filter(|seed| !runs.contains(&seed.node_key));
+            .filter(|seed| !selected.contains(&seed.node_key));
         let own = runs.iter().map(String::as_str);
         let held;
         (*outcomes, held) = held_back(&self.graph, std::mem::take(&mut *outcomes), upstream, own);

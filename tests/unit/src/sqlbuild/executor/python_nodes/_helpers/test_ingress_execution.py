@@ -212,7 +212,7 @@ def test_given_ingress_task_and_asset_when_executing_then_each_completion_follow
     "test_case",
     (
         IngressSchedulerSkipLifecycleTestCase(
-            description="scheduler bypasses downstream loader and task exactly once, reporting both",
+            description="scheduler bypasses downstream loader and task exactly once, reporting both with their root",
             expected_resource_ids=("source:raw_orders", "asset:bypassed_task"),
             expected_event_types=(
                 "resource_attempt_started",
@@ -266,12 +266,14 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
                 kind="loader",
                 status=LifecycleNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
+                skipped_because_of="asset:prepare_ingress_orders",
             ),
             LifecycleNodeResult(
                 name="bypassed_task",
                 kind="asset",
                 status=LifecycleNodeStatus.SKIPPED,
                 skip_mode=SkipMode.HARD,
+                skipped_because_of="asset:prepare_ingress_orders",
             ),
         )
     )
@@ -299,6 +301,10 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
         accumulator.load_results_by_name["load_ingress_orders"],
         accumulator.python_results_by_name["bypassed_task"],
     ]
+    assert [result.skipped_because_of for result in completed] == [
+        "asset:prepare_ingress_orders",
+        "asset:prepare_ingress_orders",
+    ], "each skip names the node its hold started from, so another member reads the same root"
     assert events[0].resource_attempt_id == events[1].resource_attempt_id
     assert events[2].resource_attempt_id == events[3].resource_attempt_id
     assert events[0].resource_attempt_id != events[2].resource_attempt_id

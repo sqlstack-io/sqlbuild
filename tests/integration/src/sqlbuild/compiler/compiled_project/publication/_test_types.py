@@ -302,9 +302,6 @@ class IntendedSkipGroupTestCase:
     expected_group: str
     # Each member's status, by job.
     expected_members: dict[str, str]
-    # Nodes whose recorded cause differs from one build's, with the cause they name: a soft skip
-    # names no cause in one build, while another member names the first node held back.
-    cross_member_causes: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -336,6 +333,8 @@ class BlockedMemberTestCase:
     expected_alerts: list[str]
     # Orders, and whether totals was built.
     expected_warehouse: list[tuple[int, int]]
+    # The report member's attempts in order, as for marts; empty without a report member.
+    expected_report_attempts: list[tuple[str, bool]] = field(default_factory=list)
     # The sensors that requested a run, sorted.
     expected_sensors: list[str] = field(default_factory=list)
     # Their run keys in the same order; "{marts}" stands for the marts member's run ID.

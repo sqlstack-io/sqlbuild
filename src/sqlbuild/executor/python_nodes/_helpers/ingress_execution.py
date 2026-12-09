@@ -555,10 +555,11 @@ def _record_scheduler_skips(
                     resource_name=source_entry.name,
                     run_id=run_id,
                 ) as lifecycle:
-                    skipped_result: LoadExecutionResult = skipped_load_result(
-                        source=source_entry,
-                        reason=result.skip_reason,
-                        mode=skip_mode,
+                    skipped_result: LoadExecutionResult = replace(
+                        skipped_load_result(
+                            source=source_entry, reason=result.skip_reason, mode=skip_mode
+                        ),
+                        skipped_because_of=result.skipped_because_of,
                     )
                     results.record_load_result(name=result.name, result=skipped_result)
                     with (

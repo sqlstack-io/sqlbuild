@@ -3654,6 +3654,39 @@ def blocked_sensor_files() -> dict[str, str]:
     )
 
 
+def report_totals_files(directory: Path) -> dict[str, str]:
+    """A report member after marts: one model reads totals, which marts holds back while staging
+    fails, so a retry of staging must resume it through marts; another reads orders and feeds
+    gate_orders, so the gate member in `directory` waits for the report member to end."""
+    csv: str = "header=true, auto_detect=false"
+    return {
+        "sql/models/report_totals.sql": (
+            "MODEL (description 'Reported totals.', materialized table);\n"
+            'SELECT amount FROM __ref("totals")\n'
+        ),
+        "sql/models/report_orders.sql": (
+            "MODEL (description 'Reported orders.', materialized table);\n"
+            'SELECT amount FROM __ref("orders")\n'
+        ),
+        "sql/models/gate_orders.sql": (
+            "MODEL (description 'Reported orders once the test opens the gate.', "
+            "materialized table);\n"
+            'SELECT o.amount FROM __ref("report_orders") AS o '
+            f"CROSS JOIN read_csv('{directory / 'gate.fifo'}', columns={{'opened': 'INTEGER'}}, "
+            f"{csv}) AS g\n"
+        ),
+        "orchestration/jobs/report_job.toml": (
+            'name = "report_job"\ndescription = "Report totals and orders."\n'
+            'select = "report_totals report_orders"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts and their report, then the gated orders."\n'
+            'jobs = ["marts_job", "staging_job", "report_job", "gate_job"]\n'
+        ),
+    }
+
+
 @contextmanager
 def blocked_member_group(
     directory: Path,

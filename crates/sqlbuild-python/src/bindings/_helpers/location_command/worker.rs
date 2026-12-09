@@ -52,6 +52,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::recall::models::InvocationRecall;
 use sqlbuild_python_output::result_output::main::results::discard_reports::discard_reports;
+use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_project::compiled_project::constants::SQL_TEST_KEY_PREFIX;
 use sqlbuild_python_project::compiled_views::main::project::sql_tests::sql_tests;
 use sqlbuild_python_project::job_settings::main::frozen_pins::frozen_pins;
@@ -371,16 +372,18 @@ pub(super) fn execute_worker<'py>(
             arguments.value("project_dir")?.extract()?,
             Some(frozen.target.clone()),
         );
-        within(&scope, |_| match frozen_job {
-            (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
-            (None, Some(pinned), _) => within_pinned_build(&pinned, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
-            (None, None, given) => with_given_settings(given, || {
-                run_cancellable(py, &worker, (&request, &discovered))
-            }),
+        with_group_upstream(worker.seeded_keys(), || {
+            within(&scope, |_| match frozen_job {
+                (Some(frozen_job), _, _) => with_frozen_job(directory, frozen_job, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+                (None, Some(pinned), _) => within_pinned_build(&pinned, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+                (None, None, given) => with_given_settings(given, || {
+                    run_cancellable(py, &worker, (&request, &discovered))
+                }),
+            })
         })
     })();
     let code = result.as_ref().copied().unwrap_or(1);

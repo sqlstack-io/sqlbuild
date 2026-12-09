@@ -362,6 +362,19 @@ impl WorkerBuild {
         self.command() == RunCommand::Janitor || !self.execution.claim.request.selection.is_empty()
     }
 
+    /// The upstream members' nodes this run is told how they ended, which its plan counts as built so their readers are decided as one build decides them.
+    #[must_use]
+    pub fn seeded_keys(&self) -> BTreeSet<String> {
+        let seeds = self.execution.upstream_outcomes.iter();
+        seeds.map(|seed| seed.node_key.clone()).collect()
+    }
+
+    /// The nodes this run was frozen to build.
+    #[must_use]
+    pub fn selection(&self) -> &BTreeSet<String> {
+        &self.execution.claim.request.selection
+    }
+
     /// How the nodes of the group's upstream members ended, which this run's build decides its own nodes from.
     pub fn upstream_outcomes(&self) -> &[UpstreamOutcome] {
         &self.execution.upstream_outcomes

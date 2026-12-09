@@ -3158,13 +3158,13 @@ export interface components {
          * @enum {string}
          */
         HeldBackKind: "failure" | "skipped";
-        /** @description A node a group member's worker was told at launch to skip because of a node in another member. */
+        /** @description A node a group member's build held back because of how a node of an upstream member ended, as one build of both would. */
         HeldBackNode: {
-            /** @description The nodes from the root to this one: the root's recorded chain in other members, then this member's own nodes. */
+            /** @description The nodes from the root to this one: the upstream member's node next to its root, then this member's own nodes. */
             chain: string[];
             kind: components["schemas"]["HeldBackKind"];
             node_key: string;
-            /** @description The node the skip started from: the first along its recorded causes that did not succeed. */
+            /** @description The node the skip started from, as one build names it. */
             root: string;
             /** @description The job of the member the root is in. */
             root_job?: string | null;
@@ -5172,6 +5172,8 @@ export interface components {
             /** Format: int64 */
             rows_affected?: number | null;
             skipped_because_of?: string | null;
+            /** @description Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it. */
+            soft_skip?: boolean;
             /**
              * Format: int64
              * @description The rows a fully rebuilt table holds, where the warehouse's metadata count is exact.
@@ -5179,6 +5181,10 @@ export interface components {
             table_rows?: number | null;
             /** @description What the node warned of while it ran, such as a capped cursor window; redacted and bounded on the way in. A worker sends it only to a server whose execution says it accepts it. */
             warnings?: string[];
+        } | {
+            held_back: components["schemas"]["HeldBackNode"][];
+            /** @enum {string} */
+            kind: "nodes_held_back";
         } | {
             /** @enum {string} */
             kind: "check_started";
@@ -5348,10 +5354,6 @@ export interface components {
             /** @description The discovered sets the run's snapshot saved, which the worker compiles from. */
             discovered: Record<string, never>;
             environment_hash: string;
-            /** @description Each root of a skip in `skipped_nodes` that another member did not run on purpose, with the reason it gave; those skips don't fail this run. Left out when none, so older workers still read the execution. */
-            intended_skips?: {
-                [key: string]: string | null;
-            };
             /** @description A job run's `exclude` as the run's snapshot recorded it, if the job has one. */
             job_exclude?: string | null;
             /** @description A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots. */
@@ -5359,11 +5361,9 @@ export interface components {
             node_hashes: {
                 [key: string]: string;
             };
-            /** @description Derived from completed sibling facts and pinned lineage, never a mutable request rewrite. */
-            skipped_nodes?: {
-                [key: string]: string;
-            };
             sqb_version: string;
+            /** @description How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded, so older workers still read the execution. */
+            upstream_outcomes?: components["schemas"]["UpstreamOutcome"][];
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
         };
@@ -6724,6 +6724,23 @@ export interface components {
             queued_at: string;
             /** Format: uuid */
             run_id: string;
+        };
+        /**
+         * @description How an upstream member's node ended, as far as the nodes reading it are concerned.
+         * @enum {string}
+         */
+        UpstreamNodeOutcome: "succeeded" | "failed" | "not_run" | "kept";
+        /** @description How a node of an upstream member of the group ended, which the member's build decides its own nodes from as one build of both would. */
+        UpstreamOutcome: {
+            node_key: string;
+            outcome: components["schemas"]["UpstreamNodeOutcome"];
+            root?: null | components["schemas"]["UpstreamRoot"];
+        };
+        /** @description The node a skip started from, its member's job, and whether it failed or was not run on purpose. */
+        UpstreamRoot: {
+            job_key?: string | null;
+            kind: components["schemas"]["HeldBackKind"];
+            node_key: string;
         };
         /**
          * @description Which published version a group run's members run.

@@ -103,6 +103,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     processes_naming,
     provider_secrets_health,
     publish_generation,
+    report_totals_files,
     report_worker_change,
     request_adhoc,
     restarted_scheduler,
@@ -197,6 +198,10 @@ _TABLES_EXIST: tuple[str, tuple[str, ...]] = (
     ),
 )
 _FIRST_RUN: tuple[str, tuple[str, ...]] = ("a first run", ())
+_VIEW_EXISTS: tuple[str, tuple[str, ...]] = (
+    "the view already exists",
+    (*_TABLES_EXIST[1], "CREATE VIEW chain_view AS SELECT row_id FROM raw_chain"),
+)
 _PRESENT_FAILS: tuple[str, tuple[str, ...]] = ("the present feed fails", _TABLES_EXIST[1])
 
 # The nodes that run when only the absent feed skips, in one build as in the group.
@@ -223,12 +228,6 @@ _FEED_FAILS: tuple[str, dict[str, str], frozenset[str]] = (
     {"feeds_job": "failed", "rounds_job": "blocked", "reports_job": "blocked"},
     frozenset(),
 )
-
-# The cause another member names for the nodes a soft skip holds back, where one build names none.
-_SOFT_SKIP_CAUSES: dict[str, str] = {
-    "model:gated_orders": "model:gated",
-    "model:gated_totals": "model:gated",
-}
 
 
 @pytest.mark.parametrize(
@@ -583,6 +582,7 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             expected_marts_attempts=[("blocked", False), ("success", True)],
             expected_alerts=["staging_job"],
             expected_warehouse=[(11, 1)],
+            expected_report_attempts=[("blocked", False), ("success", True)],
         )
         for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
     ],
@@ -591,7 +591,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
 def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the_failure_then_it_resumes_without_a_retry_or_alert_of_its_own(
     test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files={}) as group:
+    with blocked_member_group(
+        tmp_path, monkeypatch, test_case.backend, files=report_totals_files(tmp_path)
+    ) as group:
         assert (group.marts["status"], group.marts["node_counts_json"]) == (
             "blocked",
             {"success": 1, "skipped": 1},
@@ -602,6 +604,15 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             "WHERE run_id=? AND node_key='model:totals'",
             group.marts["run_id"],
         ) == [("skipped", "model:broken_orders")]
+        report: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="report_job"
+        )
+        assert control_query(
+            group.database,
+            "SELECT status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND node_key='model:report_totals'",
+            report["run_id"],
+        ) == [("skipped", "model:broken_orders")], "the report names the root two members up"
         _ = group.feed.write_text("value\n17\n")
         assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
         open_gate(group.gate)
@@ -612,6 +623,9 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
         assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts, (
             "the blocked member resumes after the retry, with no automatic attempt of its own"
         )
+        assert (
+            member_attempts(group.database, "report_job") == test_case.expected_report_attempts
+        ), "the member blocked through marts resumes too, through its stored root"
         assert run_failure_alerts(group.database) == test_case.expected_alerts
     with duckdb.connect(
         str(group.worker.project / "warehouse.duckdb"), read_only=True
@@ -4202,13 +4216,12 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
                 "orders_job": "success",
                 "totals_job": "success",
             },
-            cross_member_causes=causes,
         )
-        for name, backend, mode, causes in (
-            ("SQLite", "sqlite", "hard", {}),
-            ("PostgreSQL", "postgres", "hard", {}),
-            ("SQLite", "sqlite", "soft", _SOFT_SKIP_CAUSES),
-            ("PostgreSQL", "postgres", "soft", _SOFT_SKIP_CAUSES),
+        for name, backend, mode in (
+            ("SQLite", "sqlite", "hard"),
+            ("PostgreSQL", "postgres", "hard"),
+            ("SQLite", "sqlite", "soft"),
+            ("PostgreSQL", "postgres", "soft"),
         )
     ],
     ids=lambda case: case.description,
@@ -4262,14 +4275,10 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             "WHERE run_id=? AND kind='node' ORDER BY node_key",
             alone["run_id"],
         )
-        expected_nodes: list[tuple[Any, ...]] = [
-            (key, status, test_case.cross_member_causes.get(key, cause))
-            for key, status, cause in as_one
-        ]
         assert (group["status"], members, as_members) == (
             test_case.expected_group,
             test_case.expected_members,
-            expected_nodes,
+            as_one,
         ), (
             f"group: {group['status']} {members} {as_members}\n"
             f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
@@ -4294,11 +4303,13 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
             ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
             ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED),
             ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
             ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
             ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
             ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
             ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED),
             ("PostgreSQL", "postgres", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
         )
     ],

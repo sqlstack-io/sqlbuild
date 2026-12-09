@@ -210,7 +210,7 @@ fn is_load(key: &str) -> bool {
     key.starts_with("source:") || key.starts_with("load:")
 }
 
-/// What a member's build is told of its upstream members' nodes, `ended` being every node of their latest ended attempts: each node's outcome as one build records it (a soft skip keeps a node's output, but a load that skips softly is not run and its own root) and, for one that did not succeed, the node its skip started from, with that node's job and whether it failed. A root counts as skipped on purpose when it was skipped or not run in a member that succeeded; a failure, a cancel, or a node left unrun by a member that did not succeed counts as failed. Under the `run` policy (`runs_regardless`) a failure counts only from a member a person cancelled, so the nodes behind other failures are left out and their readers run on what stands. Failures come first, so a reader of both a failure and a skip made on purpose is held back by the failure. Empty when every node succeeded.
+/// What a member's build is told of its upstream members' nodes, `ended` being every node of their latest ended attempts: each node's outcome as one build records it (a soft skip keeps a node's output, but a load that skips softly is not run and its own root) and, for one that did not succeed, the node its skip started from, with that node's job and whether it failed. A root counts as skipped on purpose when its build skipped it, as one build reads the root itself whatever else its member did, or when a member that succeeded left it unrun; a failure, a cancel, or a node left unrun by a member that did not succeed counts as failed. Under the `run` policy (`runs_regardless`) a failure counts only from a member a person cancelled, so the nodes behind other failures are left out and their readers run on what stands. Failures come first, so a reader of both a failure and a skip made on purpose is held back by the failure. Empty when every node succeeded.
 pub(crate) fn upstream_seeds(ended: &[EndedNode], runs_regardless: bool) -> Vec<UpstreamOutcome> {
     let succeeded = |node: &EndedNode| matches!(node.status.as_str(), "success" | "warn");
     if ended.iter().all(succeeded) {
@@ -254,8 +254,11 @@ fn upstream_seed(
         .filter(|_| outcome == UpstreamNodeOutcome::NotRun && !node.soft_skip)
         .unwrap_or(&node.key);
     let root: &EndedNode = by_key.get(root_key).copied().unwrap_or(node);
-    let on_purpose = matches!(root.status.as_str(), "skipped" | "not_run")
-        && matches!(root.member, RunStatus::Success | RunStatus::Warn);
+    let on_purpose = match root.status.as_str() {
+        "skipped" => true,
+        "not_run" => matches!(root.member, RunStatus::Success | RunStatus::Warn),
+        _ => false,
+    };
     if !on_purpose && runs_regardless && root.member != RunStatus::Cancelled {
         return None;
     }

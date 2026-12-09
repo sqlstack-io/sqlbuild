@@ -459,10 +459,8 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         )?;
     }
     let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
-    let upstream: &[UpstreamOutcome] = context
-        .worker
-        .as_ref()
-        .map_or(&[], |worker| worker.upstream_outcomes());
+    let worker: Option<&WorkerBuild> = context.worker.as_deref();
+    let upstream: &[UpstreamOutcome] = worker.map_or(&[], WorkerBuild::upstream_outcomes);
     let python = Some((&lifecycle.graph, &loader_gates));
     let verdicts: Bound<'py, BuildVerdicts> =
         Bound::new(py, BuildVerdicts::build(&plan_output, python, upstream)?)?;
@@ -472,7 +470,8 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         let read_side = native_field(&lifecycle.plan, "read_side_python_node_names")?;
         let runs = ingress_names.try_iter()?.chain(read_side.try_iter()?);
         let names = runs.map(|name| name?.extract::<String>());
-        worker.nodes_held_back(py, verdicts.get().seed(upstream, names)?)?;
+        let held = verdicts.get().seed((upstream, worker.selection()), names)?;
+        worker.nodes_held_back(py, held)?;
     }
     let required: Bound<'py, PyAny> = call_with(
         &native_field(&lifecycle.graph, "selected_sql_refs")?,
