@@ -491,7 +491,8 @@ impl SyncProgress {
 /// The metadata reader's answer to one read.
 #[derive(Debug)]
 pub(crate) enum MetadataReply {
-    Page(WarehouseHistoryPage),
+    /// A page and the size of the reply that carried it, in bytes.
+    Page(WarehouseHistoryPage, u64),
     /// Another process holds the warehouse file; nothing was read.
     Busy,
     /// The read failed and delivered nothing; never an empty table.
@@ -656,6 +657,13 @@ impl LocationMetadataSync {
         !unreached && !self.shrinks(page_size) && self.failed_reads + 1 >= METADATA_FAILURE_LIMIT
     }
 
+    /// Whether a failed read only slows the sync: a smaller page may succeed, and fewer than the failure limit have failed in a row.
+    pub(crate) fn slows(&self, (page_size, unreached): (bool, bool)) -> bool {
+        !unreached
+            && self.shrinks(page_size)
+            && self.streak.smaller_pages + 1 < METADATA_FAILURE_LIMIT
+    }
+
     /// Start the failing streak at server time `now`, unless one is already running.
     pub(crate) fn note_failure(&mut self, now: DateTime<Utc>) {
         self.streak
@@ -673,6 +681,7 @@ impl LocationMetadataSync {
             *pages += 1;
         }
         self.streak.unreached_reads = 0;
+        self.streak.smaller_pages = 0;
     }
 
     /// Once a sync completes after a failing streak, the line saying how long it failed and what it caught up.
@@ -711,6 +720,7 @@ impl LocationMetadataSync {
             self.retry_seconds << (self.streak.unreached_reads - 1).min(1)
         } else if shrinks {
             *limit /= 2;
+            self.streak.smaller_pages += 1;
             self.retry_seconds
         } else {
             self.failed_reads += 1;
@@ -975,6 +985,8 @@ pub(crate) struct ApiStandby {
 pub(crate) struct SyncStreak {
     /// Reads in a row that never reached the warehouse; they back off but never stop the sync.
     pub(crate) unreached_reads: u32,
+    /// Reads in a row retried on a smaller page; the sync is slow, not failing, until they reach the failure limit.
+    pub(crate) smaller_pages: u32,
     /// The first failure of the streak, by server time; `None` while the sync works.
     pub(crate) failing_since: Option<DateTime<Utc>>,
     /// After a streak: when it began and the pages delivered since it ended, for the recovery line.

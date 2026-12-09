@@ -2,7 +2,7 @@
 
 use std::future::Future;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::{
@@ -16,7 +16,7 @@ use crate::native_commands::_helpers::location::env_reload::reload_env_file;
 use crate::native_commands::_helpers::location::execution::{
     history_request, open_location_runtime, stop_location_runtime,
 };
-use crate::native_commands::_helpers::location::sync_report::read_timeout_seconds;
+use crate::native_commands::_helpers::location::sync_report::{page_line, read_timeout_seconds};
 use crate::native_commands::constants::{AUTHENTICATION_FAILURE_MESSAGES, METADATA_REPLY_BYTES};
 use crate::native_commands::models::{
     LocationCompiler, LocationMetadataSync, LocationServe, MetadataReply, ReadFailure,
@@ -111,6 +111,7 @@ async fn read_with_reader(
         },
     };
     let seconds = read_timeout_seconds(&state, page_seconds);
+    let started = Instant::now();
     let read = tokio::select! {
         result = stopped => {
             result?;
@@ -120,9 +121,11 @@ async fn read_with_reader(
             Duration::from_secs(seconds),
             exchange_metadata_read(reader, request),
         ) => match result {
-            Ok((reader, Ok(MetadataReply::Page(page)))) => {
+            Ok((reader, Ok(MetadataReply::Page(page, bytes)))) => {
                 state.reader = Some(reader);
                 state.failed_reads = 0;
+                let line = page_line(&state, (page.records.len() as u64, bytes), started.elapsed());
+                drop(write_output(&[(Stream::Stderr, &line)]));
                 Ok(page)
             }
             Ok((reader, Ok(MetadataReply::Busy))) => {
@@ -190,7 +193,7 @@ async fn exchange_metadata_read(
                 .map_err(|_| failed("invalid location reply", false));
         }
         serde_json::from_value(reply)
-            .map(MetadataReply::Page)
+            .map(|page| MetadataReply::Page(page, read as u64))
             .map_err(|_| failed("invalid location reply", false))
     }
     .await;

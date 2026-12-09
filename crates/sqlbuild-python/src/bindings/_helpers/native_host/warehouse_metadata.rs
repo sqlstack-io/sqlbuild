@@ -5,7 +5,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use serde_json::{Value, json};
-use sqlbuild_analysis::fingerprint_storage::constants::{COLUMN_TIMESTAMP, FINGERPRINT_COLUMNS};
+use sqlbuild_analysis::fingerprint_storage::constants::{
+    COLUMN_TIMESTAMP, FINGERPRINT_COLUMNS, FINGERPRINT_IDENTITY_COLUMNS, FINGERPRINT_KEY_COLUMNS,
+};
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_WAREHOUSE_KEY, DUCKDB_MEMORY_DATABASE,
 };
@@ -56,15 +58,6 @@ use sqlbuild_python_planner::freshness::main::presumed_utc_datetime::presumed_ut
 use sqlbuild_python_planner::freshness::main::row_record::row_record;
 use sqlbuild_python_project::compiled_project::main::plain_value::plain_value;
 use sqlbuild_python_project::fingerprints::main::row_fingerprint::row_fingerprint;
-
-/// A node's builds share these columns, as the control store groups them.
-const FINGERPRINT_IDENTITY_COLUMNS: [&str; 5] = [
-    "node_type",
-    "node_name",
-    "target_database",
-    "target_schema",
-    "target_name",
-];
 
 /// One read-only adapter session serves every page of one synchronization.
 pub(crate) struct HistorySession<'py> {
@@ -478,6 +471,7 @@ fn read_page<'py>(
         WarehouseHistoryRead::Observations(_) | WarehouseHistoryRead::ResourceCosts(_) => {
             Some(&["observation_id", OBSERVED_AT_COLUMN])
         }
+        WarehouseHistoryRead::Fingerprints(_) => Some(&FINGERPRINT_KEY_COLUMNS),
         _ => None,
     };
     let mut cursor_indexes: Vec<usize> = columns

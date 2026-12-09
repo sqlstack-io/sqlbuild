@@ -86,7 +86,7 @@ fn given_a_sync_page_report_when_it_completes_the_sync_then_it_names_the_next_sa
             next_source_after: test_case.more_pages.then(|| vec![Some("orders".into())]),
         });
         assert_eq!(
-            completed_sync_next_at(&state, test_case.failure, now),
+            completed_sync_next_at(&state, test_case.failure.is_none(), now),
             test_case
                 .expected_next_in_seconds
                 .map(|seconds| now + chrono::Duration::seconds(seconds)),

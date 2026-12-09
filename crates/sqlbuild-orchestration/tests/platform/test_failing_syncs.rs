@@ -1,4 +1,4 @@
-//! A run-history sync is a problem while its newest report fails, since its first failure in a row; a success clears it.
+//! A run-history sync is a problem while its newest report fails, since its first failure in a row; a success clears it, and a slow read is neither.
 
 use uuid::Uuid;
 
@@ -11,6 +11,7 @@ use crate::platform::tests::test_types::FailingSyncTestCase;
 fn given_sync_reports_when_scanning_then_only_a_failing_newest_report_is_a_problem() {
     let unreached = Some(WarehouseReadFailure::Unreachable {});
     let read = Some(WarehouseSyncFailure::Read);
+    let timed_out = Some(WarehouseReadFailure::TimedOut { seconds: 120 });
     let test_cases = [
         FailingSyncTestCase {
             description: "reads that never reach the warehouse, newest first, after a success",
@@ -39,6 +40,20 @@ fn given_sync_reports_when_scanning_then_only_a_failing_newest_report_is_a_probl
                 sync(3, read, (unreached, false)),
             ],
             expected_sync: None,
+        },
+        FailingSyncTestCase {
+            description: "a slow read retrying a smaller page is no failure",
+            observations: vec![sync(3, None, (timed_out, false))],
+            expected_sync: None,
+        },
+        FailingSyncTestCase {
+            description: "slow reads before the failure are not its last success",
+            observations: vec![
+                sync(3, read, (timed_out, false)),
+                sync(1, None, (timed_out, false)),
+                sync(-30, None, (None, false)),
+            ],
+            expected_sync: Some(failing_sync_of(false, false)),
         },
         FailingSyncTestCase {
             description: "waiting for a build that holds the warehouse file is no failure",
