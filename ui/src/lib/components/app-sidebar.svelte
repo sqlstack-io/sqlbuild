@@ -158,11 +158,9 @@
 <style>
 	.app-sidebar {
 		color: var(--foreground);
-		box-shadow: 8px 0 30px rgba(15, 17, 20, 0.05);
 	}
 	:global(.dark) .app-sidebar {
 		color: #f1f1ee;
-		box-shadow: none;
 	}
 	.sb-nav {
 		scrollbar-width: thin;

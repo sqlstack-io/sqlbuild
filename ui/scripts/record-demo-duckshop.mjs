@@ -189,7 +189,9 @@ try {
 	await context.close();
 	await browser.close();
 
-	run('node', [join(ui, 'scripts/record-demo.mjs'), out, '--server', server, ...replace.flatMap((r) => ['--replace', r]), har]);
+	// The moved mart takes its new file's name, and had its old one on the sample days before the recording.
+	const renamed = `${MOVE[0]}=${MOVE[1].split('/').pop().replace(/\.sql$/, '')}`;
+	run('node', [join(ui, 'scripts/record-demo.mjs'), out, '--server', server, ...replace.flatMap((r) => ['--replace', r]), '--renamed', renamed, har]);
 } finally {
 	stop();
 }
