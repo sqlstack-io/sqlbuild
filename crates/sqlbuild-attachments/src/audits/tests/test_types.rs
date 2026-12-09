@@ -1,5 +1,5 @@
 use crate::audits::_helpers::parameters::RenderStop;
-use crate::audits::models::{AuditAttachment, AuditRendering, ParameterRenderStop};
+use crate::audits::models::{ArgumentValue, AuditAttachment, AuditRendering, ParameterRenderStop};
 
 pub(super) struct ParameterizedSqlTestCase {
     pub(super) description: &'static str,
@@ -33,4 +33,12 @@ pub(super) struct AuditPoliciesTestCase {
     pub(super) severity: (Option<&'static str>, Option<&'static str>),
     pub(super) run_scope: (Option<&'static str>, Option<&'static str>),
     pub(super) expected_policies: Result<(&'static str, &'static str), &'static str>,
+}
+
+/// A built-in audit's arguments and the name it takes when it sets none.
+pub(super) struct KeyAuditNameTestCase {
+    pub(super) description: &'static str,
+    pub(super) definition: (&'static str, bool),
+    pub(super) arguments: Vec<(String, ArgumentValue)>,
+    pub(super) expected_name: Option<&'static str>,
 }

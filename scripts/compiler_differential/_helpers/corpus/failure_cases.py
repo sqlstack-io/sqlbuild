@@ -205,8 +205,7 @@ def _compile_failure_cases() -> tuple[FailureCase, ...]:
         ),
         failure_case(
             name="built-in-audit-shadow",
-            expected_code="S010",
-            expected_warning_code="P003",
+            expected_code="P003",
             files={
                 "sql/models/staging/_sqlbuild/_audits/generic/not_null.sql": (
                     'AUDIT (name "not_null");\n\nSELECT 1 WHERE FALSE\n'

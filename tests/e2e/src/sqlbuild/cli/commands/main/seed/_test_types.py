@@ -17,6 +17,15 @@ class SeedE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SeedTargetTemplateE2ETestCase:
+    """A target schema template a seed and a model both resolve, and where each lands."""
+
+    description: str
+    target_schema: str
+    expected_schemas: dict[str, str]
+
+
+@dataclass(frozen=True)
 class SeedJsonOutputTestCase:
     """Expected canonical standalone seed JSON output."""
 

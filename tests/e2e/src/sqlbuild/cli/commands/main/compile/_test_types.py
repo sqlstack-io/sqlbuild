@@ -1562,3 +1562,22 @@ class SkippedTargetClashTestCase:
     alias_template: str
     expected_error: str
     extra_files: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ReservedAuditNameTestCase:
+    """A project generic audit file, and whether compile refuses its name."""
+
+    description: str
+    audit_path: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReservedAuditNameJsonTestCase:
+    """A generic audit file reusing a built-in name, and the path its JSON diagnostic names."""
+
+    description: str
+    audit_path: str
+    expected_path: str

@@ -29,14 +29,14 @@
      "resource_type": "audit",
      "resource_name": "relationships",
      "path": "audits/generic/relationships.sql",
-     "line": 9,
-     "column": 8,
+     "line": 7,
+     "column": 47,
      "location": {
       "path": "audits/generic/relationships.sql",
-      "line": 9,
-      "column": 8,
-      "end_line": 9,
-      "end_column": 20
+      "line": 7,
+      "column": 47,
+      "end_line": 7,
+      "end_column": 59
      }
     },
     {
@@ -47,14 +47,14 @@
      "resource_type": "audit",
      "resource_name": "relationships",
      "path": "audits/generic/relationships.sql",
-     "line": 11,
-     "column": 27,
+     "line": 7,
+     "column": 99,
      "location": {
       "path": "audits/generic/relationships.sql",
-      "line": 11,
-      "column": 27,
-      "end_line": 11,
-      "end_column": 39
+      "line": 7,
+      "column": 99,
+      "end_line": 7,
+      "end_column": 111
      }
     }
    ]

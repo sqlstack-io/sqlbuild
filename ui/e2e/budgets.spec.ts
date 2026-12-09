@@ -692,9 +692,10 @@ const BUDGETS: Record<string, Budget> = {
 	'10K opened tree scroll': { restyles: 848, relayouts: 6356, forced: 26, widest: 169, animations: 4, animated: 5, mutations: 4286, nodes: 5577, head: 135, drawn: 28, reads: 0, calls: 284_200 },
 	// Reads the Overview, its timeline and the cost summary once each, and draws the attention card's 9
 	// items and the timeline; the nodes' folders, folder counts and selections were worked out once for the
-	// listing, and the Overview's answer is kept as it came rather than made reactive node by node.
-	// Measured restyles 91, relayouts 1,502, forced 1, widest 358, animations 5, mutations 106, calls 104,152.
-	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 105_200 },
+	// listing, and the Overview's answer is kept as it came rather than made reactive node by node. The
+	// timeline's scale takes its width from one resize observer callback (about 320 calls, the same at any size).
+	// Measured restyles 88, relayouts 1,498, forced 1, widest 358, animations 5, mutations 103, calls 105,268.
+	'10K back to the Overview': { restyles: 93, relayouts: 1504, forced: 3, widest: 360, animations: 7, animated: 7, mutations: 108, nodes: 4476, head: 136, drawn: 12, reads: 3, calls: 106_300 },
 	// The acknowledgement and the Overview's read that follows it; the item leaves the list at once (the
 	// test holds that read back to check), so 6 DOM changes; the read keeps the listing's folder counts.
 	// Measured restyles 18, relayouts 56, forced 0, widest 8, animations 6, calls 11,722.

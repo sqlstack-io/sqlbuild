@@ -96,6 +96,7 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 80] = [
     "incremental_strategy",
     "initial_valid_from",
     "invalidate_hard_deletes",
+    "keys",
     "lookback",
     "materialized",
     "max_duration",
