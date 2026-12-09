@@ -73,14 +73,12 @@ def test_given_query_tags_when_building_then_each_node_names_the_winning_text(
     jobs: Path = tmp_path / "orchestration" / "jobs"
     jobs.mkdir(parents=True)
     (jobs / "orders_job.toml").write_text(_JOB.format(tag=test_case.job_tag or "unused"))
-    seen: dict[str, set[str | None]] = {}
+    seen: dict[str, set[str | int | None]] = {}
     execute: Any = ObservedConnection.execute
 
     def recording_execute(self: ObservedConnection, sql: str, *args: Any, **kwargs: Any) -> Any:
         tags: dict[str, str | int] = statement_tags()
-        seen.setdefault(str(tags.get("resource_name")), set()).add(
-            None if "user" not in tags else str(tags["user"])
-        )
+        seen.setdefault(str(tags.get("resource_name")), set()).add(tags.get("user"))
         return execute(self, sql, *args, **kwargs)
 
     monkeypatch.setattr(ObservedConnection, "execute", recording_execute)

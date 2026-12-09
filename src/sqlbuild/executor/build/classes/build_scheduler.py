@@ -1216,6 +1216,7 @@ class BuildScheduler:
         ) as lifecycle:
             with (
                 output_node_scope(f"{key.resource_type}:{key.name}"),
+                user_query_tag_scope(text=self._runtime.node_query_tags.get(key)),
                 CostContext.scope(
                     run_id=self._run_id,
                     resource_type=str(key.resource_type),

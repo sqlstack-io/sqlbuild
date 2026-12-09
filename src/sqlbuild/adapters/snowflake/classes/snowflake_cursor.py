@@ -335,13 +335,14 @@ def _with_query_tag(
 def _fitted_query_tag(*, tags: dict[str, object], given: dict[str, str]) -> str:
     """The tag as compact JSON within Snowflake's limit, cutting user-given text, session first."""
 
-    tag: str = _query_tag_json(tags=tags, given=given)
+    kept: dict[str, str] = dict(given)
+    tag: str = _query_tag_json(tags=tags, given=kept)
     for key in (_SESSION_TAG_KEY, *_USER_GIVEN_KEYS):
         overflow: int = len(tag) - QUERY_TAG_CHARACTERS
         if overflow <= 0:
             break
-        given[key] = given.get(key, "")[: max(0, len(given.get(key, "")) - overflow)]
-        tag = _query_tag_json(tags=tags, given=given)
+        kept[key] = kept.get(key, "")[: max(0, len(kept.get(key, "")) - overflow)]
+        tag = _query_tag_json(tags=tags, given=kept)
     return tag
 
 
