@@ -16,10 +16,8 @@ use crate::bindings::_helpers::clone::clone_progress::{
 use sqlbuild_analysis::fingerprint_storage::constants::{NODE_TYPE_MODEL, NODE_TYPE_SEED};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::within::within;
-use sqlbuild_python_base::invocation_phases::constants::STARTED_EXECUTION_PHASE;
-use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
+use sqlbuild_python_base::invocation_phases::main::publish_started_execution::publish_started_execution;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
-use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -476,14 +474,7 @@ pub(crate) fn execute_clone_plan<'py>(
             PyString::new(py, &invocation.destination).as_any(),
         )?
         .limit;
-        publish_invocation_phase(
-            py,
-            &InvocationPhase {
-                phase: STARTED_EXECUTION_PHASE,
-                count: Some(limit),
-                ..InvocationPhase::default()
-            },
-        )?;
+        publish_started_execution(py, limit)?;
         let input: Bound<'py, PyAny> = execution_input(
             invocation,
             (pipeline, connection),

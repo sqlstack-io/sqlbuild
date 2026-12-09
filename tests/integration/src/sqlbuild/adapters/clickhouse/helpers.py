@@ -12,6 +12,7 @@ from typing import Any
 import duckdb
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import ReplacementKey
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.microbatches.models import MicrobatchEvent, MicrobatchScope
 from sqlbuild.microbatches.types import (
@@ -198,9 +199,9 @@ def write_cursor_delta(
         connection=connection,
         destination=relation,
         sql=sql,
-        unique_key=("order_id",),
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
+        key=ReplacementKey(columns=("order_id",)),
     )
 
 
@@ -234,6 +235,7 @@ def run_concurrent_cursor_windows(
                 cursor_end=end.isoformat(),
                 statement_recorder=StatementRecorder(),
                 cursor_type="timestamp",
+                key=ReplacementKey(columns=()),
             )
         except BaseException as error:
             errors.append(error)
@@ -383,9 +385,9 @@ def _write_delete_insert(
         connection=connection,
         destination=relation,
         sql=sql,
-        unique_key=test_case.unique_key,
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
 
@@ -408,6 +410,7 @@ def _write_cursor(
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
         cursor_type="timestamp",
+        key=ReplacementKey(columns=()),
     )
 
 
@@ -430,7 +433,7 @@ def _write_keyed_cursor(
         columns=ORDER_COLUMN_NAMES,
         statement_recorder=StatementRecorder(),
         cursor_type="timestamp",
-        unique_key=test_case.unique_key,
+        key=ReplacementKey(columns=test_case.unique_key),
     )
 
 

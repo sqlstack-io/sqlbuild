@@ -7,8 +7,9 @@ import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
 import { nodeLabel } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
-import { latestAttempts } from './members';
-import { groupedCount } from '$lib/format/plural';
+import { latestAttempts, type QueuedJob } from './members';
+import { groupedCount, plural } from '$lib/format/plural';
+import { formatClock } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
 
 /**
@@ -457,12 +458,22 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 	return out;
 }
 
-/** One drawn line of the tree: a row at its depth, and whether it is open. */
-/** A line to draw: a row, or the one line the queued jobs fold into until it is opened. */
-export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: typeof QUEUED_FOLD; jobs: number; nodes: number; depth: 0; open: boolean };
+/** A ready job's words beside its row: a retry and how many of its last attempt's nodes failed, its place in the queue, and since when. */
+export function queueNote(q: QueuedJob, run: Run, now: number): string {
+	return [q.retry && `retry · ${plural(q.retry.failed, 'failed node')}`, q.position !== null && `#${q.position}`, `queued ${formatClock(run.queuedAt, now)}`].filter(Boolean).join(' · ');
+}
 
-/** The ID of the line the queued jobs fold into; in `open` when the reader opened it. */
+/** One drawn line of the tree: a row at its depth, and whether it is open. */
+/** A line to draw: a row, or a line queued jobs fold into, opened or closed like a job's. */
+export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean };
+
+/** The ID of the line the queued jobs fold into while what each waits on is unread; in `open` when the reader opened it. */
 export const QUEUED_FOLD = 'fold:queued';
+/** The section of jobs ready to start, under the running ones; open unless the reader closed it. */
+export const NEXT_FOLD = 'fold:next';
+/** The section of jobs waiting on upstream jobs, last; closed unless the reader opened it. */
+export const UPSTREAM_FOLD = 'fold:upstream';
+export type QueueFold = typeof QUEUED_FOLD | typeof NEXT_FOLD | typeof UPSTREAM_FOLD;
 
 export type TreeView = {
 	/** Rows the reader opened. */
@@ -475,6 +486,10 @@ export type TreeView = {
 	search: string;
 	/** The node keys the selection holds, or null when nothing is selected: the tree narrows to them. */
 	selected: ReadonlySet<string> | null;
+	/** What holds back each queued job, by run ID; null while unread, when the queued jobs fold into one line. */
+	queued?: ReadonlyMap<string, QueuedJob> | null;
+	/** The rows are the jobs a header figure picked: shown as rows, never folded, since the reader asked for them. */
+	picked?: boolean;
 };
 
 /**
@@ -506,19 +521,38 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		if (!open) return;
 		for (const c of r.children) if (matches(c)) walk(c, depth + 1);
 	};
-	// The queued jobs fold into one line, so the first view shows what runs and what happened; a search,
-	// state or selection shows them as rows, since the reader asked for them.
-	const queued = narrowed || view.selected ? [] : rows.filter((r) => r.run?.status === 'queued');
-	const fold = queued.length > 1;
-	for (const r of rows) {
-		if (fold && r === queued[0]) {
-			const open = view.open.has(QUEUED_FOLD);
-			out.push({ kind: 'fold', id: QUEUED_FOLD, jobs: queued.length, nodes: queued.reduce((n, q) => n + q.counts.total, 0), depth: 0, open });
-			if (open) for (const q of queued) walk(q, 1);
-			continue;
+	// The queued jobs fold away, so the first view shows what runs and what happened; a search, state,
+	// selection or header figure shows them as rows, since the reader asked for them.
+	const queued = narrowed || view.selected || view.picked ? [] : rows.filter((r) => r.run?.status === 'queued');
+	const section = (id: QueueFold, jobs: TreeRow[], open: boolean) => {
+		out.push({ kind: 'fold', id, jobs: jobs.length, nodes: jobs.reduce((n, q) => n + q.counts.total, 0), depth: 0, open });
+		if (open) for (const q of jobs) walk(q, 1);
+	};
+	if (!view.queued) {
+		// Until what each waits on is read, the queued jobs fold into one line, as two or more.
+		const fold = queued.length > 1;
+		for (const r of rows) {
+			if (fold && r === queued[0]) section(QUEUED_FOLD, queued, view.open.has(QUEUED_FOLD));
+			else if (!(fold && queued.includes(r)) && matches(r)) walk(r, 0);
 		}
-		if (fold && queued.includes(r)) continue;
+		return out;
+	}
+	// Then the jobs ready to start come right under the running ones, retries first, then by their place in the
+	// queue; the jobs waiting on upstream jobs fold into a section at the end.
+	const info = view.queued;
+	const next = queued.filter((r) => info.get(r.runId)?.upstream === false);
+	next.sort((a, b) => Number(!!info.get(b.runId)!.retry) - Number(!!info.get(a.runId)!.retry) || (info.get(a.runId)!.position ?? Infinity) - (info.get(b.runId)!.position ?? Infinity));
+	const upstream = queued.filter((r) => !next.includes(r));
+	let nextShown = !next.length;
+	for (const r of rows) {
+		if (queued.includes(r)) continue;
+		if (!nextShown && runRank(r.run?.status ?? 'success') !== 0) {
+			section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
+			nextShown = true;
+		}
 		if (matches(r)) walk(r, 0);
 	}
+	if (!nextShown) section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
+	if (upstream.length) section(UPSTREAM_FOLD, upstream, view.open.has(UPSTREAM_FOLD));
 	return out;
 }

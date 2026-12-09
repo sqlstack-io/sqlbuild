@@ -1,5 +1,3 @@
-#[path = "tests/test_group_replacement_refusal.rs"]
-mod group_replacement_refusal;
 #[path = "tests/helpers.rs"]
 mod helpers;
 #[path = "tests/test_layout_block_note.rs"]

@@ -117,3 +117,14 @@ class BigQueryFingerprintTestCase:
     query_sql: str
     expected_model_name: str
     expected_target_name: str
+
+
+@dataclass(frozen=True)
+class BigQueryGroupReplacementTestCase:
+    description: str
+    target_setup_sql: tuple[str, ...]
+    source_sql: str
+    replace_key: tuple[str, ...]
+    columns: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    expected_affected_rows: int

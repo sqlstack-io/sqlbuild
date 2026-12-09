@@ -463,6 +463,44 @@ def test_given_a_nul_in_an_exception_when_its_traceback_is_reported_then_the_fai
             ),
             expected_planned="1 selected",
         ),
+        PhaseEventsTestCase(
+            "a janitor job reports connecting, inspecting and planning before its first object",
+            "SELECT 1 AS amount",
+            "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'main' "
+            "AND table_name LIKE '_sqb_archive__%__old_orders'",
+            "success",
+            [(1,)],
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n'
+                    '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                    '[targets.development]\nschema = "main"\n'
+                    "[janitor]\nenabled = true\ndelete_tracked_only = false\n"
+                ),
+            },
+            default_job_files={
+                "orchestration/jobs/annual_orders_job.toml": (
+                    'name = "annual_orders_job"\ndescription = "Clean up."\n'
+                    "\n[janitor]\nretention_days = 0\n"
+                ),
+            },
+            warehouse_setup=lambda path: (
+                duckdb.connect(str(path))
+                .execute("CREATE TABLE main.old_orders AS SELECT 1 AS amount")
+                .close()
+            ),
+            expected_phases=(
+                ("discovered", True),
+                ("compiled", True),
+                ("matched", True),
+                ("connected", True),
+                ("inspected", True),
+                ("planned", True),
+                ("started_execution", False),
+                ("node", False),
+            ),
+            expected_planned="candidates: 1",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -479,7 +517,7 @@ def test_given_a_worker_run_when_it_prepares_then_each_phase_is_a_run_event_with
             database,
             "SELECT COALESCE(payload->>'phase', 'node'), duration_ms, payload->>'name' "
             "FROM recall_events "
-            "WHERE event_type IN ('invocation_phase', 'resource_attempt_started') "
+            "WHERE event_type IN ('invocation_phase', 'resource_attempt_started', 'run_node_started') "
             "ORDER BY occurred_at, storage_id",
         )
     first_node: int = [phase for phase, _, _ in events].index("node")
