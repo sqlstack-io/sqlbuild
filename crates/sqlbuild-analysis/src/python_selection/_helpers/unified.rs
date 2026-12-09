@@ -12,7 +12,7 @@ use crate::graph::errors::SelectorError;
 use crate::graph::main::build_resources::build_resources;
 use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::main::reachable_graph_keys::reachable_graph_keys;
-use crate::graph::main::resolve_selectors::resolve_selectors;
+use crate::graph::main::resolve_selector_tokens::resolve_selector_tokens;
 use crate::graph::models::{BuildResources, EdgeDirection, ParsedSelector};
 use crate::python_selection::_helpers::nodes::{
     Names, error, folder_root, select_nodes, selector_folder, unit_test_error,
@@ -50,13 +50,18 @@ fn sql_keys(atoms: &Atoms) -> Vec<ObjectKey> {
         .collect()
 }
 
-/// Python's `resolve_python_sql_run_selectors`.
+/// Python's `resolve_python_sql_run_selectors`. A whole job's nodes already hold what the job builds, less what its own exclude leaves out, so they are not expanded again.
 pub(crate) fn run_selection(
     context: &SelectionContext<'_>,
     select: &[String],
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
+    let (jobs, others): (Vec<String>, Vec<String>) = select
+        .iter()
+        .flat_map(|group| group.split_whitespace())
+        .map(str::to_owned)
+        .partition(|token| selects_jobs(context, token));
     let mut selected: Atoms = if select.is_empty() {
         let mut every: Atoms =
             sql_atoms(context.sql.graph.names.iter().map(|(_, key)| key.clone()));
@@ -69,7 +74,7 @@ pub(crate) fn run_selection(
         );
         every
     } else {
-        groups(context, select)?
+        groups(context, &others)?
     };
     let excluded: Atoms = excluded(context, exclude)?;
     selected = selected.difference(&excluded).cloned().collect();
@@ -78,7 +83,8 @@ pub(crate) fn run_selection(
         &sql_keys(&selected),
         BuildResources::SELECTION,
     ));
-    selected.extend(required);
+    selected.extend(required.difference(&excluded).cloned());
+    selected.extend(groups(context, &jobs)?.difference(&excluded).cloned());
     let is_check =
         |atom: &Atom| matches!(atom, Atom::Python(name) if context.nodes.is_kind(name, CHECK_KIND));
     let checks: Vec<&str> = selected
@@ -204,12 +210,19 @@ pub(crate) fn node_selection(
     exclude: &[String],
 ) -> Result<RunSelection, SelectorError> {
     validate_boundaries(context)?;
-    let selected: Atoms = named_atoms(context, select, exclude)?;
+    let excluded: Atoms = excluded(context, exclude)?;
+    let selected: Atoms = groups(context, select)?
+        .difference(&excluded)
+        .cloned()
+        .collect();
     let sql: Vec<ObjectKey> = build_resources(
         context.sql.graph,
         &sql_keys(&selected),
         BuildResources::SELECTION,
-    );
+    )
+    .into_iter()
+    .filter(|key| !excluded.contains(&Atom::Sql(key.clone())))
+    .collect();
     Ok(selection(context, sql, &selected))
 }
 
@@ -459,11 +472,11 @@ fn with_loaders(context: &SelectionContext<'_>, atoms: Atoms, upstream: bool) ->
     atoms.into_iter().chain(loaders).collect()
 }
 
+/// The SQL keys one selector matches, without the functions and seeds they need: a selection adds those once its exclude applies, so an exclude or intersection names exactly what it matches.
 fn resolve_sql(context: &SelectionContext<'_>, raw: &str) -> Resolved {
-    Ok(sql_atoms(resolve_selectors(
+    Ok(sql_atoms(resolve_selector_tokens(
         context.sql.graph,
         &[raw.to_owned()],
-        &[],
     )?))
 }
 
@@ -574,6 +587,18 @@ fn both_error(name: &str) -> SelectorError {
              resource names must be globally unique"
         ),
     )
+}
+
+/// Whether `token` selects whole jobs, a bare name counting only when it names no SQL resource or Python node.
+fn selects_jobs(context: &SelectionContext<'_>, token: &str) -> bool {
+    !token.contains(INTERSECTION_SEPARATOR)
+        && parse_selector(token).is_ok_and(|parsed| {
+            parsed.selects_whole_job(|name| {
+                is_job(context, name)
+                    && !context.sql_names.contains_key(name)
+                    && context.nodes.named(name).is_empty()
+            })
+        })
 }
 
 fn is_job(context: &SelectionContext<'_>, value: &str) -> bool {

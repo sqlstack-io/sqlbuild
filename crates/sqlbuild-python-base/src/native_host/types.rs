@@ -13,6 +13,8 @@ pub trait ReadResult<'py>: Sized {
 pub trait Syntax<'py> {
     /// One syntax attribute, such as `render_qualified_name`; anything reaching the warehouse is refused.
     fn syntax(&self, name: &str) -> PyResult<Bound<'py, PyAny>>;
+    /// What a zero-argument syntax method, such as `persists_python_functions`, returns.
+    fn syntax_value(&self, name: &str) -> PyResult<Bound<'py, PyAny>>;
 }
 
 /// One end of the socket pair Python's wakeup descriptor writes to.

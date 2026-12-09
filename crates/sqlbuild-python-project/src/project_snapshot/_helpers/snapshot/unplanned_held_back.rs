@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
 use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
 use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcomes};
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
@@ -10,6 +9,7 @@ use sqlbuild_orchestration::group_outcomes::models::{
     HeldBackKind, HeldBackNode, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
 };
 
+use crate::project_snapshot::main::published_upstream::published_upstream;
 use crate::project_snapshot::models::NativeOrchestrationSnapshot;
 
 /// Each node of `selected` a run refused before it planned would have held back: by how the group's `upstream` members' nodes ended, or by one of `failed`, which failed before anything ran.
@@ -34,17 +34,14 @@ fn published_graph(
     snapshot: &NativeOrchestrationSnapshot,
     upstream: &[UpstreamOutcome],
 ) -> ExecutionGraph {
-    let nodes = &snapshot.input.nodes;
+    let published = published_upstream(snapshot);
     let mut edges: Vec<(String, String)> = Vec::new();
-    for (key, node) in nodes {
-        let deps = node.definition.get("deps").and_then(Value::as_array);
-        for dep in deps.into_iter().flatten().filter_map(Value::as_str) {
-            edges.push((dep.to_owned(), key.clone()));
-        }
+    for (key, deps) in &published {
+        edges.extend(deps.iter().map(|dep| (dep.clone(), key.clone())));
     }
     let seeded = upstream.iter().flat_map(UpstreamOutcome::keys);
     execution_graph(
-        nodes.keys().cloned().chain(seeded),
+        published.into_keys().chain(seeded),
         edges,
         (Vec::<(String, String)>::new(), Vec::new()),
         Vec::new(),

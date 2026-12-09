@@ -4,6 +4,7 @@ use crate::planner_entries::_helpers::entries::model_entries::scope_overlaps;
 use crate::planner_entries::_helpers::entries::values::{
     error_of, native, none, planner_model, planner_type, string,
 };
+use crate::planner_entries::_helpers::plans::connection_functions::connection_function_entries;
 use crate::planner_entries::_helpers::plans::load_entries::{PlannedLoads, planned_loads};
 use crate::planner_entries::models::PlanOutputInputs;
 use crate::planner_resolution::main::references::resolve_function_sql::resolve_function_sql;
@@ -789,6 +790,11 @@ pub(crate) fn plan_output_fields<'py>(
         &changes,
         &selected_keys,
     )?;
+    let connection_functions = connection_function_entries(
+        (&project, &dialect),
+        (&scope, &relations, &changes),
+        &selected_keys,
+    )?;
     let materializations = PyDict::new(py);
     for entry in &model_entries {
         materializations.set_item(
@@ -851,6 +857,7 @@ pub(crate) fn plan_output_fields<'py>(
         ),
         ("load_entries", tuple_of(py, load_entries)?),
         ("function_entries", tuple_of(py, functions)?),
+        ("connection_functions", tuple_of(py, connection_functions)?),
         (
             "audit_entries",
             PyTuple::new(py, audit_entries.try_iter()?.collect::<PyResult<Vec<_>>>()?)?.into_any(),

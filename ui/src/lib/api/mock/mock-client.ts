@@ -70,6 +70,9 @@ import { MockPlatformApi } from './platform';
 import { MockBuild } from './build';
 import { discoveredSets } from './discovered';
 
+/** The SQLBuild version the mock server reports, in its bootstrap and its server settings alike. */
+const MOCK_SERVER_VERSION = '0.185.0';
+
 export type MockOptions = {
 	role?: BuiltInRole;
 	/** `default` shows three warnings; `none` is all clear; `all` adds critical events. */
@@ -133,7 +136,7 @@ export class MockApiClient implements ApiClient {
 			now: this.#createdAt,
 			role: this.#options.role,
 			events: this.#options.events,
-			serverVersion: '0.185.0',
+			serverVersion: MOCK_SERVER_VERSION,
 			authMode: this.#options.signIn,
 			user: DEMO_USER,
 			serviceAccounts: this.#options.serviceAccounts,
@@ -176,7 +179,7 @@ export class MockApiClient implements ApiClient {
 	async bootstrap(): Promise<Bootstrap> {
 		const user: CurrentUser = { ...DEMO_USER, kind: 'user', role: this.#options.role };
 		return this.#reply({
-			serverVersion: '0.185.0',
+			serverVersion: MOCK_SERVER_VERSION,
 			authMode: this.#options.signIn,
 			user,
 			capabilities: ROLE_CAPABILITIES[this.#options.role],

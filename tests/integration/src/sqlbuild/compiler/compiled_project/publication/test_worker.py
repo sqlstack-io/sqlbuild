@@ -122,6 +122,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     skip_decision_files,
     skipped_member_reasons,
     snapshot_api,
+    started_and_frozen_functions,
     uncooperative_worker_pid,
     version_skip_alerts,
     wait_for_log,
@@ -1053,10 +1054,8 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_a_pers
                     "a newer version on which the failed model also calls another function",
                     '__udf("order_bonus")(__udf("order_double")(CAST(value AS INTEGER)))',
                     1,
-                    [
-                        (2, "writes_more", "makes marts_job also write udf:order_bonus"),
-                        (2, "writes_more", "makes staging_job also write udf:order_bonus"),
-                    ],
+                    # marts_job's totals call no function, so only staging_job writes more.
+                    [(2, "writes_more", "makes staging_job also write udf:order_bonus")],
                 ),
             ),
         )
@@ -1114,6 +1113,17 @@ def test_given_a_failed_member_model_that_calls_a_function_when_a_person_retries
             group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
         )
         assert ended["status"] == "success", group.worker.log.read_text()
+        # The retry, and marts_job's rerun of the totals it held back, each create exactly the
+        # functions they froze: a function only an upstream model calls is that model's.
+        assert {
+            job_key: started_and_frozen_functions(group.database, run_id)
+            for job_key, run_id in control_query(
+                group.database, "SELECT job_key, run_id FROM sqb_runs WHERE origin='rerun'"
+            )
+        } == {
+            "staging_job": (["udf:order_double"], ["udf:order_double"]),
+            "marts_job": ([], []),
+        }
         assert [
             (skip["generation"], skip["reason_code"], skip["message"])
             for skip in ended["skipped_versions"]

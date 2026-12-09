@@ -509,15 +509,19 @@ fn given_selected_keys_when_checking_buildability_then_reports_missing_upstreams
             ),
         },
         BuildabilityTestCase {
-            description: "deferring names the deferred target for models and the active one for functions",
+            description: "a function the build doesn't select is left to the run, since functions aren't relations",
             selected: vec![model("report")],
             upstream: HashMap::from([(
                 model("report"),
-                vec![model("dev_only"), key("udf", "parse_sku")],
+                vec![
+                    model("dev_only"),
+                    key("udf", "parse_sku"),
+                    key("table_fn", "explode_sku"),
+                ],
             )]),
             available: AvailableUpstreams {
                 existing_relations: names(&["dev_only"]),
-                deferred_relations: Some(names(&["parse_sku"])),
+                deferred_relations: Some(HashSet::new()),
                 ..AvailableUpstreams::default()
             },
             origins: HashMap::new(),
@@ -526,24 +530,15 @@ fn given_selected_keys_when_checking_buildability_then_reports_missing_upstreams
                 deferred_to: Some("prod".to_owned()),
                 ..MissingUpstreamFixes::default()
             },
-            expected_missing: vec![
-                MissingUpstream {
-                    key: model("dev_only"),
-                    required_by: vec![model("report")],
-                },
-                MissingUpstream {
-                    key: key("udf", "parse_sku"),
-                    required_by: vec![model("report")],
-                },
-            ],
+            expected_missing: vec![MissingUpstream {
+                key: model("dev_only"),
+                required_by: vec![model("report")],
+            }],
             expected_message: concat!(
                 "1 upstream model this build reads doesn't exist in target 'prod'\n",
                 "  dev_only\n",
                 "\n",
-                "1 upstream udf this build reads doesn't exist in target 'dev'\n",
-                "  parse_sku\n",
-                "\n",
-                "  Build them too:  add + before your selection",
+                "  Build it too:  add + before your selection",
             ),
         },
         BuildabilityTestCase {

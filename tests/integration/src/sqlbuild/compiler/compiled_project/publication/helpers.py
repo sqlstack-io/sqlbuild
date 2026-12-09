@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import base64
 import fcntl
+import fnmatch
 import gzip
 import hashlib
 import json
@@ -3838,6 +3839,27 @@ def open_gate(gate: Path) -> None:
             _ = opened.write("opened\n1\n")
 
     threading.Thread(target=write, daemon=True).start()
+
+
+def started_and_frozen_functions(database: str, run_id: str) -> tuple[list[str], list[str]]:
+    """The functions run `run_id`'s build created, and the functions its frozen write set holds,
+    from `database`, a control store URL."""
+    started: list[tuple[str]] = control_query(
+        database,
+        "SELECT node_key FROM sqb_run_nodes WHERE run_id=? AND kind='node' "
+        "AND started_at IS NOT NULL AND (node_key LIKE ? OR node_key LIKE ?) ORDER BY node_key",
+        run_id,
+        "udf:%",
+        "table_fn:%",
+    )
+    ((request,),) = control_query(
+        database, "SELECT CAST(request_json AS TEXT) FROM sqb_runs WHERE run_id=?", run_id
+    )
+    frozen: dict[str, Any] = json.loads(request)
+    return [key for (key,) in started], sorted(
+        fnmatch.filter(frozen["write_set"], "udf:*")
+        + fnmatch.filter(frozen["write_set"], "table_fn:*")
+    )
 
 
 def retry_group_member(

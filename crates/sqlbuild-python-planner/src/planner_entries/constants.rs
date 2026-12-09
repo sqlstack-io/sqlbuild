@@ -28,5 +28,14 @@ pub const GETTERS: &[GetterEntry] = &[
 /// The code family of source checks against the warehouse (a missing source, a contract the source breaks); they validate the project, so they fail the plan rather than one model's row.
 pub const SOURCE_VALIDATION_CODE_PREFIX: &str = "S4";
 
+/// The resource types that are functions.
+pub(crate) const FUNCTION_RESOURCE_TYPES: [&str; 2] = ["udf", "table_fn"];
+/// The resource type of a model.
+pub(crate) const MODEL_RESOURCE_TYPE: &str = "model";
+/// The `materialized` value of a view model.
+pub(crate) const VIEW_MATERIALIZATION: &str = "view";
+/// The `language` of a Python function.
+pub(crate) const PYTHON_FUNCTION_LANGUAGE: &str = "python";
+
 /// The clone phase that plans entries from the compiled projects.
 pub const PLANNING_PHASE: &str = "planning";

@@ -26,6 +26,14 @@ describe('demo replay', () => {
 		expect(await (await get(replay(), '/api/runs?limit=50')).json()).toEqual([{ id: 'newest', queued_at: '2026-11-30T11:00:00.000Z' }]);
 	});
 
+	it("moves a cost read's days by whole days, so they end on the visitor's day", async () => {
+		const at = '2026-11-13T23:30:00.000Z';
+		const cost = { dates: ['2026-11-12', '2026-11-13'], since: '2026-11-12T00:00:00Z', order_date: '2026-03-31' };
+		const fetch = replayFetch(async () => ({ recordedAt: at, responses: [ok('GET', '/api/cost?days=2', cost)] }), () => Date.parse('2026-11-30T00:15:00.000Z'));
+		// 16 days and 45 minutes later: times move by exactly that, the days by the 17 calendar days between, and data dates stay.
+		expect(await (await get(fetch, '/api/cost?days=2')).json()).toEqual({ dates: ['2026-11-29', '2026-11-30'], since: '2026-11-28T00:45:00.000Z', order_date: '2026-03-31' });
+	});
+
 	it('pages with the moved times it handed out', async () => {
 		const response = await get(replay(), '/api/runs?limit=50&before_queued_at=2026-11-30T11:00:00.000Z');
 		expect(await response.json()).toEqual([{ id: 'older', queued_at: '2026-11-29T09:30:00.000Z' }]);
