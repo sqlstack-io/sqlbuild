@@ -638,6 +638,34 @@
 		.health-facts { display: none; }
 		.metric { padding-right: 12px; padding-left: 12px; }
 	}
+	@media (max-width: 767px) {
+		.health-head { flex-wrap: wrap; gap: 6px 0; }
+		/* An item's text takes the full width; its time, Ack and actions flow on the lines below, without the shared columns. */
+		.issues, .handled-rows { display: block; }
+		.issue { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-left: 49px; }
+		.issue-icon { position: absolute; top: 9px; left: 17px; }
+		.issue-copy { flex-basis: 100%; }
+		.issue small:empty, .issue-ack:empty { display: none; }
+		.issue-actions { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
+		/* Two cards a row; an odd last card takes the whole row. */
+		.metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.metric { border-bottom: 1px solid var(--border); }
+		.metric:nth-child(even) { border-right: 0; }
+		.metric:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; }
+		.metric:last-child, .metric:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+		.metric > span:last-child { white-space: normal; }
+		.lower-grid { grid-template-columns: minmax(0, 1fr); }
+		/* A deploy's time goes under its summary, which then keeps the width. */
+		.change { grid-template-columns: 72px minmax(0, 1fr); row-gap: 2px; }
+		.change-rev { grid-row: 1 / span 2; }
+		.change small { grid-column: 2; }
+		/* The bar goes under the folder's name, so the counts fit beside it. */
+		.group-row { grid-template-columns: minmax(0, 1fr) 60px 52px 46px 40px; gap: 5px 6px; padding: 7px 14px; }
+		.group-row > span:first-child { grid-row: 1; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.group-bar { grid-row: 2; grid-column: 1; }
+		.group-row > b { grid-row: 1 / span 2; }
+		.group-row.head > span:nth-child(2) { display: none; }
+	}
 	.resume {
 		display: inline-flex;
 		flex-wrap: wrap;

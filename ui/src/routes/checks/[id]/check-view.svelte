@@ -96,7 +96,7 @@
 	{#if res.error}<div class="msg err">Couldn't load this check: {res.error}</div>{:else if res.data === null}<div class="msg">There's no check <code>{id}</code> in the version deployed to {app.location?.name}.</div>{/if}
 
 	{#if c}
-		<div class="flex min-h-0 flex-1">
+		<div class="split flex min-h-0 flex-1">
 			<PageBody padding="18px 24px">
 				{#if c.description}<p class="description">{c.description}</p>{/if}
 				<Panel title="Recent results" note="Last {c.history.length}">
@@ -264,5 +264,30 @@
 	}
 	:global(.evidence) td {
 		font-size: 12px;
+	}
+	/* Phones: the header wraps under the back link, and the side panel follows the page in one scroll. */
+	@media (max-width: 767px) {
+		.head {
+			flex-wrap: wrap;
+			gap: 6px 12px;
+			padding: 10px 16px;
+		}
+		.back {
+			flex-basis: 100%;
+		}
+		.split {
+			flex-direction: column;
+			overflow-y: auto;
+		}
+		.split > :global(.page-body) {
+			flex: none;
+			overflow: visible;
+		}
+		.rail {
+			width: auto;
+			overflow: visible;
+			border-top: 1px solid var(--border);
+			border-left: 0;
+		}
 	}
 </style>
