@@ -8,8 +8,10 @@ import pytest
 from sqlbuild._native import CostContext
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.observability import invocation_scope
-from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
-from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
+from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope,
+)
+from sqlbuild.runtime.observability.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.databricks._test_types import DatabricksQueryTagsTestCase
 
 

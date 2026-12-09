@@ -1,6 +1,8 @@
 """Statement owner entrypoint."""
 
-from sqlbuild.runtime.query_tags._helpers.query_tags import statement_owner as _statement_owner
+from sqlbuild.runtime.observability.query_tags._helpers.query_tags import (
+    statement_owner as _statement_owner,
+)
 
 
 def statement_owner() -> str | None:

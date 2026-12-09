@@ -28,8 +28,8 @@ from sqlbuild.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
 from sqlbuild.runtime.observability.models import ExecutionIdentity
+from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
 from sqlbuild.runtime.observability.types import StatementListener
-from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.cost")
 _QUERY_TAG_PARAMETER: str = "QUERY_TAG"
@@ -82,29 +82,28 @@ class _SnowflakeCursor:
         setattr(self.raw_cursor, name, value)
 
     def execute(self, sql: str, *args: Any, **kwargs: Any) -> Any:
-        context: CostResourceContext | None = CostContext.current()
-        statement_id: str = _statement_id()
-        deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
-        tagged_kwargs, query_tag_injected = _with_query_tag(
-            kwargs=deadline_kwargs,
-            statement_id=statement_id,
-            session_query_tag=self.session_query_tag,
+        return self._run(
+            operation=self.raw_cursor.execute, intent="execute", sql=sql, args=args, kwargs=kwargs
         )
-        try:
-            return self._execute_with_telemetry(
-                operation=self.raw_cursor.execute,
-                sql=sql,
-                args=args,
-                kwargs=tagged_kwargs,
-                context=context,
-                statement_id=statement_id,
-                query_tag_injected=query_tag_injected,
-                intent="execute",
-            )
-        finally:
-            self._notify_executed(sql=sql)
 
     def executemany(self, sql: str, *args: Any, **kwargs: Any) -> Any:
+        return self._run(
+            operation=self.raw_cursor.executemany,
+            intent=_EXECUTEMANY_INTENT,
+            sql=sql,
+            args=args,
+            kwargs=kwargs,
+        )
+
+    def _run(
+        self,
+        *,
+        operation: Callable[..., Any],
+        intent: str,
+        sql: str,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> Any:
         context: CostResourceContext | None = CostContext.current()
         statement_id: str = _statement_id()
         deadline_kwargs: dict[str, Any] = _with_execution_deadline(kwargs=kwargs)
@@ -115,14 +114,14 @@ class _SnowflakeCursor:
         )
         try:
             return self._execute_with_telemetry(
-                operation=self.raw_cursor.executemany,
+                operation=operation,
                 sql=sql,
                 args=args,
                 kwargs=tagged_kwargs,
                 context=context,
                 statement_id=statement_id,
                 query_tag_injected=query_tag_injected,
-                intent=_EXECUTEMANY_INTENT,
+                intent=intent,
             )
         finally:
             self._notify_executed(sql=sql)

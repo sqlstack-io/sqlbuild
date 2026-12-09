@@ -44,8 +44,10 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
-from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
-from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
+from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope,
+)
+from sqlbuild.runtime.observability.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryConnectErrorTestCase,
     BigQueryDmlLifecycleTestCase,

@@ -12,8 +12,10 @@ from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnec
 from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.observability import invocation_scope
-from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
-from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.observability.query_tags.main.invocation_tags_scope import (
+    invocation_tags_scope,
+)
+from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
     LoadSessionTagsTestCase,

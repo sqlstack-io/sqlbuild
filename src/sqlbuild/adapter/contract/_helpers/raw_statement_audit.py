@@ -38,6 +38,12 @@ _APPROVED_BOUNDARIES: dict[str, frozenset[tuple[str, str]]] = {
     "adapters/databricks/classes/databricks_connection.py": frozenset(
         {("_DatabricksConnection._run_setting", "execute")}
     ),
+    "adapters/databricks/classes/tagged_databricks_cursor.py": frozenset(
+        {
+            ("TaggedDatabricksCursor.execute", "execute"),
+            ("TaggedDatabricksCursor.executemany", "executemany"),
+        }
+    ),
     "adapters/postgres/classes/postgres_connection.py": frozenset(
         {("_PostgresConnection._apply_statement_timeout", "execute")}
     ),

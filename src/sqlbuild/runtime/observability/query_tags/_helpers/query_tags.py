@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from types import MappingProxyType
+from typing import cast
 
 from sqlbuild._native import SQLBUILD_QUERY_TAG_APP, CostContext
 from sqlbuild.cost.models import CostResourceContext
@@ -118,5 +119,5 @@ def _job_name(external_context: Mapping[str, object]) -> str | None:
     integration: object | None = external_context.get(_INTEGRATION_KEY)
     if not isinstance(integration, Mapping):
         return None
-    job: object | None = integration.get(_JOB_NAME_KEY)
+    job: object | None = cast("Mapping[str, object]", integration).get(_JOB_NAME_KEY)
     return job if isinstance(job, str) and job else None

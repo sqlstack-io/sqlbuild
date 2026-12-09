@@ -135,7 +135,7 @@ from sqlbuild.adapters.sqlserver.constants import (
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
-from sqlbuild.runtime.query_tags.main.session_name import session_name
+from sqlbuild.runtime.observability.query_tags.main.session_name import session_name
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.sqlserver")

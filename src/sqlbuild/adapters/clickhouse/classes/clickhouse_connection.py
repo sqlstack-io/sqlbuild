@@ -18,8 +18,8 @@ from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
 )
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.query_tags.main.statement_owner import statement_owner
-from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
+from sqlbuild.runtime.observability.query_tags.main.statement_owner import statement_owner
+from sqlbuild.runtime.observability.query_tags.main.statement_tags import statement_tags
 
 _ROW_COUNT_KEYWORDS: tuple[str, ...] = ("INSERT",)
 _QUERY_ID_PREFIX: str = "sqlbuild"
