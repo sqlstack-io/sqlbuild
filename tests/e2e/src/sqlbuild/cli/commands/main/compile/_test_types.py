@@ -1581,3 +1581,14 @@ class ReservedAuditNameJsonTestCase:
     description: str
     audit_path: str
     expected_path: str
+
+
+@dataclass(frozen=True)
+class PythonNodeTargetsTestCase:
+    """A Python file declaring `targets` on a node, and whether compile refuses it."""
+
+    description: str
+    path: str
+    source: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

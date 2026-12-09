@@ -13,6 +13,7 @@ from sqlbuild.python_nodes._helpers.dependency_normalization import (
 )
 from sqlbuild.python_nodes._helpers.description_resolution import resolve_description
 from sqlbuild.python_nodes._helpers.lineage_normalization import normalize_column_lineage
+from sqlbuild.python_nodes._helpers.target_normalization import normalize_targets
 from sqlbuild.python_nodes.main.read_discover_definition import read_discover_definition
 from sqlbuild.python_nodes.models import (
     AssetDefinition,
@@ -42,10 +43,12 @@ def apply_asset(  # noqa: PLR0913
     column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild asset metadata to a Python function."""
 
     discovered_by: str | None = _discover_name(for_each)
+    target_names: tuple[str, ...] = normalize_targets(targets)
     normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
@@ -63,6 +66,7 @@ def apply_asset(  # noqa: PLR0913
             column_lineage=normalize_column_lineage(column_lineage),
             retry=retry,
             for_each=discovered_by,
+            targets=target_names,
         )
         return attach_definition(
             function=inner,

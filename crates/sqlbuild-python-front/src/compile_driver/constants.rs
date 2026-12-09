@@ -12,3 +12,12 @@ pub(crate) const SCENARIO_SNAPSHOTS_DIR: &str = "tests/_scenario_snapshots";
 pub(crate) const WRITE_STRATEGY_KEY: &str = "write_strategy";
 /// The `@loader` options that shape SQLLoad's cursor window, which only a loader SQLLoad runs gets.
 pub(crate) const ENGINE_WINDOW_KEYS: [&str; 3] = ["cursor_start", "lookback", "timezone"];
+
+/// The discovered functions that may declare `targets`, with the decorator each is shown by.
+pub(crate) const TARGET_DECLARING_FUNCTIONS: [(&str, &str); 5] = [
+    ("loader_functions", "@loader"),
+    ("asset_functions", "@asset"),
+    ("for_each_assets", "@asset"),
+    ("check_functions", "@check"),
+    ("discover_functions", "@discover"),
+];

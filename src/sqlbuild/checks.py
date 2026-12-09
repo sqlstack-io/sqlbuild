@@ -26,8 +26,9 @@ def check(
     group: str | None = None,
     description: str | None = None,
     meta: dict[str, object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
-    """Mark a Python function as a SQLBuild check."""
+    """Mark a Python function as a SQLBuild check; `targets` limits the targets it exists on."""
 
     return apply_check(
         depends_on=depends_on,
@@ -37,6 +38,7 @@ def check(
         group=group,
         description=description,
         meta=meta,
+        targets=targets,
     )
 
 

@@ -3,6 +3,7 @@
 use crate::compile_driver::main::reject_invalid_loaders::reject_invalid_loaders;
 use crate::compile_driver::main::reject_invalid_loads::reject_invalid_loads;
 use crate::compile_driver::main::reject_unknown_job_warehouses::reject_unknown_job_warehouses;
+use crate::compile_driver::main::reject_unknown_node_targets::reject_unknown_node_targets;
 use crate::compile_driver::models::ProjectConfiguration;
 use crate::discovery::main::project::project_facts::project_facts;
 use crate::discovery::main::project::validation_error::validation_error;
@@ -57,6 +58,7 @@ pub(crate) fn validate_discovered_project_inputs(
         local_config: &native_field(&inputs, "local_config")?,
     };
     reject_unknown_job_warehouses(&config, &inventory)?;
+    reject_unknown_node_targets(&config, &inputs)?;
     reject_invalid_loads(&config, &native_field(&inputs, "source_files")?)?;
     reject_invalid_loaders(&config, &inputs)
 }

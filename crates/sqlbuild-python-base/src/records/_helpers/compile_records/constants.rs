@@ -978,6 +978,7 @@ const R_DISCOVERED_LOADER_FUNCTION: RecordSpec = RecordSpec {
             compared: false,
             shown: false,
         },
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_ASSET_FUNCTION: RecordSpec = RecordSpec {
@@ -1005,6 +1006,7 @@ const R_DISCOVERED_ASSET_FUNCTION: RecordSpec = RecordSpec {
         },
         FieldSpec::new("for_each", FieldDefault::None),
         FieldSpec::new("discovered", FieldDefault::None),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_DISCOVER_FUNCTION: RecordSpec = RecordSpec {
@@ -1017,6 +1019,7 @@ const R_DISCOVERED_DISCOVER_FUNCTION: RecordSpec = RecordSpec {
         FieldSpec::required("function"),
         FieldSpec::new("check_every_seconds", FieldDefault::None),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_CHECK_FUNCTION: RecordSpec = RecordSpec {
@@ -1043,6 +1046,7 @@ const R_DISCOVERED_CHECK_FUNCTION: RecordSpec = RecordSpec {
             compared: false,
             shown: false,
         },
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
     ],
 };
 const R_DISCOVERED_HOOK_FUNCTION: RecordSpec = RecordSpec {

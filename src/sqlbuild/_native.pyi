@@ -15171,6 +15171,7 @@ class DiscoveredLoaderFunction(NativeRecord):
     settings: dict[str, object]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
+    targets: tuple[str, ...]
     def __init__(
         self,
         file_path: Path,
@@ -15189,6 +15190,7 @@ class DiscoveredLoaderFunction(NativeRecord):
         settings: dict[str, object] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
+        targets: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredAssetFunction(NativeRecord):
@@ -15210,6 +15212,7 @@ class DiscoveredAssetFunction(NativeRecord):
     identity: PythonNodeIdentity | None
     for_each: str | None
     discovered: dict[str, object] | None
+    targets: tuple[str, ...]
     def __init__(
         self,
         file_path: Path,
@@ -15228,6 +15231,7 @@ class DiscoveredAssetFunction(NativeRecord):
         identity: PythonNodeIdentity | None = ...,
         for_each: str | None = ...,
         discovered: dict[str, object] | None = ...,
+        targets: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredDiscoverFunction(NativeRecord):
@@ -15239,6 +15243,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
     function: Callable[..., object]
     check_every_seconds: int | None
     provider_usages: tuple[DiscoveredProviderUsage, ...]
+    targets: tuple[str, ...]
     def __init__(
         self,
         file_path: Path,
@@ -15247,6 +15252,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
         function: Callable[..., object],
         check_every_seconds: int | None = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
+        targets: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredCheckFunction(NativeRecord):
@@ -15264,6 +15270,7 @@ class DiscoveredCheckFunction(NativeRecord):
     meta: dict[str, object] | None
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
+    targets: tuple[str, ...]
     def __init__(
         self,
         file_path: Path,
@@ -15278,6 +15285,7 @@ class DiscoveredCheckFunction(NativeRecord):
         meta: dict[str, object] | None = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
+        targets: tuple[str, ...] = ...,
     ) -> None: ...
 
 class DiscoveredHookFunction(NativeRecord):

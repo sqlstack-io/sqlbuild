@@ -10,6 +10,7 @@ from sqlbuild.python_nodes._helpers.attachment import attach_definition
 from sqlbuild.python_nodes._helpers.column_normalization import normalize_columns
 from sqlbuild.python_nodes._helpers.dependency_normalization import normalize_loader_dependencies
 from sqlbuild.python_nodes._helpers.description_resolution import resolve_description
+from sqlbuild.python_nodes._helpers.target_normalization import normalize_targets
 from sqlbuild.python_nodes.models import LoaderDefinition, NodeSetRef
 from sqlbuild.python_nodes.types import LoaderColumnSpec
 
@@ -25,12 +26,14 @@ def apply_loader(
     columns: Sequence[LoaderColumnSpec | SourceColumnEntry] = (),
     description: str | None = None,
     settings: Mapping[str, object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild loader metadata, with SQLLoad's table options as `settings`, to a function."""
 
     normalized_deps: tuple[Callable[..., object] | NodeSetRef, ...] = normalize_loader_dependencies(
         depends_on
     )
+    target_names: tuple[str, ...] = normalize_targets(targets)
 
     def decorate(inner: Callable[..., object]) -> Callable[..., object]:
         inner_function: Any = cast(Any, inner)
@@ -42,6 +45,7 @@ def apply_loader(
             columns=normalize_columns(columns),
             description=resolve_description(function=inner, description=description),
             settings=dict(settings or {}),
+            targets=target_names,
         )
         return attach_definition(
             function=inner,
