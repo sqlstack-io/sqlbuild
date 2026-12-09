@@ -5,15 +5,11 @@ import threading
 import time
 from typing import Any
 
-from sqlbuild.adapters.bigquery._helpers.statement_telemetry import (
-    affected_rows,
-    script_affected_rows,
-)
+from sqlbuild.adapters.bigquery._helpers.statement_telemetry import affected_rows
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
     PENDING_JOB_POLL_SECONDS,
     PENDING_JOB_STATE,
-    SCRIPT_STATEMENT_TYPE,
     SELECT_STATEMENT_TYPE,
 )
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
@@ -53,11 +49,7 @@ class _BigQueryConnection:
                 lifecycle.failed(error=error, job_id=job_id)
                 raise
             statement_type: object | None = getattr(job, "statement_type", None)
-            dml_affected_rows: int | None = (
-                script_affected_rows(client=self.client, job=job)
-                if statement_type == SCRIPT_STATEMENT_TYPE
-                else affected_rows(job=job)
-            )
+            dml_affected_rows: int | None = affected_rows(job=job)
             if statement_type == SELECT_STATEMENT_TYPE:
                 lifecycle.completed(job_id=job_id, row_count=len(cursor._rows))
             else:

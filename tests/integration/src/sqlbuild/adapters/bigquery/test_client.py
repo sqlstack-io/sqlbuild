@@ -961,6 +961,22 @@ def test_given_fingerprint_row_when_written_to_bigquery_then_base64_sql_round_tr
             expected_affected_rows=6,
         ),
         BigQueryGroupReplacementTestCase(
+            description="a single replace key with 30,000 delta groups, past a script variable's 1 MB",
+            target_setup_sql=(
+                "CREATE OR REPLACE TABLE __target__ (id INT64, grp STRING, val STRING)",
+                "INSERT INTO __target__ VALUES "
+                "(0, 'order-1-of-a-long-forecast-version', 'old'), (40000, 'other', 'keep')",
+            ),
+            source_sql=(
+                "SELECT n AS id, CONCAT('order-', CAST(n AS STRING), '-of-a-long-forecast-version') "
+                "AS grp, 'new' AS val FROM UNNEST(GENERATE_ARRAY(1, 30000)) AS n"
+            ),
+            replace_key=("grp",),
+            columns=("id", "grp", "val"),
+            expected_rows=(*((n, "new") for n in range(1, 30001)), (40000, "keep")),
+            expected_affected_rows=30001,
+        ),
+        BigQueryGroupReplacementTestCase(
             description="a composite key with NULL, NUMERIC and FLOAT64 parts matches equal values",
             target_setup_sql=(
                 "CREATE OR REPLACE TABLE __target__ "

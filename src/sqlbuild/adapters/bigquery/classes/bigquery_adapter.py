@@ -151,7 +151,6 @@ from sqlbuild.adapters.bigquery.constants import (
     NOT_FOUND_ERROR_CLASS_NAME,
     NUMERIC_FRACTION_DIGITS,
     NUMERIC_INTEGER_DIGITS,
-    REPLACED_GROUPS_VARIABLE,
     SELECT_STATEMENT_TYPE,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
@@ -1922,26 +1921,6 @@ class BigQueryAdapter(
             if also_delete is None
             else f" WHEN NOT MATCHED BY SOURCE AND {also_delete} THEN DELETE"
         )
-        if len(replace_key) == 1:
-            key: str = self.render_identifier(replace_key[0])
-            groups: str = REPLACED_GROUPS_VARIABLE
-            in_group: str = (
-                f"(__target.{key} IN UNNEST({groups}.keys) "
-                f"OR (__target.{key} IS NULL AND {groups}.null_key))"
-            )
-            deleted: str = in_group if also_delete is None else f"(({also_delete}) OR {in_group})"
-            values_list: str = ", ".join(
-                f"__source.{self.render_identifier(column)}" for column in columns
-            )
-            return (
-                f"DECLARE {groups} DEFAULT (SELECT AS STRUCT "
-                f"ARRAY_AGG(DISTINCT {key} IGNORE NULLS) AS keys, "
-                f"LOGICAL_OR({key} IS NULL) AS null_key FROM ({sql}));\n"
-                f"MERGE {destination_sql} AS __target "
-                f"USING ({sql}) AS __source ON FALSE "
-                f"WHEN NOT MATCHED BY SOURCE AND {deleted} THEN DELETE "
-                f"WHEN NOT MATCHED THEN INSERT ({column_list}) VALUES ({values_list})",
-            )
         parts: list[str] = [self.render_identifier(column) for column in replace_key]
         group_keys: str = ", ".join(f"__key.{part} AS {part}" for part in parts)
         row_keys: str = ", ".join(f"__row.{part}" for part in parts)

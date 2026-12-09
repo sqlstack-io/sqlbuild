@@ -10,18 +10,3 @@ def affected_rows(*, job: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return None
     return value
-
-
-def script_affected_rows(*, client: Any, job: Any) -> int | None:
-    """A script's DML count from its child jobs; None when they can't be listed (jobs.list)."""
-
-    from google.api_core.exceptions import GoogleAPIError
-
-    try:
-        counts: list[int | None] = [
-            affected_rows(job=child) for child in client.list_jobs(parent_job=job)
-        ]
-    except GoogleAPIError:
-        return None
-    known: list[int] = [count for count in counts if count is not None]
-    return sum(known) if known else None
