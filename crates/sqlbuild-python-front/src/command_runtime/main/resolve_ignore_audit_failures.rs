@@ -4,13 +4,12 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_config::effective::main::effective_ignore_audit_failures::effective_ignore_audit_failures;
 use sqlbuild_config::effective::models::AuditFailureLayers;
 
+use crate::command_runtime::_helpers::target_and_settings_value::target_and_settings_value;
+use crate::command_runtime::constants::IGNORE_AUDIT_FAILURES;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_front::command_runtime::main::target_and_settings_value::target_and_settings_value;
-
-const IGNORE_AUDIT_FAILURES: &str = "ignore_audit_failures";
 
 /// `request`'s flag (a job run's settings arrive as it), else the selected target's, else `[settings]`.
-pub(crate) fn resolve_ignore_audit_failures(
+pub fn resolve_ignore_audit_failures(
     request: &Bound<'_, PyAny>,
     discovered: &Bound<'_, PyAny>,
     selected_target: &Bound<'_, PyAny>,

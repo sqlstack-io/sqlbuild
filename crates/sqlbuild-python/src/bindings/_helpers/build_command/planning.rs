@@ -16,7 +16,6 @@ use crate::bindings::_helpers::build_command::defer_clone::run_defer_clone_bound
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::enforce_plan_policies;
 use crate::bindings::_helpers::build_command::policies::model_limit;
-use crate::bindings::_helpers::command_runtime::audit_failures::resolve_ignore_audit_failures;
 use crate::bindings::_helpers::compile_driver::plan_pipeline::{SecretCheck, planned_project};
 use crate::bindings::_helpers::compile_driver::plan_result::PlanUse;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
@@ -32,6 +31,8 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::manifest::main::build_manifest::build_manifest;
+use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
+use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
@@ -86,6 +87,13 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
             ("concurrency", field("concurrency")?),
             ("selection_diagnostics", field("selection_diagnostics")?),
             ("plan_sql_tests", field("run_tests")?),
+            (
+                "configured_run_tests",
+                configured_run_tests(
+                    &context.get("discovered_inputs")?,
+                    &field("selected_target")?,
+                )?,
+            ),
             (
                 "ignore_audit_failures",
                 boolean(

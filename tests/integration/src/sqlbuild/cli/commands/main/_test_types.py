@@ -1511,6 +1511,19 @@ class RunRecordSchemasTestCase:
 
 
 @dataclass(frozen=True)
+class RunTestsLevelTestCase:
+    """Where `run_tests` is set, a command, and what its output shows about SQL unit tests."""
+
+    description: str
+    target_settings: dict[str, str]
+    settings: str
+    command_args: tuple[str, ...]
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+    local_settings: str = ""
+
+
+@dataclass(frozen=True)
 class JobSettingsBuildTestCase:
     description: str
     build_args: tuple[str, ...]

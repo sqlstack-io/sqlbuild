@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.331.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.330.0...v0.331.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery runs replace_key models with one atomic MERGE ([#2093](https://github.com/sqlstack-io/sqlbuild/issues/2093))
+
+### Bug Fixes
+
+* BigQuery runs replace_key models with one atomic MERGE ([#2093](https://github.com/sqlstack-io/sqlbuild/issues/2093)) ([3fdd3b3](https://github.com/sqlstack-io/sqlbuild/commit/3fdd3b35461bee9b48a2fd76aeeb9e671a98eaa9))
+* history sync pages fingerprints by key columns and reports slow reads as slow ([#2094](https://github.com/sqlstack-io/sqlbuild/issues/2094)) ([8c911c4](https://github.com/sqlstack-io/sqlbuild/commit/8c911c407ebb22df340eacf8792772fe7bae70be))
+
 ## [0.330.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.329.0...v0.330.0) (2026-12-09)
 
 
