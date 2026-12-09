@@ -17,8 +17,9 @@ use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, CLONE_KEYS, CONCURRENCY_KEY, CONFIRMATION_POLICIES, ENV_FILE_KEY,
     EXECUTION_LIMIT_KEYS, IGNORE_AUDIT_FAILURES_KEY, MAX_FULL_ROWS_KEY, PAUSE_DYNAMIC_KEY,
-    PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, RETENTION_MATERIALIZATIONS, SCENARIO_RUN_ON_KEY,
-    TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS, WAREHOUSE_GROUP_KEYS,
+    PLAN_FROM_KEY, PLAN_FROM_SOURCES, POOLS_KEY, RETENTION_MATERIALIZATIONS, RUN_TESTS_KEY,
+    SCENARIO_RUN_ON_KEY, TARGET_KEYS, TEST_RUN_ON_KEY, UNLIMITED_DIFF_FULL_ROWS,
+    WAREHOUSE_GROUP_KEYS,
 };
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
@@ -504,6 +505,10 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
     fields.push((
         IGNORE_AUDIT_FAILURES_KEY,
         bool_or_none(optional_nullable_bool(mapping, IGNORE_AUDIT_FAILURES_KEY)?),
+    ));
+    fields.push((
+        RUN_TESTS_KEY,
+        bool_or_none(optional_nullable_bool(mapping, RUN_TESTS_KEY)?),
     ));
     fields.push((
         "catalog_connection",

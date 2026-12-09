@@ -1,6 +1,6 @@
 //! Where a command runs its unit tests or scenarios: the flag, the target, then `[settings]`.
 
-use crate::command_runtime::main::target_and_settings_value::target_and_settings_value;
+use crate::command_runtime::_helpers::target_and_settings_value::target_and_settings_value;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::run_on::main::resolve_run_on::resolve_run_on as resolve_layers;
 use sqlbuild_core::run_on::models::{RunOn, RunOnLayers};
