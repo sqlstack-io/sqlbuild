@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DEMO } from '$lib/api';
 	import { openProblems, stopsRuns } from '$lib/platform/labels';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
@@ -61,8 +62,12 @@
 
 <aside class="app-sidebar bg-sidebar flex h-full w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)] px-3 py-4">
 	<div class="flex items-center gap-2 px-2 pb-4">
-		<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
-		<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
+		{#snippet logo()}
+			<img src={logoForLight} alt="SQLBuild" class="h-6 w-auto dark:hidden" />
+			<img src={logoForDark} alt="SQLBuild" class="hidden h-6 w-auto dark:block" />
+		{/snippet}
+		<!-- The published demo sits on sqlbuild.com, so its logo leads back to the website. -->
+		{#if DEMO}<a href="https://sqlbuild.com/" title="sqlbuild.com" data-testid="demo-home">{@render logo()}</a>{:else}{@render logo()}{/if}
 		{#if app.bootstrap?.serverVersion}
 			<span class="text-muted-foreground ml-auto text-[11px]" title="Server version">v{app.bootstrap.serverVersion}</span>
 		{/if}
