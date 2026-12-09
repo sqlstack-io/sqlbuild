@@ -26,6 +26,7 @@ default_target = "dev"
 server_hostname = "my-workspace.cloud.databricks.com"
 http_path = "/sql/1.0/warehouses/abc123"
 token = "dapi_my_access_token"
+catalog = "my_catalog"
 
 [targets.dev]
 connection = "workspace"
@@ -38,13 +39,15 @@ schema = "my_schema"
 | `server_hostname` | Databricks workspace hostname (required) |
 | `http_path` | SQL warehouse or cluster HTTP path (required) |
 | `token` | Personal access token (required) |
+| `catalog` | Unity Catalog catalog the session starts in (required) |
+| `schema` | Schema the session starts in, when it exists (optional) |
 
-The target's `database` selects the Unity Catalog catalog, and its `schema` selects the schema.
+By default, models build in the target's `database` (the catalog) and `schema`.
 
 ## Session initialization
 
-On connect, SQLBuild runs `USE CATALOG` and `USE SCHEMA` statements from the active target to set
-the authoritative session namespace.
+On connect, SQLBuild runs `USE CATALOG` with the connection's `catalog`, then `USE SCHEMA` with its
+`schema` when that schema exists.
 
 ## Reading tables outside Databricks
 
