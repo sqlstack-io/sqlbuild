@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json, extract::State};
 
 use crate::api::errors::ApiError;
-use crate::api::models::{ControlBootstrap, LoginMode, ProxyLogoutUrl, ProxyProfile};
+use crate::api::models::{ControlBootstrap, LoginMode, ProxyLogoutUrl, ProxyProfile, ServerFacts};
 use crate::authorization::main::people::read_person_access::read_person_access;
 use crate::credentials::models::{AuthenticatedPerson, DefaultRole};
 use crate::preferences::main::read_person_preferences::read_person_preferences;
@@ -15,9 +15,10 @@ use crate::store::models::ControlStore;
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn read(
     State(store): State<ControlStore>,
-    (Extension(default_role), Extension(login_mode)): (
+    (Extension(default_role), Extension(login_mode), Extension(facts)): (
         Extension<DefaultRole>,
         Extension<LoginMode>,
+        Extension<ServerFacts>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     (profile, logout_url): (
@@ -39,6 +40,7 @@ pub(crate) async fn read(
         .map(|Extension(profile)| profile)
         .unwrap_or_default();
     Ok(Json(ControlBootstrap {
+        version: facts.version,
         login_mode,
         access,
         display_name: profile.display_name,
