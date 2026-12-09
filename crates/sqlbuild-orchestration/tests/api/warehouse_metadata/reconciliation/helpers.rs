@@ -247,7 +247,7 @@ async fn post(
         .bearer_auth(bearer)
         .header(
             crate::api::constants::VERSION_HEADER,
-            crate::store::_helpers::release_version::TEST_RELEASE,
+            crate::releases::constants::TEST_RELEASE,
         )
         .json(body)
         .send()

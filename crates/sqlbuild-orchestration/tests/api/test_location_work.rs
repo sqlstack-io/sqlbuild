@@ -283,7 +283,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 .bearer_auth(&token.bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
                 .await

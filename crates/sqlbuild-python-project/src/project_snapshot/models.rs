@@ -20,6 +20,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_logs::{
 };
 use crate::project_snapshot::_helpers::snapshot::snapshot_worker::WorkerOwner;
 use crate::project_snapshot::_helpers::snapshot::snapshot_worker::unavailable;
+use crate::project_snapshot::_helpers::snapshot::unplanned_held_back::unplanned_held_back;
 use crate::project_snapshot::types::NodeKeys;
 use pyo3::exceptions::PyKeyboardInterrupt;
 use pyo3::exceptions::PyRuntimeError;
@@ -397,13 +398,15 @@ impl WorkerBuild {
         )
     }
 
-    /// Skip each node a run refused before it planned would have held back, naming its root as its build would; the nodes an upstream member's node holds back, rather than one of `failed`, are reported held back first.
-    pub fn skip_held_back(
+    /// Skip each node of `snapshot` a run refused before it planned would have held back, naming its root as its build would; the nodes an upstream member's node holds back, rather than one of `failed`, are reported held back first.
+    fn skip_held_back(
         &self,
         py: Python<'_>,
-        held: Vec<HeldBackNode>,
+        snapshot: &NativeOrchestrationSnapshot,
         failed: &BTreeSet<String>,
     ) -> PyResult<()> {
+        let upstream = (self.upstream_outcomes(), self.selection());
+        let held: Vec<HeldBackNode> = unplanned_held_back(snapshot, upstream, failed);
         let skips: Vec<(String, String, String)> = held
             .iter()
             .map(|node| {
@@ -438,6 +441,17 @@ impl WorkerBuild {
         Ok(())
     }
 
+    /// Refuse the run for `reason` before it planned, skipping what its build would have held back as `skip_held_back` does.
+    pub fn refuse_unplanned(
+        &self,
+        py: Python<'_>,
+        snapshot: &NativeOrchestrationSnapshot,
+        reason: &str,
+    ) -> PyResult<()> {
+        self.skip_held_back(py, snapshot, &BTreeSet::new())?;
+        self.refuse(reason)
+    }
+
     /// Record why the run is refused; the terminal report carries it as the run's status reason.
     pub fn refuse(&self, reason: &str) -> PyResult<()> {
         self.refusal
@@ -447,11 +461,11 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Fail the selected nodes whose providers are missing secrets, each with its `D012` message, before anything runs; the terminal report carries `reason`.
+    /// Fail the selected nodes whose providers are missing secrets, each with its `D012` message, before anything runs, and skip what they and upstream members hold back in `snapshot`; the terminal report carries `reason`.
     pub fn fail_missing_secrets(
         &self,
         py: Python<'_>,
-        failures: &[(String, String)],
+        (snapshot, failures): (&NativeOrchestrationSnapshot, &[(String, String)]),
         reason: &str,
     ) -> PyResult<()> {
         for (key, message) in failures {
@@ -465,6 +479,8 @@ impl WorkerBuild {
                 },
             )?;
         }
+        let failed: BTreeSet<String> = failures.iter().map(|(key, _)| key.clone()).collect();
+        self.skip_held_back(py, snapshot, &failed)?;
         self.refuse(reason)
     }
 

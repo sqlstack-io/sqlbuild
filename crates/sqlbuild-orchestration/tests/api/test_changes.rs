@@ -114,7 +114,7 @@ fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse
                     .bearer_auth(&token.bearer)
                     .header(
                         crate::api::constants::VERSION_HEADER,
-                        crate::store::_helpers::release_version::TEST_RELEASE
+                        crate::releases::constants::TEST_RELEASE
                     )
                     .send()
                     .await
@@ -138,7 +138,7 @@ fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse
                 .bearer_auth(&token.bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&input)
                 .send()

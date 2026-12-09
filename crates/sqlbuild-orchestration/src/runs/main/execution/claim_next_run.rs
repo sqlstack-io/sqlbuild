@@ -17,7 +17,6 @@ use crate::runs::_helpers::lifecycle::unreadable::{
 use crate::runs::models::{QueueCandidate, RunClaim, RunDispatch, RunRequest};
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
-use crate::store::_helpers::release_version::release_version;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -96,24 +95,16 @@ async fn claim_once(
                 continue;
             }
             let starting;
-            (transaction, starting) =
-                reserved_start(transaction, &candidate.request_json, (limits, file)).await?;
+            (transaction, starting) = reserved_start(
+                transaction,
+                (&candidate.request_json, lease),
+                (limits, file),
+            )
+            .await?;
             let Some(starting) = starting else {
                 after = Some(candidate);
                 continue;
             };
-            let published_by;
-            (transaction, published_by) = other_release(transaction, starting.snapshot_id).await?;
-            if let Some((published_by, server)) = published_by {
-                (transaction, _) =
-                    query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
-                (transaction, _) =
-                    query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-                transaction =
-                    fail_other_release(transaction, lease, (run_id, &published_by, server)).await?;
-                after = Some(candidate);
-                continue;
-            }
             let refrozen = starting.snapshot_id != candidate.request_json.snapshot_id;
             let claim;
             (transaction, claim) = publish_claim(transaction, starting).await?;
@@ -133,36 +124,10 @@ async fn claim_once(
     }
 }
 
-/// The release that published `snapshot_id`, with the server's, when they differ; a run pinned to it never launches.
-async fn other_release(
-    transaction: ControlTransaction,
-    snapshot_id: Uuid,
-) -> Result<(ControlTransaction, Option<(String, &'static str)>), ControlError> {
-    let Some(server) = release_version() else {
-        return Ok((transaction, None));
-    };
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT sqb_version FROM sqb_snapshots WHERE snapshot_id=$1",
-        vec![Parameter::Id(snapshot_id)],
-    )
-    .await?;
-    let published_by: Option<String> = rows
-        .first()
-        .and_then(|row| row.get("sqb_version"))
-        .and_then(serde_json::Value::as_str)
-        .filter(|published_by| *published_by != server)
-        .map(str::to_owned);
-    Ok((
-        transaction,
-        published_by.map(|published_by| (published_by, server)),
-    ))
-}
-
-/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
+/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved or when the snapshot it starts on was published by another SQLBuild release, which fails the run before launch. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
 async fn reserved_start(
     transaction: ControlTransaction,
-    request: &RunRequest,
+    (request, lease): (&RunRequest, &SchedulerLease),
     (limits, file): (&BTreeMap<String, NonZeroU32>, Option<&str>),
 ) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
     let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
@@ -177,5 +142,7 @@ async fn reserved_start(
     let (transaction, starting) = member_on_newest(transaction, request)
         .await
         .map_err(|error| error.for_run(request.run_id))?;
-    Ok((transaction, Some(starting)))
+    let (transaction, other_release) =
+        fail_other_release(transaction, lease, (request.run_id, starting.snapshot_id)).await?;
+    Ok((transaction, (!other_release).then_some(starting)))
 }

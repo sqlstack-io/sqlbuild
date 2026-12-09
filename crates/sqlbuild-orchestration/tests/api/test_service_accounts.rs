@@ -150,7 +150,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .bearer_auth(&key)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
                 .await
@@ -161,7 +161,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .bearer_auth(&key)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"username": "ada", "password": PASSWORD}))
                 .send()
@@ -181,7 +181,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .bearer_auth(&ops.key)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&json!({"name": "report-export", "role": "viewer"}))
                 .send()
@@ -193,7 +193,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .bearer_auth(&key)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
                 .await
@@ -891,7 +891,7 @@ fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_
                 .bearer_auth(&caller.key)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&body)
                 .send()

@@ -107,7 +107,7 @@ fn given_encoded_snapshot_bodies_when_publishing_then_gzip_is_bounded_after_auth
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE,
+                    crate::releases::constants::TEST_RELEASE,
                 )
                 .body((test_case.body)())
                 .send()
@@ -143,7 +143,7 @@ fn given_encoded_snapshot_bodies_when_publishing_then_gzip_is_bounded_after_auth
             .bearer_auth(&token.bearer)
             .header(
                 crate::api::constants::VERSION_HEADER,
-                crate::store::_helpers::release_version::TEST_RELEASE,
+                crate::releases::constants::TEST_RELEASE,
             )
             .send()
             .await

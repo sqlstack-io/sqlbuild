@@ -3293,7 +3293,7 @@ def skip_decision_files(
     *,
     view_member: str,
     failing: tuple[str, ...],
-    round_trip: bool = False,
+    chain_reads: tuple[str, ...] = (),
     present_flag: Path | None = None,
 ) -> dict[str, str]:
     """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
@@ -3301,8 +3301,8 @@ def skip_decision_files(
     feed leave `raw_chain` unloaded; views read the two sources, the chain's in `view_member`. The
     feeds in `failing` raise instead. The rounds member's assets read the views, one of them
     both, and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
-    source and a model reads the chain's view. With `round_trip`, the chain also reads the
-    unmanaged `raw_orders`, so `raw_chain` loads after the SQL; while `present_flag` exists, the
+    source and a model reads the chain's view. The chain also reads the unmanaged sources in
+    `chain_reads`, so with any `raw_chain` loads after the SQL; while `present_flag` exists, the
     absent feed arrives."""
     factory: str = (
         (Path("benchmarks/duckshop/edge_cases/orchestration") / "member_skip_past_built_factory.py")
@@ -3310,7 +3310,7 @@ def skip_decision_files(
         .replace("FAILING: tuple[str, ...] = ()", f"FAILING: tuple[str, ...] = {failing!r}")
         .replace(
             "CHAIN_READS: tuple[str, ...] = ()",
-            f"CHAIN_READS: tuple[str, ...] = {('raw_orders',) if round_trip else ()!r}",
+            f"CHAIN_READS: tuple[str, ...] = {chain_reads!r}",
         )
         .replace('PRESENT_FLAG: str = ""', f"PRESENT_FLAG: str = {str(present_flag or '')!r}")
     )
@@ -3361,7 +3361,9 @@ def skip_decision_files(
             "  - name: raw_fan\n    description: Fan-in rows.\n    managed: true\n"
             "  - name: raw_chain\n    description: Chain rows.\n    managed: true\n"
             "  - name: raw_rounds\n    description: Rows back.\n    managed: true\n"
-            + ("  - name: raw_orders\n    description: Orders as they arrive.\n" * round_trip)
+            + "".join(
+                f"  - name: {name}\n    description: Rows as they arrive.\n" for name in chain_reads
+            )
         ),
         "sql/models/fan_view.sql": (
             "MODEL (description 'The fan-in rows.', materialized view);\n"
@@ -3450,6 +3452,71 @@ def said_why(reason: str | None) -> str | None:
     said: re.Match[str] | None = _RAISED.fullmatch(text) or _FIRST_LINE.fullmatch(text)
     assert said is not None, text
     return said.group("said") or None
+
+
+# One build reports no node for an unmanaged source, which a member lists as built.
+_UNREPORTED: frozenset[str] = frozenset({"source:raw_orders"})
+
+
+def group_against_one_build(
+    fixtures: tuple[Path, pytest.MonkeyPatch],
+    case: tuple[Literal["sqlite", "postgres"], str],
+    project: tuple[dict[str, str], Callable[[Path], None]],
+) -> tuple[dict[str, tuple[Any, Any]], str, dict[str, str], frozenset[str], str]:
+    """One build of the skip-decision selection and the group run of the same `project`, each from
+    its own warehouse that `setup` prepares: the nodes whose outcome differs, the group's status,
+    each member's status, the nodes one build ran with success, and a report for a failure."""
+    tmp_path, monkeypatch = fixtures
+    backend, description = case
+    files, setup = project
+    alone: dict[str, tuple[str, str | None]] = one_build_outcomes(
+        tmp_path / "alone", files, setup, SKIP_DECISION_SELECTION
+    )
+    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        queued=("annual_orders_job_group",),
+        files=files,
+        warehouse_setup=setup,
+    )
+    with (
+        control_database(backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, worker_case, database_url=url) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        members: dict[str, str] = dict(
+            control_query(
+                database,
+                "SELECT r.job_key, r.status FROM sqb_runs r WHERE r.parent_run_id=? "
+                "AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
+                "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
+                group["run_id"],
+            )
+        )
+        as_members: dict[str, tuple[str, str | None]] = group_node_outcomes(
+            database, group["run_id"]
+        )
+        log: str = worker.log.read_text()
+    differences: dict[str, tuple[Any, Any]] = {
+        key: (alone.get(key), as_members.get(key))
+        for key in filter(
+            lambda key: alone.get(key) != as_members.get(key),
+            sorted((alone.keys() | as_members.keys()) - _UNREPORTED),
+        )
+    }
+    ran: frozenset[str] = frozenset(filter(lambda key: alone[key][0] == "success", alone))
+    report: str = (
+        f"(one build, group) per node: {differences}\n"
+        f"group {group['status']}: {group.get('status_reason')}\nmembers {members}\n{log}"
+    )
+    return differences, group["status"], members, ran, report
 
 
 def group_node_outcomes(database: str, group_run_id: str) -> dict[str, tuple[str, str | None]]:

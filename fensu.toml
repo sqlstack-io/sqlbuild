@@ -1906,6 +1906,7 @@ allowed_paths = [
     "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/catalog_nodes.rs=Shows a node's dependencies in the catalog.",
     "crates/sqlbuild-python/src/bindings/_helpers/location_command/snapshot.rs=Publishes Python nodes' deps and the loads that fill them.",
     "crates/sqlbuild-python-project/src/native_host/main/compile_sensors.rs=Picks the checks a sensor's selection reads.",
+    "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Gives core's execution graph the published edges of a run refused before it planned; core's held_back decides what it skips.",
 ]
 
 [targets.rust.rule_options.XSB080]

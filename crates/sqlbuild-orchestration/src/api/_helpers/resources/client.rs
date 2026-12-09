@@ -7,7 +7,7 @@ use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use crate::api::constants::VERSION_HEADER;
 use crate::api::errors::ClientError;
 use crate::api::models::ControlClient;
-use crate::store::_helpers::release_version::release_version;
+use crate::releases::main::release_version::release_version;
 use crate::tls::main::client_builder::client_builder;
 
 pub(crate) fn http_client(authorization: HeaderValue) -> Result<reqwest::Client, ClientError> {

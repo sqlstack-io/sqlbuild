@@ -29,7 +29,7 @@ pub(super) fn snapshot(location_id: Uuid) -> SnapshotInput {
         git_author: None,
         image_id: None,
         environment_hash: "synthetic-environment".into(),
-        sqb_version: crate::store::_helpers::release_version::TEST_RELEASE.into(),
+        sqb_version: crate::releases::constants::TEST_RELEASE.into(),
         nodes: BTreeMap::from([
             (
                 "customers".into(),

@@ -1,6 +1,7 @@
 //! Register the native `sqb` argument parsing, command dispatch and command handlers.
 
 use pyo3::prelude::{Bound, PyModule, PyResult};
+use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 
 use crate::bindings::_helpers::cli::interruption;
 use crate::bindings::_helpers::cli::{argv, entry, namespace, observability, termination};
@@ -18,6 +19,7 @@ use sqlbuild_python_output::build_progress::main::register_progress_reporters::r
 use sqlbuild_python_output::build_progress::main::register_progress_text::register_progress_text;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    set_release_version(env!("CARGO_PKG_VERSION"));
     argv::register(module)?;
     entry::register(module)?;
     register_launch_state(module)?;

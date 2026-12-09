@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
+use crate::credentials::models::ReleaseRefusal;
 use crate::platform::constants::RELEASE_REFUSED;
-use crate::platform::models::ReleaseRefusal;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};

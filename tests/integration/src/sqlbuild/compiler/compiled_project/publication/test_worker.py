@@ -36,6 +36,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedMemberTestCase,
     BlockedProducerLoadTestCase,
+    BuiltBeforeTestCase,
     CancelRetryTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
@@ -87,7 +88,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     control_query,
     current_snapshot,
     duckdb_rows,
-    group_node_outcomes,
+    group_against_one_build,
     hold_write_lock,
     intended_skip_group_files,
     launch_adhoc,
@@ -99,7 +100,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     member_cancel_response,
     member_outcomes,
     member_retry_function_files,
-    one_build_outcomes,
     open_gate,
     processes_naming,
     provider_secrets_health,
@@ -209,9 +209,8 @@ _ORDERS_AND_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
     "the loaded tables exist",
     (*_TABLES_EXIST[1], _ORDERS),
 )
-_BUILT_BEFORE: tuple[str, tuple[str, ...]] = ("a run built everything before", (_ORDERS,))
-# One build reports no node for an unmanaged source, which a member lists as built.
-_UNREPORTED: frozenset[str] = frozenset({"source:raw_orders"})
+# The unmanaged source a round-trip chain reads.
+_CHAIN_READS_ORDERS: tuple[str, ...] = ("raw_orders",)
 
 # The nodes that run when only the absent feed skips, in one build as in the group.
 SKIP_DECISION_RAN: frozenset[str] = frozenset(
@@ -4348,48 +4347,24 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             expected_group=group,
             expected_members=members,
             expected_ran=ran,
-            round_trip=round_trip,
-            built_before=built_before,
+            chain_reads=chain_reads,
         )
-        for name, backend, view_member, (when, setup_sql), failing, (group, members, ran), (
-            round_trip,
-            built_before,
-        ) in (
-            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, (False, False)),
-            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
-            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, (False, False)),
-            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
-            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, (False, False)),
-            (
-                "SQLite",
-                "sqlite",
-                "feeds_job",
-                _PRESENT_FAILS,
-                ("present",),
-                _FEED_FAILS,
-                (False, False),
-            ),
-            (
-                "PostgreSQL",
-                "postgres",
-                "feeds_job",
-                _TABLES_EXIST,
-                (),
-                _ALL_SUCCEED,
-                (False, False),
-            ),
-            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
-            (
-                "PostgreSQL",
-                "postgres",
-                "rounds_job",
-                _TABLES_EXIST,
-                (),
-                _ALL_SUCCEED,
-                (False, False),
-            ),
-            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
-            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, (False, False)),
+        for name, backend, view_member, (when, setup_sql), failing, (
+            group,
+            members,
+            ran,
+        ), chain_reads in (
+            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
             (
                 "PostgreSQL",
                 "postgres",
@@ -4397,7 +4372,7 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
                 _PRESENT_FAILS,
                 ("present",),
                 _FEED_FAILS,
-                (False, False),
+                (),
             ),
             (
                 "SQLite",
@@ -4406,25 +4381,7 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
                 _ORDERS_AND_TABLES_EXIST,
                 (),
                 _ROUND_TRIP_SUCCEEDS,
-                (True, False),
-            ),
-            (
-                "SQLite",
-                "sqlite",
-                "feeds_job",
-                _BUILT_BEFORE,
-                (),
-                (*_ALL_SUCCEED[:2], None),
-                (False, True),
-            ),
-            (
-                "SQLite",
-                "sqlite",
-                "feeds_job",
-                _BUILT_BEFORE,
-                (),
-                (*_ALL_SUCCEED[:2], None),
-                (True, True),
+                _CHAIN_READS_ORDERS,
             ),
             (
                 "PostgreSQL",
@@ -4433,25 +4390,7 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
                 _ORDERS_AND_TABLES_EXIST,
                 (),
                 _ROUND_TRIP_SUCCEEDS,
-                (True, False),
-            ),
-            (
-                "PostgreSQL",
-                "postgres",
-                "feeds_job",
-                _BUILT_BEFORE,
-                (),
-                (*_ALL_SUCCEED[:2], None),
-                (False, True),
-            ),
-            (
-                "PostgreSQL",
-                "postgres",
-                "feeds_job",
-                _BUILT_BEFORE,
-                (),
-                (*_ALL_SUCCEED[:2], None),
-                (True, True),
+                _CHAIN_READS_ORDERS,
             ),
         )
     ],
@@ -4460,86 +4399,83 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
 def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_or_fail_then_each_node_ends_as_one_build_decides(
     test_case: SkipDecisionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    present: Path = tmp_path / "absent_feed_present"
     files: dict[str, str] = skip_decision_files(
         view_member=test_case.view_member,
         failing=test_case.failing,
-        round_trip=test_case.round_trip,
-        present_flag=present,
+        chain_reads=test_case.chain_reads,
+        present_flag=tmp_path / "absent_feed_present",
     )
 
     def setup(path: Path) -> None:
         with duckdb.connect(str(path)) as warehouse:
             for statement in test_case.setup_sql:
                 warehouse.execute(statement)
-        if test_case.built_before:
-            present.touch()
-            built: subprocess.CompletedProcess[str] = subprocess.run(
-                [
-                    str(Path(sys.executable).with_name("sqb")),
-                    "build",
-                    "--target",
-                    "development",
-                    "--select",
-                    SKIP_DECISION_SELECTION,
-                ],
-                cwd=path.parent,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            present.unlink()
-            assert built.returncode == 0, built.stdout + built.stderr
 
-    alone: dict[str, tuple[str, str | None]] = one_build_outcomes(
-        tmp_path / "alone", files, setup, SKIP_DECISION_SELECTION
+    differences, status, members, ran, report = group_against_one_build(
+        (tmp_path, monkeypatch), (test_case.backend, test_case.description), (files, setup)
     )
-    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
-        description=test_case.description,
-        model_sql="SELECT 1 AS amount",
-        warehouse_query="SELECT 1",
-        expected_status="",
-        expected_rows=[],
-        default_job_files={},
-        queued=("annual_orders_job_group",),
-        files=files,
-        warehouse_setup=setup,
-    )
-    with (
-        control_database(test_case.backend) as url,
-        scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
-    ):
-        database: str = url or f"sqlite://{worker.control_store}"
-        group: dict[str, Any] = wait_for_run(
-            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
-        )
-        members: dict[str, str] = dict(
-            control_query(
-                database,
-                "SELECT r.job_key, r.status FROM sqb_runs r WHERE r.parent_run_id=? "
-                "AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
-                "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
-                group["run_id"],
-            )
-        )
-        as_members: dict[str, tuple[str, str | None]] = group_node_outcomes(
-            database, group["run_id"]
-        )
-        log: str = worker.log.read_text()
-    differences: dict[str, tuple[Any, Any]] = {
-        key: (alone.get(key), as_members.get(key))
-        for key in filter(
-            lambda key: alone.get(key) != as_members.get(key),
-            sorted((alone.keys() | as_members.keys()) - _UNREPORTED),
-        )
-    }
-    ran: set[str] = set(filter(lambda key: alone[key][0] == "success", alone))
-    assert (differences, group["status"], members, ran) == (
+    assert (differences, status, members, ran) == (
         {},
         test_case.expected_group,
         test_case.expected_members,
-        ran if test_case.expected_ran is None else test_case.expected_ran,
-    ), (
-        f"(one build, group) per node: {differences}\n"
-        f"group {group['status']}: {group.get('status_reason')}\nmembers {members}\n{log}"
+        test_case.expected_ran,
+    ), report
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BuiltBeforeTestCase("SQLite, the chain loads first", "sqlite", (), *_ALL_SUCCEED[:2]),
+        BuiltBeforeTestCase(
+            "SQLite, the chain loads round trip", "sqlite", _CHAIN_READS_ORDERS, *_ALL_SUCCEED[:2]
+        ),
+        BuiltBeforeTestCase("PostgreSQL, the chain loads first", "postgres", (), *_ALL_SUCCEED[:2]),
+        BuiltBeforeTestCase(
+            "PostgreSQL, the chain loads round trip",
+            "postgres",
+            _CHAIN_READS_ORDERS,
+            *_ALL_SUCCEED[:2],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_of_every_node_before_when_a_group_runs_with_one_feed_absent_then_each_node_ends_as_one_build_decides(
+    test_case: BuiltBeforeTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    present: Path = tmp_path / "absent_feed_present"
+    files: dict[str, str] = skip_decision_files(
+        view_member="feeds_job",
+        failing=(),
+        chain_reads=test_case.chain_reads,
+        present_flag=present,
     )
+
+    def setup(path: Path) -> None:
+        with duckdb.connect(str(path)) as warehouse:
+            warehouse.execute(_ORDERS)
+        present.touch()
+        built: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "build",
+                "--target",
+                "development",
+                "--select",
+                SKIP_DECISION_SELECTION,
+            ],
+            cwd=path.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        present.unlink()
+        assert built.returncode == 0, built.stdout + built.stderr
+
+    differences, status, members, _, report = group_against_one_build(
+        (tmp_path, monkeypatch), (test_case.backend, test_case.description), (files, setup)
+    )
+    assert (differences, status, members) == (
+        {},
+        test_case.expected_group,
+        test_case.expected_members,
+    ), report

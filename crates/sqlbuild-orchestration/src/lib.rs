@@ -22,6 +22,7 @@ pub mod discovered_sets;
 pub mod platform;
 
 pub mod preferences;
+pub mod releases;
 
 pub mod run_output;
 

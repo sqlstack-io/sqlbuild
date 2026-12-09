@@ -22,7 +22,7 @@ pub(crate) async fn connect(
         .bearer_auth(bearer)
         .header(
             crate::api::constants::VERSION_HEADER,
-            crate::store::_helpers::release_version::TEST_RELEASE,
+            crate::releases::constants::TEST_RELEASE,
         )
         .send()
         .await

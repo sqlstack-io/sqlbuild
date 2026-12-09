@@ -45,7 +45,6 @@ use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map:
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
-use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
@@ -460,13 +459,13 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     }
     let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
     let worker: Option<&WorkerBuild> = context.worker.as_deref();
-    let upstream: &[UpstreamOutcome] = worker.map_or(&[], WorkerBuild::upstream_outcomes);
+    let upstream = worker.map_or(&[][..], WorkerBuild::upstream_outcomes);
     let python = Some((&lifecycle.graph, &loader_gates));
     let verdicts: Bound<'py, BuildVerdicts> =
         Bound::new(py, BuildVerdicts::build(&plan_output, python, upstream)?)?;
     let ingress_names: Bound<'py, PyAny> =
         native_field(&lifecycle.plan, "ingress_python_node_names")?;
-    if let Some(worker) = &context.worker {
+    if let Some(worker) = worker {
         let read_side = native_field(&lifecycle.plan, "read_side_python_node_names")?;
         let runs = ingress_names.try_iter()?.chain(read_side.try_iter()?);
         let names = runs.map(|name| name?.extract::<String>());

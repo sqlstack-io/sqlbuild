@@ -1,7 +1,7 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
 use crate::api::models::ControlClient;
-use crate::credentials::models::AuditRetention;
+use crate::credentials::models::{AuditRetention, ReleaseRefusal};
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -273,14 +273,6 @@ pub struct PersonLocationHealth {
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
     pub release_refusal: Option<ReleaseRefusal>,
-}
-
-/// The server's newest refusal of a location that runs another SQLBuild release than the server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ReleaseRefusal {
-    pub refused_at: DateTime<Utc>,
-    /// The refusal the location received, naming both releases.
-    pub reason: String,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.

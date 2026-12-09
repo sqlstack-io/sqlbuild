@@ -64,7 +64,7 @@ pub(crate) fn input(lineage: &[(&str, Vec<&str>)]) -> SnapshotInput {
         git_author: None,
         image_id: None,
         environment_hash: "orders-environment".into(),
-        sqb_version: crate::store::_helpers::release_version::TEST_RELEASE.into(),
+        sqb_version: crate::releases::constants::TEST_RELEASE.into(),
         nodes: lineage
             .iter()
             .map(|(key, deps)| {

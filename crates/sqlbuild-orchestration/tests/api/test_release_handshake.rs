@@ -146,36 +146,40 @@ fn given_a_location_and_a_worker_when_they_name_another_release_or_none_then_the
                 .expect("worker token");
             let api = start_api(store).await;
             let client = client_builder().build().expect("HTTP client");
-            let named = |request: reqwest::RequestBuilder| match test_case.sent {
-                Some(release) => request.header("x-sqlbuild-version", release),
-                None => request,
-            };
+            let named: reqwest::header::HeaderMap = test_case
+                .sent
+                .iter()
+                .map(|release| {
+                    (
+                        reqwest::header::HeaderName::from_static("x-sqlbuild-version"),
+                        reqwest::header::HeaderValue::from_static(release),
+                    )
+                })
+                .collect();
             let poll = LocationWorkPoll {
                 session_id,
                 target: input.target.clone(),
                 scope: LocationWorkScope::All,
             };
-            let polled = named(
-                client
-                    .post(format!("{}/api/locations/{location_id}/work/poll", api.url))
-                    .bearer_auth(&location_token.bearer)
-                    .json(&poll),
-            )
-            .send()
-            .await
-            .expect("poll");
+            let polled = client
+                .post(format!("{}/api/locations/{location_id}/work/poll", api.url))
+                .bearer_auth(&location_token.bearer)
+                .headers(named.clone())
+                .json(&poll)
+                .send()
+                .await
+                .expect("poll");
             let status = polled.status().as_u16();
             let body: Value = polled.json().await.unwrap_or(Value::Null);
-            let worker_status = named(
-                client
-                    .get(format!("{}/api/runs/{run_id}/execution", api.url))
-                    .bearer_auth(&worker_token.bearer),
-            )
-            .send()
-            .await
-            .expect("execution")
-            .status()
-            .as_u16();
+            let worker_status = client
+                .get(format!("{}/api/runs/{run_id}/execution", api.url))
+                .bearer_auth(&worker_token.bearer)
+                .headers(named)
+                .send()
+                .await
+                .expect("execution")
+                .status()
+                .as_u16();
             let claimed = rows(
                 store,
                 "SELECT claim_id FROM sqb_location_work WHERE request_id=$1",

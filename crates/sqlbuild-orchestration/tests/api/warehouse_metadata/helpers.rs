@@ -140,7 +140,7 @@ pub(crate) async fn fingerprint_history(
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE
+                    crate::releases::constants::TEST_RELEASE
                 )
                 .json(&body)
                 .send()
@@ -184,7 +184,7 @@ pub(crate) async fn fingerprint_history(
             .bearer_auth(bearer)
             .header(
                 crate::api::constants::VERSION_HEADER,
-                crate::store::_helpers::release_version::TEST_RELEASE
+                crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
             .send()
@@ -239,7 +239,7 @@ pub(crate) async fn fingerprint_history(
             .bearer_auth(bearer)
             .header(
                 crate::api::constants::VERSION_HEADER,
-                crate::store::_helpers::release_version::TEST_RELEASE
+                crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
             .send()
@@ -439,7 +439,7 @@ pub(crate) async fn fingerprint_history(
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE
+                    crate::releases::constants::TEST_RELEASE
                 )
                 .json(&body)
                 .send()
@@ -488,7 +488,7 @@ pub(crate) async fn fingerprint_history(
             .bearer_auth(bearer)
             .header(
                 crate::api::constants::VERSION_HEADER,
-                crate::store::_helpers::release_version::TEST_RELEASE,
+                crate::releases::constants::TEST_RELEASE,
             )
             .send()
             .await
@@ -515,7 +515,7 @@ pub(crate) async fn fingerprint_history(
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE
+                    crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
                 .send()
@@ -532,7 +532,7 @@ pub(crate) async fn fingerprint_history(
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE
+                    crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
                 .send()
@@ -574,7 +574,7 @@ pub(crate) async fn sync_due_scope(
             .bearer_auth(bearer)
             .header(
                 crate::api::constants::VERSION_HEADER,
-                crate::store::_helpers::release_version::TEST_RELEASE,
+                crate::releases::constants::TEST_RELEASE,
             )
             .json(&body(session, 1))
             .send()
@@ -613,7 +613,7 @@ pub(crate) async fn sync_due_scope(
                 .bearer_auth(bearer)
                 .header(
                     crate::api::constants::VERSION_HEADER,
-                    crate::store::_helpers::release_version::TEST_RELEASE
+                    crate::releases::constants::TEST_RELEASE
                 )
                 .json(&request)
                 .send()

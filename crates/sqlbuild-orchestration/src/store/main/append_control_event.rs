@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::RowEnvelope;
 
-use crate::store::_helpers::release_version::release_version;
+use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::main::query::query;

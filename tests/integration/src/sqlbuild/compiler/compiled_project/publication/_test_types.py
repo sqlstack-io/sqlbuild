@@ -318,13 +318,23 @@ class SkipDecisionTestCase:
     expected_group: str
     # Each member's status, by job.
     expected_members: dict[str, str]
-    # The nodes that run and succeed, in the group as in one build; `None` checks only that
-    # both agree.
-    expected_ran: frozenset[str] | None
-    # The chain's loader loads after the SQL, as a round trip.
-    round_trip: bool = False
-    # One build ran everything, the absent feed included, before this run.
-    built_before: bool = False
+    # The nodes that run and succeed, in the group as in one build.
+    expected_ran: frozenset[str]
+    # Unmanaged sources the chain reads besides the absent feed; one makes its loader a round trip,
+    # which loads after the SQL.
+    chain_reads: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BuiltBeforeTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # As for `SkipDecisionTestCase`; one build ran everything, the absent feed included, first.
+    chain_reads: tuple[str, ...]
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
 
 
 @dataclass(frozen=True)

@@ -86,7 +86,7 @@ pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
         git_author: None,
         image_id: Some("sha256:synthetic-orders-image".into()),
         environment_hash: "orders-environment".into(),
-        sqb_version: crate::store::_helpers::release_version::TEST_RELEASE.into(),
+        sqb_version: crate::releases::constants::TEST_RELEASE.into(),
         nodes: ["customers", "inventory", "orders", "products"]
             .into_iter()
             .map(|name| {
