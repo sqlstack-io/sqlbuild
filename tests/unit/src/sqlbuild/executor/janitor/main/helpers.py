@@ -31,6 +31,7 @@ from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
     RelationInfo,
+    ReplacementKey,
     RowDiffResult,
     RowDiffTolerances,
     SchemaDiffResult,
@@ -300,7 +301,7 @@ class FakeJanitorAdapter(BaseAdapter):
         *,
         destination: str,
         sql: str,
-        unique_key: str | tuple[str, ...],
+        key: ReplacementKey,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
     ) -> None:
@@ -317,8 +318,8 @@ class FakeJanitorAdapter(BaseAdapter):
         cursor_end: str,
         columns: tuple[str, ...] | None = None,
         statement_recorder: StatementRecorder,
+        key: ReplacementKey,
         cursor_type: str | None = None,
-        unique_key: tuple[str, ...] = (),
     ) -> None:
         raise NotImplementedError
 
