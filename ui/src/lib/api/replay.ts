@@ -52,11 +52,15 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 	let recording: Promise<{ shift: number; days: number; responses: (RecordedResponse & { parsed: URL })[] }> | null = null;
 	const ids = new Map<string, string>();
 	return async (request) => {
-		recording ??= load().then((r) => ({
-			shift: now() - Date.parse(r.recordedAt),
-			days: Math.floor(now() / DAY) - Math.floor(Date.parse(r.recordedAt) / DAY),
-			responses: r.responses.map((response) => ({ ...response, parsed: new URL(response.url, 'http://demo') }))
-		}));
+		recording ??= load().then((r) => {
+			// One reading of the clock, so the times and the days move together.
+			const at = now();
+			return {
+				shift: at - Date.parse(r.recordedAt),
+				days: Math.floor(at / DAY) - Math.floor(Date.parse(r.recordedAt) / DAY),
+				responses: r.responses.map((response) => ({ ...response, parsed: new URL(response.url, 'http://demo') }))
+			};
+		});
 		const { shift, days, responses } = await recording;
 		const url = new URL(request.url, 'http://demo');
 		let path = url.pathname;

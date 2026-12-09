@@ -206,6 +206,8 @@
 				{/each}
 			</div>
 		{/if}
+		<!-- The demo's recording holds one day of real cost; record-demo.mjs adds the days before it as samples. -->
+		{#if DEMO}<p class="sample-note">Earlier days are sample data. Today's costs come from the recorded runs on Snowflake.</p>{/if}
 	{/if}
 </header>
 <div class="tree-bar">
@@ -264,6 +266,7 @@
 	@media (max-width: 1500px) { .head { grid-template-columns: minmax(0, 1fr); } }
 	.movers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin-top: 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 	.movers .label { color: var(--muted-foreground); }
+	.sample-note { margin-top: 10px; color: var(--muted-foreground); font-size: 12px; }
 	.mover { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 	.mover-name { display: inline-block; max-width: 28ch; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 	.mover a:hover { color: var(--primary); text-decoration: underline; }

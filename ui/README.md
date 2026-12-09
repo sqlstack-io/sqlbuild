@@ -65,8 +65,8 @@ It builds a DuckDB copy of DuckShop with the demo's jobs, job group, sensor and 
 page and records what they read. Ids and dates are renumbered, so only run timings change between two
 recordings.
 
-The published demo is recorded on Snowflake, so its runs, cost and connection are a real
-warehouse's:
+The published demo is recorded on Snowflake, so its runs, connection and recorded day of cost are a
+real warehouse's:
 
 ```sh
 node scripts/record-demo-duckshop.mjs --snowflake path/to/sqlbuild_local.toml
@@ -77,6 +77,13 @@ The local config connects DuckShop's own Snowflake project (see
 user, role, warehouse, database and schema with placeholders. On Snowflake the jobs build 8 nodes at
 once. A recording takes about 20 minutes of an X-Small Gen1 warehouse, about 0.4 credits. Before
 committing one, search the unpacked recording for each real name; every search should find nothing.
+
+A recording holds one day of cost, so the recorder adds the 60 days before it as sample cost history
+(`scripts/demo-sample-cost.mjs`). Each sample day repeats the recorded day's runs, at what each node
+really cost that day, give or take a tenth. The mart `sqb mv` renames has its old name on those days.
+The costliest job costs half as much until four days before, so the Cost page has a change to show.
+The demo's Cost page says earlier days are sample data. The recorder refuses a recording that already
+has cost before its last day.
 
 To review a re-record, compare it with the last one and put the output in the pull request:
 
