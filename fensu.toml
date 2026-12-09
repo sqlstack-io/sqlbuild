@@ -1826,6 +1826,7 @@ rule_modules = [
     "scripts.fensu_policy.rules.native_boundary",
     "scripts.fensu_policy.rules.observation_boundary",
     "scripts.fensu_policy.rules.planner_reads",
+    "scripts.fensu_policy.rules.skip_decision",
     "scripts.fensu_policy.rules.unused_state",
 ]
 # The custom rules above take a median of about 27 s of host CPU on the crates tree (about 9,900
@@ -1842,6 +1843,7 @@ select = [
     "XSB078",
     "XSB079",
     "XSB080",
+    "XSB082",
 ]
 
 [[targets.rust.threshold_overrides]]
@@ -1890,6 +1892,20 @@ allowed_paths = [
     "crates/sqlbuild-python-planner/src/planner_warehouse/main/reads/is_refused_access.rs=Tells a preview's refused read apart, so freshness planning leaves the source unknown.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/main/reads/register_exception_types.rs=Registers the preview's refusal error with Python.",
     "crates/sqlbuild-python-planner/src/planner_warehouse/models.rs=Defines the synced reads a plan preview plans through.",
+]
+
+[targets.rust.rule_options.XSB082]
+allowed_paths = [
+    "crates/sqlbuild-orchestration/src/declarations=Orders group members by the nodes each reads and explains why one waits.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/groups/versions.rs=Finds the inputs another member built on an older version.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/publications.rs=Resolves selectors over the published graph.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs=Returns a run's edges for display.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/retries.rs=Narrows an immediate retry to the nodes it can build now; it decides no node's outcome.",
+    "crates/sqlbuild-orchestration/src/runs/_helpers/requests/past_runs.rs=Bounds what a rerun waits behind while a run is under way; it decides no node's outcome.",
+    "crates/sqlbuild-orchestration/src/snapshots=Computes a snapshot's write sets and the functions they need.",
+    "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/catalog_nodes.rs=Shows a node's dependencies in the catalog.",
+    "crates/sqlbuild-python/src/bindings/_helpers/location_command/snapshot.rs=Publishes Python nodes' deps and the loads that fill them.",
+    "crates/sqlbuild-python-project/src/native_host/main/compile_sensors.rs=Picks the checks a sensor's selection reads.",
 ]
 
 [targets.rust.rule_options.XSB080]

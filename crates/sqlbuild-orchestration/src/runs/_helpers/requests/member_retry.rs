@@ -10,7 +10,7 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
-use crate::runs::_helpers::groups::selection::{member_dependencies, skipped_nodes};
+use crate::runs::_helpers::groups::selection::{member_dependencies, upstream_outcomes};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
@@ -174,7 +174,7 @@ pub(crate) async fn member_retry_in(
     Ok((transaction, true))
 }
 
-/// The next attempt of each other member, of the nodes it skipped because of a node `retry` or another resumed attempt builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one those its worker skips; and every node of a member its `skip` policy ended because a member that runs again ended without success. Each waits for what it reads as the member's dependents do, and ends skipped again, naming the cause, if that fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. Each attempt with the actor it was authorized as, in member order; nothing is written, so a denial, which commits its audit, leaves no attempt behind.
+/// The next attempt of each other member, of the nodes it skipped because of a node `retry` or another resumed attempt builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one that was told of such a node those it skipped, read when it ends; and every node of a member its `skip` policy ended because a member that runs again ended without success. Each waits for what it reads as the member's dependents do, and ends skipped again, naming the cause, if that fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. Each attempt with the actor it was authorized as, in member order; nothing is written, so a denial, which commits its audit, leaves no attempt behind.
 async fn resumed_attempts(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Uuid),
@@ -216,14 +216,17 @@ async fn resumed_attempts(
                     .map(|((_, key), _)| key.clone())
                     .collect()
             } else if member.state.worker_instance.is_some() {
-                let skipped;
-                (transaction, skipped) = skipped_nodes(transaction, latest).await?;
-                skipped
-                    .roots
-                    .into_iter()
-                    .filter(|(_, cause)| rebuilt.contains(cause))
-                    .map(|(key, _)| key)
-                    .collect()
+                let upstream;
+                (transaction, upstream) = upstream_outcomes(transaction, latest).await?;
+                let held = upstream
+                    .iter()
+                    .filter_map(|seed| seed.root.as_ref())
+                    .any(|root| rebuilt.contains(&root.node_key));
+                if held {
+                    latest.selection.clone()
+                } else {
+                    BTreeSet::new()
+                }
             } else {
                 continue;
             };

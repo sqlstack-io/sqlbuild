@@ -4,6 +4,7 @@ pub mod change_run_batch;
 pub mod change_run_linked;
 pub mod claim_next_run;
 pub mod heartbeat_run;
+pub mod intended_roots;
 pub mod monitor_runs;
 pub mod observe_run;
 pub mod publish_run_output;

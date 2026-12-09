@@ -6,18 +6,65 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
+use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::location_helpers::create_location;
+use crate::group_outcomes::models::HeldBackKind;
+use crate::runs::main::execution::intended_roots::intended_roots;
+use crate::runs::main::execution::run_execution::run_execution;
+use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
+use crate::runs::models::RunChange;
 use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, member_reactions, publish_dependency_group};
+use crate::runs::tests::helpers::core_decision;
+use crate::runs::tests::retry_helpers::{
+    claim_ready, report, run_record, start_group_case, view_only,
+};
+use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
 use crate::runs::tests::test_types::{GroupDependencyTestCase, MemberReaction};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+
+const SKIPPED_CHAIN: &[ChainNode] = &[
+    (
+        "customers",
+        NodeOutcome::Skipped,
+        None,
+        Some("production only"),
+    ),
+    ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+    ("products", NodeOutcome::Skipped, Some("customers"), None),
+];
+const NOT_RUN_CHAIN: &[ChainNode] = &[
+    ("customers", NodeOutcome::NotRun, None, None),
+    ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+    ("products", NodeOutcome::Skipped, Some("customers"), None),
+];
+const BUILT_CHAIN: &[ChainNode] = &[
+    (
+        "customers",
+        NodeOutcome::Skipped,
+        None,
+        Some("production only"),
+    ),
+    ("inventory", NodeOutcome::Success, None, None),
+    ("products", NodeOutcome::Success, None, None),
+];
+const SHORT_CHAIN: &[ChainNode] = &[
+    (
+        "customers",
+        NodeOutcome::Skipped,
+        None,
+        Some("production only"),
+    ),
+    ("inventory", NodeOutcome::Skipped, Some("customers"), None),
+];
 
 #[test]
 fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_and_override_applies()
@@ -208,59 +255,14 @@ fn given_a_failed_member_when_its_dependents_react_then_each_dependency_policy_a
 #[test]
 fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_them_then_it_skips_naming_the_root_and_only_a_failure_blocks_it()
  {
-    use crate::credentials::models::DefaultRole;
-    use crate::runs::main::execution::run_execution::run_execution;
-    use crate::runs::main::execution::run_verdict::run_verdict;
-    use crate::runs::models::HeldBackKind;
-    use crate::runs::models::RunChange;
-    use crate::runs::tests::retry_helpers::{
-        claim_ready, report, run_record, start_group_case, view_only,
-    };
-    use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
-    use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
-
-    const SKIPPED_CHAIN: &[ChainNode] = &[
-        (
-            "customers",
-            NodeOutcome::Skipped,
-            None,
-            Some("production only"),
-        ),
-        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
-        ("products", NodeOutcome::Skipped, Some("inventory"), None),
-    ];
-    const NOT_RUN_CHAIN: &[ChainNode] = &[
-        ("customers", NodeOutcome::NotRun, None, None),
-        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
-        ("products", NodeOutcome::Skipped, Some("inventory"), None),
-    ];
-    const BUILT_CHAIN: &[ChainNode] = &[
-        (
-            "customers",
-            NodeOutcome::Skipped,
-            None,
-            Some("production only"),
-        ),
-        ("inventory", NodeOutcome::Success, None, None),
-        ("products", NodeOutcome::Success, None, None),
-    ];
-    const SHORT_CHAIN: &[ChainNode] = &[
-        (
-            "customers",
-            NodeOutcome::Skipped,
-            None,
-            Some("production only"),
-        ),
-        ("inventory", NodeOutcome::Skipped, Some("customers"), None),
-    ];
     let test_cases = [
         SkipRootsTestCase {
-            description: "SQLite: a skip made on purpose, recorded through an intermediate node",
+            description: "SQLite: a skip made on purpose two nodes upstream, recorded at its root as one build records it",
             backend: Backend::Sqlite,
             case: "member_skip_chain.json",
             chain: (SKIPPED_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "customers")],
-            expected_intended: &[("customers", Some("production only"))],
+            expected_intended: &["customers"],
             expected_held_back: Some((
                 "chain_job",
                 HeldBackKind::Skipped,
@@ -269,12 +271,12 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             expected_orders: RunStatus::Success,
         },
         SkipRootsTestCase {
-            description: "PostgreSQL: a skip made on purpose, recorded through an intermediate node",
+            description: "PostgreSQL: a skip made on purpose two nodes upstream, recorded at its root as one build records it",
             backend: Backend::Postgres,
             case: "member_skip_chain.json",
             chain: (SKIPPED_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "customers")],
-            expected_intended: &[("customers", Some("production only"))],
+            expected_intended: &["customers"],
             expected_held_back: Some((
                 "chain_job",
                 HeldBackKind::Skipped,
@@ -316,7 +318,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             case: "member_skip_chain.json",
             chain: (BUILT_CHAIN, RunOutcome::Success),
             expected_skipped: &[],
-            expected_intended: &[],
+            expected_intended: &["customers"],
             expected_held_back: None,
             expected_orders: RunStatus::Success,
         },
@@ -326,7 +328,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             case: "member_skip_chain.json",
             chain: (BUILT_CHAIN, RunOutcome::Success),
             expected_skipped: &[],
-            expected_intended: &[],
+            expected_intended: &["customers"],
             expected_held_back: None,
             expected_orders: RunStatus::Success,
         },
@@ -336,7 +338,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             case: "member_skip_beside_failure.json",
             chain: (SHORT_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "products")],
-            expected_intended: &[],
+            expected_intended: &["customers"],
             expected_held_back: Some((
                 "products_job",
                 HeldBackKind::Failure,
@@ -350,7 +352,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
             case: "member_skip_beside_failure.json",
             chain: (SHORT_CHAIN, RunOutcome::Success),
             expected_skipped: &[("orders", "products")],
-            expected_intended: &[],
+            expected_intended: &["customers"],
             expected_held_back: Some((
                 "products_job",
                 HeldBackKind::Failure,
@@ -390,6 +392,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 };
                 report(store, chain, change).await;
             }
@@ -400,7 +403,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 exit_code: Some(0),
             };
             report(store, chain, ended).await;
-            if let Some(products) = first.get("products_job") {
+            for products in first.get("products_job").into_iter() {
                 finish(store, products, (NodeOutcome::Failed, RunOutcome::Failed)).await;
             }
             advance_groups(store, lease, (&limits, scope))
@@ -411,11 +414,10 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 .await
                 .expect("execution")
                 .expect("claimed");
+            let (skips, held) = core_decision(store, &execution).await;
+            let intended = intended_roots(&execution.upstream_outcomes);
             assert_eq!(
-                (
-                    execution.skipped_nodes.clone(),
-                    execution.intended_skips.clone()
-                ),
+                (skips.clone(), intended.clone()),
                 (
                     test_case
                         .expected_skipped
@@ -425,12 +427,16 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                     test_case
                         .expected_intended
                         .iter()
-                        .map(|(root, reason)| ((*root).to_owned(), reason.map(str::to_owned)))
+                        .map(|root| (*root).to_owned())
                         .collect(),
                 ),
-                "{}: orders_job skips naming the root, and is told which roots were made on purpose",
+                "{}: orders_job's build, told how the upstream nodes ended, skips naming the root, and knows which roots were made on purpose",
                 test_case.description
             );
+            report(store, orders, RunChange::Started).await;
+            for held_back in Some(held).filter(|held| !held.is_empty()).into_iter() {
+                report(store, orders, RunChange::NodesHeldBack { held_back }).await;
+            }
             let events = read_person_run_events(
                 store,
                 (&started.context, started.people.0),
@@ -476,18 +482,13 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 .collect();
             assert_eq!(
                 held_back, expected_held_back,
-                "{}: orders_job's launch records what it holds back, from which member, why and through which nodes",
+                "{}: orders_job's build records what it holds back, from which member, why and through which nodes",
                 test_case.description
             );
-            report(store, orders, RunChange::Started).await;
             let mut facts = BTreeMap::new();
             for node in &orders.request.selection {
-                let root = execution.skipped_nodes.get(node);
-                let outcome = if root.is_some() {
-                    NodeOutcome::Skipped
-                } else {
-                    NodeOutcome::Success
-                };
+                let root = skips.get(node);
+                let outcome = root.map_or(NodeOutcome::Success, |_| NodeOutcome::Skipped);
                 facts.insert(node.clone(), (outcome, root.cloned()));
                 let change = RunChange::NodeFinished {
                     node_key: node.clone(),
@@ -501,10 +502,11 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 };
                 report(store, orders, change).await;
             }
-            let (outcome, _) = run_verdict(&facts, &execution.intended_skips);
+            let (outcome, _) = run_verdict(&facts, &intended);
             let finished = RunChange::Finished {
                 outcome,
                 reason: "worker finished".into(),

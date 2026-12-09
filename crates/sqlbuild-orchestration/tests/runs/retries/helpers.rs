@@ -49,6 +49,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 
@@ -243,11 +244,11 @@ pub(crate) async fn finish_as_executed(
 ) -> std::collections::BTreeMap<String, String> {
     use crate::runs::main::execution::run_execution::run_execution;
 
-    let skipped = run_execution(store, (claim.request.run_id, claim.claim_id))
+    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
         .await
         .expect("execution")
-        .expect("claimed")
-        .skipped_nodes;
+        .expect("claimed");
+    let skipped = crate::runs::tests::helpers::core_skips(store, &execution).await;
     report(store, claim, RunChange::Started).await;
     for node in &claim.request.selection {
         let cause = skipped.get(node).cloned();
@@ -265,6 +266,7 @@ pub(crate) async fn finish_as_executed(
             phase: None,
             action: None,
             warnings: Vec::new(),
+            soft_skip: false,
         };
         report(store, claim, change).await;
     }
@@ -357,6 +359,7 @@ pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 

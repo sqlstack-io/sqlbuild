@@ -3286,13 +3286,18 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
     }
 
 
-def skip_past_built_group_files() -> dict[str, str]:
+def skip_decision_files(*, view_member: str, failing: tuple[str, ...]) -> dict[str, str]:
     """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
-    fan-in over both feeds still runs and loads `raw_fan`, and a chain over the skipped feed alone
-    leaves `raw_chain` unloaded; views read the two sources. The rounds member's assets read the
-    views and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
-    source. `all_job` builds every node at once, as one member would."""
-    edge_cases: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+    fan-in over both feeds still runs and loads `raw_fan`, and a step and a chain after the skipped
+    feed leave `raw_chain` unloaded; views read the two sources, the chain's in `view_member`. The
+    feeds in `failing` raise instead. The rounds member's assets read the views, one of them
+    both, and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
+    source and a model reads the chain's view."""
+    factory: str = (
+        (Path("benchmarks/duckshop/edge_cases/orchestration") / "member_skip_past_built_factory.py")
+        .read_text()
+        .replace("FAILING: tuple[str, ...] = ()", f"FAILING: tuple[str, ...] = {failing!r}")
+    )
     rounds: str = (
         "from sqlbuild.assets import asset\n"
         "from sqlbuild.loaders import loader\n"
@@ -3305,11 +3310,19 @@ def skip_past_built_group_files() -> dict[str, str]:
         "def rounds_chain(ctx):\n"
         '    """Reads the chain\'s view."""\n'
         "    return ctx.result(materialized=True)\n\n\n"
+        '@asset(depends_on=[model("fan_view"), model("chain_view")])\n'
+        "def rounds_both(ctx):\n"
+        '    """Reads both views, so one built is enough."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
         "@loader(write_strategy='replace', depends_on=[rounds_fan])\n"
         "def raw_rounds(ctx):\n"
         '    """Rows back from the fan-in\'s side."""\n'
         '    return [{"row_id": 3}]\n'
     )
+    chain_view: str = {"rounds_job": " chain_view", "feeds_job": ""}[view_member]
+    feeds: str = {"rounds_job": "+fan_view +raw_chain", "feeds_job": "+fan_view +chain_view"}[
+        view_member
+    ]
     return {
         "sqlbuild_project.toml": (
             'name = "orders"\nadapter = "duckdb"\n'
@@ -3317,9 +3330,7 @@ def skip_past_built_group_files() -> dict[str, str]:
             '[targets.development]\nschema = "main"\n'
             "[settings]\nallow_warehouse_round_trips = true\n"
         ),
-        "python/nodes/feeds/feed_pipeline/factory.py": (
-            edge_cases / "member_skip_past_built_factory.py"
-        ).read_text(),
+        "python/nodes/feeds/feed_pipeline/factory.py": factory,
         **node_module_files("python/nodes/rounds/nodes.py", rounds),
         "python/nodes/reports/report_rounds/asset.py": (
             "from sqlbuild.assets import asset\n"
@@ -3343,21 +3354,21 @@ def skip_past_built_group_files() -> dict[str, str]:
             "MODEL (description 'The chain rows.', materialized view);\n"
             'SELECT row_id FROM __source("raw_chain")\n'
         ),
+        "sql/models/chain_report.sql": (
+            "MODEL (description 'The chain rows reported.', materialized table);\n"
+            'SELECT row_id FROM __ref("chain_view")\n'
+        ),
         "orchestration/jobs/feeds_job.toml": (
-            'name = "feeds_job"\ndescription = "Run the feeds and their views."\n'
-            'select = "+fan_view +chain_view"\n'
+            f'name = "feeds_job"\ndescription = "Run the feeds and their views."\n'
+            f'select = "{feeds}"\n'
         ),
         "orchestration/jobs/rounds_job.toml": (
             'name = "rounds_job"\ndescription = "Read the views and load rows back."\n'
-            'select = "rounds_fan rounds_chain raw_rounds"\n'
+            f'select = "rounds_fan rounds_chain rounds_both raw_rounds{chain_view}"\n'
         ),
         "orchestration/jobs/reports_job.toml": (
             'name = "reports_job"\ndescription = "Report the rows loaded back."\n'
-            'select = "report_rounds"\n'
-        ),
-        "orchestration/jobs/all_job.toml": (
-            'name = "all_job"\ndescription = "Build every node at once."\n'
-            'select = "+report_rounds +rounds_fan +rounds_chain"\n'
+            'select = "report_rounds chain_report"\n'
         ),
         "orchestration/job_groups/annual_orders_job_group.toml": (
             'name = "annual_orders_job_group"\n'
@@ -3365,6 +3376,82 @@ def skip_past_built_group_files() -> dict[str, str]:
             'jobs = ["feeds_job", "rounds_job", "reports_job"]\n'
         ),
     }
+
+
+# Every node the group's members select, as one build's selection.
+SKIP_DECISION_SELECTION: str = (
+    "+fan_view +chain_view rounds_fan rounds_chain rounds_both raw_rounds report_rounds "
+    "chain_report"
+)
+
+
+def one_build_outcomes(
+    directory: Path, files: dict[str, str], setup: Callable[[Path], None], selection: str
+) -> dict[str, tuple[str, str | None]]:
+    """Each node's status and reason, by node key, when one `sqb build` runs `selection` over
+    `files` in a fresh copy of the project: a skip's reason, or a failure's first line."""
+    write_files(project_dir=directory, files=files)
+    setup(directory / "warehouse.duckdb")
+    output: Path = directory / "build.json"
+    built: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "build",
+            "--target",
+            "development",
+            "--select",
+            selection,
+            "--json-output",
+            str(output),
+        ],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert output.exists(), built.stdout + built.stderr
+    kinds: dict[str, str] = {"view": "model", "table": "model"}
+    outcomes: dict[str, tuple[str, str | None]] = {}
+    for node in json.loads(output.read_text())["assets"]:
+        outcomes[f"{kinds.get(node['kind'], node['kind'])}:{node['name']}"] = (
+            node["status"],
+            said_why(node.get("skip_reason") or node.get("error_message")),
+        )
+    return outcomes
+
+
+# A traceback's last line, the exception's message.
+_RAISED: re.Pattern[str] = re.compile(r"Traceback[\s\S]*\n[\w.]+: (?P<said>[^\n]+)\s*")
+# Any other reason's first line, without the file it points at.
+_FIRST_LINE: re.Pattern[str] = re.compile(r"\s*(?P<said>[^\n]*?)(?: \(File [^\n]*)?(?:\n[\s\S]*)?")
+
+
+def said_why(reason: str | None) -> str | None:
+    """A node's reason as both sides word it: a traceback by its exception's message, else the
+    first line without the file it points at."""
+    text: str = reason or ""
+    said: re.Match[str] | None = _RAISED.fullmatch(text) or _FIRST_LINE.fullmatch(text)
+    assert said is not None, text
+    return said.group("said") or None
+
+
+def group_node_outcomes(database: str, group_run_id: str) -> dict[str, tuple[str, str | None]]:
+    """Each node's status and reason, by node key, across a group's latest member attempts, as
+    their finish events give them."""
+    rows: list[tuple[Any, ...]] = control_query(
+        database,
+        "SELECT n.node_key, n.status, CAST(e.payload AS TEXT) FROM sqb_run_nodes n "
+        "JOIN sqb_runs r ON r.run_id=n.run_id "
+        "LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id "
+        "WHERE r.parent_run_id=? AND n.kind='node' AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
+        "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
+        group_run_id,
+    )
+    outcomes: dict[str, tuple[str, str | None]] = {}
+    for key, status, payload in rows:
+        change: dict[str, Any] = json.loads(payload or "{}").get("change", {}).get("change", {})
+        outcomes[key] = (status, said_why(change.get("error_message")))
+    return outcomes
 
 
 def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
@@ -3726,6 +3813,19 @@ MEMBER_CANCEL_OUTCOMES: dict[
 }
 
 
+def _first_skip(
+    member: tuple[str, str, list[tuple[str, str, str | None]]],
+) -> tuple[str, str, str | None]:
+    """A member's job, then its first skipped node and that node's cause."""
+    job: str
+    nodes: list[tuple[str, str, str | None]]
+    job, _, nodes = member
+    key: str
+    cause: str | None
+    key, _, cause = next(filter(lambda node: node[1] == "skipped", nodes))
+    return job, key, cause
+
+
 def member_cancel_group_reason(
     cancel: str,
     members: list[tuple[str, str, list[tuple[str, str, str | None]]]],
@@ -3735,18 +3835,20 @@ def member_cancel_group_reason(
     its node and any message, then the cancel, then each member the cancel skipped or blocked, by
     job, naming what held it back as that member's own reason does."""
     said: dict[str, str] = dict(skip_reasons)
+    ordered: list[tuple[str, str, list[tuple[str, str, str | None]]]] = sorted(members)
     failed: list[str] = [
         re.escape(f"{job} failed: {nodes[0][0]} ") + ".+"
-        for job, status, nodes in sorted(members)
-        if status == "failed"
+        for job, _, nodes in filter(lambda member: member[1] == "failed", ordered)
     ]
-    held: list[str] = []
-    for job, status, nodes in sorted(members):
-        if status == "blocked":
-            key, _, cause = next(node for node in nodes if node[1] == "skipped")
-            held.append(re.escape(f"{job} was blocked: {key} was blocked by {cause}, which failed"))
-        elif status == "skipped":
-            held.append(re.escape(f"{job} was skipped: {said[job]}"))
+    held: list[str] = [
+        re.escape(f"{job} was skipped: {said[job]}")
+        for job, _, _ in filter(lambda member: member[1] == "skipped", ordered)
+    ]
+    held += [
+        re.escape(f"{job} was blocked: {key} was blocked by {cause}, which failed")
+        for job, key, cause in map(_first_skip, filter(lambda m: m[1] == "blocked", ordered))
+    ]
+    held.sort()
     return "; ".join([*failed, re.escape(cancel), *held])
 
 

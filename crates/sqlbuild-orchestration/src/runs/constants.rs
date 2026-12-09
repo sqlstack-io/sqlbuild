@@ -18,8 +18,10 @@ pub(crate) const ACCEPTS_HEADER: &str = "x-sqlbuild-accepts";
 pub(crate) const NODE_WARNINGS_CAPABILITY: &str = "node-warnings";
 /// The `ACCEPTS_HEADER` value of a server that takes a reason code on `finished`.
 pub(crate) const REASON_CODES_CAPABILITY: &str = "reason-codes";
+/// The `ACCEPTS_HEADER` value of a server that takes whether a node skipped softly, and the nodes a member's build held back.
+pub(crate) const SKIP_DECISIONS_CAPABILITY: &str = "skip-decisions";
 /// The `ACCEPTS_HEADER` value this server sends: every capability above.
-pub(crate) const SERVER_CAPABILITIES: &str = "node-warnings, reason-codes";
+pub(crate) const SERVER_CAPABILITIES: &str = "node-warnings, reason-codes, skip-decisions";
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -107,7 +109,7 @@ pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
-/// The event a claimed group member records for the nodes it is told to skip because of another member, each with its root and chain.
+/// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.

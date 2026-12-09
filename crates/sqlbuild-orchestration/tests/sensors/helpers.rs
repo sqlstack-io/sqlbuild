@@ -311,6 +311,7 @@ async fn finish_checked_run(
             phase: None,
             action: None,
             warnings: Vec::new(),
+            soft_skip: false,
         });
     }
     for (check, finished) in checks {
@@ -375,6 +376,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 

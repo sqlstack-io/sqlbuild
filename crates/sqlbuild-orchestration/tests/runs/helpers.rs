@@ -984,3 +984,57 @@ pub(crate) async fn make_unreadable(store: &ControlStore, job: &str) {
     .expect("store a request no release reads");
     commit(transaction).await.expect("commit");
 }
+
+/// What a fake worker for `execution` decides as the real worker's build does, through core's execution graph over the snapshot's nodes and edges, seeded with how the upstream members' nodes ended: the nodes it skips, each with its root, and those the seeds hold back, as it reports them.
+pub(crate) async fn core_decision(
+    store: &ControlStore,
+    execution: &crate::runs::models::RunExecution,
+) -> (
+    BTreeMap<String, String>,
+    Vec<crate::group_outcomes::models::HeldBackNode>,
+) {
+    use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
+    use sqlbuild_core::execution_graph::models::Outcomes;
+
+    use crate::group_outcomes::main::held_back::held_back;
+
+    let request = &execution.claim.request;
+    let nodes =
+        crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, request.snapshot_id)
+            .await
+            .expect("snapshot nodes");
+    let mut keys: Vec<String> = nodes.keys().cloned().collect();
+    let mut edges: Vec<(String, String)> = Vec::new();
+    for (key, node) in nodes.iter() {
+        for dep in node.definition["deps"].as_array().into_iter().flatten() {
+            edges.push((dep.as_str().unwrap_or_default().to_owned(), key.clone()));
+        }
+    }
+    for seed in &execution.upstream_outcomes {
+        keys.push(seed.node_key.clone());
+        keys.extend(seed.root.as_ref().map(|root| root.node_key.clone()));
+    }
+    let graph = execution_graph(keys, edges, (Vec::new(), Vec::new()), Vec::new());
+    let (_, held_back) = held_back(
+        &graph,
+        Outcomes::for_graph(&graph),
+        execution
+            .upstream_outcomes
+            .iter()
+            .filter(|seed| !request.selection.contains(&seed.node_key)),
+        request.selection.iter().map(String::as_str),
+    );
+    let skips = held_back
+        .iter()
+        .map(|held| (held.node_key.clone(), held.root.clone()))
+        .collect();
+    (skips, held_back)
+}
+
+/// The nodes a fake worker for `execution` skips, each with its root, as `core_decision` decides them.
+pub(crate) async fn core_skips(
+    store: &ControlStore,
+    execution: &crate::runs::models::RunExecution,
+) -> BTreeMap<String, String> {
+    core_decision(store, execution).await.0
+}

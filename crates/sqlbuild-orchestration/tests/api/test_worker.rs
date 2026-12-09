@@ -194,6 +194,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
             };
             let foreign = RunChangeRequest {
@@ -633,6 +634,7 @@ fn given_an_older_server_when_a_worker_reports_error_text_then_the_refusal_asks_
                         phase: None,
                         action: None,
                         warnings: Vec::new(),
+                        soft_skip: false,
                     },
                 )
                 .await;
@@ -764,6 +766,7 @@ fn given_a_server_older_than_node_results_when_a_worker_reports_them_then_the_re
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     };
     let test_cases = [
         PreviousServerTestCase {

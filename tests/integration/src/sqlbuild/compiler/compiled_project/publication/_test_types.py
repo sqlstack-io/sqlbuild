@@ -308,11 +308,21 @@ class IntendedSkipGroupTestCase:
 
 
 @dataclass(frozen=True)
-class SkipPastBuiltGroupTestCase:
+class SkipDecisionTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # Whether the loaded sources' tables exist before the first run.
-    tables_exist: bool
+    # SQL creating what the warehouse holds before the first run, such as the loaded tables.
+    setup_sql: tuple[str, ...]
+    # The member that selects the chain's view.
+    view_member: str
+    # The feeds that raise, a real failure that must still block what reads it.
+    failing: tuple[str, ...]
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
+    # The nodes that run and succeed, in the group as in one build.
+    expected_ran: frozenset[str]
 
 
 @dataclass(frozen=True)

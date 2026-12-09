@@ -5,9 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::platform::constants::RUN_FAILURE_NODE_LIMIT;
 use crate::runs::_helpers::groups::lifecycle::latest_member_nodes;
-use crate::runs::models::{JobGroupRootFailure, NodeOutcome, RunNodeRecord, RunStatus};
+use crate::runs::models::{NodeOutcome, RunNodeRecord, RunStatus};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};

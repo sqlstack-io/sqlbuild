@@ -375,6 +375,7 @@ fn given_a_server_without_newer_report_fields_when_a_worker_reports_a_warned_nod
                      applied bounds ['2026-01-01', '2026-01-15')."
                         .into(),
                 ],
+                soft_skip: false,
             };
             let failed = RunChange::Finished {
                 outcome: RunOutcome::Failed,

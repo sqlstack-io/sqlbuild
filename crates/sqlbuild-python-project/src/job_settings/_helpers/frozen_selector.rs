@@ -1,6 +1,6 @@
 //! The selector that selects one frozen node back, as a job run selects it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyResult;
@@ -24,13 +24,7 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
     )
 }
 
-/// One selector per frozen key that `skipped` does not name, in key order.
-pub(crate) fn frozen_key_selectors(
-    keys: &BTreeSet<String>,
-    skipped: &BTreeMap<String, String>,
-) -> PyResult<Vec<String>> {
-    keys.iter()
-        .filter(|key| !skipped.contains_key(*key))
-        .map(|key| frozen_selector(key))
-        .collect()
+/// One selector per frozen key, in key order.
+pub(crate) fn frozen_key_selectors(keys: &BTreeSet<String>) -> PyResult<Vec<String>> {
+    keys.iter().map(|key| frozen_selector(key)).collect()
 }

@@ -1,14 +1,14 @@
 //! One rule turns a run's node facts into its outcome, for the worker that reports it and the server that accepts it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{NodeOutcome, RunOutcome};
 
-/// A run's outcome and, when it failed, why: a skip fails it only when a failed sibling member caused it, never when its root is one of `intended`, the nodes another member did not run on purpose.
+/// A run's outcome and, when it failed, why: a skip fails it only when a failed sibling member caused it, never when its root is one of `intended`, the nodes an upstream member did not run on purpose.
 #[must_use]
 pub fn run_verdict(
     nodes: &BTreeMap<String, (NodeOutcome, Option<String>)>,
-    intended: &BTreeMap<String, Option<String>>,
+    intended: &BTreeSet<String>,
 ) -> (RunOutcome, Option<String>) {
     let named = |wanted: NodeOutcome, verb: &str| {
         let mut keys = nodes
@@ -28,7 +28,7 @@ pub fn run_verdict(
                 Some(cause)
                     if *outcome == NodeOutcome::Skipped
                         && (cause == key || !nodes.contains_key(cause))
-                        && !intended.contains_key(cause) =>
+                        && !intended.contains(cause) =>
                 {
                     Some(format!("{key} was blocked by {cause}, which failed"))
                 }

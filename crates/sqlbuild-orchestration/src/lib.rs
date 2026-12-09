@@ -11,6 +11,8 @@ pub mod credentials;
 
 pub mod declarations;
 
+pub mod group_outcomes;
+
 pub mod health;
 
 pub mod dev_events;

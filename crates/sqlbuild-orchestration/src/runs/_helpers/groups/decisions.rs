@@ -5,6 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
+use crate::group_outcomes::models::EndedNode;
+use crate::group_outcomes::models::{
+    HeldBackKind, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
+};
 use crate::runs::_helpers::groups::selection::{failed_upstream, member_dependencies};
 use crate::runs::_helpers::lifecycle::cancellations::Cancellation;
 use crate::runs::main::execution::run_verdict::run_verdict;
@@ -114,6 +118,7 @@ pub(crate) fn group_node_results(
             phase,
             action: None,
             warnings: Vec::new(),
+            soft_skip: false,
         });
     }
     Ok((changes, outcomes, facts))
@@ -136,7 +141,7 @@ pub(crate) fn group_verdict(
     let bad = group
         .members()
         .any(|member| !matches!(member.status, RunStatus::Success | RunStatus::Warn))
-        || run_verdict(facts, &BTreeMap::new()).0 == RunOutcome::Failed;
+        || run_verdict(facts, &BTreeSet::new()).0 == RunOutcome::Failed;
     let cancelled = cancelled_members(group);
     let failed = group.members().any(|member| {
         !matches!(
@@ -198,4 +203,73 @@ pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChang
         reason_code,
         exit_code: None,
     }
+}
+
+/// Whether the node key names a load, which one build records as not run, and its own root, when it skips softly.
+fn is_load(key: &str) -> bool {
+    key.starts_with("source:") || key.starts_with("load:")
+}
+
+/// What a member's build is told of its upstream members' nodes, `ended` being every node of their latest ended attempts: each node's outcome as one build records it (a soft skip keeps a node's output, but a load that skips softly is not run and its own root) and, for one that did not succeed, the node its skip started from, with that node's job and whether it failed. A root counts as skipped on purpose when it was skipped or not run in a member that succeeded; a failure, a cancel, or a node left unrun by a member that did not succeed counts as failed. Under the `run` policy (`runs_regardless`) a failure counts only from a member a person cancelled, so the nodes behind other failures are left out and their readers run on what stands. Failures come first, so a reader of both a failure and a skip made on purpose is held back by the failure. Empty when every node succeeded.
+pub(crate) fn upstream_seeds(ended: &[EndedNode], runs_regardless: bool) -> Vec<UpstreamOutcome> {
+    let succeeded = |node: &EndedNode| matches!(node.status.as_str(), "success" | "warn");
+    if ended.iter().all(succeeded) {
+        return Vec::new();
+    }
+    let by_key: BTreeMap<&str, &EndedNode> =
+        ended.iter().map(|node| (node.key.as_str(), node)).collect();
+    let mut seeds: Vec<UpstreamOutcome> = ended
+        .iter()
+        .filter_map(|node| upstream_seed(node, &by_key, runs_regardless))
+        .collect();
+    seeds.sort_by_key(|seed| {
+        seed.root
+            .as_ref()
+            .is_none_or(|root| root.kind != HeldBackKind::Failure)
+    });
+    seeds
+}
+
+/// What a member's build is told of `node`, one of `upstream_seeds`' nodes, whose roots `by_key` finds; none when it is left out.
+fn upstream_seed(
+    node: &EndedNode,
+    by_key: &BTreeMap<&str, &EndedNode>,
+    runs_regardless: bool,
+) -> Option<UpstreamOutcome> {
+    let outcome = match node.status.as_str() {
+        "success" | "warn" => {
+            return Some(UpstreamOutcome {
+                node_key: node.key.clone(),
+                outcome: UpstreamNodeOutcome::Succeeded,
+                root: None,
+            });
+        }
+        "failed" => UpstreamNodeOutcome::Failed,
+        "skipped" if node.soft_skip && !is_load(&node.key) => UpstreamNodeOutcome::Kept,
+        _ => UpstreamNodeOutcome::NotRun,
+    };
+    let root_key: &str = node
+        .skipped_because_of
+        .as_deref()
+        .filter(|_| outcome == UpstreamNodeOutcome::NotRun && !node.soft_skip)
+        .unwrap_or(&node.key);
+    let root: &EndedNode = by_key.get(root_key).copied().unwrap_or(node);
+    let on_purpose = matches!(root.status.as_str(), "skipped" | "not_run")
+        && matches!(root.member, RunStatus::Success | RunStatus::Warn);
+    if !on_purpose && runs_regardless && root.member != RunStatus::Cancelled {
+        return None;
+    }
+    Some(UpstreamOutcome {
+        node_key: node.key.clone(),
+        outcome,
+        root: Some(UpstreamRoot {
+            node_key: root_key.to_owned(),
+            job_key: root.job.clone(),
+            kind: if on_purpose {
+                HeldBackKind::Skipped
+            } else {
+                HeldBackKind::Failure
+            },
+        }),
+    })
 }

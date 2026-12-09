@@ -196,20 +196,11 @@ pub(crate) fn finish_member_pairs_on(
     })
 }
 
-/// The node that holds back what reads `node` in a later member, when `node` did not build: following each recorded cause to the node that ended first, outside `facts` or skipped because of nothing or itself, whether it failed or skipped on purpose.
+/// The node that holds back what reads `node` in a later member, when `node` did not build: the root its build recorded as its cause, else `node` itself, whether it failed or skipped on purpose.
 fn held_back_by(facts: &BTreeMap<String, NodeFact>, node: &str) -> Option<String> {
-    if matches!(facts[node].0, NodeOutcome::Success | NodeOutcome::Warn) {
-        return None;
-    }
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut current: &str = node;
-    while let Some((_, Some(cause))) = facts.get(current) {
-        if cause == current || !seen.insert(current) {
-            break;
-        }
-        current = cause.as_str();
-    }
-    Some(current.to_owned())
+    let (outcome, cause) = &facts[node];
+    (!matches!(outcome, NodeOutcome::Success | NodeOutcome::Warn))
+        .then(|| cause.clone().unwrap_or_else(|| node.to_owned()))
 }
 
 /// How many pairs of node facts each context finishes.
@@ -309,11 +300,11 @@ async fn member_claim(
 
 /// The nodes the execution of `claim` skips before its worker starts, by the node that caused each.
 async fn execution_skips(store: &ControlStore, claim: &RunClaim) -> BTreeMap<String, String> {
-    run_execution(store, (claim.request.run_id, claim.claim_id))
+    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
         .await
         .expect("execution")
-        .expect("claimed")
-        .skipped_nodes
+        .expect("claimed");
+    crate::runs::tests::helpers::core_skips(store, &execution).await
 }
 
 /// Advance the group and run the member it starts now to the outcome its node facts give. The nodes that member's execution held back, by their cause.
@@ -342,7 +333,7 @@ async fn release_downstream(
             (node.clone(), (outcome, cause))
         })
         .collect();
-    let (outcome, reason) = run_verdict(&facts, &BTreeMap::new());
+    let (outcome, reason) = run_verdict(&facts, &BTreeSet::new());
     report(store, &claim, RunChange::Started).await;
     for (node, (settled, cause)) in &facts {
         let change = cause.as_ref().map_or_else(
@@ -409,13 +400,14 @@ async fn finish_through_api(
             phase: None,
             action: None,
             warnings: Vec::new(),
+            soft_skip: false,
         })
     }));
     worker
         .report_batch(&changes)
         .await
         .map_err(|error| format!("node facts: {error}"))?;
-    let (outcome, reason) = run_verdict(facts, &BTreeMap::new());
+    let (outcome, reason) = run_verdict(facts, &BTreeSet::new());
     let finished = |outcome| {
         report(RunChange::Finished {
             outcome,

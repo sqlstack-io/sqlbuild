@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::_helpers::groups::selection::skipped_nodes;
 use crate::runs::constants::RUN_TERMINATED_EVENT;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -453,12 +452,15 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 .iter()
                 .filter(|claim| claim.request.job_key.as_deref() == Some("build_customers"))
             {
-                let transaction = begin(store, TransactionMode::Read).await.expect("read");
-                let (transaction, skipped) = skipped_nodes(transaction, &claim.request)
-                    .await
-                    .expect("nodes build_customers skips");
-                commit(transaction).await.expect("commit");
-                skipped_by_dependant.push(skipped.roots);
+                let execution = crate::runs::main::execution::run_execution::run_execution(
+                    store,
+                    (claim.request.run_id, claim.claim_id),
+                )
+                .await
+                .expect("execution")
+                .expect("claimed");
+                skipped_by_dependant
+                    .push(crate::runs::tests::helpers::core_skips(store, &execution).await);
             }
             for claim in claimed
                 .iter()

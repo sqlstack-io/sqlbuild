@@ -263,6 +263,7 @@ pub(crate) async fn report_run(
                 phase: None,
                 action: None,
                 warnings: Vec::new(),
+                soft_skip: false,
             }),
     );
     changes.push(RunChange::Finished {

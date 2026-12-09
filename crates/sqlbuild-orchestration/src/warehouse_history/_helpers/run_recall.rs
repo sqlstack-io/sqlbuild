@@ -371,7 +371,7 @@ pub(crate) async fn run_events_in(
                 row.insert("node_waits".into(), waits["waits"].clone());
             }
             if let Some(held) = event_payload(&row.remove("held_back_payload").unwrap_or(Value::Null))? {
-                row.insert("held_back".into(), held["held_back"].clone());
+                row.insert("held_back".into(), held["change"]["change"]["held_back"].clone());
             }
             let launched = row.get("event_type").and_then(Value::as_str) == Some(RUN_LAUNCHED_EVENT);
             let started: Option<String> = start_message(row);

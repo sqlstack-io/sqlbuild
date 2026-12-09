@@ -45,6 +45,7 @@ use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map:
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
+use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
@@ -458,12 +459,21 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         )?;
     }
     let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
-    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
-        py,
-        BuildVerdicts::build(&plan_output, Some((&lifecycle.graph, &loader_gates)))?,
-    )?;
+    let upstream: &[UpstreamOutcome] = context
+        .worker
+        .as_ref()
+        .map_or(&[], |worker| worker.upstream_outcomes());
+    let python = Some((&lifecycle.graph, &loader_gates));
+    let verdicts: Bound<'py, BuildVerdicts> =
+        Bound::new(py, BuildVerdicts::build(&plan_output, python, upstream)?)?;
     let ingress_names: Bound<'py, PyAny> =
         native_field(&lifecycle.plan, "ingress_python_node_names")?;
+    if let Some(worker) = &context.worker {
+        let read_side = native_field(&lifecycle.plan, "read_side_python_node_names")?;
+        let runs = ingress_names.try_iter()?.chain(read_side.try_iter()?);
+        let names = runs.map(|name| name?.extract::<String>());
+        worker.nodes_held_back(py, verdicts.get().seed(upstream, names)?)?;
+    }
     let required: Bound<'py, PyAny> = call_with(
         &native_field(&lifecycle.graph, "selected_sql_refs")?,
         &[(

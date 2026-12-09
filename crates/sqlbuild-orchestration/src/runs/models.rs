@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
+use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
+    SINK_DELIVERIES_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
@@ -476,27 +478,6 @@ pub struct NodeWait {
     pub run_id: Option<Uuid>,
 }
 
-/// A node a group member's worker was told at launch to skip because of a node in another member.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct HeldBackNode {
-    pub node_key: String,
-    /// The node the skip started from: the first along its recorded causes that did not succeed.
-    pub root: String,
-    /// The job of the member the root is in.
-    pub root_job: Option<String>,
-    pub kind: HeldBackKind,
-    /// The nodes from the root to this one: the root's recorded chain in other members, then this member's own nodes.
-    pub chain: Vec<String>,
-}
-
-/// Why a node was held back: its root failed, was cancelled or was left unrun by a member that failed, or a member that succeeded did not run it on purpose.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum HeldBackKind {
-    Failure,
-    Skipped,
-}
-
 /// A queued run's place in claim order within its location and target, and what holds it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunQueueState {
@@ -939,31 +920,6 @@ pub struct RunNodeErrorRead {
     pub decision_id: Option<Uuid>,
 }
 
-/// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct JobGroupRootFailure {
-    pub job_key: String,
-    /// Null when the job failed before any node, such as when its project couldn't load.
-    pub node_key: Option<String>,
-    /// The other member jobs holding a node skipped because of it, by key.
-    pub blocked_jobs: Vec<String>,
-    /// The first 20 nodes skipped because of it, or left unrun in its job, by key.
-    pub blocked_nodes: Vec<String>,
-    pub blocked_node_count: i64,
-}
-
-/// What held a run back, with its node counts: a group run's root failures, or a blocked member's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RunRootCauses {
-    /// The first 20 root failures.
-    pub root_failures: Vec<JobGroupRootFailure>,
-    pub root_failure_count: i64,
-    pub failed_node_count: i64,
-    pub skipped_node_count: i64,
-    /// Skipped nodes whose cause another member job built; zero outside a group run.
-    pub upstream_skipped_node_count: i64,
-}
-
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {
@@ -1052,18 +1008,15 @@ pub struct RunExecution {
     pub environment_hash: String,
     pub sqb_version: String,
     pub node_hashes: BTreeMap<String, String>,
-    /// Derived from completed sibling facts and pinned lineage, never a mutable request rewrite.
-    #[serde(default)]
-    pub skipped_nodes: BTreeMap<String, String>,
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
-    /// Each root of a skip in `skipped_nodes` that another member did not run on purpose, with the reason it gave; those skips don't fail this run. Left out when none, so older workers still read the execution.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub intended_skips: BTreeMap<String, Option<String>>,
+    /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded, so older workers still read the execution.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upstream_outcomes: Vec<UpstreamOutcome>,
     /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_select: Option<String>,
@@ -1076,10 +1029,13 @@ pub struct RunExecution {
     /// Whether the server takes a reason code on `finished`, learned from the same header; an older server refuses the field, so its workers leave it out.
     #[serde(skip)]
     pub accepts_reason_codes: bool,
+    /// Whether the server takes whether a node skipped softly on `node_finished`, and `nodes_held_back`, learned from the same header.
+    #[serde(skip)]
+    pub accepts_skip_decisions: bool,
 }
 
 impl RunExecution {
-    /// `change` as this run's server takes it: a node's warnings and a finish's reason code left out when the server never said it accepts them, so an older server still records the outcome.
+    /// `change` as this run's server takes it: a node's warnings, whether it skipped softly, and a finish's reason code left out when the server never said it accepts them, so an older server still records the outcome.
     #[must_use]
     pub fn reportable(&self, change: RunChange) -> RunChange {
         match change {
@@ -1094,7 +1050,6 @@ impl RunExecution {
                 reason_code: None,
                 exit_code,
             },
-            RunChange::NodeFinished { .. } if self.accepts_node_warnings => change,
             RunChange::NodeFinished {
                 node_key,
                 outcome,
@@ -1106,7 +1061,8 @@ impl RunExecution {
                 error_message,
                 phase,
                 action,
-                warnings: _,
+                warnings,
+                soft_skip,
             } => RunChange::NodeFinished {
                 node_key,
                 outcome,
@@ -1118,7 +1074,12 @@ impl RunExecution {
                 error_message,
                 phase,
                 action,
-                warnings: Vec::new(),
+                warnings: if self.accepts_node_warnings {
+                    warnings
+                } else {
+                    Vec::new()
+                },
+                soft_skip: soft_skip && self.accepts_skip_decisions,
             },
             other => other,
         }
@@ -1268,6 +1229,13 @@ pub enum RunChange {
             deserialize_with = "crate::runs::_helpers::lifecycle::error_text::node_warnings"
         )]
         warnings: Vec<String>,
+        /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        soft_skip: bool,
+    },
+    /// The nodes the build holds back because of how nodes of upstream members ended; sent once, before any of them is reported.
+    NodesHeldBack {
+        held_back: Vec<HeldBackNode>,
     },
     /// Observational attached-check facts never expand the frozen execution selection.
     CheckStarted {
@@ -1354,6 +1322,7 @@ impl RunChange {
                 | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
+                | Self::NodesHeldBack { .. }
         )
     }
 
@@ -1378,6 +1347,7 @@ impl RunChange {
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
+            Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }
     }
 

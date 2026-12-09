@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::group_outcomes::models::GroupReason;
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{JobGroupContext, RunNodeRecord, RunStatus};
-use crate::runs::types::{GroupReason, GroupVerdict};
+use crate::runs::types::GroupVerdict;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -59,10 +60,10 @@ pub(crate) async fn group_reason(
         let (Some(job), Some(key)) = (row["job_key"].as_str(), row["node_key"].as_str()) else {
             continue;
         };
-        let message: Option<String> = finished_failure(&row["payload"])
-            .ok()
-            .and_then(|(message, _)| message)
-            .and_then(|message| first_line(&message));
+        let message: Option<String> = match finished_failure(&row["payload"]) {
+            Ok((Some(message), _)) => first_line(&message),
+            Ok((None, _)) | Err(_) => None,
+        };
         if row["status"].as_str() == Some("failed") {
             let code = row["error_code"].as_str();
             failed_nodes
@@ -139,21 +140,14 @@ pub(crate) async fn group_reason(
             .collect(),
     };
     let ran: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
-    reason.selects_nothing = group
-        .parent
-        .request_json
-        .job_key
-        .as_ref()
-        .and_then(|name| group.definitions.groups.get(name))
-        .map(|declaration| {
-            declaration
-                .jobs
-                .keys()
-                .filter(|job| !ran.contains(job.as_str()))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
+    let declaration = (group.parent.request_json.job_key.as_ref())
+        .and_then(|name| group.definitions.groups.get(name));
+    if let Some(declaration) = declaration {
+        reason.selects_nothing = (declaration.jobs.keys())
+            .filter(|job| !ran.contains(job.as_str()))
+            .cloned()
+            .collect();
+    }
     reason.warnings = nodes.values().map(|(node, _)| node.warning_count).sum();
     Ok((transaction, render(&reason, verdict)))
 }
@@ -169,23 +163,20 @@ fn render(reason: &GroupReason, verdict: &GroupVerdict) -> String {
                 .map(|cancel| format!("the group was {cancel}")),
         );
     }
-    named(
-        &mut parts,
+    parts.extend(named(
         reason
             .failed
             .iter()
             .map(|(job, what)| format!("{job} failed: {what}")),
         "members failed",
-    );
+    ));
     if !matches!(verdict, GroupVerdict::Cancelled) {
-        named(
-            &mut parts,
+        parts.extend(named(
             reason.cancelled.iter().cloned(),
             "members were cancelled",
-        );
+        ));
     }
-    named(
-        &mut parts,
+    parts.extend(named(
         reason.blocked.iter().map(|(job, status, why)| {
             let ended = if *status == RunStatus::Skipped {
                 "was skipped"
@@ -195,17 +186,15 @@ fn render(reason: &GroupReason, verdict: &GroupVerdict) -> String {
             format!("{job} {ended}: {why}")
         }),
         "members were skipped or blocked",
-    );
-    named(
-        &mut parts,
+    ));
+    parts.extend(named(
         reason
             .recovered
             .iter()
             .map(|(job, attempt)| format!("{job} succeeded on attempt {attempt}")),
         "members succeeded on a later attempt",
-    );
-    named(
-        &mut parts,
+    ));
+    parts.extend(named(
         reason.intended.iter().map(|(key, why)| {
             why.as_ref().map_or_else(
                 || format!("{key} was not run on purpose"),
@@ -213,15 +202,14 @@ fn render(reason: &GroupReason, verdict: &GroupVerdict) -> String {
             )
         }),
         "nodes were not run on purpose",
-    );
-    named(
-        &mut parts,
+    ));
+    parts.extend(named(
         reason
             .selects_nothing
             .iter()
             .map(|job| format!("{job} selects nothing on this target")),
         "members select nothing on this target",
-    );
+    ));
     match reason.warnings {
         0 => {}
         1 => parts.push("1 warning".to_owned()),
@@ -233,14 +221,15 @@ fn render(reason: &GroupReason, verdict: &GroupVerdict) -> String {
     parts.join("; ")
 }
 
-/// Add each of `items` to `parts` up to `NAMED_PER_PART`, then one part counting the rest as `more`.
-fn named(parts: &mut Vec<String>, items: impl Iterator<Item = String>, more: &str) {
-    let items: Vec<String> = items.collect();
+/// The parts naming each of `items` up to `NAMED_PER_PART`, then one part counting the rest as `more`.
+fn named(items: impl Iterator<Item = String>, more: &str) -> Vec<String> {
+    let mut items: Vec<String> = items.collect();
     let rest = items.len().saturating_sub(NAMED_PER_PART);
-    parts.extend(items.into_iter().take(NAMED_PER_PART));
+    items.truncate(NAMED_PER_PART);
     if rest > 0 {
-        parts.push(format!("{rest} more {more}"));
+        items.push(format!("{rest} more {more}"));
     }
+    items
 }
 
 /// The first nonblank line of `message`, cut to `MESSAGE_CHARS` characters.

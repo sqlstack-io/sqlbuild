@@ -1066,6 +1066,7 @@ class BuildScheduler:
                         model_name=model_entry.name,
                         status=ExecutionStatus.SKIPPED,
                         skip_reason=self._node_skip_reason(key),
+                        skipped_because_of=self._node_skip_root(key),
                     ),
                 )
                 if self._fail_fast:
@@ -1393,10 +1394,13 @@ class BuildScheduler:
     def _execute_source_node(
         self, *, key: CompiledObjectKey, connection: Any
     ) -> LoadExecutionResult:
-        skip: tuple[str, str] | None = self._verdicts.skip(key)
+        skip: tuple[str, str, str] | None = self._verdicts.skip(key)
         if skip is not None:
-            return skipped_load_result(
-                source=self._plan.source_map[key.name], reason=skip[0], mode=SkipMode(skip[1])
+            return dataclasses.replace(
+                skipped_load_result(
+                    source=self._plan.source_map[key.name], reason=skip[0], mode=SkipMode(skip[1])
+                ),
+                skipped_because_of=skip[2],
             )
         return execute_build_source_node(
             key=key,
@@ -1874,8 +1878,14 @@ class BuildScheduler:
         """Why `key` is skipped: what blocked it, or the stopped build."""
 
         stopped: str = "--fail-fast stopped the build" if self._fail_fast else "the build stopped"
-        skip: tuple[str, str] | None = self._verdicts.skip(key)
+        skip: tuple[str, str, str] | None = self._verdicts.skip(key)
         return stopped if skip is None else skip[0]
+
+    def _node_skip_root(self, key: CompiledObjectKey) -> str | None:
+        """The node whose outcome held `key` back, by graph id; none when the build stopped."""
+
+        skip: tuple[str, str, str] | None = self._verdicts.skip(key)
+        return None if skip is None else skip[2]
 
     def _record_skipped(self, key: CompiledObjectKey) -> None:
         result: (
@@ -1891,7 +1901,10 @@ class BuildScheduler:
             reason=self._node_skip_reason(key),
         )
         if result is not None:
-            self._record_skipped_result(key=key, result=result)
+            self._record_skipped_result(
+                key=key,
+                result=dataclasses.replace(result, skipped_because_of=self._node_skip_root(key)),
+            )
 
     def _record_skipped_result(
         self,

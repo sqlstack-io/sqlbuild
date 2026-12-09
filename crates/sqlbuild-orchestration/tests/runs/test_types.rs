@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::credentials::models::BuiltinRole;
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
-    JobGroupRootFailure, NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1345,7 +1346,7 @@ pub(crate) struct SkippedMemberResumeTestCase {
         crate::runs::models::RunOutcome,
     ),
     /// Whether the skipped member runs again, then the group's status and reason code once it ends.
-    pub(crate) expected: (
+    pub(crate) expected_outcome: (
         bool,
         crate::runs::models::RunStatus,
         Option<crate::runs::models::RunReasonCode>,
@@ -1360,7 +1361,7 @@ pub(crate) type ChainNode = (
     Option<&'static str>,
 );
 
-/// A member that reads nodes other members did not build, and what the server tells its worker to skip.
+/// A member that reads nodes other members did not build, and what its build, told how they ended, skips.
 pub(crate) struct SkipRootsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -1370,12 +1371,12 @@ pub(crate) struct SkipRootsTestCase {
     pub(crate) chain: (&'static [ChainNode], crate::runs::models::RunOutcome),
     /// What orders_job's worker skips, as (node, root).
     pub(crate) expected_skipped: &'static [(&'static str, &'static str)],
-    /// The roots made on purpose that orders_job's worker is told, with their reasons.
-    pub(crate) expected_intended: &'static [(&'static str, Option<&'static str>)],
-    /// What orders_job's launch records of holding orders back: the root's member, why, and the chain from the root to orders.
+    /// The roots made on purpose among the upstream outcomes orders_job's worker is told.
+    pub(crate) expected_intended: &'static [&'static str],
+    /// What orders_job's build records of holding orders back: the root's member, why, and the chain from the root to orders.
     pub(crate) expected_held_back: Option<(
         &'static str,
-        crate::runs::models::HeldBackKind,
+        crate::group_outcomes::models::HeldBackKind,
         &'static [&'static str],
     )>,
     /// How orders_job ends once its worker runs as told.

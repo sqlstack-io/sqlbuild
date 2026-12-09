@@ -181,6 +181,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 }),
             ] {
                 assert!(change_run(store, worker, &request).await.expect("report"));

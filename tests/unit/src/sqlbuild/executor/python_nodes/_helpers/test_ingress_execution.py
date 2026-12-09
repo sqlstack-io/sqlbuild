@@ -212,7 +212,7 @@ def test_given_ingress_task_and_asset_when_executing_then_each_completion_follow
     "test_case",
     (
         IngressSchedulerSkipLifecycleTestCase(
-            description="scheduler bypasses downstream loader and task exactly once",
+            description="scheduler bypasses downstream loader and task exactly once, reporting both",
             expected_resource_ids=("source:raw_orders", "asset:bypassed_task"),
             expected_event_types=(
                 "resource_attempt_started",
@@ -295,7 +295,10 @@ def test_given_pre_recorded_hard_skip_when_scheduler_bypasses_downstream_then_on
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
     assert tuple(events[index].resource_id for index in (0, 2)) == test_case.expected_resource_ids
-    assert completed == [accumulator.load_results_by_name["load_ingress_orders"]]
+    assert completed == [
+        accumulator.load_results_by_name["load_ingress_orders"],
+        accumulator.python_results_by_name["bypassed_task"],
+    ]
     assert events[0].resource_attempt_id == events[1].resource_attempt_id
     assert events[2].resource_attempt_id == events[3].resource_attempt_id
     assert events[0].resource_attempt_id != events[2].resource_attempt_id

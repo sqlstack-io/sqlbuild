@@ -1,13 +1,15 @@
 """A feed member's Python nodes, made in a factory loop: one of the feeds skips itself softly,
-the other succeeds. A fan-in reads both, so it still runs, as does the loader behind it; a chain
-asset reads only the skipped feed, so it and its loader skip. Views over the two loaded sources
-sit beside them, and later members read those views."""
+the other succeeds unless it is listed in FAILING. A fan-in reads both, so it still runs, as does
+the loader behind it; a step reads only the skipped feed and a chain reads the step, so they and
+the chain's loader skip softly. Views over the two loaded sources sit beside them, and later
+members read those views."""
 
 from sqlbuild.assets import asset
 from sqlbuild.factories import factory
 from sqlbuild.loaders import loader
 
 FEEDS = ("absent", "present")
+FAILING: tuple[str, ...] = ()
 
 
 @factory
@@ -18,6 +20,8 @@ def feed_pipeline():
         @asset(name=f"feed_{name}")
         def feed(ctx, name=name):
             """One feed of the loop; the absent one skips itself softly."""
+            if name in FAILING:
+                raise RuntimeError(f"feed {name} is unreadable")
             if name == "absent":
                 return ctx.skip(reason="feed absent today")
             return ctx.result(materialized=True)
@@ -29,9 +33,14 @@ def feed_pipeline():
         """Both feeds together."""
         return ctx.result(materialized=True)
 
-    @asset(name="feed_chain", depends_on=[feeds[0]])
-    def chain(ctx):
+    @asset(name="feed_step", depends_on=[feeds[0]])
+    def step(ctx):
         """The absent feed alone."""
+        return ctx.result(materialized=True)
+
+    @asset(name="feed_chain", depends_on=[step])
+    def chain(ctx):
+        """The step after the absent feed."""
         return ctx.result(materialized=True)
 
     @loader(name="raw_fan", write_strategy="replace", depends_on=[fan_in])
@@ -44,4 +53,4 @@ def feed_pipeline():
         """Rows behind the chain."""
         return [{"row_id": 2}]
 
-    return [*feeds, fan_in, chain, load_fan, load_chain]
+    return [*feeds, fan_in, step, chain, load_fan, load_chain]

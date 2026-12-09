@@ -1,10 +1,9 @@
 //! Lifecycle authority checks precede fact publication and physical claim release.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use uuid::Uuid;
-
-use crate::runs::_helpers::groups::selection::skipped_nodes;
+use crate::runs::_helpers::groups::selection::upstream_outcomes;
+use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
     ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunRequest,
@@ -105,6 +104,7 @@ pub(crate) fn validate_authority(
                         | RunChange::ClaimsReleased { .. }
                         | RunChange::AuditFailuresIgnored { .. }
                         | RunChange::SinkDeliveries { .. }
+                        | RunChange::NodesHeldBack { .. }
                         | RunChange::Finished {
                             outcome: RunOutcome::Success
                                 | RunOutcome::Warn
@@ -172,7 +172,8 @@ pub(crate) fn validate_change(
         | RunChange::Planned { .. }
         | RunChange::ClaimsReleased { .. }
         | RunChange::AuditFailuresIgnored { .. }
-        | RunChange::SinkDeliveries { .. } => {
+        | RunChange::SinkDeliveries { .. }
+        | RunChange::NodesHeldBack { .. } => {
             matches!(state.status, Running | Unresponsive)
         }
         RunChange::WorkerLost { worker_id, .. } => {
@@ -231,32 +232,26 @@ pub(crate) async fn check_finish(
             .is_some_and(|cause| cause != key && !nodes.contains_key(cause))
     });
     let (transaction, intended) = if elsewhere {
-        intended_skips(transaction, request.run_id).await?
+        let (transaction, rows) = query(
+            transaction,
+            "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+        let run: RunRequest = rows
+            .into_iter()
+            .next()
+            .map(|row| serde_json::from_value(row["request_json"].clone()))
+            .transpose()
+            .map_err(|error| ControlError::Invalid(error.to_string()))?
+            .ok_or_else(mismatch)?;
+        let (transaction, upstream) = upstream_outcomes(transaction, &run).await?;
+        (transaction, intended_roots(&upstream))
     } else {
-        (transaction, BTreeMap::new())
+        (transaction, BTreeSet::new())
     };
     if run_verdict(&nodes, &intended).0 != outcome {
         return Err(mismatch());
     }
     Ok(transaction)
-}
-
-/// The roots another member of run `run_id`'s group did not run on purpose, as its worker was told them.
-async fn intended_skips(
-    transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, BTreeMap<String, Option<String>>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let Some(row) = rows.into_iter().next() else {
-        return Ok((transaction, BTreeMap::new()));
-    };
-    let request: RunRequest = serde_json::from_value(row["request_json"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, skipped) = skipped_nodes(transaction, &request).await?;
-    Ok((transaction, skipped.intended))
 }

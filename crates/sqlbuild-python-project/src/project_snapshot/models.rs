@@ -1,10 +1,10 @@
 //! Public records of project snapshot.
 
 use crate::compiled_project::constants::FAILED_STATUS;
-use crate::compiled_project::constants::HARD_SKIP_MODE;
 use crate::compiled_project::constants::NO_CHANGE_REASON;
 use crate::compiled_project::constants::PROGRESS_INTERVAL;
 use crate::compiled_project::constants::SKIP_ACTION;
+use crate::compiled_project::constants::SOFT_SKIP_MODE;
 use crate::compiled_project::constants::SQL_TEST_KEY_PREFIX;
 use crate::compiled_project::constants::UNCHANGED_REASON;
 use crate::native_host::main::write_stderr_line::write_stderr_line;
@@ -12,7 +12,6 @@ use crate::native_host::models::DeferredCost;
 use crate::project_snapshot::_helpers::snapshot::exception_types::ControlServerLost;
 use crate::project_snapshot::_helpers::snapshot::recorded_failures::recorded_failure;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::is_function;
-use crate::project_snapshot::_helpers::snapshot::snapshot_execution::planned_key;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::poisoned;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::severity;
 use crate::project_snapshot::_helpers::snapshot::snapshot_execution::worst_per_check;
@@ -34,11 +33,7 @@ use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
-use pyo3::types::PyDict;
-use pyo3::types::PyDictMethods;
 use pyo3::types::PyStringMethods;
-use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
-use sqlbuild_core::execution_graph::models::SkipCause;
 use sqlbuild_core::models::ResourceKind;
 use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
@@ -46,11 +41,14 @@ use sqlbuild_host::models::LifeCycleEvent;
 use sqlbuild_host::models::SqlTestOutcome;
 use sqlbuild_host::types::ResultEnum;
 use sqlbuild_orchestration::api::errors::ClientError;
+use sqlbuild_orchestration::group_outcomes::models::HeldBackNode;
+use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
 use sqlbuild_orchestration::run_output::constants::UPLOAD_CLOSE_BUDGET;
 use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_output_upload;
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
 use sqlbuild_orchestration::runs::main::execution::run_verdict::run_verdict;
 use sqlbuild_orchestration::runs::models::NodeAction;
 use sqlbuild_orchestration::runs::models::NodeLogLevel;
@@ -82,7 +80,6 @@ use sqlbuild_state::runs::constants::SYSTEM_SENSOR_USER;
 use sqlbuild_state::runs::models::ServerRun;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
@@ -175,10 +172,10 @@ pub(crate) struct Completion {
     pub(crate) error_message: Option<String>,
     /// Where a failed model failed, such as `staging` or `post_hook`.
     pub(crate) phase: Option<String>,
-    /// The node skipped itself with a hard skip, so the nodes it blocks name it as their cause.
-    pub(crate) skipped_itself: bool,
     /// The node whose outcome held this one back, as the build's verdict named it, such as `model:orders`.
     pub(crate) skipped_because_of: Option<String>,
+    /// A skipped node skipped softly: kept what it last produced, or, for a load, is the root of what it holds back.
+    pub(crate) soft_skip: bool,
     /// What the node warned of while it ran, such as a capped cursor window.
     pub(crate) warnings: Vec<String>,
 }
@@ -193,8 +190,8 @@ impl Completion {
             error_code: None,
             error_message: None,
             phase: None,
-            skipped_itself: false,
             skipped_because_of: None,
+            soft_skip: false,
             warnings: Vec::new(),
         }
     }
@@ -237,12 +234,6 @@ pub struct WorkerBuild {
     untested: Mutex<BTreeMap<String, usize>>,
     /// A built function's result, held until its tests report so a failing one can fail it instead.
     held: Mutex<BTreeMap<String, Completion>>,
-    /// Each snapshot node's direct upstream node keys, for naming what a skipped node waited on.
-    upstream: BTreeMap<String, Vec<String>>,
-    /// The build plan's upstream edges, which also join loaders that depend on other loaders.
-    planned_upstream: Mutex<BTreeMap<String, Vec<String>>>,
-    /// The failed node each finished node traces back to: itself when it failed, its cause when skipped.
-    causes: Mutex<BTreeMap<String, String>>,
     /// The worst attached outcome of each node, for commands that only run tests or audits.
     checked: Mutex<BTreeMap<String, NodeOutcome>>,
     /// The command's own exit code once it returned, having run every check it planned, rather than being refused or raising; the run's end reports it, though the worker exits nonzero for any failed run.
@@ -268,7 +259,7 @@ pub struct WorkerBuild {
 impl WorkerBuild {
     pub fn new(
         worker: &Bound<'_, NativeOrchestrationWorker>,
-        (attached, blocked, upstream): (NodeKeys, NodeKeys, NodeKeys),
+        (attached, blocked): (NodeKeys, NodeKeys),
     ) -> PyResult<Arc<Self>> {
         let reporter: Py<NativeOrchestrationWorker> = worker.clone().unbind();
         let state = Arc::new(Self {
@@ -281,9 +272,6 @@ impl WorkerBuild {
             blocked,
             untested: Mutex::default(),
             held: Mutex::default(),
-            upstream,
-            planned_upstream: Mutex::default(),
-            causes: Mutex::default(),
             checked: Mutex::default(),
             returned: Mutex::default(),
             ignored_audit_failures: AtomicU32::new(0),
@@ -299,20 +287,6 @@ impl WorkerBuild {
                 .map(drop)
                 .map_err(|error| PyRuntimeError::new_err(error.to_string()))
         })?;
-        for (key, root) in &state.execution.skipped_nodes {
-            let on_purpose = state.execution.intended_skips.get(root).map(|reason| {
-                let name = root.split_once(':').map_or(root.as_str(), |(_, name)| name);
-                let wording = skip_reason(name, SkipCause::NotRun);
-                reason
-                    .as_ref()
-                    .map_or_else(|| wording.clone(), |reason| format!("{wording}: {reason}"))
-            });
-            let completion = Completion {
-                error_message: on_purpose,
-                ..Completion::of(NodeOutcome::Skipped)
-            };
-            state.complete(worker.py(), key, completion)?;
-        }
         Ok(state)
     }
 
@@ -383,16 +357,28 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Whether a selected node is left to run; a janitor finds its work as it goes, so always has some.
+    /// Whether the run selects a node; a janitor finds its work as it goes, so always has some.
     pub fn has_work(&self) -> bool {
-        self.command() == RunCommand::Janitor
-            || self
-                .execution
-                .claim
-                .request
-                .selection
-                .iter()
-                .any(|key| !self.execution.skipped_nodes.contains_key(key))
+        self.command() == RunCommand::Janitor || !self.execution.claim.request.selection.is_empty()
+    }
+
+    /// How the nodes of the group's upstream members ended, which this run's build decides its own nodes from.
+    pub fn upstream_outcomes(&self) -> &[UpstreamOutcome] {
+        &self.execution.upstream_outcomes
+    }
+
+    /// Report the run's nodes the build holds back because of how upstream members' nodes ended, once, before any of them finishes; a server that predates the report is told nothing.
+    pub fn nodes_held_back(&self, py: Python<'_>, held_back: Vec<HeldBackNode>) -> PyResult<()> {
+        let mut held_back = held_back;
+        held_back.retain(|node| self.in_run(&node.node_key).unwrap_or(false));
+        if held_back.is_empty() || !self.execution.accepts_skip_decisions {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            "nodes-held-back",
+            RunChange::NodesHeldBack { held_back },
+        )
     }
 
     /// Record why the run is refused; the terminal report carries it as the run's status reason.
@@ -496,7 +482,6 @@ impl WorkerBuild {
         self.check_cancelled(pipeline.py())?;
         let plan = field(pipeline, "plan_output")?;
         self.count_planned_tests(&plan)?;
-        self.record_planned_upstream(&plan)?;
         for collection in [
             "model_entries",
             "seed_entries",
@@ -526,20 +511,6 @@ impl WorkerBuild {
                     self.complete(pipeline.py(), &key, completion)?;
                 }
             }
-        }
-        Ok(())
-    }
-
-    /// Keep the plan's upstream edges, keyed `<kind>:<name>`, so a skip names a blocker the snapshot does not link.
-    fn record_planned_upstream(&self, plan: &Bound<'_, PyAny>) -> PyResult<()> {
-        let mut planned = self.planned_upstream.lock().map_err(|_| poisoned())?;
-        let edges = field(plan, "upstream_deps")?;
-        for (node, deps) in edges.cast::<PyDict>()?.iter() {
-            let mut keys: Vec<String> = Vec::new();
-            for dep in deps.try_iter()? {
-                keys.push(planned_key(&dep?)?);
-            }
-            planned.insert(planned_key(&node)?, keys);
         }
         Ok(())
     }
@@ -593,16 +564,7 @@ impl WorkerBuild {
             return Ok(());
         }
         let upstream = match completion.outcome {
-            NodeOutcome::Skipped | NodeOutcome::NotRun => {
-                match (
-                    self.execution.skipped_nodes.get(key),
-                    &completion.skipped_because_of,
-                ) {
-                    (Some(cause), _) | (None, Some(cause)) => Some(cause.clone()),
-                    (None, None) if !self.checks_only() => self.failed_upstream(key)?,
-                    (None, None) => None,
-                }
-            }
+            NodeOutcome::Skipped | NodeOutcome::NotRun => completion.skipped_because_of.clone(),
             _ => None,
         };
         let outcome = match (completion.outcome, &upstream) {
@@ -638,21 +600,9 @@ impl WorkerBuild {
                 phase: completion.phase.filter(|_| outcome == NodeOutcome::Failed),
                 action: None,
                 warnings: bounded_warnings(&completion.warnings),
+                soft_skip: completion.soft_skip && outcome == NodeOutcome::Skipped,
             },
         )?;
-        let cause = match outcome {
-            NodeOutcome::Failed => Some(key.to_owned()),
-            NodeOutcome::Skipped if completion.skipped_itself => {
-                skipped_because_of.clone().or_else(|| Some(key.to_owned()))
-            }
-            _ => skipped_because_of.clone(),
-        };
-        if let Some(cause) = cause {
-            self.causes
-                .lock()
-                .map_err(|_| poisoned())?
-                .insert(key.into(), cause);
-        }
         Ok(())
     }
 
@@ -781,6 +731,7 @@ impl WorkerBuild {
                 phase: None,
                 action: Some(action),
                 warnings: Vec::new(),
+                soft_skip: false,
             },
         )
     }
@@ -894,26 +845,6 @@ impl WorkerBuild {
             checked.insert(node.clone(), worst);
         }
         Ok(())
-    }
-
-    /// The failed node nearest upstream of `key` in this run, or the cause a skipped one carries.
-    fn failed_upstream(&self, key: &str) -> PyResult<Option<String>> {
-        let causes = self.causes.lock().map_err(|_| poisoned())?;
-        let planned = self.planned_upstream.lock().map_err(|_| poisoned())?;
-        let mut seen: BTreeSet<&str> = BTreeSet::from([key]);
-        let mut pending: VecDeque<&str> = VecDeque::from([key]);
-        while let Some(node) = pending.pop_front() {
-            let snapshot = self.upstream.get(node).into_iter().flatten();
-            for upstream in snapshot.chain(planned.get(node).into_iter().flatten()) {
-                if let Some(cause) = causes.get(upstream) {
-                    return Ok(Some(cause.clone()));
-                }
-                if seen.insert(upstream) {
-                    pending.push_back(upstream);
-                }
-            }
-        }
-        Ok(None)
     }
 
     /// A selected SQL test completes itself; a failing one, found by its compiled name such as `parent [case]`, fails the nodes it blocks; each test that reports releases a function waiting on its tests.
@@ -1098,23 +1029,11 @@ impl WorkerBuild {
                 Some(value) if !value.is_none() => Some(value.str()?.extract()?),
                 _ => None,
             };
-            let verdict_root: Option<String> = match result.getattr_opt("skipped_because_of")? {
-                Some(value) => value.extract()?,
-                None => None,
-            };
-            let skipped_because_of: Option<String> = match verdict_root {
-                Some(root)
-                    if self.execution.claim.request.selection.contains(&root)
-                        || self
-                            .causes
-                            .lock()
-                            .map_err(|_| poisoned())?
-                            .contains_key(&root) =>
-                {
-                    Some(root)
-                }
-                _ => None,
-            };
+            let skipped_because_of: Option<String> =
+                match result.getattr_opt("skipped_because_of")? {
+                    Some(value) => value.extract()?,
+                    None => None,
+                };
             let warnings: Vec<String> = match result.getattr_opt("warning_messages")? {
                 Some(value) if !value.is_none() => value.extract()?,
                 _ => Vec::new(),
@@ -1126,9 +1045,15 @@ impl WorkerBuild {
                     Some(value) => value.extract()?,
                     None => None,
                 };
-                let message: Option<String> = match result.getattr_opt("error_message")? {
-                    Some(value) => value.extract()?,
-                    None => None,
+                let said = |name: &str| -> PyResult<Option<String>> {
+                    match result.getattr_opt(name)? {
+                        Some(value) => value.extract(),
+                        None => Ok(None),
+                    }
+                };
+                let message: Option<String> = match said("error_message")? {
+                    None if outcome == NodeOutcome::Skipped => said("skip_reason")?,
+                    message => message,
                 };
                 (error, None, message)
             };
@@ -1156,20 +1081,14 @@ impl WorkerBuild {
                     error_code: error,
                     error_message: message,
                     phase,
-                    skipped_itself: outcome == NodeOutcome::Skipped
-                        && skip_mode.as_deref() == Some(HARD_SKIP_MODE)
-                        && skipped_because_of.is_none(),
+                    soft_skip: outcome == NodeOutcome::Skipped
+                        && skip_mode.as_deref() == Some(SOFT_SKIP_MODE),
                     skipped_because_of: skipped_because_of
                         .filter(|_| outcome == NodeOutcome::Skipped),
                     warnings,
                     ..Completion::of(outcome)
                 },
             )?;
-        } else if field(result, "status")?.str()?.extract::<String>()? == FAILED_STATUS {
-            self.causes
-                .lock()
-                .map_err(|_| poisoned())?
-                .insert(key.into(), key.into());
         }
         Ok(())
     }
@@ -1279,7 +1198,7 @@ impl WorkerBuild {
         }
         let (verdict, _) = run_verdict(
             &*self.completed.lock().map_err(|_| poisoned())?,
-            &self.execution.intended_skips,
+            &intended_roots(&self.execution.upstream_outcomes),
         );
         let outcome = if cancelled {
             RunOutcome::Cancelled
@@ -1298,7 +1217,7 @@ impl WorkerBuild {
         }
         let (_, reason) = run_verdict(
             &*self.completed.lock().map_err(|_| poisoned())?,
-            &self.execution.intended_skips,
+            &intended_roots(&self.execution.upstream_outcomes),
         );
         Ok(reason.unwrap_or_else(|| format!("the command exited with code {exit_code}")))
     }

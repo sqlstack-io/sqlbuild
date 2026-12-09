@@ -287,6 +287,7 @@ fn given_a_failed_member_when_a_person_retries_it_then_the_scope_decides_its_nod
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
                 node_finished("products", NodeOutcome::Success),
                 RunChange::Finished {
@@ -976,6 +977,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
                 node_finished("orders", NodeOutcome::Failed),
                 RunChange::Finished {
@@ -1601,25 +1603,25 @@ fn given_a_member_its_skip_policy_ended_when_a_person_retries_the_failed_upstrea
             description: "SQLite, a node of the load failed",
             backend: Backend::Sqlite,
             upstream_failure: (NodeOutcome::Failed, RunOutcome::Failed),
-            expected: (true, RunStatus::Success, None),
+            expected_outcome: (true, RunStatus::Success, None),
         },
         SkippedMemberResumeTestCase {
             description: "PostgreSQL, a node of the load failed",
             backend: Backend::Postgres,
             upstream_failure: (NodeOutcome::Failed, RunOutcome::Failed),
-            expected: (true, RunStatus::Success, None),
+            expected_outcome: (true, RunStatus::Success, None),
         },
         SkippedMemberResumeTestCase {
             description: "SQLite, the load's nodes built and its run failed",
             backend: Backend::Sqlite,
             upstream_failure: (NodeOutcome::Success, RunOutcome::Failed),
-            expected: (true, RunStatus::Success, None),
+            expected_outcome: (true, RunStatus::Success, None),
         },
         SkippedMemberResumeTestCase {
             description: "PostgreSQL, the load's nodes built and its run failed",
             backend: Backend::Postgres,
             upstream_failure: (NodeOutcome::Success, RunOutcome::Failed),
-            expected: (true, RunStatus::Success, None),
+            expected_outcome: (true, RunStatus::Success, None),
         },
     ];
     let mut completed = 0;
@@ -1675,7 +1677,7 @@ fn given_a_member_its_skip_policy_ended_when_a_person_retries_the_failed_upstrea
                 .await
                 .expect("advance after the load's retry");
             let resumed = claim_ready(store, &started).await;
-            if let Some(orders) = resumed.get("orders_job") {
+            for orders in resumed.get("orders_job").into_iter() {
                 finish(store, orders, (NodeOutcome::Success, RunOutcome::Success)).await;
             }
             finish(
@@ -1700,7 +1702,7 @@ fn given_a_member_its_skip_policy_ended_when_a_person_retries_the_failed_upstrea
                     group.status,
                     group.reason_code
                 ),
-                test_case.expected,
+                test_case.expected_outcome,
                 "{}: orders_job runs again once the load recovers, and the group ends on the latest attempts",
                 test_case.description
             );

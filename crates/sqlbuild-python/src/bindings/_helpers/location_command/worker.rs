@@ -15,7 +15,6 @@ use std::time::Duration;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
-use serde_json::Value;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -91,20 +90,6 @@ pub(super) fn blocked_nodes(project: &Bound<'_, PyAny>) -> PyResult<NodeKeys> {
     Ok(blocked)
 }
 
-/// Each snapshot node's direct upstream node keys.
-fn upstream_nodes(snapshot: &NativeOrchestrationSnapshot) -> BTreeMap<String, Vec<String>> {
-    snapshot
-        .input
-        .nodes
-        .iter()
-        .map(|(key, node)| {
-            let deps = node.definition.get("deps").and_then(Value::as_array);
-            let deps = deps.into_iter().flatten().filter_map(Value::as_str);
-            (key.clone(), deps.map(str::to_owned).collect())
-        })
-        .collect()
-}
-
 /// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
 type FrozenScope = (Option<FrozenJob>, Option<PinnedBuild>, BTreeSet<String>);
 
@@ -130,12 +115,7 @@ fn command_request<'py>(
         job_build,
     } = frozen_run_flags(&frozen, &arguments.value("project_dir")?)?;
     let command: RunCommand = frozen.command;
-    let skipped = &execution.skipped_nodes;
-    let pinned = frozen_pins(
-        &arguments.value("project_dir")?,
-        &frozen,
-        (&settings, skipped),
-    )?;
+    let pinned = frozen_pins(&arguments.value("project_dir")?, &frozen, &settings)?;
     let mut argv: Vec<Bound<'py, PyString>> = std::iter::once(command.as_str().to_owned())
         .chain(flags)
         .chain(pinned.iter().flat_map(|pinned| pinned.flags.clone()))
@@ -153,7 +133,7 @@ fn command_request<'py>(
         PyString::new(py, "--no-color"),
     ]);
     argv.extend(machine_output.iter().map(|flag| PyString::new(py, flag)));
-    let selectors: Vec<String> = frozen_selectors(&frozen, &execution.skipped_nodes)?;
+    let selectors: Vec<String> = frozen_selectors(&frozen)?;
     if job_build.is_none() {
         let tokens = pinned.iter().flat_map(|pinned| pinned.tokens.iter());
         for selector in selectors.iter().chain(tokens) {
@@ -340,14 +320,7 @@ pub(super) fn execute_worker<'py>(
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))?,
     )?;
-    let worker = WorkerBuild::new(
-        &owner,
-        (
-            attached_nodes(&snapshot.input.nodes),
-            blocked,
-            upstream_nodes(snapshot),
-        ),
-    )?;
+    let worker = WorkerBuild::new(&owner, (attached_nodes(&snapshot.input.nodes), blocked))?;
     if let Some(recall) = recall {
         *recall
             .worker

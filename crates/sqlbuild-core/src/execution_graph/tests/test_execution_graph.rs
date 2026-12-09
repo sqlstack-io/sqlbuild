@@ -1,13 +1,15 @@
+use crate::execution_graph::_helpers::held_chain::held_chain;
 use crate::execution_graph::main::execution_graph::execution_graph;
 use crate::execution_graph::main::record_outcome::record_outcome;
+use crate::execution_graph::main::seed_outcomes::seed_outcomes;
 use crate::execution_graph::main::skip_reason::skip_reason;
 use crate::execution_graph::main::unended_upstream::unended_upstream;
 use crate::execution_graph::main::verdict::verdict;
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict};
 use crate::execution_graph::tests::helpers::{any_of, graph, layered, skip};
 use crate::execution_graph::tests::test_types::{
-    EdgeCountTestCase, JoinTestCase, UnendedTestCase, VerdictTestCase, WordingTestCase,
-    WorkTestCase,
+    EdgeCountTestCase, JoinTestCase, SeedTestCase, UnendedTestCase, VerdictTestCase,
+    WordingTestCase, WorkTestCase,
 };
 
 #[test]
@@ -335,6 +337,123 @@ fn given_a_10k_node_build_when_every_root_fails_then_visits_each_edge_at_most_on
             test_case.description,
             outcomes.visits,
             g.edge_count()
+        );
+    }
+}
+
+#[test]
+fn given_outcomes_another_build_recorded_when_deciding_a_reader_then_decides_as_one_build_would() {
+    let test_cases = [
+        SeedTestCase {
+            description: "a view another build did not run, for a load it skipped, holds back what reads it for that load",
+            seeded: vec![(
+                "model:chain_view",
+                Outcome::NotRun,
+                Some(("source:raw_chain", SkipCause::NotRun)),
+            )],
+            node: "model:chain_report",
+            expected_verdict: skip("source:raw_chain", SkipCause::NotRun),
+            expected_chain: vec![
+                "source:raw_chain",
+                "model:chain_view",
+                "asset:rounds_chain",
+                "model:chain_report",
+            ],
+        },
+        SeedTestCase {
+            description: "a view another build did not run, for a feed that failed there, holds back what reads it as failed",
+            seeded: vec![(
+                "model:chain_view",
+                Outcome::NotRun,
+                Some(("asset:feed_present", SkipCause::Failed)),
+            )],
+            node: "model:chain_report",
+            expected_verdict: skip("asset:feed_present", SkipCause::Failed),
+            expected_chain: vec![
+                "asset:feed_present",
+                "model:chain_view",
+                "asset:rounds_chain",
+                "model:chain_report",
+            ],
+        },
+        SeedTestCase {
+            description: "a view another build built stops a skip made upstream of it, as a relation that stands does",
+            seeded: vec![
+                ("asset:feed", Outcome::NotRun, None),
+                ("asset:step", Outcome::Succeeded, None),
+            ],
+            node: "model:step_report",
+            expected_verdict: Verdict::Run,
+            expected_chain: vec![],
+        },
+        SeedTestCase {
+            description: "a view another build built holds nothing back",
+            seeded: vec![("model:chain_view", Outcome::Succeeded, None)],
+            node: "model:chain_report",
+            expected_verdict: Verdict::Run,
+            expected_chain: vec![],
+        },
+        SeedTestCase {
+            description: "a feed another build skipped softly keeps what reads only it, as one build keeps it",
+            seeded: vec![("asset:feed", Outcome::Kept, None)],
+            node: "asset:step",
+            expected_verdict: Verdict::Keep {
+                root: "asset:feed".to_owned(),
+            },
+            expected_chain: vec![],
+        },
+        SeedTestCase {
+            description: "a failed node another build ran is its own root",
+            seeded: vec![("model:chain_view", Outcome::Failed, None)],
+            node: "asset:rounds_chain",
+            expected_verdict: skip("model:chain_view", SkipCause::Failed),
+            expected_chain: vec!["model:chain_view", "asset:rounds_chain"],
+        },
+    ];
+
+    for test_case in test_cases {
+        let g: ExecutionGraph = execution_graph(
+            [
+                "source:raw_chain",
+                "asset:feed_present",
+                "model:chain_view",
+                "asset:rounds_chain",
+                "model:chain_report",
+                "asset:feed",
+                "asset:step",
+                "model:step_report",
+            ]
+            .map(str::to_owned),
+            [
+                ("model:chain_view", "asset:rounds_chain"),
+                ("asset:rounds_chain", "model:chain_report"),
+                ("asset:feed", "asset:step"),
+                ("asset:step", "model:step_report"),
+            ]
+            .map(|(a, b)| (a.to_owned(), b.to_owned())),
+            (Vec::new(), Vec::new()),
+            ["asset:step".to_owned()],
+        );
+        let outcomes: Outcomes = seed_outcomes(
+            &g,
+            Outcomes::for_graph(&g),
+            test_case.seeded.iter().copied(),
+        );
+        assert_eq!(
+            (
+                verdict(&g, &outcomes, test_case.node),
+                held_chain(&g, &outcomes, test_case.node)
+            ),
+            (
+                test_case.expected_verdict,
+                test_case
+                    .expected_chain
+                    .iter()
+                    .map(|node| (*node).to_owned())
+                    .collect::<Vec<String>>()
+            ),
+            "{}",
+            test_case.description
         );
     }
 }

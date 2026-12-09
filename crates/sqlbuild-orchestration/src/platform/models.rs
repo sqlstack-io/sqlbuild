@@ -4,10 +4,11 @@ use crate::api::models::ControlClient;
 use crate::credentials::models::AuditRetention;
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
-    JobGroupRootFailure, PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention,
-    RunNodeFailure, RunOutcome, RunTrigger,
+    PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
+    RunOutcome, RunTrigger,
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};

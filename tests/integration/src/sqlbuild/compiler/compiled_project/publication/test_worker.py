@@ -55,7 +55,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
     SiblingAssetLoadTestCase,
-    SkipPastBuiltGroupTestCase,
+    SkipDecisionTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -73,6 +73,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     MEMBER_CANCEL_OUTCOMES,
     MEMBER_CANCEL_REASON,
     REGION_PROVIDER_FILES,
+    SKIP_DECISION_SELECTION,
     STAGING_CANCEL,
     awaits_grant,
     blocked_group_files,
@@ -85,6 +86,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     control_query,
     current_snapshot,
     duckdb_rows,
+    group_node_outcomes,
     hold_write_lock,
     intended_skip_group_files,
     launch_adhoc,
@@ -96,6 +98,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     member_cancel_response,
     member_outcomes,
     member_retry_function_files,
+    one_build_outcomes,
     open_gate,
     processes_naming,
     provider_secrets_health,
@@ -114,7 +117,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     selected_nodes,
     sensor_requests,
-    skip_past_built_group_files,
+    skip_decision_files,
     skipped_member_reasons,
     snapshot_api,
     uncooperative_worker_pid,
@@ -182,6 +185,49 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
     "orchestration/jobs/marts_job.toml": (
         'name = "marts_job"\ndescription = "Build marts."\nselect = "orders totals ledger_orders"\n'
     ),
+}
+
+
+# When each skip-decision case runs, and the SQL that sets the warehouse up for it.
+_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
+    "the loaded tables exist",
+    (
+        "CREATE TABLE raw_fan AS SELECT 0 AS row_id",
+        "CREATE TABLE raw_chain AS SELECT 0 AS row_id",
+    ),
+)
+_FIRST_RUN: tuple[str, tuple[str, ...]] = ("a first run", ())
+_PRESENT_FAILS: tuple[str, tuple[str, ...]] = ("the present feed fails", _TABLES_EXIST[1])
+
+# The nodes that run when only the absent feed skips, in one build as in the group.
+SKIP_DECISION_RAN: frozenset[str] = frozenset(
+    {
+        "asset:feed_present",
+        "asset:feed_fan_in",
+        "source:raw_fan",
+        "model:fan_view",
+        "asset:rounds_fan",
+        "source:raw_rounds",
+        "asset:report_rounds",
+    }
+)
+# How the group, its members and the nodes that run end: everything succeeds around the skip.
+_ALL_SUCCEED: tuple[str, dict[str, str], frozenset[str]] = (
+    "success",
+    dict.fromkeys(("feeds_job", "rounds_job", "reports_job"), "success"),
+    SKIP_DECISION_RAN,
+)
+# A failed feed fails its member and blocks the members that read it.
+_FEED_FAILS: tuple[str, dict[str, str], frozenset[str]] = (
+    "failed",
+    {"feeds_job": "failed", "rounds_job": "blocked", "reports_job": "blocked"},
+    frozenset(),
+)
+
+# The cause another member names for the nodes a soft skip holds back, where one build names none.
+_SOFT_SKIP_CAUSES: dict[str, str] = {
+    "model:gated_orders": "model:gated",
+    "model:gated_totals": "model:gated",
 }
 
 
@@ -4156,14 +4202,14 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
                 "orders_job": "success",
                 "totals_job": "success",
             },
-            cross_member_causes=(
-                {}
-                if mode == "hard"
-                else {"model:gated_orders": "model:gated", "model:gated_totals": "model:gated"}
-            ),
+            cross_member_causes=causes,
         )
-        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
-        for mode in ("hard", "soft")
+        for name, backend, mode, causes in (
+            ("SQLite", "sqlite", "hard", {}),
+            ("PostgreSQL", "postgres", "hard", {}),
+            ("SQLite", "sqlite", "soft", _SOFT_SKIP_CAUSES),
+            ("PostgreSQL", "postgres", "soft", _SOFT_SKIP_CAUSES),
+        )
     ],
     ids=lambda case: case.description,
 )
@@ -4233,19 +4279,46 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
 @pytest.mark.parametrize(
     "test_case",
     [
-        SkipPastBuiltGroupTestCase(
-            f"{name}, {'the loaded tables exist' if tables_exist else 'a first run'}",
+        SkipDecisionTestCase(
+            f"{name}, the chain's view in {view_member}, {when}",
             backend,
-            tables_exist,
+            setup_sql,
+            view_member,
+            failing=failing,
+            expected_group=group,
+            expected_members=members,
+            expected_ran=ran,
         )
-        for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
-        for tables_exist in (True, False)
+        for name, backend, view_member, (when, setup_sql), failing, (group, members, ran) in (
+            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
+            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
+            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
+            ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
+            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
+            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
+            ("PostgreSQL", "postgres", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
+        )
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_member_that_builds_past_a_skip_made_on_purpose_when_later_members_read_what_it_built_then_they_run_as_one_build_would(
-    test_case: SkipPastBuiltGroupTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_or_fail_then_each_node_ends_as_one_build_decides(
+    test_case: SkipDecisionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    files: dict[str, str] = skip_decision_files(
+        view_member=test_case.view_member, failing=test_case.failing
+    )
+
+    def setup(path: Path) -> None:
+        with duckdb.connect(str(path)) as warehouse:
+            for statement in test_case.setup_sql:
+                warehouse.execute(statement)
+
+    alone: dict[str, tuple[str, str | None]] = one_build_outcomes(
+        tmp_path / "alone", files, setup, SKIP_DECISION_SELECTION
+    )
     case: WorkerExecutionTestCase = WorkerExecutionTestCase(
         description=test_case.description,
         model_sql="SELECT 1 AS amount",
@@ -4253,64 +4326,45 @@ def test_given_a_member_that_builds_past_a_skip_made_on_purpose_when_later_membe
         expected_status="",
         expected_rows=[],
         default_job_files={},
-        queued=("all_job", "annual_orders_job_group"),
-        files=skip_past_built_group_files(),
-        warehouse_setup=lambda path: (
-            duckdb.connect(str(path))
-            .execute(
-                "CREATE TABLE raw_fan AS SELECT 0 AS row_id; "
-                "CREATE TABLE raw_chain AS SELECT 0 AS row_id"
-                if test_case.tables_exist
-                else "SELECT 1"
-            )
-            .close()
-        ),
+        queued=("annual_orders_job_group",),
+        files=files,
+        warehouse_setup=setup,
     )
     with (
         control_database(test_case.backend) as url,
         scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
     ):
         database: str = url or f"sqlite://{worker.control_store}"
-        alone: dict[str, Any] = wait_for_run(
-            worker.api, worker.process, worker.log, job_key="all_job"
-        )
         group: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
         )
-        as_members: list[tuple[Any, ...]] = control_query(
-            database,
-            "SELECT n.node_key, n.status FROM sqb_run_nodes n "
-            "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
-            "ORDER BY n.node_key",
-            group["run_id"],
-        )
-        as_one: list[tuple[Any, ...]] = control_query(
-            database,
-            "SELECT node_key, status FROM sqb_run_nodes WHERE run_id=? AND kind='node' "
-            "ORDER BY node_key",
-            alone["run_id"],
-        )
-        held_back: list[dict[str, Any]] = [
-            held
-            for (payload,) in control_query(
+        members: dict[str, str] = dict(
+            control_query(
                 database,
-                "SELECT e.payload FROM recall_events e JOIN sqb_runs r "
-                "ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) "
-                "WHERE r.parent_run_id=? AND e.event_type='run_nodes_held_back'",
+                "SELECT r.job_key, r.status FROM sqb_runs r WHERE r.parent_run_id=? "
+                "AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
+                "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
                 group["run_id"],
             )
-            for held in (json.loads(payload) if isinstance(payload, str) else payload)["held_back"]
-        ]
-        assert (group["status"], as_members) == (alone["status"], as_one), (
-            f"group: {group['status']} {as_members}\n"
-            f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
         )
-        assert [
-            (
-                held["node_key"],
-                held["root_job"],
-                held["chain"][0] == held["root"],
-                held["chain"][-1],
-            )
-            for held in held_back
-        ] == [("asset:rounds_chain", "feeds_job", True, "asset:rounds_chain")], held_back
+        as_members: dict[str, tuple[str, str | None]] = group_node_outcomes(
+            database, group["run_id"]
+        )
+        log: str = worker.log.read_text()
+    differences: dict[str, tuple[Any, Any]] = {
+        key: (alone.get(key), as_members.get(key))
+        for key in filter(
+            lambda key: alone.get(key) != as_members.get(key),
+            sorted(alone.keys() | as_members.keys()),
+        )
+    }
+    ran: set[str] = set(filter(lambda key: alone[key][0] == "success", alone))
+    assert (differences, group["status"], members, ran) == (
+        {},
+        test_case.expected_group,
+        test_case.expected_members,
+        test_case.expected_ran,
+    ), (
+        f"(one build, group) per node: {differences}\n"
+        f"group {group['status']}: {group.get('status_reason')}\nmembers {members}\n{log}"
+    )
