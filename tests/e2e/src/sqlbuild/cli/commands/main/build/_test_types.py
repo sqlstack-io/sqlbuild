@@ -141,6 +141,27 @@ class CalendarGrainCursorBoundaryE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredKeysBuildE2ETestCase:
+    """Test case for the audits a model's declared keys add to its build."""
+
+    description: str
+    customer_rows: str
+    order_rows: str
+    expected_exit_code: int
+    expected_failed_audits: tuple[str, ...]
+    expected_order_key_audit_runs: int
+
+
+@dataclass(frozen=True)
+class DeclaredKeyNullabilityE2ETestCase:
+    """Test case for the non-null rule a declared primary key adds at compile time."""
+
+    description: str
+    column_metadata: str
+    expected_fragment: str
+
+
+@dataclass(frozen=True)
 class EnumContractBuildE2ETestCase:
     """Test case for enum-backed contract enforcement."""
 
