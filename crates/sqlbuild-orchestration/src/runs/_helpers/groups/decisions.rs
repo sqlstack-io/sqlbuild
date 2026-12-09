@@ -205,12 +205,7 @@ pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChang
     }
 }
 
-/// Whether the node key names a load, which one build records as not run, and its own root, when it skips softly.
-fn is_load(key: &str) -> bool {
-    key.starts_with("source:") || key.starts_with("load:")
-}
-
-/// What a member's build is told of its upstream members' nodes, `ended` being every node of their latest ended attempts: each node's outcome as one build records it (a soft skip keeps a node's output, but a load that skips softly is not run and its own root) and, for one that did not succeed, the node its skip started from, with that node's job and whether it failed. A root counts as skipped on purpose when its build skipped it, as one build reads the root itself whatever else its member did, or when a member that succeeded left it unrun; a failure, a cancel, a node left unrun by a member that did not succeed, or a root no upstream member recorded counts as failed. Under the `run` policy (`runs_regardless`) a failure counts only from a member a person cancelled, so the nodes behind other failures are left out and their readers run on what stands. Failures come first, so a reader of both a failure and a skip made on purpose is held back by the failure. Empty when every node succeeded.
+/// What a member's build is told of its upstream members' nodes, `ended` being every node of their latest ended attempts: each node's outcome as one build records it (a soft skip keeps a node's output, and the member's build reading a source decides whether that source's relation still stands) and, for one that did not succeed, the node its skip started from, with that node's job and whether it failed. A root counts as skipped on purpose when its build skipped it, as one build reads the root itself whatever else its member did, or when a member that succeeded left it unrun; a failure, a cancel, a node left unrun by a member that did not succeed, or a root no upstream member recorded counts as failed. Under the `run` policy (`runs_regardless`) a failure counts only from a member a person cancelled, so the nodes behind other failures are left out and their readers run on what stands. Failures come first, so a reader of both a failure and a skip made on purpose is held back by the failure. Empty when every node succeeded.
 pub(crate) fn upstream_seeds(ended: &[EndedNode], runs_regardless: bool) -> Vec<UpstreamOutcome> {
     let succeeded = |node: &EndedNode| matches!(node.status.as_str(), "success" | "warn");
     if ended.iter().all(succeeded) {
@@ -245,7 +240,7 @@ fn upstream_seed(
             });
         }
         "failed" => UpstreamNodeOutcome::Failed,
-        "skipped" if node.soft_skip && !is_load(&node.key) => UpstreamNodeOutcome::Kept,
+        "skipped" if node.soft_skip => UpstreamNodeOutcome::Kept,
         _ => UpstreamNodeOutcome::NotRun,
     };
     let root_key: &str = node

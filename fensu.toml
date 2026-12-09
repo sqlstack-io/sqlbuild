@@ -1844,6 +1844,7 @@ select = [
     "XSB079",
     "XSB080",
     "XSB082",
+    "XSB083",
 ]
 
 [[targets.rust.threshold_overrides]]
@@ -1907,6 +1908,13 @@ allowed_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/location_command/snapshot.rs=Publishes Python nodes' deps and the loads that fill them.",
     "crates/sqlbuild-python-project/src/native_host/main/compile_sensors.rs=Picks the checks a sensor's selection reads.",
     "crates/sqlbuild-python-project/src/project_snapshot/main/published_upstream.rs=Reads published deps for core's execution graph and for the functions a worker's build excludes; it decides no node's outcome.",
+]
+
+[targets.rust.rule_options.XSB083]
+allowed_paths = [
+    "crates/sqlbuild-orchestration/src/group_outcomes/main/held_back.rs=Seeds core with the upstream outcomes its caller hands it; it decides no soft skip.",
+    "crates/sqlbuild-python/src/bindings/_helpers/build_command/verdicts.rs=BuildVerdicts records every outcome of a build, and its stands decides whether a soft-skipped load's relation still stands.",
+    "crates/sqlbuild-python-project/src/project_snapshot/_helpers/snapshot/unplanned_held_back.rs=Names what a run refused before it planned would have held back; nothing runs, so no soft skip is decided.",
 ]
 
 [targets.rust.rule_options.XSB080]

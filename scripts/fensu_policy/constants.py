@@ -516,6 +516,17 @@ SNAPSHOT_DEPS_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_lis
 SNAPSHOT_DEPS_PATTERN: str = (
     r"""\.get\("deps"\)|(?<=[\w)\]])\["deps"\]|\(definition,\s*"deps"\)|\bupstream_keys\("""
 )
+OUTCOME_RECORDING_ALLOWED_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="allowed_paths",
+    default=(),
+    description=(
+        "`path=reason` entries for the Rust files or directories that may import core's "
+        "outcome-recording functions."
+    ),
+)
+OUTCOME_RECORDING_PATTERN: str = (
+    r"\bmain::(?:record_outcome::record_outcome|seed_outcomes::seed_outcomes|held_back::held_back)\b"
+)
 PLANNER_READ_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="planner_paths",
     default=(),
