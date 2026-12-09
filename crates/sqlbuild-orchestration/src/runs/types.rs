@@ -104,3 +104,28 @@ pub(crate) type SnapshotSlots = crate::snapshots::models::SnapshotCells<
 
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.
 pub(crate) type NodeReport = ((Option<String>, Option<String>), Vec<String>);
+
+/// A failed node's error text and failure phase, both `None` once its fact was pruned or when this release can't read it.
+pub(crate) type NodeFailure = (Option<String>, Option<String>);
+
+/// Each group node's outcome and the node whose failure skipped it, by node key, as `run_verdict` reads them.
+pub(crate) type GroupNodeFacts =
+    BTreeMap<String, (crate::runs::models::NodeOutcome, Option<String>)>;
+
+/// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
+pub(crate) type MemberSkip<'a> = (
+    &'a crate::runs::models::RunRequest,
+    crate::runs::models::JobGroupMember<'a>,
+);
+
+/// How a group run whose members have all ended ends.
+#[derive(Debug)]
+pub(crate) enum GroupVerdict<'a> {
+    /// Someone cancelled the group run.
+    Cancelled,
+    Failed,
+    /// Members were cancelled, and nothing failed: the group ends cancelled, naming them.
+    MembersCancelled(Vec<crate::runs::models::JobGroupMember<'a>>),
+    Warn,
+    Success,
+}
