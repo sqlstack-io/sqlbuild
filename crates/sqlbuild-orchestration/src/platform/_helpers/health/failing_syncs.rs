@@ -71,7 +71,7 @@ pub(crate) fn stalled_sync(
     })
 }
 
-/// The sync of `place`, newest report first, while its newest report is a failure; a waiting sync isn't one.
+/// The sync of `place`, newest report first, while its newest report is a failure; a waiting or slow sync isn't one, nor is a slow read a success.
 pub(crate) fn failing_sync(
     observations: &[LocationHealthObservation],
     (location_id, location_name, target): (Uuid, &str, &str),
@@ -125,7 +125,16 @@ pub(crate) fn failing_sync(
         retry_seconds: retry_seconds.filter(|_| !halted),
         last_success_at: syncs
             .iter()
-            .find(|(_, failure)| failure.is_none())
+            .find(|(observation, failure)| {
+                failure.is_none()
+                    && !matches!(
+                        &observation.report.health,
+                        LocationHealth::WarehouseSync {
+                            read_failure: Some(_),
+                            ..
+                        }
+                    )
+            })
             .map(|(observation, _)| observation.received_at),
         tier: LocationFact::SyncFailing.problem_tier(),
     })

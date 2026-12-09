@@ -102,6 +102,13 @@ previews, history, and costs show **Syncing warehouse history** until the first 
   permission failures pause syncing until the next run, publish, or **Resume** click on Overview.
   The first retry waits `sync_retry_after` and later ones twice that, so with the default a paused
   sync has failed for about 3.5 minutes.
+- A read with no reply within 2 minutes (longer for table statistics), or too large for the
+  location's memory, retries with half the page after `sync_retry_after`. The sync stays running,
+  with a **warehouse sync slow** warning in the location's log, until 5 reads in a row have failed
+  this way (for table statistics, until a page of one relation fails); then it is flagged **Sync
+  failing** while it keeps retrying smaller pages. The log has one line per page with its rows,
+  size, and read time, for example `Warehouse history page: fingerprints, 2,000 rows, 1,840 KB in
+  3.2 s`.
 - On Snowflake, a completed sync also resumes [dynamic models](../models/dynamic.md#when-a-build-dies)
   whose pausing build has been silent past `[dynamic] heartbeat_grace`.
 

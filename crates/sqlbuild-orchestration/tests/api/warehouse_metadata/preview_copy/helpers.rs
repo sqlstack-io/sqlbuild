@@ -63,6 +63,17 @@ fn schema_sync_report(
     .expect("sync health")
 }
 
+/// A read of `table` that timed out and retries a smaller page: no failure, and not a clean sync either.
+fn slow_sync_report(session: Uuid, table: &str) -> LocationHealthReport {
+    serde_json::from_value(json!({
+        "event_id": Uuid::now_v7(), "session_id": session, "target": "preview",
+        "health": {"kind": "warehouse_sync", "generation": 1, "location": {"database": null, "schema": "main"},
+            "table": table, "failure": null, "records_sent": 0, "elapsed_millis": 1,
+            "error": "no reply within 120 s", "read_failure": {"kind": "timed_out", "seconds": 120}},
+    }))
+    .expect("slow sync health")
+}
+
 /// The preview target's copy: newest fingerprint, succeeded run and observation per node, and `synced_at`.
 pub(crate) async fn preview_copy_scope(
     outbound: &LocationWorkClient,
@@ -335,6 +346,7 @@ pub(crate) async fn preview_copy_scope(
     );
     for report in [
         sync_report(preview_session, "consumption", None),
+        slow_sync_report(preview_session, "fingerprints"),
         sync_report(preview_session, "fingerprints", Some("read")),
         sync_report(preview_session, "observations", Some("read")),
     ] {
@@ -383,7 +395,7 @@ pub(crate) async fn preview_copy_scope(
     assert_eq!(
         copy().await.synced_at,
         fingerprints_at,
-        "the stalest required table's newest clean sync; failures and observations do not count"
+        "the stalest required table's newest clean sync; failures, slow reads and observations do not count"
     );
 
     let development = outbound

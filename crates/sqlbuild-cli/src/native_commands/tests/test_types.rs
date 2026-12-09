@@ -342,6 +342,27 @@ pub(crate) struct ScanLineTestCase {
     pub(crate) expected_prefix: &'static str,
 }
 
+/// A failed read after earlier smaller-page retries, and perhaps a delivered page: whether it only slows the sync.
+pub(crate) struct SlowReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) failure: crate::native_commands::models::ReadFailure,
+    pub(crate) smaller_pages_before: u32,
+    pub(crate) limit: usize,
+    /// A page is delivered after those retries, before this read fails.
+    pub(crate) delivered: bool,
+    pub(crate) expected_slows: bool,
+}
+
+/// One page's read as the location's log writes it.
+pub(crate) struct PageLineTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) index: usize,
+    pub(crate) rows: u64,
+    pub(crate) bytes: u64,
+    pub(crate) elapsed_millis: u64,
+    pub(crate) expected_line: &'static str,
+}
+
 /// A row count as the progress lines write it.
 pub(crate) struct RowsTextTestCase {
     pub(crate) description: &'static str,

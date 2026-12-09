@@ -7,7 +7,7 @@ use crate::native_commands::_helpers::location::execution::{
 use crate::native_commands::_helpers::location::history_read::read_metadata_page;
 use crate::native_commands::_helpers::location::sync_outcomes::failed_read;
 use crate::native_commands::_helpers::location::sync_report::{
-    metadata_health_of, read_failure_line, rows_text, scan_line, sync_progress,
+    metadata_health_of, page_line, read_failure_line, rows_text, scan_line, sync_progress,
 };
 use crate::native_commands::_helpers::location::sync_settings::{
     safety_sync_setting, sync_retry_setting,
@@ -34,7 +34,8 @@ use crate::native_commands::tests::test_types::{
     SyncRetrySettingTestCase, SyncRetryWaitsTestCase, UnchangedScanTestCase,
 };
 use crate::native_commands::tests::test_types::{
-    RowsTextTestCase, ScanLineTestCase, SyncProgressTestCase, WakingIdleTestCase,
+    PageLineTestCase, RowsTextTestCase, ScanLineTestCase, SlowReadTestCase, SyncProgressTestCase,
+    WakingIdleTestCase,
 };
 use chrono::{DateTime, Utc};
 use sqlbuild_config::project::models::ControlConfig;
@@ -973,6 +974,41 @@ fn given_a_completed_table_when_reporting_progress_then_the_line_names_its_posit
 }
 
 #[test]
+fn given_a_read_page_when_logging_it_then_the_line_names_its_table_rows_size_and_time() {
+    let test_cases = [
+        PageLineTestCase {
+            description: "a wide page rounds its size up to whole kilobytes",
+            index: WarehouseHistoryKind::ALL
+                .iter()
+                .position(|kind| *kind == WarehouseHistoryKind::Fingerprints)
+                .unwrap_or_default(),
+            rows: 2_000,
+            bytes: 1_840_001,
+            elapsed_millis: 3_240,
+            expected_line: "Warehouse history page: fingerprints, 2,000 rows, 1,841 KB in 3.2 s\n",
+        },
+        PageLineTestCase {
+            description: "a one-row page is singular",
+            index: 2,
+            rows: 1,
+            bytes: 412,
+            elapsed_millis: 80,
+            expected_line: "Warehouse history page: audit results, 1 row, 1 KB in 0.1 s\n",
+        },
+    ];
+    for test_case in test_cases {
+        let mut state = metadata_sync((one_location(), 1), (3600, 0));
+        state.index = test_case.index;
+        let line: String = page_line(
+            &state,
+            (test_case.rows, test_case.bytes),
+            Duration::from_millis(test_case.elapsed_millis),
+        );
+        assert_eq!(line, test_case.expected_line, "{}", test_case.description);
+    }
+}
+
+#[test]
 fn given_a_row_count_when_writing_progress_then_it_is_grouped_and_singular_for_one() {
     let test_cases = [
         RowsTextTestCase {
@@ -1243,6 +1279,96 @@ fn given_a_failed_read_when_reporting_health_then_it_carries_cause_error_and_whe
                 next_sync_at.map(|at| (at - now).num_seconds()),
             ),
             test_case.expected_report,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_smaller_page_retries_when_a_read_fails_then_the_sync_is_slow_until_the_failure_limit() {
+    let denied = ReadFailure::Read(WarehouseHistoryFailure {
+        reason: "permission denied".into(),
+        page_size: false,
+        connection: false,
+    });
+    let test_cases = [
+        SlowReadTestCase {
+            description: "a first time-out only slows the sync",
+            failure: ReadFailure::TimedOut(120),
+            smaller_pages_before: 0,
+            limit: 2_000,
+            delivered: false,
+            expected_slows: true,
+        },
+        SlowReadTestCase {
+            description: "the last smaller page below the limit is still slow",
+            failure: ReadFailure::TimedOut(120),
+            smaller_pages_before: METADATA_FAILURE_LIMIT - 2,
+            limit: 250,
+            delivered: false,
+            expected_slows: true,
+        },
+        SlowReadTestCase {
+            description: "a time-out after the limit of smaller pages fails the sync",
+            failure: ReadFailure::TimedOut(120),
+            smaller_pages_before: METADATA_FAILURE_LIMIT - 1,
+            limit: 125,
+            delivered: false,
+            expected_slows: false,
+        },
+        SlowReadTestCase {
+            description: "a delivered page starts the count of smaller pages again",
+            failure: ReadFailure::TimedOut(120),
+            smaller_pages_before: METADATA_FAILURE_LIMIT - 1,
+            limit: 125,
+            delivered: true,
+            expected_slows: true,
+        },
+        SlowReadTestCase {
+            description: "a one-row page can't shrink, so its time-out fails the sync",
+            failure: ReadFailure::TimedOut(120),
+            smaller_pages_before: 0,
+            limit: 1,
+            delivered: false,
+            expected_slows: false,
+        },
+        SlowReadTestCase {
+            description: "a read error fails the sync at once",
+            failure: denied,
+            smaller_pages_before: 0,
+            limit: 2_000,
+            delivered: false,
+            expected_slows: false,
+        },
+    ];
+    for test_case in test_cases {
+        let mut state = metadata_sync((one_location(), 1), (3600, 1800));
+        state.begin_sync(Utc::now());
+        state.limit = test_case.limit;
+        state.streak.smaller_pages = test_case.smaller_pages_before;
+        test_case.delivered.then(|| state.note_delivered());
+        let slows: bool =
+            state.slows((test_case.failure.page_size(), test_case.failure.unreached()));
+        assert_eq!(slows, test_case.expected_slows, "{}", test_case.description);
+        let health = metadata_health_of(
+            &state,
+            (
+                Instant::now(),
+                (!slows).then_some(WarehouseSyncFailure::Read),
+                Some((&test_case.failure, false)),
+            ),
+            Utc::now(),
+        );
+        let LocationHealth::WarehouseSync {
+            failure, progress, ..
+        } = health
+        else {
+            panic!("{}: not a warehouse sync report", test_case.description);
+        };
+        assert_eq!(
+            (failure.is_some(), progress.expect("progress").completed),
+            (!test_case.expected_slows, false),
             "{}",
             test_case.description
         );

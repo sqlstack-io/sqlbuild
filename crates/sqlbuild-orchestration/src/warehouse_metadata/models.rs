@@ -620,7 +620,8 @@ pub struct MetadataScan {
 #[serde(deny_unknown_fields)]
 pub struct FingerprintRead {
     pub location: WarehouseStateLocation,
-    pub after: Option<[Option<String>; 13]>,
+    /// The previous page's last key: every column but the encoded definition and metadata, then the event ID.
+    pub after: Option<[Option<String>; 11]>,
     pub observed_since: Option<DateTime<Utc>>,
     pub limit: Option<usize>,
     /// The table's change token after the last complete read; an equal token skips this read.
