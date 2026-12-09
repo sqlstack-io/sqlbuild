@@ -1092,6 +1092,8 @@ pub enum RunReasonCode {
     UpstreamNotSucceeded,
     /// A person, service account or the server cancelled the run.
     Cancelled,
+    /// The run's snapshot came from a different SQLBuild release than the server's, so no worker of the server's release may run it.
+    ReleaseMismatch,
     /// A code from a newer release than this one.
     #[serde(other)]
     Other,

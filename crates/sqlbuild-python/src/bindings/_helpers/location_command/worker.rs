@@ -15,9 +15,16 @@ use std::time::Duration;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
+use serde_json::Value;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
+use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
+use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcomes};
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
+use sqlbuild_orchestration::group_outcomes::models::{
+    HeldBackKind, HeldBackNode, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
+};
 use sqlbuild_orchestration::runs::models::{
     RunChange, RunCommand, RunKind, RunOutcome, RunRequest,
 };
@@ -89,6 +96,48 @@ pub(super) fn blocked_nodes(project: &Bound<'_, PyAny>) -> PyResult<NodeKeys> {
         blocked.insert(format!("{SQL_TEST_KEY_PREFIX}{name}"), keys);
     }
     Ok(blocked)
+}
+
+/// Each selected node a run refused before it planned would have held back, as its build decides it: by how the group's upstream members' nodes ended, or by one of `failed`, which failed before anything ran.
+fn unplanned_held_back(
+    snapshot: &NativeOrchestrationSnapshot,
+    worker: &WorkerBuild,
+    failed: &BTreeSet<String>,
+) -> Vec<HeldBackNode> {
+    let nodes = &snapshot.input.nodes;
+    let edges = nodes.iter().flat_map(|(key, node)| {
+        let deps = node.definition.get("deps").and_then(Value::as_array);
+        let deps = deps.into_iter().flatten().filter_map(Value::as_str);
+        deps.map(move |dep| (dep.to_owned(), key.clone()))
+    });
+    let upstream: &[UpstreamOutcome] = worker.upstream_outcomes();
+    let seeded = upstream.iter().flat_map(UpstreamOutcome::keys);
+    let graph: ExecutionGraph = execution_graph(
+        nodes.keys().cloned().chain(seeded),
+        edges,
+        (Vec::<(String, String)>::new(), Vec::new()),
+        Vec::new(),
+    );
+    let failures: Vec<UpstreamOutcome> = failed
+        .iter()
+        .map(|key| UpstreamOutcome {
+            node_key: key.clone(),
+            outcome: UpstreamNodeOutcome::Failed,
+            root: Some(UpstreamRoot {
+                node_key: key.clone(),
+                job_key: None,
+                kind: HeldBackKind::Failure,
+            }),
+        })
+        .collect();
+    let selected: &BTreeSet<String> = worker.selection();
+    let seeds = upstream
+        .iter()
+        .filter(|seed| !selected.contains(&seed.node_key))
+        .chain(&failures);
+    let own = selected.iter().filter(|key| !failed.contains(*key));
+    let outcomes: Outcomes = Outcomes::for_graph(&graph);
+    held_back(&graph, outcomes, seeds, own.map(String::as_str)).1
 }
 
 /// A job's build, an ad-hoc build's pinned jobs, and the settings an ad-hoc run's person gave.
@@ -333,6 +382,8 @@ pub(super) fn execute_worker<'py>(
         if let Some(message) = environment_var_os(ENV_FILE_ERROR_VARIABLE) {
             let reason: String =
                 format!("Couldn't run: {}; nothing ran", message.to_string_lossy());
+            let none: BTreeSet<String> = BTreeSet::new();
+            worker.skip_held_back(py, unplanned_held_back(snapshot, &worker, &none), &none)?;
             worker.refuse(&reason)?;
             write_stderr(py, &format!("{reason}\n"))?;
             return Err(PyValueError::new_err(reason));
@@ -347,6 +398,8 @@ pub(super) fn execute_worker<'py>(
         }
         let frozen = owner.get().execution(py)?.claim.request;
         if let Some(reason) = unconfigured_warehouse(&discovered, &frozen)? {
+            let none: BTreeSet<String> = BTreeSet::new();
+            worker.skip_held_back(py, unplanned_held_back(snapshot, &worker, &none), &none)?;
             worker.refuse(reason)?;
             write_stderr(py, &format!("Run refused: {reason}\n"))?;
             return Err(PyValueError::new_err(reason));
@@ -357,7 +410,10 @@ pub(super) fn execute_worker<'py>(
             key_secret_blocks((&discovered, &field(compiled, "project")?), &selected)?;
         if !blocks.is_empty() {
             let (failures, reason) = missing_secret_failures(&blocks, &project_dir);
+            let failed: BTreeSet<String> = failures.iter().map(|(key, _)| key.clone()).collect();
+            let held: Vec<HeldBackNode> = unplanned_held_back(snapshot, &worker, &failed);
             worker.fail_missing_secrets(py, &failures, &reason)?;
+            worker.skip_held_back(py, held, &failed)?;
             let error: PyErr = secret_block_error(py, &blocks, &project_dir);
             write_stderr(py, &format!("{}\n", error.value(py)))?;
             return Err(error);

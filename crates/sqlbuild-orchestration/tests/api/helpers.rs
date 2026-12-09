@@ -104,6 +104,10 @@ pub(crate) async fn read_json(
     let response = client
         .get(url)
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .send()
         .await
         .expect("HTTP read");

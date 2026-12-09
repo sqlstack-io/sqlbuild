@@ -90,6 +90,33 @@ pub(crate) async fn fail_unreadable_record(
     Ok(transaction)
 }
 
+/// End the queued run `run_id`, whose snapshot the SQLBuild release `published_by` published, failed before launch, in the claim's transaction under the scheduler's lease; the server runs `server`.
+pub(crate) async fn fail_other_release(
+    transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    (run_id, published_by, server): (Uuid, &str, &str),
+) -> Result<ControlTransaction, ControlError> {
+    let reason: String = format!(
+        "this run's snapshot was published by SQLBuild {published_by} and the server runs SQLBuild {server}; publish it again from a location that runs SQLBuild {server}"
+    );
+    eprintln!("run {run_id}: the scheduler failed it before launch: {reason}");
+    let (transaction, _) = change_run_in(
+        transaction,
+        (
+            RunAuthority::Scheduler(lease),
+            &RunChangeRequest {
+                event_id: Uuid::new_v5(&run_id, b"other-release-snapshot"),
+                run_id,
+                claim_id: None,
+                change: failed_with(reason, RunReasonCode::ReleaseMismatch),
+            },
+        ),
+        None,
+    )
+    .await?;
+    Ok(transaction)
+}
+
 /// `value`, after logging each run `fail_unreadable_record` failed in the transaction that produced it, which has committed; a failed run is never claimed again, so each is logged once.
 pub(crate) fn logged_unreadable_records<T>((value, failed): (T, Vec<(Uuid, String)>)) -> T {
     for (run_id, detail) in failed {

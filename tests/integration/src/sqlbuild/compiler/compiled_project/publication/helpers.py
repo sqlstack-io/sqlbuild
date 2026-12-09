@@ -109,6 +109,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    bearer_headers,
     person_headers,
     person_login,
     person_request,
@@ -588,7 +589,7 @@ def sync_warehouse_history(api: SnapshotApi, batch: dict[str, Any]) -> dict[str,
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/development/metadata",
         data=json.dumps(batch).encode(),
-        headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
     )
     with urlopen(request, timeout=5) as response:
         result: dict[str, Any] = json.load(response)
@@ -736,7 +737,7 @@ def check_in(api: SnapshotApi, target: str) -> None:
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/health",
         data=json.dumps(report).encode(),
-        headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
         method="POST",
     )
     with urlopen(request, timeout=5) as response:
@@ -746,7 +747,7 @@ def check_in(api: SnapshotApi, target: str) -> None:
 def location_health_reports(api: SnapshotApi) -> list[dict[str, Any]]:
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/health",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=2) as response:
         return json.load(response)
@@ -863,7 +864,7 @@ def wait_for_location_work(
     """Observe completion through the scoped API rather than private coordination tables."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/work/{request_id}",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     deadline: float = time.monotonic() + 15
     result: dict[str, Any] = {"result_json": None}
@@ -1209,7 +1210,7 @@ def current_snapshot(api: SnapshotApi, target: str) -> dict[str, Any]:
     """Observe the public API instead of inspecting stored snapshot implementation details."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}/snapshots",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         result: dict[str, Any] = json.load(response)
@@ -1450,7 +1451,7 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
     ), log.read_text()
     assert run["job_key"] == "annual_orders_job"
     runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-    headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+    headers: dict[str, str] = {**bearer_headers(api.bearer)}
     with urlopen(
         Request(f"{runs_url}/{run['run_id']}/nodes", headers=headers), timeout=5
     ) as response:
@@ -1552,7 +1553,7 @@ def selected_nodes(api: SnapshotApi, run: dict[str, Any], target: str = "develop
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}"
         f"/runs/{run['run_id']}/nodes",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         return [node["node_key"] for node in json.load(response)]
@@ -1571,7 +1572,7 @@ def wait_for_run(
     """A terminal API projection must follow the scheduler's actual isolated warehouse execution."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}/runs",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     deadline: float = time.monotonic() + 30
     current: dict[str, Any] = {"status": "queued"}
@@ -2930,7 +2931,7 @@ def report_worker_change(api: SnapshotApi, claim: ClaimedWorker, change: dict[st
                 "change": change,
             }
         ).encode(),
-        headers={"Authorization": f"Bearer {claim.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(claim.bearer), "Content-Type": "application/json"},
         method="POST",
     )
     with urlopen(request, timeout=5) as response:
@@ -3286,17 +3287,30 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
     }
 
 
-def skip_decision_files(*, view_member: str, failing: tuple[str, ...]) -> dict[str, str]:
+def skip_decision_files(
+    *,
+    view_member: str,
+    failing: tuple[str, ...],
+    round_trip: bool = False,
+    present_flag: Path | None = None,
+) -> dict[str, str]:
     """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
     fan-in over both feeds still runs and loads `raw_fan`, and a step and a chain after the skipped
     feed leave `raw_chain` unloaded; views read the two sources, the chain's in `view_member`. The
     feeds in `failing` raise instead. The rounds member's assets read the views, one of them
     both, and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
-    source and a model reads the chain's view."""
+    source and a model reads the chain's view. With `round_trip`, the chain also reads the
+    unmanaged `raw_orders`, so `raw_chain` loads after the SQL; while `present_flag` exists, the
+    absent feed arrives."""
     factory: str = (
         (Path("benchmarks/duckshop/edge_cases/orchestration") / "member_skip_past_built_factory.py")
         .read_text()
         .replace("FAILING: tuple[str, ...] = ()", f"FAILING: tuple[str, ...] = {failing!r}")
+        .replace(
+            "CHAIN_READS: tuple[str, ...] = ()",
+            f"CHAIN_READS: tuple[str, ...] = {('raw_orders',) if round_trip else ()!r}",
+        )
+        .replace('PRESENT_FLAG: str = ""', f"PRESENT_FLAG: str = {str(present_flag or '')!r}")
     )
     rounds: str = (
         "from sqlbuild.assets import asset\n"
@@ -3345,6 +3359,7 @@ def skip_decision_files(*, view_member: str, failing: tuple[str, ...]) -> dict[s
             "  - name: raw_fan\n    description: Fan-in rows.\n    managed: true\n"
             "  - name: raw_chain\n    description: Chain rows.\n    managed: true\n"
             "  - name: raw_rounds\n    description: Rows back.\n    managed: true\n"
+            + ("  - name: raw_orders\n    description: Orders as they arrive.\n" * round_trip)
         ),
         "sql/models/fan_view.sql": (
             "MODEL (description 'The fan-in rows.', materialized view);\n"
@@ -4214,7 +4229,7 @@ def recall_delivery_invocations(worker: ScheduledWorker) -> set[str]:
     request: Request = Request(
         f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development"
         "/recall-deliveries?since=2000-01-01T00:00:00Z",
-        headers={"Authorization": f"Bearer {worker.api.bearer}"},
+        headers={**bearer_headers(worker.api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         return {row["invocation_id"] for row in json.load(response)}

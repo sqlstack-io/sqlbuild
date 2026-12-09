@@ -10,11 +10,8 @@ use crate::runs::models::RunStatus;
 #[serde(deny_unknown_fields)]
 pub struct HeldBackNode {
     pub node_key: String,
-    /// The node the skip started from, as one build names it.
-    pub root: String,
-    /// The job of the member the root is in.
-    pub root_job: Option<String>,
-    pub kind: HeldBackKind,
+    /// The node the skip started from, as one build names it, with its member's job and whether it failed or was not run.
+    pub root: UpstreamRoot,
     /// The nodes from the root to this one: the upstream member's node next to its root, then this member's own nodes.
     pub chain: Vec<String>,
 }

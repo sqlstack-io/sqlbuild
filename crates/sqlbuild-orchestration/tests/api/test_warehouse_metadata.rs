@@ -190,6 +190,10 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                 client
                     .post(&url)
                     .bearer_auth(&token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&equivalent)
                     .send()
                     .await
@@ -224,6 +228,10 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     client
                         .post(endpoint)
                         .bearer_auth(&token.bearer)
+                        .header(
+                            crate::api::constants::VERSION_HEADER,
+                            crate::store::_helpers::release_version::TEST_RELEASE
+                        )
                         .json(&body)
                         .send()
                         .await
@@ -262,6 +270,10 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                 client
                     .post(&url)
                     .bearer_auth(&token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&additional)
                     .send()
                     .await
@@ -292,6 +304,10 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                 client
                     .post(&url)
                     .bearer_auth(&token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&additional)
                     .send()
                     .await
@@ -349,6 +365,10 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                 client
                     .post(&preview_url)
                     .bearer_auth(&token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&preview_batch)
                     .send()
                     .await

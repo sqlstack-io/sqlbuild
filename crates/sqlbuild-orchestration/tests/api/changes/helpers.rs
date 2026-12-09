@@ -20,6 +20,10 @@ pub(crate) async fn connect(
             api.url
         ))
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .send()
         .await
         .expect("open scoped SSE connection");

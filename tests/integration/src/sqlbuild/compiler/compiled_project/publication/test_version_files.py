@@ -19,6 +19,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    bearer_headers,
     current_snapshot,
     scheduled_worker,
     wait_for_run,
@@ -123,7 +124,7 @@ def test_given_a_pinned_group_when_a_newer_version_publishes_mid_run_then_later_
         )
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: dict[str, Any] = {run["job_key"]: run for run in json.load(response)["runs"]}

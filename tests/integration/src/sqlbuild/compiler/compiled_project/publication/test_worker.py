@@ -76,6 +76,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     SKIP_DECISION_SELECTION,
     STAGING_CANCEL,
     awaits_grant,
+    bearer_headers,
     blocked_group_files,
     blocked_member_group,
     blocked_sensor_files,
@@ -203,6 +204,14 @@ _VIEW_EXISTS: tuple[str, tuple[str, ...]] = (
     (*_TABLES_EXIST[1], "CREATE VIEW chain_view AS SELECT row_id FROM raw_chain"),
 )
 _PRESENT_FAILS: tuple[str, tuple[str, ...]] = ("the present feed fails", _TABLES_EXIST[1])
+_ORDERS: str = "CREATE TABLE raw_orders AS SELECT 1 AS order_id"
+_ORDERS_AND_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
+    "the loaded tables exist",
+    (*_TABLES_EXIST[1], _ORDERS),
+)
+_BUILT_BEFORE: tuple[str, tuple[str, ...]] = ("a run built everything before", (_ORDERS,))
+# One build reports no node for an unmanaged source, which a member lists as built.
+_UNREPORTED: frozenset[str] = frozenset({"source:raw_orders"})
 
 # The nodes that run when only the absent feed skips, in one build as in the group.
 SKIP_DECISION_RAN: frozenset[str] = frozenset(
@@ -221,6 +230,18 @@ _ALL_SUCCEED: tuple[str, dict[str, str], frozenset[str]] = (
     "success",
     dict.fromkeys(("feeds_job", "rounds_job", "reports_job"), "success"),
     SKIP_DECISION_RAN,
+)
+# A round-trip chain loader soft-skips in the SQL stage, which keeps its source, so what reads it runs.
+_ROUND_TRIP_SUCCEEDS: tuple[str, dict[str, str], frozenset[str]] = (
+    "success",
+    _ALL_SUCCEED[1],
+    SKIP_DECISION_RAN
+    | {
+        "model:chain_view",
+        "asset:rounds_chain",
+        "asset:rounds_both",
+        "model:chain_report",
+    },
 )
 # A failed feed fails its member and blocks the members that read it.
 _FEED_FAILS: tuple[str, dict[str, str], frozenset[str]] = (
@@ -480,7 +501,7 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
         assert parent["status"] == test_case.expected_status, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         # A run another schedule tick queues, such as at midnight UTC, is not this group's.
         with urlopen(request, timeout=5) as response:
@@ -772,15 +793,15 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
-            "SQLite, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "SQLite, an asset kept below an export with nothing new soft-skips the loader, as one build does",
             "sqlite",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:relay_export"),
+            expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
                     "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
@@ -791,7 +812,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
-            "SQLite, an asset that skips itself leaves the next member's loader to run",
+            "SQLite, an asset that skips itself soft-skips the next member's loader, as one build does",
             "sqlite",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
@@ -800,8 +821,8 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             .replace("export_totals", "export_orders"),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
             "PostgreSQL, a failed asset blocks the loader in the next member, naming the asset",
@@ -815,15 +836,15 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
-            "PostgreSQL, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "PostgreSQL, an asset kept below an export with nothing new soft-skips the loader, as one build does",
             "postgres",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:relay_export"),
+            expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
                     "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
@@ -834,7 +855,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
-            "PostgreSQL, an asset that skips itself leaves the next member's loader to run",
+            "PostgreSQL, an asset that skips itself soft-skips the next member's loader, as one build does",
             "postgres",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
@@ -843,8 +864,8 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             .replace("export_totals", "export_orders"),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
         ),
     ],
     ids=lambda case: case.description,
@@ -1332,7 +1353,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__doubles_amounts",
+                    "upstream stg_orders__doubles_amounts failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1373,7 +1400,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__doubles_case_amounts [ten]",
+                    "upstream stg_orders__doubles_case_amounts [ten] failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1414,7 +1447,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__amounts_stay_small",
+                    "upstream stg_orders__amounts_stay_small failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1460,10 +1499,22 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "udf:udf__order_band", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:udf__order_band__labels_amounts",
+                    "upstream udf__order_band__labels_amounts failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
-                ("model:stg_orders", "skipped", None, "udf:udf__order_band", None),
+                (
+                    "model:stg_orders",
+                    "skipped",
+                    None,
+                    "sql_test:udf__order_band__labels_amounts",
+                    "upstream udf__order_band__labels_amounts failed",
+                ),
                 (
                     "udf:udf__order_band",
                     "failed",
@@ -1779,7 +1830,7 @@ def test_given_a_failing_seed_audit_when_a_worker_builds_then_its_seed_fails_wit
                 (run["run_id"],),
             ).fetchall()
         assert nodes == [
-            ("model:coded_orders", "skipped", None, None),
+            ("model:coded_orders", "skipped", None, "upstream order_codes failed"),
             ("model:orders", "success", None, None),
             (
                 "seed:order_codes",
@@ -2141,7 +2192,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
         claim: ClaimedWorker = claimed_worker(tmp_path / "control", api, publication)
         identity: tuple[str, str] = (claim.run_id, claim.claim_id)
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-        location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+        location_headers: dict[str, str] = {**bearer_headers(api.bearer)}
         with pytest.raises(RuntimeError, match="does not match"):
             _ = baseline.start_worker(api.url, claim.bearer, (claim.run_id, str(uuid4())))
         with baseline.start_worker(api.url, claim.bearer, identity) as worker:
@@ -2269,7 +2320,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             _ = wrong.start_worker(api.url, claim.bearer, (claim.run_id, claim.claim_id))
 
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-        location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+        location_headers: dict[str, str] = {**bearer_headers(api.bearer)}
         with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
             run: dict[str, Any] = json.load(response)["runs"][0]
         assert (run["status"], run["status_reason"]) == (
@@ -2540,7 +2591,7 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             f"/runs/{run['run_id']}/nodes"
         )
         with urlopen(
-            Request(nodes_url, headers={"Authorization": f"Bearer {worker.api.bearer}"}), timeout=5
+            Request(nodes_url, headers={**bearer_headers(worker.api.bearer)}), timeout=5
         ) as response:
             listed: list[dict[str, Any]] = json.load(response)
         assert [(node["node_key"], node["missing_secret"]) for node in listed] == [
@@ -2797,7 +2848,7 @@ def test_given_attached_python_code_when_a_worker_starts_then_publication_pins_i
         with urlopen(
             Request(
                 f"{runs_url}/{run['run_id']}/nodes",
-                headers={"Authorization": f"Bearer {worker.api.bearer}"},
+                headers={**bearer_headers(worker.api.bearer)},
             ),
             timeout=5,
         ) as response:
@@ -3449,7 +3500,7 @@ def test_given_a_committed_claim_when_launch_preparation_fails_then_unstarted_wo
         assert worker.process.wait(timeout=15) != 0, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -3502,7 +3553,7 @@ def test_given_a_stopped_worker_when_terminal_publication_fails_then_shutdown_re
         assert worker.process.wait(timeout=10) != 0, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -3552,7 +3603,7 @@ def test_given_an_uncooperative_worker_when_scheduler_stops_then_the_fence_and_c
             os.kill(pid, 0)
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -4297,20 +4348,111 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             expected_group=group,
             expected_members=members,
             expected_ran=ran,
+            round_trip=round_trip,
+            built_before=built_before,
         )
-        for name, backend, view_member, (when, setup_sql), failing, (group, members, ran) in (
-            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
-            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
-            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
-            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
-            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED),
-            ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
-            ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
-            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED),
-            ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED),
-            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED),
-            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED),
-            ("PostgreSQL", "postgres", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS),
+        for name, backend, view_member, (when, setup_sql), failing, (group, members, ran), (
+            round_trip,
+            built_before,
+        ) in (
+            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, (False, False)),
+            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
+            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, (False, False)),
+            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
+            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, (False, False)),
+            (
+                "SQLite",
+                "sqlite",
+                "feeds_job",
+                _PRESENT_FAILS,
+                ("present",),
+                _FEED_FAILS,
+                (False, False),
+            ),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _TABLES_EXIST,
+                (),
+                _ALL_SUCCEED,
+                (False, False),
+            ),
+            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
+            (
+                "PostgreSQL",
+                "postgres",
+                "rounds_job",
+                _TABLES_EXIST,
+                (),
+                _ALL_SUCCEED,
+                (False, False),
+            ),
+            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, (False, False)),
+            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, (False, False)),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _PRESENT_FAILS,
+                ("present",),
+                _FEED_FAILS,
+                (False, False),
+            ),
+            (
+                "SQLite",
+                "sqlite",
+                "feeds_job",
+                _ORDERS_AND_TABLES_EXIST,
+                (),
+                _ROUND_TRIP_SUCCEEDS,
+                (True, False),
+            ),
+            (
+                "SQLite",
+                "sqlite",
+                "feeds_job",
+                _BUILT_BEFORE,
+                (),
+                (*_ALL_SUCCEED[:2], None),
+                (False, True),
+            ),
+            (
+                "SQLite",
+                "sqlite",
+                "feeds_job",
+                _BUILT_BEFORE,
+                (),
+                (*_ALL_SUCCEED[:2], None),
+                (True, True),
+            ),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _ORDERS_AND_TABLES_EXIST,
+                (),
+                _ROUND_TRIP_SUCCEEDS,
+                (True, False),
+            ),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _BUILT_BEFORE,
+                (),
+                (*_ALL_SUCCEED[:2], None),
+                (False, True),
+            ),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _BUILT_BEFORE,
+                (),
+                (*_ALL_SUCCEED[:2], None),
+                (True, True),
+            ),
         )
     ],
     ids=lambda case: case.description,
@@ -4318,14 +4460,36 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
 def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_or_fail_then_each_node_ends_as_one_build_decides(
     test_case: SkipDecisionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    present: Path = tmp_path / "absent_feed_present"
     files: dict[str, str] = skip_decision_files(
-        view_member=test_case.view_member, failing=test_case.failing
+        view_member=test_case.view_member,
+        failing=test_case.failing,
+        round_trip=test_case.round_trip,
+        present_flag=present,
     )
 
     def setup(path: Path) -> None:
         with duckdb.connect(str(path)) as warehouse:
             for statement in test_case.setup_sql:
                 warehouse.execute(statement)
+        if test_case.built_before:
+            present.touch()
+            built: subprocess.CompletedProcess[str] = subprocess.run(
+                [
+                    str(Path(sys.executable).with_name("sqb")),
+                    "build",
+                    "--target",
+                    "development",
+                    "--select",
+                    SKIP_DECISION_SELECTION,
+                ],
+                cwd=path.parent,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            present.unlink()
+            assert built.returncode == 0, built.stdout + built.stderr
 
     alone: dict[str, tuple[str, str | None]] = one_build_outcomes(
         tmp_path / "alone", files, setup, SKIP_DECISION_SELECTION
@@ -4366,7 +4530,7 @@ def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_
         key: (alone.get(key), as_members.get(key))
         for key in filter(
             lambda key: alone.get(key) != as_members.get(key),
-            sorted(alone.keys() | as_members.keys()),
+            sorted((alone.keys() | as_members.keys()) - _UNREPORTED),
         )
     }
     ran: set[str] = set(filter(lambda key: alone[key][0] == "success", alone))
@@ -4374,7 +4538,7 @@ def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_
         {},
         test_case.expected_group,
         test_case.expected_members,
-        test_case.expected_ran,
+        ran if test_case.expected_ran is None else test_case.expected_ran,
     ), (
         f"(one build, group) per node: {differences}\n"
         f"group {group['status']}: {group.get('status_reason')}\nmembers {members}\n{log}"

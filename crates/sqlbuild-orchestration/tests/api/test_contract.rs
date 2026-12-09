@@ -149,6 +149,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let metadata: SnapshotRecord = client
                 .get(format!("{path}/metadata"))
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("metadata response")
@@ -175,6 +179,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let response = client
                 .get(&path)
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("read published snapshot through API");
@@ -195,6 +203,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let response = client
                 .post(&path)
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&input)
                 .send()
                 .await
@@ -206,6 +218,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     api.url
                 ))
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&snapshot(other))
                 .send()
                 .await
@@ -214,6 +230,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let current: serde_json::Value = client
                 .get(&path)
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("current snapshot")
@@ -269,6 +289,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let response = client
                 .get(&execution_path)
                 .bearer_auth(&worker.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("worker execution contract");
@@ -330,6 +354,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     client
                         .get(url)
                         .bearer_auth(token)
+                        .header(
+                            crate::api::constants::VERSION_HEADER,
+                            crate::store::_helpers::release_version::TEST_RELEASE
+                        )
                         .send()
                         .await
                         .expect("execution scope denial")
@@ -341,16 +369,35 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             redeploy.generation += 1;
             redeploy.environment_hash = "updated-orders-environment".into();
             redeploy.image_id = Some("sha256:updated-orders-image".into());
-            redeploy.sqb_version = "99.0.0".into();
             redeploy
                 .nodes
                 .get_mut("orders")
                 .expect("orders")
                 .compiled_sql = Some("select 2 as id".into());
+            let mut other_release = redeploy.clone();
+            other_release.sqb_version = "99.0.0".into();
+            let refused = client
+                .post(&path)
+                .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
+                .json(&other_release)
+                .send()
+                .await
+                .expect("publish from another release");
+            assert_eq!(refused.status(), StatusCode::CONFLICT);
+            let refusal: serde_json::Value = refused.json().await.expect("refusal body");
+            assert_eq!(refusal["code"], "release_mismatch", "{refusal}");
             assert_eq!(
                 client
                     .post(&path)
                     .bearer_auth(&location_token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&redeploy)
                     .send()
                     .await
@@ -361,6 +408,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let still_pinned: RunExecution = client
                 .get(&execution_path)
                 .bearer_auth(&worker.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("execution after redeploy")
@@ -378,6 +429,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(&events_path)
                     .bearer_auth(&location_token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&started)
                     .send()
                     .await
@@ -389,6 +444,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .get(&path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("worker cannot read location snapshot")
@@ -399,6 +458,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 let response = client
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE,
+                    )
                     .json(&started)
                     .send()
                     .await
@@ -421,6 +484,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&wrong_claim)
                     .send()
                     .await
@@ -432,6 +499,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(format!("{}/api/runs/{}/heartbeat", api.url, Uuid::now_v7()))
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("other run")
@@ -453,6 +524,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                         client
                             .post(format!("{}/api/runs/{output_run}/{endpoint}", api.url))
                             .bearer_auth(credential)
+                            .header(
+                                crate::api::constants::VERSION_HEADER,
+                                crate::store::_helpers::release_version::TEST_RELEASE
+                            )
                             .json(&body)
                             .send()
                             .await
@@ -472,6 +547,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(format!("{}/api/runs/{run_id}/output", api.url))
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&json!([forged]))
                     .send()
                     .await
@@ -491,6 +570,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&cancellation)
                     .send()
                     .await
@@ -501,6 +584,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let response = client
                 .post(&heartbeat_path)
                 .bearer_auth(&worker.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("worker heartbeat");
@@ -518,6 +605,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let response: serde_json::Value = client
                 .post(&heartbeat_path)
                 .bearer_auth(&worker.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("cancel heartbeat")
@@ -542,6 +633,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .json(&terminal)
                     .send()
                     .await
@@ -553,6 +648,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .post(&heartbeat_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("terminal credential rejected")
@@ -563,6 +662,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .get(&execution_path)
                     .bearer_auth(&worker.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("terminal execution credential rejected")
@@ -584,6 +687,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
             let local: SnapshotRecord = client
                 .post(&path)
                 .bearer_auth(&location_token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&redeploy)
                 .send()
                 .await
@@ -601,6 +708,10 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 client
                     .get(&path)
                     .bearer_auth(&location_token.bearer)
+                    .header(
+                        crate::api::constants::VERSION_HEADER,
+                        crate::store::_helpers::release_version::TEST_RELEASE
+                    )
                     .send()
                     .await
                     .expect("revocation effective")

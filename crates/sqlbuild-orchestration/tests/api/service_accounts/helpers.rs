@@ -59,6 +59,10 @@ pub(crate) async fn keyed_bootstrap(client: &Client, url: &str, key: &str) -> (S
         .get(format!("{url}/api/control/bootstrap"))
         .header(header::HOST, NETWORK_HOST)
         .bearer_auth(key)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .send()
         .await
         .expect("keyed bootstrap");
@@ -146,7 +150,10 @@ pub(crate) fn audited(audit: &Value, (name, action): (&str, &str)) -> bool {
 }
 
 pub(crate) fn with_key(request: RequestBuilder, key: &str) -> RequestBuilder {
-    request.bearer_auth(key)
+    request.bearer_auth(key).header(
+        crate::api::constants::VERSION_HEADER,
+        crate::store::_helpers::release_version::TEST_RELEASE,
+    )
 }
 
 pub(crate) fn without_key(request: RequestBuilder, _key: &str) -> RequestBuilder {

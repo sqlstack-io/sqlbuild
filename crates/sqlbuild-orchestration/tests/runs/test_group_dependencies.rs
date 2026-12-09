@@ -458,9 +458,9 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 .map(|held| {
                     (
                         held.node_key,
-                        held.root,
-                        held.root_job,
-                        held.kind,
+                        held.root.node_key,
+                        held.root.job_key,
+                        held.root.kind,
                         held.chain,
                     )
                 })

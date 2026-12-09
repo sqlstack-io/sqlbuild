@@ -224,6 +224,10 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     api.url, identity.0
                 ))
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&serde_json::json!({"changes": [{
                     "event_id": Uuid::now_v7(),
                     "run_id": identity.0,
@@ -271,6 +275,10 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                     api.url, identity.0
                 ))
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(format!("{batch} {batch}"))
                 .send()

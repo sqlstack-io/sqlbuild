@@ -30,6 +30,7 @@ pub(crate) async fn authenticate(
         Err(_) if development.is_some() => None,
         Err(error) => return Err(error),
     };
+    let machine: bool = identity.is_some();
     let identity = identity
         .or_else(|| {
             development.map(|scope| TokenIdentity {
@@ -41,7 +42,9 @@ pub(crate) async fn authenticate(
             })
         })
         .ok_or_else(unauthorized)?;
-    same_release(request.headers(), &identity)?;
+    if machine {
+        same_release(request.headers(), &identity)?;
+    }
     request.extensions_mut().insert(identity);
     let mut response = next.run(request).await;
     private_cache_control(&mut response);
@@ -61,7 +64,7 @@ pub(crate) fn bearer(headers: &HeaderMap) -> Result<&str, ApiError> {
 /// The releases a refusal was logged for, by who sent them and the release they named, so each is logged once per process.
 static REFUSED_RELEASES: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
-/// Refuse a location or worker that names a different SQLBuild release than this server's, or none, before it can poll, claim, publish or report; old and new releases never share work.
+/// Refuse a location or worker that names a different SQLBuild release than this server's, or none, before it can poll, claim, publish or report; old and new releases never share work. A development session's own requests carry no bearer and are not checked: its location runs the server's own executable.
 fn same_release(headers: &HeaderMap, identity: &TokenIdentity) -> Result<(), ApiError> {
     let server: Option<&str> = release_version();
     let client: Option<&str> = headers
@@ -82,14 +85,32 @@ fn same_release(headers: &HeaderMap, identity: &TokenIdentity) -> Result<(), Api
     {
         eprintln!("refused a request: {message}");
     }
-    Err(ApiError {
+    Err(release_refusal(message))
+}
+
+/// Refuse a snapshot its location's runtime compiled with a different SQLBuild release than this server's; a worker could not run it.
+pub(crate) fn same_snapshot_release(compiled_by: &str) -> Result<(), ApiError> {
+    let server: Option<&str> = release_version();
+    if server == Some(compiled_by) {
+        return Ok(());
+    }
+    let client: Option<&str> = Some(compiled_by).filter(|version| !version.is_empty());
+    Err(release_refusal(release_mismatch(
+        "location's runtime",
+        client,
+        server.unwrap_or("unknown"),
+    )))
+}
+
+fn release_refusal(message: String) -> ApiError {
+    ApiError {
         status: StatusCode::CONFLICT,
         message,
         decision_id: None,
         code: Some(ApiErrorCode::ReleaseMismatch),
         field: None,
         cause: None,
-    })
+    }
 }
 
 /// Why a `who` running release `client`, or a release too old to name one, may not work with a server running `server`.

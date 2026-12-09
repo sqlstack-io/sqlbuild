@@ -318,8 +318,13 @@ class SkipDecisionTestCase:
     expected_group: str
     # Each member's status, by job.
     expected_members: dict[str, str]
-    # The nodes that run and succeed, in the group as in one build.
-    expected_ran: frozenset[str]
+    # The nodes that run and succeed, in the group as in one build; `None` checks only that
+    # both agree.
+    expected_ran: frozenset[str] | None
+    # The chain's loader loads after the SQL, as a round trip.
+    round_trip: bool = False
+    # One build ran everything, the absent feed included, before this run.
+    built_before: bool = False
 
 
 @dataclass(frozen=True)

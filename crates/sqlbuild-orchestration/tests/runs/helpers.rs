@@ -86,7 +86,7 @@ pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
         git_author: None,
         image_id: Some("sha256:synthetic-orders-image".into()),
         environment_hash: "orders-environment".into(),
-        sqb_version: "1.0.0".into(),
+        sqb_version: crate::store::_helpers::release_version::TEST_RELEASE.into(),
         nodes: ["customers", "inventory", "orders", "products"]
             .into_iter()
             .map(|name| {
@@ -1026,7 +1026,7 @@ pub(crate) async fn core_decision(
     );
     let skips = held_back
         .iter()
-        .map(|held| (held.node_key.clone(), held.root.clone()))
+        .map(|held| (held.node_key.clone(), held.root.node_key.clone()))
         .collect();
     (skips, held_back)
 }

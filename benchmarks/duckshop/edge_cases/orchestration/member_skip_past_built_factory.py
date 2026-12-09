@@ -1,15 +1,22 @@
-"""A feed member's Python nodes, made in a factory loop: one of the feeds skips itself softly,
-the other succeeds unless it is listed in FAILING. A fan-in reads both, so it still runs, as does
+"""A feed member's Python nodes, made in a factory loop: one of the feeds skips itself softly, the
+other succeeds unless it is listed in FAILING. A fan-in reads both, so it still runs, as does
 the loader behind it; a step reads only the skipped feed and a chain reads the step, so they and
 the chain's loader skip softly. Views over the two loaded sources sit beside them, and later
-members read those views."""
+members read those views. A chain that also reads an unmanaged source in CHAIN_READS makes the
+chain's loader a round trip, which loads after the SQL; while the file PRESENT_FLAG names
+exists, the absent feed arrives too, as on a day before it went missing."""
 
+from pathlib import Path
+
+from sqlbuild import refs
 from sqlbuild.assets import asset
 from sqlbuild.factories import factory
 from sqlbuild.loaders import loader
 
 FEEDS = ("absent", "present")
 FAILING: tuple[str, ...] = ()
+CHAIN_READS: tuple[str, ...] = ()
+PRESENT_FLAG: str = ""
 
 
 @factory
@@ -22,7 +29,7 @@ def feed_pipeline():
             """One feed of the loop; the absent one skips itself softly."""
             if name in FAILING:
                 raise RuntimeError(f"feed {name} is unreadable")
-            if name == "absent":
+            if name == "absent" and not (PRESENT_FLAG and Path(PRESENT_FLAG).exists()):
                 return ctx.skip(reason="feed absent today")
             return ctx.result(materialized=True)
 
@@ -38,7 +45,7 @@ def feed_pipeline():
         """The absent feed alone."""
         return ctx.result(materialized=True)
 
-    @asset(name="feed_chain", depends_on=[step])
+    @asset(name="feed_chain", depends_on=[step, *map(refs.source, CHAIN_READS)])
     def chain(ctx):
         """The step after the absent feed."""
         return ctx.result(materialized=True)

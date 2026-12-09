@@ -281,6 +281,10 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
             let response = client
                 .get(format!("{url}/{}", request.request_id))
                 .bearer_auth(&token.bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("result read");

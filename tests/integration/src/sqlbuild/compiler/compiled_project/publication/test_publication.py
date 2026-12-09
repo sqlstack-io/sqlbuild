@@ -35,6 +35,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     RejectedPublicationOutput,
+    bearer_headers,
     current_snapshot,
     publish_generation,
     snapshot_api,
@@ -136,7 +137,7 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
         request: Request = Request(
             f"{api.url}/api/locations/{api.location_id}/targets/"
             f"{quote(test_case.target, safe='')}/triggers",
-            headers={"Authorization": f"Bearer {api.bearer}"},
+            headers={**bearer_headers(api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             triggers: list[dict[str, Any]] = json.load(response)

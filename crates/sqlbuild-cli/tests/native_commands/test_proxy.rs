@@ -508,6 +508,7 @@ fn given_a_plain_http_proxy_server_open_to_the_network_when_an_untrusted_peer_ca
                 .get(&bootstrap)
                 .header(header::HOST, test_case.host)
                 .bearer_auth(key)
+                .header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
                 .send()
                 .await
                 .expect("keyed read");
@@ -517,6 +518,7 @@ fn given_a_plain_http_proxy_server_open_to_the_network_when_an_untrusted_peer_ca
                 .post(format!("{url}/api/admin/service-accounts"))
                 .header(header::HOST, test_case.host)
                 .bearer_auth(key)
+                .header("x-sqlbuild-version", env!("CARGO_PKG_VERSION"))
                 .json(&json!({"name": "report-export", "role": "viewer"}))
                 .send()
                 .await

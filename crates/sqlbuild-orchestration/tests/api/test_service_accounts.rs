@@ -148,6 +148,10 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .get(format!("{url}/api/auth/session"))
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("session read");
@@ -155,6 +159,10 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .post(format!("{url}/api/auth/password/login"))
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&json!({"username": "ada", "password": PASSWORD}))
                 .send()
                 .await
@@ -171,6 +179,10 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .post(format!("{url}/api/admin/service-accounts"))
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&ops.key)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&json!({"name": "report-export", "role": "viewer"}))
                 .send()
                 .await
@@ -179,6 +191,10 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
                 .get(format!("{url}/api/admin/service-accounts"))
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&key)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .send()
                 .await
                 .expect("keyed refusal");
@@ -873,6 +889,10 @@ fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_
                 .post(format!("{}{}", api.url, fill(test_case.path)))
                 .header(HOST, NETWORK_HOST)
                 .bearer_auth(&caller.key)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE,
+                )
                 .json(&body)
                 .send()
                 .await

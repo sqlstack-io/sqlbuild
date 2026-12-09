@@ -34,6 +34,8 @@ use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyStringMethods;
+use sqlbuild_core::execution_graph::main::skip_reason::skip_reason;
+use sqlbuild_core::execution_graph::models::SkipCause;
 use sqlbuild_core::models::ResourceKind;
 use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
@@ -41,6 +43,7 @@ use sqlbuild_host::models::LifeCycleEvent;
 use sqlbuild_host::models::SqlTestOutcome;
 use sqlbuild_host::types::ResultEnum;
 use sqlbuild_orchestration::api::errors::ClientError;
+use sqlbuild_orchestration::group_outcomes::models::HeldBackKind;
 use sqlbuild_orchestration::group_outcomes::models::HeldBackNode;
 use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
 use sqlbuild_orchestration::run_output::constants::UPLOAD_CLOSE_BUDGET;
@@ -392,6 +395,47 @@ impl WorkerBuild {
             "nodes-held-back",
             RunChange::NodesHeldBack { held_back },
         )
+    }
+
+    /// Skip each node a run refused before it planned would have held back, naming its root as its build would; the nodes an upstream member's node holds back, rather than one of `failed`, are reported held back first.
+    pub fn skip_held_back(
+        &self,
+        py: Python<'_>,
+        held: Vec<HeldBackNode>,
+        failed: &BTreeSet<String>,
+    ) -> PyResult<()> {
+        let skips: Vec<(String, String, String)> = held
+            .iter()
+            .map(|node| {
+                let root: &str = &node.root.node_key;
+                let name: &str = root.split_once(':').map_or(root, |(_, name)| name);
+                let cause: SkipCause = match node.root.kind {
+                    HeldBackKind::Failure => SkipCause::Failed,
+                    HeldBackKind::Skipped => SkipCause::NotRun,
+                };
+                (
+                    node.node_key.clone(),
+                    root.to_owned(),
+                    skip_reason(name, cause),
+                )
+            })
+            .collect();
+        let by_members = held
+            .into_iter()
+            .filter(|node| !failed.contains(&node.root.node_key));
+        self.nodes_held_back(py, by_members.collect())?;
+        for (key, root, reason) in skips {
+            self.complete(
+                py,
+                &key,
+                Completion {
+                    error_message: Some(reason),
+                    skipped_because_of: Some(root),
+                    ..Completion::of(NodeOutcome::Skipped)
+                },
+            )?;
+        }
+        Ok(())
     }
 
     /// Record why the run is refused; the terminal report carries it as the run's status reason.

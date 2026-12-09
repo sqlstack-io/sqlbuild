@@ -15,6 +15,10 @@ async fn post(client: &Client, (url, bearer): (&str, &str), body: Value) {
     let response = client
         .post(url)
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .json(&body)
         .send()
         .await
@@ -206,6 +210,10 @@ pub(crate) async fn preview_copy_scope(
     let plain: Value = client
         .post(format!("{metadata}/preview-copy"))
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .json(&json!({"session_id": preview_session, "generation": 1}))
         .send()
         .await
@@ -381,6 +389,10 @@ pub(crate) async fn preview_copy_scope(
     let observations: Vec<Value> = client
         .get(&health_url)
         .bearer_auth(bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::store::_helpers::release_version::TEST_RELEASE,
+        )
         .send()
         .await
         .expect("health")
@@ -424,6 +436,10 @@ pub(crate) async fn preview_copy_scope(
         let request = client
             .post(endpoint)
             .bearer_auth(bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::store::_helpers::release_version::TEST_RELEASE,
+            )
             .json(&json!({"session_id": session, "generation": generation}));
         async move { request.send().await.expect("refused copy").status() }
     };

@@ -41,6 +41,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.catalo
     request_plan,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    bearer_headers,
     location_process,
     snapshot_api,
 )
@@ -404,7 +405,7 @@ def _location_post(api: SnapshotApi, path: str, body: dict[str, Any]) -> None:
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}{path}",
         data=json.dumps(body).encode(),
-        headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
     )
     with urlopen(request, timeout=120) as response:
         _ = response.read()

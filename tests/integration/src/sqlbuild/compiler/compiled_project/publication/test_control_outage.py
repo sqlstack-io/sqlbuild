@@ -15,6 +15,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     ControlRelay,
+    bearer_headers,
     control_database,
     control_query,
     held_items_execution,
@@ -74,7 +75,7 @@ def test_given_the_control_server_down_mid_build_when_it_returns_then_the_run_su
         with urlopen(
             Request(
                 f"{relay.server_url}/api/locations/{worker.api.location_id}/targets/development/runs",
-                headers={"Authorization": f"Bearer {worker.api.bearer}"},
+                headers={**bearer_headers(worker.api.bearer)},
             ),
             timeout=5,
         ) as response:

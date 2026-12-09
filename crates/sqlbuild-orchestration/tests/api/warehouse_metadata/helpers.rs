@@ -138,6 +138,10 @@ pub(crate) async fn fingerprint_history(
             client
                 .post(endpoint)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE
+                )
                 .json(&body)
                 .send()
                 .await
@@ -178,6 +182,10 @@ pub(crate) async fn fingerprint_history(
         client
             .post(&url)
             .bearer_auth(bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::store::_helpers::release_version::TEST_RELEASE
+            )
             .json(&additional)
             .send()
             .await
@@ -229,6 +237,10 @@ pub(crate) async fn fingerprint_history(
         client
             .post(&url)
             .bearer_auth(bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::store::_helpers::release_version::TEST_RELEASE
+            )
             .json(&additional)
             .send()
             .await
@@ -425,6 +437,10 @@ pub(crate) async fn fingerprint_history(
             client
                 .post(endpoint)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE
+                )
                 .json(&body)
                 .send()
                 .await
@@ -470,6 +486,10 @@ pub(crate) async fn fingerprint_history(
         let observations: Vec<Value> = client
             .get(&health_url)
             .bearer_auth(bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::store::_helpers::release_version::TEST_RELEASE,
+            )
             .send()
             .await
             .expect("health read")
@@ -493,6 +513,10 @@ pub(crate) async fn fingerprint_history(
             client
                 .post(&health_url)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE
+                )
                 .json(&invalid)
                 .send()
                 .await
@@ -506,6 +530,10 @@ pub(crate) async fn fingerprint_history(
             client
                 .post(&health_url)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE
+                )
                 .json(&invalid)
                 .send()
                 .await
@@ -544,6 +572,10 @@ pub(crate) async fn sync_due_scope(
         let reply: Value = client
             .post(endpoint)
             .bearer_auth(bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::store::_helpers::release_version::TEST_RELEASE,
+            )
             .json(&body(session, 1))
             .send()
             .await
@@ -579,6 +611,10 @@ pub(crate) async fn sync_due_scope(
             client
                 .post(endpoint)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::store::_helpers::release_version::TEST_RELEASE
+                )
                 .json(&request)
                 .send()
                 .await

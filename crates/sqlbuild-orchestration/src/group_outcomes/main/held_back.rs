@@ -27,9 +27,7 @@ pub fn held_back<'a, 'b>(
         .into_iter()
         .map(|(node_key, root, chain)| HeldBackNode {
             node_key,
-            root_job: roots[root.as_str()].job_key.clone(),
-            kind: roots[root.as_str()].kind,
-            root,
+            root: roots[root.as_str()].clone(),
             chain,
         })
         .collect();
