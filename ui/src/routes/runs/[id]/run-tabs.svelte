@@ -90,7 +90,11 @@
 		const by = new Map<string, Attempt>();
 		for (const c of children) {
 			const n = c.jobKey ? (most.get(c.jobKey) ?? 1) : 1;
-			if (n > 1) by.set(c.id, { k: c.memberAttempt ?? 1, n, at: c.startedAt ?? c.queuedAt, version: c.snapshotGeneration });
+			if (n <= 1) continue;
+			const k = c.memberAttempt ?? 1;
+			const after = children.filter((o) => o.jobKey === c.jobKey && (o.memberAttempt ?? 1) > k).sort((a, b) => (a.memberAttempt ?? 1) - (b.memberAttempt ?? 1))[0];
+			const next = after ? { id: after.id, k: after.memberAttempt ?? 1, queued: after.status === 'queued', position: view.queued?.get(after.id)?.position ?? null } : null;
+			by.set(c.id, { k, n, at: c.startedAt ?? c.queuedAt, version: c.snapshotGeneration, next });
 		}
 		return by;
 	});

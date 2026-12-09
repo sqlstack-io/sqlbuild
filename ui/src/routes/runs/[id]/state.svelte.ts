@@ -17,7 +17,7 @@ import { holdsText, QUICK, toggleText } from './utils/log-query';
 import { isActiveRun } from '$lib/status';
 import { formatStamp } from '$lib/format/time';
 import type { BottomTab } from './types';
-import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, progressOf, runCostOf, spanVersions, baseVersion } from './utils';
+import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, progressOf, queuedJobs, runCostOf, spanVersions, baseVersion } from './utils';
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
@@ -197,6 +197,10 @@ export function createRunDetailState(runId: string) {
 	/** A group run's nodes counted once each, as the runs list counts them: the header's figures read these. */
 	const counted = $derived(detail?.children.length ? groupNodeRows(detail.children, current) : current);
 	const active = $derived(!!run && isActiveRun(run.status));
+	// The location's queue, read only while a job of this run is queued: what each waits on and its place.
+	const anyQueued = $derived(!!detail?.children.some((c) => c.status === 'queued'));
+	const queueRes = createResource((client, scope) => (anyQueued && client.supports('listQueue') ? client.listQueue(scope) : Promise.resolve(null)), ['runs'], BULKY);
+	const queued = $derived(anyQueued ? queuedJobs(detail?.children ?? [], nodes, queueRes.data ?? null) : null);
 	const progress = $derived(progressOf(counted));
 	const nodeGroups = $derived(groupNodes(nodes, active));
 	/** The timeline shows every node: quick filters narrow the log, through its filter text, and nothing else. */
@@ -530,6 +534,10 @@ export function createRunDetailState(runId: string) {
 		},
 		get currentNodes() {
 			return current;
+		},
+		/** Each queued job and what holds it back, by run ID; null while no job is queued or the queue is unread. */
+		get queued() {
+			return queued;
 		},
 		/** A group run's nodes counted once each; a single job's run's nodes as they are. */
 		get countedNodes() {

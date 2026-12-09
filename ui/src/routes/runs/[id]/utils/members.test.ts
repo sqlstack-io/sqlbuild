@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, spanVersions, retriedMembers } from './members';
+import type { QueueEntry } from '$lib/api';
+import { attemptLabel, baseVersion, currentNodes, groupNodeRows, memberVersionTag, queuedJobs, spanVersions, retriedMembers } from './members';
 
 const member = (id: string, jobKey: string, memberAttempt: number | null, rerunOfRunId: string | null = null) =>
 	({ id, jobKey, memberAttempt, rerunOfRunId, parentRunId: 'group' }) as unknown as Run;
@@ -20,6 +21,51 @@ describe('member attempts of a group run', () => {
 		expect(attemptLabel(first, siblings)).toBe('attempt 1 · retried');
 		expect(attemptLabel(second, siblings)).toBe('attempt 2');
 		expect(attemptLabel(orders, siblings)).toBeNull();
+	});
+});
+
+describe("a group run's queued jobs", () => {
+	const at = (minute: number) => `2026-11-28T14:${String(minute).padStart(2, '0')}:00Z`;
+	const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null, endedAt: string | null, queuedAt: string) => ({ ...member(id, jobKey, memberAttempt), status, endedAt, queuedAt }) as Run;
+	// Export failed twice; its third attempt waits for a worker. Load waits for an upstream job, stage only for a
+	// pool, publish for its group run to start, and late is queued but not in the queue read.
+	const children = [
+		job('ex1', 'export_job', 'failed', null, at(2), at(0)),
+		job('ex2', 'export_job', 'failed', 2, at(5), at(3)),
+		job('ex3', 'export_job', 'queued', 3, null, at(6)),
+		job('load', 'load_job', 'queued', null, null, at(0)),
+		job('stage', 'stage_job', 'queued', null, null, at(0)),
+		job('publish', 'publish_job', 'queued', null, null, at(0)),
+		job('late', 'late_job', 'queued', null, null, at(7)),
+		job('busy', 'busy_job', 'running', null, null, at(0))
+	];
+	const nodes = [
+		{ runId: 'ex1', nodeKey: 'model:a', status: 'failed' },
+		{ runId: 'ex2', nodeKey: 'model:a', status: 'failed' },
+		{ runId: 'ex2', nodeKey: 'model:b', status: 'failed' },
+		{ runId: 'ex2', nodeKey: 'model:c', status: 'success' },
+		{ runId: 'ex3', nodeKey: 'model:a', status: 'pending' }
+	] as RunNode[];
+	const entry = (id: string, position: number, waits: QueueEntry['waits']) => ({ run: children.find((c) => c.id === id)!, position, waits }) as QueueEntry;
+	const queue = [
+		entry('load', 1, [{ kind: 'upstream_job', runId: 'busy', jobKey: 'busy_job', attempt: null }]),
+		entry('stage', 2, [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }]),
+		entry('publish', 3, [{ kind: 'group_parent', runId: 'group' }]),
+		entry('ex3', 4, [])
+	];
+
+	it('tells jobs ready for a worker from those waiting on upstream jobs, and names what a retry retries', () => {
+		expect(Object.fromEntries(queuedJobs(children, nodes, queue)!)).toEqual({
+			ex3: { upstream: false, position: 4, retry: { prior: children[1], failed: 2 } },
+			load: { upstream: true, position: 1, retry: null },
+			stage: { upstream: false, position: 2, retry: null },
+			publish: { upstream: true, position: 3, retry: null },
+			late: { upstream: true, position: null, retry: null }
+		});
+	});
+
+	it('knows nothing while the queue is unread', () => {
+		expect(queuedJobs(children, nodes, null)).toBeNull();
 	});
 });
 

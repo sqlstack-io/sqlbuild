@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { FakeControl, type FakeGroupRun } from './support/fake-control';
+import { FakeControl, type FakeGroupRun, type FakeMemberRun } from './support/fake-control';
 
 // A group run's page: one tree of its jobs, folders and nodes beside the timeline, the 40/60 split above
 // the log, a job's detail, and what the page costs on a group run the size of a large nightly. Costs are
@@ -248,6 +248,53 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	fake.notify();
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test("a retry waiting for a worker shows under Next, marked and placed, a job waiting on upstream jobs folds away last, and the header and the log say so", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders', 'publish_orders', 'report_orders'], 2);
+	const [running, failing, waiting, ready] = run.members;
+	fake.advance(running);
+	const [broken, held] = Object.keys(failing.nodes);
+	Object.assign(failing.nodes, { [broken]: 'failed', [held]: 'skipped' });
+	failing.failed = true;
+	// publish waits for load; report and the retry of stage only for a worker, the retry furthest back in the queue.
+	Object.assign(waiting, { queued: true, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
+	Object.assign(ready, { queued: true, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [running.id] }] });
+	const again: FakeMemberRun = { id: `${failing.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 2, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2 }, waits: [] };
+	run.members.push(again);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+
+	const tree = page.getByTestId('run-tree');
+	const next = tree.locator('[data-row="fold:next"]');
+	await expect(next).toContainText('Next: waiting for a worker (2)', { timeout: 20_000 });
+	await expect(next).toHaveAttribute('aria-expanded', 'true');
+	// Running, then the ready jobs with the retry first, then what ended, then the jobs waiting on upstream ones, folded.
+	await expect(tree.locator('.line .label')).toHaveText(['load_orders', 'Next: waiting for a worker (2)', 'stage_orders', 'report_orders', 'Waiting on upstream jobs (1)']);
+	await expect(tree.locator('[data-row="fold:upstream"]')).toHaveAttribute('aria-expanded', 'false');
+	const retry = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
+	await expect(retry.getByTestId('retry-mark')).toHaveText('retry');
+	await expect(retry).toContainText(/retry · 1 failed node · #3 · queued \d\d:\d\d/);
+	await expect(tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) })).toContainText(/#2 · queued \d\d:\d\d/);
+	await expect(page.getByTestId('worker-strip')).toHaveText('Workers: 1 running');
+
+	const summary = page.getByTestId('run-summary');
+	await expect(summary).toContainText('2 ready (1 retry)');
+	await expect(summary).toContainText('1 waiting on upstream');
+	await summary.getByRole('link', { name: /1 waiting on upstream/ }).click();
+	await expect(tree.locator('.line .label')).toHaveText(['publish_orders']);
+	await summary.getByRole('link', { name: /1 waiting on upstream/ }).click();
+
+	// The failed attempt's node in the log says its retry is queued, and where.
+	await page.getByPlaceholder(/^Filter/).fill('level:error');
+	const attempt = page.locator('.log tbody tr').filter({ hasText: broken.slice(6) }).getByTestId('row-attempt').first();
+	await expect(attempt).toHaveText('attempt 1/2 → retry queued #3');
+	// Once the retry starts, the failed attempt links to it.
+	again.queued = false;
+	fake.moved(again);
+	fake.notify(`run:${again.id}`);
+	await expect(attempt).toHaveText('attempt 1/2 → attempt 2');
+	await expect(attempt.getByRole('link', { name: 'attempt 2' })).toHaveAttribute('href', new RegExp(`/runs/${again.id}$`));
 });
 
 test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
