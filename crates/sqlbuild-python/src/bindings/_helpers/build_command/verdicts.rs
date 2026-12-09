@@ -262,9 +262,8 @@ impl BuildVerdicts {
         let Some(verdict) = first else {
             return Ok(None);
         };
-        for id in &ids {
-            self.record_id(id, self.kept.ended(id, &verdict))?;
-        }
+        ids.iter()
+            .try_for_each(|id| self.record_id(id, self.kept.ended(id, &verdict)).map(drop))?;
         Ok(Some(verdict))
     }
 
