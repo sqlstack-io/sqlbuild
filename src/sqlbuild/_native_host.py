@@ -659,6 +659,10 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "sqlbuild.runtime.observability.main.invocation_scope",
         "invocation_scope",
     ),
+    "invocation_tags_scope": (
+        "sqlbuild.runtime.query_tags.main.invocation_tags_scope",
+        "invocation_tags_scope",
+    ),
     "lifecycle_event_from_json": (
         "sqlbuild.runtime.observability.main.lifecycle_event_from_json",
         "lifecycle_event_from_json",

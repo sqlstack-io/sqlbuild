@@ -133,8 +133,9 @@ archiving anything.
 
 ### What counts as a read
 
-- **Snowflake:** Direct and transitive view reads count; SQLBuild-tagged queries and
-  `CREATE ... CLONE` are excluded. Without `OBJECT_VIEWER`, view chains are not followed.
+- **Snowflake:** Direct and transitive view reads count; queries SQLBuild runs for a model,
+  test or hook and `CREATE ... CLONE` are excluded. Without `OBJECT_VIEWER`, view chains are not
+  followed.
 - **BigQuery:** Successful query jobs in the same project count (cached queries, cross-project
   jobs, and snapshot/clone jobs may not appear).
 - **Databricks:** Unity Catalog read lineage events count (including views/underlying tables,

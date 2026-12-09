@@ -159,6 +159,7 @@ from sqlbuild.adapters.bigquery.constants import (
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.bigquery")
@@ -2235,6 +2236,7 @@ class BigQueryAdapter(
         destination_table: str = self._strip_identifier_quotes(destination)
         job_config: Any = bigquery.CopyJobConfig(
             write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+            labels=job_labels(),
         )
         try:
             if self._layout_differs(
@@ -2555,6 +2557,7 @@ class BigQueryAdapter(
             source_format=bigquery.SourceFormat.CSV,
             skip_leading_rows=1,
             write_disposition=write_disposition,
+            labels=job_labels(),
         )
         if csv_settings.delimiter is not None:
             job_config.field_delimiter = csv_settings.delimiter

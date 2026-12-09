@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import Context, copy_context
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -19,9 +20,16 @@ def load_sessions(
 ) -> dict[str, dict[str, object]]:
     """`session` as `run_sqlload_project` takes it: each table SQLLoad loads opens its own."""
 
+    context: Context = copy_context()
+
     def opener() -> LoadSession:
-        return open_load_session(
-            adapter=adapter, connection_config=connection_config, base_connection=base_connection
+        """Open in the build's context: SQLLoad calls from threads that start without one."""
+
+        return context.copy().run(
+            open_load_session,
+            adapter=adapter,
+            connection_config=connection_config,
+            base_connection=base_connection,
         )
 
     return {

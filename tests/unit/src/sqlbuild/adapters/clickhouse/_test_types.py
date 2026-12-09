@@ -135,3 +135,26 @@ class ClickHouseRelationUsageReplicaTestCase:
     description: str
     replicas: int
     expected_notices: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseQueryTagTestCase:
+    description: str
+    user_settings: dict[str, object]
+    expected_query_id_prefix: str
+    expected_log_comment: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class ClickHouseCancelQuotingTestCase:
+    description: str
+    user_query_id: str
+    expected_kill_prefix: str
+
+
+@dataclass(frozen=True)
+class ClickHouseInsertTagsTestCase:
+    description: str
+    # "csv" or "parquet": which bulk insert runs.
+    insert: str
+    expected_query_id_prefix: str

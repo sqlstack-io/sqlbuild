@@ -13,8 +13,9 @@ from sqlbuild.adapters.snowflake.constants import CURRENT_DATABASE_ATTRIBUTE
 class _SnowflakeConnection:
     """Small wrapper exposing a DuckDB-like execute method for base adapter helpers."""
 
-    def __init__(self, raw_connection: Any) -> None:
+    def __init__(self, raw_connection: Any, *, session_query_tag: str | None = None) -> None:
         self.raw_connection: Any = raw_connection
+        self.session_query_tag: str | None = session_query_tag
         self.active_statements: SnowflakeActiveStatements = SnowflakeActiveStatements()
 
     def execute(self, sql: str, *, statement_params: dict[str, str] | None = None) -> Any:
@@ -31,6 +32,7 @@ class _SnowflakeConnection:
             self.raw_connection.cursor(),
             on_executed=self._forget_changed_session_context,
             statements=self.active_statements,
+            session_query_tag=self.session_query_tag,
         )
 
     def _forget_changed_session_context(self, *, sql: str) -> None:

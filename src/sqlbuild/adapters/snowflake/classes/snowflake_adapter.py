@@ -185,8 +185,10 @@ from sqlbuild.adapters.snowflake.constants import (
     PLATFORM_DETECTION_DISABLED,
     PLATFORM_DETECTION_VARIABLE,
     PYTHON_TABLE_FUNCTION_HANDLER,
+    QUERY_TAG_PARAMETER,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
+    SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
     SHOW_OBJECTS_TABLE_KIND,
     STATUS_COLUMN_NAME,
@@ -2118,7 +2120,18 @@ class SnowflakeAdapter(
             connect_config.pop("secondary_roles", None)
         )
         raw_connection: Any = snowflake.connector.connect(**connect_config)
-        connection: _SnowflakeConnection = _SnowflakeConnection(raw_connection)
+        session_parameters: dict[str, Any] = dict(config.get(SESSION_PARAMETERS_KEY) or {})
+        connection: _SnowflakeConnection = _SnowflakeConnection(
+            raw_connection,
+            session_query_tag=next(
+                (
+                    str(value)
+                    for name, value in session_parameters.items()
+                    if str(name).upper() == QUERY_TAG_PARAMETER
+                ),
+                None,
+            ),
+        )
         self._initialize_session(
             connection=connection,
             secondary_roles=secondary_roles,

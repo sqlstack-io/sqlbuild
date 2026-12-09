@@ -205,7 +205,7 @@ def test_given_bigquery_deadline_when_executing_then_job_timeout_set_and_job_can
         _ = connection.execute("SELECT * FROM orders")
 
     low, high = test_case.expected_limit_range
-    assert client.job_configs[0] is None
+    assert client.job_configs[0].job_timeout_ms is None
     assert low <= int(client.job_configs[1].job_timeout_ms) <= high
     assert BigQueryAdapter.statement_cancellation_is_asynchronous == test_case.expected_asynchronous
 
@@ -240,7 +240,7 @@ def test_given_queued_bigquery_job_when_waiting_then_item_clock_is_stopped(
         assert deadline is not None
         running: float = deadline.running_seconds()
 
-    assert client.job_configs == [None]
+    assert [config.job_timeout_ms for config in client.job_configs] == [None]
     assert running < test_case.expected_maximum_running_seconds
 
 
