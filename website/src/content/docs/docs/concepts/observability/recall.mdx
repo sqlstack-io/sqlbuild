@@ -8,6 +8,10 @@ shared [ClickHouse store](/docs/concepts/observability/recall-clickhouse), so yo
 ran, how it ended, which SQL statements executed, which audits flagged rows, and what was printed.
 Recall is enabled by default with no setup.
 
+A SQLBuild server also keeps Recall's tables in its own control database (SQLite, or PostgreSQL
+when deployed) for the runs its locations execute, and copies them to each target's Recall store
+(see [Server runs](#server-runs)).
+
 ## An investigation, start to finish
 
 Suppose `daily_revenue` has a warning-level audit `revenue_is_non_negative`. A negative refund
@@ -198,7 +202,8 @@ that is forcefully killed keeps only the first half.
 Runs executed by a SQLBuild server location are copied into that target's Recall store so
 `sqb recall query --target prod` shows scheduled runs alongside local and CI runs.
 
-`sqb location serve` copies finished runs every 5 minutes through the target's `write_connection`.
+The server first records each run in the Recall tables of its control database. `sqb location serve`
+copies finished runs from there every 5 minutes through the target's `write_connection`.
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
 
