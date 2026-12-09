@@ -2,12 +2,13 @@
 
 A whole-catalog read scans every relation in the warehouse, so its cost grows with the catalog; a
 build may make only a fixed number of them. Per model, a build may read only that one relation's
-columns, and before a swap check the destination's kind. A clone prepares with the same statements
-however many objects it copies.
+columns, and before a swap check the destination's kind. A clone prepares and finalizes with the same
+statements however many objects it copies.
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,8 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts._test_typ
     ClonePreparationTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers import (
-    before_first,
     budgeted,
-    kind_counts,
+    clone_phases,
     run_counted,
     write_clone_project,
     write_table_chain_project,
@@ -32,8 +32,13 @@ _WHOLE_CATALOG_PREFIXES: tuple[str, ...] = (
 )
 _ONE_RELATION_PREFIXES: tuple[str, ...] = ("CATALOG PRAGMA_TABLE_INFO", "CATALOG DUCKDB_VIEWS")
 _BUILDS: tuple[tuple[str, ...], ...] = (("build",), ("build", "--full-refresh"))
-# A clone's objects start with these; everything it sends before the first one prepares the clone.
-_CLONE_OBJECT_KINDS: tuple[str, ...] = ("DROP TABLE relation", "CREATE TABLE relation")
+# A clone's objects start with these; what it sends before the first prepares it and after the last
+# finalizes it.
+_CLONE_OBJECT_KINDS: tuple[str, ...] = (
+    "DROP TABLE relation",
+    "CREATE TABLE relation",
+    "CREATE VIEW relation",
+)
 
 
 @pytest.mark.parametrize(
@@ -93,9 +98,21 @@ def test_given_larger_projects_and_catalogs_when_building_then_whole_catalog_rea
     "test_case",
     [
         ClonePreparationTestCase(
-            description="a clone of 20 tables and one of 2,000 tables",
+            description="a clone of 20 tables and one of 2,000 tables, with a view per ten",
             sizes=(20, 2_000),
-            expected_preparation={"CREATE": 1, "INFORMATION_SCHEMA TABLES": 2},
+            expected_preparation={
+                "CREATE": 1,
+                "INFORMATION_SCHEMA COLUMNS": 1,
+                "INFORMATION_SCHEMA TABLES": 3,
+                "SELECT": 1,
+            },
+            expected_finalization={
+                "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
+                "INFORMATION_SCHEMA COLUMNS": 1,
+                "INFORMATION_SCHEMA TABLES": 1,
+                "SELECT": 1,
+            },
+            fingerprints_per_insert=50,
         ),
     ],
     ids=lambda case: case.description,
@@ -114,8 +131,19 @@ def test_given_larger_clones_when_cloning_then_preparation_sends_the_same_statem
         for size in test_case.sizes
     ]
 
-    assert [(run[0], kind_counts(before_first(run[3], _CLONE_OBJECT_KINDS))) for run in runs] == [
-        (0, test_case.expected_preparation) for _ in test_case.sizes
+    assert [(run[0], *clone_phases(run[3], _CLONE_OBJECT_KINDS)) for run in runs] == [
+        (
+            0,
+            test_case.expected_preparation,
+            dict(zip(_CLONE_OBJECT_KINDS, (size, size, size // 10), strict=True)),
+            {
+                **test_case.expected_finalization,
+                "INSERT _sqlbuild_fingerprints": math.ceil(
+                    size / test_case.fingerprints_per_insert
+                ),
+            },
+        )
+        for size in test_case.sizes
     ], "".join(run[1][-2000:] for run in runs)
 
 
