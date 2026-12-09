@@ -359,6 +359,7 @@ pub enum ExecutorHost {
     DispatcherScope,
     InvocationExternalContextScope,
     InvocationScope,
+    InvocationTagsScope,
     LifecycleEventFromJson,
     LifecycleEventToJson,
     RunScope,

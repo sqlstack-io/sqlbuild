@@ -576,6 +576,9 @@ from sqlbuild.runtime.observability.main.invocation_external_context_scope impor
 from sqlbuild.runtime.observability.main.invocation_scope import (
     invocation_scope as invocation_scope,
 )
+from sqlbuild.runtime.observability.main.invocation_tags_scope import (
+    invocation_tags_scope as invocation_tags_scope,
+)
 from sqlbuild.runtime.observability.main.lifecycle_event_from_json import (
     lifecycle_event_from_json as lifecycle_event_from_json,
 )

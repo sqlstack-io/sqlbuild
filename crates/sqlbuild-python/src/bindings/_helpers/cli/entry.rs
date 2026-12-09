@@ -886,6 +886,7 @@ fn execute_parsed_invocation<'py>(
     let py = args.py();
     let facts: CommandFacts = command_facts(&args)?;
     let policy: InvocationPolicy = invocation_policy(&facts);
+    let command_name: String = facts.command.clone().unwrap_or_default();
     let recall: InvocationRecall = if policy.recalled {
         start_invocation_recall(py, (&args, identity, &facts), env!("CARGO_PKG_VERSION"))?
     } else {
@@ -935,24 +936,37 @@ fn execute_parsed_invocation<'py>(
             PyString::new(py, recall.audit_evidence.setting()).into_any(),
         )],
     )?;
-    let dispatched: PyResult<Bound<'py, PyAny>> = within(&evidence_scope, |_| {
-        if policy.creates_project {
-            call_with(&operation.into_any(), &[])
-        } else {
-            call_with(
-                &host_entry(py, FacadeHost::DispatchWithComputeLogs)?,
-                &[
-                    ("args", args),
-                    ("identity", identity.clone()),
-                    ("operation", operation.into_any()),
-                    ("recall", recall_sink),
-                    (
-                        "capture",
-                        PyBool::new(py, policy.captured).to_owned().into_any(),
-                    ),
-                ],
-            )
-        }
+    let target: Option<String> = match &recall.target {
+        Some(target) => Some(target.clone()),
+        None => text_attribute(&args, "target")?,
+    };
+    let tags_scope: Bound<'py, PyAny> = call_with(
+        &host_entry(py, ExecutorHost::InvocationTagsScope)?,
+        &[
+            ("command", PyString::new(py, &command_name).into_any()),
+            ("target", target.into_bound_py_any(py)?),
+        ],
+    )?;
+    let dispatched: PyResult<Bound<'py, PyAny>> = within(&tags_scope, |_| {
+        within(&evidence_scope, |_| {
+            if policy.creates_project {
+                call_with(&operation.into_any(), &[])
+            } else {
+                call_with(
+                    &host_entry(py, FacadeHost::DispatchWithComputeLogs)?,
+                    &[
+                        ("args", args),
+                        ("identity", identity.clone()),
+                        ("operation", operation.into_any()),
+                        ("recall", recall_sink),
+                        (
+                            "capture",
+                            PyBool::new(py, policy.captured).to_owned().into_any(),
+                        ),
+                    ],
+                )
+            }
+        })
     });
     let dispatched: PyResult<Bound<'py, PyAny>> = dispatched.and_then(|code| {
         if code.is_instance_of::<PyInt>() {
@@ -1108,4 +1122,12 @@ fn invoke<'py>(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(run_cli, module)?)
+}
+
+/// A text attribute of the parsed arguments, or `None` when it is unset or absent.
+fn text_attribute(args: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<String>> {
+    match args.getattr_opt(name)? {
+        Some(value) if !value.is_none() => Ok(Some(value.str()?.extract()?)),
+        _ => Ok(None),
+    }
 }

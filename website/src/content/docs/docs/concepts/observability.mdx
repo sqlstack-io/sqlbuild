@@ -82,6 +82,34 @@ Lifecycle payloads exclude full SQL, parameter values, credentials, arbitrary us
 raw process output. Command output and local logs can contain sensitive data and require an explicit
 retention and access policy.
 
+## Finding SQLBuild's statements in your warehouse
+
+Every statement SQLBuild sends names the command, target and run it belongs to, so you can find
+and cost a run in your warehouse's own query history. Statements a model, test or hook runs also
+name that resource, and runs started by a job name the job.
+
+| Warehouse | Where the tags appear |
+|-----------|-----------------------|
+| Snowflake | `QUERY_TAG`, as JSON with `"app":"sqlbuild"` |
+| BigQuery | Job labels prefixed `sqlbuild_`, such as `sqlbuild_run` and `sqlbuild_resource` |
+| Databricks | Query tags prefixed `sqlbuild_`, with `app = sqlbuild` |
+| ClickHouse | `query_id` starts with `sqlbuild-<run>-`; `log_comment` holds the tags as JSON |
+| Postgres | `application_name` is `sqlbuild-<run>` |
+| SQL Server | The program name is `sqlbuild-<run>` |
+
+SQLBuild keeps what your connection settings already set. A Postgres `application_name` stays in
+front of `sqlbuild-<run>`, a ClickHouse `query_id` stays at the start of each ID, and a ClickHouse
+`log_comment` you set replaces SQLBuild's tags there. On Snowflake, SQLBuild's tag applies to each
+statement, so it takes the place of a `QUERY_TAG` in your connection's `session_parameters`.
+
+Details:
+
+- BigQuery label values keep only lowercase letters, digits, `_` and `-`, and at most 63
+  characters; other characters become `_`.
+- A Postgres `application_name` is limited to 63 bytes, so SQLBuild shortens your part of it, never
+  the run.
+- Statement-level Databricks query tags need `databricks-sql-connector` 4.2.6 or newer.
+
 ## Failure semantics
 
 A start without a terminal fact is unknown or presumed lost. Consumers must not fabricate success
