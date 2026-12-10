@@ -86,18 +86,23 @@ def _raw(*, connection: Any) -> Any:
 def _load_bigquery(*, connection: Any, table: tuple[str | None, str, str], file: Path) -> None:
     from google.cloud import bigquery
 
-    client: Any = _raw(connection=connection)
+    bigquery_connection: Any = _raw(connection=connection)
     database, schema, name = table
-    project: str = database or client.project
+    project: str = database or bigquery_connection.client.project
     config: Any = bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.PARQUET,
         write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
         labels=job_labels(),
     )
     with file.open("rb") as handle:
-        client.load_table_from_file(
-            handle, f"{project}.{schema}.{name}", job_config=config
-        ).result()
+        bigquery_connection.job_outcome(
+            bigquery_connection.client.load_table_from_file(
+                handle,
+                f"{project}.{schema}.{name}",
+                job_config=bigquery_connection.bounded_by_build_deadline(config),
+                location=bigquery_connection.location,
+            )
+        )
 
 
 def _load_clickhouse(*, connection: Any, table: tuple[str | None, str, str], file: Path) -> None:

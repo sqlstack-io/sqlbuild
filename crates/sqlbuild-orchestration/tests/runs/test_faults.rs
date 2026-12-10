@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

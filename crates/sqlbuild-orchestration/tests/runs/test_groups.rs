@@ -5,13 +5,13 @@ use std::num::NonZeroU32;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, execution::run_execution::run_execution,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, QueueWait, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
     RunStatus,
@@ -235,6 +235,27 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             )
             .await
             .expect("cancel parent");
+            let forced = change_run(
+                store,
+                RunAuthority::Operator(&context),
+                &RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: request.run_id,
+                    claim_id: None,
+                    change: RunChange::ForceCancelRequested {
+                        actor: context.actor.clone(),
+                        reason: "Force the group".into(),
+                    },
+                },
+            )
+            .await
+            .expect_err("a group run has no worker to force");
+            assert_eq!(
+                forced.to_string(),
+                "invalid control-plane data: a job group run has no worker to force; force the cancel of a member instead",
+                "{}",
+                test_case.description
+            );
             advance_groups(store, &lease, (&limits, scope))
                 .await
                 .expect("propagate cancellation");

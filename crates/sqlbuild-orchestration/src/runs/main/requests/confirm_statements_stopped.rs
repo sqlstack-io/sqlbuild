@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
+use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::requests::confirm_stopped::confirm_stopped_in;
-use crate::runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::store::errors::ControlError;
 use crate::store::main::write::write;
 use crate::store::models::ControlStore;

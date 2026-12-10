@@ -306,7 +306,7 @@ pub(crate) struct RunFollowRecord {
     /// Event metadata oldest first, without payloads.
     pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
     /// Statement metadata in start order, each with the cursor to read on from.
-    pub(crate) statements: Vec<crate::runs::models::RunStatementRecord>,
+    pub(crate) statements: Vec<crate::warehouse_history::models::RunStatementRecord>,
     pub(crate) output: FollowedOutput,
 }
 
@@ -982,7 +982,7 @@ pub struct ServerFacts {
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: crate::acknowledgements::models::AttentionSnooze,
     /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
-    pub stale_claim_timeout: crate::runs::models::StaleClaimTimeout,
+    pub stale_claim_timeout: crate::lost_runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.

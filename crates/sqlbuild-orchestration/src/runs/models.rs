@@ -10,9 +10,10 @@ use uuid::Uuid;
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT,
-    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
+    NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
     STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
@@ -343,62 +344,9 @@ pub struct CancelRunRequest {
     pub run_id: Uuid,
     pub event_id: Uuid,
     pub reason: String,
-}
-
-/// A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ConfirmStoppedRequest {
-    pub reason: String,
-    /// Where the person confirmed it, recorded with the confirmation; `api` when not given.
-    #[serde(default = "ConfirmedFrom::api")]
-    pub from: ConfirmedFrom,
-}
-
-/// Where a person confirmed a lost run's statements stopped.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ConfirmedFrom {
-    Ui,
-    Cli,
-    Api,
-}
-
-impl ConfirmedFrom {
-    const fn api() -> Self {
-        Self::Api
-    }
-}
-
-/// Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct LostRunBlock {
-    /// The lost run.
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// When the scheduler ended the run because its worker was lost.
-    pub lost_at: DateTime<Utc>,
-    /// When the nodes clear by themselves.
-    pub clears_at: DateTime<Utc>,
-    /// The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-}
-
-/// What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct LostRunBlocks {
-    /// Each lost run still blocking nodes this run failed with `R015`.
-    pub blocked_by: Vec<LostRunBlock>,
-    /// The nodes this lost run still blocks; null when it blocks none.
-    pub blocking: Option<LostRunBlock>,
-}
-
-/// The nodes a confirmation cleared, and whether it was new; a replay clears nothing more.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ConfirmedStopped {
-    pub applied: bool,
-    pub node_keys: BTreeSet<String>,
+    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
 }
 
 /// A person's cancel of a member job inside its group run, while the member is still queued or running.
@@ -409,6 +357,9 @@ pub struct CancelMemberRequest {
     pub job_group_run_id: Uuid,
     pub job_key: String,
     pub reason: String,
+    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -461,6 +412,9 @@ pub struct RunRecord {
     /// The reason given with the cancel; null until a cancel is requested.
     #[serde(default)]
     pub cancel_reason: Option<String>,
+    /// Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancel_forced: bool,
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
@@ -534,6 +488,9 @@ pub struct RunRecord {
 pub struct NodeWait {
     pub node_key: String,
     pub run_id: Option<Uuid>,
+    /// The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_key: Option<String>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -873,39 +830,6 @@ pub struct RunIgnoredAuditFailure {
     pub violation_count: Option<i64>,
 }
 
-/// Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementRecord {
-    pub invocation_id: String,
-    pub statement_id: String,
-    pub resource_id: Option<String>,
-    pub resource_name: Option<String>,
-    pub resource_kind: Option<String>,
-    pub intent: Option<String>,
-    pub statement_kind: Option<String>,
-    pub purpose: Option<String>,
-    pub query_id: Option<String>,
-    pub started_at: Option<String>,
-    pub ended_at: Option<String>,
-    pub outcome: Option<String>,
-    pub error_type: Option<String>,
-    pub error_code: Option<String>,
-    pub duration_ms: Option<f64>,
-    pub row_count: Option<i64>,
-    pub affected_rows: Option<i64>,
-    pub sql_available: bool,
-    pub sql_unavailable_reason: Option<String>,
-    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
-    pub cursor: i64,
-}
-
-/// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementSql {
-    pub statement_id: String,
-    pub sql: Option<String>,
-}
-
 /// Captured output and error text of a run's invocations; both can quote warehouse data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunOutput {
@@ -1172,67 +1096,6 @@ pub struct HeartbeatResponse {
     pub takeovers: Vec<Takeover>,
 }
 
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-    /// How many statements it sent without its run tag, which no warehouse search can find.
-    #[serde(default)]
-    pub untagged_statements: u32,
-    /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
-    pub clears_at: DateTime<Utc>,
-}
-
-/// How long after the scheduler ends a lost run the nodes it may still write stay blocked when its statements can't be confirmed stopped: `[server] stale_claim_timeout`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StaleClaimTimeout(chrono::Duration);
-
-impl StaleClaimTimeout {
-    /// A duration in the project's format, such as `30m` or `1h`, of at least 15 minutes.
-    pub fn parse(text: &str) -> Result<Self, crate::store::errors::ControlError> {
-        use crate::runs::constants::MIN_STALE_CLAIM_TIMEOUT_SECONDS;
-        use crate::store::errors::ControlError;
-        let invalid = || {
-            ControlError::Invalid(format!(
-                "stale_claim_timeout must be a duration of at least 15m, such as \"30m\" or \"2h\", not {text:?}"
-            ))
-        };
-        let digits = sqlbuild_cursor::algebra::main::parse_duration::parse_duration(text)
-            .ok_or_else(invalid)?;
-        if digits.years.parse::<i64>().map_err(|_| invalid())? != 0
-            || digits.months.parse::<i64>().map_err(|_| invalid())? != 0
-        {
-            return Err(invalid());
-        }
-        let seconds = digits.fixed_seconds().ok_or_else(invalid)?;
-        if seconds < MIN_STALE_CLAIM_TIMEOUT_SECONDS {
-            return Err(invalid());
-        }
-        chrono::Duration::try_seconds(seconds)
-            .map(Self)
-            .ok_or_else(invalid)
-    }
-
-    /// When a block that started `at` clears; the latest representable time when that is past it.
-    pub(crate) fn after(self, at: DateTime<Utc>) -> DateTime<Utc> {
-        at.checked_add_signed(self.0)
-            .unwrap_or(DateTime::<Utc>::MAX_UTC)
-    }
-}
-
-impl Default for StaleClaimTimeout {
-    fn default() -> Self {
-        Self(chrono::Duration::seconds(
-            crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS,
-        ))
-    }
-}
-
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -1322,6 +1185,12 @@ pub enum RunChange {
     Unresponsive,
     Recovered,
     CancelRequested {
+        actor: String,
+        #[serde(default)]
+        reason: String,
+    },
+    /// A person forces a cancel already in progress: the server kills the run's worker now rather than after its grace period, and releases its claims only once it has exited.
+    ForceCancelRequested {
         actor: String,
         #[serde(default)]
         reason: String,
@@ -1439,6 +1308,7 @@ impl RunChange {
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
+            Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
@@ -1563,6 +1433,7 @@ pub(crate) struct WaitingNode {
     pub(crate) run_id: Uuid,
     pub(crate) node_key: String,
     pub(crate) holder: Option<Uuid>,
+    pub(crate) holder_job: Option<String>,
 }
 
 /// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.
@@ -1706,6 +1577,9 @@ pub(crate) struct ClaimMetadata {
 pub struct RunObservation {
     pub status: RunStatus,
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
+    #[serde(default)]
+    pub force_cancel_requested: bool,
     pub claimed_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,

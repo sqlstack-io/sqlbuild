@@ -207,12 +207,14 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		origin: wire.origin,
 		status: wire.status,
 		statusReason: wire.status_reason ?? null,
+		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
+		cancelForced: wire.cancel_forced ?? false,
 		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
 		childRunCount,
-		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })),
+		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null, jobKey: w.job_key ?? null })),
 		triggerId: wire.trigger_id ?? null,
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
@@ -303,7 +305,7 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 		run,
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
-		cancelRequestedAt: isActiveRun(run.status) ? (wire.cancel_requested_at ?? null) : null,
+		cancelRequestedAt: run.cancelRequestedAt,
 		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
 	};
 }
@@ -567,7 +569,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');
 	const facts = [durationText(wire.duration_ms), rows === null || rows === undefined ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}`].filter(Boolean).join(' · ');
-	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
+	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
 	return {
 		id: wire.event_id,
 		storageId: wire.storage_id,

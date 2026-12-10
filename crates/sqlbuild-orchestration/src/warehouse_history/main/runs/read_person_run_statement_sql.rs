@@ -4,10 +4,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
-use crate::runs::models::RunStatementSql;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::run_recall::{sensitive_run_read, statement_sql_in};
+use crate::warehouse_history::models::RunStatementSql;
 
 /// `None` when the run is not here or the statement is not one of its own.
 pub async fn read_person_run_statement_sql(

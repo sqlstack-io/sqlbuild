@@ -27,7 +27,7 @@ describe('member attempts of a group run', () => {
 describe("a group run's queued jobs", () => {
 	const at = (minute: number) => `2026-11-28T14:${String(minute).padStart(2, '0')}:00Z`;
 	const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null, endedAt: string | null, queuedAt: string) => ({ ...member(id, jobKey, memberAttempt), status, endedAt, queuedAt }) as Run;
-	// Export failed twice; its third attempt waits for a worker. Load waits for an upstream job, stage only for a
+	// Export failed twice; nothing holds its third attempt back. Load waits for an upstream job, stage only for a
 	// pool, publish for its group run to start, and late is queued but not in the queue read.
 	const children = [
 		job('ex1', 'export_job', 'failed', null, at(2), at(0)),
@@ -54,13 +54,13 @@ describe("a group run's queued jobs", () => {
 		entry('ex3', 4, [])
 	];
 
-	it('tells jobs ready for a worker from those waiting on upstream jobs, and names what a retry retries', () => {
+	it('tells jobs next to start from those waiting on upstream jobs, keeps what else the scheduler says holds each back, and names what a retry retries', () => {
 		expect(Object.fromEntries(queuedJobs(children, nodes, queue)!)).toEqual({
-			ex3: { upstream: false, position: 4, retry: { prior: children[1], failed: 2 } },
-			load: { upstream: true, position: 1, retry: null },
-			stage: { upstream: false, position: 2, retry: null },
-			publish: { upstream: true, position: 3, retry: null },
-			late: { upstream: true, position: null, retry: null }
+			ex3: { upstream: false, position: 4, retry: { prior: children[1], failed: 2 }, waits: [] },
+			load: { upstream: true, position: 1, retry: null, waits: [] },
+			stage: { upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }] },
+			publish: { upstream: true, position: 3, retry: null, waits: [] },
+			late: { upstream: true, position: null, retry: null, waits: [] }
 		});
 	});
 

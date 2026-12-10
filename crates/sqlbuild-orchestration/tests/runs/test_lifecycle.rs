@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::credentials::models::AuditContext;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -8,7 +9,6 @@ use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::listings::list_run_nodes::list_run_nodes;
 use crate::runs::main::listings::list_runs::list_runs;
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunKind, RunNodeFailure, RunOutcome,
     RunStatus, RunTrigger, RunTriggerKind,

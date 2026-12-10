@@ -65,7 +65,8 @@ async fn perform(
             event_id,
             run_id,
             reason,
-        } => request_cancellation(store, context, (event_id, run_id, reason)).await,
+            force,
+        } => request_cancellation(store, context, (event_id, run_id, reason), force).await,
         ControlAdmin::ConfirmStopped { run_id, reason } => {
             confirm_stopped(store, context, (run_id, reason)).await
         }

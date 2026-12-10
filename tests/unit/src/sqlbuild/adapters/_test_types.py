@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -176,10 +177,54 @@ class DuckDbRowCountEstimateTestCase:
 
 
 @dataclass(frozen=True)
+class QueuedBackstopTestCase:
+    """One adapter's item-deadline backstop for a statement that queues, then executes."""
+
+    description: str
+    adapter_type: type
+    connection_factory: Callable[[Any], Any]
+    expected_server_limit_seconds: int
+    expected_backstop_seconds: float
+    expected_cut_off: bool
+
+
+@dataclass(frozen=True)
 class StatementCancellationTestCase:
     description: str
     expected_limit_range: tuple[int, int]
     expected_asynchronous: bool
+
+
+@dataclass(frozen=True)
+class BigQueryJobDeadlineTestCase:
+    """A BigQuery copy or load job submitted under a named limit, and the timeout it gets."""
+
+    description: str
+    operation: str
+    limit: str
+    layouts_differ: bool
+    expected_timeouts: list[int | None]
+    expected_deleted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryProbeExpiryTestCase:
+    """A copy whose item limit runs out while it reads the destination's layout."""
+
+    description: str
+    layouts_differ: bool
+    expected_submitted: int
+    expected_deleted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryRefusedJobTestCase:
+    """A BigQuery copy or load job started past its limit, and what reaches BigQuery."""
+
+    description: str
+    operation: str
+    layouts_differ: bool
+    expected_submitted: tuple[tuple[object, ...], tuple[str, ...]] = ((), ())
 
 
 @dataclass(frozen=True)

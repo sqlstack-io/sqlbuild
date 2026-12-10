@@ -429,13 +429,12 @@ fn given_a_byte_heavy_burst_when_the_window_is_long_then_it_is_sent_early_and_no
     let test_cases = [EarlyBatchTestCase {
         description: "12 MiB of output is sent long before a ten-minute window",
         written_bytes: 12 * 1024 * 1024,
-        wait: Duration::from_secs(2),
         expected_minimum_sent_bytes: 8 * 1024 * 1024,
         expected_dropped: 0,
     }];
 
     for test_case in test_cases {
-        let (sent, dropped) = sent_before_the_window(test_case.written_bytes, test_case.wait);
+        let (sent, dropped) = sent_before_the_window(test_case.written_bytes);
         assert_eq!(
             (sent >= test_case.expected_minimum_sent_bytes, dropped),
             (true, test_case.expected_dropped),

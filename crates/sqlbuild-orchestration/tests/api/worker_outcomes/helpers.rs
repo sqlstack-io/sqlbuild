@@ -9,13 +9,13 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope, RunChange, RunChangeRequest,
     RunClaim, RunOutcome,

@@ -32,7 +32,12 @@ def item_deadline_scope(
         yield None
         return
     grace: float = 0.0
-    if getattr(adapter, "statement_limit_excludes_queueing", False):
+    excludes_queueing: bool = getattr(
+        connection,
+        "statement_limit_excludes_queueing",
+        getattr(adapter, "statement_limit_excludes_queueing", False),
+    )
+    if excludes_queueing:
         grace = max(BACKSTOP_MINIMUM_GRACE_SECONDS, policy.seconds * BACKSTOP_GRACE_FRACTION)
     deadline: ItemDeadline = ItemDeadline(
         kind=kind,

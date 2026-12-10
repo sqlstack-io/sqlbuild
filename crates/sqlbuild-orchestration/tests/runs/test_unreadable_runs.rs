@@ -572,7 +572,7 @@ fn given_a_running_group_with_an_unreadable_member_when_the_scheduler_claims_and
                 let execution = crate::runs::main::execution::run_execution::run_execution(
                     store,
                     (claim.request.run_id, claim.claim_id),
-                    crate::runs::models::StaleClaimTimeout::default(),
+                    crate::lost_runs::models::StaleClaimTimeout::default(),
                 )
                 .await
                 .expect("execution")

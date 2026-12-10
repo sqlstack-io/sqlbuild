@@ -5,12 +5,13 @@ use uuid::Uuid;
 
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
+use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
 use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS};
-use crate::runs::models::{ConfirmStoppedRequest, ConfirmedStopped, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};

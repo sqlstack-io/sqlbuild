@@ -644,7 +644,7 @@ async fn not_retried(
     Ok(transaction)
 }
 
-/// The member's next attempt inside its running group: its failed and cancelled nodes and those it skipped because of them. The policy's retries count the automatic attempts, except one cancelled before it started, which a person's attempt replaced.
+/// The member's next attempt inside its running group: its failed and cancelled nodes and those it skipped because of them. The policy's retries count the member's automatic retries in this group run, each a rerun of one of its attempts here, except one cancelled before it started, which a person's attempt replaced. A group run the group's own retry queued has members requested by the retry too; their first tries rerun the earlier group run's members and don't count.
 async fn queue_member_retry(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -655,7 +655,9 @@ async fn queue_member_retry(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT COUNT(*) AS used FROM sqb_runs WHERE parent_run_id=$1 AND job_key=$2 AND requested_by=$3 AND NOT (status='cancelled' AND started_at IS NULL)",
+        "SELECT COUNT(*) AS used FROM sqb_runs r WHERE r.parent_run_id=$1 AND r.job_key=$2 AND r.requested_by=$3 \
+         AND NOT (r.status='cancelled' AND r.started_at IS NULL) \
+         AND EXISTS (SELECT 1 FROM sqb_runs a WHERE a.run_id=r.rerun_of_run_id AND a.parent_run_id=$1)",
         vec![
             Parameter::Id(parent_id),
             Parameter::OptionalText(source.job_key.clone()),

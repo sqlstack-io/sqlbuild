@@ -38,6 +38,7 @@ pub(crate) fn result_json(done: &AdminDone) -> Value {
             event_id,
             run_id,
             applied,
+            ..
         } => {
             json!({"event_id": event_id, "run_id": run_id, "applied": applied})
         }
