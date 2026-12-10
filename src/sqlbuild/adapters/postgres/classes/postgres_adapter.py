@@ -68,6 +68,8 @@ from sqlbuild.adapter.contract.models import (
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     QueryResult,
     RelationGrant,
@@ -118,6 +120,10 @@ from sqlbuild.adapters.postgres._helpers.grants import (
     postgres_relation_grants,
     render_postgres_grants,
     render_postgres_revokes,
+)
+from sqlbuild.adapters.postgres._helpers.load_privileges import (
+    load_privilege_verdict,
+    render_load_privileges_query,
 )
 from sqlbuild.adapters.postgres._helpers.view_rebind import render_postgres_view_rebind
 from sqlbuild.adapters.postgres.classes.postgres_connection import _PostgresConnection
@@ -592,6 +598,21 @@ class PostgresAdapter(
     ) -> tuple[str, ...]:
         del database
         return (f"CREATE SCHEMA IF NOT EXISTS {schema}",)
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """What the connection's role lacks to load each destination, from one catalog query."""
+
+        if not destinations:
+            return ()
+        cursor: Any = self.execute(
+            connection=connection, sql=render_load_privileges_query(destinations=destinations)
+        )
+        return tuple(
+            load_privilege_verdict(destination=destination, row=tuple(row))
+            for destination, row in zip(destinations, cursor.fetchall(), strict=True)
+        )
 
     def render_drop_schema(
         self,

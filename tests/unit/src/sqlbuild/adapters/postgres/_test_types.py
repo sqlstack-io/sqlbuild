@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from sqlbuild.adapter.contract.models import ColumnInfo, SchemaDiffResult
+from sqlbuild.adapter.contract.types import LoadPrivilege
 
 
 @dataclass(frozen=True)
@@ -169,3 +170,11 @@ class PostgresApplicationNameTestCase:
     config: dict[str, object]
     expected_application_name: str
     environment: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class LoadPrivilegeVerdictTestCase:
+    description: str
+    needs: frozenset[LoadPrivilege]
+    row: tuple[object, ...]
+    expected_missing: tuple[tuple[LoadPrivilege, str], ...]

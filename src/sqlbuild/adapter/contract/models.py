@@ -17,6 +17,7 @@ from sqlbuild.adapter.contract.types import (
     HistoricalSnapshotCloseStyle,
     HistoricalSnapshotInsertStyle,
     LifeCycleEventKind,
+    LoadPrivilege,
     LogLevel,
     MigrationTransfer,
     RelationReadStatus,
@@ -519,3 +520,22 @@ class RunStatementsCancellation:
     confirmed: bool
     cancelled: int = 0
     reason: str | None = None
+
+
+@dataclass(frozen=True)
+class LoadDestination:
+    """A table a load writes, and the privileges its write strategy needs on it."""
+
+    database: str | None
+    schema: str
+    table: str
+    needs: frozenset[LoadPrivilege]
+
+
+@dataclass(frozen=True)
+class LoadPrivilegeVerdict:
+    """What the load identity lacks on `destination`, as `(privilege, on)`, when checked."""
+
+    destination: LoadDestination
+    missing: tuple[tuple[LoadPrivilege, str], ...] = ()
+    checked: bool = True

@@ -25,6 +25,8 @@ from sqlbuild.adapter.contract.models import (
     DeclaredTableKeys,
     ExpressionInferenceProfile,
     FunctionDefinition,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     RelationGrant,
     RelationInfo,
@@ -449,6 +451,17 @@ class StrictAdapter(
 
         del connection, destination, keys, statement_recorder
         return ()
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """Optional: what the connection's identity lacks to load each destination."""
+
+        del connection
+        return tuple(
+            LoadPrivilegeVerdict(destination=destination, checked=False)
+            for destination in destinations
+        )
 
     def _dynamic_unsupported(self, destination: str) -> AdapterUserError:
         return AdapterUserError(
