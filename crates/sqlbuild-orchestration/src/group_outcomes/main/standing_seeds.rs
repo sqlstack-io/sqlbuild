@@ -1,17 +1,17 @@
-//! `standing_seeds`: the upstream seeds a member's build records, and the root each kept seed names.
+//! `standing_seeds`: the upstream seeds a member's build records, and where the skip each started.
 
 use std::collections::BTreeSet;
 
-use crate::group_outcomes::models::{KeptRoots, UpstreamNodeOutcome, UpstreamOutcome};
+use crate::group_outcomes::models::{SkipStarts, UpstreamNodeOutcome, UpstreamOutcome};
 
-/// The `upstream` seeds outside `selected`, a kept one taken as not run when what it last produced no longer `stands`, and the root each kept one that stands names.
+/// The `upstream` seeds outside `selected`, a kept one taken as not run when what it last produced no longer `stands`, with the root each kept one that stands names and the member job each seed's skip traces to.
 pub fn standing_seeds<E>(
     upstream: &[UpstreamOutcome],
     selected: &BTreeSet<String>,
     mut stands: impl FnMut(&str) -> Result<bool, E>,
-) -> Result<(Vec<UpstreamOutcome>, KeptRoots), E> {
+) -> Result<(Vec<UpstreamOutcome>, SkipStarts), E> {
     let mut seeds: Vec<UpstreamOutcome> = Vec::new();
-    let mut kept_roots: KeptRoots = KeptRoots::default();
+    let mut starts: SkipStarts = SkipStarts::default();
     for seed in upstream
         .iter()
         .filter(|seed| !selected.contains(&seed.node_key))
@@ -20,9 +20,10 @@ pub fn standing_seeds<E>(
         if seed.outcome == UpstreamNodeOutcome::Kept && !stands(&seed.node_key)? {
             seed.outcome = UpstreamNodeOutcome::NotRun;
         } else if let (UpstreamNodeOutcome::Kept, Some(root)) = (seed.outcome, &seed.root) {
-            kept_roots.keep(&seed.node_key, &root.node_key);
+            starts.keep(&seed.node_key, &root.node_key);
         }
         seeds.push(seed);
     }
-    Ok((seeds, kept_roots))
+    starts.seeded(&seeds);
+    Ok((seeds, starts))
 }

@@ -1,15 +1,16 @@
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 
 use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
 use sqlbuild_core::execution_graph::main::record_outcome::record_outcome;
 use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcome, Outcomes};
-use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
-use sqlbuild_orchestration::group_outcomes::models::{
-    HeldBackKind, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
-};
 
-use crate::warehouse_access::models::{KeptOutputs, SkipOrigin};
-use crate::warehouse_access::tests::test_types::SkipOriginTestCase;
+use crate::group_outcomes::main::held_back::held_back;
+use crate::group_outcomes::main::standing_seeds::standing_seeds;
+use crate::group_outcomes::models::{
+    HeldBackKind, SkipStart, SkipStarts, UpstreamNodeOutcome, UpstreamOutcome, UpstreamRoot,
+};
+use crate::group_outcomes::tests::test_types::SkipOriginTestCase;
 
 #[test]
 fn given_a_member_build_when_a_node_is_held_back_then_its_origin_names_the_member_it_traces_to() {
@@ -79,21 +80,20 @@ fn given_a_member_build_when_a_node_is_held_back_then_its_origin_names_the_membe
             .iter()
             .map(|node| (*node).to_owned())
             .collect();
-        let kept: KeptOutputs = KeptOutputs::default();
-        let seeds: Vec<UpstreamOutcome> = kept
-            .seeds(&upstream, &selected)
-            .expect("seeds of nodes outside the warehouse need no relation check");
+        let (seeds, mut starts): (Vec<UpstreamOutcome>, SkipStarts) =
+            standing_seeds(&upstream, &selected, |_| Ok::<bool, Infallible>(true))
+                .expect("every model's output stands");
         let (mut outcomes, held) = held_back(
             &graph,
             Outcomes::for_graph(&graph),
             &seeds,
             test_case.selected.iter().copied(),
         );
-        kept.held(&held);
+        starts.held(&held);
         for (node, outcome) in &test_case.recorded {
             outcomes = record_outcome(&graph, outcomes, node, *outcome).0;
         }
-        let origin: SkipOrigin = kept
+        let origin: SkipStart = starts
             .origin(&graph, &outcomes, test_case.node)
             .expect("the node is held back, so it has a skip origin");
         assert_eq!(

@@ -1,5 +1,5 @@
+use crate::group_outcomes::models::UpstreamNodeOutcome;
 use sqlbuild_core::execution_graph::models::Outcome;
-use sqlbuild_orchestration::group_outcomes::models::UpstreamNodeOutcome;
 
 /// A member's build over `edges`, seeded with upstream members' nodes, and the skip origin of one node.
 pub(super) struct SkipOriginTestCase {

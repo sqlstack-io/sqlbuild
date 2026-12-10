@@ -21,13 +21,11 @@ use rusqlite::Connection;
 use rusqlite::OpenFlags;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
-use sqlbuild_core::execution_graph::main::because_of::because_of;
-use sqlbuild_core::execution_graph::main::verdict::verdict;
-use sqlbuild_core::execution_graph::models::{
-    ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
-};
+use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
-use sqlbuild_orchestration::group_outcomes::models::{HeldBackNode, KeptRoots, UpstreamOutcome};
+use sqlbuild_orchestration::group_outcomes::models::{
+    HeldBackNode, SkipStart, SkipStarts, UpstreamOutcome,
+};
 use sqlbuild_state::execution_history::constants::MEMORY_PATH;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -35,6 +33,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
 #[pyclass(frozen, module = "sqlbuild._native", name = "_HistorySqliteConnection")]
@@ -283,9 +282,7 @@ pub struct KeptOutputs {
     /// The adapter, its connection config and the plan's sources by name; none for a command without a plan, which takes every load's relation as missing.
     warehouse: Option<(Py<PyAny>, Py<PyAny>, Py<PyDict>)>,
     known: Mutex<HashMap<String, bool>>,
-    roots: Mutex<KeptRoots>,
-    /// The upstream member job a node's skip or keep traces to, by the graph id of the held, kept or seeded node; none for one this build decided.
-    jobs: Mutex<HashMap<String, String>>,
+    starts: Mutex<SkipStarts>,
 }
 
 impl KeptOutputs {
@@ -302,8 +299,7 @@ impl KeptOutputs {
                 sources.unbind(),
             )),
             known: Mutex::new(HashMap::new()),
-            roots: Mutex::default(),
-            jobs: Mutex::default(),
+            starts: Mutex::default(),
         })
     }
 
@@ -321,33 +317,18 @@ impl KeptOutputs {
         upstream: &[UpstreamOutcome],
         selected: &BTreeSet<String>,
     ) -> PyResult<Vec<UpstreamOutcome>> {
-        let (seeds, roots) = standing_seeds(upstream, selected, |id| self.stands(id))?;
-        *self.roots.lock().unwrap_or_else(PoisonError::into_inner) = roots;
-        *self.jobs.lock().unwrap_or_else(PoisonError::into_inner) = seeds
-            .iter()
-            .filter_map(|seed| Some((seed.node_key.clone(), seed.root.as_ref()?.job_key.clone()?)))
-            .collect();
+        let (seeds, starts) = standing_seeds(upstream, selected, |id| self.stands(id))?;
+        *self.starts() = starts;
         Ok(seeds)
     }
 
     /// Note the member job of the root each node the seeds hold back traces to.
     pub fn held(&self, held: &[HeldBackNode]) {
-        self.jobs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(
-                held.iter()
-                    .filter_map(|node| Some((node.node_key.clone(), node.root.job_key.clone()?))),
-            );
+        self.starts().held(held);
     }
 
-    /// The upstream member job the skip or keep of the node `id` traces to; none for one this build decided.
-    fn job(&self, id: &str) -> Option<String> {
-        self.jobs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(id)
-            .cloned()
+    fn starts(&self) -> MutexGuard<'_, SkipStarts> {
+        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// How the node `id`, which a build doesn't run, ends under `verdict`: kept, noting where the skip it keeps for started, or not run.
@@ -355,16 +336,7 @@ impl KeptOutputs {
         let Verdict::Keep { root } = verdict else {
             return Outcome::NotRun;
         };
-        if let Some(job) = self.job(root) {
-            self.jobs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(id.to_owned(), job);
-        }
-        self.roots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .keep(id, root);
+        self.starts().keep(id, root);
         Outcome::Kept
     }
 
@@ -375,30 +347,18 @@ impl KeptOutputs {
         outcomes: &Outcomes,
         node: &str,
     ) -> Option<SkipOrigin> {
-        let raw: Verdict = verdict(graph, outcomes, node);
-        let job_key: Option<String> = self.job(node).or_else(|| match &raw {
-            Verdict::Keep { root } => self.job(root),
-            _ => None,
-        });
-        let (root, failed) = match self.name(raw) {
-            Verdict::Run => return None,
-            Verdict::Skip { root, cause } => (root, cause == SkipCause::Failed),
-            Verdict::Keep { root } => (root, false),
-        };
+        let start: SkipStart = self.starts().origin(graph, outcomes, node)?;
         Some(SkipOrigin {
-            job_key,
-            root,
-            failed,
-            because_of: because_of(graph, outcomes, node),
+            root: start.root,
+            job_key: start.job_key,
+            failed: start.failed,
+            because_of: start.because_of,
         })
     }
 
     /// `verdict`, a kept one naming where the skip it keeps for started.
     pub fn name(&self, verdict: Verdict) -> Verdict {
-        self.roots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .name(verdict)
+        self.starts().name(verdict)
     }
 
     /// Whether what the node `id`, a graph id such as `source:orders`, last produced still stands; a loader, or a source the plan doesn't name, has no relation to ask about.
