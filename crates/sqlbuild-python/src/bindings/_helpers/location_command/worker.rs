@@ -361,21 +361,20 @@ pub(super) fn execute_worker<'py>(
             write_stderr(py, &format!("{}\n", error.value(py)))?;
             return Err(error);
         }
+        worker.record_warehouse_user(py, (&project.adapter, &discovered), &project_dir)?;
         record_compiled_vars(py, (&owner, &frozen), (arguments, input, &project))?;
         let (request, scope, frozen_job) =
             command_request(py, (&discovered, &upstream), arguments, (&owner, compiled))?;
         write_stderr(py, "Run inputs verified. Executing frozen selection...\n")?;
         let _rules = RulesAtLoadScope::enter();
         let _reports = discard_reports();
-        let directory: (PathBuf, Option<String>) = (
-            arguments.value("project_dir")?.extract()?,
-            Some(frozen.target.clone()),
-        );
+        let directory: (PathBuf, Option<String>) = (project_dir, Some(frozen.target.clone()));
+        let command = worker.command();
         let tags = [
-            ("command", worker.command().as_str()),
-            ("target", frozen.target.as_str()),
-        ]
-        .map(|(name, value)| (name, PyString::new(py, value).into_any()));
+            ("command", PyString::new(py, command.as_str()).into_any()),
+            ("target", PyString::new(py, &frozen.target).into_any()),
+            ("untagged_listener", worker.untagged_listener(py)?),
+        ];
         let command_tags = call_with(&entry(py, ExecutorHost::InvocationTagsScope)?, &tags)?;
         with_group_upstream(worker.seeded_keys(), || {
             within(&command_tags, |_| {

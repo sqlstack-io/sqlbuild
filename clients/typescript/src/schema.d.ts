@@ -3152,6 +3152,8 @@ export interface components {
         /** @description What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold. */
         HeartbeatResponse: {
             cancel_requested: boolean;
+            /** @description Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them. */
+            takeovers?: components["schemas"]["Takeover"][];
             /** @description The run writes each of these once a later heartbeat no longer lists it. */
             waiting_nodes?: string[];
         };
@@ -5256,6 +5258,15 @@ export interface components {
             kind: "audit_failures_ignored";
         } | {
             /** @enum {string} */
+            kind: "warehouse_user";
+            user: string;
+        } | {
+            /** Format: int32 */
+            count: number;
+            /** @enum {string} */
+            kind: "untagged_statements";
+        } | {
+            /** @enum {string} */
             kind: "sink_deliveries";
             sinks: components["schemas"]["SinkDelivery"][];
             /** @description Each sink provider whose teardown raised, such as `'kafka' (KafkaProducer) raised KafkaException`. */
@@ -5369,6 +5380,8 @@ export interface components {
                 [key: string]: string;
             };
             sqb_version: string;
+            /** @description Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them. */
+            takeovers?: components["schemas"]["Takeover"][];
             /** @description How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded. */
             upstream_outcomes?: components["schemas"]["UpstreamOutcome"][];
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
@@ -6582,6 +6595,19 @@ export interface components {
          * @enum {string}
          */
         Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts";
+        /** @description A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them. */
+        Takeover: {
+            node_keys: string[];
+            /** Format: uuid */
+            run_id: string;
+            /**
+             * Format: int32
+             * @description How many statements it sent without its run tag, which no warehouse search can find.
+             */
+            untagged_statements?: number;
+            /** @description The warehouse user its worker connected as, when it reported one. */
+            warehouse_user?: string | null;
+        };
         /** @enum {string} */
         TickOutcome: "requested" | "covered" | "skipped";
         TickRecord: {

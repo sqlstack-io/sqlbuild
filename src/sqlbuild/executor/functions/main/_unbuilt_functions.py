@@ -5,7 +5,12 @@ from __future__ import annotations
 from itertools import chain
 from typing import Any
 
-from sqlbuild._native import CompiledObjectKey, CompiledRelationLocation, PlanOutput
+from sqlbuild._native import (
+    FUNCTIONS_NOT_BUILT_KEY,
+    CompiledObjectKey,
+    CompiledRelationLocation,
+    PlanOutput,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import FunctionInfo
 from sqlbuild.executor.functions.constants import FUNCTION_RESOURCE_TYPES
@@ -14,7 +19,7 @@ from sqlbuild.executor.functions.constants import FUNCTION_RESOURCE_TYPES
 def unbuilt_functions_reason(
     *, plan: PlanOutput, key: CompiledObjectKey, adapter: BaseAdapter, connection: Any
 ) -> str | None:
-    """One clause per excluded function `key` calls directly that isn't there, or None."""
+    """One clause per left-out function `key` calls directly that isn't there, or None."""
 
     built: frozenset[CompiledObjectKey] = frozenset(
         entry.key for entry in (*plan.function_entries, *plan.connection_functions)
@@ -27,6 +32,13 @@ def unbuilt_functions_reason(
     )
     if not unbuilt:
         return None
+    left_out: object = plan.metadata.get(FUNCTIONS_NOT_BUILT_KEY)
+    switched_off: frozenset[tuple[str | None, str | None, str]] = frozenset(
+        (location.database, location.schema, location.name)
+        for name in (left_out if isinstance(left_out, list | tuple) else ())
+        if isinstance(name, str)
+        if (location := plan.function_locations.get(name)) is not None
+    )
     databases: set[str | None] = {location.database for location in unbuilt}
     present: frozenset[tuple[str | None, str]] = frozenset(
         chain.from_iterable(
@@ -42,10 +54,12 @@ def unbuilt_functions_reason(
         if (location.database, location.name.casefold()) in present:
             continue
         parts: list[str] = [part for part in (location.database, location.schema) if part]
-        clauses.append(
-            f"function {location.name} doesn't exist in {'.'.join(parts)}; "
-            "this build excludes it, so build it first"
+        remedy: str = (
+            "build_functions = false, so run the job that builds functions"
+            if (location.database, location.schema, location.name) in switched_off
+            else "this build excludes it, so build it first"
         )
+        clauses.append(f"function {location.name} doesn't exist in {'.'.join(parts)}; {remedy}")
     return "; ".join(clauses) or None
 
 

@@ -1,4 +1,4 @@
-//! A location copies a finished server run's Recall into its target's store through its scoped reads, completely and repeatably.
+//! A location copies a finished server run's Recall, and the scheduler's decisions about it, into its target's store through its scoped reads, completely and repeatably.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,9 +13,11 @@ use uuid::Uuid;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::work::connect_location_work::connect_location_work;
+use crate::run_output::models::RecallDeliveryInvocation;
+use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -28,8 +30,9 @@ use crate::api::tests::recall_delivery_helpers::{
     server_count, server_invocations_rows, stored_worker_invocations,
 };
 use crate::api::tests::recall_helpers::recall_contract;
-use crate::api::tests::test_types::RecallDeliveryTestCase;
+use crate::api::tests::test_types::{RecallDeliveryTestCase, SchedulerDecisionDeliveryTestCase};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -263,6 +266,185 @@ fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_targ
                 count(&target, "events", &ids),
                 server_count(store, "events", &ids).await,
                 "{}: a second copy adds nothing",
+                test_case.description
+            );
+            stop_api(api).await;
+            holder.abort();
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its_recall_then_the_target_store_holds_the_scheduler_decisions()
+ {
+    let holder = RecallValue::Text(Uuid::from_u128(1).to_string());
+    let test_cases = [
+        SchedulerDecisionDeliveryTestCase {
+            description: "SQLite control store, holder in the same location",
+            backend: Backend::Sqlite,
+            holder_location: 0,
+            expected_holder: holder.clone(),
+        },
+        SchedulerDecisionDeliveryTestCase {
+            description: "SQLite control store, holder in another location",
+            backend: Backend::Sqlite,
+            holder_location: 1,
+            expected_holder: RecallValue::Null,
+        },
+        SchedulerDecisionDeliveryTestCase {
+            description: "PostgreSQL control store, holder in the same location",
+            backend: Backend::Postgres,
+            holder_location: 0,
+            expected_holder: holder,
+        },
+        SchedulerDecisionDeliveryTestCase {
+            description: "PostgreSQL control store, holder in another location",
+            backend: Backend::Postgres,
+            holder_location: 1,
+            expected_holder: RecallValue::Null,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let mut scopes: Vec<(Uuid, Uuid)> = Vec::new();
+            for name in ["orders", "inventory"] {
+                let location = create_location(store, name, "test-admin")
+                    .await
+                    .expect("location");
+                let published = publish_snapshot(store, &snapshot(location))
+                    .await
+                    .expect("snapshot");
+                scopes.push((location, published.snapshot_id));
+            }
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let holder = hold_lease(store, &lease);
+            let limits = BTreeMap::new();
+            queue(
+                store,
+                &request(scopes[test_case.holder_location], 1, 0, &["orders"]),
+            )
+            .await;
+            let holding = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the holder starts");
+            report(store, &holding, RunChange::Started).await;
+            queue(store, &request(scopes[0], 2, 0, &["orders", "customers"])).await;
+            let waiting = claim_next_run(store, &lease, &limits, None)
+                .await
+                .expect("claim")
+                .expect("the waiting run starts");
+            report(
+                store,
+                &holding,
+                RunChange::ClaimsReleased {
+                    node_keys: keys(&["orders"]),
+                },
+            )
+            .await;
+            succeed(store, &waiting).await;
+            report(
+                store,
+                &holding,
+                node_finished("orders", NodeOutcome::Success),
+            )
+            .await;
+            report(
+                store,
+                &holding,
+                RunChange::Finished {
+                    outcome: RunOutcome::Success,
+                    reason: "built".into(),
+                    reason_code: None,
+                    exit_code: Some(0),
+                },
+            )
+            .await;
+            let bearer = issue_token(
+                store,
+                &AuditContext {
+                    actor: "test-admin".into(),
+                    granting_role: "admin".into(),
+                    request_id: Uuid::now_v7(),
+                    ip_address: None,
+                },
+                CredentialScope::Location {
+                    location_id: scopes[0].0,
+                },
+                Utc::now() + chrono::Duration::hours(1),
+            )
+            .await
+            .expect("token")
+            .bearer;
+            let api = start_api(store).await;
+            let client =
+                connect_location_work((&api.url, &bearer), scopes[0].0).expect("location client");
+            let scheduler = format!("scheduler/{}", waiting.request.run_id);
+            let listed: Vec<RecallDeliveryInvocation> = client
+                .recall_deliveries("development", Utc::now() - chrono::Duration::days(1))
+                .await
+                .expect("list finished runs")
+                .into_iter()
+                .filter(|invocation| invocation.invocation_id == scheduler)
+                .collect();
+            assert_eq!(
+                listed.len(),
+                1,
+                "{}: the waiting run's scheduler decisions are listed once",
+                test_case.description
+            );
+            for unread in [
+                format!("scheduler/{}", waiting.request.run_id.simple()),
+                format!("scheduler/{}", holding.request.run_id),
+            ] {
+                assert!(
+                    client
+                        .recall_delivery_page("development", (&unread, None))
+                        .await
+                        .expect("page")
+                        .is_none(),
+                    "{}: {unread} has no decisions to copy under that ID",
+                    test_case.description
+                );
+            }
+            let directory = tempfile::tempdir().expect("target directory");
+            let target =
+                open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)
+                    .expect("target store");
+            ensure_sqlite_schema(&target, &envelope("setup", ""), STARTED_AT)
+                .expect("target schema");
+            copy(&client, &target, &listed[0], "one").await;
+            assert_eq!(
+                cells(
+                    &target,
+                    &format!(
+                        "SELECT event_type, json_extract(payload, '$.waits[0].run_id') FROM recall_events \
+                         WHERE invocation_id='{scheduler}' ORDER BY invocation_sequence"
+                    )
+                ),
+                [NODE_WAITS_EVENT, NODE_WAITS_CLEARED_EVENT]
+                    .map(|kind| vec![
+                        RecallValue::Text(kind.into()),
+                        test_case.expected_holder.clone()
+                    ])
+                    .to_vec(),
+                "{}: the target holds the wait and its release, naming the holder only within the location",
+                test_case.description
+            );
+            assert_eq!(
+                delivered_invocations(&target, std::slice::from_ref(&scheduler))
+                    .expect("delivered"),
+                BTreeSet::from([scheduler.clone()]),
+                "{}: the copy counts as delivered, so the next pass skips it",
                 test_case.description
             );
             stop_api(api).await;

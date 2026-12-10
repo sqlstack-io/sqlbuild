@@ -1562,3 +1562,17 @@ class FunctionRerunTestCase:
     expected_selections: tuple[list[str], list[str]]
     # The functions each run creates, which are the functions its write set holds.
     expected_functions: list[str]
+
+
+@dataclass(frozen=True)
+class LostRunTakeoverTestCase:
+    description: str
+    # The case of the `lost_run_takeover` DuckShop edge case that holds the node outcomes.
+    case: str
+    # What the warehouse answers when the next run looks for the lost run's statements.
+    answer: str
+    # Whether the next run's status reason names the lost run.
+    expected_reason_names_lost_run: bool
+    # The job the next run runs: the lost run's own, or one selecting only the model, which
+    # loads its source without selecting it.
+    next_job: str = "annual_orders_job"

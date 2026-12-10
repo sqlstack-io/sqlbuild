@@ -339,6 +339,28 @@ class WarehouseQueryErrorTestCase:
 
 
 @dataclass(frozen=True)
+class LostRunUserTestCase:
+    """Scripted warehouse answers, and the user a starting write run records."""
+
+    description: str
+    adapter: BaseAdapter
+    # A piece of SQL, and the rows successive statements containing it return.
+    answers: tuple[tuple[str, tuple[tuple[tuple[object, ...], ...], ...]], ...]
+    expected_user: str | None
+    # Pieces of SQL that list or cancel statements, which a starting run never sends.
+    expected_unsent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LostRunCancelErrorTestCase:
+    """An adapter whose warehouse refuses to list running statements, and why a takeover fails."""
+
+    description: str
+    adapter: BaseAdapter
+    expected_reason: str
+
+
+@dataclass(frozen=True)
 class SqlServerKillErrorTestCase:
     """The SQL Server error a KILL raises, and what the run-session check reports."""
 

@@ -21,6 +21,7 @@ pub(in crate::runs) mod reason_codes;
 pub(in crate::runs) mod recall;
 pub(in crate::runs) mod retries;
 pub(in crate::runs) mod run_failure;
+pub(in crate::runs) mod takeovers;
 pub(in crate::runs) mod unreadable;
 pub(in crate::runs) mod waits;
 pub(crate) mod warehouses;

@@ -1,0 +1,7 @@
+# The functions job: the one job that creates functions when the project turns them off.
+name = "functions_layer_job"
+description = "Create every function."
+select = "kind:udf"
+
+[settings]
+build_functions = true

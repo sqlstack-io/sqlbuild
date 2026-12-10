@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from types import MappingProxyType
@@ -28,6 +28,11 @@ _COMMAND_ARGUMENT: str = "command"
 _INVOCATION_TAGS: ContextVar[Mapping[str, str]] = ContextVar(
     "sqlbuild_invocation_query_tags", default=MappingProxyType({})
 )
+_UNTAGGED_LISTENER: ContextVar[Callable[[], None] | None] = ContextVar(
+    "sqlbuild_untagged_statement_listener", default=None
+)
+
+
 _USER_QUERY_TAG: ContextVar[str | None] = ContextVar("sqlbuild_user_query_tag", default=None)
 _USER_TAG_KEY: str = "user"
 
@@ -39,8 +44,9 @@ def invocation_tags_scope(
     target: str | None = None,
     args: object = None,
     external_context: Mapping[str, object] | None = None,
+    untagged_listener: Callable[[], None] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Install the command, target and job statements name; a nested scope keeps what it omits."""
+    """Install statement tags and the untagged listener; a nested scope keeps what it omits."""
 
     candidates: dict[str, object] = {
         "command": command or getattr(args, _COMMAND_ARGUMENT, None),
@@ -54,10 +60,22 @@ def invocation_tags_scope(
         **{key: str(value) for key, value in candidates.items() if value},
     }
     token: Token[Mapping[str, str]] = _INVOCATION_TAGS.set(MappingProxyType(tags))
+    listener: Token[Callable[[], None] | None] = _UNTAGGED_LISTENER.set(
+        untagged_listener or _UNTAGGED_LISTENER.get()
+    )
     try:
         yield _INVOCATION_TAGS.get()
     finally:
+        _UNTAGGED_LISTENER.reset(listener)
         _INVOCATION_TAGS.reset(token)
+
+
+def untagged_statement_sent() -> None:
+    """Tell the scope's listener, if any, that a statement is going without its tag."""
+
+    listener: Callable[[], None] | None = _UNTAGGED_LISTENER.get()
+    if listener is not None:
+        listener()
 
 
 @contextmanager

@@ -140,3 +140,22 @@ class RunStatementsCancelTestCase:
     expected_cancelled_any: bool = True
     expected_statement_failed: bool = True
     expected_within_seconds: float = 60.0
+
+
+@dataclass(frozen=True)
+class BigQueryKeyedTableRenameTestCase:
+    """A rename of a keyed orders table, and the keys the renamed table keeps."""
+
+    description: str
+    new_name: str
+    expected_keys: tuple[tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]]
+
+
+@dataclass(frozen=True)
+class BigQueryKeyedColumnRenameTestCase:
+    """A rename of one column of a keyed orders table, and the keys the table keeps."""
+
+    description: str
+    old_name: str
+    new_name: str
+    expected_keys: tuple[tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]]

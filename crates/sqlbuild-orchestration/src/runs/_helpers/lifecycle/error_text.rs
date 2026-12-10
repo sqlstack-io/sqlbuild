@@ -18,6 +18,11 @@ pub(crate) fn bounded_error_text<'de, D: Deserializer<'de>>(
     Ok(Option::<String>::deserialize(deserializer)?.map(|text| redact_error_text(&text)))
 }
 
+/// Text a worker reports, redacted and bounded like a node's error.
+pub(crate) fn bounded_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(redact_error_text(&String::deserialize(deserializer)?))
+}
+
 /// A node's warnings as a worker reports them, bounded again whoever sends them.
 pub(crate) fn node_warnings<'de, D: Deserializer<'de>>(
     deserializer: D,

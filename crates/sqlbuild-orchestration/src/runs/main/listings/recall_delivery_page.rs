@@ -1,5 +1,6 @@
-//! One page of a finished run's worker invocation as stored rows, for its location to copy into the target's Recall store.
+//! One page of a finished run's worker invocation, or the scheduler's decisions about it, as stored rows, for its location to copy into the target's Recall store.
 
+use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use uuid::Uuid;
 
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
@@ -9,8 +10,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::models::{ControlStore, TransactionMode};
+use sqlbuild_recall::schema::models::Table;
 
-/// `None` when the invocation is not a finished run's of this location target, or none of its rows remain. Rows are ordered by each table's key, so a page read again holds the same rows.
+/// `None` when the invocation is not a finished run's of this location target, or none of its rows remain: for a `scheduler/<run>`, none of its delivered decisions. Rows are ordered by each table's key, so a page read again holds the same rows.
 pub async fn recall_delivery_page(
     store: &ControlStore,
     (location_id, target): (Uuid, &str),
@@ -27,8 +29,13 @@ pub async fn recall_delivery_page(
         offset: 0,
     });
     let (transaction, page) = read_page(transaction, invocation_id, start).await?;
+    let scheduler: bool = invocation_id.starts_with(SCHEDULER_INVOCATION_PREFIX);
     commit(transaction).await?;
-    if page.records.is_empty() && after.is_none() {
+    let decisions: bool = page
+        .records
+        .iter()
+        .any(|record| record.table == Table::Events);
+    if after.is_none() && (page.records.is_empty() || !decisions && scheduler) {
         return Ok(None);
     }
     Ok(Some(RecallDeliveryPage {

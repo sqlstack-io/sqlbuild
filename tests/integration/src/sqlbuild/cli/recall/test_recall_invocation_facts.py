@@ -11,6 +11,7 @@ from tests.integration.src.sqlbuild.cli.recall._test_types import (
     IntegrationColumnsTestCase,
     InvocationOriginTestCase,
     InvocationPrefixTestCase,
+    LatestInvocationTestCase,
 )
 from tests.integration.src.sqlbuild.cli.recall.helpers import (
     DEPLOYED_REVISION,
@@ -282,6 +283,46 @@ def test_given_an_integration_context_when_queried_then_its_fields_are_columns(
     assert built.returncode == 0, built.stderr.decode(errors="replace")
     assert [row[1:] for row in recorded] == [test_case.expected_columns]
     assert json.loads(str(written[0][0])) == json.loads(ORCHESTRATED_CONTEXT)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LatestInvocationTestCase(
+            description="a run's scheduler decisions a location copied say who recorded them",
+            invocation_id="scheduler/01a2b3c4-0000-7000-8000-000000000001",
+            expected_scheduler_note=True,
+        ),
+        LatestInvocationTestCase(
+            description="a worker's invocation shows its output",
+            invocation_id="worker/01a2b3c4-0000-7000-8000-000000000001/execution",
+            expected_scheduler_note=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_latest_invocation_when_reading_the_last_output_then_a_scheduler_entry_says_so(
+    test_case: LatestInvocationTestCase, tmp_path: Path
+) -> None:
+    project_dir: Path = write_project(tmp_path / "orders_shop")
+    built: subprocess.CompletedProcess[bytes] = run(project_dir, "build")
+    copy_invocation_row(
+        project_dir / "logs" / "recall.sqlite3",
+        invocation_id=test_case.invocation_id,
+        external_context="{}",
+        invocation_started_at="2999-01-01T00:00:00.000000Z",
+    )
+
+    shown: subprocess.CompletedProcess[bytes] = run(project_dir, "recall", "output", "last")
+
+    assert built.returncode == 0, built.stderr.decode(errors="replace")
+    assert shown.returncode == 0, shown.stderr.decode(errors="replace")
+    stderr: str = shown.stderr.decode(errors="replace")
+    assert (
+        f"note: {test_case.invocation_id} was recorded by the server's scheduler, not a worker"
+        in stderr
+    ) == test_case.expected_scheduler_note, stderr
+    assert ("may be incomplete" in stderr) != test_case.expected_scheduler_note, stderr
 
 
 @pytest.mark.parametrize(

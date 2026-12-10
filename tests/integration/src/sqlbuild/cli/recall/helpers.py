@@ -643,8 +643,10 @@ CI_VARIABLES: tuple[str, ...] = (
 NO_CI: dict[str, str] = dict.fromkeys(CI_VARIABLES, "")
 
 
-def copy_invocation_row(store: Path, *, invocation_id: str, external_context: str) -> None:
-    """Store a copy of the first context row under another ID, as an older writer left it."""
+def copy_invocation_row(
+    store: Path, *, invocation_id: str, external_context: str, **columns: object
+) -> None:
+    """Store a copy of the first context row under another ID, with `columns` changed."""
 
     with sqlite3.connect(store) as connection:
         cursor: sqlite3.Cursor = connection.execute("SELECT * FROM recall_invocations LIMIT 1")
@@ -657,6 +659,7 @@ def copy_invocation_row(store: Path, *, invocation_id: str, external_context: st
             command_mode=None,
             content_hash=f"copy-{invocation_id}",
         )
+        row.update(columns)
         _ = connection.execute(
             f"INSERT INTO recall_invocations ({', '.join(names)}) "
             f"VALUES ({', '.join('?' for _ in names)})",

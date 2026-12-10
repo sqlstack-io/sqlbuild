@@ -842,6 +842,13 @@ def plan_warning_codes(plan_stdout: str) -> tuple[str, ...]:
     return tuple(sorted(map(str, filter(None, codes))))
 
 
+def plan_warning_messages(plan_stdout: str) -> dict[str, str]:
+    """The message of each warning or note code in a `sqb plan --json` output; the last one wins."""
+
+    warnings: list[dict[str, object]] = json.loads(plan_stdout)["warnings"]
+    return {str(row.get("code")): str(row["message"]) for row in warnings}
+
+
 def snapshot_next_version_model_files(*, plan: str, updated_at: str) -> dict[str, str]:
     """One customer's plan and two snapshots of it whose first versions start away from the default.
 

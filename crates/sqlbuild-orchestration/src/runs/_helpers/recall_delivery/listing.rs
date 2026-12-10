@@ -1,14 +1,15 @@
-//! Finished runs of a location target and the worker invocations stored under their claims.
+//! Finished runs of a location target, the worker invocations stored under their claims, and the scheduler's decisions about them.
 
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
+use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use uuid::Uuid;
 
 use crate::run_output::models::RecallDeliveryInvocation;
-use crate::runs::constants::RECALL_DELIVERY_CLAIMS_PER_STATEMENT;
+use crate::runs::constants::{DELIVERED_SCHEDULER_EVENTS, RECALL_DELIVERY_CLAIMS_PER_STATEMENT};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -64,7 +65,51 @@ pub(in crate::runs) fn worker_claims(
     workers
 }
 
-/// The invocations stored under the claims, a bounded number of claims per statement, oldest run first.
+/// Each run's `scheduler/<run>` invocation that recorded a decision its location delivers, a bounded number of runs per statement.
+pub(in crate::runs) async fn scheduler_decisions(
+    mut transaction: ControlTransaction,
+    ended: &[(Uuid, DateTime<Utc>)],
+) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
+    let kinds: String = delivered_scheduler_events();
+    let mut deliveries: Vec<RecallDeliveryInvocation> = Vec::new();
+    for chunk in ended.chunks(RECALL_DELIVERY_CLAIMS_PER_STATEMENT) {
+        let schedulers: Vec<(String, Uuid, DateTime<Utc>)> = chunk
+            .iter()
+            .map(|(run_id, ended_at)| {
+                (
+                    format!("{SCHEDULER_INVOCATION_PREFIX}{run_id}"),
+                    *run_id,
+                    *ended_at,
+                )
+            })
+            .collect();
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at FROM recall_events \
+                 WHERE invocation_id IN ({}) AND event_type IN ({kinds}) GROUP BY invocation_id",
+                Parameter::placeholders(1..=chunk.len())
+            ),
+            schedulers
+                .iter()
+                .map(|(invocation_id, _, _)| Parameter::Text(invocation_id.clone()))
+                .collect(),
+        )
+        .await?;
+        deliveries.extend(owned_invocations(&rows, &schedulers));
+    }
+    Ok((transaction, deliveries))
+}
+
+/// The delivered scheduler event types, quoted for an SQL `IN` list.
+pub(in crate::runs) fn delivered_scheduler_events() -> String {
+    DELIVERED_SCHEDULER_EVENTS
+        .map(|kind| format!("'{kind}'"))
+        .join(",")
+}
+
+/// The invocations stored under the claims, a bounded number of claims per statement.
 pub(in crate::runs) async fn claimed_invocations(
     mut transaction: ControlTransaction,
     workers: &[(String, Uuid, DateTime<Utc>)],
@@ -80,9 +125,6 @@ pub(in crate::runs) async fn claimed_invocations(
         .await?;
         deliveries.extend(owned_invocations(&rows, chunk));
     }
-    deliveries.sort_by(|left, right| {
-        (left.run_ended_at, &left.invocation_id).cmp(&(right.run_ended_at, &right.invocation_id))
-    });
     Ok((transaction, deliveries))
 }
 

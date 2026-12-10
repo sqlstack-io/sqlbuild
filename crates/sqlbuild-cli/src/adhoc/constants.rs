@@ -82,11 +82,12 @@ pub(crate) const INCLUDE_PYTHON_DEST: &str = "include_python";
 pub(crate) const SELECTOR_DESTS: [&str; 3] = ["select", "exclude", "positional_select"];
 
 /// Destinations an ad-hoc run may set; the control plane gates history rewrites and warehouses.
-pub(crate) const ALLOWED_DESTS: [&str; 38] = [
+pub(crate) const ALLOWED_DESTS: [&str; 39] = [
     "max_microbatches",
     "changed",
     "reach",
     "run_tests",
+    "build_functions",
     "run_audits",
     "ignore_audit_failures",
     "include_python",

@@ -280,6 +280,13 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
     },
     TargetField {
         group: None,
+        name: "build_functions",
+        rule: MergeRule::Overlay {
+            decided_by: &["build_functions"],
+        },
+    },
+    TargetField {
+        group: None,
         name: "plan_from",
         rule: MergeRule::Overlay {
             decided_by: &["plan_from"],

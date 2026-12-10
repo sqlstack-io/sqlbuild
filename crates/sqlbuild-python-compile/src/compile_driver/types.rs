@@ -13,6 +13,10 @@ pub type PipelineFields<'py> = Vec<(&'static str, pyo3::Bound<'py, pyo3::PyAny>)
 /// A named job's warehouse name, and the warehouse its nodes run on or why the name is not applied.
 pub type NamedWarehouse = (String, WarehousePlacement);
 /// The jobs whose models a build rebuilds, and each job with the warehouse its nodes run on.
-pub type JobRunContext = (Vec<String>, Vec<NamedWarehouseText>, Vec<(String, bool)>);
+pub type JobRunContext = (
+    Vec<String>,
+    Vec<NamedWarehouseText>,
+    (Vec<(String, bool)>, Vec<(String, bool)>),
+);
 /// The `(database, schema)` SQLBuild keeps its own tables in.
 pub type OwnTableLocation<'py> = (Bound<'py, PyAny>, Bound<'py, PyAny>);

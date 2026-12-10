@@ -12,5 +12,7 @@ pub const WAREHOUSE_JOBS_KEY: &str = "job_warehouses";
 pub const CONCURRENCY_JOBS_KEY: &str = "job_concurrency";
 /// The plan JSON mapping what decided whether SQL unit tests run (`--no-tests`, `job <name>`, `target <name>`) to its value.
 pub const RUN_TESTS_JSON_KEY: &str = "run_tests";
+/// The plan JSON mapping what decided whether the build creates functions (`--no-functions`, `job <name>`, `target <name>`) to its value.
+pub const BUILD_FUNCTIONS_JSON_KEY: &str = "build_functions";
 /// The plan JSON reason of a model built under a new name.
 pub const RENAMED_REASON: &str = "renamed";

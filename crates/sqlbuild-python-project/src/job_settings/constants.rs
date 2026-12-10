@@ -12,6 +12,8 @@ pub const SQL_TEST_NODE_KIND: &str = "sql_test";
 pub const FUNCTION_NODE_KINDS: [&str; 2] = ["udf", "table_fn"];
 /// A load's published kind; a frozen run selects it back by its key, since its bare name selects nothing.
 pub const LOAD_NODE_KIND: &str = "load";
+/// The job setting, `[settings]` key and target key that turns building functions on or off.
+pub const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
 /// The cursor settings a frozen run's window replaces.
 pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor",
