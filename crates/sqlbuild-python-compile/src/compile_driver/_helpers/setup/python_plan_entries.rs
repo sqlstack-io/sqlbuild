@@ -18,7 +18,6 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
-use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::declared_targets::main::off_target_nodes::off_target_nodes;
 use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
@@ -50,17 +49,7 @@ impl<'py> NodeKinds<'py> {
 
 /// `python_graph.upstream_deps` as names.
 fn upstream_names(graph: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<String>>> {
-    let mut upstream: HashMap<String, Vec<String>> = HashMap::new();
-    for item in mapping_items(&native_field(graph, "upstream_deps")?)?.try_iter()? {
-        let item: Bound<'_, PyAny> = item?;
-        let names: Vec<String> = item
-            .get_item(1)?
-            .try_iter()?
-            .map(|name| name?.extract())
-            .collect::<PyResult<_>>()?;
-        upstream.insert(item.get_item(0)?.extract()?, names);
-    }
-    Ok(upstream)
+    native_field(graph, "upstream_deps")?.extract()
 }
 
 /// The discovered Python node graph.
