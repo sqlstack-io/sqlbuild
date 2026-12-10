@@ -145,7 +145,13 @@ pub(crate) fn orchestration_snapshot<'py>(
             input,
             (
                 (&project_dir, graph.bind(py).get().graph(), &selected),
-                concurrency,
+                (
+                    concurrency,
+                    (
+                        &discovered_inputs,
+                        project.effective_target_name().as_deref(),
+                    ),
+                ),
             ),
             (&inventory, declarations),
         )?;

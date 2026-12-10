@@ -196,6 +196,8 @@ pub struct RunContextFacts {
     pub job_warehouses: Vec<NamedWarehouseText>,
     /// What decided whether SQL unit tests run, with its value; empty when nothing set it.
     pub run_tests_sources: Vec<(String, bool)>,
+    /// What decided whether the build creates functions, with its value; empty when nothing set it.
+    pub build_functions_sources: Vec<(String, bool)>,
     pub selected_count: usize,
     pub total_count: usize,
     /// Valid ISO `start_date` and `end_date` variables.

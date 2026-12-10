@@ -59,6 +59,7 @@ pub(super) fn plan_report(models: Vec<ModelPlanText>) -> PlanTextReport {
         ignore_audit_failures: false,
         ignore_audit_failure_jobs: Vec::new(),
         run_tests_sources: Vec::new(),
+        build_functions_sources: Vec::new(),
         job_warehouses: Vec::new(),
         model_warehouses: Vec::new(),
         audits: Vec::new(),

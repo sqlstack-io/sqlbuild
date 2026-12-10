@@ -31,6 +31,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::manifest::main::build_manifest::build_manifest;
+use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
 use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
@@ -38,6 +39,8 @@ use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
+/// The command whose builds take the configured `build_functions`; load and review builds create the functions they need.
+const BUILD_COMMAND: &str = "build";
 
 /// Clone out-of-selection boundaries from the defer-clone origin before planning.
 pub(crate) fn run_defer_clone_prephase(context: &BuildContext<'_>) -> PyResult<()> {
@@ -94,6 +97,18 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
                     &context.get("discovered_inputs")?,
                     &field("selected_target")?,
                 )?,
+            ),
+            ("build_functions", field("build_functions")?),
+            (
+                "configured_build_functions",
+                if context.command_name()? == BUILD_COMMAND {
+                    configured_build_functions(
+                        &context.get("discovered_inputs")?,
+                        &field("selected_target")?,
+                    )?
+                } else {
+                    py.None().into_bound(py)
+                },
             ),
             (
                 "ignore_audit_failures",

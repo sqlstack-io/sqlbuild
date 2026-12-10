@@ -33,6 +33,15 @@
 					"description": "Skip unit tests during the build"
 				},
 				{
+					"flag": "--no-functions",
+					"aliases": [],
+					"type": "bool",
+					"choices": null,
+					"repeatable": false,
+					"requires": null,
+					"description": "Create no functions; models call the ones in the warehouse"
+				},
+				{
 					"flag": "--no-audits",
 					"aliases": [],
 					"type": "bool",

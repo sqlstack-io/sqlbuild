@@ -170,6 +170,15 @@ def test_given_called_functions_when_building_then_only_selected_nodes_functions
             expected_absent=("N010", "does not exist"),
         ),
         ConnectionFunctionsTestCase(
+            description="a build that creates no functions still registers the Python ones",
+            persists_python_functions=False,
+            earlier_builds=(),
+            command_args=("build", "--no-functions", "--select", "paid_direct"),
+            expected_exit_code=0,
+            expected_present=("Completed successfully",),
+            expected_absent=("N010", "does not exist"),
+        ),
+        ConnectionFunctionsTestCase(
             description="the plan lists a registered Python function, not as a warning",
             persists_python_functions=False,
             earlier_builds=(),

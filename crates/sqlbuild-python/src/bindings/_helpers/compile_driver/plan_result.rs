@@ -19,8 +19,10 @@ use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_nam
 use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
 use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
 use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
+use sqlbuild_python_compile::compile_driver::main::jobs::unbuilt_functions::unbuilt_functions;
+use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions::with_unbuilt_functions;
 use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
-use sqlbuild_python_compile::compile_driver::models::PlannedJobSettings;
+use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -188,6 +190,10 @@ pub(crate) fn pipeline_result<'py>(
             )?),
         )?;
     }
+    let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
+    let job_settings: Option<PlannedJobSettings> =
+        planned_job_settings((project, discovered), (options, cli_warehouse))?;
+    let unbuilt: UnbuiltFunctions = unbuilt_functions(project, job_settings.as_ref(), options)?;
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
         RecordId::PlannerSelection,
@@ -196,12 +202,13 @@ pub(crate) fn pipeline_result<'py>(
             ("exclude", exclude),
             ("selected_keys", selected_sql_keys),
             ("python_read_source_names", python_read_source_names),
+            (
+                "unbuilt_functions",
+                PyFrozenSet::new(py, KeyCache::new(py)?.keys(&unbuilt.keys)?)?.into_any(),
+            ),
             ("sql_test_selection", sql_test_selection),
         ],
     )?;
-    let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
-    let job_settings: Option<PlannedJobSettings> =
-        planned_job_settings((project, discovered), (options, cli_warehouse))?;
     let user_warehouse: bool = if native_field(options, "job_settings")?.is_truthy()? {
         given_settings().contains(WAREHOUSE_SETTING)
     } else {
@@ -278,8 +285,11 @@ pub(crate) fn pipeline_result<'py>(
             ],
         )?),
     )?;
-    let (plan_output, job_fields) =
-        job_plan_fields((job_settings.as_ref(), &models), plan_output, options)?;
+    let (plan_output, job_fields) = job_plan_fields(
+        (job_settings.as_ref(), &models),
+        with_unbuilt_functions(plan_output, &unbuilt)?,
+        options,
+    )?;
     let query_tags = node_query_tags(
         (project, discovered),
         (&plan_output, options),

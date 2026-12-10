@@ -1,4 +1,4 @@
-//! Refuse a compile whose job or sensor selectors would not resolve at publish, or whose clone and janitor jobs could not run, as `OrchestrationDeclarationError` (D017).
+//! Refuse a compile whose job or sensor selectors would not resolve at publish, whose clone and janitor jobs could not run, or whose jobs select functions they would not build, as `OrchestrationDeclarationError` (D017).
 
 use std::path::Path;
 
@@ -17,6 +17,7 @@ use sqlbuild_python_front::discovery::main::sources::orchestration_failure::orch
 
 use crate::graph::models::ProjectSelection;
 use crate::native_host::main::sensor_selection::sensor_selection;
+use crate::project_snapshot::_helpers::snapshot::job_function_failures::job_function_failures;
 use crate::project_snapshot::_helpers::snapshot::job_work_failures::{
     job_work_failures, uncloneable,
 };
@@ -48,6 +49,11 @@ pub fn orchestration_selectors(
             &field(discovered_inputs, "local_config")?,
         )?,
     ));
+    failures.extend(job_function_failures(
+        &inventory,
+        &target,
+        (graph, discovered_inputs),
+    )?);
     if !inventory.sensors.is_empty() {
         let root: std::path::PathBuf = project_dir.extract()?;
         let declarations = python_declarations(py, &root, &inventory)?;
