@@ -18,8 +18,8 @@ use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClaim, LocationWorkOutcome, LocationWorkPoll,
     LocationWorkProgress, LocationWorkResult,
 };
-use crate::runs::main::requests::request_person_run::request_person_run;
-use crate::runs::models::{PersonRunRequest, PlanRequest};
+use crate::runs::main::requests::request_person_plan::request_person_plan;
+use crate::runs::models::PlanRequest;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -42,12 +42,13 @@ pub(crate) async fn ask(
     location: Uuid,
     request: &PlanRequest,
 ) -> Result<bool, ControlError> {
-    request_person_run(
+    Ok(request_person_plan(
         store,
-        (context, person),
-        PersonRunRequest::Plan(&ExactKeyPlanner, (location, "development", request)),
+        (context, person, &ExactKeyPlanner),
+        (location, "development", request),
     )
-    .await
+    .await?
+    .applied)
 }
 
 /// A principal with a password and, when given, a built-in role on the location's `development` target.

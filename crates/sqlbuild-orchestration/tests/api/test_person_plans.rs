@@ -36,8 +36,10 @@ use crate::platform::models::{
     LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRowSection, PlanRowsQuery,
     PlanTimingStep, PlanTimings, WorkProgress,
 };
-use crate::runs::models::{PlanRequest, RunCommand};
+use crate::runs::main::requests::request_person_plan::request_person_plan;
+use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
 use crate::runs::tests::helpers::{group_snapshot, snapshot};
+use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -236,12 +238,23 @@ fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_wo
                 "{description}: a request ID cannot carry another actor",
                 description = test_case.description
             );
-            assert!(
-                matches!(
-                    ask(store, (&context, viewer), location, &plan_request(&["build", "inventory"])).await,
-                    Err(ControlError::Invalid(message)) if message.contains("still running")
-                ),
-                "{description}: one unfinished plan per person",
+            let again = PlanRequest {
+                fresh: test_case.fresh,
+                ..plan_request(&first.command.iter().map(String::as_str).collect::<Vec<_>>())
+            };
+            assert_eq!(
+                request_person_plan(
+                    store,
+                    (&context, viewer, &ExactKeyPlanner),
+                    (location, "development", &again)
+                )
+                .await
+                .expect("plan again"),
+                PlanAccepted {
+                    applied: false,
+                    request_id: first.request_id
+                },
+                "{description}: planning the same command again follows the unfinished plan",
                 description = test_case.description
             );
             for queued in [developer, analyst, auditor] {

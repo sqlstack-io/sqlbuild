@@ -368,6 +368,16 @@ export class RealServer {
 		this.startLocation();
 	}
 
+	/** Pauses `sqb location serve` where it is, so it takes no work and reports nothing; unlike a restart, `thawLocation` carries on without publishing again. */
+	freezeLocation(): void {
+		this.locationChild!.kill('SIGSTOP');
+	}
+
+	/** Lets a frozen `sqb location serve` carry on. */
+	thawLocation(): void {
+		this.locationChild!.kill('SIGCONT');
+	}
+
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);

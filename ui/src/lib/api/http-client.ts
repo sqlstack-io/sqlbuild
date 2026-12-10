@@ -760,21 +760,23 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			return requireRun(scope, body.run_id);
 		},
 		/**
-		 * Queues the plan, then waits for the location's summary: changed models in full and the large sections counted.
+		 * Queues the plan, or follows this person's plan of the same command still under way, then waits for the location's
+		 * summary: changed models in full and the large sections counted.
 		 * The first page of each large section loads with it; a plan the location could not make is a result, not a throw.
 		 */
 		async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
-			const requestId = newRequestId();
 			const job = options.job && { job_key: options.job.jobKey, select: options.job.select, exclude: options.job.exclude };
 			const asked = await http.POST('/api/control/locations/{location_id}/targets/{target}/plans', {
-				body: { request_id: requestId, command, fresh: options.fresh ?? false, ...(job ? { job } : {}) },
+				body: { request_id: newRequestId(), command, fresh: options.fresh ?? false, ...(job ? { job } : {}) },
 				params: { path, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
 			});
 			if (asked.response.status === 401) onUnauthorized();
 			if (asked.response.status === 400) return { plan: null, error: errorText(asked.error, asked.response) };
-			if (!asked.response.ok) throw new ApiError(errorText(asked.error, asked.response), asked.response.status);
+			if (!asked.data) throw new ApiError(errorText(asked.error, asked.response), asked.response.status);
+			// The server may answer with the plan of the same command this person left under way, which the page then follows.
+			const requestId = asked.data.request_id;
 			for (;;) {
 				await new Promise((resolve) => setTimeout(resolve, PLAN_POLL_MS));
 				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/summary', {
