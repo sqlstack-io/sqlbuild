@@ -1,10 +1,28 @@
-//! A claimed local worker without a child process, for supervision bookkeeping.
+//! Run claims and claimed local workers without a child process, for supervision bookkeeping and the invocations workers start.
+
+use sqlbuild_orchestration::runs::models::RunClaim;
 
 use crate::workers::models::ClaimedWorker;
 
 /// A claimed worker that leads process group `group`, registered as a launch registers it.
 pub(super) fn worker_leading(group: u32) -> ClaimedWorker {
-    let claim = serde_json::from_value(serde_json::json!({
+    let claim: RunClaim = run_claim(&serde_json::json!({}));
+    crate::dev_stop::main::stop_switch::stop_switch().register_group(group);
+    ClaimedWorker {
+        claim,
+        child: None,
+        stopping: None,
+        exit: None,
+        launch_failure: None,
+        recovered: false,
+        forced: false,
+        group: Some(group),
+    }
+}
+
+/// A claim of job `orders`, with `request`'s fields set on its run request.
+pub(super) fn run_claim(request: &serde_json::Value) -> RunClaim {
+    let mut claim: serde_json::Value = serde_json::json!({
         "claim_id": "00000000-0000-0000-0000-000000000001",
         "request": {
             "run_id": "00000000-0000-0000-0000-000000000002",
@@ -26,17 +44,15 @@ pub(super) fn worker_leading(group: u32) -> ClaimedWorker {
             "write_set": ["model:orders"],
             "settings": {}
         }
-    }))
-    .expect("a run claim");
-    crate::dev_stop::main::stop_switch::stop_switch().register_group(group);
-    ClaimedWorker {
-        claim,
-        child: None,
-        stopping: None,
-        exit: None,
-        launch_failure: None,
-        recovered: false,
-        forced: false,
-        group: Some(group),
-    }
+    });
+    claim["request"]
+        .as_object_mut()
+        .expect("the request is an object")
+        .extend(
+            request
+                .as_object()
+                .expect("the changes are an object")
+                .clone(),
+        );
+    serde_json::from_value(claim).expect("a run claim")
 }

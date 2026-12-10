@@ -458,6 +458,9 @@ projected AS (
             THEN {integration_run_id} END
             AS integration_run_id,
         CASE WHEN {valid_context}
+            THEN {integration_group_run_id} END
+            AS integration_group_run_id,
+        CASE WHEN {valid_context}
             THEN {integration_retry} END
             AS integration_retry,
         context.recall_filter_active,
@@ -513,6 +516,7 @@ SELECT
     integration,
     integration_job,
     integration_run_id,
+    integration_group_run_id,
     integration_retry,
     recall_filter_active,
     last_heartbeat_at
@@ -533,6 +537,11 @@ FROM projected",
         integration_run_id = json_field(
             postgres,
             ("context.external_context", "integration.run_id"),
+            ""
+        ),
+        integration_group_run_id = json_field(
+            postgres,
+            ("context.external_context", "integration.group_run_id"),
             ""
         ),
         integration_retry = json_field(
