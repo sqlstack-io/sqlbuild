@@ -3,18 +3,42 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{
-    GroupRunStart, JobGroupContext, JobGroupRun, MemberAttemptLink, MemberAttemptRow, RunOrigin,
-    UnreadableMember,
+    JobGroupContext, JobGroupRun, RunOrigin, RunRequest, RunRetry, UnreadableMember,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
+
+/// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
+#[derive(Debug, Deserialize)]
+struct GroupRunStart {
+    request_json: RunRequest,
+    queued_at: DateTime<Utc>,
+    scheduled_for: Option<DateTime<Utc>>,
+}
+
+/// One member attempt in a group run, superseded or not, and the attempt it reruns: enough to tell whether a person started it.
+#[derive(Debug, Deserialize)]
+struct MemberAttemptLink {
+    run_id: Uuid,
+    #[serde(default)]
+    rerun_of_run_id: Option<Uuid>,
+    #[serde(default)]
+    retry: Option<RunRetry>,
+}
+
+/// A member attempt's stored request, read only for its links.
+#[derive(Debug, Deserialize)]
+struct MemberAttemptRow {
+    request_json: MemberAttemptLink,
+}
 
 pub(crate) async fn load_group(
     transaction: ControlTransaction,
