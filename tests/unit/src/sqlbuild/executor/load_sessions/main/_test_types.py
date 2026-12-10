@@ -30,3 +30,17 @@ class LoadSessionTagsTestCase:
     description: str
     # The tags every statement SQLLoad's threads send names.
     expected_tags: dict[str, str]
+
+
+@dataclass(frozen=True)
+class InPlaceLoadTestCase:
+    description: str
+    # The Snowflake connection's `load_method`, with `ENDPOINT` for the stub bucket's URL;
+    # `None` when it has none.
+    load_method: dict[str, str] | None
+    # Text the plan shows, statements sent, and statements never sent.
+    expected_plan: tuple[str, ...]
+    expected_sent: tuple[str, ...]
+    expected_unsent: tuple[str, ...]
+    # Text of the error the load fails with; empty when it loads.
+    expected_error: str

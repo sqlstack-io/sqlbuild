@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from sqlbuild._native import resolve_adapter, run_sqlload_project
+from sqlbuild._native import plan_sqlload_project, resolve_adapter, run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapter.contract.models import QueryResult
@@ -18,13 +19,16 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
+    InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
     UnsupportedAdapterTestCase,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
+    RecordingSnowflake,
     committed_totals,
     load_errors,
+    stub_bucket,
 )
 
 _PROJECT_HEAD: str = """
@@ -46,6 +50,37 @@ path = "{name}/"
 format = "csv"
 write_strategy = "append"
 """
+_LAKE_PROJECT: str = """
+default_target = "dev"
+
+[connections.lake]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "{endpoint}"
+access_key_id = "test"
+secret_access_key = "test"
+
+[targets.dev]
+connection = "warehouse"
+loader_schema = "RAW"
+
+[sources.orders]
+kind = "files"
+connection = "lake"
+path = "src/"
+format = "csv"
+write_strategy = "append"
+"""
+_EXISTING_STAGE: dict[str, str] = {
+    "type": "external_stage",
+    "url": "s3://lake-bucket/",
+    "name": "DB.RAW.LAKE_STAGE",
+    "region": "us-east-1",
+    "endpoint": "ENDPOINT",
+}
+_PUT: str = "PUT 'file://"
+_FROM_STAGE: str = "FROM @DB.RAW.LAKE_STAGE/src/"
 _PROJECT: str = """
 default_target = "dev"
 
@@ -218,3 +253,88 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
     assert '"error":null' in report.replace(" ", ""), report
     assert {thread for thread, _ in seen} - {threading.get_ident()}
     assert all(tags == test_case.expected_tags for _, tags in seen)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InPlaceLoadTestCase(
+            description="an existing stage over the files: the plan shows the in-place route and "
+            "Snowflake COPYs them from the stage, with nothing put",
+            load_method=_EXISTING_STAGE,
+            expected_plan=(
+                "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
+                "(nothing through the loader)",
+            ),
+            expected_sent=(_FROM_STAGE,),
+            expected_unsent=(_PUT,),
+            expected_error="",
+        ),
+        InPlaceLoadTestCase(
+            description="no load_method: SQLLoad reads the files and puts them on the user stage",
+            load_method=None,
+            expected_plan=("2 new of 2 files",),
+            expected_sent=(_PUT,),
+            expected_unsent=(_FROM_STAGE,),
+            expected_error="",
+        ),
+        InPlaceLoadTestCase(
+            description="a stage SQLLoad would create: refused, as a build's session only uses "
+            "an existing one",
+            load_method={
+                "type": "external_stage",
+                "url": "s3://lake-bucket/",
+                "storage_integration": "LAKE_INT",
+            },
+            expected_plan=(),
+            expected_sent=(),
+            expected_unsent=(_FROM_STAGE, _PUT),
+            expected_error="only external_stage with the name of an existing stage",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then_they_take_its_route(
+    test_case: InPlaceLoadTestCase,
+) -> None:
+    adapter: RecordingSnowflake = RecordingSnowflake()
+    with stub_bucket(
+        {"src/1.csv": "id,amount\n1,10\n2,20\n", "src/2.csv": "id,amount\n3,30\n"}
+    ) as endpoint:
+        load_method: str | None = (
+            None
+            if test_case.load_method is None
+            else json.dumps(test_case.load_method).replace("ENDPOINT", endpoint)
+        )
+        sessions: dict[str, dict[str, object]] = load_sessions(
+            session="warehouse",
+            adapter=adapter,  # type: ignore[arg-type]
+            connection_config={}
+            if load_method is None
+            else {"load_method": json.loads(load_method)},
+            base_connection=None,
+            database="DB",
+        )
+        project: str = _LAKE_PROJECT.format(endpoint=endpoint)
+        lines: list[str] = []
+        error: str = ""
+        try:
+            lines = json.loads(
+                plan_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+            )["lines"]
+            _ = run_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+        except RuntimeError as failure:
+            error = str(failure)
+
+    plan: str = "\n".join(lines)
+    assert [text for text in test_case.expected_plan if text not in plan] == [], plan
+    assert [
+        text for text in test_case.expected_sent if not any(text in sql for sql in adapter.sent)
+    ] == [], adapter.sent
+    assert [
+        text for text in test_case.expected_unsent if any(text in sql for sql in adapter.sent)
+    ] == [], adapter.sent
+    assert (test_case.expected_error in error, bool(error)) == (
+        True,
+        bool(test_case.expected_error),
+    ), error
