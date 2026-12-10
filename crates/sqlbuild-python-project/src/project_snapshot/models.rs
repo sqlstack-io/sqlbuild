@@ -268,6 +268,8 @@ pub struct WorkerBuild {
     taken_over: Mutex<BTreeMap<Uuid, Option<String>>>,
     /// Statements the run sent without its tag, after the warehouse rejected the tag.
     untagged_statements: AtomicU32,
+    /// The highest untagged count the server has confirmed.
+    untagged_confirmed: AtomicU32,
 }
 
 impl WorkerBuild {
@@ -298,6 +300,7 @@ impl WorkerBuild {
             lost_statements: LostStatements::default(),
             taken_over: Mutex::default(),
             untagged_statements: AtomicU32::new(0),
+            untagged_confirmed: AtomicU32::new(0),
         });
         worker.get().with_owner(worker.py(), |owner| {
             start_output_upload(&owner.client, (owner.grace, owner.session.control_lost()))
@@ -535,17 +538,19 @@ impl WorkerBuild {
         Ok(Bound::new(py, UntaggedStatements::new(Arc::clone(self)))?.into_any())
     }
 
-    /// Count a statement the run is about to send without its tag, confirming the count with the server each time it doubles, before the statement goes; a run taking over its nodes needs to know of any.
+    /// Count a statement the run is about to send without its tag, confirming the count with the server before the statement goes until one is confirmed, then each time it doubles; a run taking over its nodes needs to know of any.
     pub fn untagged_statement_sent(&self, py: Python<'_>) -> PyResult<()> {
         let count: u32 = self.untagged_statements.fetch_add(1, Ordering::AcqRel) + 1;
-        if !count.is_power_of_two() {
+        if !count.is_power_of_two() && self.untagged_confirmed.load(Ordering::Acquire) > 0 {
             return Ok(());
         }
         self.worker.bind(py).get().change(
             py,
             &format!("untagged-statements/{count}"),
             RunChange::UntaggedStatements { count },
-        )
+        )?;
+        self.untagged_confirmed.fetch_max(count, Ordering::AcqRel);
+        Ok(())
     }
 
     /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015`, make that the run's reason, and raise, which stops the build.
@@ -587,7 +592,7 @@ impl WorkerBuild {
                         ..Completion::of(NodeOutcome::Failed)
                     },
                 )?;
-                self.refuse(&message)?;
+                self.refuse(&format!("{message} ({LOST_RUN_STATEMENTS_CODE})"))?;
                 return Err(PyRuntimeError::new_err(message));
             }
         }
