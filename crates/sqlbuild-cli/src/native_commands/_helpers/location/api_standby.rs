@@ -8,7 +8,7 @@ use sqlbuild_orchestration::health::main::control_cause::control_cause;
 use sqlbuild_orchestration::health::main::control_target::control_target;
 use sqlbuild_orchestration::health::models::ServerHealth;
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
@@ -55,19 +55,19 @@ pub(crate) async fn start_standby(
     Ok(ApiStandby { listener, end })
 }
 
-/// Open and migrate the server's store, retrying while the database can't be reached and recording why in `health`.
+/// Open and migrate the server's store with a pool of `pool`, retrying while the database can't be reached and recording why in `health`.
 pub(crate) async fn open_store_waiting(
     namespace: &Namespace,
     server: &ServerSection,
-    health: &ServerHealth,
+    (health, pool): (&ServerHealth, ControlPool),
 ) -> Result<ControlStore, ControlError> {
     let url = control_database(namespace, &control_database_variable(namespace, server))?;
-    let target = control_target(&url);
+    let target = control_target(&url, pool.connections);
     health.set_target(target.clone());
     drop(write_output(&[(Stream::Stderr, OPENING_STORE)]));
     let mut wait = STORE_RETRY_FIRST;
     loop {
-        let error = match open_migrated_store(&url).await {
+        let error = match open_migrated_store(&url, pool).await {
             Ok(store) => {
                 drop(write_output(&[(Stream::Stderr, STORE_READY)]));
                 return Ok(store);

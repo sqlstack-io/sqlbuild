@@ -1,0 +1,55 @@
+//! A PostgreSQL pool held to the server's session limits, and the connections its database allows a server.
+
+use std::time::Duration;
+
+use sqlx_core::connection::Connection;
+
+use crate::store::constants::{
+    AVAILABLE_CONNECTIONS_SQL, IDLE_IN_TRANSACTION_TIMEOUT, POOL_WAIT_SECONDS, STATEMENT_TIMEOUT,
+};
+use crate::store::errors::ControlError;
+
+/// A pool of up to `connections` sessions at `url`, each held to the server's limits.
+pub(crate) async fn postgres_pool(
+    url: &str,
+    connections: u32,
+) -> Result<sqlx_postgres::PgPool, ControlError> {
+    Ok(sqlx_postgres::PgPoolOptions::new()
+        .max_connections(connections)
+        .acquire_timeout(Duration::from_secs(POOL_WAIT_SECONDS))
+        .after_connect(|connection, _| Box::pin(set_session_limits(connection)))
+        .connect(url)
+        .await?)
+}
+
+/// The database's `max_connections`, and how many of them it leaves to clients that aren't superusers, read on a connection of its own that is closed at once.
+pub(crate) async fn available_connections(url: &str) -> Result<(u32, u32), ControlError> {
+    let mut connection = sqlx_postgres::PgConnection::connect(url).await?;
+    let (most, available): (i32, i32) = sqlx_core::query_as::query_as(AVAILABLE_CONNECTIONS_SQL)
+        .fetch_one(&mut connection)
+        .await?;
+    connection.close().await?;
+    Ok((
+        u32::try_from(most).unwrap_or_default(),
+        u32::try_from(available).unwrap_or_default(),
+    ))
+}
+
+/// Hold a new session to the statement and idle-in-transaction limits, so a stuck task never keeps a statement running or a transaction open.
+async fn set_session_limits(
+    connection: &mut sqlx_postgres::PgConnection,
+) -> Result<(), sqlx_core::Error> {
+    for (setting, limit) in [
+        ("statement_timeout", STATEMENT_TIMEOUT),
+        (
+            "idle_in_transaction_session_timeout",
+            IDLE_IN_TRANSACTION_TIMEOUT,
+        ),
+    ] {
+        let statement = format!("SET {setting} = {}", limit.as_millis());
+        sqlx_core::query::query(&statement)
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
+}

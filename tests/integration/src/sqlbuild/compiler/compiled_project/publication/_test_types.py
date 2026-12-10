@@ -1377,6 +1377,16 @@ class ServerOutageTestCase:
 
 
 @dataclass(frozen=True)
+class ServerPoolSizeTestCase:
+    """A server's set control database pool size and how its start-up ends."""
+
+    description: str
+    database_connections: int
+    expected_exit_code: int
+    expected_message: str
+
+
+@dataclass(frozen=True)
 class RuntimeSinkTestCase:
     """A location interpreter's sinks and what it says each delivered."""
 
