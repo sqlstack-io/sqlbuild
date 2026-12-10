@@ -31,23 +31,40 @@
 	const LIVE: Record<RunNode['status'], string> = { success: 'ok', warn: 'warn', failed: 'fail', running: 'run', skipped: 'skip', pending: 'wait', not_run: 'notrun', cancelled: 'notrun' };
 	const catalogByKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	/** Each run node's catalog node, kept while the run node (kept as one object while it doesn't change) and its catalog node are the same. */
-	const made = new WeakMap<RunNode, { from: CatalogNode; node: CatalogNode }>();
+	const made = new WeakMap<RunNode, { from: CatalogNode; upstream: readonly string[]; node: CatalogNode }>();
+	/**
+	 * Each node's upstream in this run, from the run's own lineage once it is read: a managed source reads what
+	 * its loader reads, which the catalog lists under the loader, a node the run doesn't hold.
+	 */
+	const runUpstream = $derived.by(() => {
+		if (!view.edgesKnown) return null;
+		const into = new Map<string, string[]>();
+		for (const e of view.edges) {
+			const known = into.get(e.to);
+			if (known) known.push(e.from);
+			else into.set(e.to, [e.from]);
+		}
+		return into;
+	});
+	const NO_UPSTREAM: string[] = [];
 	/** The run's nodes as catalog nodes, with this run's outcome as their status: whether they are stale now is Lineage's question, not the run's. */
 	const runCatalog = $derived.by((): CatalogNode[] => {
 		const byKey = catalogByKey;
 		const keep = narrowed;
+		const ups = runUpstream;
 		const out: CatalogNode[] = [];
 		for (const r of view.currentNodes) {
 			if (keep && !keep.has(r.nodeKey)) continue;
 			const c = byKey.get(r.nodeKey);
 			if (!c) continue;
+			const upstream = ups ? (ups.get(r.nodeKey) ?? NO_UPSTREAM) : c.upstream;
 			const had = made.get(r);
-			if (had?.from === c) {
+			if (had?.from === c && had.upstream === upstream) {
 				out.push(had.node);
 				continue;
 			}
-			const node: CatalogNode = { ...c, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
-			made.set(r, { from: c, node });
+			const node: CatalogNode = { ...c, upstream, liveStatus: LIVE[r.status] as CatalogNode['liveStatus'], status: null, stale: [], lastBuild: r.endedAt ? { ...(c.lastBuild ?? { fingerprintRunId: r.runId, runId: r.runId, jobKey: r.jobKey, fingerprint: '' }), builtAt: r.endedAt } : c.lastBuild };
+			made.set(r, { from: c, upstream, node });
 			out.push(node);
 		}
 		return out;

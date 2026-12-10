@@ -14,12 +14,15 @@ use crate::runs::_helpers::lifecycle::reason_codes::reason_codes;
 use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 
+use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
     RunEdgeRecord, RunFamily, RunKind, RunListing, RunNodeChanges, RunNodeRecord, RunNodesRecord,
     RunRecord, RunStatus, UnreadableRun,
 };
 use crate::runs::types::RunsListing;
+use crate::snapshots::constants::SOURCE_NODE_KIND;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
+use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
@@ -336,7 +339,7 @@ pub(crate) async fn node_changes_in(
     ))
 }
 
-/// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to.
+/// Edges between the nodes of the run and its member runs, from the snapshot each was pinned to. A run holds a managed source and its loader as one node, the source, as `sqb dag` draws them: the source reads what its loader reads, and a node reading a loader reads the run's sources that loader writes.
 pub(crate) async fn run_edges_in(
     mut transaction: ControlTransaction,
     run_id: Uuid,
@@ -347,18 +350,55 @@ pub(crate) async fn run_edges_in(
     for (snapshot_id, keys) in by_snapshot {
         let nodes;
         (transaction, nodes) = read_snapshot_nodes(transaction, snapshot_id, &keys).await?;
+        let deps = |node: &SnapshotNode| -> Vec<String> {
+            match node.definition.get("deps") {
+                Some(Value::Array(deps)) => deps
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect(),
+                _ => Vec::new(),
+            }
+        };
+        let mut writers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (key, node) in nodes
+            .iter()
+            .filter(|(_, node)| node.kind == SOURCE_NODE_KIND)
+        {
+            for loader in deps(node)
+                .into_iter()
+                .filter(|dep| dep.starts_with(LOADER_KEY_PREFIX))
+            {
+                writers.entry(loader).or_default().insert(key.clone());
+            }
+        }
+        let loaders;
+        (transaction, loaders) =
+            read_snapshot_nodes(transaction, snapshot_id, &writers.keys().cloned().collect())
+                .await?;
         for (to, node) in &nodes {
-            let Some(Value::Array(deps)) = node.definition.get("deps") else {
-                continue;
-            };
-            let from = deps.iter().filter_map(Value::as_str);
-            edges.extend(
-                from.filter(|from| keys.contains(*from))
-                    .map(|from| RunEdgeRecord {
-                        from: from.into(),
+            let read = deps(node).into_iter().flat_map(|dep| {
+                let own = writers
+                    .get(&dep)
+                    .is_some_and(|sources| sources.contains(to));
+                match loaders.get(&dep) {
+                    Some(loader) if own => deps(loader),
+                    _ => vec![dep],
+                }
+            });
+            for from in read {
+                let run_nodes: Vec<String> = if keys.contains(&from) {
+                    vec![from]
+                } else {
+                    writers.get(&from).into_iter().flatten().cloned().collect()
+                };
+                edges.extend(run_nodes.into_iter().filter(|from| from != to).map(|from| {
+                    RunEdgeRecord {
+                        from,
                         to: to.clone(),
-                    }),
-            );
+                    }
+                }));
+            }
         }
     }
     Ok((transaction, edges.into_iter().collect()))
