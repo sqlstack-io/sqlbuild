@@ -346,9 +346,9 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
     false
 }
 
-/// A server on a local port that answers `statuses` in turn, then `200`, each with `{"applied": true}`, and how many it answered.
+/// A server on a local port that answers `answers` in turn, then `200`, and how many it answered: an answer with a control database cause case carries the server's busy error body, any other `{"applied": true}`.
 pub(super) async fn answering_server(
-    statuses: &'static [u16],
+    answers: &'static [(u16, Option<&'static str>)],
 ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -358,11 +358,19 @@ pub(super) async fn answering_server(
     let counter = answered.clone();
     let application = axum::Router::new().fallback(move || {
         let seen = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let status = statuses.get(seen).copied().unwrap_or(200);
+        let (status, cause) = answers.get(seen).copied().unwrap_or((200, None));
         async move {
             (
                 axum::http::StatusCode::from_u16(status).expect("status"),
-                axum::Json(json!({ "applied": true })),
+                axum::Json(cause.map_or_else(
+                    || json!({ "applied": true }),
+                    |case| {
+                        json!({
+                            "error": "All 10 control database connections were busy for 30 s",
+                            "cause": { "case": case, "since": "2026-12-10T00:00:00Z" },
+                        })
+                    },
+                )),
             )
         }
     });
