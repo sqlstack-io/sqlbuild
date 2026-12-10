@@ -1,5 +1,7 @@
 //! Group membership and failure policy from the parent's publication; a retried member counts once, and a member whose stored request doesn't decode counts by its own columns.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
@@ -7,7 +9,8 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{
-    GroupRunStart, JobGroupContext, JobGroupRun, RunOrigin, UnreadableMember,
+    GroupRunStart, JobGroupContext, JobGroupRun, MemberAttemptLink, MemberAttemptRow, RunOrigin,
+    UnreadableMember,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -57,6 +60,11 @@ pub(crate) async fn load_group(
     } else {
         (transaction, None)
     };
+    let (transaction, started_by_person) = if started_for.is_some() {
+        started_by_person(transaction, parent_id).await?
+    } else {
+        (transaction, BTreeSet::new())
+    };
     Ok((
         transaction,
         JobGroupContext {
@@ -65,8 +73,42 @@ pub(crate) async fn load_group(
             unreadable,
             definitions,
             started_for,
+            started_by_person,
         },
     ))
+}
+
+/// The member attempts in group run `parent_id` that a person started: a person's retry, or an automatic retry that goes back to one. Superseded attempts count, as an automatic retry supersedes the attempt it retries; an attempt whose stored request doesn't decode starts nothing.
+async fn started_by_person(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let attempts: BTreeMap<Uuid, MemberAttemptLink> = rows
+        .into_iter()
+        .filter_map(|row| decode_row::<MemberAttemptRow>(row).ok())
+        .map(|row| (row.request_json.run_id, row.request_json))
+        .collect();
+    let by_person = attempts
+        .keys()
+        .copied()
+        .filter(|run_id| {
+            let mut attempt = &attempts[run_id];
+            while attempt.retry.is_some() {
+                let Some(earlier) = attempt.rerun_of_run_id.and_then(|id| attempts.get(&id)) else {
+                    return false;
+                };
+                attempt = earlier;
+            }
+            attempt.rerun_of_run_id.is_some()
+        })
+        .collect();
+    Ok((transaction, by_person))
 }
 
 /// When a schedule or sensor had the group run `run_id` start: the time its schedule tick was due, or failing that when it was queued, as a sensor's run is queued when the sensor asks for it. An automatic retry takes the time of the run it retries, so it keeps that run's deadlines; `None` for any other run, which a person started.

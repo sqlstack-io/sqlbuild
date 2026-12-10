@@ -1542,6 +1542,24 @@ pub(crate) struct JobGroupContext {
     pub(crate) definitions: crate::declarations::models::Definitions,
     /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
     pub(crate) started_for: Option<DateTime<Utc>>,
+    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
+    pub(crate) started_by_person: BTreeSet<Uuid>,
+}
+
+/// One member attempt in a group run, superseded or not, and the attempt it reruns: enough to tell whether a person started it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct MemberAttemptLink {
+    pub(crate) run_id: Uuid,
+    #[serde(default)]
+    pub(crate) rerun_of_run_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) retry: Option<RunRetry>,
+}
+
+/// A member attempt's stored request, read only for its links.
+#[derive(Debug, Deserialize)]
+pub(crate) struct MemberAttemptRow {
+    pub(crate) request_json: MemberAttemptLink,
 }
 
 impl JobGroupContext {

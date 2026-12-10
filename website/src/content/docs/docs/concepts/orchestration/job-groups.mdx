@@ -109,7 +109,8 @@ running, and every other member still waits for them.
   group without a schedule fails `sqb compile`.
 - Anything someone starts by hand ignores `start_by`, so the member waits for the jobs it reads from
   as usual. That covers a group run, a rerun of one, and a retry of the member inside a scheduled or
-  sensor run. An automatic retry of the run or the member keeps that run's deadline.
+  sensor run, along with its automatic retries. An automatic retry of the run, or of a member the
+  schedule or sensor started, keeps that run's deadline.
 - On a night the clocks change, `start_by` follows the same rule as a cron `schedule`: a time that
   occurs twice counts the second time, and a time the clocks skip counts the moment they skip it.
 - It needs `on_failure = "run"` for that member, set on the member or for the whole group. Any other

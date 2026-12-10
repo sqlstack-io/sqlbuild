@@ -421,44 +421,44 @@ pub(crate) async fn queue_start_by_group(
     .expect("start the group run")
 }
 
-/// When `member_rerun` is set, fail marts_job's attempt in the started group run `group` and queue its retry: `true` for its automatic retry, `false` for a person's.
+/// Retry marts_job in the started group run `group` once per entry of `member_rerun`, each after failing the attempt before it: `true` for an automatic retry, `false` for a person's.
 pub(crate) async fn rerun_start_by_member(
     store: &ControlStore,
     group: Uuid,
-    member_rerun: Option<bool>,
+    member_rerun: &'static [bool],
 ) {
-    crate::store::main::write::write(store, |mut transaction| async move {
-        for automatic in member_rerun.into_iter() {
+    crate::store::main::write::write(store, |transaction| async move {
+        let (mut transaction, rows) = crate::store::main::query::query(
+            transaction,
+            "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1 AND job_key='marts_job'",
+            vec![Parameter::Id(group)],
+        )
+        .await?;
+        let mut latest: RunRequest =
+            serde_json::from_value(rows[0]["request_json"].clone()).expect("member");
+        for (attempt, automatic) in (2u8..).zip(member_rerun.iter().copied()) {
             let now = transaction.now;
-            let rows;
-            (transaction, rows) = crate::store::main::query::query(
-                transaction,
-                "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1 AND job_key='marts_job'",
-                vec![Parameter::Id(group)],
-            )
-            .await?;
-            let first: RunRequest =
-                serde_json::from_value(rows[0]["request_json"].clone()).expect("member");
             (transaction, _) = crate::store::main::query::query(
                 transaction,
                 "UPDATE sqb_runs SET status='failed', ended_at=$1 WHERE run_id=$2",
-                vec![Parameter::Time(now), Parameter::Id(first.run_id)],
+                vec![Parameter::Time(now), Parameter::Id(latest.run_id)],
             )
             .await?;
             let again = RunRequest {
                 run_id: Uuid::now_v7(),
                 origin: RunOrigin::Rerun,
-                rerun_of_run_id: Some(first.run_id),
-                chain_run_id: Some(first.run_id),
+                rerun_of_run_id: Some(latest.run_id),
+                chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
                 retry: automatic.then_some(crate::runs::models::RunRetry {
                     attempt: 1,
                     not_before: now,
                 }),
-                member_attempt: Some(2),
-                ..first.clone()
+                member_attempt: Some(attempt),
+                ..latest.clone()
             };
             transaction =
                 crate::runs::main::requests::queue_run::queue_run(transaction, &again).await?;
+            latest = again;
         }
         Ok((transaction, ()))
     })
