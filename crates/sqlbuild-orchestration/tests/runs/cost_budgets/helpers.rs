@@ -249,7 +249,7 @@ async fn cancelling(
     costs.insert("cancel the group", cost);
 }
 
-/// The wide member fails on every node, then a person retries it and the scheduler admits the retry: `retry a member` and `admit a member retry`.
+/// The wide member fails on every node, then a person retries it and the scheduler passes over the group while the retry waits for a worker: `retry a member` and `advance a group with a queued member retry`.
 async fn retrying(
     store: &ControlStore,
     width: usize,
@@ -273,7 +273,7 @@ async fn retrying(
     costs.insert("retry a member", cost);
     renew(store, &started).await;
     let ((), cost) = measured(advance(store, &started)).await;
-    costs.insert("admit a member retry", cost);
+    costs.insert("advance a group with a queued member retry", cost);
 }
 
 /// A migrated store of `backend`.

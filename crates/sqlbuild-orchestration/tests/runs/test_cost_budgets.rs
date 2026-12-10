@@ -11,8 +11,8 @@ use crate::store::tests::store_test_types::Backend;
 
 /// The steps held to a budget. A step that grows with the group joins with the change that makes it flat.
 const STEPS: &[&str] = &[
-    "admit a member retry",
     "admit the group",
+    "advance a group with a queued member retry",
     "cancel a queued member",
     "cancel the group",
 ];
@@ -63,12 +63,6 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             "{}: every budgeted step is measured",
             test_case.description
         );
-        assert_eq!(
-            statements(&wide),
-            statements(&narrow),
-            "{}: each step issues the statements at 5,000 nodes it issues at 50",
-            test_case.description
-        );
         let slow: Vec<(&str, Duration)> = wide
             .iter()
             .map(|(step, cost)| (*step, cost.hold))
@@ -78,6 +72,12 @@ fn given_a_group_of_50_or_5000_nodes_when_each_step_runs_then_it_issues_the_same
             slow,
             Vec::<(&str, Duration)>::new(),
             "{}: no step holds the writer lock longer than a location's progress interval",
+            test_case.description
+        );
+        assert_eq!(
+            statements(&wide),
+            statements(&narrow),
+            "{}: each step issues the statements at 5,000 nodes it issues at 50",
             test_case.description
         );
         completed += 1;
