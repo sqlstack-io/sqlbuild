@@ -34,6 +34,7 @@ pub(crate) struct WorkerControl {
 pub(crate) struct FakeDocker {
     pub(crate) inspect: std::collections::VecDeque<u16>,
     pub(crate) create: std::collections::VecDeque<u16>,
+    pub(crate) start: std::collections::VecDeque<u16>,
     pub(crate) created: Option<serde_json::Value>,
     pub(crate) starts: usize,
     pub(crate) running: bool,
@@ -45,12 +46,14 @@ pub(crate) struct LaunchRetryTestCase {
     pub(crate) inspect: &'static [u16],
     /// What it answers the worker's create in turn, then 201; every create makes the container.
     pub(crate) create: &'static [u16],
+    /// What it answers the worker's start in turn, then 204; every start runs the container, as a start whose answer was lost does.
+    pub(crate) start: &'static [u16],
     /// The launcher's extra TOML, such as its `launch_retry` table.
     pub(crate) retry: &'static str,
     /// What the test does while the scheduler launches the run, such as playing the worker or cancelling.
     pub(crate) drive: fn(&LaunchHarness),
-    /// The run's status, reason code, recorded launch retries, and whether its container started.
-    pub(crate) expected_outcome: (&'static str, Option<&'static str>, i64, bool),
+    /// The run's status, reason code, recorded launch retries, its container's starts, and whether the container was left running.
+    pub(crate) expected_outcome: (&'static str, Option<&'static str>, i64, usize, bool),
 }
 
 /// A queued run the scheduler launches through a fake container API, and how the test reaches the control server, its database and the API's state.

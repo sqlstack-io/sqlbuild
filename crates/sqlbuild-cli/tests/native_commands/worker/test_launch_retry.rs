@@ -1,4 +1,4 @@
-//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, and a cancel ends a waiting launch at once.
+//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again.
 
 use crate::worker::helpers::{
     cancel_waiting_launch, finish_launched_run, launched_run, leave_launch,
@@ -16,39 +16,58 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             description: "one failed inspect of the location container, then the default retry launches it",
             inspect: &[500],
             create: &[],
+            start: &[],
             retry: "",
             drive: finish_launched_run,
-            expected_outcome: ("success", None, 1, true),
+            expected_outcome: ("success", None, 1, 1, false),
         },
         LaunchRetryTestCase {
             description: "an inspect that keeps failing ends the run unavailable after the attempt limit",
             inspect: &[500, 500, 500, 500, 500, 500],
             create: &[],
+            start: &[],
             retry: QUICK,
             drive: leave_launch,
-            expected_outcome: ("failed", Some("launcher_unavailable"), 2, false),
+            expected_outcome: ("failed", Some("launcher_unavailable"), 2, 0, false),
         },
         LaunchRetryTestCase {
             description: "a cancel while the launch waits ends the run cancelled without waiting out the delay",
             inspect: &[500],
             create: &[],
+            start: &[],
             retry: SLOW,
             drive: cancel_waiting_launch,
-            expected_outcome: ("cancelled", Some("cancelled"), 1, false),
+            expected_outcome: ("cancelled", Some("cancelled"), 1, 0, false),
         },
         LaunchRetryTestCase {
             description: "a create whose answer was lost finds its container on the retry and starts it",
             inspect: &[],
             create: &[500, 409],
+            start: &[],
             retry: QUICK,
             drive: finish_launched_run,
-            expected_outcome: ("success", None, 1, true),
+            expected_outcome: ("success", None, 1, 1, false),
+        },
+        LaunchRetryTestCase {
+            description: "a start whose answer was lost while its container started hands the worker to monitoring, so a cancel stops the container",
+            inspect: &[],
+            create: &[],
+            start: &[500],
+            retry: SLOW,
+            drive: cancel_waiting_launch,
+            expected_outcome: ("cancelled", Some("cancelled"), 1, 1, false),
         },
     ];
     for test_case in test_cases {
-        let (status, reason_code, retries, started) = launched_run(&test_case);
+        let (status, reason_code, retries, starts, left_running) = launched_run(&test_case);
         assert_eq!(
-            (status.as_str(), reason_code.as_deref(), retries, started),
+            (
+                status.as_str(),
+                reason_code.as_deref(),
+                retries,
+                starts,
+                left_running
+            ),
             test_case.expected_outcome,
             "{}",
             test_case.description

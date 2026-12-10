@@ -154,7 +154,7 @@ pub(in crate::workers) fn validate_configuration(
             )));
         }
         let retry = &location.launch_retry;
-        let below = |value: f64, floor: f64| value.is_nan() || value < floor;
+        let below = |value: f64, floor: f64| !value.is_finite() || value < floor;
         if retry.max_attempts < 1
             || below(retry.initial_delay_seconds, 0.0)
             || below(retry.backoff_multiplier, 1.0)
@@ -162,7 +162,7 @@ pub(in crate::workers) fn validate_configuration(
             || below(retry.max_elapsed_seconds, 0.0)
         {
             return Err(ControlError::Invalid(format!(
-                "launcher location '{}' launch_retry requires max_attempts of at least 1, non-negative delays and a backoff_multiplier of at least 1",
+                "launcher location '{}' launch_retry requires max_attempts of at least 1, finite non-negative delays and a finite backoff_multiplier of at least 1",
                 location.location
             )));
         }

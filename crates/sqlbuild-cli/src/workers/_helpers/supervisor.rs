@@ -107,7 +107,9 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     (now - last)
                         .to_std()
                         .is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
-                });
+                }) && worker
+                    .relaunched_at
+                    .is_none_or(|launched| launched.elapsed() > WORKER_SILENCE_LIMIT);
                 if (state.cancel_requested_at.is_some() || not_started || silent)
                     && worker.stopping.is_none()
                 {
@@ -390,7 +392,7 @@ impl Workers {
                                     {
                                         self.active.swap_remove(index);
                                     }
-                                    continue;
+                                    break;
                                 }
                                 LaunchFailure::Failed(error) => {
                                     worker.launch_failure = Some("docker_launch_failed");

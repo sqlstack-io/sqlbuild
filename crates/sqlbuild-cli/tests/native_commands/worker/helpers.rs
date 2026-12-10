@@ -416,8 +416,10 @@ pub(crate) async fn wait_for_worker_log(control: &mut TestControl, expected: &st
 /// The full sha256 image ID the run's snapshot pins.
 const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// How the run ended once the scheduler launched it through `test_case`'s container API and `test_case.drive` played its part: its status, its reason code, the launch retries it recorded, and whether its container started.
-pub(crate) fn launched_run(test_case: &LaunchRetryTestCase) -> (String, Option<String>, i64, bool) {
+/// How the run ended once the scheduler launched it through `test_case`'s container API and `test_case.drive` played its part: its status, its reason code, the launch retries it recorded, its container's starts, and whether the container was left running.
+pub(crate) fn launched_run(
+    test_case: &LaunchRetryTestCase,
+) -> (String, Option<String>, i64, usize, bool) {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -432,6 +434,7 @@ pub(crate) fn launched_run(test_case: &LaunchRetryTestCase) -> (String, Option<S
     let docker = Arc::new(Mutex::new(FakeDocker {
         inspect: test_case.inspect.iter().copied().collect(),
         create: test_case.create.iter().copied().collect(),
+        start: test_case.start.iter().copied().collect(),
         ..FakeDocker::default()
     }));
     let listener = runtime
@@ -487,8 +490,14 @@ pub(crate) fn launched_run(test_case: &LaunchRetryTestCase) -> (String, Option<S
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .expect("run outcome");
-    let started = docker.lock().expect("container API state").starts > 0;
-    (status, reason_code, retries(&connection, &run), started)
+    let docker = docker.lock().expect("container API state");
+    (
+        status,
+        reason_code,
+        retries(&connection, &run),
+        docker.starts,
+        docker.running,
+    )
 }
 
 /// A launch the test leaves to the scheduler.
@@ -626,7 +635,7 @@ async fn finish_as_worker(
     drop(session);
 }
 
-/// A Docker API that answers from `docker`'s state: the location container's inspect and the worker's create fail as told, and the worker container runs once started.
+/// A Docker API that answers from `docker`'s state: the location container's inspect and the worker's create and start fail as told, and the worker container runs once started.
 fn fake_docker(docker: Arc<Mutex<FakeDocker>>) -> axum::Router {
     axum::Router::new()
         .route("/_ping", get(|| async { "OK" }))
@@ -664,7 +673,7 @@ async fn start_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Status
     let mut docker = docker.lock().expect("container API state");
     docker.starts += 1;
     docker.running = docker.created.is_some();
-    StatusCode::NO_CONTENT
+    take(&mut docker.start, 204)
 }
 
 async fn kill_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
@@ -675,7 +684,8 @@ async fn kill_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusC
 async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Response {
     let docker = docker.lock().expect("container API state");
     let running = docker.running;
-    let status: &str = ["exited", "running"][usize::from(running)];
+    let status: &str =
+        ["created", "exited", "running"][usize::from(docker.starts > 0) + usize::from(running)];
     docker.created.clone().map_or_else(
         || StatusCode::NOT_FOUND.into_response(),
         |created| {

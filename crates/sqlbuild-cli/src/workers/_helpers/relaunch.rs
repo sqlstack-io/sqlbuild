@@ -12,7 +12,7 @@ use sqlbuild_orchestration::store::models::ControlStore;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end, terminal};
 use crate::workers::models::{
-    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, Workers,
+    ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, WorkerExit, Workers,
 };
 
 impl ClaimedWorker {
@@ -43,7 +43,10 @@ impl ClaimedWorker {
                 "the container API didn't answer {failed_attempts} launch attempts, so the worker never started: {}",
                 relaunch.reason
             );
-            self.relaunch = None;
+            if let Some(child) = self.child.as_mut() {
+                // A start whose answer was lost may have started the container anyway; stop it before its claims are released.
+                drop(child.kill().await);
+            }
             publish_end(
                 (store, lease, &self.claim),
                 None,
@@ -58,6 +61,7 @@ impl ClaimedWorker {
                 ),
             )
             .await?;
+            self.relaunch = None;
             drop(writeln!(
                 std::io::stderr().lock(),
                 "Worker launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
@@ -123,12 +127,20 @@ impl Workers {
         let Some(relaunch) = worker.relaunch.as_ref() else {
             return Ok(false);
         };
+        let Some(WorkerChild::Docker(child)) = &worker.child else {
+            return Ok(false);
+        };
+        // A start whose answer was lost may have started the container anyway: once it runs or ran, normal monitoring owns it, so a cancel stops it and its exit ends the run.
+        if let Ok(None | Some(WorkerExit::Code(_))) = child.try_wait().await {
+            worker.relaunch = None;
+            worker.relaunched_at = Some(Instant::now());
+            return Ok(false);
+        }
         if terminal(state.status) {
             worker.relaunch = None;
             return Ok(true);
         }
         if state.cancel_requested_at.is_some() {
-            worker.relaunch = None;
             publish_end(
                 (store, lease, &worker.claim),
                 None,
@@ -143,6 +155,7 @@ impl Workers {
                 ),
             )
             .await?;
+            worker.relaunch = None;
             return Ok(true);
         }
         if Instant::now() < relaunch.next_at {
@@ -156,9 +169,6 @@ impl Workers {
             return Err(ControlError::Invalid(
                 "a run waiting to launch has no Docker launcher for its location".into(),
             ));
-        };
-        let Some(WorkerChild::Docker(child)) = &worker.child else {
-            return Ok(false);
         };
         match child
             .launch((store, location), &worker.claim, &bearer, control_variable)
