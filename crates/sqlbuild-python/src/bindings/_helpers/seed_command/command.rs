@@ -462,8 +462,10 @@ fn own_tables_place(
             (&native_field(invocation, "connection_config")?, &adapter),
         )?
         .own_tables_place(&adapter, || {
-            Ok(runs_in_own_tables(SEED_COMMAND, (&adapter, pipeline))?
-                .then_some(RUN_HISTORY_TABLES))
+            Ok(
+                runs_in_own_tables(SEED_COMMAND, (&adapter, pipeline), false)?
+                    .then_some(RUN_HISTORY_TABLES),
+            )
         })?,
     )
 }

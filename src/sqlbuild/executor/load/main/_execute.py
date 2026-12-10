@@ -196,7 +196,7 @@ def _execute_source_load(
         reported: BaseException = (
             privilege_failure(
                 error=error,
-                connection_config=connection_config,
+                connection_config=runtime.loader_connection_config or connection_config,
                 table=destination_relation,
             )
             or error

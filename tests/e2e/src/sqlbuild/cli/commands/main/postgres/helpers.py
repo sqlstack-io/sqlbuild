@@ -1069,10 +1069,16 @@ def raw_notes(ctx):
 
 
 def build_loader_roles_project_files(
-    *, schema: str, config: dict[str, object], roles: tuple[str, str], loader_connection: str
+    *,
+    schemas: tuple[str, str],
+    config: dict[str, object],
+    roles: tuple[str, str],
+    loader_connection: str,
+    landing: Path,
 ) -> dict[str, str]:
-    """A Postgres project whose target builds as `roles[1]` and loads as `roles[0]`: a SQLLoad
-    loader, a self-managed loader and a model reading both."""
+    """A Postgres project building into `schemas[0]` as `roles[1]` and loading into `schemas[1]`:
+    a SQLLoad loader, a self-managed loader, a files load from `landing` and a model reading
+    the loaders."""
 
     loader, transformer = roles
 
@@ -1084,11 +1090,14 @@ def build_loader_roles_project_files(
 
     return {
         "sqlbuild_project.toml": (
-            'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n\n'
+            'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n'
+            'extra_paths = ["landing"]\n\n'
             f"[connections.transformer]\n{connection(transformer)}\n"
             f"[connections.loader]\n{connection(loader)}\n"
+            f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.as_posix()}"\n\n'
             f'[targets.dev]\nconnection = "transformer"\n{loader_connection}'
-            f'schema = "{schema}"\n\n[defaults]\nmaterialized = "table"\n'
+            f'schema = "{schemas[0]}"\nloader_schema = "{schemas[1]}"\n\n'
+            '[defaults]\nmaterialized = "table"\n'
         ),
         "sql/sources/raw.yml": (
             "sources:\n"
@@ -1096,6 +1105,14 @@ def build_loader_roles_project_files(
             "    columns:\n      - name: event_id\n        type: BIGINT\n"
             "  - name: raw_notes\n    description: Notes.\n    managed: true\n"
         ),
+        "sql/sources/shop.yml": (
+            "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+            "  path: orders/\n  format: csv\n  table_name: shop__orders\n"
+            "  write_strategy: replace\n"
+            "sources:\n  - name: shop__orders\n    description: Orders.\n"
+            "    columns:\n      - name: id\n        type: BIGINT\n"
+        ),
+        "landing/orders/orders.csv": "id\n1\n",
         "python/nodes/loaders/__init__.py": (
             "from .raw_events.loader import raw_events\nfrom .raw_notes.loader import raw_notes\n"
         ),
@@ -1110,27 +1127,32 @@ def build_loader_roles_project_files(
 
 
 def postgres_table_owners(
-    *, schema: str, config: dict[str, object], pattern: str = "%"
+    *, schemas: tuple[str, ...], config: dict[str, object], pattern: str = "%"
 ) -> dict[str, str]:
-    """The owner of each table in `schema` whose name is `LIKE pattern`."""
+    """The owner of each table in `schemas` whose name is `LIKE pattern`."""
 
+    listed: str = ", ".join(repr(schema) for schema in schemas)
     return {
         str(name): str(owner)
         for name, owner in fetch_postgres_rows(
             config=config,
             sql=(
-                "SELECT tablename, tableowner FROM pg_tables "
-                f"WHERE schemaname = '{schema}' AND tablename LIKE '{pattern}'"
+                "SELECT tablename, tableowner FROM pg_tables WHERE schemaname IN "
+                f"({listed}) AND tablename LIKE '{pattern}'"
             ),
         )
     }
 
 
 def create_loader_roles_warehouse(
-    *, schema: str, config: dict[str, object], roles: tuple[str, str]
+    *,
+    schemas: tuple[str, str],
+    config: dict[str, object],
+    roles: tuple[str, str],
+    loader_setup: str,
 ) -> None:
-    """Roles `roles` (loader, transformer) in a new `schema` both can create in, where the loader
-    owns `raw_events` as an earlier SQLLoad load left it (one row, no `event_kind` yet), and the
+    """Roles `roles` (loader, transformer) that may create schemas, the transformer's build schema
+    `schemas[0]`, then `loader_setup` run as the loader with `{raw}` naming `schemas[1]`; the
     transformer can read what the loader creates but not alter it."""
 
     loader, transformer = roles
@@ -1140,30 +1162,25 @@ def create_loader_roles_warehouse(
             f"CREATE ROLE {loader} LOGIN PASSWORD 'secret'; "
             f"CREATE ROLE {transformer} LOGIN PASSWORD 'secret'; "
             f"GRANT CREATE ON DATABASE {config['dbname']} TO {loader}, {transformer}; "
-            f"CREATE SCHEMA {schema}; "
-            f"GRANT USAGE, CREATE ON SCHEMA {schema} TO {loader}, {transformer}; "
-            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} IN SCHEMA {schema} "
-            f"GRANT SELECT ON TABLES TO {transformer}; "
-            f"SET ROLE {loader}; "
-            f"CREATE TABLE {schema}.raw_events (event_id BIGINT, _sqlload_load_id TEXT, "
-            "_sqlload_loaded_at TIMESTAMPTZ); "
-            f"INSERT INTO {schema}.raw_events VALUES (0, 'earlier', now()); "
-            "RESET ROLE"
+            f"CREATE SCHEMA {schemas[0]} AUTHORIZATION {transformer}; "
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT USAGE ON SCHEMAS TO {transformer}; "
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT SELECT ON TABLES TO {transformer}; "
+            f"SET ROLE {loader}; {loader_setup.format(raw=schemas[1])} RESET ROLE"
         ),
     )
 
 
 def drop_loader_roles_warehouse(
-    *, schema: str, config: dict[str, object], roles: tuple[str, str]
+    *, schemas: tuple[str, str], config: dict[str, object], roles: tuple[str, str]
 ) -> None:
-    """Drop `schema` and the roles `create_loader_roles_warehouse` made."""
+    """Drop `schemas` and the roles `create_loader_roles_warehouse` made."""
 
     loader, transformer = roles
     execute_postgres_sql(
         config=config,
         sql=(
-            f"DROP SCHEMA IF EXISTS {schema} CASCADE; "
-            f"DROP OWNED BY {loader}, {transformer}; "
+            f"DROP SCHEMA IF EXISTS {schemas[0]}, {schemas[1]} CASCADE; "
+            f"DROP OWNED BY {loader}; DROP OWNED BY {transformer}; "
             f"DROP ROLE IF EXISTS {loader}; DROP ROLE IF EXISTS {transformer}"
         ),
     )

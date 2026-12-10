@@ -11,9 +11,13 @@ from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS, SN
 
 
 def open_load_session(
-    *, adapter: BaseAdapter, connection_config: dict[str, object], base_connection: Any
+    *,
+    adapter: BaseAdapter,
+    connection_config: dict[str, object],
+    base_connection: Any,
+    table: str | None = None,
 ) -> LoadSession:
-    """A session of its own, in autocommit: a DuckDB cursor of `base_connection`, else a new one."""
+    """An autocommit session of its own whose refusals name `table`; on DuckDB, a cursor."""
     if adapter.adapter_name in DUCKDB_BACKED_ADAPTERS:
         raw_base: Any = getattr(base_connection, "raw_connection", base_connection)
         connection: Any = ObservedConnection(
@@ -27,4 +31,5 @@ def open_load_session(
         adapter=adapter,
         connection=connection,
         connection_config=connection_config,
+        table=table,
     )

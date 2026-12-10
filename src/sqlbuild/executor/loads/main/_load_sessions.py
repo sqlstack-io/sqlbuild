@@ -17,6 +17,7 @@ def load_sessions(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
+    table: str | None = None,
 ) -> dict[str, dict[str, object]]:
     """`session` as `run_sqlload_project` takes it: each table SQLLoad loads opens its own."""
 
@@ -30,6 +31,7 @@ def load_sessions(
             adapter=adapter,
             connection_config=connection_config,
             base_connection=base_connection,
+            table=table,
         )
 
     return {

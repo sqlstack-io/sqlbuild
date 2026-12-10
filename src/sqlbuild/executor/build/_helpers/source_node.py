@@ -87,7 +87,7 @@ def execute_build_source_node(
             use_color=runtime.use_color,
             providers=runtime.providers,
             result_store=result_store,
-            schema_prepared=schema_prepared,
+            schema_prepared=schema_prepared and runtime.loader_connection_config is None,
             project_relations=runtime.project_relations,
             loader_projects=runtime.loader_projects,
             loader_connection_config=(

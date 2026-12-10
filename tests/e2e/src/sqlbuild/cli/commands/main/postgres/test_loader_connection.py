@@ -21,21 +21,37 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
+_EARLIER_LOAD: str = (
+    "CREATE SCHEMA {raw}; "
+    "CREATE TABLE {raw}.raw_events (event_id BIGINT, _sqlload_load_id TEXT, "
+    "_sqlload_loaded_at TIMESTAMPTZ); "
+    "INSERT INTO {raw}.raw_events VALUES (0, 'earlier', now());"
+)
+_OWNERS: dict[str, int] = {
+    r"raw\_%": 0,
+    r"shop\_\_orders": 0,
+    r"\_sqlload%": 0,
+    r"event\_notes": 1,
+    r"\_sqlbuild%": 1,
+}
+
 
 @pytest.mark.parametrize(
     "test_case",
     [
         PostgresLoaderConnectionE2ETestCase(
+            description="the first build creates the raw schema and its tables as the loader",
+            loader_connection='loader_connection = "loader"\n',
+            expected_owner_roles=_OWNERS,
+            expected_rows=((1, 1), (2, 1)),
+        ),
+        PostgresLoaderConnectionE2ETestCase(
             description="a load adding a column to the loader's raw table alters it as the loader",
             loader_connection='loader_connection = "loader"\n',
-            expected_owner_roles={
-                r"raw\_%": 0,
-                r"\_sqlload%": 0,
-                r"event\_notes": 1,
-                r"\_sqlbuild%": 1,
-            },
+            loader_setup=_EARLIER_LOAD,
+            expected_owner_roles=_OWNERS,
             expected_rows=((0, 1), (1, 1), (2, 1)),
-        )
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -45,17 +61,24 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
     postgres_e2e_config: dict[str, object],
 ) -> None:
     schema: str = build_unique_schema_name(prefix="sqb_loader_roles")
+    schemas: tuple[str, str] = (schema, f"{schema}_raw")
     suffix: str = uuid.uuid4().hex[:8]
     roles: tuple[str, str] = (f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}")
-    create_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+    create_loader_roles_warehouse(
+        schemas=schemas,
+        config=postgres_e2e_config,
+        roles=roles,
+        loader_setup=test_case.loader_setup,
+    )
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="loader_roles",
         repo_files=build_loader_roles_project_files(
-            schema=schema,
+            schemas=schemas,
             config=postgres_e2e_config,
             roles=roles,
             loader_connection=test_case.loader_connection,
+            landing=tmp_path / "loader_roles" / "landing",
         ),
     )
 
@@ -67,16 +90,22 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
         owners: dict[str, set[str]] = {
             pattern: set(
                 postgres_table_owners(
-                    schema=schema, config=postgres_e2e_config, pattern=pattern
+                    schemas=schemas, config=postgres_e2e_config, pattern=pattern
                 ).values()
             )
             for pattern in test_case.expected_owner_roles
         }
+        raw_schema_owner: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config,
+            sql=(
+                f"SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = '{schemas[1]}'"
+            ),
+        )
         added_columns: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
             config=postgres_e2e_config,
             sql=(
                 "SELECT column_name FROM information_schema.columns WHERE "
-                f"table_schema = '{schema}' AND table_name = 'raw_events' "
+                f"table_schema = '{schemas[1]}' AND table_name = 'raw_events' "
                 "AND column_name = 'event_kind'"
             ),
         )
@@ -88,10 +117,11 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
         assert owners == {
             pattern: {roles[role]} for pattern, role in test_case.expected_owner_roles.items()
         }
+        assert raw_schema_owner == ((roles[0],),)
         assert added_columns == (("event_kind",),)
         assert rows == test_case.expected_rows
     finally:
-        drop_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+        drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
 
 
 @pytest.mark.parametrize(
@@ -100,6 +130,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
         PostgresLoaderConnectionE2ETestCase(
             description="the transformer can't add a column to the loader's raw table",
             loader_connection="",
+            loader_setup=_EARLIER_LOAD,
             expected_fragments=(
                 "must be owner of table raw_events",
                 "ADD COLUMN",
@@ -115,17 +146,24 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
     postgres_e2e_config: dict[str, object],
 ) -> None:
     schema: str = build_unique_schema_name(prefix="sqb_loader_roles")
+    schemas: tuple[str, str] = (schema, f"{schema}_raw")
     suffix: str = uuid.uuid4().hex[:8]
     roles: tuple[str, str] = (f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}")
-    create_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+    create_loader_roles_warehouse(
+        schemas=schemas,
+        config=postgres_e2e_config,
+        roles=roles,
+        loader_setup=test_case.loader_setup,
+    )
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="loader_roles",
         repo_files=build_loader_roles_project_files(
-            schema=schema,
+            schemas=schemas,
             config=postgres_e2e_config,
             roles=roles,
             loader_connection=test_case.loader_connection,
+            landing=tmp_path / "loader_roles" / "landing",
         ),
     )
 
@@ -137,9 +175,10 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
 
         assert result.returncode != 0, output
         assert all(fragment in output for fragment in test_case.expected_fragments), output
-        assert f"role: {roles[1]}" in output, output
+        assert f"user: {roles[1]}" in output, output
+        assert f"table: {schemas[1]}.raw_events" in output, output
     finally:
-        drop_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+        drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
 
 
 if __name__ == "__main__":
