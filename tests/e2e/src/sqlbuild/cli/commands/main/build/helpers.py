@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import re
 import signal
@@ -14,18 +15,22 @@ from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, NamedTuple
+from uuid import uuid4
 
 import duckdb
 
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DECLARED_ORDER_SOURCE_COLUMNS,
+    FAN_OUT_EXPORTS,
+    FAN_OUT_SLEEP_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
     ChangedFailedBuildOutcome,
     ChangedInFlightOutcome,
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
+    PythonFanOutBuild,
     WarehouseRoundTripE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -2808,3 +2813,304 @@ def declared_keys_project(tmp_path: Path, customer_rows: str, order_rows: str) -
             + "\n",
         },
     )
+
+
+_FAN_OUT_TIMELINE: str = (
+    "import threading\nimport time\nfrom pathlib import Path\n\n"
+    "_lock = threading.Lock()\n\n\n"
+    "def mark(name: str, event: str) -> None:\n"
+    "    with _lock, (Path(__file__).parents[2] / 'timeline.txt').open('a') as timeline:\n"
+    "        timeline.write(f'{name} {event} {time.monotonic()}\\n')\n"
+)
+
+
+def _fan_out_export(name: str, *, reads_model: bool) -> str:
+    """An export that marks its start and end, sleeps, logs once and runs one statement."""
+
+    return (
+        "import time\n"
+        "from python.nodes.timeline import mark\n"
+        + {
+            True: "from sqlbuild.refs import model\n",
+            False: "from python.nodes.orders.asset import load_orders\n",
+        }[reads_model]
+        + "from sqlbuild.assets import asset\n\n\n"
+        + {
+            True: '@asset(depends_on=model("orders"))\n',
+            False: "@asset(depends_on=[load_orders])\n",
+        }[reads_model]
+        + f"def {name}(ctx):\n"
+        f'    """Export orders as {name}."""\n'
+        f'    mark("{name}", "start")\n'
+        f"    time.sleep({FAN_OUT_SLEEP_SECONDS})\n"
+        f'    ctx.log.info("exporting {name}")\n'
+        f"    ctx.query(\"SELECT '{name}' AS exporter\")\n"
+        f'    mark("{name}", "end")\n'
+    )
+
+
+def _fan_out_files(*, reads_model: bool) -> dict[str, str]:
+    """A root, a SQL model or a Python asset, feeding the exports, and a follow-up of the first."""
+
+    root: dict[str, str] = {
+        True: {
+            "sql/models/orders.sql": (
+                "MODEL (description 'The orders every export reads.', materialized table);\n"
+                "SELECT 1 AS order_id\n"
+            )
+        },
+        False: {
+            "python/nodes/orders/asset.py": (
+                "from python.nodes.timeline import mark\n"
+                "from sqlbuild.assets import asset\n\n\n"
+                "@asset()\n"
+                "def load_orders(ctx):\n"
+                '    """Load the orders every export reads."""\n'
+                '    mark("orders", "start")\n'
+                '    mark("orders", "end")\n'
+            )
+        },
+    }[reads_model]
+    return {
+        "sqlbuild_project.toml": (
+            'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+            '[targets.dev]\nschema = "main"\n'
+        ),
+        "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+        **root,
+        **{
+            f"python/nodes/exports/{name}/asset.py": _fan_out_export(name, reads_model=reads_model)
+            for name in FAN_OUT_EXPORTS
+        },
+        "python/nodes/exports/notify/asset.py": (
+            "from python.nodes.exports.export_1.asset import export_1\n"
+            "from python.nodes.timeline import mark\n"
+            "from sqlbuild.assets import asset\n\n\n"
+            "@asset(depends_on=[export_1])\n"
+            "def notify_export_1(ctx):\n"
+            '    """Tell the shop the first export finished."""\n'
+            '    mark("notify_export_1", "start")\n'
+            '    mark("notify_export_1", "end")\n'
+        ),
+    }
+
+
+def _fan_out_intervals(timeline: str) -> dict[str, tuple[float, float]]:
+    """Each node's start and end, from the lines its function wrote."""
+
+    marks: dict[tuple[str, str], float] = {}
+    for line in timeline.splitlines():
+        name, event, at = line.split()
+        marks[(name, event)] = float(at)
+    names: set[str] = {name for name, _ in marks}
+    return {name: (marks[(name, "start")], marks[(name, "end")]) for name in names}
+
+
+def _most_at_once(intervals: dict[str, tuple[float, float]]) -> int:
+    """The most nodes running at one moment; one that ends as another starts does not overlap."""
+
+    events: list[tuple[float, int]] = sorted(
+        [(start, 1) for start, _ in intervals.values()]
+        + [(end, -1) for _, end in intervals.values()]
+    )
+    running: int = 0
+    most: int = 0
+    for _, change in events:
+        running += change
+        most = max(most, running)
+    return most
+
+
+def _recalled_exporters(project_dir: Path) -> list[tuple[str, str]]:
+    """Each recalled export statement's node, with the export its SQL names."""
+
+    with sqlite3.connect(project_dir / "logs" / "recall.sqlite3") as store:
+        rows: list[tuple[str, bytes]] = store.execute(
+            "SELECT s.resource_id, a.content FROM statements AS s "
+            "JOIN artifacts AS a ON a.statement_id = s.statement_id "
+            "WHERE a.content LIKE '%AS exporter'"
+        ).fetchall()
+    exporters: list[tuple[str, str]] = []
+    for resource_id, content in rows:
+        named: re.Match[str] | None = re.search(r"'(\w+)' AS exporter", bytes(content).decode())
+        assert named is not None, content
+        exporters.append((resource_id, f"asset:{named.group(1)}"))
+    return sorted(exporters)
+
+
+def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> PythonFanOutBuild:
+    """Build a root feeding the sleeping exports at `concurrency` and measure how they ran."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="shop", repo_files=_fan_out_files(reads_model=reads_model)
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", str(concurrency)),
+        project_dir=project_dir,
+    )
+    output: str = result.stdout + result.stderr
+    intervals: dict[str, tuple[float, float]] = _fan_out_intervals(
+        (project_dir / "timeline.txt").read_text()
+    )
+    exports: list[tuple[float, float]] = [intervals[name] for name in FAN_OUT_EXPORTS]
+    upstream_of: dict[str, str] = {
+        "notify_export_1": "export_1",
+        **{True: {}, False: dict.fromkeys(FAN_OUT_EXPORTS, "orders")}[reads_model],
+    }
+    return PythonFanOutBuild(
+        returncode=result.returncode,
+        output=output,
+        most_at_once=_most_at_once(intervals),
+        fan_out_seconds=max(end for _, end in exports) - min(start for start, _ in exports),
+        upstream_gaps={
+            name: intervals[name][0] - intervals[upstream][1]
+            for name, upstream in upstream_of.items()
+        },
+        logged_exporters=sorted(re.findall(r"asset\s+(\S+)\s+log\s+exporting (\S+)", output)),
+        recalled_exporters=_recalled_exporters(project_dir),
+    )
+
+
+_COMMENTS_PROJECT_TOML: str = dedent(
+    """
+    name = "comments_project"
+    adapter = "duckdb"
+
+    [connection]
+    database = "warehouse.duckdb"
+    """
+).strip()
+_COMMENTS_SEED_YAML: str = (
+    "seeds:\n"
+    "  - name: orders_raw\n"
+    "    description: Raw orders.\n"
+    "    columns:\n"
+    "      - name: id\n"
+    "        type: INTEGER\n"
+    "        description: Order id.\n"
+    "      - name: amount\n"
+    "        type: INTEGER\n"
+)
+
+
+def commented_incremental_sql(description: str, id_column: str) -> str:
+    """An incremental model over the `orders_raw` seed, declaring `id_column` before `amount`."""
+
+    return (
+        dedent(
+            f"""
+        MODEL (description "{description}",
+          materialized incremental,
+          incremental_strategy append,
+          cursor id,
+          cursor_type integer,
+          cursor_inputs (
+            orders_raw id,
+          ),
+          columns (
+            {id_column}
+            Amount (description "Amount in cents."),
+          ),
+        );
+
+        SELECT id, amount FROM __seed("orders_raw")
+        """
+        ).strip()
+        + "\n"
+    )
+
+
+def comments_project(tmp_path: Path, settings: str) -> Path:
+    """A DuckDB project with a described seed, view, table and incremental model."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="comments_project",
+        repo_files={
+            "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
+            "sql/seeds/schema.yml": _COMMENTS_SEED_YAML,
+            "sql/seeds/orders_raw.csv": "id,amount\n1,10\n2,20\n",
+            "sql/models/orders_view.sql": (
+                'MODEL (description "Orders as a view.", materialized view,'
+                ' columns (id (description "View id.")));\n\n'
+                'SELECT id FROM __seed("orders_raw")\n'
+            ),
+            "sql/models/orders_table.sql": (
+                'MODEL (description "Orders as a table.", materialized table);\n\n'
+                'SELECT id, amount FROM __seed("orders_raw")\n'
+            ),
+            "sql/models/orders_incremental.sql": commented_incremental_sql(
+                "Orders kept incrementally.", 'id (description "Incremental id."),'
+            ),
+        },
+    )
+
+
+def duckdb_relation_comments(project_dir: Path) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `main`, with its comment."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(
+        str(project_dir / "warehouse.duckdb"), read_only=True
+    )
+    try:
+        rows: list[tuple[str, str]] = connection.execute(
+            "SELECT table_name, comment FROM duckdb_tables()"
+            " WHERE schema_name = 'main' AND comment IS NOT NULL"
+            " UNION ALL SELECT view_name, comment FROM duckdb_views()"
+            " WHERE schema_name = 'main' AND NOT internal AND comment IS NOT NULL"
+            " UNION ALL SELECT table_name || '.' || column_name, comment FROM duckdb_columns()"
+            " WHERE schema_name = 'main' AND comment IS NOT NULL"
+        ).fetchall()
+    finally:
+        connection.close()
+    return dict(rows)
+
+
+def build_succeeds(project_dir: Path) -> None:
+    """Run `sqb build` and fail the test with its output unless it succeeds."""
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def recorded_microbatch_generation(db_path: Path) -> str:
+    """The one generation the microbatch ledger records."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql="SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches",
+    )
+    assert len(rows) == 1, rows
+    return str(rows[0][0])
+
+
+def rewind_orders_to_marker_release(db_path: Path) -> str:
+    """Leave `orders`' microbatch state as releases with a generation marker comment did.
+
+    Moves every ledger event to a fresh generation, puts that generation's marker in the table
+    comment, and drops the comments hash from recorded fingerprints; returns the generation.
+    """
+
+    generation: str = uuid4().hex
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    try:
+        connection.execute(
+            "UPDATE main._sqlbuild_microbatches SET physical_generation_id = ?", [generation]
+        )
+        connection.execute(f"COMMENT ON TABLE main.orders IS 'sqlbuild-generation:{generation}:'")
+        event_id: str
+        encoded: str
+        for event_id, encoded in connection.execute(
+            "SELECT event_id, metadata_json_b64 FROM main._sqlbuild_fingerprints"
+        ).fetchall():
+            metadata: dict[str, Any] = json.loads(base64.b64decode(encoded))
+            metadata.pop("comments_hash", None)
+            connection.execute(
+                "UPDATE main._sqlbuild_fingerprints SET metadata_json_b64 = ? WHERE event_id = ?",
+                [base64.b64encode(json.dumps(metadata).encode()).decode(), event_id],
+            )
+    finally:
+        connection.close()
+    return generation

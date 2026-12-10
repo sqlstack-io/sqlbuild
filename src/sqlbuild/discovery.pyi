@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import overload
 
 from sqlbuild.python_nodes.models import DiscoverDefinition
@@ -11,6 +11,6 @@ __all__ = ("Discovered", "Item", "discover", "get_discover_definition")
 def discover(function: Callable[..., object]) -> Callable[..., object]: ...
 @overload
 def discover(
-    *, name: str | None = None, check_every: str | None = None
+    *, name: str | None = None, check_every: str | None = None, targets: Sequence[str] = ()
 ) -> Callable[[Callable[..., object]], Callable[..., object]]: ...
 def get_discover_definition(function: Callable[..., object]) -> DiscoverDefinition | None: ...

@@ -8,6 +8,7 @@ import fcntl
 import fnmatch
 import gzip
 import hashlib
+import itertools
 import json
 import os
 import pty
@@ -3237,17 +3238,37 @@ BLOCKED_GROUP_WAREHOUSE: str = (
 
 
 def intended_skip_group_files(mode: str) -> dict[str, str]:
-    """A group whose feed member holds an asset that skips itself on purpose in `mode`, as a
-    production-only node does on another target, then loads and models rows behind it beside
-    events; orders and totals members read the gated model, and orders also reads events.
-    `all_job` builds every node at once, as one member would."""
-    gate: str = (
+    """A group whose feed member holds an asset that skips itself on purpose in `mode`, or with
+    mode `targets` is declared only for production while the worker runs on development, then
+    loads and models rows behind it beside events; orders and totals members read the gated
+    model, and orders also reads events. `all_job` builds every node at once, as one member
+    would."""
+    gate: str = {
+        "targets": (
+            "from sqlbuild.assets import asset\n\n\n"
+            '@asset(targets=["production"])\n'
+            "def gate_feed(ctx):\n"
+            '    """A feed that only production has."""\n'
+            '    raise AssertionError("gate_feed ran on a target it is not declared for")\n'
+        )
+    }.get(
+        mode,
         "from sqlbuild.assets import asset\n\n\n"
         "@asset\n"
         "def gate_feed(ctx):\n"
         '    """A feed that only production has."""\n'
-        f'    return ctx.skip(reason="production only", mode="{mode}")\n'
+        f'    return ctx.skip(reason="production only", mode="{mode}")\n',
     )
+    project: dict[str, str] = {
+        "targets": {
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\n'
+                '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+                '[targets.development]\nschema = "main"\n'
+                '[targets.production]\nschema = "prod"\n'
+            )
+        }
+    }.get(mode, {})
     loaders: str = (
         "from python.nodes.assets.gate_feed.asset import gate_feed\n"
         "from sqlbuild.loaders import loader\n\n\n"
@@ -3260,7 +3281,7 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
         '    """Three events."""\n'
         '    return [{"event_id": event_id} for event_id in range(3)]\n'
     )
-    return {
+    return project | {
         "python/nodes/assets/gate_feed/asset.py": gate,
         **node_module_files("python/nodes/loaders/feed.py", loaders),
         "sql/sources/raw.yml": (
@@ -4577,3 +4598,16 @@ def version_skip_alerts(group: BlockedGroup) -> list[dict[str, Any]]:
         "WHERE event_type='platform_version_skipped' ORDER BY storage_id",
     )
     return [json.loads(row[0])["platform"] for row in rows]
+
+
+def dag_edges_within(
+    project: Path, nodes: set[str], dag_keys: dict[str, str]
+) -> set[tuple[str, str]]:
+    """`sqb dag`'s edges between `nodes`, its keys renamed by `dag_keys`."""
+    result: subprocess.CompletedProcess[str] = run_sqb(project, "--no-color", "dag", "--json")
+    assert result.returncode == 0, result.stdout + result.stderr
+    edges: set[tuple[str, str]] = {
+        (dag_keys.get(edge["from_id"], edge["from_id"]), dag_keys.get(edge["to_id"], edge["to_id"]))
+        for edge in json.loads(result.stdout)["edges"]
+    }
+    return edges & set(itertools.product(nodes, nodes))

@@ -30,3 +30,6 @@ pub const GETTERS: &[GetterEntry] = &[GetterEntry {
     class: class_of::<MigrationStateInspection>,
     read: read_migration_state_inspection,
 }];
+
+/// Times migration discovery ordered the project's models and read their declarations.
+pub(crate) const MIGRATION_DISCOVERIES: &str = "migration_discoveries";

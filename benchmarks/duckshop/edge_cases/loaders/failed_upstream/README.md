@@ -24,8 +24,10 @@ function read the model, an asset and a check depend on it, and a loader and a f
 the asset. None of them may run. The unit test of `after_model` reads its fixtures, so it still runs.
 
 `join/` has the asset `combined_feed` read two assets, `first_feed` and `second_feed`. Setting
-`FIRST_FEED` or `SECOND_FEED` to `fail` fails that asset and to `skip` soft-skips it. A failure
-skips `combined_feed` with `upstream first_feed failed`, naming the first failure when both fail.
+`FIRST_FEED` or `SECOND_FEED` to `fail` fails that asset and to `skip` soft-skips it;
+`FIRST_FEED=fail_late` fails `first_feed` a second late. A failure skips `combined_feed` naming the
+failure recorded first: `first_feed` when both fail one at a time, and `second_feed` when the feeds
+run side by side and `first_feed` fails late.
 One soft skip beside a success still runs it; two soft skips soft-skip it with `upstream first_feed
 was not run`.
 

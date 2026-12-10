@@ -385,6 +385,8 @@ pub struct PythonPlanText {
     pub dependency_diff: Vec<String>,
     /// What the node now also waits on, or no longer, through its job and tag dependencies.
     pub wait_changes: Vec<String>,
+    /// Why the node will not run on the plan's target: it, or a node upstream of it, is not on it.
+    pub skip_reason: Option<String>,
 }
 
 /// One provider used by a selected Python surface.

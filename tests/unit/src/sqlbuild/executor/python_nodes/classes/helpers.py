@@ -136,6 +136,17 @@ def run_item(ctx: AssetContext) -> object:
     return skips.get(outcome, lambda: None)()
 
 
+def plain_step(name: str) -> Callable[[AssetContext], object]:
+    """A plain asset, not a discovered item, that runs as its probe says for `name`."""
+
+    def run_plain(ctx: AssetContext) -> object:
+        """Run one plain asset as its probe says."""
+
+        return cast(ItemProbe, ctx.vars["probe"]).step(name)
+
+    return run_plain
+
+
 def fail_item() -> object:
     """An item that raises."""
 
@@ -163,9 +174,10 @@ def item_graph(
     items: tuple[tuple[str, str, int | None, tuple[str, ...]], ...],
     *,
     never_discovered: str | None = None,
+    plain: tuple[str, ...] = (),
 ) -> PythonNodeGraph:
     """Nodes named by item, each `(name, set, max_parallel, parents)`; with `never_discovered`,
-    each is its set's placeholder failing with that discovery error."""
+    each is its set's placeholder failing with that discovery error. `plain` adds plain assets."""
 
     return build_python_node_graph(
         discovered_inputs=DiscoveredProjectInputs(
@@ -190,6 +202,16 @@ def item_graph(
                     },
                 )
                 for name, set_name, max_parallel, parents in items
+            )
+            + tuple(
+                DiscoveredAssetFunction(
+                    file_path=Path("/project/python/plain.py"),
+                    relative_path=Path("python/nodes/plain.py"),
+                    name=name,
+                    function=plain_step(name),
+                    depends_on=(),
+                )
+                for name in plain
             ),
         )
     )
@@ -201,8 +223,10 @@ def ignore_identity(*, identity: object, _target_name: str | None) -> None:
     del identity, _target_name
 
 
-def item_runtime(*, adapter: ItemPoolTestAdapter, probe: ItemProbe) -> PythonNodeRuntime:
-    """A runtime that persists nothing."""
+def item_runtime(
+    *, adapter: ItemPoolTestAdapter, probe: ItemProbe, concurrency: int = 1
+) -> PythonNodeRuntime:
+    """A runtime that persists nothing, running at `concurrency`."""
 
     return PythonNodeRuntime(
         adapter=adapter,
@@ -213,11 +237,12 @@ def item_runtime(*, adapter: ItemPoolTestAdapter, probe: ItemProbe) -> PythonNod
         vars={"probe": probe},
         is_reload=False,
         persist_node_results=False,
+        max_concurrency=concurrency,
     )
 
 
 def run_read_side(
-    *, graph: PythonNodeGraph, adapter: ItemPoolTestAdapter, probe: ItemProbe
+    *, graph: PythonNodeGraph, adapter: ItemPoolTestAdapter, probe: ItemProbe, concurrency: int = 1
 ) -> tuple[PythonNodeExecutionResult, ...]:
     """Every node through the read-side tracker."""
 
@@ -225,7 +250,7 @@ def run_read_side(
         python_graph=graph,
         verdicts=BuildVerdicts.for_python(graph),
         selected_python_names=frozenset(graph.nodes_by_name),
-        runtime=item_runtime(adapter=adapter, probe=probe),
+        runtime=item_runtime(adapter=adapter, probe=probe, concurrency=concurrency),
         identity_recorder=ignore_identity,
         on_node_complete=probe.report,
         on_asset_start=probe.start,
@@ -236,7 +261,7 @@ def run_read_side(
 
 
 def run_ingress(
-    *, graph: PythonNodeGraph, adapter: ItemPoolTestAdapter, probe: ItemProbe
+    *, graph: PythonNodeGraph, adapter: ItemPoolTestAdapter, probe: ItemProbe, concurrency: int = 1
 ) -> tuple[PythonNodeExecutionResult, ...]:
     """Every node through the ingress lifecycle scheduler."""
 
@@ -247,7 +272,7 @@ def run_ingress(
         loader_functions=(),
         source_map={},
         sql_stage_sources=(),
-        runtime=item_runtime(adapter=adapter, probe=probe),
+        runtime=item_runtime(adapter=adapter, probe=probe, concurrency=concurrency),
         callbacks=IngressCallbacks(
             on_node_complete=probe.report,
             on_asset_start=probe.start,

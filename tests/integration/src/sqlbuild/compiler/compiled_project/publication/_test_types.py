@@ -296,7 +296,7 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 class IntendedSkipGroupTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the feed member's gate skips itself: "hard" or "soft".
+    # How the feed member's gate skips itself: "hard", "soft", or "targets" off its targets.
     mode: str
     # The group's status once it ends.
     expected_group: str
@@ -1585,3 +1585,14 @@ class LostRunTakeoverTestCase:
     # The job the next run runs: the lost run's own, or one selecting only the model, which
     # loads its source without selecting it.
     next_job: str = "annual_orders_job"
+
+
+@dataclass(frozen=True)
+class RunEdgesTestCase:
+    description: str
+    worker: WorkerExecutionTestCase
+    # `sqb dag` keys a run holds under another name: an intermediate loader as the source it writes,
+    # and a node's items by each item. A check is a row of the node it checks, with no edges.
+    dag_keys: dict[str, str]
+    # The run's lineage as (upstream, downstream) node keys.
+    expected_edges: list[tuple[str, str]]

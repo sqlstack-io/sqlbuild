@@ -3,6 +3,7 @@
 use crate::semantic_shapes::main::declared_types::declared_types;
 use crate::semantic_shapes::main::function_names::function_names;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
@@ -15,6 +16,9 @@ use crate::analysis::main::schema_validations::schema_validations;
 use crate::analysis::models::BindingPositions;
 use crate::analysis::models::SchemaRequestParts;
 use crate::analysis_session::main::infer_native_query_columns::infer_native_query_columns;
+use crate::graph::models::NativeProjectGraph;
+use crate::group_plan::constants::PROJECT_SHAPE_BUILDS;
+use crate::group_plan::main::group_shared::group_shared;
 use crate::semantic_shapes::_helpers::shapes::model_inputs;
 use crate::semantic_shapes::_helpers::shapes::project_shapes;
 use crate::semantic_shapes::_helpers::shapes::published_shape;
@@ -27,12 +31,14 @@ use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_base::records::main::fields::by_attribute::by_attribute;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::attachments::main::analysis_cursor_sql::analysis_cursor_sql;
 use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
+use uuid::Uuid;
 
 const BINDING_UNKNOWN_TABLE_INTERNAL_CODE: &str = "B000";
 const GRAPHLIB_MODULE: &str = "graphlib";
@@ -46,6 +52,23 @@ const EXACT_UNQUOTED_DIALECTS: [&str; 1] = ["clickhouse"];
 const UPPERCASE_FOLDING_DIALECT: &str = "snowflake";
 
 type Object<'py> = Bound<'py, PyAny>;
+/// A relation's column names and types, in order.
+type Columns = Vec<(String, Option<String>)>;
+
+/// A project's closed shapes, column names and types, under one profile, by its lineage graph.
+#[derive(Debug)]
+struct HeldShapes {
+    graph: Uuid,
+    profile: String,
+    shapes: Vec<(String, Columns)>,
+}
+
+/// A project's model names in dependency order, by its lineage graph.
+#[derive(Debug)]
+struct HeldOrder {
+    graph: Uuid,
+    order: Vec<String>,
+}
 
 /// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
 #[pyfunction]
@@ -85,7 +108,7 @@ pub(crate) fn source_binding_diagnostics<'py>(
             ("quoted_identifiers_ignore_case", ignore_case.clone()),
         ],
     )?;
-    let shapes: Bound<'py, PyDict> = project_shapes(&project, Some(profile.clone()))?;
+    let shapes: Bound<'py, PyDict> = shared_shapes(&project, &profile)?;
     let sensitive: bool = !dialect.is_none()
         && CASE_SENSITIVE_BINDING_DIALECTS.contains(&dialect.extract::<String>()?.as_str())
         && !ignore_case.is_truthy()?;
@@ -160,6 +183,56 @@ pub(crate) fn source_binding_diagnostics<'py>(
     validated_diagnostics(&project, &models, (&shapes, &physical_catalog), &dialect)
 }
 
+/// The project's closed shapes under `profile`, built once per group plan.
+fn shared_shapes<'py>(
+    project: &Object<'py>,
+    profile: &Object<'py>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let py: Python<'py> = project.py();
+    let graph: Uuid = lineage_id(project)?;
+    let key: String = profile.repr()?.extract()?;
+    let held: Rc<HeldShapes> = group_shared(
+        |held: &HeldShapes| held.graph == graph && held.profile == key,
+        || {
+            count_stage(py, PROJECT_SHAPE_BUILDS, 1)?;
+            let built: Bound<'py, PyDict> = project_shapes(project, Some(profile.clone()))?;
+            let shapes: Vec<(String, Columns)> = built
+                .iter()
+                .map(|(name, shape)| Ok((name.extract()?, shape_columns(&shape)?)))
+                .collect::<PyResult<_>>()?;
+            Ok(HeldShapes {
+                graph,
+                profile: key.clone(),
+                shapes,
+            })
+        },
+    )?;
+    let shapes: Bound<'py, PyDict> = PyDict::new(py);
+    for (name, columns) in &held.shapes {
+        let shape: Bound<'py, PyDict> = PyDict::new(py);
+        for (column, column_type) in columns {
+            shape.set_item(column, column_type)?;
+        }
+        shapes.set_item(name, shape)?;
+    }
+    Ok(shapes)
+}
+
+/// A shape's column names and types, in order.
+fn shape_columns(shape: &Object<'_>) -> PyResult<Columns> {
+    mapping_items(shape)?
+        .try_iter()?
+        .map(|item| item?.extract())
+        .collect()
+}
+
+/// The identity of the project's lineage graph.
+fn lineage_id(project: &Object<'_>) -> PyResult<Uuid> {
+    let lineage: Bound<'_, NativeProjectGraph> =
+        native_field(project, "lineage_graph")?.cast_into()?;
+    Ok(lineage.get().id())
+}
+
 /// Selected models whose result inspected columns could change, re-analysed in dependency order.
 fn rebound_models<'py>(
     project: &Object<'py>,
@@ -168,13 +241,23 @@ fn rebound_models<'py>(
     (profile, comparison): (&Object<'py>, &Comparison),
 ) -> PyResult<Vec<Object<'py>>> {
     let py: Python<'py> = project.py();
-    let (by_name, order) = dependency_order(project)?;
+    let graph: Uuid = lineage_id(project)?;
+    let held: Rc<HeldOrder> = group_shared(
+        |held: &HeldOrder| held.graph == graph,
+        || {
+            Ok(HeldOrder {
+                graph,
+                order: dependency_order(project)?,
+            })
+        },
+    )?;
+    let by_name: Bound<'py, PyDict> = models_by_name(project)?;
     let query_class: Object<'py> = record_class(py, RecordId::NativeColumnQuery)?;
     let unknown: Object<'py> = enum_member(py, RecordId::InferredNullability, "UNKNOWN")?;
     let mut affected: HashMap<String, Drift> = HashMap::new();
     let mut models: Vec<Object<'py>> = Vec::new();
-    for name in order.try_iter()? {
-        let model: Object<'py> = by_name.as_any().get_item(name?)?;
+    for name in &held.order {
+        let model: Object<'py> = by_name.as_any().get_item(name)?;
         let opted: Object<'py> = native_field(&native_field(&model, "config")?, "values")?
             .call_method1("get", ("sql_analysis",))?;
         if !selected_keys.contains(native_field(&model, "key")?)?
@@ -258,33 +341,35 @@ fn rebound_models<'py>(
     Ok(models)
 }
 
-/// The project's models by name, and their names in dependency order.
-fn dependency_order<'py>(project: &Object<'py>) -> PyResult<(Bound<'py, PyDict>, Object<'py>)> {
-    let py: Python<'py> = project.py();
-    let by_name: Bound<'py, PyDict> = PyDict::new(py);
+/// The project's models by name.
+fn models_by_name<'py>(project: &Object<'py>) -> PyResult<Bound<'py, PyDict>> {
+    by_attribute(&native_field(project, "models")?, "name")
+}
+
+/// The project's model names in dependency order.
+fn dependency_order(project: &Object<'_>) -> PyResult<Vec<String>> {
+    let py: Python<'_> = project.py();
+    let by_name: Bound<'_, PyDict> = models_by_name(project)?;
+    let graph: Bound<'_, PyDict> = PyDict::new(py);
     for model in native_field(project, "models")?.try_iter()? {
-        let model: Object<'py> = model?;
-        by_name.set_item(native_field(&model, "name")?, &model)?;
-    }
-    let graph: Bound<'py, PyDict> = PyDict::new(py);
-    for model in native_field(project, "models")?.try_iter()? {
-        let model: Object<'py> = model?;
-        let mut upstream: Vec<Object<'py>> = Vec::new();
+        let model: Object<'_> = model?;
+        let mut upstream: Vec<Object<'_>> = Vec::new();
         for reference in native_field(&model, "references")?.try_iter()? {
-            let reference: Object<'py> = reference?;
-            let name: Object<'py> = native_field(&reference, "ref_name")?;
+            let reference: Object<'_> = reference?;
+            let name: Object<'_> = native_field(&reference, "ref_name")?;
             if native_field(&reference, "ref_kind")?.eq(REF_KIND)? && by_name.contains(&name)? {
                 upstream.push(name);
             }
         }
         graph.set_item(native_field(&model, "name")?, PyTuple::new(py, upstream)?)?;
     }
-    let order: Object<'py> = py
-        .import(GRAPHLIB_MODULE)?
+    py.import(GRAPHLIB_MODULE)?
         .getattr("TopologicalSorter")?
         .call1((graph,))?
-        .call_method0("static_order")?;
-    Ok((by_name, order))
+        .call_method0("static_order")?
+        .try_iter()?
+        .map(|name| name?.extract())
+        .collect()
 }
 
 /// Whether `model` reads a changed input, or inputs whose added columns could change its result.

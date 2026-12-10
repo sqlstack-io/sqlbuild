@@ -1891,6 +1891,7 @@ class BuildVerdicts:
     def skip_cause(self, id: str) -> SkipOrigin | None: ...
     @staticmethod
     def for_python(graph: PythonNodeGraph) -> BuildVerdicts: ...
+    def off_target(self, name: str) -> str | None: ...
     def record_result(self, result: PythonNodeExecutionResult | LoadExecutionResult) -> None: ...
     def skip_node(self, name: str) -> tuple[str, str, str] | None: ...
     def not_run(self, name: str) -> tuple[str, str, str]: ...
@@ -5904,6 +5905,7 @@ def build_seed_command_plan(
     scope: PlannerScope,
     relations: PlannerRelationsContext,
     fingerprints: dict[str, Fingerprint] | None = None,
+    column_dialect: str | None = None,
 ) -> PlanOutput: ...
 def read_selected_seed_fingerprints(
     *, reads: WarehouseReads, seeds: tuple[CompiledSeedView, ...]
@@ -6379,6 +6381,7 @@ def origin_reference_names(
     dialect: str | None,
 ) -> dict[str, str] | None: ...
 def with_declared_columns_hash(*, metadata_json: str, declared_columns_hash: str) -> str: ...
+def without_comments_hash(metadata_json: str) -> str: ...
 def without_declared_columns_hash(metadata_json: str) -> str: ...
 def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | None) -> str: ...
 def baselined_model_definition_hash(
@@ -10464,6 +10467,7 @@ class PythonPlanEntry(NativeRecord):
     current_metadata_json: str | None
     previous_metadata_json: str | None
     provider_usages: tuple[DiscoveredProviderUsage, ...]
+    skip_reason: str | None
     def __init__(
         self,
         name: str,
@@ -10475,6 +10479,7 @@ class PythonPlanEntry(NativeRecord):
         current_metadata_json: str | None = ...,
         previous_metadata_json: str | None = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
+        skip_reason: str | None = ...,
     ) -> None: ...
 
 class ClonePipelineOptions(NativeRecord):
@@ -12327,6 +12332,7 @@ class SettingsConfig(NativeRecord):
     record_run_host: bool
     test_run_on: str
     scenario_run_on: str
+    warehouse_comments: bool
     def __init__(
         self,
         sql_analysis: bool = ...,
@@ -12354,6 +12360,7 @@ class SettingsConfig(NativeRecord):
         record_run_host: bool = ...,
         test_run_on: str = ...,
         scenario_run_on: str = ...,
+        warehouse_comments: bool = ...,
     ) -> None: ...
     @property
     def sql_validation(self) -> bool: ...
@@ -13271,6 +13278,7 @@ class DiscoveredPythonNode(NativeRecord):
     group: str | None
     description: str | None
     meta: dict[str, object] | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     loader: DiscoveredPythonLoaderMetadata | None
     asset: DiscoveredPythonAssetMetadata | None
@@ -13289,6 +13297,7 @@ class DiscoveredPythonNode(NativeRecord):
         group: str | None = ...,
         description: str | None = ...,
         meta: dict[str, object] | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         loader: DiscoveredPythonLoaderMetadata | None = ...,
         asset: DiscoveredPythonAssetMetadata | None = ...,
@@ -14277,6 +14286,9 @@ class ModelPlanEntry(NativeRecord):
     merge_exclude_columns: tuple[str, ...]
     declared_primary_key: tuple[str, ...]
     declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
+    table_comment: str | None
+    column_comments: tuple[tuple[str, str | None], ...]
+    comments_changed: bool
     snapshot_strategy: str | None
     updated_at_column: str | None
     check_columns: tuple[str, ...]
@@ -14377,6 +14389,9 @@ class ModelPlanEntry(NativeRecord):
         merge_exclude_columns: tuple[str, ...] = ...,
         declared_primary_key: tuple[str, ...] = ...,
         declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
+        table_comment: str | None = ...,
+        column_comments: tuple[tuple[str, str | None], ...] = ...,
+        comments_changed: bool = ...,
         snapshot_strategy: str | None = ...,
         updated_at_column: str | None = ...,
         check_columns: tuple[str, ...] = ...,
@@ -14458,6 +14473,8 @@ class SeedPlanEntry(NativeRecord):
     fingerprint_metadata_json: str
     action: PlanAction
     reason: PlanReason
+    table_comment: str | None
+    column_comments: tuple[tuple[str, str | None], ...]
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14471,6 +14488,8 @@ class SeedPlanEntry(NativeRecord):
         fingerprint_metadata_json: str = ...,
         action: PlanAction = ...,
         reason: PlanReason = ...,
+        table_comment: str | None = ...,
+        column_comments: tuple[tuple[str, str | None], ...] = ...,
     ) -> None: ...
 
 class LoadPlanEntry(NativeRecord):
@@ -15209,6 +15228,7 @@ class DiscoveredLoaderFunction(NativeRecord):
     description: str | None
     connection: str | None
     settings: dict[str, object]
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     def __init__(
@@ -15227,6 +15247,7 @@ class DiscoveredLoaderFunction(NativeRecord):
         description: str | None = ...,
         connection: str | None = ...,
         settings: dict[str, object] = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
     ) -> None: ...
@@ -15246,6 +15267,7 @@ class DiscoveredAssetFunction(NativeRecord):
     columns: tuple[SourceColumnEntry, ...]
     column_lineage: dict[str, tuple[ColumnLineageRef, ...]] | None
     retry: RetryPolicy | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     for_each: str | None
@@ -15264,6 +15286,7 @@ class DiscoveredAssetFunction(NativeRecord):
         columns: tuple[SourceColumnEntry, ...] = ...,
         column_lineage: dict[str, tuple[ColumnLineageRef, ...]] | None = ...,
         retry: RetryPolicy | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
         for_each: str | None = ...,
@@ -15278,6 +15301,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
     name: str
     function: Callable[..., object]
     check_every_seconds: int | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     def __init__(
         self,
@@ -15286,6 +15310,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
         name: str,
         function: Callable[..., object],
         check_every_seconds: int | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
     ) -> None: ...
 
@@ -15302,6 +15327,7 @@ class DiscoveredCheckFunction(NativeRecord):
     group: str | None
     description: str | None
     meta: dict[str, object] | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     def __init__(
@@ -15316,6 +15342,7 @@ class DiscoveredCheckFunction(NativeRecord):
         group: str | None = ...,
         description: str | None = ...,
         meta: dict[str, object] | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
     ) -> None: ...

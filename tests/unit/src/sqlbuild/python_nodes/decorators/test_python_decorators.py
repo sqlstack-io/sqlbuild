@@ -51,6 +51,7 @@ from tests.unit.src.sqlbuild.python_nodes.decorators.helpers import upstream_ass
                 "email": (ColumnLineageRef(node="dim_customers", column="email"),),
             },
             expected_retry=RetryPolicy(max_attempts=2, retry_on=TimeoutError, jitter=False),
+            expected_targets=("prod", "uat"),
         )
     ],
     ids=lambda case: case.description,
@@ -79,6 +80,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
             "email": [{"node": "dim_customers", "column": "email"}],
         },
         retry=test_case.expected_retry,
+        targets=list(test_case.expected_targets),
     )
     def export_customers(_ctx: object) -> dict[str, object]:
         return {"uri": "s3://exports/customers.parquet"}
@@ -94,6 +96,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
     assert definition.description == test_case.expected_description
     assert definition.meta == test_case.expected_meta
     assert definition.retry == test_case.expected_retry
+    assert definition.targets == test_case.expected_targets
     assert tuple(column.name for column in definition.columns) == test_case.expected_column_names
     assert tuple(column.type for column in definition.columns) == test_case.expected_column_types
     assert tuple(column.description for column in definition.columns) == (
@@ -114,6 +117,7 @@ def test_given_asset_decorator_when_reading_definition_then_returns_metadata(
             expected_group="customer_exports",
             expected_description="Validate exported customers exist.",
             expected_meta={"owner": "data-eng"},
+            expected_targets=("prod",),
         )
     ],
     ids=lambda case: case.description,
@@ -128,6 +132,7 @@ def test_given_check_decorator_when_reading_definition_then_returns_metadata(
         tags=test_case.expected_tags,
         group=test_case.expected_group,
         meta=test_case.expected_meta,
+        targets=list(test_case.expected_targets),
     )
     def export_customers_exists(_ctx: object) -> bool:
         """Validate exported customers exist."""
@@ -144,6 +149,7 @@ def test_given_check_decorator_when_reading_definition_then_returns_metadata(
         group=test_case.expected_group,
         description=test_case.expected_description,
         meta=test_case.expected_meta,
+        targets=test_case.expected_targets,
     )
     assert definition is not None
     assert len(definition.depends_on) == test_case.expected_dep_count

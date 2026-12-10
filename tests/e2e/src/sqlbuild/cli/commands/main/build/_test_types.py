@@ -822,6 +822,17 @@ class ConcurrentMicrobatchBehaviorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MicrobatchCommentsE2ETestCase:
+    """A described concurrent microbatch model rebuilt as built, or as an older release left it."""
+
+    description: str
+    # Prepares the database for the rebuild and returns the generation history should keep.
+    before_rebuild: Callable[[Path], str]
+    expected_partition_counts: list[tuple[str, int]]
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
 class StatelessSerialMicrobatchE2ETestCase:
     """Expected stateless serial behavior for one project capability setting."""
 
@@ -1908,6 +1919,46 @@ class DiscoveredNodesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredTargetsCompileTestCase:
+    """A project whose file at `path` holds `source`, compiled on its default target."""
+
+    description: str
+    path: str
+    source: str
+    expected_exit_code: int
+    expected_output_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsPlanTestCase:
+    """A plan of the project's prod-only Python nodes on `target`."""
+
+    description: str
+    target: str
+    expected_output_patterns: tuple[str, ...]
+    unexpected_output_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsBuildTestCase:
+    """A build with `flags` of prod-only nodes, a dependent, and an asset on every target."""
+
+    description: str
+    flags: tuple[str, ...]
+    expected_output_patterns: tuple[str, ...]
+    expected_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsRoundTripTestCase:
+    """A build on `target` of a prod-only loader that loads after an asset, inside the SQL build."""
+
+    description: str
+    target: str
+    expected_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorWindowFloorTestCase:
     description: str
     select: tuple[str, ...]
@@ -1925,6 +1976,33 @@ class BlockedAssetBuild(NamedTuple):
     shown_before_release: bool
     output: str
     returncode: int
+
+
+FAN_OUT_EXPORTS: tuple[str, ...] = ("export_1", "export_2", "export_3", "export_4")
+FAN_OUT_SLEEP_SECONDS: float = 1.0
+
+
+@dataclass(frozen=True)
+class PythonFanOutBuildTestCase:
+    """A root feeding independent sleeping assets, built at one `concurrency`."""
+
+    description: str
+    concurrency: int
+    exports_read_a_model: bool
+    expected_most_at_once: int
+    expected_fan_out_at_most_seconds: float
+
+
+class PythonFanOutBuild(NamedTuple):
+    """How a fan-out build went: its exit and output, and how its Python nodes ran."""
+
+    returncode: int
+    output: str
+    most_at_once: int
+    fan_out_seconds: float
+    upstream_gaps: dict[str, float]
+    logged_exporters: list[tuple[str, str]]
+    recalled_exporters: list[tuple[str, str]]
 
 
 @dataclass(frozen=True)
@@ -2157,10 +2235,11 @@ class SnapshotNextVersionTestCase:
 
 @dataclass(frozen=True)
 class AssetJoinE2ETestCase:
-    """Test case for an asset reading two assets whose outcomes vary."""
+    """Test case for an asset reading two assets whose outcomes vary, built at `concurrency`."""
 
     description: str
     env: tuple[tuple[str, str], ...]
+    concurrency: str
     build_fails: bool
     expected_calls: tuple[str, ...]
     expected_output: str
@@ -2306,3 +2385,22 @@ class ModelKeyAuditNamesE2ETestCase:
     description: str
     order_rows: str
     expected_failed_audits: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WarehouseCommentsE2ETestCase:
+    """A project's settings and the comments its relations carry after one build."""
+
+    description: str
+    settings: str
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
+class KeptCommentsE2ETestCase:
+    """An incremental model's edited description, and the comments before and after the edit."""
+
+    description: str
+    edited_description: str
+    expected_unchanged_note: str
+    expected_edited: dict[str, object]

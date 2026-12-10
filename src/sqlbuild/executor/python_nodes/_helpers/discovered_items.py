@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
+from sqlbuild._native import DiscoveredPythonNode
+from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.executor.python_nodes.constants import (
     CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS,
     MEMORY_DATABASE,
     MIN_PARALLEL_ITEMS,
+    PLAIN_NODES_LIMIT_KEY,
 )
 from sqlbuild.executor.python_nodes.models import DiscoveredContext, PythonNodeRuntime
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
@@ -53,7 +56,27 @@ def _string_keyed(value: object) -> dict[str, object]:
     return {str(key): item for key, item in value.items()}
 
 
-def parallel_set(
+def pool_limits(
+    *, nodes: Iterable[DiscoveredPythonNode], runtime: PythonNodeRuntime
+) -> dict[str, tuple[str, int]]:
+    """Each pooled node's limit: an item's set and `max_parallel`, other assets `concurrency`."""
+
+    limits: dict[str, tuple[str, int]] = {}
+    plain: bool = runtime.max_concurrency > 1 and shares_warehouse(runtime)
+    node: DiscoveredPythonNode
+    for node in nodes:
+        discovered: Mapping[str, object] | None = (
+            None if node.asset is None else node.asset.discovered
+        )
+        limited: tuple[str, int] | None = _parallel_set(discovered=discovered, runtime=runtime)
+        if limited is not None:
+            limits[node.name] = limited
+        elif plain and discovered is None and node.kind != PythonNodeKind.LOADER:
+            limits[node.name] = (PLAIN_NODES_LIMIT_KEY, runtime.max_concurrency)
+    return limits
+
+
+def _parallel_set(
     *, discovered: Mapping[str, object] | None, runtime: PythonNodeRuntime
 ) -> tuple[str, int] | None:
     """The set and `max_parallel` of an item that may run beside others; `None` runs serially."""

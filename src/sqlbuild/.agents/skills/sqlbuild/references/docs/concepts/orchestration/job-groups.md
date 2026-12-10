@@ -56,7 +56,11 @@ with `S027`; name the function in one member only, or build the members one at a
 On the server, an ad-hoc build whose selection resolves to a job group is refused with `S028`,
 however the group is named: `job_group:<group>`, the bare group name, or a `job_group:` pattern. Run the group
 instead: its **Run**, or `POST /api/control/runs` with the group as `job_key`, builds each member as
-its own build.
+its own build. A group run always runs the whole group, so a run request that narrows it with
+`select` or `exclude` is refused. To run one member on its own, run its job with
+`sqb build --select job:<job>`. On the Plan page, a command that narrows a group keeps **Run**
+disabled and shows the refusal; when it narrows the group to one job, such as
+`job_group:<group>,job:<job>`, the page offers that job's own command.
 
 What the ad-hoc dry run reports depends on the selection:
 

@@ -28,6 +28,8 @@ class ItemPoolCapTestCase:
     meet: int
     expected_connections: int
     expected_most_at_once: int
+    plain: tuple[str, ...] = ()
+    concurrency: int = 1
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,13 @@ class ItemPoolPlaceholderTestCase:
     description: str
     discovery_error: str
     expected_result: tuple[str, str, str]
+
+
+@dataclass(frozen=True)
+class ItemPoolLoneAssetTestCase:
+    description: str
+    concurrency: int
+    expected_connections: int
 
 
 @dataclass(frozen=True)

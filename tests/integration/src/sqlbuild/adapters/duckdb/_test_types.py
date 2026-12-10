@@ -21,8 +21,9 @@ class TypedSqlRenderingExecutionTestCase:
 @dataclass(frozen=True)
 class PhysicalRelationGenerationTestCase:
     description: str
-    expected_stable: bool
-    expected_recreated_distinct: bool
+    table_comment: str
+    expected_generation: str | None
+    expected_comment: str
 
 
 @dataclass(frozen=True)
