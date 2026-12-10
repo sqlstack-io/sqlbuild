@@ -132,8 +132,9 @@ use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::main::migrate_store::migrate_store;
+use sqlbuild_orchestration::store::main::open_server_store::open_server_store;
 use sqlbuild_orchestration::store::main::open_store::open_store;
-use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::models::{
@@ -1180,25 +1181,29 @@ pub(crate) async fn run_control_action(
         .map(|()| None)
 }
 
-/// Open and migrate the server's store, reporting progress on stderr.
+/// Open and migrate the server's store with a pool of `pool`, reporting progress on stderr.
 pub(crate) async fn open_control_store(
     namespace: &Namespace,
     server: Option<&ServerSection>,
+    pool: ControlPool,
 ) -> Result<ControlStore, ControlError> {
     let url = control_database(
         namespace,
         &control_database_variable(namespace, server.unwrap_or(&ServerSection::default())),
     )?;
     drop(write_output(&[(Stream::Stderr, OPENING_STORE)]));
-    let store = open_migrated_store(&url).await?;
+    let store = open_migrated_store(&url, pool).await?;
     drop(write_output(&[(Stream::Stderr, STORE_READY)]));
     Ok(store)
 }
 
-/// The store at `url`, created or migrated to this build's schema.
-pub(crate) async fn open_migrated_store(url: &str) -> Result<ControlStore, ControlError> {
+/// The store at `url` with a pool of `pool`, created or migrated to this build's schema.
+pub(crate) async fn open_migrated_store(
+    url: &str,
+    pool: ControlPool,
+) -> Result<ControlStore, ControlError> {
     set_release_version(env!("CARGO_PKG_VERSION"));
-    let store = open_store(url).await?;
+    let store = open_server_store(url, pool).await?;
     migrate_store(&store).await?;
     Ok(store)
 }
