@@ -87,6 +87,8 @@ find new ones, and reads them to work out their columns.
 
 - The stage must exist, and the target's role must be able to see it. A missing or unusable stage
   fails the plan; the load never falls back to reading the files itself.
+- Every `load:` on the connection checks the stage, even one that reads no files, such as a
+  Postgres load, and fails when it can't use it. `@loader`s don't check it.
 - `load_method` must name an existing stage. A `storage_integration` for SQLLoad to create the
   stage with, `internal_user_stage` and `internal_table_stage` are refused.
 - Files outside the stage's `url` load through SQLLoad, as in [A load](#a-load-sqlload-reads-the-source).

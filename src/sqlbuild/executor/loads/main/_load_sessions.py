@@ -19,8 +19,9 @@ def load_sessions(
     connection_config: dict[str, object],
     base_connection: Any,
     database: str | None,
+    in_place: bool,
 ) -> dict[str, dict[str, object]]:
-    """`session` as `run_sqlload_project` takes it, with the connection's `load_method`."""
+    """`session` as `run_sqlload_project` takes it; files read in place only when `in_place`."""
 
     context: Context = copy_context()
 
@@ -40,7 +41,7 @@ def load_sessions(
             "database": database,
             "opener": opener,
             "description": f"the project's {adapter.adapter_name} warehouse",
-            "load_method": _load_method(connection_config),
+            "load_method": _load_method(connection_config) if in_place else None,
         }
     }
 

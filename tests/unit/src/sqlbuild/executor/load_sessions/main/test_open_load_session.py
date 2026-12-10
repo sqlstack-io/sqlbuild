@@ -244,6 +244,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                 connection_config={},
                 base_connection=connection,
                 database=None,
+                in_place=True,
             ),
             plan=([], [], False),
         )
@@ -260,6 +261,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
             description="an existing stage over the files: the plan shows the in-place route and "
             "Snowflake COPYs them from the stage, with nothing put",
             connection_config={"load_method": _EXISTING_STAGE},
+            in_place=True,
             expected_plan=(
                 "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
                 "(nothing through the loader)",
@@ -271,6 +273,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
         InPlaceLoadTestCase(
             description="no load_method: SQLLoad reads the files and puts them on the user stage",
             connection_config={},
+            in_place=True,
             expected_plan=("2 new of 2 files",),
             expected_sent=(_PUT,),
             expected_unsent=(_FROM_STAGE,),
@@ -286,10 +289,21 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
                     "storage_integration": "LAKE_INT",
                 }
             },
+            in_place=True,
             expected_plan=(),
             expected_sent=(),
             expected_unsent=(_FROM_STAGE, _PUT),
             expected_error="only external_stage with the name of an existing stage",
+        ),
+        InPlaceLoadTestCase(
+            description="a loader's session leaves the load_method out: no stage is checked, and "
+            "SQLLoad puts the rows on the user stage",
+            connection_config={"load_method": _EXISTING_STAGE},
+            in_place=False,
+            expected_plan=("2 new of 2 files",),
+            expected_sent=(_PUT,),
+            expected_unsent=(_FROM_STAGE, "SHOW STAGES"),
+            expected_error="",
         ),
     ],
     ids=lambda case: case.description,
@@ -311,15 +325,19 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             ),
             base_connection=None,
             database="DB",
+            in_place=test_case.in_place,
         )
         project: str = _LAKE_PROJECT.format(endpoint=endpoint)
         lines: list[str] = []
+        report: dict[str, Any] = {"tables": []}
         error: str = ""
         try:
             lines = json.loads(
                 plan_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
             )["lines"]
-            _ = run_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+            report = json.loads(
+                run_sqlload_project(project=project, sessions=sessions, plan=([], [], False))
+            )
         except RuntimeError as failure:
             error = str(failure)
 
@@ -328,6 +346,7 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
     assert all(text in plan for text in test_case.expected_plan), plan
     assert all(text in sent for text in test_case.expected_sent), sent
     assert not any(text in sent for text in test_case.expected_unsent), sent
+    assert [table["error"] for table in report["tables"]] == [None] * len(report["tables"]), report
     assert (test_case.expected_error in error, bool(error)) == (
         True,
         bool(test_case.expected_error),
