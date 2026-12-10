@@ -227,3 +227,48 @@ test("a person's own pause or turn-on shows at once on every page, even while th
 	await expect(state).toHaveText('paused');
 	expect((await server.runs()).some((r) => r.job_key === name)).toBe(false);
 });
+
+test("a switch moves on the click and waits for the server, a trigger's page opened meanwhile agrees, and a refused change moves back", async ({ page }) => {
+	// No change signals arrive, so each page shows only what it read and what was chosen here.
+	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
+	const name = 'overnight_orders_job';
+	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });
+	const pause = page.getByRole('button', { name: `Pause ${name}` });
+	await page.goto(`${server.uiUrl}/triggers`);
+	await expect(turnOn).toBeVisible({ timeout: 30_000 });
+
+	// The server's answer is held until the test lets it through, as on a slow server.
+	let answer: () => void = () => {};
+	const answered = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/control/triggers/batch', async (route) => {
+		await answered;
+		await route.continue();
+	});
+	await turnOn.click();
+	await expect(pause).toHaveAttribute('aria-busy', 'true');
+	// The trigger's own page, read before the answer, shows the choice and keeps showing it once the answer comes.
+	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
+	const state = page.locator('.head .sb-status');
+	await expect(state).toHaveText('on', { timeout: 30_000 });
+	const written = page.waitForResponse('**/api/control/triggers/batch');
+	answer();
+	await written;
+	await page.waitForTimeout(1_000);
+	await expect(state).toHaveText('on');
+	await page.goto(`${server.uiUrl}/triggers`);
+	await expect(pause).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+
+	await page.unrouteAll();
+	await page.route('**/api/control/triggers/batch', (route) => route.fulfill({ status: 500, json: { error: 'the control store is unavailable' } }));
+	await pause.click();
+	await expect(page.getByRole('alert')).toContainText('the control store is unavailable');
+	await expect(pause).toHaveAttribute('aria-busy', 'false');
+	await page.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	await page.unrouteAll();
+	await pause.click();
+	await expect(pause).toHaveCount(0);
+	await page.reload();
+	await expect(turnOn).toBeVisible({ timeout: 30_000 });
+});
