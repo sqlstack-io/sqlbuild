@@ -21,6 +21,7 @@ use sqlbuild_python_base::build_command::main::frozenset::frozenset;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::warehouse_access::models::KeptOutputs;
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -82,6 +83,8 @@ pub(crate) struct BuildVerdicts {
     planned: HashSet<String>,
     /// The graph ids a Python node's result records to: a loader's source loads, else its own node.
     python_ids: HashMap<String, Vec<String>>,
+    /// What the nodes it keeps last produced: whether it stands, and where their skips started; a build that reads sources sets it.
+    pub(crate) kept: KeptOutputs,
 }
 
 impl BuildVerdicts {
@@ -178,6 +181,7 @@ impl BuildVerdicts {
             sql_ids,
             planned,
             python_ids,
+            kept: KeptOutputs::default(),
         }
     }
 
@@ -191,31 +195,28 @@ impl BuildVerdicts {
         for name in python {
             runs.extend(ids_of(&self.python_ids, &name?));
         }
+        let seeds: Vec<UpstreamOutcome> = self.kept.seeds(upstream, selected)?;
         let mut outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
-        let upstream = upstream
-            .iter()
-            .filter(|seed| !selected.contains(&seed.node_key));
         let own = runs.iter().map(String::as_str);
         let held;
-        (*outcomes, held) = held_back(&self.graph, std::mem::take(&mut *outcomes), upstream, own);
+        (*outcomes, held) = held_back(&self.graph, std::mem::take(&mut *outcomes), &seeds, own);
         Ok(held)
     }
 
-    /// Record a Python node's result, or a load result ingress ran; a load that didn't run keeps nothing.
+    /// Record a Python node's result, or a load result ingress ran; one skipped softly keeps what it last produced.
     pub(crate) fn record_python(&self, result: &Bound<'_, PyAny>) -> PyResult<()> {
         let status: String = native_field(result, "status")?.str()?.extract()?;
         let skip_mode: Bound<'_, PyAny> = native_field(result, "skip_mode")?;
         let soft: bool =
             !skip_mode.is_none() && skip_mode.str()?.extract::<String>()? == SOFT_SKIP_MODE;
-        let load: bool = result.hasattr("source_name")?;
         let outcome: Outcome = match status.as_str() {
             SUCCESS_STATUS => Outcome::Succeeded,
             FAILED_STATUS => Outcome::Failed,
-            _ if soft && !load => Outcome::Kept,
+            _ if soft => Outcome::Kept,
             _ => Outcome::NotRun,
         };
         let mut ids: Vec<String> = Vec::new();
-        if load {
+        if result.hasattr("source_name")? {
             ids.push(format!(
                 "source:{}",
                 native_field(result, "source_name")?.str()?
@@ -237,7 +238,9 @@ impl BuildVerdicts {
         self.record_id(&sql_id(key)?, outcome.into()).map(drop)
     }
 
+    /// Record how the node `id` ended; one kept is not run when what it last produced no longer stands.
     fn record_id(&self, id: &str, outcome: Outcome) -> PyResult<Vec<String>> {
+        let outcome: Outcome = self.kept.recorded(id, outcome)?;
         let mut outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
         let (next, newly) =
             record_outcome(&self.graph, std::mem::take(&mut *outcomes), id, outcome);
@@ -259,11 +262,8 @@ impl BuildVerdicts {
         let Some(verdict) = first else {
             return Ok(None);
         };
-        for id in &ids {
-            let kept: bool = matches!(verdict, Verdict::Keep { .. }) && !self.sql_ids.contains(id);
-            let outcome: Outcome = if kept { Outcome::Kept } else { Outcome::NotRun };
-            self.record_id(id, outcome)?;
-        }
+        ids.iter()
+            .try_for_each(|id| self.record_id(id, self.kept.ended(id, &verdict)).map(drop))?;
         Ok(Some(verdict))
     }
 
@@ -271,9 +271,10 @@ impl BuildVerdicts {
         self.verdict_at(&sql_id(key)?)
     }
 
+    /// Whether the node `id` runs; one kept names where the skip it keeps for started.
     fn verdict_at(&self, id: &str) -> PyResult<Verdict> {
         let outcomes = self.outcomes.lock().map_err(|_| poisoned())?;
-        Ok(verdict(&self.graph, &outcomes, id))
+        Ok(self.kept.name(verdict(&self.graph, &outcomes, id)))
     }
 
     /// The plan keys of the SQL nodes among `ids`.

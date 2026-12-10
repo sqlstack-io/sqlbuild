@@ -2582,12 +2582,14 @@ def _fixture_files(root: Path) -> dict[str, str]:
     }
 
 
-def failed_upstream_project_files(*, round_trip: bool) -> dict[str, str]:
-    """DuckShop's failed-upstream case, in its round-trip shape when `round_trip` is set."""
+def failed_upstream_project_files(
+    *, round_trip: bool, extra_trees: tuple[str, ...] = ()
+) -> dict[str, str]:
+    """DuckShop's failed-upstream case, round-trip when `round_trip` is set, plus `extra_trees`."""
 
     trees, settings = _FAILED_UPSTREAM_SHAPES[round_trip]
     files: dict[str, str] = {}
-    for tree in trees:
+    for tree in (*trees, *extra_trees):
         files.update(_fixture_files(_FAILED_UPSTREAM_FIXTURE / tree))
     files["sqlbuild_project.toml"] = (
         'name = "failed_upstream"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'

@@ -3296,8 +3296,10 @@ def skip_decision_files(
     failing: tuple[str, ...],
     chain_reads: tuple[str, ...] = (),
     present_flag: Path | None = None,
+    skip_mode: str = "soft",
 ) -> dict[str, str]:
-    """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
+    """DuckShop's feed factory as the feed member: one feed of its loop skips itself in
+    `skip_mode`, a
     fan-in over both feeds still runs and loads `raw_fan`, and a step and a chain after the skipped
     feed leave `raw_chain` unloaded; views read the two sources, the chain's in `view_member`. The
     feeds in `failing` raise instead. The rounds member's assets read the views, one of them
@@ -3314,6 +3316,7 @@ def skip_decision_files(
             f"CHAIN_READS: tuple[str, ...] = {chain_reads!r}",
         )
         .replace('PRESENT_FLAG: str = ""', f"PRESENT_FLAG: str = {str(present_flag or '')!r}")
+        .replace('SKIP_MODE: str = "soft"', f"SKIP_MODE: str = {skip_mode!r}")
     )
     rounds: str = (
         "from sqlbuild.assets import asset\n"

@@ -323,6 +323,8 @@ class SkipDecisionTestCase:
     # Unmanaged sources the chain reads besides the absent feed; one makes its loader a round trip,
     # which loads after the SQL.
     chain_reads: tuple[str, ...] = ()
+    # How the absent feed skips itself, `soft` or `hard`.
+    skip_mode: str = "soft"
 
 
 @dataclass(frozen=True)

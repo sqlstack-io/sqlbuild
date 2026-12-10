@@ -1,11 +1,13 @@
 //! Public records of warehouse access.
 
 use crate::boundary::main::imported::imported;
+use crate::records::main::fields::field::field;
 use crate::warehouse_access::_helpers::sqlite_connection::database_error;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyIndexError;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::Bound;
+use pyo3::prelude::Py;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
@@ -13,11 +15,18 @@ use pyo3::prelude::Python;
 use pyo3::prelude::pyclass;
 use pyo3::prelude::pymethods;
 use pyo3::types::PyBytes;
+use pyo3::types::PyDict;
+use pyo3::types::PyDictMethods;
 use rusqlite::Connection;
 use rusqlite::OpenFlags;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
+use sqlbuild_core::execution_graph::models::{Outcome, Verdict};
+use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
+use sqlbuild_orchestration::group_outcomes::models::{KeptRoots, UpstreamOutcome};
 use sqlbuild_state::execution_history::constants::MEMORY_PATH;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -247,5 +256,126 @@ impl SqliteCursor {
     #[getter]
     pub(crate) fn lastrowid(&self) -> i64 {
         self.last_row_id
+    }
+}
+
+/// What the nodes a build keeps last produced: whether it still stands, so that a soft skip of a node lets its readers run, and where the skip each was kept for started. A load stands while the warehouse holds its source's relation, each read once when first needed; any other node's output stands.
+#[derive(Debug, Default)]
+pub struct KeptOutputs {
+    /// The adapter, its connection config and the plan's sources by name; none for a command without a plan, which takes every load's relation as missing.
+    warehouse: Option<(Py<PyAny>, Py<PyAny>, Py<PyDict>)>,
+    known: Mutex<HashMap<String, bool>>,
+    roots: Mutex<KeptRoots>,
+}
+
+impl KeptOutputs {
+    /// Read the sources of `plan` through `adapter`, connecting with `connection_config`.
+    pub fn new(
+        plan: &Bound<'_, PyAny>,
+        (adapter, connection_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    ) -> PyResult<Self> {
+        let sources: Bound<'_, PyDict> = field(plan, "source_map")?.cast_into()?;
+        Ok(Self {
+            warehouse: Some((
+                adapter.clone().unbind(),
+                connection_config.clone().unbind(),
+                sources.unbind(),
+            )),
+            known: Mutex::new(HashMap::new()),
+            roots: Mutex::default(),
+        })
+    }
+
+    /// `outcome` of the node `id` as a build records it: a kept one whose output no longer stands is not run.
+    pub fn recorded(&self, id: &str, outcome: Outcome) -> PyResult<Outcome> {
+        Ok(match outcome {
+            Outcome::Kept if !self.stands(id)? => Outcome::NotRun,
+            other => other,
+        })
+    }
+
+    /// The `upstream` seeds outside `selected` a member's build records, noting where the skip each kept one stands for started.
+    pub fn seeds(
+        &self,
+        upstream: &[UpstreamOutcome],
+        selected: &BTreeSet<String>,
+    ) -> PyResult<Vec<UpstreamOutcome>> {
+        let (seeds, roots) = standing_seeds(upstream, selected, |id| self.stands(id))?;
+        *self.roots.lock().unwrap_or_else(PoisonError::into_inner) = roots;
+        Ok(seeds)
+    }
+
+    /// How the node `id`, which a build doesn't run, ends under `verdict`: kept, noting where the skip it keeps for started, or not run.
+    pub fn ended(&self, id: &str, verdict: &Verdict) -> Outcome {
+        let Verdict::Keep { root } = verdict else {
+            return Outcome::NotRun;
+        };
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keep(id, root);
+        Outcome::Kept
+    }
+
+    /// `verdict`, a kept one naming where the skip it keeps for started.
+    pub fn name(&self, verdict: Verdict) -> Verdict {
+        self.roots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .name(verdict)
+    }
+
+    /// Whether what the node `id`, a graph id such as `source:orders`, last produced still stands; a loader, or a source the plan doesn't name, has no relation to ask about.
+    pub fn stands(&self, id: &str) -> PyResult<bool> {
+        let (Some(("source", name)), Some(warehouse)) = (id.split_once(':'), &self.warehouse)
+        else {
+            return Ok(!id.starts_with("source:") && !id.starts_with("loader:"));
+        };
+        if let Some(&known) = self
+            .known
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+        {
+            return Ok(known);
+        }
+        let found: bool = Python::attach(|py| match warehouse.2.bind(py).get_item(name)? {
+            Some(entry) => Self::relation_exists(py, warehouse, &entry),
+            None => Ok(false),
+        })?;
+        self.known
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(name.to_owned(), found);
+        Ok(found)
+    }
+
+    /// Whether the warehouse holds the relation of the source `entry`, asked through a connection of its own.
+    fn relation_exists(
+        py: Python<'_>,
+        (adapter, connection_config, _): &(Py<PyAny>, Py<PyAny>, Py<PyDict>),
+        entry: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        let table: Bound<'_, PyAny> = field(entry, "table")?;
+        let kwargs: Bound<'_, PyDict> = PyDict::new(py);
+        kwargs.set_item("database", field(entry, "database")?)?;
+        kwargs.set_item("schema", field(entry, "schema")?)?;
+        kwargs.set_item(
+            "name",
+            if table.is_truthy()? {
+                table
+            } else {
+                field(entry, "name")?
+            },
+        )?;
+        let adapter: &Bound<'_, PyAny> = adapter.bind(py);
+        let connection: Bound<'_, PyAny> =
+            adapter.call_method1("connect", (connection_config.bind(py),))?;
+        kwargs.set_item("connection", &connection)?;
+        let found = adapter.call_method("relation_exists", (), Some(&kwargs));
+        let closed = adapter.call_method1("close", (connection,));
+        let found: bool = found?.is_truthy()?;
+        closed?;
+        Ok(found)
     }
 }
