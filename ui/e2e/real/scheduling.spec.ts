@@ -70,6 +70,17 @@ async function lastTick(page: Page, name: string): Promise<Locator> {
 	return row.getByRole('cell').nth(column);
 }
 
+
+/**
+ * Clicks a control that changes a trigger and waits for the server to save the change. Switches move before the
+ * server answers, so without this a navigation or the test's end can cancel the change.
+ */
+async function saved(page: Page, control: Locator): Promise<void> {
+	const answer = page.waitForResponse('**/api/control/triggers/batch');
+	await control.click();
+	expect((await answer).ok(), 'the server saved the change').toBe(true);
+}
+
 test.afterAll(async () => {
 	await server?.down();
 });
@@ -204,31 +215,21 @@ test("a person's own pause or turn-on shows at once on every page, even while th
 	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });
 	const pause = page.getByRole('button', { name: `Pause ${name}` });
 
-	await page.goto(`${server.uiUrl}/triggers`);
-	await turnOn.click();
-	await expect(pause).toBeVisible();
-	await pause.click();
-	await expect(turnOn).toBeVisible();
-
-	await page.goto(`${server.uiUrl}/jobs`);
-	await turnOn.click();
-	await expect(pause).toBeVisible();
-	await pause.click();
-	await expect(turnOn).toBeVisible();
-
-	await page.goto(`${server.uiUrl}/jobs/${name}`);
-	await turnOn.click();
-	await expect(pause).toBeVisible();
-	await pause.click();
-	await expect(turnOn).toBeVisible();
+	for (const path of ['/triggers', '/jobs', `/jobs/${name}`]) {
+		await page.goto(`${server.uiUrl}${path}`);
+		await saved(page, turnOn);
+		await expect(pause).toBeVisible();
+		await saved(page, pause);
+		await expect(turnOn).toBeVisible();
+	}
 
 	await page.goto(`${server.uiUrl}/triggers`);
 	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
 	const state = page.locator('.head .sb-status');
 	await expect(state).toHaveText('paused', { timeout: 30_000 });
-	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await saved(page, page.getByRole('button', { name: 'Turn on', exact: true }));
 	await expect(state).toHaveText('on');
-	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await saved(page, page.getByRole('button', { name: /Reset to code/ }));
 	await expect(state).toHaveText('paused');
 	expect((await server.runs()).some((r) => r.job_key === name)).toBe(false);
 });
@@ -272,7 +273,7 @@ test("a switch moves on the click and waits for the server, a trigger's page ope
 	await expect(page.getByRole('alert')).toHaveCount(0);
 
 	await page.unrouteAll();
-	await pause.click();
+	await saved(page, pause);
 	await expect(pause).toHaveCount(0);
 	await page.reload();
 	await expect(turnOn).toBeVisible({ timeout: 30_000 });
