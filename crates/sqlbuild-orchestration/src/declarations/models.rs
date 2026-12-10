@@ -306,8 +306,12 @@ impl JobGroupDefinition {
         started_at: DateTime<Utc>,
     ) -> Option<DateTime<Utc>> {
         match self.start_by.get(member)? {
-            StartBy::After { seconds } => started_at
-                .checked_add_signed(chrono::TimeDelta::seconds(i64::try_from(*seconds).ok()?)),
+            StartBy::After { seconds } => match i64::try_from(*seconds) {
+                Ok(seconds) => {
+                    started_at.checked_add_signed(chrono::TimeDelta::try_seconds(seconds)?)
+                }
+                Err(_) => None,
+            },
         }
     }
 }

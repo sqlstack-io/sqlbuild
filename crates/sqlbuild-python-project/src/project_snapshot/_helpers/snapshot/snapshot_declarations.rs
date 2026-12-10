@@ -61,7 +61,6 @@ fn job_work(work: &JobWorkFile) -> JobWork {
     }
 }
 
-/// Where a TOML job or group is declared: its file and the line of its `name`.
 /// Each member's `[dependencies.<member>] start_by`.
 fn member_deadlines(dependencies: &JobGroupDependencies) -> BTreeMap<String, StartBy> {
     dependencies
@@ -76,6 +75,7 @@ fn member_deadlines(dependencies: &JobGroupDependencies) -> BTreeMap<String, Sta
         .collect()
 }
 
+/// Where a TOML job or group is declared: its file and the line of its `name`.
 fn file_site(path: &str, position: FilePosition) -> Option<DeclaredAt> {
     Some(DeclaredAt {
         path: path.to_owned(),

@@ -88,20 +88,19 @@ fn start_by(text: &str, value: &Spanned<DeValue<'_>>) -> Result<StartBy, FileErr
     if let Some(time) = written.filter(|written| written.contains(':')) {
         return clock_start_by(text, (time, value.span().start));
     }
-    written
+    let seconds: Option<u128> = written
         .and_then(fixed_duration_seconds)
-        .and_then(|seconds| u64::try_from(seconds).ok())
-        .filter(|seconds| *seconds > 0)
-        .map(|seconds| StartBy::After { seconds })
-        .ok_or_else(|| {
-            error_at(
-                text,
-                value.span().start,
-                format!(
-                    "{START_BY_KEY} must be a duration after the group run starts, such as \"3h\" or \"90m\""
-                ),
-            )
-        })
+        .filter(|seconds| *seconds > 0);
+    match seconds.map(u64::try_from) {
+        Some(Ok(seconds)) => Ok(StartBy::After { seconds }),
+        _ => Err(error_at(
+            text,
+            value.span().start,
+            format!(
+                "{START_BY_KEY} must be a duration after the group run starts, such as \"3h\" or \"90m\""
+            ),
+        )),
+    }
 }
 
 /// A `start_by` time of day, such as `"00:05"`.

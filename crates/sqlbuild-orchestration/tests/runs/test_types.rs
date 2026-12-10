@@ -1390,6 +1390,6 @@ pub(crate) struct StartByTestCase {
     pub(crate) start_by: serde_json::Value,
     /// How long before now the group run started.
     pub(crate) started_minutes_ago: i64,
-    /// Whether marts_job is claimable beside staging_job, which it reads from and which has not ended.
-    pub(crate) expected_starts_early: bool,
+    /// The members claimable while staging_job, which marts_job reads from, has not ended, sorted.
+    pub(crate) expected_claimed: Vec<&'static str>,
 }

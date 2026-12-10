@@ -3255,6 +3255,7 @@ export interface components {
             job_key: string;
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
+            start_by?: null | components["schemas"]["StartBy"];
             /** @description Members this one waits for, from the lineage between their nodes. */
             waits_for: string[];
         };
@@ -6533,6 +6534,14 @@ export interface components {
             target: string;
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
+        };
+        /** @description When a group member starts whether or not the members it runs after have ended. */
+        StartBy: {
+            /** @description This many seconds after the group run starts. */
+            after: {
+                /** Format: int64 */
+                seconds: number;
+            };
         };
         StartedLogin: {
             browser_code: string;

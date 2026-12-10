@@ -660,21 +660,28 @@ fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_the
             backend: Backend::Sqlite,
             start_by: json!({"after": {"seconds": 3600}}),
             started_minutes_ago: 30,
-            expected_starts_early: false,
+            expected_claimed: vec!["staging_job"],
         },
         StartByTestCase {
             description: "SQLite: past the deadline the member starts while its upstream runs",
             backend: Backend::Sqlite,
             start_by: json!({"after": {"seconds": 3600}}),
             started_minutes_ago: 90,
-            expected_starts_early: true,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a deadline past what a time span can hold never passes",
+            backend: Backend::Sqlite,
+            start_by: json!({"after": {"seconds": 17_280_000_000_000_000_u64}}),
+            started_minutes_ago: 90,
+            expected_claimed: vec!["staging_job"],
         },
         StartByTestCase {
             description: "PostgreSQL: past the deadline the member starts while its upstream runs",
             backend: Backend::Postgres,
             start_by: json!({"after": {"seconds": 3600}}),
             started_minutes_ago: 90,
-            expected_starts_early: true,
+            expected_claimed: vec!["marts_job", "staging_job"],
         },
     ];
     for test_case in test_cases {
@@ -735,21 +742,19 @@ fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_the
             .await
             .expect("backdate the group run");
             let mut claimed: Vec<String> = Vec::new();
-            while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
-                .await
-                .expect("claim a member")
-            {
+            for _ in 0..3 {
+                let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("claim a member")
+                else {
+                    break;
+                };
                 claimed.extend(claim.request.job_key.clone());
             }
             claimed.sort();
-            let expected: Vec<String> = if test_case.expected_starts_early {
-                vec!["marts_job".to_owned(), "staging_job".to_owned()]
-            } else {
-                vec!["staging_job".to_owned()]
-            };
             assert_eq!(
-                claimed, expected,
-                "{}: staging_job is still running; inventory_job, without start_by, always waits",
+                claimed, test_case.expected_claimed,
+                "{}: inventory_job, without start_by, always waits",
                 test_case.description
             );
             close_test_store(fixture).await;

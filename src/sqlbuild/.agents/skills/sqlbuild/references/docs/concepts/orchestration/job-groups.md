@@ -90,8 +90,29 @@ on_failure = "skip"
 | `on_failure` | `partial` (default) | Build unaffected nodes; skip nodes downstream of failed ones |
 | | `skip` | Do not run the member; mark it and all its nodes `skipped` |
 | | `run` | Run every node of the member regardless |
+| `start_by` | none (default) | Set per member: the longest the member waits for the jobs it reads from |
 
 `[dependencies.<job>]` overrides `on_failure` for one member inside this group.
+
+### Starting a member by a deadline
+
+Set `start_by` on a member that must start within a set time of the group run starting, even when a
+job it reads from is still running:
+
+```toml
+[dependencies.partner_export_job]
+on_failure = "run"
+start_by = "3h"
+```
+
+When the deadline passes, the member starts and reads what the jobs it reads from have committed so
+far. Those jobs keep running, and every other member still waits for them.
+
+- `start_by` is a duration after the group run starts, such as `"3h"` or `"1h30m"`.
+- It needs `on_failure = "run"` for that member, set on the member or for the whole group. Any other
+  policy fails `sqb compile`, naming the member.
+- A member whose upstream jobs end before the deadline starts as usual.
+- The member still needs a free pool slot to start.
 
 ### Member outcomes, retries, and cancellation
 
