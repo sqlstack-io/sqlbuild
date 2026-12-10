@@ -5,7 +5,10 @@ use std::hash::BuildHasher;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use sqlbuild_orchestration::runs::models::{RunChange, RunObservation, RunOutcome, RunReasonCode};
+use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
+use sqlbuild_orchestration::runs::models::{
+    RunChange, RunObservation, RunOutcome, RunReasonCode, RunStatus,
+};
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
@@ -16,13 +19,18 @@ use crate::workers::models::{
 };
 
 impl ClaimedWorker {
-    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended.
+    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run that started, even between the check and the record a started run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
     pub(in crate::workers) async fn wait_to_launch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
         retry: &LaunchRetry,
         (bearer, reason): (&str, String),
     ) -> Result<bool, ControlError> {
+        let run_id = self.claim.request.run_id;
+        if started(&observe_run(store, run_id).await?) {
+            self.hand_over();
+            return Ok(false);
+        }
         let now = Instant::now();
         let relaunch = self.relaunch.get_or_insert_with(|| Relaunch {
             failed_attempts: 0,
@@ -37,14 +45,12 @@ impl ClaimedWorker {
         let failed_attempts = relaunch.failed_attempts;
         let exhausted = failed_attempts >= retry.max_attempts
             || (relaunch.first_failed.elapsed() + wait).as_secs_f64() > retry.max_elapsed_seconds;
-        let run_id = self.claim.request.run_id;
         if exhausted {
             let reason = format!(
                 "the container API didn't answer {failed_attempts} launch attempts, so the worker never started: {}",
                 relaunch.reason
             );
             if let Some(child) = self.child.as_mut() {
-                // A start whose answer was lost may have started the container anyway; stop it before its claims are released.
                 drop(child.kill().await);
             }
             publish_end(
@@ -82,15 +88,34 @@ impl ClaimedWorker {
             retry.max_attempts,
             wait.as_secs_f64()
         ));
-        publish(
+        if let Err(error) = publish(
             store,
             lease,
             &self.claim,
             (&format!("launch-retrying-{failed_attempts}"), change),
         )
-        .await?;
+        .await
+        {
+            if !matches!(error, ControlError::Invalid(_))
+                || !started(&observe_run(store, run_id).await?)
+            {
+                return Err(error);
+            }
+            self.hand_over();
+        }
         Ok(false)
     }
+
+    /// The container started despite a launch answer that was lost: normal monitoring owns the worker from now, so a cancel stops it and its exit ends the run.
+    fn hand_over(&mut self) {
+        self.relaunch = None;
+        self.relaunched_at = Some(Instant::now());
+    }
+}
+
+/// Only the worker's container publishes that it started, so a run past launching proves its container ran.
+const fn started(state: &RunObservation) -> bool {
+    matches!(state.status, RunStatus::Running | RunStatus::Unresponsive)
 }
 
 impl LaunchRetry {
@@ -110,7 +135,7 @@ impl LaunchRetry {
 }
 
 impl Workers {
-    /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once. Whether the run ended, so its worker is dropped.
+    /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once. A run that started, or whose container runs or ran, goes to monitoring instead. Whether the run ended, so its worker is dropped.
     pub(in crate::workers) async fn relaunch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -130,10 +155,9 @@ impl Workers {
         let Some(WorkerChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
-        // A start whose answer was lost may have started the container anyway: once it runs or ran, normal monitoring owns it, so a cancel stops it and its exit ends the run.
-        if let Ok(None | Some(WorkerExit::Code(_))) = child.try_wait().await {
-            worker.relaunch = None;
-            worker.relaunched_at = Some(Instant::now());
+        if started(state) || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
+        {
+            worker.hand_over();
             return Ok(false);
         }
         if terminal(state.status) {

@@ -229,6 +229,8 @@ initial_delay_seconds = 5
 | `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
 | `jitter` | `true` | Wait a random time up to each delay |
 
+Each `_seconds` value is at most `86400`.
+
 ### Worker outages and server restarts
 
 - **Server unreachable:** workers keep running and buffer results for
