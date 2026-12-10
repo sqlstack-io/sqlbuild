@@ -53,16 +53,21 @@ A job's `concurrency` limits how many of that job's nodes build at once in a bui
 job; see [Settings when a build names a job](orchestration/jobs.md#settings-when-a-build-names-a-job).
 The job's page shows the value its runs use on the target and where it came from.
 
-Python nodes in a run:
+### Python assets in a run
 
-- Python assets that don't depend on each other run at once, up to `concurrency`, each on its own
-  warehouse connection. Discovered items follow their set's `max_parallel` instead; see
-  [Running items in parallel](python-nodes/discovered-nodes.md#running-items-in-parallel).
+Python assets that don't depend on each other run at once, up to `concurrency`, each on its own
+warehouse connection. Discovered items follow their set's `max_parallel` instead; see
+[Running items in parallel](python-nodes/discovered-nodes.md#running-items-in-parallel).
+
 - Python assets that read no models run before the SQL build. Loaders running then take turns
   with them rather than running at the same time.
 - Python assets that read models start as their models finish, beside the SQL nodes still
   building, so a run can have up to `concurrency` of them plus its running SQL nodes at once. The
   next SQL node starts once those Python assets finish.
+- Assets running at once run on worker threads: shared providers and module-level state must be
+  thread-safe, and an asset can't install signal handlers.
+- On Ctrl-C or a stop, SQLBuild cancels the running assets' statements and waits up to 5 seconds
+  for them; providers are not torn down if an asset is still running then.
 - On an in-memory DuckDB, MotherDuck or SQLite database, Python assets run one at a time.
 
 ## Runs at once on a server: `max_workers`

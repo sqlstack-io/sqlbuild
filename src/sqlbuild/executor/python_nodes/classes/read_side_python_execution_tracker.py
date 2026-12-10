@@ -22,6 +22,7 @@ from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
 )
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import _to_executable_python_node
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
+from sqlbuild.executor.python_nodes.constants import PLAIN_NODES_LIMIT_KEY
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
@@ -127,7 +128,7 @@ class ReadSidePythonExecutionTracker:
             for node_name in sorted(self._selected_python_names):
                 if not self._is_ready(node_name):
                     continue
-                if node_name in self._parallel:
+                if self._pooled(node_name):
                     self._run_parallel_items()
                 else:
                     self._execute_python_node(self._python_graph.nodes_by_name[node_name])
@@ -142,6 +143,15 @@ class ReadSidePythonExecutionTracker:
             and not self._verdicts.waits(node_name)
             and self._python_dependencies_satisfied(node)
         )
+
+    def _pooled(self, node_name: str) -> bool:
+        """Whether `node_name` runs in the pool: a plain asset only beside another ready one, as
+        each dispatch opens the pool's connections anew."""
+
+        limited: tuple[str, int] | None = self._parallel.get(node_name)
+        if limited is None:
+            return False
+        return limited[0] != PLAIN_NODES_LIMIT_KEY or len(self._ready_items()) > 1
 
     def _run_parallel_items(self) -> None:
         DiscoveredItemPool(

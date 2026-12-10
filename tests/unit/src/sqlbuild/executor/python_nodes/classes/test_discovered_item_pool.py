@@ -245,6 +245,19 @@ def test_given_no_parallelism_when_running_then_items_run_one_by_one_on_the_call
         assert probe.seen_before["c"] == frozenset({"a", "b"})
 
 
+def test_given_one_ready_plain_asset_when_the_read_side_dispatches_then_it_opens_no_connection() -> (
+    None
+):
+    probe: ItemProbe = ItemProbe()
+    adapter: ItemPoolTestAdapter = ItemPoolTestAdapter()
+
+    _ = run_read_side(
+        graph=item_graph((), plain=("export_a",)), adapter=adapter, probe=probe, concurrency=4
+    )
+
+    assert (adapter.connections, probe.threads) == (0, {threading.get_ident()})
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
