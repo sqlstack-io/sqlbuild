@@ -5826,6 +5826,10 @@ export interface components {
             root_run_id: string;
             /** Format: uuid */
             run_id: string;
+            /** @description The build-wide settings the run applies, its own then those its pinned jobs give, such as a job's warehouse; empty when it sets none. */
+            settings?: {
+                [key: string]: unknown;
+            };
             /** @description A group run's: each published version a member passed over as it started, by generation; empty for every other run. */
             skipped_versions?: components["schemas"]["SkippedVersion"][];
             /**
