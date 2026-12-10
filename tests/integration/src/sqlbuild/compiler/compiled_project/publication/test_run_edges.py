@@ -27,7 +27,7 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
     "test_case",
     [
         RunEdgesTestCase(
-            description="python nodes feeding sources, sources, a seed, models, items and a check",
+            description="python nodes feeding and reading sources, a seed, models, items and a check",
             worker=WorkerExecutionTestCase(
                 description="every kind of node",
                 model_sql=(
@@ -63,6 +63,13 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
                         "@loader(write_strategy='replace', depends_on=[upload])\n"
                         'def uploaded_orders(ctx):\n    """Orders from the upload."""\n'
                         "    return [{'order_id': 1}]\n",
+                    ),
+                    **node_module_files(
+                        "python/nodes/reconcile.py",
+                        "from python.nodes.loaders.shipments import stage_shipments\n"
+                        "from sqlbuild.assets import asset\n\n\n"
+                        "@asset(depends_on=[stage_shipments])\n"
+                        'def reconcile(ctx):\n    """Reconcile the staged shipments."""\n',
                     ),
                     "sql/seeds/order_codes.csv": "code\nA\n",
                     "sql/seeds/order_codes.yml": (
@@ -106,7 +113,7 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
                     "orchestration/jobs/annual_orders_job.toml": (
                         'name = "annual_orders_job"\n'
                         'description = "Build every kind of node."\n'
-                        'select = "+notify +fulfil +orders_present"\n'
+                        'select = "+notify +fulfil +orders_present +reconcile"\n'
                     )
                 },
             ),
@@ -122,6 +129,7 @@ from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
                 ("model:orders", "model:order_view"),
                 ("seed:order_codes", "model:orders"),
                 ("source:raw_shipments", "model:orders"),
+                ("source:stage_shipments", "asset:reconcile"),
                 ("source:stage_shipments", "source:raw_shipments"),
                 ("source:uploaded_orders", "model:orders"),
             ],

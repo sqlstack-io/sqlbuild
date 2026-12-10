@@ -60,6 +60,7 @@ export function createRunDetailState(runId: string) {
 	// Derived, so a reload that brings the same lineage back leaves what reads it alone.
 	const edges = $derived(edgesRes.data?.edges ?? NO_EDGES);
 	const edgesKnown = $derived(!edgesRes.error && edgesRes.data?.nodeCount === nodeCount);
+	const edgesRead = $derived(!edgesRes.error && edgesRes.data != null);
 	// A group run's own reads are nearly empty, so its log and statements gather its job runs' too.
 	// A string of the sorted IDs, so the reads below reload only when the set of runs changes: not on every detail
 	// reload, nor when a reload lists the job runs in another order, which would read every one again at once.
@@ -547,6 +548,10 @@ export function createRunDetailState(runId: string) {
 		/** Whether the lineage of the nodes shown now has been read: until then no waiting node can be called ready. */
 		get edgesKnown() {
 			return edgesKnown;
+		},
+		/** Whether the lineage has been read at all: a read for nodes added since keeps the last one until it answers. */
+		get edgesRead() {
+			return edgesRead;
 		},
 		get currentNodes() {
 			return current;

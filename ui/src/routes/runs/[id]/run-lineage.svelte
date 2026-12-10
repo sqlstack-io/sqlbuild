@@ -34,10 +34,11 @@
 	const made = new WeakMap<RunNode, { from: CatalogNode; upstream: readonly string[]; node: CatalogNode }>();
 	/**
 	 * Each node's upstream in this run, from the run's own lineage once it is read: a managed source reads what
-	 * its loader reads, which the catalog lists under the loader, a node the run doesn't hold.
+	 * its loader reads, which the catalog lists under the loader, a node the run doesn't hold. While nodes added
+	 * since are read, the last lineage stays, so its edges don't drop out and come back.
 	 */
 	const runUpstream = $derived.by(() => {
-		if (!view.edgesKnown) return null;
+		if (!view.edgesRead) return null;
 		const into = new Map<string, string[]>();
 		for (const e of view.edges) {
 			const known = into.get(e.to);
