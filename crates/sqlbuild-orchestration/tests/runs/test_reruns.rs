@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::credentials::models::AuditContext;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
@@ -359,7 +360,7 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                         claim.request.window,
                         Some(RunWindow::Integer { start: -3, end: 11 })
                     );
-                    run_execution(store, (claim.request.run_id, claim.claim_id))
+                    run_execution(store, (claim.request.run_id, claim.claim_id), StaleClaimTimeout::default())
                         .await
                         .expect(
                             "a member reads its execution though a job it runs after was left out",

@@ -1398,6 +1398,35 @@ pub(crate) struct TakeoverTestCase {
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }
 
+/// When a lost run stops blocking `orders`, measured from when the scheduler ended it or from the warehouse deadline its worker reported.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ClearsAt {
+    AfterEnd(i64),
+    AfterDeadline(i64),
+}
+
+/// A lost run whose worker reported a warehouse deadline this many seconds from now, or none, and the server's `stale_claim_timeout`.
+pub(crate) struct ClearsAtTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) warehouse_deadline_in: Option<i64>,
+    pub(crate) stale_claim_timeout: &'static str,
+    pub(crate) expected: ClearsAt,
+}
+
+/// A person confirming the statements of a run that started `orders` and ended as `ending` stopped.
+pub(crate) struct ConfirmStoppedTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) rebuilt: &'static [&'static str],
+    /// Whether the view-only person asks, rather than the administrator.
+    pub(crate) view_only: bool,
+    pub(crate) reason: &'static str,
+    /// The refusal, without a denial's decision ID; empty when the confirmation applies.
+    pub(crate) expected_refusal: &'static str,
+}
+
 /// A run waiting for `orders` while a run that started it holds it, until that run ends as `ending`.
 pub(crate) struct GrantedTakeoverTestCase {
     pub(crate) description: &'static str,

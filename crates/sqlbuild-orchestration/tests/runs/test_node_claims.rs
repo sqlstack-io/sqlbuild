@@ -7,6 +7,7 @@ use serde_json::json;
 
 use uuid::Uuid;
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
@@ -106,7 +107,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                 .expect("claim")
                 .expect("a rerun starts while its job's run is still running");
             assert_eq!(
-                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id))
+                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id), StaleClaimTimeout::default())
                     .await
                     .expect("heartbeat")
                     .waiting_nodes,
@@ -124,7 +125,7 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
             )
             .await;
             assert!(
-                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id))
+                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id), StaleClaimTimeout::default())
                     .await
                     .expect("heartbeat")
                     .waiting_nodes
@@ -677,7 +678,7 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
             for run in [&holder, &waiter] {
                 age_heartbeat(store, run.request.run_id, 50).await;
             }
-            let heartbeat = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id))
+            let heartbeat = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("the waiting run heartbeats");
             assert_eq!(

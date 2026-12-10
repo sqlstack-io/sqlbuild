@@ -39,6 +39,7 @@ use crate::api::_helpers::resources::{
     person_operations::rerun,
     person_operations::retry_member,
     person_operations::cancel_member,
+    person_operations::confirm_stopped,
     person_operations::change_trigger,
     person_operations::change_triggers,
     person_operations::recent_runs,
@@ -978,6 +979,8 @@ pub struct ServerFacts {
     pub pool_caps: crate::declarations::models::ServerPoolCaps,
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: crate::acknowledgements::models::AttentionSnooze,
+    /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
+    pub stale_claim_timeout: crate::runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.

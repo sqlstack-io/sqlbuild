@@ -2,10 +2,14 @@
 
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::constants::{UNREPORTED_END_KEYS, WAREHOUSE_USER_KEY};
+use crate::runs::constants::{
+    DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, UNREPORTED_END_KEYS, WAREHOUSE_DEADLINE_KEY,
+    WAREHOUSE_USER_KEY,
+};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
@@ -19,7 +23,8 @@ use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ControlStore;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// A migrated store with a published snapshot, the scheduler lease, and the location and snapshot.
 pub(crate) async fn setup(store: &ControlStore) -> (SchedulerLease, (Uuid, Uuid)) {
@@ -150,17 +155,36 @@ pub(crate) fn worker_cancelled(_: &RunClaim) -> (Vec<RunChange>, Vec<(&'static s
     (vec![cancelled()], Vec::new())
 }
 
-/// The takeover of `orders` from `lost`, by `owner`'s warehouse user and untagged statements; none without an owner.
-pub(crate) fn expected(lost: &RunClaim, owner: Option<(&str, u32)>) -> Vec<Takeover> {
-    owner
-        .map(|(user, untagged)| Takeover {
-            run_id: lost.request.run_id,
-            node_keys: BTreeSet::from(["orders".to_owned()]),
-            warehouse_user: Some(user.to_owned()),
-            untagged_statements: untagged,
-        })
-        .into_iter()
-        .collect()
+/// The takeover of `orders` from `lost`, by `owner`'s warehouse user and untagged statements, clearing the default `stale_claim_timeout` after `lost` ended; none without an owner.
+pub(crate) async fn expected(
+    store: &ControlStore,
+    lost: &RunClaim,
+    owner: Option<(&str, u32)>,
+) -> Vec<Takeover> {
+    let Some((user, untagged)) = owner else {
+        return Vec::new();
+    };
+    vec![Takeover {
+        run_id: lost.request.run_id,
+        node_keys: BTreeSet::from(["orders".to_owned()]),
+        warehouse_user: Some(user.to_owned()),
+        untagged_statements: untagged,
+        clears_at: ended_at(store, lost.request.run_id).await
+            + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+    }]
+}
+
+/// When the scheduler ended `run`.
+pub(crate) async fn ended_at(store: &ControlStore, run: Uuid) -> DateTime<Utc> {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Read).await.expect("begin"),
+        "SELECT ended_at FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run)],
+    )
+    .await
+    .expect("ended_at");
+    commit(transaction).await.expect("commit");
+    serde_json::from_value(rows[0]["ended_at"].clone()).expect("ended")
 }
 
 /// Another run builds each of `rebuilt` cleanly, after the first run ended.
@@ -185,5 +209,83 @@ pub(crate) async fn rebuild(
         ] {
             report(store, &rebuild, change).await;
         }
+    }
+}
+
+/// The run's worker reports that its warehouse stops every statement it sends at `at`.
+pub(crate) async fn warehouse_deadline(store: &ControlStore, claim: &RunClaim, at: DateTime<Utc>) {
+    change_run_batch(
+        store,
+        (
+            RunAuthority::Worker {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id,
+            },
+            &[RunChangeRequest {
+                event_id: Uuid::new_v5(&claim.claim_id, WAREHOUSE_DEADLINE_KEY.as_bytes()),
+                run_id: claim.request.run_id,
+                claim_id: Some(claim.claim_id),
+                change: RunChange::WarehouseDeadline { at },
+            }],
+        ),
+        None,
+    )
+    .await
+    .expect("warehouse deadline");
+}
+
+/// The roles fixture's location with the takeover snapshot published, its support person viewing only, and the scheduler lease.
+pub(crate) async fn role_setup(
+    store: &ControlStore,
+) -> (SchedulerLease, (Uuid, Uuid), crate::credentials::tests::test_types::RoleFixture) {
+    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
+
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let mut input = snapshot(roles.location_id);
+    input.generation = 2;
+    input.documents.insert(
+        "roles".into(),
+        serde_json::json!({SUPPORT_ROLE: {
+            "description": "Answer order questions",
+            "grants": crate::runs::tests::retry_helpers::view_only(),
+        }}),
+    );
+    let published = publish_snapshot(store, &input).await.expect("snapshot");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    (lease, (roles.location_id, published.snapshot_id), roles)
+}
+
+/// Who confirmed `run`'s statements stopped, from where, and the nodes it cleared, read from the run's events; none when nobody did.
+pub(crate) async fn confirmation(
+    store: &ControlStore,
+    run: Uuid,
+) -> Option<(String, crate::runs::models::ConfirmedFrom, BTreeSet<String>)> {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Read).await.expect("begin"),
+        "SELECT payload FROM recall_events WHERE invocation_id=$1 AND event_type=$2",
+        vec![
+            Parameter::Text(format!("scheduler/{run}")),
+            Parameter::Text("run_statements_confirmed_stopped".into()),
+        ],
+    )
+    .await
+    .expect("confirmation");
+    commit(transaction).await.expect("commit");
+    let payload: serde_json::Value = match &rows.first()?["payload"] {
+        serde_json::Value::String(text) => serde_json::from_str(text).expect("payload"),
+        other => other.clone(),
+    };
+    match RunChange::stored(&payload).expect("stored") {
+        Some(RunChange::StatementsConfirmedStopped {
+            actor,
+            from,
+            node_keys,
+            ..
+        }) => Some((actor, from, node_keys)),
+        _ => None,
     }
 }

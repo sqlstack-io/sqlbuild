@@ -27,12 +27,14 @@ use crate::declarations::main::change_person_triggers::change_person_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeBatch, TriggerChangeRequest};
 use crate::runs::main::listings::list_person_runs::list_person_runs;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
+use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::main::requests::request_member_cancel::request_member_cancel;
 use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelMemberRequest, CancelRunRequest,
+    ConfirmStoppedRequest, ConfirmedStopped,
     JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunListing,
 };
 use crate::runs::types::{CommandPlanner, RunsListing};
@@ -204,6 +206,23 @@ pub(crate) async fn cancel_member(
     Ok(Json(MutationResponse {
         applied: request_member_cancel(&store, (&context, principal), &request).await?,
     }))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/{run_id}/confirm-stopped", operation_id = "confirmStatementsStopped",
+    params(("run_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)), request_body = ConfirmStoppedRequest,
+    responses((status = 200, body = ConfirmedStopped, description = "The nodes the confirmation cleared; replaying it returns them again with applied false"),
+        (status = 400, body = crate::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn confirm_stopped(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Path(run_id): Path<Uuid>,
+    Json(request): Json<ConfirmStoppedRequest>,
+) -> Result<Json<ConfirmedStopped>, ApiError> {
+    Ok(Json(
+        confirm_statements_stopped(&store, (&context, principal), (run_id, &request)).await?,
+    ))
 }
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/acknowledgements", operation_id = "acknowledgeRun",

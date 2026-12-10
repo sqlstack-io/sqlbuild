@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::change_run::change_run;
@@ -244,7 +245,7 @@ pub(crate) async fn finish_as_executed(
 ) -> std::collections::BTreeMap<String, String> {
     use crate::runs::main::execution::run_execution::run_execution;
 
-    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
+    let execution = run_execution(store, (claim.request.run_id, claim.claim_id), StaleClaimTimeout::default())
         .await
         .expect("execution")
         .expect("claimed");

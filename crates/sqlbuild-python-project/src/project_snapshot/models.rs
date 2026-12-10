@@ -52,6 +52,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
 use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
 use sqlbuild_orchestration::runs::main::execution::run_verdict::run_verdict;
@@ -529,6 +530,28 @@ impl WorkerBuild {
             .change(py, WAREHOUSE_USER_KEY, RunChange::WarehouseUser { user })
     }
 
+    /// For a run that writes, where the warehouse itself stops every statement at the build's `max_duration`, record that deadline: `max_duration_seconds` from now, called once the build's own deadline has started, so never before it.
+    pub fn record_warehouse_deadline(
+        &self,
+        py: Python<'_>,
+        (max_duration_seconds, enforced): (Option<i64>, bool),
+    ) -> PyResult<()> {
+        if !enforced || self.execution.claim.request.write_set.is_empty() {
+            return Ok(());
+        }
+        let Some(at) = max_duration_seconds
+            .and_then(chrono::TimeDelta::try_seconds)
+            .and_then(|limit| chrono::Utc::now().checked_add_signed(limit))
+        else {
+            return Ok(());
+        };
+        self.worker.bind(py).get().change(
+            py,
+            WAREHOUSE_DEADLINE_KEY,
+            RunChange::WarehouseDeadline { at },
+        )
+    }
+
     /// The listener the run's invocation tag scope calls before a statement goes without its tag.
     pub fn untagged_listener<'py>(
         self: &Arc<Self>,
@@ -552,7 +575,7 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015`, make that the run's reason, and raise, which stops the build.
+    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it. When they can't be confirmed stopped, write it anyway once the block reached its age limit, recording that; before then, fail `key` with `R015`, saying when the block clears and how to clear it sooner, make that the run's reason, and raise, which stops the build.
     fn take_over(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         let takeovers: Vec<Takeover> = self
             .worker
@@ -578,9 +601,28 @@ impl WorkerBuild {
                 }
             };
             if let Some(reason) = unconfirmed {
+                let now = chrono::Utc::now();
+                if now >= takeover.clears_at {
+                    self.worker.bind(py).get().change(
+                        py,
+                        &format!("lost-run-block-cleared/{}", takeover.run_id),
+                        RunChange::LostRunBlockCleared {
+                            lost_run_id: takeover.run_id,
+                            node_keys: takeover.node_keys.clone(),
+                            cleared_at: now,
+                        },
+                    )?;
+                    self.taken_over
+                        .lock()
+                        .map_err(|_| poisoned())?
+                        .insert(takeover.run_id, None);
+                    continue;
+                }
                 let message: String = format!(
-                    "{key} wasn't written: run {} ended without its worker stopping its statements, which may still write it, and {reason}",
-                    takeover.run_id
+                    "{key} wasn't written: run {lost} ended without its worker stopping its statements, which may still write it, and {reason}. \
+                     The block clears at {clears}; to clear it sooner, check the warehouse, then run `sqb admin confirm-stopped {lost} --reason \"...\"` or use Confirm stopped on the run's page",
+                    lost = takeover.run_id,
+                    clears = takeover.clears_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 );
                 self.complete(
                     py,

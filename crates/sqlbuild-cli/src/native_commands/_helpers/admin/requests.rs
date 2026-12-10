@@ -7,10 +7,12 @@ use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;
 use sqlbuild_orchestration::platform::models::LocationWorkRequest;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
+use sqlbuild_orchestration::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped_as_owner;
 use sqlbuild_orchestration::runs::main::requests::request_job_run::request_job_run;
 use sqlbuild_orchestration::runs::main::requests::request_rerun::request_rerun;
 use sqlbuild_orchestration::runs::models::{
-    JobRunRequest, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
+    ConfirmStoppedRequest, ConfirmedFrom, JobRunRequest, RerunRequest, RunAuthority, RunChange,
+    RunChangeRequest,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
@@ -91,6 +93,24 @@ pub(crate) async fn request_cancellation(
         event_id,
         run_id,
         applied: change_run(store, RunAuthority::Operator(context), &request).await?,
+    })
+}
+
+/// The owner's confirmation that a lost run's warehouse statements stopped, from the command line.
+pub(crate) async fn confirm_stopped(
+    store: &ControlStore,
+    context: &AuditContext,
+    (run_id, reason): (Uuid, String),
+) -> Result<AdminDone, ControlError> {
+    let request = ConfirmStoppedRequest {
+        reason,
+        from: ConfirmedFrom::Cli,
+    };
+    let confirmed = confirm_statements_stopped_as_owner(store, context, (run_id, &request)).await?;
+    Ok(AdminDone::StoppedConfirmed {
+        run_id,
+        applied: confirmed.applied,
+        node_keys: confirmed.node_keys,
     })
 }
 

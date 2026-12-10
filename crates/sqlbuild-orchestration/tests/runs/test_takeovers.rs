@@ -2,16 +2,25 @@
 
 use std::collections::BTreeSet;
 
+use chrono::{Duration, Utc};
+
+use crate::runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
+use crate::credentials::tests::role_helpers::credentials;
 use crate::runs::main::execution::run_execution::run_execution;
+use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
+use crate::runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::request;
 use crate::runs::tests::monitor_helpers::start_run;
 use crate::runs::tests::takeover_helpers::{
-    abandoned_then_killed, end, expected, killed_after_cancel, lost_worker, rebuild, setup,
-    started_orders, worker_cancelled,
+    abandoned_then_killed, confirmation, end, ended_at, expected, killed_after_cancel,
+    lost_worker, rebuild, role_setup, setup, started_orders, warehouse_deadline,
+    worker_cancelled,
 };
-use crate::runs::tests::test_types::{GrantedTakeoverTestCase, TakeoverTestCase};
+use crate::runs::tests::test_types::{
+    ClearsAt, ClearsAtTestCase, ConfirmStoppedTestCase, GrantedTakeoverTestCase, TakeoverTestCase,
+};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -107,13 +116,13 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             end(store, (&lease, &first), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
             let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
-            let execution = run_execution(store, (later.request.run_id, later.claim_id))
+            let execution = run_execution(store, (later.request.run_id, later.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("execution")
                 .expect("claimed");
             assert_eq!(
                 execution.takeovers,
-                expected(&first, test_case.expected_takeover),
+                expected(store, &first, test_case.expected_takeover).await,
                 "{}",
                 test_case.description
             );
@@ -165,7 +174,7 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
             let holder = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             started_orders(store, &holder).await;
             let waiter = start_run(store, &lease, &request(scope, 2, 0, &["orders"])).await;
-            let waiting = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id))
+            let waiting = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("heartbeat while held");
             assert_eq!(
@@ -175,16 +184,238 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
                 test_case.description
             );
             end(store, (&lease, &holder), test_case.ending).await;
-            let granted = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id))
+            let granted = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("heartbeat once granted");
             assert_eq!(
                 (granted.waiting_nodes, granted.takeovers),
                 (
                     BTreeSet::new(),
-                    expected(&holder, test_case.expected_takeover)
+                    expected(store, &holder, test_case.expected_takeover).await
                 ),
                 "{}: the grant names the run to stop",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_the_warehouse_deadline_or_after_the_stale_claim_timeout()
+ {
+    let mut test_cases = Vec::new();
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        test_cases.extend([
+            ClearsAtTestCase {
+                description: "no warehouse deadline: the default 30m after the run ended",
+                backend,
+                warehouse_deadline_in: None,
+                stale_claim_timeout: "30m",
+                expected: ClearsAt::AfterEnd(1_800),
+            },
+            ClearsAtTestCase {
+                description: "no warehouse deadline: the configured 1h after the run ended",
+                backend,
+                warehouse_deadline_in: None,
+                stale_claim_timeout: "1h",
+                expected: ClearsAt::AfterEnd(3_600),
+            },
+            ClearsAtTestCase {
+                description: "a warehouse deadline 2h out: 5m past it, even beyond the timeout",
+                backend,
+                warehouse_deadline_in: Some(7_200),
+                stale_claim_timeout: "30m",
+                expected: ClearsAt::AfterDeadline(300),
+            },
+            ClearsAtTestCase {
+                description: "a warehouse deadline long past: when the run ended",
+                backend,
+                warehouse_deadline_in: Some(-3_600),
+                stale_claim_timeout: "30m",
+                expected: ClearsAt::AfterEnd(0),
+            },
+        ]);
+    }
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let (lease, scope) = setup(store).await;
+            let lost = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
+            started_orders(store, &lost).await;
+            let deadline = test_case
+                .warehouse_deadline_in
+                .map(|seconds| Utc::now() + Duration::seconds(seconds));
+            if let Some(at) = deadline {
+                warehouse_deadline(store, &lost, at).await;
+            }
+            end(store, (&lease, &lost), lost_worker).await;
+            let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
+            let limit = StaleClaimTimeout::parse(test_case.stale_claim_timeout).expect("limit");
+            let execution = run_execution(store, (later.request.run_id, later.claim_id), limit)
+                .await
+                .expect("execution")
+                .expect("claimed");
+            let ended = ended_at(store, lost.request.run_id).await;
+            let expected = match test_case.expected {
+                ClearsAt::AfterEnd(seconds) => ended + Duration::seconds(seconds),
+                ClearsAt::AfterDeadline(seconds) => {
+                    deadline.expect("deadline") + Duration::seconds(seconds)
+                }
+            };
+            assert_eq!(
+                execution
+                    .takeovers
+                    .iter()
+                    .map(|takeover| takeover.clears_at.timestamp_micros())
+                    .collect::<Vec<_>>(),
+                vec![expected.timestamp_micros()],
+                "{:?}: {}",
+                test_case.backend,
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_runs_take_nothing_over_and_the_confirmation_is_recorded()
+ {
+    let mut test_cases = Vec::new();
+    for backend in [Backend::Sqlite, Backend::Postgres] {
+        test_cases.extend([
+            ConfirmStoppedTestCase {
+                description: "the administrator confirms a lost run",
+                backend,
+                ending: lost_worker,
+                rebuilt: &[],
+                view_only: false,
+                reason: "The warehouse console shows no queries for ETL",
+                expected_refusal: "",
+            },
+            ConfirmStoppedTestCase {
+                description: "a person who may only view is refused",
+                backend,
+                ending: lost_worker,
+                rebuilt: &[],
+                view_only: true,
+                reason: "The warehouse console shows no queries for ETL",
+                expected_refusal: "control-plane operation denied: missing run.cancel permission for this target",
+            },
+            ConfirmStoppedTestCase {
+                description: "a confirmation without a reason is refused",
+                backend,
+                ending: lost_worker,
+                rebuilt: &[],
+                view_only: false,
+                reason: " ",
+                expected_refusal: "invalid control-plane data: confirming a run's statements stopped needs a reason",
+            },
+            ConfirmStoppedTestCase {
+                description: "a run whose worker reported its own end wasn't lost",
+                backend,
+                ending: worker_cancelled,
+                rebuilt: &[],
+                view_only: false,
+                reason: "The warehouse console shows no queries for ETL",
+                expected_refusal: "wasn't lost",
+            },
+            ConfirmStoppedTestCase {
+                description: "a lost run whose node another run has rebuilt blocks nothing",
+                backend,
+                ending: lost_worker,
+                rebuilt: &["orders"],
+                view_only: false,
+                reason: "The warehouse console shows no queries for ETL",
+                expected_refusal: "no longer blocks any node",
+            },
+        ]);
+    }
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let (lease, scope, roles) = role_setup(store).await;
+            let lost = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
+            started_orders(store, &lost).await;
+            end(store, (&lease, &lost), test_case.ending).await;
+            rebuild(store, (&lease, scope), test_case.rebuilt).await;
+            let person = if test_case.view_only {
+                roles.member_id
+            } else {
+                credentials(&roles.administrator)
+            };
+            let confirm = ConfirmStoppedRequest {
+                reason: test_case.reason.into(),
+                from: ConfirmedFrom::Cli,
+            };
+            let result = confirm_statements_stopped(
+                store,
+                (&roles.context, person),
+                (lost.request.run_id, &confirm),
+            )
+            .await;
+            let refusal = result
+                .as_ref()
+                .err()
+                .map(|error| error.to_string())
+                .and_then(|text| text.split("; decision ").next().map(str::to_owned))
+                .unwrap_or_default();
+            assert!(
+                refusal.contains(test_case.expected_refusal)
+                    && refusal.is_empty() == test_case.expected_refusal.is_empty(),
+                "{:?}: {}: {refusal}",
+                test_case.backend,
+                test_case.description
+            );
+            let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
+            let execution = run_execution(
+                store,
+                (later.request.run_id, later.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("claimed");
+            if !test_case.expected_refusal.is_empty() {
+                close_test_store(fixture).await;
+                return;
+            }
+            let confirmed = result.expect("confirmed");
+            let replayed = confirm_statements_stopped(
+                store,
+                (&roles.context, credentials(&roles.administrator)),
+                (lost.request.run_id, &confirm),
+            )
+            .await
+            .expect("replay");
+            let orders = BTreeSet::from(["orders".to_owned()]);
+            assert_eq!(
+                (
+                    (confirmed.applied, &confirmed.node_keys),
+                    (replayed.applied, &replayed.node_keys),
+                    execution.takeovers,
+                ),
+                ((true, &orders), (false, &orders), Vec::new()),
+                "{:?}: {}: cleared once, and the later run takes nothing over",
+                test_case.backend,
+                test_case.description
+            );
+            assert_eq!(
+                confirmation(store, lost.request.run_id).await,
+                Some((
+                    format!("principal:{}", credentials(&roles.administrator)),
+                    ConfirmedFrom::Cli,
+                    orders,
+                )),
+                "{:?}: {}: the lost run records who confirmed it, from where, and what it cleared",
+                test_case.backend,
                 test_case.description
             );
             close_test_store(fixture).await;

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::api::errors::ClientError;
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::credentials::main::tokens::issue_token::issue_token;
@@ -300,7 +301,7 @@ async fn member_claim(
 
 /// The nodes the execution of `claim` skips before its worker starts, by the node that caused each.
 async fn execution_skips(store: &ControlStore, claim: &RunClaim) -> BTreeMap<String, String> {
-    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
+    let execution = run_execution(store, (claim.request.run_id, claim.claim_id), StaleClaimTimeout::default())
         .await
         .expect("execution")
         .expect("claimed");

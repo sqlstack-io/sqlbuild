@@ -13,6 +13,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlbuild_orchestration::acknowledgements::models::AttentionSnooze;
+use sqlbuild_orchestration::runs::models::StaleClaimTimeout;
 use sqlbuild_orchestration::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use sqlbuild_orchestration::credentials::models::{
     AuditRetention, BuiltinRole, CredentialScope, NewServiceAccount,
@@ -95,6 +96,13 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
         .map_err(|_| ControlError::Invalid("a valid subject UUID is required".into()))?;
     match action.as_deref() {
         Some("location-work") => Ok(ControlAdmin::LocationWork(id)),
+        Some("confirm-stopped") => {
+            let reason = text(namespace, "admin_reason").unwrap_or_default();
+            if reason.trim().is_empty() {
+                return Err(ControlError::Invalid("--reason must not be blank".into()));
+            }
+            Ok(ControlAdmin::ConfirmStopped { run_id: id, reason })
+        }
         Some("check-location") => {
             let request_id =
                 Uuid::parse_str(&text(namespace, "admin_event_id").unwrap_or_default())
@@ -403,6 +411,15 @@ pub(crate) fn control_api_settings(
                     other => other,
                 })?,
                 None => AttentionSnooze::default(),
+            },
+            stale_claim_timeout: match &config.server.stale_claim_timeout {
+                Some(text) => StaleClaimTimeout::parse(text).map_err(|error| match error {
+                    ControlError::Invalid(message) => {
+                        ControlError::Invalid(format!("[server] {message}"))
+                    }
+                    other => other,
+                })?,
+                None => StaleClaimTimeout::default(),
             },
         },
     ))

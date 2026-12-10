@@ -11,8 +11,10 @@ use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
-    SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_USER_EVENT,
+    CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT, NODES_HELD_BACK_EVENT,
+    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
+    WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
@@ -341,6 +343,38 @@ pub struct CancelRunRequest {
     pub run_id: Uuid,
     pub event_id: Uuid,
     pub reason: String,
+}
+
+/// A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmStoppedRequest {
+    pub reason: String,
+    /// Where the person confirmed it, recorded with the confirmation; `api` when not given.
+    #[serde(default = "ConfirmedFrom::api")]
+    pub from: ConfirmedFrom,
+}
+
+/// Where a person confirmed a lost run's statements stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfirmedFrom {
+    Ui,
+    Cli,
+    Api,
+}
+
+impl ConfirmedFrom {
+    const fn api() -> Self {
+        Self::Api
+    }
+}
+
+/// The nodes a confirmation cleared, and whether it was new; a replay clears nothing more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ConfirmedStopped {
+    pub applied: bool,
+    pub node_keys: BTreeSet<String>,
 }
 
 /// A person's cancel of a member job inside its group run, while the member is still queued or running.
@@ -1126,6 +1160,53 @@ pub struct Takeover {
     /// How many statements it sent without its run tag, which no warehouse search can find.
     #[serde(default)]
     pub untagged_statements: u32,
+    /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
+    pub clears_at: DateTime<Utc>,
+}
+
+/// How long after the scheduler ends a lost run the nodes it may still write stay blocked when its statements can't be confirmed stopped: `[server] stale_claim_timeout`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StaleClaimTimeout(chrono::Duration);
+
+impl StaleClaimTimeout {
+    /// A duration in the project's format, such as `30m` or `1h`, of at least 15 minutes.
+    pub fn parse(text: &str) -> Result<Self, crate::store::errors::ControlError> {
+        use crate::runs::constants::MIN_STALE_CLAIM_TIMEOUT_SECONDS;
+        use crate::store::errors::ControlError;
+        let invalid = || {
+            ControlError::Invalid(format!(
+                "stale_claim_timeout must be a duration of at least 15m, such as \"30m\" or \"2h\", not {text:?}"
+            ))
+        };
+        let digits = sqlbuild_cursor::algebra::main::parse_duration::parse_duration(text)
+            .ok_or_else(invalid)?;
+        if digits.years.parse::<i64>().map_err(|_| invalid())? != 0
+            || digits.months.parse::<i64>().map_err(|_| invalid())? != 0
+        {
+            return Err(invalid());
+        }
+        let seconds = digits.fixed_seconds().ok_or_else(invalid)?;
+        if seconds < MIN_STALE_CLAIM_TIMEOUT_SECONDS {
+            return Err(invalid());
+        }
+        chrono::Duration::try_seconds(seconds)
+            .map(Self)
+            .ok_or_else(invalid)
+    }
+
+    /// When a block that started `at` clears; the latest representable time when that is past it.
+    pub(crate) fn after(self, at: DateTime<Utc>) -> DateTime<Utc> {
+        at.checked_add_signed(self.0)
+            .unwrap_or(DateTime::<Utc>::MAX_UTC)
+    }
+}
+
+impl Default for StaleClaimTimeout {
+    fn default() -> Self {
+        Self(chrono::Duration::seconds(
+            crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS,
+        ))
+    }
 }
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
@@ -1254,6 +1335,24 @@ pub enum RunChange {
     UntaggedStatements {
         count: u32,
     },
+    /// When the warehouse itself stops every statement the run sends, so a run taking over its nodes after it is lost needn't wait longer; sent once, before any node starts, only where the warehouse enforces the run's `max_duration`.
+    WarehouseDeadline {
+        at: DateTime<Utc>,
+    },
+    /// A person confirmed this lost run's warehouse statements stopped, clearing `node_keys`, which it had blocked; recorded on the lost run after it ended.
+    StatementsConfirmedStopped {
+        actor: String,
+        from: ConfirmedFrom,
+        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        reason: String,
+        node_keys: BTreeSet<String>,
+    },
+    /// The run wrote nodes lost run `lost_run_id` may still write, without its statements confirmed stopped, because the block had reached its age limit at `cleared_at`.
+    LostRunBlockCleared {
+        lost_run_id: Uuid,
+        node_keys: BTreeSet<String>,
+        cleared_at: DateTime<Utc>,
+    },
     /// What each lifecycle event sink delivered, counted when the worker's command closed; sent before `Finished`.
     SinkDeliveries {
         sinks: Vec<SinkDelivery>,
@@ -1293,6 +1392,8 @@ impl RunChange {
                 | Self::AuditFailuresIgnored { .. }
                 | Self::WarehouseUser { .. }
                 | Self::UntaggedStatements { .. }
+                | Self::WarehouseDeadline { .. }
+                | Self::LostRunBlockCleared { .. }
                 | Self::SinkDeliveries { .. }
                 | Self::NodesHeldBack { .. }
         )
@@ -1320,6 +1421,9 @@ impl RunChange {
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::WarehouseUser { .. } => WAREHOUSE_USER_EVENT,
             Self::UntaggedStatements { .. } => UNTAGGED_STATEMENTS_EVENT,
+            Self::WarehouseDeadline { .. } => WAREHOUSE_DEADLINE_EVENT,
+            Self::LostRunBlockCleared { .. } => LOST_RUN_BLOCK_CLEARED_EVENT,
+            Self::StatementsConfirmedStopped { .. } => STATEMENTS_CONFIRMED_STOPPED_EVENT,
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
             Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }

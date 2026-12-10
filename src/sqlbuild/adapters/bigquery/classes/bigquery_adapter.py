@@ -194,6 +194,7 @@ class BigQueryAdapter(
 
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
     statement_cancellation_is_asynchronous: ClassVar[bool] = True
+    warehouse_enforces_build_deadline: ClassVar[bool] = True
     adapter_name: ClassVar[str] = BuiltinAdapter.BIGQUERY.value
     sql_analysis_dialect_name: ClassVar[str | None] = "bigquery"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(

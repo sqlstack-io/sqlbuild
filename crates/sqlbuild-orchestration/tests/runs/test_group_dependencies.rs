@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::credentials::models::AuditContext;
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::location_helpers::create_location;
@@ -412,7 +413,7 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 .await
                 .expect("advance once the upstream members end");
             let orders = &claim_ready(store, &started).await["orders_job"];
-            let execution = run_execution(store, (orders.request.run_id, orders.claim_id))
+            let execution = run_execution(store, (orders.request.run_id, orders.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("execution")
                 .expect("claimed");
@@ -605,7 +606,7 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 .await
                 .expect("advance");
             let resumed = &claim_ready(store, &started).await["orders_job"];
-            let execution = run_execution(store, (resumed.request.run_id, resumed.claim_id))
+            let execution = run_execution(store, (resumed.request.run_id, resumed.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("execution")
                 .expect("claimed");

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::runs::models::StaleClaimTimeout;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
@@ -253,7 +254,7 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 .expect("claim dependent")
                 .expect("dependent ready");
             assert_eq!(dependent.request.job_key.as_deref(), Some("marts_job"));
-            let execution = run_execution(store, (dependent.request.run_id, dependent.claim_id))
+            let execution = run_execution(store, (dependent.request.run_id, dependent.claim_id), StaleClaimTimeout::default())
                 .await
                 .expect("execution")
                 .expect("claimed");

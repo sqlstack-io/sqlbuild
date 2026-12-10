@@ -98,6 +98,19 @@ pub(crate) fn summary_line(done: &AdminDone) -> Option<String> {
         } => format!(
             "Cancellation of run {run_id} ({event_id}) was already requested; nothing changed"
         ),
+        AdminDone::StoppedConfirmed {
+            run_id,
+            applied: true,
+            node_keys,
+        } => format!(
+            "Confirmed run {run_id}'s warehouse statements stopped; cleared {} blocked node(s)",
+            node_keys.len()
+        ),
+        AdminDone::StoppedConfirmed {
+            run_id,
+            applied: false,
+            ..
+        } => format!("Run {run_id}'s warehouse statements were already confirmed stopped; nothing changed"),
         AdminDone::TriggerChanged {
             event_id,
             trigger_id,

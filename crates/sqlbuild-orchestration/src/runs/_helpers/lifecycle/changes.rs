@@ -87,6 +87,9 @@ pub(crate) fn validate_authority(
                 | RunChange::ClaimsReleased { .. }
                 | RunChange::WarehouseUser { .. }
                 | RunChange::UntaggedStatements { .. }
+                | RunChange::WarehouseDeadline { .. }
+                | RunChange::LostRunBlockCleared { .. }
+                | RunChange::StatementsConfirmedStopped { .. }
         ),
         RunAuthority::Worker { run_id, claim_id } => {
             run_id == request.run_id
@@ -107,6 +110,8 @@ pub(crate) fn validate_authority(
                         | RunChange::AuditFailuresIgnored { .. }
                         | RunChange::WarehouseUser { .. }
                         | RunChange::UntaggedStatements { .. }
+                | RunChange::WarehouseDeadline { .. }
+                | RunChange::LostRunBlockCleared { .. }
                         | RunChange::SinkDeliveries { .. }
                         | RunChange::NodesHeldBack { .. }
                         | RunChange::Finished {
@@ -161,7 +166,7 @@ pub(crate) fn validate_change(
         ));
     }
     let valid = match request.change {
-        RunChange::LaunchFailed { .. } => false,
+        RunChange::LaunchFailed { .. } | RunChange::StatementsConfirmedStopped { .. } => false,
         RunChange::Launched { .. } => state.worker_instance.is_some(),
         RunChange::Started => {
             state.worker_instance.is_some() && matches!(state.status, Queued | Launched)
@@ -178,6 +183,8 @@ pub(crate) fn validate_change(
         | RunChange::AuditFailuresIgnored { .. }
         | RunChange::WarehouseUser { .. }
         | RunChange::UntaggedStatements { .. }
+                | RunChange::WarehouseDeadline { .. }
+                | RunChange::LostRunBlockCleared { .. }
         | RunChange::SinkDeliveries { .. }
         | RunChange::NodesHeldBack { .. } => {
             matches!(state.status, Running | Unresponsive)

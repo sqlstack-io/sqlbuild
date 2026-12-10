@@ -42,6 +42,11 @@ pub(crate) enum ControlAdmin {
         run_id: Uuid,
         reason: String,
     },
+    /// A lost run's warehouse statements confirmed stopped, clearing the nodes it blocks.
+    ConfirmStopped {
+        run_id: Uuid,
+        reason: String,
+    },
     ChangeTrigger {
         event_id: Uuid,
         trigger_id: Uuid,
@@ -137,6 +142,12 @@ pub(crate) enum AdminDone {
         event_id: Uuid,
         run_id: Uuid,
         applied: bool,
+    },
+    /// The nodes a confirmation cleared; `applied` is false when the run was already confirmed.
+    StoppedConfirmed {
+        run_id: Uuid,
+        applied: bool,
+        node_keys: BTreeSet<String>,
     },
     TriggerChanged {
         event_id: Uuid,

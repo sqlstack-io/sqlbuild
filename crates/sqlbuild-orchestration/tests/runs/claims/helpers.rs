@@ -310,6 +310,7 @@ pub(crate) async fn member_reactions(
         let execution = crate::runs::main::execution::run_execution::run_execution(
             store,
             (claim.request.run_id, claim.claim_id),
+            crate::runs::models::StaleClaimTimeout::default(),
         )
         .await
         .expect("execution")
