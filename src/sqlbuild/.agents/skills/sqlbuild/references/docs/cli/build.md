@@ -211,7 +211,7 @@ and cancels running statements:
 | Snowflake | `STATEMENT_TIMEOUT_IN_SECONDS` | Driver cancel | 7 days |
 | DuckDB, MotherDuck, SQLite | None | Connection interrupt | ~24 days |
 | PostgreSQL | `SET LOCAL statement_timeout` (in tx) | Driver cancel | ~24 days |
-| BigQuery | `job_timeout_ms` | `jobs.cancel` | ~24 days |
+| BigQuery | `job_timeout_ms` on query, copy, and load jobs | `jobs.cancel` (queries) | ~24 days |
 | Databricks | `STATEMENT_TIMEOUT` (max 48h) | Cursor cancel | ~24 days |
 | SQL Server | None | Driver cancel | ~24 days |
 
@@ -226,7 +226,7 @@ item's first warehouse statement (cleanup/rollback always runs and is excluded):
 | DuckDB, MotherDuck, SQLite | Connection interrupt | SQLite write-lock waits count |
 | PostgreSQL | `SET LOCAL statement_timeout` + driver cancel | Lock waits count |
 | BigQuery | `jobs.cancel` | Excluded while job is pending |
-| Databricks | `STATEMENT_TIMEOUT` + cursor cancel | May count |
+| Databricks | `STATEMENT_TIMEOUT` + cursor cancel + client backstop | Excluded on SQL warehouses; counts on clusters |
 | SQL Server | Driver cancel | Lock waits count |
 
 When limits nest, the earliest deadline wins.

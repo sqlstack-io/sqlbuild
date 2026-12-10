@@ -46,6 +46,12 @@ class _DatabricksConnection:
         self._active_cursors: dict[int, Any] = {}
         self._cursors_lock: threading.Lock = threading.Lock()
 
+    @property
+    def statement_limit_excludes_queueing(self) -> bool:
+        """Whether `STATEMENT_TIMEOUT` binds, without queue time: on a SQL warehouse only."""
+
+        return (self._http_path or "").lstrip("/").startswith(WAREHOUSE_HTTP_PATH_PREFIXES)
+
     def execute(self, sql: str) -> Any:
         self._apply_statement_timeout()
         cursor: ObservedCursor = self.cursor()
