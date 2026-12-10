@@ -67,6 +67,7 @@ impl Workers {
                         exit: None,
                         launch_failure: rejected.then_some("docker_configuration_rejected"),
                         recovered: true,
+                        forced: false,
                         group: None,
                     });
                     if rejected {

@@ -157,13 +157,14 @@ describe('run queue', () => {
 });
 
 describe('node waits', () => {
-	it('names the run holding each node a started run waits for, and never a run elsewhere', () => {
+	it("names the run holding each node a started run waits for and that run's job, and never a run elsewhere", () => {
 		const [waiting, free] = toRuns(
 			[
 				wire('waiting', {
 					status: 'running',
 					waiting_for: [
-						{ node_key: 'model.orders', run_id: 'holder' },
+						{ node_key: 'model.orders', run_id: 'holder', job_key: 'orders_refresh_job' },
+						{ node_key: 'model.returns', run_id: 'adhoc' },
 						{ node_key: 'model.customers', run_id: null }
 					]
 				}),
@@ -172,8 +173,9 @@ describe('node waits', () => {
 			LOCATION
 		);
 		expect(waiting.waitingFor).toEqual([
-			{ nodeKey: 'model.orders', runId: 'holder' },
-			{ nodeKey: 'model.customers', runId: null }
+			{ nodeKey: 'model.orders', runId: 'holder', jobKey: 'orders_refresh_job' },
+			{ nodeKey: 'model.returns', runId: 'adhoc', jobKey: null },
+			{ nodeKey: 'model.customers', runId: null, jobKey: null }
 		]);
 		expect(free.waitingFor).toEqual([]);
 	});

@@ -75,6 +75,7 @@ pub(crate) fn validate_authority(
         RunAuthority::Scheduler(_) => !matches!(
             request.change,
             RunChange::CancelRequested { .. }
+                | RunChange::ForceCancelRequested { .. }
                 | RunChange::Started
                 | RunChange::NodeStarted { .. }
                 | RunChange::NodeProgress { .. }
@@ -120,6 +121,7 @@ pub(crate) fn validate_authority(
         }
         RunAuthority::Operator(context) => {
             matches!(&request.change, RunChange::CancelRequested { actor, reason }
+                | RunChange::ForceCancelRequested { actor, reason }
                 if !context.actor.trim().is_empty() && context.actor == *actor
                     && !context.granting_role.trim().is_empty() && !reason.trim().is_empty())
         }
@@ -153,11 +155,20 @@ pub(crate) fn validate_change(
     if !matches!(state.status, Queued | Launched | Running | Unresponsive) {
         return Err(ControlError::Invalid("terminal runs cannot change".into()));
     }
-    if !matches!(request.change, RunChange::CancelRequested { .. })
-        && request.claim_id != state.worker_instance
+    if !matches!(
+        request.change,
+        RunChange::CancelRequested { .. } | RunChange::ForceCancelRequested { .. }
+    ) && request.claim_id != state.worker_instance
     {
         return Err(ControlError::Invalid(
             "run change does not belong to the current claim".into(),
+        ));
+    }
+    if matches!(request.change, RunChange::ForceCancelRequested { .. })
+        && state.cancel_requested_at.is_none()
+    {
+        return Err(ControlError::Invalid(
+            "only a run being cancelled can be forced; cancel it first".into(),
         ));
     }
     let valid = match request.change {
@@ -189,6 +200,7 @@ pub(crate) fn validate_change(
         RunChange::Unresponsive => state.status == Running,
         RunChange::Recovered => state.status == Unresponsive,
         RunChange::CancelRequested { .. } => state.cancel_requested_at.is_none(),
+        RunChange::ForceCancelRequested { .. } => true,
         RunChange::Finished { outcome, .. } => {
             state.worker_instance.is_some()
                 || matches!(outcome, RunOutcome::Failed | RunOutcome::Cancelled)

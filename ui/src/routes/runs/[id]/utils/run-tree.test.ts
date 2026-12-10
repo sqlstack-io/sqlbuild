@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
@@ -213,9 +213,9 @@ describe('visibleRows', () => {
 		const prior = run('first', 'retry_job', 'failed');
 		// The retry is further back in the queue than the other ready job, and still comes first.
 		const queued = new Map<string, QueuedJob>([
-			['up', { upstream: true, position: 1, retry: null }],
-			['ready', { upstream: false, position: 2, retry: null }],
-			['again', { upstream: false, position: 3, retry: { prior, failed: 2 } }]
+			['up', { upstream: true, position: 1, retry: null, waits: [] }],
+			['ready', { upstream: false, position: 2, retry: null, waits: [] }],
+			['again', { upstream: false, position: 3, retry: { prior, failed: 2 }, waits: [] }]
 		]);
 		const jobTree = runTree(jobs, nodes, new Map());
 		expect(labels(visibleRows(jobTree, view({ queued })))).toEqual(['busy_job', '[fold:next: 2 jobs · 3]', '  retry_job', '  ready_job', 'bad_job', 'done_job', '[fold:upstream: 1 jobs · 1200]']);
@@ -229,13 +229,27 @@ describe('visibleRows', () => {
 		expect(labels(visibleRows(picked, view({ queued, picked: true })))).toEqual(['ready_job', 'upstream_job']);
 	});
 
-	it("words a ready job's place: a retry with its failed nodes, its position, and when it was queued", () => {
+	it("words a ready job's place: a retry with its failed nodes, what the scheduler says holds it back, its position, and when it was queued", () => {
 		const now = Date.parse('2026-11-28T15:00:00');
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const prior = run('first', 'retry_job', 'failed');
-		expect(queueNote({ upstream: false, position: 1, retry: { prior, failed: 12 } }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
-		expect(queueNote({ upstream: false, position: null, retry: { prior, failed: 1 } }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
-		expect(queueNote({ upstream: false, position: 4, retry: null }, queuedRun, now)).toBe('#4 · queued 14:06');
+		const holder = '7f3a12bc-0000-4000-8000-000000000001';
+		expect(queueNote({ upstream: false, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
+		expect(queueNote({ upstream: false, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
+		// Nothing holds it back, so it says no more than its place: it starts as soon as it is claimed.
+		expect(queueNote({ upstream: false, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
+		// A pool's slots are the reason only when the scheduler says so, with the runs holding them.
+		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
+		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
+	});
+
+	it("links each run a ready job's wait names", () => {
+		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
+		const holder = '7f3a12bc-0000-4000-8000-000000000001';
+		const parts = queueParts({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
+		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
 	});
 
 	it('narrows to one state, opening the branches that hold it', () => {

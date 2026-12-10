@@ -49,7 +49,7 @@ after the subcommand name.
 | `sqb admin disable-service-account NAME` / `enable-service-account NAME` | Disable or re-enable a service account's keys |
 | `sqb admin list-service-accounts` | List service accounts, roles, and key prefixes |
 | `sqb admin create-principal ...` | Pre-create a principal for `[oidc.identities]` or `[trusted_proxy.identities]` |
-| `sqb admin cancel-run RUN_ID` | Cancel a queued or running run (or a member of a group run) |
+| `sqb admin cancel-run RUN_ID` | Cancel a queued or running run (or a member of a group run); `--force` kills the worker of a run already being cancelled |
 | `sqb admin change-trigger TRIGGER_ID enable --event-id UUID --reason "..."` | Turn a trigger on; a paused sensor with missed events also needs `--catch-up` or `--skip`, as does `reset-default` when it turns one on ([Sensors](../concepts/orchestration/sensors.md#pausing-and-turning-a-sensor-back-on)) |
 | `sqb admin change-trigger TRIGGER_ID skip-event --event ID --event-id UUID --reason "..."` | Mark one stuck sensor event delivered without running the sensor |
 | `sqb admin location-work ...` | Inspect queued/active work for a location |
