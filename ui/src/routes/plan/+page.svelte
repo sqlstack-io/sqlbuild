@@ -830,7 +830,7 @@
 			<Button variant="outline" size="sm" data-testid="plan-job-alone" title={alone} onclick={() => (cmd = alone)}>Plan {groupRefusal.job} on its own</Button>
 		{/if}
 		{#if job}<span class="faint" data-testid="plan-runs-job">{jobWork ? `Runs the ${jobWork} job ` : 'Runs as a run of '}<a class="mono" href={to(`/jobs/${encodeURIComponent(job)}`)}>{job}</a>{#if workShown?.command === 'clone'}: copies {plural(workShown.nodes.length, 'node')} from {workShown.from}{/if}</span>{/if}
-		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
+		<GatedButton requires={launchAction} variant={canLaunch ? 'default' : 'outline'} disabled={!canLaunch && !runsUnplanned} reason={blockedReason} hint={runsUnplanned ? 'Run before the plan finishes' : undefined} label={runsUnplanned ? 'Run before the plan finishes' : waiting && mayRun && allowed && !groupRefusal ? 'Run once the plan arrives' : undefined} busy={launching} onclick={runsUnplanned ? () => (confirmingRun = true) : launch}><PlayIcon class="size-3.5 fill-current stroke-none" />Run</GatedButton>
 	</div>
 	{#if confirmingRun}
 		<!-- Loaded on demand, so the Plan page doesn't preload a dialog it rarely opens. -->

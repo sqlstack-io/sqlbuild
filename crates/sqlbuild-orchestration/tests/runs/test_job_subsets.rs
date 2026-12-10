@@ -104,6 +104,26 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             ),
         },
         JobSubsetTestCase {
+            description: "a job group narrowed to one job and an exclusion names no command",
+            job_key: "nightly",
+            select: &["job:daily_orders"],
+            exclude: &["inventory"],
+            expected_selection: None,
+            expected_refusal: Some(
+                "a job group cannot be narrowed; run the whole group, or narrow one of its jobs",
+            ),
+        },
+        JobSubsetTestCase {
+            description: "a job group narrowed to a job pattern names no command",
+            job_key: "nightly",
+            select: &["job:daily_*"],
+            exclude: &[],
+            expected_selection: None,
+            expected_refusal: Some(
+                "a job group cannot be narrowed; run the whole group, or narrow one of its jobs",
+            ),
+        },
+        JobSubsetTestCase {
             description: "a job group narrowed by node says to run it whole or narrow one of its jobs",
             job_key: "nightly",
             select: &["job:daily_orders", "orders"],
