@@ -353,6 +353,7 @@ export const SCHEDULER_FACTS = [
 	'recovered',
 	'worker_lost',
 	'cancel_requested',
+	'force_cancel_requested',
 	'terminated',
 	'member_retrying',
 	'retrying',

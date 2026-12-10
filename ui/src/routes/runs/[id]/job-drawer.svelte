@@ -98,16 +98,31 @@
 	let cancelError = $state<string | null>(null);
 	let forceArmed = $state(false);
 
+	// A refusal is about the job it was for: another job in the panel starts clean.
+	$effect(() => {
+		void jobKey;
+		cancelError = null;
+		forceArmed = false;
+		confirming = false;
+	});
+
 	async function openCancel() {
+		const job = jobKey;
 		confirming = true;
 		heldBack = null;
 		cancelError = null;
 		const scope = app.scope;
 		const groupKey = view.detail?.run.jobKey;
 		const members = scope && groupKey ? ((await app.client.getJob(scope, groupKey).catch(() => null))?.groupMembers ?? []) : [];
-		const after = memberReach(members).down.get(jobKey) ?? new Set<string>();
+		if (job !== jobKey) return;
+		const after = memberReach(members).down.get(job) ?? new Set<string>();
 		const unended = new Set(latestAttempts(view.detail?.children ?? []).filter((r) => isActiveRun(r.status)).map((r) => r.jobKey));
 		heldBack = members.filter((m) => after.has(m.jobKey) && unended.has(m.jobKey)).map((m) => m.jobKey);
+	}
+
+	function closeCancel() {
+		confirming = false;
+		cancelError = null;
 	}
 
 	async function cancelJob() {
@@ -275,7 +290,7 @@
 	{/if}
 </RunDrawer>
 
-<Modal open={confirming} title="Cancel {jobKey}?" description={run?.status === 'queued' ? 'It leaves the queue without starting.' : 'Its running queries are cancelled and its worker stops.'} onclose={() => (confirming = false)} testid="cancel-job-dialog">
+<Modal open={confirming} title="Cancel {jobKey}?" description={run?.status === 'queued' ? 'It leaves the queue without starting.' : 'Its running queries are cancelled and its worker stops.'} onclose={closeCancel} testid="cancel-job-dialog">
 	{#if heldBack === null}
 		<p class="faint">Reading the jobs that wait for it…</p>
 	{:else if heldBack.length}
@@ -288,7 +303,7 @@
 	{/if}
 	{#if cancelError}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
 	{#snippet footer()}
-		<Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Keep it</Button>
+		<Button size="sm" variant="ghost" onclick={closeCancel}>Keep it</Button>
 		<Button size="sm" variant="destructive" disabled={view.busy !== null} aria-busy={view.busy === 'cancel'} onclick={cancelJob}>Cancel job</Button>
 	{/snippet}
 </Modal>

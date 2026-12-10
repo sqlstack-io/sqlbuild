@@ -569,7 +569,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');
 	const facts = [durationText(wire.duration_ms), rows === null || rows === undefined ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}`].filter(Boolean).join(' · ');
-	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
+	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
 	return {
 		id: wire.event_id,
 		storageId: wire.storage_id,

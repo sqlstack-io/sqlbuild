@@ -52,6 +52,21 @@ pub(crate) async fn change_run_in(
         validate_change(&state, request)?;
         transaction = check_finish(transaction, request).await?;
     }
+    if matches!(request.change, RunChange::ForceCancelRequested { .. }) {
+        let group;
+        (transaction, group) = query(
+            transaction,
+            "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+        if !group.is_empty() {
+            return Err(ControlError::Invalid(
+                "a job group run has no worker to force; force the cancel of a member instead"
+                    .into(),
+            ));
+        }
+    }
     let origin = match authority {
         RunAuthority::Scheduler(lease) => lease.origin.as_deref().or(origin),
         _ => origin,

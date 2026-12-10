@@ -106,8 +106,8 @@ on_failure = "skip"
   `run`), and ends the group `cancelled` unless another member failed. A running member stops its
   statements first; its worker gets 60 seconds to exit before it is killed.
 - **Force cancel:** while a member's cancel is under way, **Force cancel** (`"force": true`, or
-  `sqb admin cancel-run --force`) kills its worker at once. The member ends `cancelled (forced)`, and
-  its write claims are released only after the worker has exited. A force without a cancel in
+  `sqb admin cancel-run --force`) kills its worker at once. The member ends `cancelled`, its reason
+  says the cancel was forced, and its write claims are released only after the worker has exited. A force without a cancel in
   progress is refused.
 - **Member retries:** a member's own `[retry]` runs inside the group run before downstream
   `on_failure` applies, while the group keeps its pool slots. Sensors and alerts see only the

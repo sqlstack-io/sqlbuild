@@ -138,6 +138,7 @@ pub(crate) enum AdminDone {
         event_id: Uuid,
         run_id: Uuid,
         applied: bool,
+        forced: bool,
     },
     TriggerChanged {
         event_id: Uuid,

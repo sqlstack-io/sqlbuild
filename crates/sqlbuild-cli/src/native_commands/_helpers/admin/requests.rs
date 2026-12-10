@@ -93,6 +93,7 @@ pub(crate) async fn request_cancellation(
     Ok(AdminDone::CancelRequested {
         event_id,
         run_id,
+        forced: force,
         applied: change_run(store, RunAuthority::Operator(context), &request).await?,
     })
 }
