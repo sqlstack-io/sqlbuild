@@ -53,3 +53,12 @@ pub(super) struct SeedTestCase {
     pub(super) expected_verdict: Verdict,
     pub(super) expected_chain: Vec<&'static str>,
 }
+
+pub(super) struct BecauseOfTestCase {
+    pub(super) description: &'static str,
+    pub(super) edges: Vec<(&'static str, &'static str)>,
+    pub(super) gates: Vec<(&'static str, &'static str, bool)>,
+    pub(super) recorded: Vec<(&'static str, Outcome)>,
+    pub(super) node: &'static str,
+    pub(super) expected_because_of: Option<&'static str>,
+}

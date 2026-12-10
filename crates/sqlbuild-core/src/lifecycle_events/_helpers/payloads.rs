@@ -11,7 +11,8 @@ use crate::lifecycle_events::constants::{
     OPERATION_EVENT_PREFIX, OPERATION_KINDS, OPERATION_METADATA_FIELDS, OPERATION_NAMES,
     OPERATION_PHASES, OPERATION_SCOPES, OPERATION_STRATEGIES, OPERATION_TARGET_KINDS,
     RESOURCE_ATTEMPT_SKIPPED_EVENT, RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES,
-    RETRY_SCHEDULED_EVENT, RUN_STARTED_EVENT, RUN_TERMINALS, STATEMENT_EVENT_PREFIX,
+    RETRY_SCHEDULED_EVENT, RUN_STARTED_EVENT, RUN_TERMINALS, SKIP_ROOT_FIELDS, SKIP_ROOT_KINDS,
+    STATEMENT_EVENT_PREFIX,
 };
 use crate::lifecycle_events::models::{KnownEventFacts, PayloadValue};
 use crate::lifecycle_events::types::PayloadCheck;
@@ -137,8 +138,26 @@ pub(crate) fn skip_problem(payload: &Payload) -> Option<String> {
     if !catalogued(get(payload, "skip_code"), &RESOURCE_SKIP_CODES) {
         return Some("skip_code must be a catalogued value".to_owned());
     }
-    uncatalogued(payload, "skip_mode", &RESOURCE_SKIP_MODES)
-        .then(|| "skip_mode must be a catalogued value".to_owned())
+    if uncatalogued(payload, "skip_mode", &RESOURCE_SKIP_MODES) {
+        return Some("skip_mode must be a catalogued value".to_owned());
+    }
+    get(payload, "root").and_then(root_problem)
+}
+
+/// A skip's root names its node and a catalogued kind and, when it ended in another member of the group, that member's job, and nothing else.
+fn root_problem(root: &PayloadValue) -> Option<String> {
+    let PayloadValue::Object(entries) = root else {
+        return Some("root must be a JSON object".to_owned());
+    };
+    let text = |name: &str| matches!(get(entries, name), Some(PayloadValue::Text(text)) if !text.is_empty());
+    let valid: bool = text("node_key")
+        && catalogued(get(entries, "kind"), &SKIP_ROOT_KINDS)
+        && (get(entries, "job_key").is_none() || text("job_key"))
+        && entries
+            .iter()
+            .all(|(key, _)| SKIP_ROOT_FIELDS.contains(&key.as_str()));
+    (!valid)
+        .then(|| "root must hold a node_key, a catalogued kind and at most a job_key".to_owned())
 }
 
 /// A positive failed attempt followed by the next attempt number.
