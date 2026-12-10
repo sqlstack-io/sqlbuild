@@ -4,7 +4,8 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { narrowingText, shortRunId } from '$lib/operate/labels';
+	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
+	import { plural } from '$lib/format/plural';
 	import { app } from '$lib/state/app.svelte';
 	import { runsNamed } from '$lib/selection/command';
 	import { runKindLabel, runOriginLabel } from '$lib/status';
@@ -20,7 +21,8 @@
 
 
 	const run = $derived(view.run);
-	const what = $derived(run?.jobKey ?? (view.detail?.selection.join(' ') || 'whole project'));
+	/** An ad-hoc run's selection in one line: a few short selectors as typed, otherwise how many nodes, with the full list on hover and to copy. */
+	const what = $derived(selectionSummary(view.detail?.selection ?? []));
 	const cancelRequested = $derived(!!view.detail?.cancel && !view.detail.cancel.terminatedAt);
 	const retried = $derived(retriedMembers(view.detail?.children ?? []));
 	/** A group's member that never started: "not started", never "skipped". */
@@ -28,8 +30,8 @@
 	type Fact = { text: string; href?: string; title?: string; live?: boolean; skipped?: boolean; chip?: boolean };
 	/** A full run ID links to its run; a typed prefix is shown as written. */
 	const FULL_RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-	/** The past runs an ad-hoc run's command reran from, read from its command alone. */
-	const fromRuns = $derived(run?.command ? runsNamed(run.command.join(' ')) : []);
+	/** The past runs an ad-hoc run's command reran from, read from its command alone; the run a rerun links already shows as `rerun of`. */
+	const fromRuns = $derived(run?.command ? runsNamed(run.command.join(' ')).filter((written) => written !== run.rerunOfRunId) : []);
 	/** The versions the run went through, each with when it was published, once that's read. */
 	const versionsTitle = $derived(
 		`${view.versions
@@ -55,6 +57,8 @@
 				: run.rerunOfRunId
 					? { text: `rerun of ${shortRunId(run.rerunOfRunId)}`, href: `/runs/${run.rerunOfRunId}` }
 					: { text: runOriginLabel[run.origin].toLowerCase() },
+			// A rerun of a job runs part of it or all: how much, beside the job's name.
+			run.rerunOfRunId && run.jobKey && view.detail ? { text: plural(view.detail.selection.length, 'node'), title: 'The nodes this rerun selects' } : null,
 			run.narrowing ? { text: `part: ${narrowingText(run.narrowing)}`, title: `Ran part of ${run.jobKey}` } : null,
 			...fromRuns.map((written): Fact => ({ text: `from run ${shortRunId(written)}`, href: FULL_RUN_ID.test(written) ? `/runs/${written}` : undefined, title: `sqb ${run.command?.join(' ')}` })),
 			run.window ? { text: `window ${run.window.start} → ${run.window.end}` } : null,
@@ -81,7 +85,7 @@
 			<div class="title-row">
 				<div class="title">
 					<h2>
-						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else}<span class="adhoc">ad hoc: <code>{what}</code></span>{/if}
+						{#if run.jobKey}<a href={to(`/jobs/${run.jobKey}`)}>{run.jobKey}</a>{:else if what.full}<span class="adhoc" data-testid="adhoc-selection">ad hoc · <span title={what.full}>{what.text}</span><CopyButton value={what.full} label="Copy selection" /></span>{:else}<span class="adhoc" data-testid="adhoc-selection">ad hoc: <code>{what.text}</code></span>{/if}
 					</h2>
 					<RunStatusPill status={run.status} size="md" ignored={run.ignoredAuditFailures} notStarted={notStarted} />
 					<span class="meta">
