@@ -1,5 +1,6 @@
 //! Each discover function's set for one compile: placeholders, saved sets, or a live call.
 
+use crate::contracts::main::off_target::off_target;
 use chrono::Utc;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
@@ -122,13 +123,17 @@ fn checked(mut set: DiscoveredSet, check_every_seconds: Option<u64>) -> Discover
     set
 }
 
-/// The set after calling its function if `requested` or never tried; otherwise the previous set.
+/// The set after calling its function if `requested` or never tried; otherwise the previous set. A function not declared for the live target is never called.
 pub(crate) fn live_set(
     inputs: &Bound<'_, PyAny>,
     (record, name, check_every): (&Bound<'_, PyAny>, &str, Option<u64>),
     (live, requested): (&LiveDiscovery, bool),
 ) -> PyResult<DiscoveredSet> {
     let py: Python<'_> = inputs.py();
+    let targets: Vec<String> = native_field(record, "targets")?.extract()?;
+    if off_target(&targets, live.target.as_deref()) {
+        return Ok(never_discovered(check_every));
+    }
     let previous: Option<&DiscoveredSet> = live.previous.get(name);
     let untried: bool = previous.is_none_or(|set| set.status == DiscoveredSetStatus::Never);
     if !requested && !untried {

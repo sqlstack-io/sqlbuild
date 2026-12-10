@@ -108,7 +108,8 @@ $ sqb plan --target dev
   the node and the name, on every target.
 - On another target the node is skipped, and its dependents skip as they do after a `"hard"`
   [skip](#returns-skips-and-result-persistence).
-- A `for_each` asset applies its `targets` to every item.
+- A `for_each` asset applies its `targets` to every item. Without its own `targets`, it takes its
+  `@discover` function's, and naming a target the function is not on fails compile.
 - Use `ctx.skip()` for what only the code can decide at run time, such as finding no new files.
 - SQL models have no `targets`. Jobs have their own; see [Jobs](/docs/concepts/orchestration/jobs).
 

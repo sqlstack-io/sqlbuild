@@ -7,6 +7,8 @@ pub mod expanded_named_warehouse;
 pub mod job_target_warehouse;
 pub mod loader_parts;
 pub mod matching_dynamic_families;
+pub mod off_target;
+pub mod off_target_nodes;
 pub mod raised_connection_error;
 pub mod register_effective_config;
 pub mod register_spec_resolution;

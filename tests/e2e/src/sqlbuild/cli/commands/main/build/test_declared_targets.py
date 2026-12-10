@@ -70,6 +70,20 @@ _UNKNOWN: str = r"targets names unknown target 'prdo'; the project's targets are
             ),
         ),
         DeclaredTargetsCompileTestCase(
+            description="a for_each asset naming a target its set is not on fails",
+            path="python/nodes/crm/nodes/asset.py",
+            source=(
+                "from sqlbuild.assets import asset\n"
+                "from sqlbuild.discovery import Discovered, Item, discover\n\n\n"
+                '@discover(targets=["prod"])\ndef accounts() -> Discovered:\n'
+                '    """CRM accounts."""\n    return Discovered(items=[Item(id="a")])\n\n\n'
+                '@asset(for_each=accounts, targets=["dev", "prod"])\ndef sync_account(ctx):\n'
+                '    """Sync one account."""\n'
+            ),
+            expected_exit_code=1,
+            expected_output_patterns=(r"for_each set accounts exists only on prod, not on dev",),
+        ),
+        DeclaredTargetsCompileTestCase(
             description="a check naming an unknown target fails",
             path="python/nodes/crm/checks.py",
             source=(
@@ -213,6 +227,20 @@ _RUN_NODES: dict[str, str] = {
         '    """Export orders on every target."""\n'
         '    ran("export_orders")\n'
     ),
+    "python/nodes/crm/accounts/asset.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.discovery import Discovered, Item, discover\n\n\n"
+        '@discover(targets=["prod"])\n'
+        "def crm_accounts() -> Discovered:\n"
+        '    """CRM accounts, which only production reaches."""\n'
+        '    ran("crm_accounts")\n'
+        '    return Discovered(items=[Item(id="a")])\n\n\n'
+        "@asset(for_each=crm_accounts)\n"
+        "def sync_account(ctx):\n"
+        '    """Sync one CRM account."""\n'
+        '    ran("sync_account")\n'
+    ),
     "python/nodes/loaders/crm/loader.py": (
         "from python.nodes.ran import ran\n"
         "from sqlbuild.loaders import loader\n\n\n"
@@ -246,8 +274,11 @@ _RUN_NODES: dict[str, str] = {
     "test_case",
     [
         DeclaredTargetsBuildTestCase(
-            description="on dev the prod-only asset and check never run, and the dependent skips",
+            description=(
+                "on dev the prod-only asset, discovery and check never run, and the dependent skips"
+            ),
             target="dev",
+            flags=(),
             expected_output_patterns=(
                 r"push_to_crm\b.*not on this target \(only prod\)",
                 r"notify_crm\b.*upstream \S*push_to_crm was not run",
@@ -257,15 +288,25 @@ _RUN_NODES: dict[str, str] = {
             expected_runs=("export_orders",),
         ),
         DeclaredTargetsBuildTestCase(
+            description="on dev a requested discovery still never calls the prod-only discover function",
+            target="dev",
+            flags=("--discover",),
+            expected_output_patterns=(),
+            expected_runs=("export_orders",),
+        ),
+        DeclaredTargetsBuildTestCase(
             description="on prod every node runs",
             target="prod",
+            flags=("--discover",),
             expected_output_patterns=(),
             expected_runs=(
                 "crm_accepts_orders",
+                "crm_accounts",
                 "crm_contacts",
                 "export_orders",
                 "notify_crm",
                 "push_to_crm",
+                "sync_account",
             ),
         ),
     ],
@@ -286,7 +327,8 @@ def test_given_prod_only_python_nodes_when_building_then_other_targets_never_run
     runs_file: Path = project_dir / "runs.txt"
     runs_file.touch()
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "--target", test_case.target), project_dir=project_dir
+        command=("--no-color", "build", *test_case.flags, "--target", test_case.target),
+        project_dir=project_dir,
     )
     output: str = result.stdout + result.stderr
 

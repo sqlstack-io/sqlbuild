@@ -126,9 +126,14 @@ fn without_loaders<'py>(
     ))
 }
 
-/// Refuse to run a `for_each` asset that compiled as its placeholder because no discovery ran.
-fn refuse_placeholders(discovered: &Bound<'_, PyAny>, selected: &Bound<'_, PyAny>) -> PyResult<()> {
-    let assets: Vec<String> = publish_only_placeholders(discovered, selected)?;
+/// Refuse to run a `for_each` asset on `project`'s target that compiled as its placeholder because no discovery ran.
+fn refuse_placeholders(
+    discovered: &Bound<'_, PyAny>,
+    selected: &Bound<'_, PyAny>,
+    project: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
+    let assets: Vec<String> = publish_only_placeholders(discovered, selected, target.as_deref())?;
     match assets.first() {
         None => Ok(()),
         Some(asset) => Err(new_plain_error(
@@ -177,7 +182,7 @@ pub(crate) fn pipeline_result<'py>(
             (options, discovered, project),
         )?;
         if inputs.plan_use == PlanUse::Run {
-            refuse_placeholders(discovered, &selected_python_node_names)?;
+            refuse_placeholders(discovered, &selected_python_node_names, project)?;
         }
         python_read_source_names = python_read_source_names_for(
             py,

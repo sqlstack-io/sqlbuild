@@ -19,6 +19,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::contracts::main::off_target_nodes::off_target_nodes;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 
 const SKIPPED_UPSTREAM_CODE: &str = "P501";
@@ -106,7 +107,7 @@ pub(crate) fn plan_entries<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = lifecycle.py();
     let upstream: HashMap<String, Vec<String>> = upstream_names(graph)?;
-    let off: HashMap<String, Vec<String>> = off_target(graph, target)?;
+    let off: HashMap<String, Vec<String>> = off_target_nodes(graph, target)?;
     let nodes: Bound<'py, PyAny> = native_field(graph, "nodes_by_name")?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     for (attribute, phase) in [
@@ -169,25 +170,6 @@ pub(crate) fn plan_entries<'py>(
         }
     }
     PyTuple::new(py, entries)
-}
-
-/// Each node of `graph` that declares `targets` without `target`, with those targets.
-fn off_target(
-    graph: &Bound<'_, PyAny>,
-    target: Option<&str>,
-) -> PyResult<HashMap<String, Vec<String>>> {
-    let mut off: HashMap<String, Vec<String>> = HashMap::new();
-    let Some(target) = target else {
-        return Ok(off);
-    };
-    for node in native_field(graph, "nodes")?.try_iter()? {
-        let node: Bound<'_, PyAny> = node?;
-        let targets: Vec<String> = native_field(&node, "targets")?.extract()?;
-        if !targets.is_empty() && !targets.iter().any(|name| name == target) {
-            off.insert(native_field(&node, "name")?.extract()?, targets);
-        }
-    }
-    Ok(off)
 }
 
 /// Why `name` will not run: it is not on the plan's target, or a node upstream of it is not; `None` when it runs.
@@ -306,7 +288,7 @@ pub(crate) fn off_target_loader_warnings<'py>(
     target: Option<&str>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = plan_output.py();
-    let off: HashMap<String, Vec<String>> = off_target(graph, target)?;
+    let off: HashMap<String, Vec<String>> = off_target_nodes(graph, target)?;
     let mut sources: HashMap<String, Vec<String>> = HashMap::new();
     for entry in native_field(plan_output, "source_load_entries")?.try_iter()? {
         let entry: Bound<'py, PyAny> = entry?;

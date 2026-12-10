@@ -22,6 +22,7 @@ use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::warehouse_access::models::{KeptOutputs, SkipOrigin};
+use sqlbuild_python_front::contracts::main::off_target_nodes::off_target_nodes;
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -135,7 +136,7 @@ impl BuildVerdicts {
         let mut off_target: HashMap<String, String> = HashMap::new();
         if let Some((graph, loader_gates, target)) = python {
             (python_ids, parts) = python_parts(graph, loader_gates, python_ids, parts)?;
-            off_target = off_target_nodes(graph, target)?;
+            off_target = off_target_reasons(graph, target)?;
         }
         for entry in native_field(plan, "load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
@@ -167,7 +168,7 @@ impl BuildVerdicts {
         Ok(Self::from_parts(
             parts,
             (HashSet::new(), HashSet::new()),
-            (python_ids, off_target_nodes(graph, target)?),
+            (python_ids, off_target_reasons(graph, target)?),
         ))
     }
 
@@ -514,26 +515,18 @@ fn python_parts(
     Ok((python_ids, parts))
 }
 
-/// Each node of `graph` that declares `targets` without `target`, with why it does not run.
-fn off_target_nodes(
+/// Why each node of `graph` that does not exist on `target` does not run, by name.
+fn off_target_reasons(
     graph: &Bound<'_, PyAny>,
     target: Option<&str>,
 ) -> PyResult<HashMap<String, String>> {
-    let mut off: HashMap<String, String> = HashMap::new();
-    let Some(target) = target else {
-        return Ok(off);
-    };
-    for node in native_field(graph, "nodes")?.try_iter()? {
-        let node: Bound<'_, PyAny> = node?;
-        let targets: Vec<String> = native_field(&node, "targets")?.extract()?;
-        if !targets.is_empty() && !targets.iter().any(|name| name == target) {
-            off.insert(
-                native_field(&node, "name")?.extract()?,
-                format!("not on this target (only {})", targets.join(", ")),
-            );
-        }
-    }
-    Ok(off)
+    Ok(off_target_nodes(graph, target)?
+        .into_iter()
+        .map(|(name, targets)| {
+            let reason: String = format!("not on this target (only {})", targets.join(", "));
+            (name, reason)
+        })
+        .collect())
 }
 
 /// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands, with the graph id of the node whose outcome decided it.
