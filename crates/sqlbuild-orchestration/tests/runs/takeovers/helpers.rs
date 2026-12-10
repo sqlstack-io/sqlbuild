@@ -246,8 +246,21 @@ pub(crate) async fn failed_for_lost_run(
     blocked
 }
 
-/// The run's worker reports that its warehouse stops every statement it sends at `at`.
-pub(crate) async fn warehouse_deadline(store: &ControlStore, claim: &RunClaim, at: DateTime<Utc>) {
+/// The run's worker reports that its warehouse stops every statement it sends at `at`; with no `at`, it reports nothing.
+pub(crate) async fn warehouse_deadline(
+    store: &ControlStore,
+    claim: &RunClaim,
+    at: Option<DateTime<Utc>>,
+) {
+    let reported: Vec<RunChangeRequest> = at
+        .map(|at| RunChangeRequest {
+            event_id: Uuid::new_v5(&claim.claim_id, WAREHOUSE_DEADLINE_KEY.as_bytes()),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change: RunChange::WarehouseDeadline { at },
+        })
+        .into_iter()
+        .collect();
     change_run_batch(
         store,
         (
@@ -255,12 +268,7 @@ pub(crate) async fn warehouse_deadline(store: &ControlStore, claim: &RunClaim, a
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },
-            &[RunChangeRequest {
-                event_id: Uuid::new_v5(&claim.claim_id, WAREHOUSE_DEADLINE_KEY.as_bytes()),
-                run_id: claim.request.run_id,
-                claim_id: Some(claim.claim_id),
-                change: RunChange::WarehouseDeadline { at },
-            }],
+            &reported,
         ),
         None,
     )
@@ -301,7 +309,11 @@ pub(crate) async fn role_setup(
 pub(crate) async fn confirmation(
     store: &ControlStore,
     run: Uuid,
-) -> Option<(String, crate::runs::models::ConfirmedFrom, BTreeSet<String>)> {
+) -> Option<(
+    String,
+    crate::lost_runs::models::ConfirmedFrom,
+    BTreeSet<String>,
+)> {
     let (transaction, rows) = query(
         begin(store, TransactionMode::Read).await.expect("begin"),
         "SELECT payload FROM recall_events WHERE invocation_id=$1 AND event_type=$2",
@@ -313,17 +325,29 @@ pub(crate) async fn confirmation(
     .await
     .expect("confirmation");
     commit(transaction).await.expect("commit");
-    let payload: serde_json::Value = match &rows.first()?["payload"] {
-        serde_json::Value::String(text) => serde_json::from_str(text).expect("payload"),
-        other => other.clone(),
+    let stored: serde_json::Value = rows.first()?["payload"].clone();
+    let payload: serde_json::Value = stored
+        .as_str()
+        .map(|text| serde_json::from_str(text).expect("payload"))
+        .unwrap_or(stored);
+    let Some(RunChange::StatementsConfirmedStopped {
+        actor,
+        from,
+        node_keys,
+        ..
+    }) = RunChange::stored(&payload).expect("stored")
+    else {
+        return None;
     };
-    match RunChange::stored(&payload).expect("stored") {
-        Some(RunChange::StatementsConfirmedStopped {
-            actor,
-            from,
-            node_keys,
-            ..
-        }) => Some((actor, from, node_keys)),
-        _ => None,
-    }
+    Some((actor, from, node_keys))
+}
+
+/// The roles fixture's administrator.
+pub(crate) fn administrator(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+    crate::credentials::tests::role_helpers::credentials(&roles.administrator)
+}
+
+/// The roles fixture's person who may only view.
+pub(crate) fn viewer(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+    roles.member_id
 }

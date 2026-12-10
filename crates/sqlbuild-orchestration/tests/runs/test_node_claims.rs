@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -17,7 +18,6 @@ use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, NodeWait, RunChange, RunOrigin, RunOutcome, RunStatus,
 };

@@ -224,10 +224,11 @@ fn run_within_limits(
     )?;
     let exit_code: i32 = within(&deadline, |_| {
         if let Some(worker) = &context.worker {
-            let enforced: bool = context
-                .get("adapter")?
-                .getattr("warehouse_enforces_build_deadline")?
-                .extract()?;
+            let enforced: bool = native_field(
+                &context.get("adapter")?,
+                "warehouse_enforces_build_deadline",
+            )?
+            .extract()?;
             worker.record_warehouse_deadline(
                 py,
                 (

@@ -3,6 +3,7 @@
 use sqlbuild_orchestration::credentials::models::AuditContext;
 use sqlbuild_orchestration::declarations::main::change_trigger::change_trigger;
 use sqlbuild_orchestration::declarations::models::TriggerChangeRequest;
+use sqlbuild_orchestration::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;
 use sqlbuild_orchestration::platform::models::LocationWorkRequest;
@@ -11,8 +12,7 @@ use sqlbuild_orchestration::runs::main::requests::confirm_statements_stopped::co
 use sqlbuild_orchestration::runs::main::requests::request_job_run::request_job_run;
 use sqlbuild_orchestration::runs::main::requests::request_rerun::request_rerun;
 use sqlbuild_orchestration::runs::models::{
-    ConfirmStoppedRequest, ConfirmedFrom, JobRunRequest, RerunRequest, RunAuthority, RunChange,
-    RunChangeRequest,
+    JobRunRequest, RerunRequest, RunAuthority, RunChange, RunChangeRequest,
 };
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;

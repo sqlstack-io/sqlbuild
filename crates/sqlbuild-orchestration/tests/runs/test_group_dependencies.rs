@@ -9,6 +9,7 @@ use crate::credentials::models::AuditContext;
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::group_outcomes::models::HeldBackKind;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::execution::run_verdict::run_verdict;
@@ -17,7 +18,6 @@ use crate::runs::main::{
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::RunChange;
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::{finish, member_reactions, publish_dependency_group};
 use crate::runs::tests::helpers::core_decision;
