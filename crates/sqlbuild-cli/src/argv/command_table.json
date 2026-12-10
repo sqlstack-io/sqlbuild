@@ -2839,6 +2839,17 @@
        {
         "kind": "store_false",
         "options": [
+         "--no-functions"
+        ],
+        "dest": "build_functions",
+        "nargs": 0,
+        "const": false,
+        "default": true,
+        "group": 1
+       },
+       {
+        "kind": "store_false",
+        "options": [
          "--no-audits"
         ],
         "dest": "run_audits",

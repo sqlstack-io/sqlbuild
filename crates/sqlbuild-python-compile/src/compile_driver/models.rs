@@ -12,7 +12,7 @@ use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::{PyBool, PyString};
+use pyo3::types::{PyBool, PyFrozenSet, PyString};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::assembly::target_checks::constants::{
     PRESERVE_TARGET_VALUE, PRESERVED_NODE_RESULTS_CODE,
@@ -264,4 +264,14 @@ pub struct PlannedJobSettings {
     pub(crate) job_warehouses: BTreeMap<String, NamedWarehouse>,
     /// The nodes each audit attached to no node reads, by the audit's key.
     pub(crate) unattached_audit_reads: BTreeMap<ObjectKey, Vec<ObjectKey>>,
+}
+
+/// The functions a planned build leaves out under `build_functions = false`, and what decided it.
+pub struct UnbuiltFunctions<'py> {
+    /// The left-out functions' keys, for the planner's selection.
+    pub keys: Bound<'py, PyFrozenSet>,
+    /// The left-out functions' names, for the error a model that calls one meets.
+    pub(crate) names: Vec<String>,
+    /// Each source that decided (`--no-functions`, `job <name>`, `target <name>`, the project) with its value.
+    pub(crate) sources: BTreeMap<String, bool>,
 }

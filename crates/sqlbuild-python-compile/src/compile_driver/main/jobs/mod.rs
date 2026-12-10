@@ -6,3 +6,5 @@ pub mod job_run_context;
 pub mod model_warehouses;
 pub mod planned_job_settings;
 pub mod publish_execution_start;
+pub mod unbuilt_functions;
+pub mod with_unbuilt_functions;

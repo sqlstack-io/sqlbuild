@@ -74,6 +74,7 @@ const R_PLANNER_SELECTION: RecordSpec = RecordSpec {
         FieldSpec::new("exclude", FieldDefault::EmptyTuple),
         FieldSpec::new("selected_keys", FieldDefault::None),
         FieldSpec::new("python_read_source_names", FieldDefault::EmptyFrozenset),
+        FieldSpec::new("unbuilt_functions", FieldDefault::EmptyFrozenset),
         FieldSpec::new(
             "sql_test_selection",
             FieldDefault::NativeCall(RecordId::SqlTestSelection),

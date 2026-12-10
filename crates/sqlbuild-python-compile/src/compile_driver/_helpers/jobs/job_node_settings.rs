@@ -482,6 +482,24 @@ impl PlannedJobSettings {
         })
     }
 
+    /// Whether the build creates `function` and what decided it: the job that selects it, else the configuration.
+    pub(crate) fn decides_function(
+        &self,
+        function: &ObjectKey,
+        configured: Option<&(String, bool)>,
+    ) -> (bool, Option<String>) {
+        let Some(value) = self.value(function, node_setting(NodeConsumer::FunctionEntries)) else {
+            return configured_decision(configured);
+        };
+        let job: &String = self
+            .settings
+            .node_jobs
+            .get(function)
+            .and_then(|jobs| jobs.first())
+            .unwrap_or(&function.1);
+        (value != &Value::Bool(false), Some(format!("job {job}")))
+    }
+
     /// The audited node's `ignore_audit_failures`, or for a singular audit, its read nodes' together.
     fn audit_ignores(
         &self,
@@ -559,7 +577,7 @@ pub(crate) fn node_warehouses<'py>(
     Ok((nodes, python))
 }
 
-/// Whether a test runs when no job decides: the target's or the project's `run_tests`, else on by default.
+/// Whether a test runs, or a function is built, when no job decides: the target's or the project's setting, else on by default.
 pub(crate) fn configured_decision(configured: Option<&(String, bool)>) -> (bool, Option<String>) {
     configured.map_or((true, None), |(source, runs)| (*runs, Some(source.clone())))
 }

@@ -31,6 +31,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::manifest::main::build_manifest::build_manifest;
+use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
 use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures::resolve_ignore_audit_failures;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
@@ -90,6 +91,14 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
             (
                 "configured_run_tests",
                 configured_run_tests(
+                    &context.get("discovered_inputs")?,
+                    &field("selected_target")?,
+                )?,
+            ),
+            ("build_functions", field("build_functions")?),
+            (
+                "configured_build_functions",
+                configured_build_functions(
                     &context.get("discovered_inputs")?,
                     &field("selected_target")?,
                 )?,
