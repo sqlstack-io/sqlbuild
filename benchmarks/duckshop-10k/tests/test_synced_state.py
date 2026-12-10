@@ -16,7 +16,8 @@ sys.path.insert(0, str(HERE))
 from synced_state import inputs, mirror_batches, planned_identities  # noqa: E402
 
 _METADATA: str = (
-    '{"comments_hash":"comments","declared_columns_hash":"columns","model_name":"orders"}'
+    '{"comments_hash":"comments","config":{"refresh_mode":"incremental"},'
+    '"declared_columns_hash":"columns","model_name":"orders"}'
 )
 
 NODES: dict[str, dict[str, Any]] = {
@@ -86,7 +87,9 @@ def test_given_a_capture_when_reading_identities_then_a_model_hashes_only_its_ve
 
     assert (
         found["model:orders"]["local_hash"]
-        == hashlib.sha256(b'query\n{"model_name":"orders"}').hexdigest()
+        == hashlib.sha256(
+            b'query\n{"config":{"refresh_mode":"incremental"},"model_name":"orders"}'
+        ).hexdigest()
     )
     assert found["model:orders"]["metadata_json"] == _METADATA
 
