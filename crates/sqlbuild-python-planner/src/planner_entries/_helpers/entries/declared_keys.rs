@@ -8,16 +8,15 @@ use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
-use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
-use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
-use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::compiled_views::main::compiled_models::declared_keys::declared_keys;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use sqlbuild_python_project::planner_strategy::models::CursorInputLookups;
 
 use crate::planner_strategy::main::strategy::materialization_of::materialization_of;
+use crate::planner_strategy::main::values::plan_warning::plan_warning;
 use crate::planner_strategy::main::values::text::text;
+use sqlbuild_analysis::planner_strategy::models::{WarningRow, WarningSeverity};
 use sqlbuild_sqltext::resolution::main::reference_spans::reference_spans;
 
 /// The code of the note naming a model's foreign keys that only their audits check.
@@ -95,22 +94,13 @@ pub(crate) fn audit_only_note<'py>(
     model_name: &Bound<'py, PyAny>,
     message: &str,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = model_name.py();
-    new_record_with(
-        py,
-        RecordId::PlanWarning,
-        &[
-            ("model_name", model_name.clone()),
-            (
-                "severity",
-                enum_member(py, RecordId::WarningSeverity, "INFO")?,
-            ),
-            (
-                "code",
-                PyString::new(py, AUDIT_ONLY_FOREIGN_KEYS_CODE).into_any(),
-            ),
-            ("message", PyString::new(py, message).into_any()),
-        ],
+    plan_warning(
+        model_name,
+        WarningRow {
+            severity: WarningSeverity::Info,
+            message: message.to_owned(),
+            code: Some(AUDIT_ONLY_FOREIGN_KEYS_CODE),
+        },
     )
 }
 
