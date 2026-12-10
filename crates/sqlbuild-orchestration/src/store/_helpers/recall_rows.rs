@@ -1,10 +1,15 @@
 //! Insert native Recall rows and identify retry conflicts within a control transaction.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashSet};
 
 use chrono::{DateTime, SecondsFormat};
+use serde_json::Value;
+use sqlbuild_core::identifier_text::main::quote_identifier::quote_identifier as sqlite_identifier;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue};
+use sqlbuild_recall::schema::constants::INGESTED_AT_COLUMN;
 use sqlbuild_recall::schema::main::table_columns::table_columns;
+use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::{ColumnType, Table};
 use sqlbuild_recall::store::main::conflict_evidence::conflict_evidence;
 use sqlbuild_recall::store::main::relational_insert::relational_insert;
@@ -47,6 +52,121 @@ pub(crate) fn text<'a>(row: &'a RecallRow, name: &str) -> Result<&'a str, Contro
         Some(RecallValue::Text(value)) => Ok(value),
         _ => Err(ControlError::Invalid(format!("Recall {name} must be text"))),
     }
+}
+
+/// Insert new Recall events in one statement however many there are, as `write_row` stores each, and return each one's storage ID by event ID. An event the store already holds is left out of the answer.
+pub(crate) async fn write_events(
+    transaction: ControlTransaction,
+    rows: &[RecallRow],
+) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {
+    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
+    let stored: Vec<Cow<'_, RecallRow>> = rows.iter().map(relational_row).collect();
+    if stored.is_empty() {
+        return Ok((transaction, BTreeMap::new()));
+    }
+    let columns: Vec<(&str, ColumnType)> = table_columns(Table::Events)
+        .into_iter()
+        .filter(|column| column.name != INGESTED_AT_COLUMN)
+        .filter(|column| held_by_any(&stored, column.name))
+        .map(|column| (column.name, column.column_type))
+        .collect();
+    let elements: Vec<Value> = stored
+        .iter()
+        .map(|row| elements_of(row, &columns, postgres))
+        .collect::<Result<_, _>>()?;
+    let names: Vec<String> = columns
+        .iter()
+        .map(|(name, _)| sqlite_identifier(name))
+        .chain(std::iter::once(INGESTED_AT_COLUMN.to_owned()))
+        .collect();
+    let (values, source) = if postgres {
+        (
+            columns
+                .iter()
+                .enumerate()
+                .map(|(index, (_, kind))| {
+                    format!("CAST(j.value->>{index} AS {})", kind.postgres_type())
+                })
+                .chain(std::iter::once("CAST($2 AS TIMESTAMPTZ)".to_owned()))
+                .collect::<Vec<_>>(),
+            "jsonb_array_elements(CAST($1 AS JSONB)) WITH ORDINALITY AS j(value, position) ORDER BY j.position",
+        )
+    } else {
+        (
+            (0..columns.len())
+                .map(|index| format!("json_extract(j.value, '$[{index}]')"))
+                .chain(std::iter::once("$2".to_owned()))
+                .collect::<Vec<_>>(),
+            "json_each($1) AS j WHERE true ORDER BY j.key",
+        )
+    };
+    let now = transaction.now;
+    let (transaction, inserted) = query(
+        transaction,
+        &format!(
+            "INSERT INTO {} ({}) SELECT {} FROM {source} ON CONFLICT DO NOTHING RETURNING storage_id, event_id",
+            sqlite_identifier(table_spec(Table::Events).name),
+            names.join(", "),
+            values.join(", ")
+        ),
+        vec![Parameter::Json(Value::Array(elements)), Parameter::Time(now)],
+    )
+    .await?;
+    let storage_ids: BTreeMap<String, i64> = inserted
+        .iter()
+        .filter_map(|row| {
+            Some((
+                row["event_id"].as_str()?.to_owned(),
+                row["storage_id"].as_i64()?,
+            ))
+        })
+        .collect();
+    Ok((transaction, storage_ids))
+}
+
+/// Whether any of `rows` holds a value for `column`.
+fn held_by_any(rows: &[Cow<'_, RecallRow>], column: &str) -> bool {
+    rows.iter().any(|row| row.value(column).is_some())
+}
+
+/// One event's values for `columns`, in order, as `write_events` passes them.
+fn elements_of(
+    row: &RecallRow,
+    columns: &[(&str, ColumnType)],
+    postgres: bool,
+) -> Result<Value, ControlError> {
+    columns
+        .iter()
+        .map(|(name, kind)| element(row.value(name), *kind, postgres))
+        .collect()
+}
+
+/// One event value as `write_events` passes it, holding what `write_row` binds: JSON as its text, and on SQLite a time as the text it stores.
+fn element(
+    value: Option<&RecallValue>,
+    kind: ColumnType,
+    postgres: bool,
+) -> Result<Value, ControlError> {
+    let Some(value) = value else {
+        return Ok(Value::Null);
+    };
+    Ok(match (parameters(&[(value, kind)])?.remove(0), postgres) {
+        (Parameter::Null(_), _) => Value::Null,
+        (Parameter::Integer(number), _) => Value::from(number),
+        (Parameter::Real(number), _) => Value::from(number),
+        (Parameter::Boolean(flag), true) => Value::from(flag),
+        (Parameter::Boolean(flag), false) => Value::from(i64::from(flag)),
+        (Parameter::Json(json), _) => Value::String(json.to_string()),
+        (Parameter::Time(time), _) => {
+            Value::String(time.to_rfc3339_opts(SecondsFormat::Micros, true))
+        }
+        (Parameter::Text(text), _) => Value::String(text),
+        _ => {
+            return Err(ControlError::Invalid(
+                "a batched Recall event holds only text, numbers, JSON and times".into(),
+            ));
+        }
+    })
 }
 
 pub(crate) async fn write_row(

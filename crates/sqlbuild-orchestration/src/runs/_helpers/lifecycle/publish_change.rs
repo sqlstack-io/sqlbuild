@@ -20,7 +20,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlEvent, ControlTransaction, Parameter};
 
 /// A change's event payload; node and check events also name their node for Recall's resource columns.
-fn change_payload(request: &RunChangeRequest) -> Value {
+pub(in crate::runs) fn change_payload(request: &RunChangeRequest) -> Value {
     let mut payload = json!({"change": request});
     if let Some((kind, name)) = request
         .change

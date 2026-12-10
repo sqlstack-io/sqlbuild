@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
+use crate::store::main::append_control_events::append_control_events;
 use crate::store::models::{Change, ControlEvent, ControlTransaction};
 
 /// An event that changes the run itself, such as its status; listings of runs reload on it.
@@ -25,6 +26,34 @@ pub(crate) async fn append_run_progress(
     payload: Value,
 ) -> Result<(ControlTransaction, i64), ControlError> {
     append(transaction, ids, (kind, Change::RunProgress), payload).await
+}
+
+/// Many new progress events of one run in a fixed number of statements, as `append_run_progress` appends each; each event's storage cursor, in order.
+pub(crate) async fn append_run_progresses(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+    events: Vec<(Uuid, &str, Value)>,
+) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
+    let invocation_id = format!("scheduler/{run_id}");
+    let occurred_at = transaction.now;
+    let events: Vec<ControlEvent<'_>> = events
+        .into_iter()
+        .map(|(event_id, kind, payload)| ControlEvent {
+            event_id,
+            invocation_id: invocation_id.clone(),
+            event_type: kind,
+            producer: "scheduler",
+            occurred_at,
+            run_id: Some(run_id),
+            payload,
+        })
+        .collect();
+    let (mut transaction, cursors) =
+        append_control_events(transaction, (&invocation_id, events)).await?;
+    if !cursors.is_empty() {
+        transaction.changes.insert(Change::RunProgress(run_id));
+    }
+    Ok((transaction, cursors))
 }
 
 async fn append(
