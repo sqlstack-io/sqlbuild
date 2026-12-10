@@ -215,7 +215,13 @@ warehouse_heavy = 1
   running statements, fails the run, and leaves its logs on the worker host.
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
-  after the worker exits.
+  after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
+  its in-flight nodes `cancelled`.
+- **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
+  run to write one of those nodes first cancels the lost run's statements, found by their run tag
+  and warehouse user. If the warehouse can't confirm they stopped, for example because the
+  credentials can't list that user's statements, that node fails (`R015`) without writing, the
+  message says why, and the run stops. Runs that take over no such node never look.
 - **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
   immediate exit.

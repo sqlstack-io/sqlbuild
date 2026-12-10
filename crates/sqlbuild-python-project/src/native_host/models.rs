@@ -16,8 +16,13 @@ use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
+use pyo3::types::{PyDict, PyDictMethods, PyString};
 use sqlbuild_core::constants::RUNS_TABLE_NAME;
+use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_orchestration::declarations::models::TriggerDefinition;
+use sqlbuild_orchestration::runs::models::Takeover;
+use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -139,6 +144,50 @@ impl DeferredCost {
             .lock()
             .map_err(|_| pyo3::exceptions::PyRuntimeError::new_err(Self::POISONED))?
             .take())
+    }
+}
+
+/// A worker build's stopper of lost runs' warehouse statements, which connects to the run's target; set when a write run starts.
+#[derive(Debug, Default)]
+pub struct LostStatements(std::sync::OnceLock<Py<PyAny>>);
+
+impl LostStatements {
+    /// Make and keep the stopper for `target` of the project `adapter` and `discovered` describe in `project_dir`, and return the user its connection runs as.
+    pub fn start<'py>(
+        &self,
+        (adapter, discovered): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        (project_dir, target): (&std::path::Path, &str),
+    ) -> PyResult<Option<String>> {
+        let py = adapter.py();
+        let lost: Bound<'py, PyAny> = call_with(
+            &host_entry(py, ExecutorHost::LostRunStatements)?,
+            &[
+                ("adapter", adapter.clone()),
+                ("discovered_inputs", discovered.clone()),
+                ("project_dir", project_dir.into_pyobject(py)?.into_any()),
+                ("target", PyString::new(py, target).into_any()),
+            ],
+        )?;
+        let user = lost.call_method0("user")?.extract()?;
+        let _ = self.0.set(lost.unbind());
+        Ok(user)
+    }
+
+    /// Why `takeover`'s run couldn't be confirmed to have stopped its statements; `None` once it has.
+    pub fn cancel(&self, py: Python<'_>, takeover: &Takeover) -> PyResult<Option<String>> {
+        let Some(lost) = self.0.get() else {
+            return Ok(Some(format!(
+                "can't confirm run {}'s statements stopped: this worker has no warehouse connection to stop them",
+                takeover.run_id
+            )));
+        };
+        let arguments = PyDict::new(py);
+        arguments.set_item("run_id", takeover.run_id.to_string())?;
+        arguments.set_item("principal", takeover.warehouse_user.clone())?;
+        arguments.set_item("untagged_statements", takeover.untagged_statements)?;
+        lost.bind(py)
+            .call_method("cancel", (), Some(&arguments))?
+            .extract()
     }
 }
 

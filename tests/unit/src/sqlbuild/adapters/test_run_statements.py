@@ -6,11 +6,12 @@ import time
 
 import pytest
 
+from sqlbuild.adapter.contract.classes.lost_run_statements import LostRunStatements
 from sqlbuild.adapter.contract.exceptions import (
     RunStatementsUnconfirmedError,
     SqlStatementExecutionError,
 )
-from sqlbuild.adapter.contract.models import RunStatementsCancellation
+from sqlbuild.adapter.contract.models import QueryResult, RunStatementsCancellation
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
@@ -25,6 +26,8 @@ from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryRunJobsTestCase,
     DatabricksHttpPathTestCase,
     DatabricksRunQueriesTestCase,
+    LostRunCancelErrorTestCase,
+    LostRunUserTestCase,
     RunStatementsCancellationTestCase,
     SqlServerKillErrorTestCase,
     WarehouseQueryErrorTestCase,
@@ -34,6 +37,7 @@ from tests.unit.src.sqlbuild.adapters.helpers import (
     RunJobsClient,
     ScriptedRestApi,
     ScriptedWarehouse,
+    lost_run_statements,
 )
 
 _ACTIVE: tuple[object, ...] = (101, "active")
@@ -620,3 +624,80 @@ def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_c
     )
 
     assert result == test_case.expected_result
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LostRunUserTestCase(
+            description="snowflake asks only for its user",
+            adapter=SnowflakeAdapter(),
+            answers=(("CURRENT_USER()", ((("ETL",),),)),),
+            expected_user="ETL",
+            expected_unsent=("QUERY_HISTORY", "SYSTEM$CANCEL_QUERY"),
+        ),
+        LostRunUserTestCase(
+            description="clickhouse asks only for its user",
+            adapter=ClickHouseAdapter(),
+            answers=(("SELECT currentUser()", ((("etl",),),)),),
+            expected_user="etl",
+            expected_unsent=("system.clusters", "system.processes", "KILL QUERY"),
+        ),
+        LostRunUserTestCase(
+            description="duckdb asks nothing of its databases",
+            adapter=DuckDbAdapter(),
+            answers=(),
+            expected_user=None,
+            expected_unsent=("duckdb_databases()",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_write_run_starting_when_it_records_its_warehouse_user_then_it_lists_no_statements(
+    test_case: LostRunUserTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warehouse: ScriptedWarehouse = ScriptedWarehouse(test_case.answers)
+    monkeypatch.setattr(test_case.adapter, "query", warehouse.query)
+    monkeypatch.setattr(test_case.adapter, "execute", warehouse.execute)
+    lost: LostRunStatements = lost_run_statements(test_case.adapter, monkeypatch)
+
+    user: str | None = lost.user()
+
+    assert user == test_case.expected_user, test_case.description
+    assert sum(map(warehouse.sent, test_case.expected_unsent)) == 0, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LostRunCancelErrorTestCase(
+            description="snowflake names the error that stopped it listing the lost run",
+            adapter=SnowflakeAdapter(),
+            expected_reason=(
+                f"can't confirm run {_RUN_ID}'s Snowflake statements stopped: "
+                "Insufficient privileges"
+            ),
+        ),
+        LostRunCancelErrorTestCase(
+            description="clickhouse names the error that stopped it listing the lost run",
+            adapter=ClickHouseAdapter(),
+            expected_reason=(
+                f"can't confirm run {_RUN_ID}'s ClickHouse queries stopped: Insufficient privileges"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_credential_that_cant_list_statements_when_taking_over_a_lost_run_then_the_reason_names_why(
+    test_case: LostRunCancelErrorTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def query(*, connection: object, sql: str, limit: int | None) -> QueryResult:
+        del connection, sql, limit
+        raise RuntimeError("Insufficient privileges")
+
+    monkeypatch.setattr(test_case.adapter, "query", query)
+    lost: LostRunStatements = lost_run_statements(test_case.adapter, monkeypatch)
+
+    reason: str | None = lost.cancel(run_id=_RUN_ID, principal="etl", untagged_statements=0)
+
+    assert reason == test_case.expected_reason, test_case.description

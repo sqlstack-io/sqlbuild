@@ -879,4 +879,9 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         kind: HostKind::Function,
         edge: HostEdge::Executor,
     },
+    HostEntry {
+        name: "LostRunStatements",
+        kind: HostKind::Class,
+        edge: HostEdge::Executor,
+    },
 ];

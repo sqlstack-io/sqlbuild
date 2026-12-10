@@ -1,6 +1,6 @@
 """Invocation query-tag scope entrypoint."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 
 from sqlbuild.runtime.query_tags._helpers.query_tags import (
@@ -15,10 +15,15 @@ def invocation_tags_scope(
     target: str | None = None,
     args: object = None,
     external_context: Mapping[str, object] | None = None,
+    untagged_listener: Callable[[], None] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Name the command, target and orchestrated job on every warehouse statement it runs."""
+    """Tag statements with command, target and job; tell `untagged_listener` of untagged ones."""
 
     with _invocation_tags_scope(
-        command=command, target=target, args=args, external_context=external_context
+        command=command,
+        target=target,
+        args=args,
+        external_context=external_context,
+        untagged_listener=untagged_listener,
     ) as installed:
         yield installed

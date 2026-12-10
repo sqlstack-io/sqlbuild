@@ -574,3 +574,12 @@ class SnowflakeSessionQueryTagTestCase:
     expected_session_prefix: str
     user_text: str | None = None
     expected_user: str = ""
+
+
+@dataclass(frozen=True)
+class SnowflakeUntaggedStatementTestCase:
+    description: str
+    # How many times Snowflake rejects the statement's tag before running it.
+    rejections: int
+    # How many statements a run reporting untagged statements hears of.
+    expected_reports: int
