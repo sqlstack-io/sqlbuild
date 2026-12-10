@@ -1,0 +1,57 @@
+//! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, and a cancel ends a waiting launch at once.
+
+use crate::worker::helpers::{
+    cancel_waiting_launch, finish_launched_run, launched_run, leave_launch,
+};
+use crate::worker::test_types::LaunchRetryTestCase;
+
+#[cfg(unix)]
+#[test]
+fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_and_retries() {
+    const QUICK: &str = "[launchers.docker.launch_retry]\nmax_attempts = 3\ninitial_delay_seconds = 0.2\nmax_delay_seconds = 0.5\njitter = false\n";
+    const SLOW: &str =
+        "[launchers.docker.launch_retry]\ninitial_delay_seconds = 60\njitter = false\n";
+    let test_cases = [
+        LaunchRetryTestCase {
+            description: "one failed inspect of the location container, then the default retry launches it",
+            inspect: &[500],
+            create: &[],
+            retry: "",
+            drive: finish_launched_run,
+            expected_outcome: ("success", None, 1, true),
+        },
+        LaunchRetryTestCase {
+            description: "an inspect that keeps failing ends the run unavailable after the attempt limit",
+            inspect: &[500, 500, 500, 500, 500, 500],
+            create: &[],
+            retry: QUICK,
+            drive: leave_launch,
+            expected_outcome: ("failed", Some("launcher_unavailable"), 2, false),
+        },
+        LaunchRetryTestCase {
+            description: "a cancel while the launch waits ends the run cancelled without waiting out the delay",
+            inspect: &[500],
+            create: &[],
+            retry: SLOW,
+            drive: cancel_waiting_launch,
+            expected_outcome: ("cancelled", Some("cancelled"), 1, false),
+        },
+        LaunchRetryTestCase {
+            description: "a create whose answer was lost finds its container on the retry and starts it",
+            inspect: &[],
+            create: &[500, 409],
+            retry: QUICK,
+            drive: finish_launched_run,
+            expected_outcome: ("success", None, 1, true),
+        },
+    ];
+    for test_case in test_cases {
+        let (status, reason_code, retries, started) = launched_run(&test_case);
+        assert_eq!(
+            (status.as_str(), reason_code.as_deref(), retries, started),
+            test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}

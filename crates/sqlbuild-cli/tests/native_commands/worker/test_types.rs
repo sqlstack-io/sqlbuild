@@ -28,3 +28,38 @@ pub(crate) struct WorkerControl {
     pub(crate) token_id: uuid::Uuid,
     pub(crate) identity: (uuid::Uuid, uuid::Uuid),
 }
+
+/// A container API's state: the answers it gives the location container's inspect and the worker's create, then 200 and 201, the last create body, the starts, and whether the worker container runs.
+#[derive(Default)]
+pub(crate) struct FakeDocker {
+    pub(crate) inspect: std::collections::VecDeque<u16>,
+    pub(crate) create: std::collections::VecDeque<u16>,
+    pub(crate) created: Option<serde_json::Value>,
+    pub(crate) starts: usize,
+    pub(crate) running: bool,
+}
+
+pub(crate) struct LaunchRetryTestCase {
+    pub(crate) description: &'static str,
+    /// What the container API answers the location container's inspect in turn, then 200.
+    pub(crate) inspect: &'static [u16],
+    /// What it answers the worker's create in turn, then 201; every create makes the container.
+    pub(crate) create: &'static [u16],
+    /// The launcher's extra TOML, such as its `launch_retry` table.
+    pub(crate) retry: &'static str,
+    /// What the test does while the scheduler launches the run, such as playing the worker or cancelling.
+    pub(crate) drive: fn(&LaunchHarness),
+    /// The run's status, reason code, recorded launch retries, and whether its container started.
+    pub(crate) expected_outcome: (&'static str, Option<&'static str>, i64, bool),
+}
+
+/// A queued run the scheduler launches through a fake container API, and how the test reaches the control server, its database and the API's state.
+pub(crate) struct LaunchHarness {
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) control: TestControl,
+    pub(crate) url: String,
+    pub(crate) connection: rusqlite::Connection,
+    pub(crate) docker: std::sync::Arc<std::sync::Mutex<FakeDocker>>,
+    pub(crate) run_id: uuid::Uuid,
+    pub(crate) baseline: sqlbuild_orchestration::snapshots::models::SnapshotInput,
+}

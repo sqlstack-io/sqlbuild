@@ -1,6 +1,15 @@
 //! Privileged test operators stay separate from the API-only worker session.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use serde_json::{Value, json};
+use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
@@ -10,7 +19,9 @@ use sqlbuild_orchestration::credentials::main::tokens::revoke_token::revoke_toke
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope, IssuedToken};
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
-use sqlbuild_orchestration::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use sqlbuild_orchestration::runs::models::{
+    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
+};
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::{SchedulerLease, SchedulerState};
 use sqlbuild_orchestration::scheduler::types::RunLauncher;
@@ -25,9 +36,11 @@ use sqlbuild_orchestration::worker::models::WorkerSession;
 use uuid::Uuid;
 
 use crate::admin_helpers::{administer, invoke_admin};
-use crate::helpers::isolated_binary;
+use crate::helpers::{api_ready, isolated_binary, start_control};
 use crate::test_types::TestControl;
-use crate::worker::test_types::{LeaseCapture, WorkerControl};
+use crate::worker::test_types::{
+    FakeDocker, LaunchHarness, LaunchRetryTestCase, LeaseCapture, WorkerControl,
+};
 
 impl RunLauncher for LeaseCapture {
     async fn poll(
@@ -83,6 +96,70 @@ pub(crate) async fn claim_worker_run(
     control: &TestControl,
     image_id: Option<&str>,
 ) -> (WorkerControl, SnapshotInput, IssuedToken) {
+    let (store, context, baseline, run_id) = queue_worker_run(control, image_id).await;
+    let location_id = baseline.location_id;
+    let (lease_sender, lease_receiver) = tokio::sync::oneshot::channel();
+    let (shutdown, signal) = tokio::sync::watch::channel(false);
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        run_scheduler(
+            &store,
+            SchedulerState::new(Uuid::now_v7()),
+            signal,
+            LeaseCapture {
+                lease: Some(lease_sender),
+                shutdown,
+            },
+        ),
+    )
+    .await
+    .expect("scheduler acquires leadership promptly")
+    .expect("scheduler shutdown");
+    let lease = lease_receiver.await.expect("public scheduler leadership");
+    let claim = claim_next_run(
+        &store,
+        &lease,
+        &BTreeMap::new(),
+        Some((location_id, "development")),
+    )
+    .await
+    .expect("claim")
+    .expect("queued work");
+    assert_eq!(claim.request.priority, -3);
+    assert_eq!(
+        claim.request.settings.get("full_refresh"),
+        Some(&serde_json::json!(true))
+    );
+    let identity = (run_id, claim.claim_id);
+    let token = issue_token(
+        &store,
+        &context,
+        CredentialScope::Run {
+            run_id,
+            claim_id: identity.1,
+        },
+        (SystemTime::now() + Duration::from_secs(3600)).into(),
+    )
+    .await
+    .expect("run-scoped token");
+    (
+        WorkerControl {
+            store,
+            context,
+            lease,
+            token_id: token.identity.token_id,
+            identity,
+        },
+        baseline,
+        token,
+    )
+}
+
+/// A published snapshot of location `orders` pinned to `image_id`, and a queued run of its `daily_orders` job that a person requested.
+pub(crate) async fn queue_worker_run(
+    control: &TestControl,
+    image_id: Option<&str>,
+) -> (ControlStore, AuditContext, SnapshotInput, Uuid) {
     let path = control.directory.path().join(".sqlbuild/control.sqlite3");
     let store = open_store(path.to_str().expect("test database path"))
         .await
@@ -150,61 +227,7 @@ pub(crate) async fn claim_worker_run(
         [&run], |row| row.get(0)).expect("trusted manual request audit");
     assert_eq!(count, 1);
     drop(connection);
-    let (lease_sender, lease_receiver) = tokio::sync::oneshot::channel();
-    let (shutdown, signal) = tokio::sync::watch::channel(false);
-    tokio::time::timeout(
-        Duration::from_secs(5),
-        run_scheduler(
-            &store,
-            SchedulerState::new(Uuid::now_v7()),
-            signal,
-            LeaseCapture {
-                lease: Some(lease_sender),
-                shutdown,
-            },
-        ),
-    )
-    .await
-    .expect("scheduler acquires leadership promptly")
-    .expect("scheduler shutdown");
-    let lease = lease_receiver.await.expect("public scheduler leadership");
-    let claim = claim_next_run(
-        &store,
-        &lease,
-        &BTreeMap::new(),
-        Some((location_id, "development")),
-    )
-    .await
-    .expect("claim")
-    .expect("queued work");
-    assert_eq!(claim.request.priority, -3);
-    assert_eq!(
-        claim.request.settings.get("full_refresh"),
-        Some(&serde_json::json!(true))
-    );
-    let identity = (run_id, claim.claim_id);
-    let token = issue_token(
-        &store,
-        &context,
-        CredentialScope::Run {
-            run_id,
-            claim_id: identity.1,
-        },
-        (SystemTime::now() + Duration::from_secs(3600)).into(),
-    )
-    .await
-    .expect("run-scoped token");
-    (
-        WorkerControl {
-            store,
-            context,
-            lease,
-            token_id: token.identity.token_id,
-            identity,
-        },
-        baseline,
-        token,
-    )
+    (store, context, baseline, run_id)
 }
 
 pub(crate) fn cancel_worker(worker: WorkerControl, control: &mut TestControl) {
@@ -323,18 +346,21 @@ pub(crate) fn disconnect_worker(_worker: WorkerControl, control: &mut TestContro
     control.child.wait().expect("reap API process");
 }
 
+/// A scheduler process whose Docker launcher for `location` talks to the container API at `docker`'s socket, with `docker`'s extra launcher TOML, or to no API without it.
 pub(crate) fn start_recovery_scheduler(
     control: &TestControl,
     url: &str,
-    location: &str,
+    (location, docker): (&str, Option<(&std::path::Path, &str)>),
 ) -> TestControl {
     let directory = tempfile::tempdir().expect("recovery scheduler logs");
     let configuration = directory.path().join("server.toml");
+    let unanswered = directory.path().join("docker.sock");
+    let (socket, extra) = docker.unwrap_or((&unanswered, ""));
     let launcher = format!(
-        "[[launchers.docker]]\nlocation = {}\ntarget = \"development\"\nserver_url = {}\nmax_workers = 1\nsocket = {}\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n",
+        "[[launchers.docker]]\nlocation = {}\ntarget = \"development\"\nserver_url = {}\nmax_workers = 1\nsocket = {}\nlocation_container = \"orders-location\"\nexecutable = \"sqb\"\n{extra}",
         serde_json::json!(location),
         serde_json::json!(url),
-        serde_json::json!(directory.path().join("docker.sock")),
+        serde_json::json!(socket),
     );
     std::fs::write(&configuration, launcher).expect("Docker scope configuration");
     let stderr = directory.path().join("scheduler.log");
@@ -385,4 +411,285 @@ pub(crate) async fn wait_for_worker_log(control: &mut TestControl, expected: &st
     })
     .await
     .expect("worker supervision phase completes");
+}
+
+/// The full sha256 image ID the run's snapshot pins.
+const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// How the run ended once the scheduler launched it through `test_case`'s container API and `test_case.drive` played its part: its status, its reason code, the launch retries it recorded, and whether its container started.
+pub(crate) fn launched_run(test_case: &LaunchRetryTestCase) -> (String, Option<String>, i64, bool) {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("launch test runtime");
+    let mut control = start_control(&["server", "--port", "0", "--no-scheduler"]);
+    let url = runtime.block_on(api_ready(&mut control));
+    let (_store, _, baseline, run_id) =
+        runtime.block_on(queue_worker_run(&control, Some(IMAGE_ID)));
+    let sockets = tempfile::tempdir().expect("container API socket directory");
+    let socket = sockets.path().join("docker.sock");
+    let docker = Arc::new(Mutex::new(FakeDocker {
+        inspect: test_case.inspect.iter().copied().collect(),
+        create: test_case.create.iter().copied().collect(),
+        ..FakeDocker::default()
+    }));
+    let listener = runtime
+        .block_on(async { tokio::net::UnixListener::bind(&socket).expect("container API socket") });
+    let application = fake_docker(docker.clone());
+    drop(runtime.spawn(async move { axum::serve(listener, application).await }));
+    let mut scheduler =
+        start_recovery_scheduler(&control, &url, ("orders", Some((&socket, test_case.retry))));
+    let connection =
+        rusqlite::Connection::open(control.directory.path().join(".sqlbuild/control.sqlite3"))
+            .expect("observe the run");
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .expect("database contention timeout");
+    let harness = LaunchHarness {
+        runtime,
+        control,
+        url,
+        connection,
+        docker,
+        run_id,
+        baseline,
+    };
+    (test_case.drive)(&harness);
+    let ended = wait_until(&harness, |harness| {
+        !matches!(
+            run_status(harness).as_str(),
+            "queued" | "launched" | "running"
+        )
+    });
+    let log = std::fs::read_to_string(&scheduler.stderr).unwrap_or_default();
+    drop(scheduler.child.kill());
+    drop(scheduler.child.wait());
+    let LaunchHarness {
+        mut control,
+        connection,
+        docker,
+        ..
+    } = harness;
+    drop(control.child.kill());
+    drop(control.child.wait());
+    assert!(
+        ended,
+        "{}: the run never ended:\n{log}",
+        test_case.description
+    );
+    let run = run_id.to_string();
+    let (status, reason_code): (String, Option<String>) = connection
+        .query_row(
+            "SELECT r.status, (SELECT json_extract(e.payload, '$.change.change.reason_code') FROM recall_events e \
+             WHERE e.run_id=r.run_id AND e.event_type='run_terminated') FROM sqb_runs r WHERE r.run_id=?1",
+            [&run],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("run outcome");
+    let started = docker.lock().expect("container API state").starts > 0;
+    (status, reason_code, retries(&connection, &run), started)
+}
+
+/// A launch the test leaves to the scheduler.
+pub(crate) fn leave_launch(_harness: &LaunchHarness) {}
+
+/// Once the scheduler starts the worker's container, run its run as the worker would and stop the container.
+pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
+    assert!(
+        wait_until(harness, |harness| {
+            harness.docker.lock().expect("container API state").running
+        }),
+        "the worker's container never started"
+    );
+    let container: Value = harness
+        .docker
+        .lock()
+        .expect("container API state")
+        .created
+        .clone()
+        .expect("the started container's create body");
+    harness.runtime.block_on(finish_as_worker(
+        &harness.url,
+        (harness.run_id, &container),
+        &harness.baseline,
+    ));
+    harness.docker.lock().expect("container API state").running = false;
+}
+
+/// Once the launch waits for the container API, a person cancels the run.
+pub(crate) fn cancel_waiting_launch(harness: &LaunchHarness) {
+    let run = harness.run_id.to_string();
+    assert!(
+        wait_until(harness, |harness| retries(&harness.connection, &run) > 0),
+        "the launch never waited"
+    );
+    let event_id = Uuid::now_v7().to_string();
+    let applied = administer(
+        &harness.control,
+        &[
+            "cancel-run",
+            &run,
+            "--event-id",
+            &event_id,
+            "--reason",
+            "Stop the orders build",
+        ],
+    );
+    assert_eq!(applied["applied"], true);
+}
+
+/// Whether `reached` held within 30 s, checked every 100 ms.
+fn wait_until(harness: &LaunchHarness, reached: impl Fn(&LaunchHarness) -> bool) -> bool {
+    (0..300).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        reached(harness)
+    })
+}
+
+/// The run's status.
+fn run_status(harness: &LaunchHarness) -> String {
+    harness
+        .connection
+        .query_row(
+            "SELECT status FROM sqb_runs WHERE run_id=?1",
+            [harness.run_id.to_string()],
+            |row| row.get(0),
+        )
+        .expect("run status")
+}
+
+/// The launch retries the run recorded.
+fn retries(connection: &rusqlite::Connection, run: &str) -> i64 {
+    connection
+        .query_row(
+            "SELECT COUNT(*) FROM recall_events WHERE run_id=?1 AND event_type='run_launch_retrying'",
+            [run],
+            |row| row.get(0),
+        )
+        .expect("launch retries")
+}
+
+/// Run the started container's run as its worker would: connect with the token its environment carries, start, build `orders` and finish successfully.
+async fn finish_as_worker(
+    url: &str,
+    (run_id, container): (Uuid, &Value),
+    baseline: &SnapshotInput,
+) {
+    let token: &str = container["Env"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find_map(|entry| entry.strip_prefix(&format!("{RUN_TOKEN_VARIABLE}=")))
+        .expect("run token in the worker's environment");
+    let claim_id: Uuid = container["Labels"]["io.sqlbuild.claim-id"]
+        .as_str()
+        .and_then(|claim| claim.parse().ok())
+        .expect("claim label on the worker container");
+    let client = connect_worker(url, token, (run_id, claim_id)).expect("worker connection");
+    let session = start_worker(&client, baseline)
+        .await
+        .expect("worker starts the run");
+    client
+        .report(
+            Uuid::new_v5(&claim_id, b"launch-test-orders"),
+            RunChange::NodeFinished {
+                node_key: "orders".into(),
+                outcome: NodeOutcome::Success,
+                rows_affected: Some(1),
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                error_message: None,
+                phase: None,
+                action: None,
+                warnings: Vec::new(),
+                soft_skip: false,
+            },
+        )
+        .await
+        .expect("worker reports its node");
+    client
+        .report(
+            Uuid::new_v5(&claim_id, b"launch-test-finished"),
+            RunChange::Finished {
+                outcome: RunOutcome::Success,
+                reason: "the orders build completed".into(),
+                reason_code: None,
+                exit_code: Some(0),
+            },
+        )
+        .await
+        .expect("worker reports success");
+    drop(session);
+}
+
+/// A Docker API that answers from `docker`'s state: the location container's inspect and the worker's create fail as told, and the worker container runs once started.
+fn fake_docker(docker: Arc<Mutex<FakeDocker>>) -> axum::Router {
+    axum::Router::new()
+        .route("/_ping", get(|| async { "OK" }))
+        .route("/containers/orders-location/json", get(inspect_location))
+        .route("/containers/create", post(create_container))
+        .route("/containers/{name}/start", post(start_container))
+        .route("/containers/{name}/kill", post(kill_container))
+        .route("/containers/{name}/json", get(inspect_container))
+        .with_state(docker)
+}
+
+async fn inspect_location(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Response {
+    let status = take(
+        &mut docker.lock().expect("container API state").inspect,
+        200,
+    );
+    (
+        status,
+        axum::Json(json!({
+            "Config": {"WorkingDir": "/project", "Env": [], "User": ""},
+            "HostConfig": {},
+        })),
+    )
+        .into_response()
+}
+
+async fn create_container(State(docker): State<Arc<Mutex<FakeDocker>>>, body: Bytes) -> Response {
+    let mut docker = docker.lock().expect("container API state");
+    docker.created = serde_json::from_slice(&body).ok();
+    let status = take(&mut docker.create, 201);
+    (status, axum::Json(json!({"Id": "orders-worker"}))).into_response()
+}
+
+async fn start_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
+    let mut docker = docker.lock().expect("container API state");
+    docker.starts += 1;
+    docker.running = docker.created.is_some();
+    StatusCode::NO_CONTENT
+}
+
+async fn kill_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
+    docker.lock().expect("container API state").running = false;
+    StatusCode::NO_CONTENT
+}
+
+async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Response {
+    let docker = docker.lock().expect("container API state");
+    let running = docker.running;
+    let status: &str = ["exited", "running"][usize::from(running)];
+    docker.created.clone().map_or_else(
+        || StatusCode::NOT_FOUND.into_response(),
+        |created| {
+            axum::Json(json!({
+                "Config": {"Labels": created["Labels"]},
+                "Image": created["Image"],
+                "State": {"Running": running, "Status": status, "ExitCode": 0},
+            }))
+            .into_response()
+        },
+    )
+}
+
+/// The next status `answers` holds for a request, or `otherwise` once it runs out.
+fn take(answers: &mut std::collections::VecDeque<u16>, otherwise: u16) -> StatusCode {
+    StatusCode::from_u16(answers.pop_front().unwrap_or(otherwise)).expect("status")
 }

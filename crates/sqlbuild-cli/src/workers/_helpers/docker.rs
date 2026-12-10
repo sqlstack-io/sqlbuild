@@ -12,7 +12,9 @@ use sqlbuild_orchestration::store::models::ControlStore;
 
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::IMAGE_ID_HEX_LENGTH;
-use crate::workers::models::{DockerLauncher, DockerWorker, Launcher, RunDefaults, WorkerExit};
+use crate::workers::models::{
+    DockerLauncher, DockerWorker, LaunchFailure, Launcher, RunDefaults, WorkerExit,
+};
 use sqlbuild_orchestration::tls::main::client_builder::client_builder;
 
 impl DockerWorker {
@@ -42,38 +44,39 @@ impl DockerWorker {
         })
     }
 
+    /// Create and start the worker's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so the launch goes on to start it.
     pub(in crate::workers) async fn launch(
         &self,
         (store, location): (&ControlStore, &DockerLauncher),
         claim: &RunClaim,
         bearer: &str,
         control_variable: &str,
-    ) -> Result<(), ControlError> {
+    ) -> Result<(), LaunchFailure> {
         let resources = match (&claim.request.kind, &claim.request.job_key) {
             (RunKind::Job, Some(job_key)) => {
-                job_resources(store, (claim.request.snapshot_id, job_key)).await?
+                job_resources(store, (claim.request.snapshot_id, job_key))
+                    .await
+                    .map_err(LaunchFailure::Failed)?
             }
             _ => None,
         };
         let parent: Value = self
-            .request(
+            .api(
                 Method::GET,
                 &format!("containers/{}/json", location.location_container),
                 None,
             )
             .await?
-            .error_for_status()
-            .map_err(docker_error)?
             .json()
             .await
-            .map_err(docker_error)?;
+            .map_err(launch_failure)?;
         let project = parent["Config"]["WorkingDir"]
             .as_str()
             .filter(|path| path.starts_with('/'))
             .ok_or_else(|| {
-                ControlError::Invalid(
+                LaunchFailure::Failed(ControlError::Invalid(
                     "location container requires an absolute working directory".into(),
-                )
+                ))
             })?;
         let mut command = arguments(&Launcher::Docker(location).scope(), claim);
         command.push(project.into());
@@ -97,23 +100,38 @@ impl DockerWorker {
             "Labels": {"io.sqlbuild.claim-id": self.claim_id.to_string()},
             "HostConfig": host_config(&parent, location, resources.unwrap_or_default()),
         });
-        self.request(
-            Method::POST,
-            &format!("containers/create?name={}", self.name),
-            Some(&body),
-        )
-        .await?
-        .error_for_status()
-        .map_err(docker_error)?;
-        self.request(
+        let created = self
+            .request(
+                Method::POST,
+                &format!("containers/create?name={}", self.name),
+                Some(&body),
+            )
+            .await
+            .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
+        if created.status() != StatusCode::CONFLICT {
+            checked(created)?;
+        }
+        self.api(
             Method::POST,
             &format!("containers/{}/start", self.name),
             None,
         )
-        .await?
-        .error_for_status()
-        .map_err(docker_error)?;
+        .await?;
         Ok(())
+    }
+
+    /// A container API request whose failure says whether a later attempt may succeed.
+    async fn api(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<reqwest::Response, LaunchFailure> {
+        let response = self
+            .request(method, path, body)
+            .await
+            .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
+        checked(response)
     }
 
     pub(in crate::workers) async fn try_wait(&self) -> Result<Option<WorkerExit>, ControlError> {
@@ -270,6 +288,27 @@ fn network_mode(container: &Value) -> Value {
     match named.as_slice() {
         [name] => json!(name),
         _ => mode.clone(),
+    }
+}
+
+/// A response that failed with a 5xx, which a later attempt may not, or with any other error status, which it would repeat.
+fn checked(response: reqwest::Response) -> Result<reqwest::Response, LaunchFailure> {
+    let server_error = response.status().is_server_error();
+    response.error_for_status().map_err(|error| {
+        if server_error {
+            LaunchFailure::Unavailable(docker_error(error).to_string())
+        } else {
+            LaunchFailure::Failed(docker_error(error))
+        }
+    })
+}
+
+/// A response body that couldn't be read: the connection dropped or timed out, which a later attempt may not, or the body is malformed.
+fn launch_failure(error: reqwest::Error) -> LaunchFailure {
+    if error.is_timeout() || error.is_body() || error.is_request() || error.is_connect() {
+        LaunchFailure::Unavailable(docker_error(error).to_string())
+    } else {
+        LaunchFailure::Failed(docker_error(error))
     }
 }
 

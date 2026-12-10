@@ -43,7 +43,7 @@ executable = "/usr/local/bin/sqb"
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
 | `[trusted_proxy]` | `origin`, optional `trusted_peers` (`127.0.0.1`, `::1`), `allowed_hosts`, `username_header` (`X-SQB-User`), `display_name_header`, `email_header`, `unknown_users` (`provision_viewer`), `proxy_logout_url`, `identities` |
-| `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps` |
+| `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps`, `launch_retry` |
 | `[[launchers.local]]` | `location`, `target`, `server_url`, `max_workers`, absolute `project_dir` and `executable`, optional `pool_caps` |
 
 Create each launcher's location with `sqb admin create-location <name>` before starting the server.
@@ -195,12 +195,37 @@ that pool):
 warehouse_heavy = 1
 ```
 
+### Retry worker launches
+
+When the Docker or Podman API doesn't answer while a run's worker starts (a refused or reset
+connection, a timeout, or a `5xx`), the run keeps its place and launches again after a back-off,
+recording each wait on the run. A cancel ends a waiting run at once. Once the attempts run out, the
+run fails with reason `launcher_unavailable`. The defaults rarely need changing:
+
+```toml
+[launchers.docker.launch_retry]
+max_attempts = 5
+initial_delay_seconds = 5
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `max_attempts` | `5` | Launch attempts, the first included |
+| `initial_delay_seconds` | `5` | Wait before the second attempt |
+| `backoff_multiplier` | `2` | Growth of each later wait |
+| `max_delay_seconds` | `60` | Longest single wait |
+| `max_elapsed_seconds` | `180` | No attempt starts later than this after the first failure |
+| `jitter` | `true` | Wait a random time up to each delay |
+
 ### Worker outages and server restarts
 
 - **Server unreachable:** workers keep running and buffer results for
   `SQLBUILD_WORKER_CONTROL_GRACE` (default `5m`, range `1s`–`8m`). Docker workers survive server
   restarts and are adopted when the server returns. If the grace period expires, the worker cancels
   running statements, fails the run, and leaves its logs on the worker host.
+- **Container API unavailable:** a run whose worker can't start because the Docker or Podman API
+  doesn't answer keeps its place and launches again; see
+  [Retry worker launches](#retry-worker-launches).
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
