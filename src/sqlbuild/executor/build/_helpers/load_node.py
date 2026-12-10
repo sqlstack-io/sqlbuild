@@ -13,6 +13,7 @@ from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
@@ -41,6 +42,15 @@ def execute_build_load_node(
         callbacks.on_progress(f"load: {entry.name}")
     if callbacks.on_node_start is not None:
         callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.LOAD)
+    if entry.privilege_refusal is not None:
+        return refused_load(
+            result=LoadExecutionResult,
+            refusal=entry.privilege_refusal,
+            source_name=entry.name,
+            loader_name="",
+            target=entry.name,
+            resource_kind=ExecutionResourceKind.LOAD,
+        )
     start: float = time.monotonic()
     tables: tuple[LoadedTable, ...] = run_load(
         entry=entry,

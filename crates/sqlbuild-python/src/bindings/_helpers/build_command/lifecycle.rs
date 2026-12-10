@@ -1,5 +1,6 @@
 //! Ingress Python before the build and read-side assets dispatched as SQL completes.
 
+use sqlbuild_python_compile::compile_driver::main::setup::load_refusals::load_refusals;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -308,7 +309,7 @@ struct RuntimeParts<'a, 'py> {
 fn node_runtime<'py>(
     parts: &RuntimeParts<'_, 'py>,
     (connection, on_log): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    loader_projects: &Bound<'py, PyDict>,
+    (loader_projects, load_refusals): (&Bound<'py, PyDict>, &Bound<'py, PyDict>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = connection.py();
     let [start_ts, end_ts, start_int, end_int] = &parts.inputs.cursors;
@@ -353,6 +354,7 @@ fn node_runtime<'py>(
                 pyo3::IntoPyObject::into_pyobject(parts.concurrency, py)?.into_any(),
             ),
             ("on_log", on_log.clone()),
+            ("load_refusals", load_refusals.clone().into_any()),
         ],
     )
 }
@@ -529,6 +531,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             defaults.1.extract::<Option<String>>()?.as_deref(),
         ),
     )?;
+    let refusals: Bound<'py, PyDict> = load_refusals(&plan_output)?;
     let parts: RuntimeParts<'_, 'py> = RuntimeParts {
         adapter: &adapter,
         connection_configs: (&connection_config, context.get("loader_connection_config")?),
@@ -599,7 +602,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                     ("sql_stage_sources", tuple(py, &sql_stage_sources)?),
                     (
                         "runtime",
-                        node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
+                        node_runtime(
+                            &parts,
+                            (&connection, &on_log),
+                            (&loader_projects, &refusals),
+                        )?,
                     ),
                     ("verdicts", verdicts.clone().into_any()),
                     ("callbacks", callbacks),
@@ -638,7 +645,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("selected_python_names", names_set(py, &read_side)?),
                 (
                     "runtime",
-                    node_runtime(&parts, (&connection, &on_log), &loader_projects)?,
+                    node_runtime(
+                        &parts,
+                        (&connection, &on_log),
+                        (&loader_projects, &refusals),
+                    )?,
                 ),
                 ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),

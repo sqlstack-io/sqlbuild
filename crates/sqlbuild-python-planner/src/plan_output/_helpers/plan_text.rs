@@ -570,6 +570,14 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             code: optional_text(&native_field(&warning, "code")?)?,
         });
     }
+    for entries in ["source_load_entries", "load_entries"] {
+        for entry in items(&native_field(&plan, entries)?)? {
+            let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
+            if !refusal.is_none() {
+                warnings.push(planning_error_text(&refusal)?);
+            }
+        }
+    }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
     for seed in items(&native_field(&plan, "seed_entries")?)? {
         seeds.push(SeedPlanText {

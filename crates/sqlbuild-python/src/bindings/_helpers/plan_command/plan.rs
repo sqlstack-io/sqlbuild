@@ -1,5 +1,6 @@
 //! `sqb plan`: compile the plan pipeline and print the plan as text or JSON.
 
+use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::with_load_privileges;
 use sqlbuild_python_compile::compile_driver::main::setup::with_planned_loads::with_planned_loads;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
@@ -26,6 +27,7 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_state::consumption::models::ChangedPolicy;
 use sqlbuild_state::warehouse_state::models::WarehouseState;
 
+use crate::bindings::_helpers::command_runtime::connection::loader_connection_config;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::command_runtime::preview_target::validate_preview_target;
 use crate::bindings::_helpers::compile_driver::plan_pipeline::{
@@ -600,14 +602,21 @@ fn plan<'py>(
     })?;
     if invocation.preview.is_none() && state.is_none() {
         let context: &Bound<'py, PyAny> = &invocation.context;
-        pipeline = with_planned_loads(
+        let warehouse = (
+            &native_field(context, "adapter")?,
+            &native_field(context, "connection_config")?,
+        );
+        pipeline = with_planned_loads(&invocation.discovered, &pipeline, warehouse)?;
+        let loader: Bound<'py, PyAny> = loader_connection_config(
             &invocation.discovered,
-            &pipeline,
             (
-                &native_field(context, "adapter")?,
-                &native_field(context, "connection_config")?,
+                &invocation.project_dir,
+                &native_field(request, "selected_target")?,
             ),
-        )?;
+            &native_field(request, "cli_vars")?,
+        )?
+        .unwrap_or_else(|| py.None().into_bound(py));
+        pipeline = with_load_privileges(&pipeline, warehouse, &loader)?;
     }
     let changed: Option<ChangedDecision> = changed_preview(request, &invocation, &pipeline)?;
     let output: Option<String> = timed(WRITING, || {

@@ -27,6 +27,7 @@ _EARLIER_LOAD: str = (
     "_sqlload_loaded_at TIMESTAMPTZ); "
     "INSERT INTO {raw}.raw_events VALUES (0, 'earlier', now());"
 )
+_TRANSFORMER_INSERTS: str = "GRANT INSERT ON {raw}.raw_events TO {transformer};"
 _NO_NEW_SCHEMAS: str = "REVOKE CREATE ON DATABASE {dbname} FROM {loader};"
 _OWNERS: dict[str, int] = {
     r"raw\_%": 0,
@@ -133,6 +134,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
             description="the transformer can't add a column to the loader's raw table",
             loader_connection="",
             loader_setup=_EARLIER_LOAD,
+            admin_setup=_TRANSFORMER_INSERTS,
             expected_fragments=(
                 "must be owner of table raw_events",
                 "ADD COLUMN",
@@ -179,6 +181,73 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
         assert all(fragment in output for fragment in test_case.expected_fragments), output
         assert f"user: {roles[1]}" in output, output
         assert f"table: {schemas[1]}.raw_events" in output, output
+    finally:
+        drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresLoaderConnectionE2ETestCase(
+            description="a load the transformer can't insert into is refused before it runs",
+            loader_connection="",
+            loader_setup=_EARLIER_LOAD,
+            expected_rows=((0,),),
+            expected_fragments=(
+                "N011",
+                "lacks INSERT on table {raw}.raw_events",
+                "loader_connection",
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_its_identity_cannot_write_when_building_then_only_that_load_is_refused(
+    tmp_path: Path,
+    test_case: PostgresLoaderConnectionE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema: str = build_unique_schema_name(prefix="sqb_loader_roles")
+    schemas: tuple[str, str] = (schema, f"{schema}_raw")
+    suffix: str = uuid.uuid4().hex[:8]
+    roles: tuple[str, str] = (f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}")
+    create_loader_roles_warehouse(
+        schemas=schemas,
+        config=postgres_e2e_config,
+        roles=roles,
+        setup=(test_case.loader_setup, test_case.admin_setup),
+    )
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="loader_roles",
+        repo_files=build_loader_roles_project_files(
+            schemas=schemas,
+            config=postgres_e2e_config,
+            roles=roles,
+            loader_connection=test_case.loader_connection,
+            landing=tmp_path / "loader_roles" / "landing",
+        ),
+    )
+
+    try:
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        output: str = result.stdout + result.stderr
+        standalone: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config, sql=f"SELECT id FROM {schemas[0]}.standalone"
+        )
+        raw_rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config, sql=f"SELECT event_id FROM {schemas[1]}.raw_events"
+        )
+
+        assert result.returncode != 0, output
+        assert all(
+            fragment.format(raw=schemas[1]) in output for fragment in test_case.expected_fragments
+        ), output
+        assert f"user: {roles[1]}" in output, output
+        assert standalone == ((1,),)
+        assert raw_rows == test_case.expected_rows
     finally:
         drop_loader_roles_warehouse(schemas=schemas, config=postgres_e2e_config, roles=roles)
 

@@ -1118,6 +1118,10 @@ def build_loader_roles_project_files(
         ),
         "python/nodes/loaders/raw_events/loader.py": _SQLLOAD_LOADER,
         "python/nodes/loaders/raw_notes/loader.py": _SELF_MANAGED_LOADER,
+        "sql/models/standalone.sql": (
+            "MODEL (description 'A model reading no load.', materialized table);\n\n"
+            "SELECT 1 AS id\n"
+        ),
         "sql/models/event_notes.sql": (
             "MODEL (description 'Events with notes.', materialized table);\n\n"
             'SELECT e.event_id, n.note_id FROM __source("raw_events") e '
@@ -1153,7 +1157,8 @@ def create_loader_roles_warehouse(
 ) -> None:
     """Roles `roles` (loader, transformer) that may create schemas, the transformer's build schema
     `schemas[0]`, then `setup`'s SQL run as the loader with `{raw}` naming `schemas[1]` and as the
-    admin with `{loader}` and `{dbname}`; the transformer can read what the loader creates."""
+    admin with `{raw}`, `{loader}`, `{transformer}` and `{dbname}`; the transformer can read what
+    the loader creates."""
 
     loader, transformer = roles
     loader_setup, admin_setup = setup
@@ -1167,7 +1172,9 @@ def create_loader_roles_warehouse(
             f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT USAGE ON SCHEMAS TO {transformer}; "
             f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT SELECT ON TABLES TO {transformer}; "
             f"SET ROLE {loader}; {loader_setup.format(raw=schemas[1])} RESET ROLE; "
-            f"{admin_setup.format(loader=loader, dbname=config['dbname'])}"
+            + admin_setup.format(
+                raw=schemas[1], loader=loader, transformer=transformer, dbname=config["dbname"]
+            )
         ),
     )
 

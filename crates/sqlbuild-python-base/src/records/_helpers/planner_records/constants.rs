@@ -727,6 +727,7 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("is_reload", FieldDefault::False),
         FieldSpec::new("plan_lines", FieldDefault::EmptyTuple),
         FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
+        FieldSpec::new("privilege_refusal", FieldDefault::None),
     ],
 };
 const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
@@ -745,6 +746,7 @@ const R_SOURCE_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_column", FieldDefault::None),
         FieldSpec::new("unique_key", FieldDefault::EmptyTuple),
         FieldSpec::new("is_reload", FieldDefault::False),
+        FieldSpec::new("privilege_refusal", FieldDefault::None),
     ],
 };
 const R_FUNCTION_PLAN_ENTRY: RecordSpec = RecordSpec {

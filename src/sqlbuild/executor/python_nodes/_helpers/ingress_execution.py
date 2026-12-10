@@ -14,6 +14,7 @@ from sqlbuild._native import (
     DiscoveredAssetFunction,
     DiscoveredLoaderFunction,
     DiscoveredPythonNode,
+    PlanWarning,
     PythonNodeGraph,
     PythonSqlRunLifecyclePlan,
     SourceEntry,
@@ -29,6 +30,7 @@ from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
+from sqlbuild.executor.load_privileges.main._refused_load import refused_load
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set, shares_warehouse
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
@@ -451,8 +453,18 @@ def _execute_ingress_loader(
             ),
         ):
             runtime, warehouse_failure = node_runtime(runtime=runtime, name=node.name)
+            refusal: PlanWarning | None = runtime.load_refusals.get(source_entry.name)
             result: LoadExecutionResult = (
-                failed_result(
+                refused_load(
+                    result=LoadExecutionResult,
+                    refusal=refusal,
+                    source_name=source_entry.name,
+                    loader_name=loader.name,
+                    target=source_entry.table or source_entry.name,
+                    resource_kind=resource_kind,
+                )
+                if refusal is not None
+                else failed_result(
                     LoadExecutionResult,
                     reason=warehouse_failure,
                     code=BUILD_WORKER_FAILED_CODE,

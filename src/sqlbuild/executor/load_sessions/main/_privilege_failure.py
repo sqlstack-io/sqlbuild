@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from sqlbuild.executor.load_sessions.constants import (
-    IDENTITY_KEYS,
-    PRIVILEGE_FRAGMENTS,
-    PRIVILEGE_SQLSTATE,
-    ROLE_KEY,
-)
+from sqlbuild.executor.load_sessions.constants import PRIVILEGE_FRAGMENTS, PRIVILEGE_SQLSTATE
 from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError
+from sqlbuild.executor.load_sessions.main._load_identity import load_identity
 
 
 def privilege_failure(
@@ -31,7 +27,7 @@ def privilege_failure(
         return None
     restated: LoadPrivilegeError = LoadPrivilegeError(
         refusal=text or type(error).__name__,
-        identity=_identity(connection_config),
+        identity=load_identity(connection_config=connection_config),
         table=table,
         statement=" ".join(statement.split()),
     )
@@ -49,13 +45,3 @@ def _with_table(*, error: LoadPrivilegeError, table: str | None) -> LoadPrivileg
     )
     restated.__cause__ = error.__cause__
     return restated
-
-
-def _identity(connection_config: dict[str, object]) -> str:
-    """`role: <name>`, else `user: <name>`, for whom the connection's config signs in as."""
-
-    for key in IDENTITY_KEYS:
-        value: object = connection_config.get(key)
-        if isinstance(value, str) and value:
-            return f"{ROLE_KEY if key == ROLE_KEY else 'user'}: {value}"
-    return "role: the connection's default"
