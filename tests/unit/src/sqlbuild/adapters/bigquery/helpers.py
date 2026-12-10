@@ -16,6 +16,7 @@ from sqlbuild.adapter.contract.models import (
 from sqlbuild.adapter.contract.types import RetentionScope
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
+from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
@@ -312,7 +313,8 @@ class CountingColumnsBigQueryAdapter(BigQueryAdapter):
 def run_bigquery_job(
     *, operation: str, adapter: BigQueryAdapter, connection: Any, seed_path: Path
 ) -> None:
-    """Run one BigQuery copy or load job between the orders relations."""
+    """Run one BigQuery copy or load job between the orders relations: a staged replace, a seed
+    load, or a SQLLoad Parquet load through a load session."""
 
     jobs: dict[str, Callable[[], None]] = {
         "copy": lambda: adapter.replace_table_from_relation(
@@ -327,6 +329,9 @@ def run_bigquery_job(
             file_path=seed_path,
             columns=(ColumnInfo(name="order_id", type="INT64"),),
             statement_recorder=StatementRecorder(),
+        ),
+        "parquet": lambda: LoadSession(adapter=adapter, connection=connection).load_parquet(
+            table=("example-project", "marts", "orders"), file=str(seed_path)
         ),
     }
     jobs[operation]()

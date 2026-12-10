@@ -143,6 +143,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             post(crate::api::_helpers::resources::person_operations::cancel_member),
         )
         .route(
+            "/api/control/runs/{run_id}/confirm-stopped",
+            post(crate::api::_helpers::resources::person_operations::confirm_stopped),
+        )
+        .route(
             "/api/control/triggers",
             post(crate::api::_helpers::resources::person_operations::change_trigger),
         )
@@ -329,6 +333,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_events),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
+            get(crate::api::_helpers::resources::person_reads::lost_run_blocks),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/cost",
             get(crate::api::_helpers::resources::person_reads::cost_summary),
         )
@@ -431,6 +439,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/maintenance",
             get(crate::api::_helpers::resources::person_maintenance::read),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
+            get(crate::api::_helpers::resources::person_maintenance::lost_run_blocks),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/microbatches/{model}",

@@ -100,6 +100,22 @@ pub(crate) const WAREHOUSE_USER_EVENT: &str = "run_warehouse_user";
 pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
 /// A worker's report of how many statements it sent without its run tag.
 pub(crate) const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
+/// A worker's report of when its warehouse itself stops every statement the run sends.
+pub(crate) const WAREHOUSE_DEADLINE_EVENT: &str = "run_warehouse_deadline";
+/// The key a worker's warehouse-deadline report takes its event ID from, under its claim.
+pub const WAREHOUSE_DEADLINE_KEY: &str = "warehouse-deadline";
+/// A run's record that it wrote nodes a lost run blocked, unconfirmed, because the block had reached its age limit.
+pub(crate) const LOST_RUN_BLOCK_CLEARED_EVENT: &str = "run_lost_run_block_cleared";
+/// The record, on a lost run, that a person confirmed its warehouse statements stopped.
+pub(crate) const STATEMENTS_CONFIRMED_STOPPED_EVENT: &str = "run_statements_confirmed_stopped";
+/// The key that record takes its event ID from, under the lost run's claim, so a run is confirmed once.
+pub(crate) const STATEMENTS_CONFIRMED_STOPPED_KEY: &str = "statements-confirmed-stopped";
+/// `[server] stale_claim_timeout` when unset: how long a lost run blocks the nodes it may still write.
+pub(crate) const DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 1_800;
+/// The shortest `stale_claim_timeout`, past the worker's longest control grace and the launcher's kill window.
+pub(crate) const MIN_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 900;
+/// How long after its warehouse deadline a lost run's statements are taken to have stopped.
+pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
 /// The keys the scheduler ends a run under, after its worker stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
 pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 /// The group run event recorded when a retried member succeeds.
@@ -135,6 +151,8 @@ pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration:
 
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+/// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
+pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
 /// The code a node fails with when its provider is missing secrets.
 pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";

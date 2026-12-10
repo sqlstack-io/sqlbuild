@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeWaits, describeWait, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, triggerKindLabel, waitTechnical } from './labels';
+import { describeNodeWaits, describeWait, nodeWaitTechnical, onFailureText, overlapPlain, poolText, runConcurrencyHelp, selectionSummary, triggerKindLabel, waitTechnical } from './labels';
 import type { QueueWait } from '$lib/api';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
 
 describe('operate labels are short facts', () => {
+	it('titles a selection in one line: a few short selectors as typed, otherwise their count with the full list kept', () => {
+		const seeds = Array.from({ length: 101 }, (_, i) => `seed:seed_${i}`);
+		expect(selectionSummary(seeds)).toEqual({ text: '101 nodes', full: seeds.join(' ') });
+		expect(selectionSummary(['seed:a', 'seed:b', 'seed:c'])).toEqual({ text: 'seed:a seed:b seed:c', full: null });
+		expect(selectionSummary(['seed:a', 'seed:b', 'seed:c', 'seed:d']).text).toBe('4 nodes');
+		const long = ['model:' + 'x'.repeat(55), 'seed:b'];
+		expect(selectionSummary(long, 'selector')).toEqual({ text: '2 selectors', full: long.join(' ') });
+		expect(selectionSummary([])).toEqual({ text: 'whole project', full: null });
+	});
+
 	it('words a retry policy beside its Retries key', () => {
 		expect(onFailureText({ retries: 2, retryDelaySeconds: 300 })).toBe('2 × 5 min');
 		expect(onFailureText({ retries: 1, retryDelaySeconds: 900 })).toBe('1 × 15 min');

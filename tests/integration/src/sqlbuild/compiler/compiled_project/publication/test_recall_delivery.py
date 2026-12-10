@@ -151,6 +151,11 @@ STATEMENTS: str = (
     "SELECT invocation_id, statement_id, resource_name, statement_kind, outcome, sql_digest "
     "FROM statements WHERE invocation_id IN (?)"
 )
+# The job, run, group run and retry each delivered invocation with a context names; a first try has no retry.
+SERVER_RUNS: str = (
+    "SELECT integration_job, integration_run_id, integration_group_run_id, integration_retry "
+    "FROM invocations WHERE invocation_id IN (?) AND integration_run_id IS NOT NULL"
+)
 AUDIT_RESULTS: str = (
     "SELECT invocation_id, event_id, audit_name, outcome, violation_count "
     "FROM audit_results WHERE invocation_id IN (?)"
@@ -179,11 +184,13 @@ def test_given_a_finished_group_run_when_its_location_delivers_then_the_store_re
 ) -> None:
     monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
     with scheduled_worker(tmp_path, monkeypatch, test_case, serve_location=True) as worker:
-        for member in test_case.expected_members:
-            run: dict[str, Any] = wait_for_run(
-                worker.api, worker.process, worker.log, job_key=member
-            )
-            assert run["status"] == test_case.expected_status, worker.log.read_text()
+        runs: list[dict[str, Any]] = [
+            wait_for_run(worker.api, worker.process, worker.log, job_key=member)
+            for member in test_case.expected_members
+        ]
+        assert {run["status"] for run in runs} == {test_case.expected_status}, (
+            worker.log.read_text()
+        )
         listed: set[str] = recall_delivery_invocations(worker)
         # A pass that started once every member finished.
         _ = wait_for_recall_delivery(
@@ -198,6 +205,9 @@ def test_given_a_finished_group_run_when_its_location_delivers_then_the_store_re
         assert audits == recall_view_rows(worker.control_store, AUDIT_RESULTS, listed)
         assert [(row[2], row[3]) for row in audits] == [("accepted_values", "pass")], audits
         assert recall_table_rows(store, listed) == recall_table_rows(worker.control_store, listed)
+        assert set(recall_view_rows(store, SERVER_RUNS, listed)) == {
+            (run["job_key"], run["run_id"], run["parent_run_id"], None) for run in runs
+        }
 
 
 @pytest.mark.parametrize(

@@ -39,6 +39,7 @@ use crate::api::_helpers::resources::{
     person_operations::rerun,
     person_operations::retry_member,
     person_operations::cancel_member,
+    person_operations::confirm_stopped,
     person_operations::change_trigger,
     person_operations::change_triggers,
     person_operations::recent_runs,
@@ -56,6 +57,7 @@ use crate::api::_helpers::resources::{
     person_reads::node_states,
     person_reads::node_runs,
     person_reads::run_events,
+    person_reads::lost_run_blocks,
     person_reads::run_statements,
     person_run_follow::follow_run,
     person_reads::run_ignored_audits,
@@ -98,6 +100,7 @@ use crate::api::_helpers::resources::{
     person_checks::sql,
     person_checks::evidence,
     person_maintenance::read,
+    person_maintenance::lost_run_blocks,
     person_bootstrap::read,
     person_preferences::set,
     person_maintenance::coverage,
@@ -303,7 +306,7 @@ pub(crate) struct RunFollowRecord {
     /// Event metadata oldest first, without payloads.
     pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
     /// Statement metadata in start order, each with the cursor to read on from.
-    pub(crate) statements: Vec<crate::runs::models::RunStatementRecord>,
+    pub(crate) statements: Vec<crate::warehouse_history::models::RunStatementRecord>,
     pub(crate) output: FollowedOutput,
 }
 
@@ -978,6 +981,8 @@ pub struct ServerFacts {
     pub pool_caps: crate::declarations::models::ServerPoolCaps,
     /// How long an acknowledged attention condition stays hidden while unchanged.
     pub attention_snooze: crate::acknowledgements::models::AttentionSnooze,
+    /// How long a lost run blocks the nodes it may still write when its statements can't be confirmed stopped.
+    pub stale_claim_timeout: crate::lost_runs::models::StaleClaimTimeout,
     /// The address people reach the server at, which sensor events link runs under; `None` without a sign-in origin.
     pub origin: Option<String>,
     /// Where run output is kept; `None` on a server that keeps none, which refuses output reads and batches.

@@ -11,8 +11,9 @@ use sqlbuild_analysis::job_settings::main::group_setting_mismatch::group_setting
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
 use sqlbuild_discovery::models::{DiscoveryFailure, FailureKind};
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, OrchestrationInventory, Positioned, RunFile, ScheduleSource,
+    FilePosition, JobGroupDependencies, OrchestrationInventory, Positioned, RunFile, ScheduleSource,
 };
+use sqlbuild_orchestration::declarations::models::StartBy;
 use sqlbuild_orchestration::scheduler::main::parse_cron::parse_cron;
 use sqlbuild_orchestration::store::errors::ControlError;
 
@@ -24,7 +25,7 @@ const IGNORE_DYNAMIC_GRACE: &str = "ignore_dynamic_grace";
 /// A `D017` at `position` of `path`, worded as discovery words its own.
 type ValueError = (FilePosition, String);
 
-/// The first invalid schedule, setting, resource limit or selector, as `D017` at its file, line and column.
+/// The first invalid schedule, setting, resource limit, selector or `start_by`, as `D017` at its file, line and column.
 pub(crate) fn check_orchestration_values(
     py: Python<'_>,
     (inventory, allow_ignore_grace): (&OrchestrationInventory, bool),
@@ -78,6 +79,13 @@ pub(crate) fn check_orchestration_values(
         if let Some(message) = group_setting_mismatch(inventory, group) {
             return Err(failure(path, (group.run.name.position, message)));
         }
+        let schedule_zone: Option<&str> = group
+            .run
+            .schedule
+            .as_ref()
+            .map(|schedule| schedule.timezone.value.as_str());
+        member_deadlines(&group.dependencies, schedule_zone)
+            .map_err(|error| failure(path, error))?;
     }
     Ok(())
 }
@@ -132,4 +140,43 @@ fn selector_syntax(selector: &Positioned<String>) -> Result<(), ValueError> {
         parse_selector(part).map_err(|error| (selector.position, error.message))?;
     }
     Ok(())
+}
+
+/// Each member's `start_by`, read in the zone written with it, else in `schedule_zone`; refused where it is written when it has neither or names no IANA zone.
+pub(crate) fn member_deadlines(
+    dependencies: &JobGroupDependencies,
+    schedule_zone: Option<&str>,
+) -> Result<BTreeMap<String, StartBy>, ValueError> {
+    let mut deadlines: BTreeMap<String, StartBy> = BTreeMap::new();
+    for (member, settings) in &dependencies.members {
+        let Some(start_by) = &settings.start_by else {
+            continue;
+        };
+        let time = format!("{:02}:{:02}", start_by.value.hour, start_by.value.minute);
+        let setting = format!("dependencies.{member}.start_by = \"{time}\"");
+        let Some(timezone) = start_by.value.timezone.as_deref().or(schedule_zone) else {
+            return Err((
+                start_by.position,
+                format!(
+                    "{setting} has no time zone and the group has no schedule to take one from; write one, such as \"{time} UTC\""
+                ),
+            ));
+        };
+        timezone.parse::<Tz>().map_err(|_| {
+            (
+                start_by.position,
+                format!(
+                    "{setting}: unknown time zone '{timezone}'; use an IANA name, such as \"Europe/London\""
+                ),
+            )
+        })?;
+        deadlines.insert(
+            member.clone(),
+            StartBy {
+                time,
+                timezone: timezone.to_owned(),
+            },
+        );
+    }
+    Ok(deadlines)
 }

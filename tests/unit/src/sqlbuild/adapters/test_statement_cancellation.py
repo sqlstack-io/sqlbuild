@@ -279,6 +279,22 @@ def test_given_queued_bigquery_job_when_waiting_then_item_clock_is_stopped(
             expected_deleted=(),
         ),
         BigQueryJobDeadlineTestCase(
+            description="SQLLoad Parquet load job stops at the build limit",
+            operation="parquet",
+            limit="build",
+            layouts_differ=False,
+            expected_timeouts=[1],
+            expected_deleted=(),
+        ),
+        BigQueryJobDeadlineTestCase(
+            description="SQLLoad Parquet load job without any limit has no timeout",
+            operation="parquet",
+            limit="none",
+            layouts_differ=False,
+            expected_timeouts=[None],
+            expected_deleted=(),
+        ),
+        BigQueryJobDeadlineTestCase(
             description="copy job replacing a differently clustered table drops it first",
             operation="copy",
             limit="build",
@@ -341,6 +357,9 @@ def test_given_bigquery_build_limit_when_copying_or_loading_then_the_job_times_o
         ),
         BigQueryRefusedJobTestCase(
             description="seed load job", operation="load", layouts_differ=False
+        ),
+        BigQueryRefusedJobTestCase(
+            description="SQLLoad Parquet load job", operation="parquet", layouts_differ=False
         ),
     ],
     ids=lambda case: case.description,

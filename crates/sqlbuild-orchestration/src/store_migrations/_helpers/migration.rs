@@ -7,7 +7,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction};
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
-use crate::store_migrations::_helpers::recall_schema::recall_schema;
+use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
 use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
@@ -142,6 +142,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         sqlite: include_str!("../sql/0022_tick_missed_times.sqlite.sql"),
         postgres: include_str!("../sql/0022_tick_missed_times.postgres.sql"),
         step: None,
+    },
+    StoreMigration {
+        name: "recall_server_run",
+        sqlite: include_str!("../sql/0023_recall_server_run.sqlite.sql"),
+        postgres: include_str!("../sql/0023_recall_server_run.postgres.sql"),
+        step: Some(recreate_recall_views),
     },
 ];
 

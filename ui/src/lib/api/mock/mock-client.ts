@@ -45,6 +45,8 @@ import type {
 	CheckEvidence,
 	RunCostRow,
 	EffectiveWarehouse,
+	LostRunBlock,
+	LostRunBlocks,
 	IgnoredAuditFailure,
 	CostSummary,
 	NodeBuildCost,
@@ -400,6 +402,23 @@ export class MockApiClient implements ApiClient {
 	async timeline(scope: Scope, window: { since: string; until: string }): Promise<Timeline> {
 		this.#location(scope);
 		return this.#operate.timeline(scope, window);
+	}
+
+	/** The mock's lost runs ended long ago, so their blocks have cleared; `?lost` shows one still blocking. */
+	async readLostRunBlocks(scope: Scope, _runId: string): Promise<LostRunBlocks> {
+		this.#location(scope);
+		return { blockedBy: [], blocking: null };
+	}
+
+	async listLostRunBlocks(scope: Scope): Promise<LostRunBlock[]> {
+		this.#location(scope);
+		return [];
+	}
+
+	async confirmStopped(scope: Scope, runId: string, reason: string): Promise<string[]> {
+		this.#location(scope);
+		if (!reason.trim()) throw new ApiError('confirming a run’s statements stopped needs a reason', 400);
+		throw new ApiError(`run ${runId} no longer blocks any node`, 400);
 	}
 
 	async cancelRun(scope: Scope, runId: string): Promise<Run> {

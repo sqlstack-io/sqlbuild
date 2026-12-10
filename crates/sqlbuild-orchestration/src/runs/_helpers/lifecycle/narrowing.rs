@@ -1,7 +1,11 @@
-//! A run's narrowing and backfill window are read from its frozen request, and nothing else of that request is returned.
+//! A run's narrowing, backfill window and settings are read from its frozen request, and nothing else of that request is returned.
 
 use serde::{Deserialize, Deserializer};
+use std::collections::BTreeMap;
+
 use serde_json::Value;
+
+use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 
 use crate::runs::models::{RunCommand, RunNarrowing, RunWindow, RunWork, StaleRead};
 
@@ -42,6 +46,28 @@ pub(crate) fn frozen_window<'de, D: Deserializer<'de>>(
     serde_json::from_value(window.clone())
         .map(Some)
         .map_err(serde::de::Error::custom)
+}
+
+/// The build-wide settings a run applies, its own then those its pinned jobs give, from its stored frozen request, which always has its run ID, or of an already projected record, which is the settings alone.
+pub(crate) fn frozen_settings<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Value>, D::Error> {
+    let value: Value = frozen(deserializer)?;
+    if value.get("run_id").is_none() {
+        return Ok(settings_map(Some(&value)));
+    }
+    Ok(build_settings((
+        &settings_map(value.get("settings")),
+        &settings_map(value.get("job_settings")),
+    )))
+}
+
+/// A JSON object of settings by name; anything else is no settings.
+fn settings_map(value: Option<&Value>) -> BTreeMap<String, Value> {
+    match value {
+        Some(Value::Object(fields)) => fields.clone().into_iter().collect(),
+        _ => BTreeMap::new(),
+    }
 }
 
 /// A member's stale inputs from its stored frozen request, or of an already projected record.

@@ -9,6 +9,7 @@ import { tangledProject } from "./mock/tangled-project";
 import { awkward } from "./mock/awkward";
 import { missingSecrets } from "./mock/missing-secrets";
 import { calm } from "./mock/calm";
+import { lostRun } from "./mock/lost-run";
 import { SYNC_SCENARIOS, syncScenario, type SyncScenario } from "./mock/sync-scenarios";
 import { replayFetch, type Recording } from "./replay";
 export { READ_ONLY_MESSAGE } from "./replay";
@@ -52,6 +53,7 @@ export const DEMO = import.meta.env.VITE_SQB_DEMO === "1";
 const DEMO_OFF: ReadonlySet<keyof ApiClient> = new Set([
   "acknowledgeRun",
   "acknowledgeCondition",
+  "confirmStopped",
   "dismissSkippedEvents",
   "cancelMatchingRuns",
   "createPasswordAccount",
@@ -170,8 +172,10 @@ export function createClient(
     : sized;
   const stretched = search.has("awkward") ? awkward(secrets) : secrets;
   const quiet = search.has("calm") ? calm(stretched) : stretched;
+  // `?lost`: a lost run still blocks nodes another run failed for, until someone confirms it stopped (lost-run.ts).
+  const blocked = search.has("lost") ? lostRun(quiet) : quiet;
   // `?deepgroup`: a job group of twelve stages with long job names, planned member by member (deep-group.ts).
-  const deep = search.has("deepgroup") ? deepGroup(quiet) : quiet;
+  const deep = search.has("deepgroup") ? deepGroup(blocked) : blocked;
   // `?scenario=<name>`: the shop location's sync, test and check-ins, and the live feed, in one state of the sync-controls proposal.
   const scenario = mockScenario(search);
   return countedReads(scenario ? syncScenario(deep, scenario) : deep);

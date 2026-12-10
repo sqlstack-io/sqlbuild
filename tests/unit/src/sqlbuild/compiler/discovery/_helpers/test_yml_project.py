@@ -47,6 +47,7 @@ from tests.unit.src.sqlbuild.compiler.discovery._helpers._test_types import (
     StartCursorConfigTestCase,
     TargetExecutionLimitsConfigTestCase,
     TooDeepProjectConnectionTestCase,
+    WarehouseCommentsConfigTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.discovery._helpers.helpers import (
     load_local_config,
@@ -2126,3 +2127,38 @@ def test_given_duration_beyond_int_digit_limit_when_loading_project_then_value_e
 
     with pytest.raises(ValueError, match=re.escape(test_case.expected_error_fragment)):
         _ = load_project_config(project_dir=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseCommentsConfigTestCase(
+            description="unset writes comments",
+            settings_lines="",
+            expected_warehouse_comments=True,
+        ),
+        WarehouseCommentsConfigTestCase(
+            description="false turns them off",
+            settings_lines="[settings]\nwarehouse_comments = false\n",
+            expected_warehouse_comments=False,
+        ),
+        WarehouseCommentsConfigTestCase(
+            description="true keeps them on",
+            settings_lines="[settings]\nwarehouse_comments = true\n",
+            expected_warehouse_comments=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_warehouse_comments_setting_when_loading_project_then_it_defaults_on(
+    test_case: WarehouseCommentsConfigTestCase,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "sqlbuild_project.toml").write_text(
+        f'name = "demo"\nadapter = "duckdb"\n{test_case.settings_lines}',
+        encoding="utf-8",
+    )
+
+    config: ProjectConfig = load_project_config(project_dir=tmp_path)
+
+    assert config.settings.warehouse_comments is test_case.expected_warehouse_comments

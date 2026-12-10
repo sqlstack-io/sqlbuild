@@ -1,9 +1,11 @@
 <script lang="ts" module>
 	const GROUP_SPLIT_KEY = 'sqlbuild.run.groupSplit';
+	const JOB_SPLIT_KEY = 'sqlbuild.run.jobSplit';
 </script>
 
 <script lang="ts">
 	import { DEMO } from '$lib/api';
+	import type { RunNode } from '$lib/api';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { untrack } from 'svelte';
 	import { afterPaint } from '$lib/browser/paint';
@@ -27,11 +29,12 @@
 	import { skipCauses } from './utils';
 	import DetailsDrawer from './details-drawer.svelte';
 	import RunBanners from './run-banners.svelte';
+	import LostRunBlocks from './lost-run-blocks.svelte';
 	import RunGantt from './run-gantt.svelte';
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
-	import { attentionKeys, keysUnder, runTree, stateOfNode } from './utils/run-tree';
+	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, nodeNote, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -108,7 +111,10 @@
 	// a node state change leaves every job's rows alone instead of building the whole tree again.
 	const listing = $derived(catalog.listing);
 	const catalogByKey = $derived(new Map((listing ?? []).map((n) => [n.key, n])));
-	const tree = $derived(isGroup && detail ? runTree(detail.children, view.currentNodes, catalogByKey) : []);
+	// A single job's run is the same tree without the job level: its folders, then nodes.
+	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, catalogByKey) : jobTree(runId, view.currentNodes, catalogByKey));
+	const excludedKeys = $derived(new Set(view.excluded));
+	const noteOf = (n: RunNode) => nodeNote(n, causeOf(n.nodeKey), view.active);
 	/** Each attempt's job. */
 	const jobOf = $derived(new Map((detail?.children ?? []).map((c) => [c.id, c.jobKey])));
 	/** On a group run, the job runs under way: only their waiting nodes can be ready, not a queued job's. */
@@ -216,13 +222,13 @@
 
 	// ---- resizable split between the timeline and the bottom tabs ----
 	let topFrac = $state((mem.topFrac as number) ?? 0.5);
-	/** A group run's split as this person last left it in this browser, else 40/60. */
-	const savedSplit = (): number => {
-		const saved = browser ? Number(localStorage.getItem(GROUP_SPLIT_KEY)) : NaN;
-		return saved >= 0.15 && saved <= 0.85 ? saved : 0.4;
+	/** The split as this person last left it in this browser for a group run, or for a single job's; null when never. */
+	const savedSplit = (): number | null => {
+		const saved = browser ? Number(localStorage.getItem(isGroup ? GROUP_SPLIT_KEY : JOB_SPLIT_KEY)) : NaN;
+		return saved >= 0.15 && saved <= 0.85 ? saved : null;
 	};
 	function keepSplit() {
-		if (isGroup) localStorage.setItem(GROUP_SPLIT_KEY, String(topFrac));
+		localStorage.setItem(isGroup ? GROUP_SPLIT_KEY : JOB_SPLIT_KEY, String(topFrac));
 	}
 	$effect(() => {
 		Object.assign(mem, { topView, topFrac, tree: treeState });
@@ -234,15 +240,19 @@
 	$effect(() => {
 		if (sized || !splitEl || !nodes.length || !hasBottom) return;
 		// A group's split is the one kept, so it reads no size while the page builds.
-		if (untrack(() => isGroup)) {
+		const saved = untrack(savedSplit);
+		if (untrack(() => isGroup) || saved !== null) {
 			sized = true;
-			topFrac = savedSplit();
+			topFrac = saved ?? 0.4;
 			return;
 		}
 		if (!splitEl.clientHeight) return;
+		// A job big enough for folders is sized once the Catalog has grouped it, not from every node as a leaf.
+		if (nodes.length >= FOLDERLESS_BELOW && catalog.listing === undefined && !catalog.error) return;
 		sized = true;
-		const rows = nodes.length;
-		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
+		// The tree's lines as it opens, closed by folder, and the Preparing line, each 27 px.
+		const rows = untrack(() => tree.length) + 1;
+		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 27) / splitEl.clientHeight));
 	});
 	function onDrag(e: PointerEvent) {
 		if (!dragging || !splitEl) return;
@@ -268,6 +278,7 @@
 		{#if !isGroup}<FailureSummary {view} />{:else}<RootCauses causes={causes} onopen={(id) => openJob(id, true)} onmore={() => (view.jobFilter = 'failed')} onblocked={() => (view.jobFilter = 'blocked')} />{/if}
 		<!-- A group's failure is its jobs': the root causes say it, so the banner shows only one no job explains. -->
 		<RunBanners banners={causes.length ? view.banners.filter((b) => b.key !== 'failed') : view.banners} />
+		{#if view.run}<LostRunBlocks {runId} status={view.run.status} />{/if}
 		{#if cantRun.length}
 			<div class="cant-run" data-testid="run-cant-run">
 				{#each cantRun as entry (`${entry.provider}:${entry.variables}`)}<CantRunProblem {entry} title="Couldn't run:" then="the next run works" />{/each}
@@ -321,7 +332,7 @@
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunGantt nodes={view.shownNodes} {origin} {preparing} now={app.now} active={view.active} selected={view.selected} excluded={view.excluded} tag={detail.children.length ? (n) => memberOf(n.runId) : undefined} skipText={causeOf} onselect={DEMO ? undefined : (key) => view.selectNode(key)} onopen={(key) => view.clickNode(key)} opened={view.drawer} />
+								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else}
 								<GraphBoundary><RunLineage {view} /></GraphBoundary>
 							{/if}

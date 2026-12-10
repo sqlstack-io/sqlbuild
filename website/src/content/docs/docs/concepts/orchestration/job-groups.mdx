@@ -83,8 +83,40 @@ on_failure = "skip"
 | `on_failure` | `partial` (default) | Build unaffected nodes; skip nodes downstream of failed ones |
 | | `skip` | Do not run the member; mark it and all its nodes `skipped` |
 | | `run` | Run every node of the member regardless |
+| `start_by` | none (default) | Set per member: the time of day the member starts even if the jobs it reads from still run |
 
 `[dependencies.<job>]` overrides `on_failure` for one member inside this group.
+
+### Starting a member by a deadline
+
+Set `start_by` on a member that must start by a time of day, even when a job it reads from is still
+running:
+
+```toml
+schedule = { cron = "0 21 * * *", timezone = "Europe/London" }
+
+[dependencies.partner_export_job]
+on_failure = "run"
+start_by = "02:00"
+```
+
+In a group run that its schedule or a sensor starts, the member starts at the first `02:00` after the
+time the run was due, and reads what the jobs it reads from have committed so far. Those jobs keep
+running, and every other member still waits for them.
+
+- `start_by` is a time of day, such as `"02:00"`. Add a time zone to read it in another zone, such as
+  `"02:00 America/New_York"`. Without one, it is read in the zone of the group's `schedule`, and a
+  group without a schedule fails `sqb compile`.
+- Anything someone starts by hand ignores `start_by`, so the member waits for the jobs it reads from
+  as usual. That covers a group run, a rerun of one, and a retry of the member inside a scheduled or
+  sensor run, along with its automatic retries. An automatic retry of the run, or of a member the
+  schedule or sensor started, keeps that run's deadline.
+- On a night the clocks change, `start_by` follows the same rule as a cron `schedule`: a time that
+  occurs twice counts the second time, and a time the clocks skip counts the moment they skip it.
+- It needs `on_failure = "run"` for that member, set on the member or for the whole group. Any other
+  policy fails `sqb compile`, naming the member.
+- A member whose upstream jobs end before the deadline starts as usual.
+- The member still needs a free pool slot to start.
 
 ### Member outcomes, retries, and cancellation
 

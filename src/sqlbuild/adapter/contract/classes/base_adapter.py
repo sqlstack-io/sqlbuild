@@ -128,6 +128,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     execution_duration_limit_seconds: ClassVar[int | None] = None
     statement_cancellation_is_asynchronous: ClassVar[bool] = False
     statement_limit_excludes_queueing: ClassVar[bool] = False
+    warehouse_enforces_build_deadline: ClassVar[bool] = False
     metadata_inspection_concurrency: ClassVar[int] = 1
     concurrent_ddl_limit: ClassVar[int] = 1
     supports_session_warehouse: ClassVar[bool] = False

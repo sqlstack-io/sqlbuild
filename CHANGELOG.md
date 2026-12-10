@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.340.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.339.0...v0.340.0) (2026-12-10)
+
+
+### Features
+
+* clear a lost run's warehouse block after an age limit, or sooner when someone confirms its statements stopped ([4caf6b3](https://github.com/sqlstack-io/sqlbuild/commit/4caf6b362caaae3aac60f5477a8504834b216918))
+* let a job group member start by a time of day in scheduled and sensor runs ([#2145](https://github.com/sqlstack-io/sqlbuild/issues/2145)) ([7d17cf5](https://github.com/sqlstack-io/sqlbuild/commit/7d17cf5d55f2289a076e4ef9f04ac581fd638a70))
+* Recall names the group run and retry of a server job's invocation ([#2149](https://github.com/sqlstack-io/sqlbuild/issues/2149)) ([6bec1ea](https://github.com/sqlstack-io/sqlbuild/commit/6bec1ea122812e86300422640146fa44b2dcc644))
+
+
+### Bug Fixes
+
+* SQLLoad's Parquet loads into BigQuery now work, and stop at max_duration ([4caf6b3](https://github.com/sqlstack-io/sqlbuild/commit/4caf6b362caaae3aac60f5477a8504834b216918))
+
+## [0.339.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.338.0...v0.339.0) (2026-12-10)
+
+
+### Features
+
+* cancel or force cancel one job of a group run ([#2144](https://github.com/sqlstack-io/sqlbuild/issues/2144)) ([75e6326](https://github.com/sqlstack-io/sqlbuild/commit/75e6326a5d64d9097bd4ba27f0cc5ab5f04ad5c3))
+* **ui:** say what a waiting node or job waits for, from the scheduler ([#2148](https://github.com/sqlstack-io/sqlbuild/issues/2148)) ([24d86e1](https://github.com/sqlstack-io/sqlbuild/commit/24d86e18c3b4ec6ecacb01d181c9e5e06dec1ca5))
+
+
+### Bug Fixes
+
+* a member's retries count only its own retries in its group run ([#2147](https://github.com/sqlstack-io/sqlbuild/issues/2147)) ([9846956](https://github.com/sqlstack-io/sqlbuild/commit/9846956590247038e93f4de29ce5c0f959f07f4d))
+* stop BigQuery copy and load jobs at max_duration, and give Databricks item limits queue grace ([#2150](https://github.com/sqlstack-io/sqlbuild/issues/2150)) ([c0bac78](https://github.com/sqlstack-io/sqlbuild/commit/c0bac7885a19645b6f26d0c42c421fe2b4f9aa38))
+
 ## [0.338.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.337.0...v0.338.0) (2026-12-10)
 
 

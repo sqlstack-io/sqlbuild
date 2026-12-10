@@ -25,4 +25,4 @@ mod test_recovery;
 #[path = "sessions/test_contract.rs"]
 mod test_sessions;
 #[path = "test_types.rs"]
-mod test_types;
+pub(crate) mod test_types;

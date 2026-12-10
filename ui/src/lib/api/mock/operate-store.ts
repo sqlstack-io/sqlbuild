@@ -122,6 +122,8 @@ import {
 } from './run-detail';
 
 const MIN = 60_000;
+/** Members that start by a time of day in a group run a schedule or sensor starts, as `[dependencies.<member>] start_by` sets it. */
+const MEMBER_START_BY: Record<string, { time: string; timezone: string }> = { 'nightly_all/reporting_exports': { time: '05:00', timezone: 'Europe/London' } };
 
 function plainTick(t: TickRecord): Tick {
 	const { triggerName, ...tick } = t;
@@ -1316,6 +1318,7 @@ export class MockOperate {
 				rerunOfRunId: spec.rerunOf ?? null,
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
+				settings: {},
 				command: spec.command ?? null,
 				work: { command: 'build', cloneFrom: null },
 				window: null,
@@ -1514,7 +1517,7 @@ export class MockOperate {
 			stage.set(m, s);
 			return s;
 		};
-		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[] }));
+		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: MEMBER_START_BY[`${key}/${m}`] ?? null }));
 		// Published as the server publishes them: node by node, from the snapshot's lineage.
 		const info = new Map(job.members.map((m) => [m, { nodeCount: null, lastRun: null, nodes: jobNodes(m) }]));
 		const links = memberLinks(members, info, SNAPSHOT_NODES as unknown as CatalogNode[]);

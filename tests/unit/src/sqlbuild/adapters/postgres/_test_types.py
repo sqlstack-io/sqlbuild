@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from sqlbuild.adapter.contract.models import ColumnInfo, SchemaDiffResult
+from sqlbuild.adapter.contract.models import ColumnInfo, RelationComments, SchemaDiffResult
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,13 @@ class PostgresRenderCreateTableAsTestCase:
     description: str
     target: str
     sql: str
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresRenderRelationCommentsTestCase:
+    description: str
+    comments: RelationComments
     expected_statements: tuple[str, ...]
 
 

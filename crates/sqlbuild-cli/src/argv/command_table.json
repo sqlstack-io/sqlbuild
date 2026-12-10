@@ -949,6 +949,58 @@
           }
          },
          {
+          "name": "confirm-stopped",
+          "parser": {
+           "prog": "sqb admin confirm-stopped",
+           "description": "Confirm through privileged database access that a lost run's warehouse statements have stopped, clearing every node it still blocks; the confirmation and security audit commit together. Repeating it changes nothing.",
+           "groups": [
+            {
+             "title": "positional arguments"
+            },
+            {
+             "title": "options"
+            }
+           ],
+           "actions": [
+            {
+             "kind": "help",
+             "options": [
+              "-h",
+              "--help"
+             ],
+             "dest": "help",
+             "nargs": 0,
+             "default": {
+              "suppress": true
+             },
+             "help": "show this help message and exit",
+             "group": 1
+            },
+            {
+             "kind": "store",
+             "options": [],
+             "dest": "admin_subject",
+             "metavar": "RUN_ID",
+             "required": true,
+             "help": "run UUID",
+             "group": 0
+            },
+                        {
+             "kind": "store",
+             "options": [
+              "--reason"
+             ],
+             "dest": "admin_reason",
+             "required": true,
+             "help": "nonblank reason recorded with the confirmation and security audit",
+             "group": 1
+            },
+            {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
+            {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
+           ]
+          }
+         },
+         {
           "name": "change-trigger",
           "parser": {
            "prog": "sqb admin change-trigger",
@@ -1344,6 +1396,11 @@
           "dest": "cancel-run",
           "metavar": "cancel-run",
           "help": "request run cancellation with an atomic audit and retry identity"
+         },
+         {
+          "dest": "confirm-stopped",
+          "metavar": "confirm-stopped",
+          "help": "confirm a lost run's warehouse statements stopped and clear the nodes it blocks"
          },
          {
           "dest": "check-location",

@@ -9,11 +9,15 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ConcurrentMicrobatchBehaviorE2ETestCase,
+    MicrobatchCommentsE2ETestCase,
     StatelessSerialMicrobatchE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     direct_microbatch_project_toml,
+    duckdb_relation_comments,
     raw_events_source_yml,
+    recorded_microbatch_generation,
+    rewind_orders_to_marker_release,
     timestamp_microbatch_model_sql,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -22,6 +26,14 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     query_duckdb,
     run_sqb,
 )
+
+# Hours the first build completes and the rebuild leaves alone; a rebuild that lost the
+# ledger recomputes them, recording a second completion each.
+_ONCE_EACH_EARLY_PARTITION: list[tuple[str, int]] = [
+    ("2026-01-01T00:00:00", 1),
+    ("2026-01-01T01:00:00", 1),
+]
+_ORDERS_COMMENTS: dict[str, object] = {"orders": "Test model.", "orders.id": "Order id."}
 
 
 @pytest.mark.parametrize(
@@ -281,12 +293,12 @@ def test_given_concurrent_ceiling_when_first_run_and_full_refresh_then_target_bo
     "test_case",
     [
         ConcurrentMicrobatchBehaviorE2ETestCase(
-            description="out of band target recreation starts a distinct ledger generation"
+            description="out of band target recreation rebuilds the target rows"
         )
     ],
     ids=lambda case: case.description,
 )
-def test_given_recreated_target_when_building_then_old_completion_generation_is_not_inherited(
+def test_given_recreated_target_when_building_then_its_rows_are_rebuilt(
     test_case: ConcurrentMicrobatchBehaviorE2ETestCase, tmp_path: Path
 ) -> None:
     project_name: str = "microbatch_recreated_target"
@@ -320,13 +332,6 @@ def test_given_recreated_target_when_building_then_old_completion_generation_is_
     initial: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
-    initial_generation: object = query_duckdb(
-        db_path=db_path,
-        sql=(
-            "SELECT physical_generation_id FROM main._sqlbuild_microbatches "
-            "WHERE record_type = 'partition_completion' ORDER BY created_at DESC LIMIT 1"
-        ),
-    )[0][0]
     execute_duckdb(
         db_path=db_path,
         sql=(
@@ -337,21 +342,97 @@ def test_given_recreated_target_when_building_then_old_completion_generation_is_
     rebuilt: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
-    latest_generation: object = query_duckdb(
-        db_path=db_path,
-        sql=(
-            "SELECT physical_generation_id FROM main._sqlbuild_microbatches "
-            "WHERE record_type = 'partition_completion' ORDER BY created_at DESC LIMIT 1"
-        ),
-    )[0][0]
 
     assert initial.returncode == test_case.expected_exit_code, initial.stdout + initial.stderr
     assert rebuilt.returncode == test_case.expected_exit_code, rebuilt.stdout + rebuilt.stderr
-    assert latest_generation != initial_generation
     assert query_duckdb(
         db_path=db_path,
         sql="SELECT id, value FROM main.orders ORDER BY id",
     ) == [(1, "a"), (2, "b")]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MicrobatchCommentsE2ETestCase(
+            description="described model keeps its comments and history across builds",
+            before_rebuild=recorded_microbatch_generation,
+            expected_partition_counts=_ONCE_EACH_EARLY_PARTITION,
+            expected_comments=_ORDERS_COMMENTS,
+        ),
+        MicrobatchCommentsE2ETestCase(
+            description="marker comment history resumes and the description replaces the marker",
+            before_rebuild=rewind_orders_to_marker_release,
+            expected_partition_counts=_ONCE_EACH_EARLY_PARTITION,
+            expected_comments=_ORDERS_COMMENTS,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_described_concurrent_microbatch_when_rebuilding_then_no_batch_is_recomputed(
+    test_case: MicrobatchCommentsE2ETestCase, tmp_path: Path
+) -> None:
+    project_name: str = "microbatch_comments"
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name=project_name,
+        repo_files={
+            "sqlbuild_project.toml": direct_microbatch_project_toml(
+                project_name=project_name,
+                database_name="warehouse.duckdb",
+                settings_toml=(
+                    "\n[settings]\nmicrobatch_concurrency = true\n"
+                    'microbatch_unaccounted_partition_policy = "recover_all"\n'
+                ),
+            ),
+            "sql/sources/raw.yml": raw_events_source_yml(),
+            "sql/models/orders.sql": timestamp_microbatch_model_sql(
+                value_expression="payload",
+                batch_concurrency=2,
+                replay_policy="forward",
+                extra_config=(
+                    'columns (id (type INTEGER, description "Order id."), '
+                    "event_time (type TIMESTAMP), value (type VARCHAR)),"
+                ),
+            ),
+        },
+    )
+    db_path: Path = project_dir / "warehouse.duckdb"
+    execute_duckdb(
+        db_path=db_path,
+        sql=(
+            "CREATE TABLE raw_events (id INTEGER, event_time TIMESTAMP, payload VARCHAR); "
+            "INSERT INTO raw_events VALUES "
+            "(1, '2026-01-01 00:30:00', 'a'), "
+            "(2, '2026-01-01 01:30:00', 'b'), "
+            "(3, '2026-01-01 02:30:00', 'c'), "
+            "(4, '2026-01-01 03:30:00', 'd')"
+        ),
+    )
+    initial: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert initial.returncode == 0, initial.stdout + initial.stderr
+    generation: str = test_case.before_rebuild(db_path)
+
+    rebuilt: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
+    assert (
+        query_duckdb(
+            db_path=db_path,
+            sql=(
+                "SELECT partition_start, COUNT(*) FROM main._sqlbuild_microbatches "
+                "WHERE partition_start IN ('2026-01-01T00:00:00', '2026-01-01T01:00:00') "
+                "GROUP BY partition_start ORDER BY partition_start"
+            ),
+        )
+        == test_case.expected_partition_counts
+    )
+    assert recorded_microbatch_generation(db_path) == generation
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments
 
 
 if __name__ == "__main__":

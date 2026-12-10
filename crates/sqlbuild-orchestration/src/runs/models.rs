@@ -10,9 +10,12 @@ use uuid::Uuid;
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use crate::lost_runs::models::{ConfirmedFrom, Takeover};
+use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT,
-    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT,
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
+    NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
@@ -422,17 +425,21 @@ pub struct RunRecord {
     pub ignored_audit_failures: u32,
     pub last_event_storage_id: i64,
     /// How a person narrowed this run of a job, or the run it reruns, as typed; `None` when it runs the whole job.
+    #[serde(default, deserialize_with = "narrowing::frozen_narrowing")]
+    pub narrowing: Option<RunNarrowing>,
+    /// The build-wide settings the run applies, its own then those its pinned jobs give, such as a job's warehouse; empty when it sets none.
     #[serde(
         default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_narrowing"
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "narrowing::frozen_settings"
     )]
-    pub narrowing: Option<RunNarrowing>,
+    pub settings: BTreeMap<String, serde_json::Value>,
     /// The cursor window a backfill processes; `None` for every other run.
     #[serde(
         default,
         alias = "backfill_window",
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_window"
+        deserialize_with = "narrowing::frozen_window"
     )]
     pub window: Option<RunWindow>,
     /// Set only when listing the queue: where the run stands and what it waits on.
@@ -442,21 +449,18 @@ pub struct RunRecord {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_member_attempt"
+        deserialize_with = "narrowing::frozen_member_attempt"
     )]
     pub member_attempt: Option<u8>,
     /// An ad-hoc run's command as the person typed it, as argument tokens after `sqb`; absent for every other run.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
+        deserialize_with = "narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
     /// What the run does: a build, or a clone or janitor that copies or cleans up each object as a node.
-    #[serde(
-        default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_work"
-    )]
+    #[serde(default, deserialize_with = "narrowing::frozen_work")]
     pub work: RunWork,
     /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -465,10 +469,7 @@ pub struct RunRecord {
     #[serde(default)]
     pub version_policy: Option<VersionPolicy>,
     /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
-    #[serde(
-        default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_stale_reads"
-    )]
+    #[serde(default, deserialize_with = "narrowing::frozen_stale_reads")]
     pub stale_reads: Vec<StaleRead>,
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]
@@ -828,39 +829,6 @@ pub struct RunIgnoredAuditFailure {
     pub violation_count: Option<i64>,
 }
 
-/// Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementRecord {
-    pub invocation_id: String,
-    pub statement_id: String,
-    pub resource_id: Option<String>,
-    pub resource_name: Option<String>,
-    pub resource_kind: Option<String>,
-    pub intent: Option<String>,
-    pub statement_kind: Option<String>,
-    pub purpose: Option<String>,
-    pub query_id: Option<String>,
-    pub started_at: Option<String>,
-    pub ended_at: Option<String>,
-    pub outcome: Option<String>,
-    pub error_type: Option<String>,
-    pub error_code: Option<String>,
-    pub duration_ms: Option<f64>,
-    pub row_count: Option<i64>,
-    pub affected_rows: Option<i64>,
-    pub sql_available: bool,
-    pub sql_unavailable_reason: Option<String>,
-    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
-    pub cursor: i64,
-}
-
-/// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementSql {
-    pub statement_id: String,
-    pub sql: Option<String>,
-}
-
 /// Captured output and error text of a run's invocations; both can quote warehouse data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunOutput {
@@ -1127,20 +1095,6 @@ pub struct HeartbeatResponse {
     pub takeovers: Vec<Takeover>,
 }
 
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-    /// How many statements it sent without its run tag, which no warehouse search can find.
-    #[serde(default)]
-    pub untagged_statements: u32,
-}
-
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -1273,6 +1227,24 @@ pub enum RunChange {
     UntaggedStatements {
         count: u32,
     },
+    /// When the warehouse itself stops every statement the run sends, so a run taking over its nodes after it is lost needn't wait longer; sent once, before any node starts, only where the warehouse enforces the run's `max_duration`.
+    WarehouseDeadline {
+        at: DateTime<Utc>,
+    },
+    /// A person confirmed this lost run's warehouse statements stopped, clearing `node_keys`, which it had blocked; recorded on the lost run after it ended.
+    StatementsConfirmedStopped {
+        actor: String,
+        from: ConfirmedFrom,
+        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        reason: String,
+        node_keys: BTreeSet<String>,
+    },
+    /// The run wrote nodes lost run `lost_run_id` may still write, without its statements confirmed stopped, because the block had reached its age limit at `cleared_at`.
+    LostRunBlockCleared {
+        lost_run_id: Uuid,
+        node_keys: BTreeSet<String>,
+        cleared_at: DateTime<Utc>,
+    },
     /// What each lifecycle event sink delivered, counted when the worker's command closed; sent before `Finished`.
     SinkDeliveries {
         sinks: Vec<SinkDelivery>,
@@ -1312,6 +1284,8 @@ impl RunChange {
                 | Self::AuditFailuresIgnored { .. }
                 | Self::WarehouseUser { .. }
                 | Self::UntaggedStatements { .. }
+                | Self::WarehouseDeadline { .. }
+                | Self::LostRunBlockCleared { .. }
                 | Self::SinkDeliveries { .. }
                 | Self::NodesHeldBack { .. }
         )
@@ -1340,6 +1314,9 @@ impl RunChange {
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::WarehouseUser { .. } => WAREHOUSE_USER_EVENT,
             Self::UntaggedStatements { .. } => UNTAGGED_STATEMENTS_EVENT,
+            Self::WarehouseDeadline { .. } => WAREHOUSE_DEADLINE_EVENT,
+            Self::LostRunBlockCleared { .. } => LOST_RUN_BLOCK_CLEARED_EVENT,
+            Self::StatementsConfirmedStopped { .. } => STATEMENTS_CONFIRMED_STOPPED_EVENT,
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
             Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }
@@ -1553,6 +1530,10 @@ pub(crate) struct JobGroupContext {
     /// The members whose stored request doesn't.
     pub(crate) unreadable: Vec<UnreadableMember>,
     pub(crate) definitions: crate::declarations::models::Definitions,
+    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
+    pub(crate) started_for: Option<DateTime<Utc>>,
+    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
+    pub(crate) started_by_person: BTreeSet<Uuid>,
 }
 
 impl JobGroupContext {

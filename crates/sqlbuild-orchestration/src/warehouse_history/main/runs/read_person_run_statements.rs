@@ -5,11 +5,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::runs::models::RunStatementRecord;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 use crate::warehouse_history::_helpers::run_recall::run_read;
 use crate::warehouse_history::_helpers::run_recall::shared_run_statements;
+use crate::warehouse_history::models::RunStatementRecord;
 
 /// The person's page of statements after cursor `page.0`, at most `page.1`, shared with concurrent askers; `None` outside the scope.
 pub async fn read_person_run_statements(

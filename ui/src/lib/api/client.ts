@@ -42,6 +42,8 @@ import type {
 	IgnoredAuditFailure,
 	RunCostRow,
 	EffectiveWarehouse,
+	LostRunBlock,
+	LostRunBlocks,
 	CostSummary,
 	CostSelection,
 	CostSelectionQuery,
@@ -179,6 +181,12 @@ export interface ApiClient extends PlatformApi {
 	acknowledgeCondition(scope: Scope, key: string, shape: ConditionShape, acknowledged: boolean, automatic?: AutomaticWithdrawal): Promise<void>;
 	/** Dismisses for good the problems of stored events webhooks and sensors skipped as unreadable, by storage ID; they stay in the history. */
 	dismissSkippedEvents(scope: Scope, storageIds: number[]): Promise<void>;
+	/** The lost runs still blocking nodes a run failed with R015, and the nodes the run still blocks if it is lost itself. */
+	readLostRunBlocks(scope: Scope, runId: string): Promise<LostRunBlocks>;
+	/** Every lost run still blocking nodes on the target, the oldest loss first. */
+	listLostRunBlocks(scope: Scope): Promise<LostRunBlock[]>;
+	/** Confirms a lost run's warehouse statements stopped, which clears every node it still blocks. Resolves to the nodes cleared. Needs `run.cancel`. */
+	confirmStopped(scope: Scope, runId: string, reason: string): Promise<string[]>;
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
 	/**

@@ -1,6 +1,5 @@
 //! Durable Recall views preserve the published execution records.
 
-use crate::runs::models::RunStatementRecord;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
@@ -12,6 +11,7 @@ use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, run_statements_in, summaries_sql,
 };
 use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, statement_sql_in};
+use crate::warehouse_history::models::RunStatementRecord;
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::delivery_row::delivery_row;

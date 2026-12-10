@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::credentials::models::AuditContext;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -366,15 +367,23 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .await
                 .expect("monitor records loss of heartbeat");
             assert!(
-                !heartbeat_run(store, (started.run_id, claim.claim_id))
-                    .await
-                    .expect("heartbeat recovers the worker")
-                    .cancel_requested
+                !heartbeat_run(
+                    store,
+                    (started.run_id, claim.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("heartbeat recovers the worker")
+                .cancel_requested
             );
             assert!(
-                heartbeat_run(store, (started.run_id, Uuid::now_v7()))
-                    .await
-                    .is_err(),
+                heartbeat_run(
+                    store,
+                    (started.run_id, Uuid::now_v7()),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .is_err(),
                 "another claim cannot report this run alive"
             );
             let cancel = RunChangeRequest {
@@ -393,10 +402,14 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .await
                 .expect("record cancellation");
             assert!(
-                heartbeat_run(store, (started.run_id, claim.claim_id))
-                    .await
-                    .expect("heartbeat reports pending cancellation")
-                    .cancel_requested
+                heartbeat_run(
+                    store,
+                    (started.run_id, claim.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("heartbeat reports pending cancellation")
+                .cancel_requested
             );
             assert_eq!(
                 holders(store).await,
@@ -426,9 +439,13 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 "same event ID cannot change its content"
             );
             assert!(
-                heartbeat_run(store, (started.run_id, claim.claim_id))
-                    .await
-                    .is_err(),
+                heartbeat_run(
+                    store,
+                    (started.run_id, claim.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .is_err(),
                 "terminal runs cannot be revived by a late heartbeat"
             );
             let projected = list_runs(store, (location, "development"), 100)
@@ -673,11 +690,15 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .expect("released capacity");
             assert_eq!(following.request.run_id, Uuid::from_u128(2));
             assert!(
-                heartbeat_run(store, (following.request.run_id, following.claim_id))
-                    .await
-                    .expect("following heartbeat")
-                    .waiting_nodes
-                    .is_empty(),
+                heartbeat_run(
+                    store,
+                    (following.request.run_id, following.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("following heartbeat")
+                .waiting_nodes
+                .is_empty(),
                 "the released nodes are free, so the following run waits for none"
             );
             close_test_store(fixture).await;

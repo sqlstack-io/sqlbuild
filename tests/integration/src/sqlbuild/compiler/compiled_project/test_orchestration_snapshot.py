@@ -1840,6 +1840,55 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             },
         ),
         SnapshotDiscoveryTestCase(
+            description="DuckShop group member that starts by a deadline publishes it",
+            files={
+                **duckshop_orchestration("deadline_member"),
+                "sql/models/stg_orders.sql": (
+                    "MODEL (description 'Staged orders.', tags [staging]);\n"
+                    "SELECT CAST(1 AS INTEGER) AS order_id\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Typed orders.', tags [marts]);\n"
+                    'SELECT order_id FROM __ref("stg_orders")\n'
+                ),
+            },
+            expected_jobs=("marts_layer_job", "staging_layer_job"),
+            expected_groups={
+                "deadline_orders_job_group": {
+                    "marts_layer_job": ["staging_layer_job"],
+                    "staging_layer_job": [],
+                }
+            },
+            expected_schedules=("deadline_orders_job_group",),
+            expected_start_by={
+                "deadline_orders_job_group": {
+                    "marts_layer_job": {"time": "02:00", "timezone": "Europe/London"}
+                }
+            },
+        ),
+        SnapshotDiscoveryTestCase(
+            description="a deadline member declared for another target leaves no start_by",
+            files={
+                **duckshop_orchestration("deadline_member"),
+                "orchestration/jobs/marts_layer_job.toml": (
+                    'name = "marts_layer_job"\ndescription = "Build the marts layer."\n'
+                    'select = "tag:marts"\ntargets = ["production"]\n'
+                ),
+                "sql/models/stg_orders.sql": (
+                    "MODEL (description 'Staged orders.', tags [staging]);\n"
+                    "SELECT CAST(1 AS INTEGER) AS order_id\n"
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Typed orders.', tags [marts]);\n"
+                    'SELECT order_id FROM __ref("stg_orders")\n'
+                ),
+            },
+            expected_jobs=("staging_layer_job",),
+            expected_groups={"deadline_orders_job_group": {"staging_layer_job": []}},
+            expected_schedules=("deadline_orders_job_group",),
+            expected_start_by={"deadline_orders_job_group": None},
+        ),
+        SnapshotDiscoveryTestCase(
             description="a project without declarations has no job document",
             files={},
             expected_jobs=(),
@@ -1866,6 +1915,10 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
         ).to_json()
     )
     assert tuple(publication["documents"].get("jobs", {})) == test_case.expected_jobs
+    assert {
+        name: publication["documents"]["groups"][name].get("start_by")
+        for name in test_case.expected_start_by
+    } == test_case.expected_start_by
     assert {
         name: definition["jobs"]
         for name, definition in publication["documents"].get("groups", {}).items()

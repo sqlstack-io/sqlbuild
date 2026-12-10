@@ -84,6 +84,8 @@ class GroupPreviewTestCase:
     # once, and builds the gate edges once if any member plans.
     project_jobs: int
     expected_gate_builds: int
+    # The project-wide work the members share, summed over them: once per group, not per member.
+    expected_shared_work: dict[str, int]
 
 
 @dataclass(frozen=True)
