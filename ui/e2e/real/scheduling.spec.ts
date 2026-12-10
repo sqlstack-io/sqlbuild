@@ -23,6 +23,11 @@ test.beforeAll(async () => {
 		'orchestration/jobs/overnight_orders_job.toml',
 		`name = "overnight_orders_job"\ndescription = "Ready orders nightly"\nselect = "orders_ready"\nschedule = { cron = "0 3 * * *", timezone = "UTC", starts_at = "2100-01-01T00:00:00Z", default_status = "paused" }\n`
 	);
+	// A weekly schedule for the tests that read its page while the ticks read hangs; each leaves it paused.
+	server.write(
+		'orchestration/jobs/weekly_orders_job.toml',
+		`name = "weekly_orders_job"\ndescription = "Ready orders weekly"\nselect = "orders_ready"\nschedule = { cron = "0 6 * * 1", timezone = "Europe/London", starts_at = "2100-01-01T00:00:00Z", default_status = "paused" }\n`
+	);
 	// raw_payments' loader fails until a test publishes its fix, so pay_job's runs fail.
 	server.write('orchestration/jobs/pay_job.toml', `name = "pay_job"\ndescription = "Load payments"\nselect = "raw_payments"\n`);
 	server.write(
@@ -271,4 +276,46 @@ test("a switch moves on the click and waits for the server, a trigger's page ope
 	await expect(pause).toHaveCount(0);
 	await page.reload();
 	await expect(turnOn).toBeVisible({ timeout: 30_000 });
+});
+
+test("a trigger's page draws from the list at once and keeps waiting only where its ticks go, when the ticks read never answers", async ({ page }) => {
+	await page.route(/\/triggers\/[^/]+\/ticks(\?|$)/, () => new Promise<void>(() => {}));
+	const name = 'weekly_orders_job';
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
+
+	await expect(page).toHaveTitle(`${name} · Trigger · SQLBuild`, { timeout: 30_000 });
+	await expect(page.locator('.head')).toContainText(name);
+	await expect(page.locator('.head .sb-status')).toHaveText('paused');
+	const rail = page.locator('aside.rail');
+	await expect(rail).toContainText('0 6 * * 1');
+	await expect(rail).toContainText('Europe/London');
+	await expect(rail.getByRole('link', { name })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Times due' })).toBeVisible();
+	await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
+});
+
+test("a change made on a trigger's page stays shown while the page's full read is slow to follow", async ({ page }) => {
+	const name = 'weekly_orders_job';
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
+	await expect(page.getByRole('heading', { name: /Times due ·/ })).toBeVisible({ timeout: 30_000 });
+	const state = page.locator('.head .sb-status');
+	await expect(state).toHaveText('paused');
+
+	// The page's read after the change never answers; the list, read again on the change's signal, does.
+	await page.route(/\/triggers\/[^/]+\/ticks(\?|$)/, () => new Promise<void>(() => {}));
+	const written = page.waitForResponse('**/api/control/triggers/batch');
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await written;
+	await page.waitForTimeout(2_000);
+	await expect(state).toHaveText('on');
+
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await page.reload();
+	const reset = page.waitForResponse('**/api/control/triggers/batch');
+	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await reset;
+	await page.reload();
+	await expect(state).toHaveText('paused', { timeout: 30_000 });
 });
