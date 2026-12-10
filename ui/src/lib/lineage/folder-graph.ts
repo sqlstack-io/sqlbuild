@@ -354,7 +354,7 @@ function mergeLoops(
  * members that only feed the rest go first, members that only read it go last, and otherwise the
  * member feeding the most more than it reads goes next.
  */
-function loopOrder(members: readonly string[], weight: (s: string, t: string) => number): string[] {
+export function loopOrder(members: readonly string[], weight: (s: string, t: string) => number): string[] {
 	const left: string[] = [];
 	const right: string[] = [];
 	const rest = new Set([...members].sort());

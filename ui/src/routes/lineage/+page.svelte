@@ -4,6 +4,8 @@
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
 	import LineageInspector from './lineage-inspector.svelte';
+	import LineageMatrix from './lineage-matrix.svelte';
+	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
 	import { countBy } from '$lib/list/count-by';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
@@ -53,6 +55,19 @@
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
 
 	let browserOpen = $state(false);
+	/** Graph or Matrix; `?view=matrix` opens on the matrix. */
+	let view = $state<'graph' | 'matrix'>(page.url.searchParams.get('view') === 'matrix' ? 'matrix' : 'graph');
+	/** The matrix's "Show these on the graph": the graph, selecting exactly those nodes. */
+	async function showOnGraph(keys: string[]) {
+		view = 'graph';
+		await setSelect(keys.map(shortName).join(' '));
+	}
+	/** A node picked in the matrix: the graph, with the node selected and its lineage lit. */
+	async function openOnGraph(key: string) {
+		view = 'graph';
+		await tick();
+		await revealNode(key);
+	}
 	// Closed until something is selected, then as the person last left it (remembered in this browser).
 	// A picked box counts: its details are its folder's summary.
 	const details = createDetailsPanel('lineage', () => selectedNodes.length > 0 || !!pickedBox);
@@ -672,14 +687,17 @@
 	{/snippet}
 </SelectionBar>
 <GraphToolbar
-	folders={{ on: grouped, toggle: () => regroup({ grouped: !grouped, expanded: new Set(), fit: true }) }}
-	expand={grouped && !tooMany
+	folders={view === 'graph' ? { on: grouped, toggle: () => regroup({ grouped: !grouped, expanded: new Set(), fit: true }) } : undefined}
+	expand={view === 'graph' && grouped && !tooMany
 		? { all: expandEverything, collapse: collapseEverything, canCollapse: expanded.size > 0, allTitle: `Open every folder in view, up to ${groupedCount(MAX_DRAWN)} cards`, collapseTitle: 'Close every folder in view', note: expandNote }
 		: undefined}
-	focus={{ on: neighbourhoodOnly, can: selectedNodes.length > 0, toggle: toggleNeighbourhood, title: 'Show only the selected model and its immediate dependencies' }}
+	focus={view === 'matrix' ? undefined : { on: neighbourhoodOnly, can: selectedNodes.length > 0, toggle: toggleNeighbourhood, title: 'Show only the selected model and its immediate dependencies' }}
 	onreset={resetLayout}
 	details={{ open: inspectorOpen, toggle: details.toggle }}
 >
+	{#snippet start()}
+		<SegmentedFilter label="Lineage view" bind:value={view} options={[{ value: 'graph', label: 'Graph' }, { value: 'matrix', label: 'Matrix', title: 'Folder × folder dependency counts' }]} />
+	{/snippet}
 	{#snippet middle()}
 		{#if selectionLabel}
 			<span class="selection-chip" title="Showing {selectionLabel}">
@@ -687,7 +705,7 @@
 				<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show all"><XIcon /></Button>
 			</span>
 		{/if}
-		<NodeFieldsPopover />
+		{#if view === 'graph'}<NodeFieldsPopover />{/if}
 	{/snippet}
 	{#snippet end()}
 		<div class="status-summary">
@@ -730,7 +748,10 @@
 			onnodepointerenter={({ node }) => enterNode(node)}
 			onnodepointerleave={leaveNode}
 		/></GraphBoundary>
-		{#if tooMany}
+		{#if view === 'matrix'}
+			<!-- Over the graph, which stays laid out underneath for when the person goes back to it. -->
+			<div class="matrix-layer"><LineageMatrix nodes={catalogNodes} {tree} onshow={showOnGraph} onnode={openOnGraph} /></div>
+		{:else if tooMany}
 			<TooManyCard count={tooManyCount}>
 				{#snippet actions()}
 					{#if !grouped}<Button variant="outline" size="bar" onclick={() => regroup({ grouped: true, expanded: new Set(), fit: true })}><FolderIcon size={13} />Show folders</Button>{/if}
@@ -757,6 +778,11 @@
 </div>
 
 <style>
+	.matrix-layer {
+		position: absolute;
+		inset: 0;
+		z-index: 6;
+	}
 	:global(.svelte-flow__node.box-hovered > .box) {
 		border-color: color-mix(in srgb, var(--primary) 55%, var(--border-strong));
 	}

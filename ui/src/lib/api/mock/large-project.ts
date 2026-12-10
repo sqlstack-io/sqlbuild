@@ -49,6 +49,10 @@ export function largeProjectNodes(template: CatalogNode): CatalogNode[] {
 	node(`seeds__stg__${NOUNS[10]}`).upstream.push(python[5]);
 	node(`sources__stg__${NOUNS[13]}`).upstream.push(seeds[0]);
 	node(`customers__stg__${NOUNS[0]}`).upstream.push(python[4]);
+	// Most of the project is current; a few folders wait on a rebuild, and two models failed their last build.
+	const waiting = new Set(['python', 'payments', 'finance']);
+	for (const n of nodes) if (!waiting.has(n.key.split('__')[0])) Object.assign(n, { status: 'current', stale: [] });
+	for (const key of [`returns__mart__${NOUNS[2]}`, `python__forecast`]) Object.assign(node(key), { status: 'failed' });
 	return nodes;
 }
 
