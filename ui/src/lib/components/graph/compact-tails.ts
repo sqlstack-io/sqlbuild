@@ -4,9 +4,9 @@
 
 import { sharedLeads } from '$lib/lineage/discovered-labels';
 
-/** The title a card shows: its label, else its name, its job's key or its folder. */
+/** The title a card's pill shows: its short name, else its label, its name, its job's key or its folder. */
 export function compactTitleOf(data: Record<string, unknown> | undefined): string | null {
-	const title = data?.label ?? data?.name ?? data?.jobKey ?? data?.group;
+	const title = data?.short ?? data?.label ?? data?.name ?? data?.jobKey ?? data?.group;
 	return typeof title === 'string' ? title : null;
 }
 

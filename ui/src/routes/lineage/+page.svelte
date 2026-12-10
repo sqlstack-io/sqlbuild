@@ -34,7 +34,7 @@
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
-	import { READABLE_ZOOM, absolutePosition as positionOn, viewKeeping, type Viewport } from '$lib/lineage/fit';
+	import { READABLE_ZOOM, absolutePosition as positionOn, fitViewport, viewKeeping, type Viewport } from '$lib/lineage/fit';
 	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
 	import { CARD_HEIGHT } from '$lib/lineage/geometry';
@@ -47,7 +47,7 @@
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { cardStatus, folderOf, managedLoaders } from '$lib/lineage/catalog-graph';
-	import { MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
+	import { LOOP, MAX_DRAWN, folderBoxId, folderCardId, foldersInScope, opensByFolder, settleOpens, tooManyToDraw, folderTree, withFolderClosed, withFoldersOpen, type FolderFit, type FolderTree } from '$lib/lineage/folder-graph';
 	import { coveredFolders, folderTerms, holdsTerms, lineageGraph, shownNodes, withTerms } from '$lib/lineage/folder-selection';
 	import JobBoxNode from '$lib/lineage/job-box-node.svelte';
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
@@ -83,6 +83,12 @@
 	// The graph lays itself out once its cards are measured, and again when a card's height changes, as when
 	// Node fields shows more: never on a drag, which dagre would snap back. A search centres on what it found.
 	const flow = new GraphFlow({ layout: () => (grouped ? { kind: 'folder' } : { kind: 'graph' }), followHeights: true, place: (nodes) => {
+		const box = pendingFit;
+		const fitted = box ? boxFit(nodes, box) : null;
+		if (fitted) {
+			pendingFit = null;
+			return fitted;
+		}
 		const centre = pendingCentre;
 		pendingCentre = null;
 		return centre ? centredOn(nodes, centre) : null;
@@ -214,7 +220,9 @@
 		flow.anchorOn(from, to);
 	}
 	function openFolder(folder: string) {
-		anchorOn(folderCardId(folder), folderBoxId(folder));
+		// Opening folders that read each other fits their box at the readable zoom, on a phone as on a desktop.
+		if (folder.startsWith(LOOP)) pendingFit = folderBoxId(folder);
+		else anchorOn(folderCardId(folder), folderBoxId(folder));
 		setOpen(new Set([...expanded, folder]));
 	}
 	function closeFolder(folder: string) {
@@ -410,7 +418,7 @@
 			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
 			const on = !!l && l.edges.has(e.id);
 			const dim = (!!l && !on) || (filteredOut.has(e.source) && filteredOut.has(e.target));
-			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral');
+			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', !!(e.data as { loop?: string } | undefined)?.loop);
 			const animated = on && selectedIds.size > 0;
 			if (e.style !== style || e.animated !== animated) edgesChanged = true;
 			return { ...e, style, animated };
@@ -532,6 +540,15 @@
 
 	/** A node to centre on once the layout under way has placed it. */
 	let pendingCentre: string | null = null;
+	/** A box to fit once the layout under way has placed it. */
+	let pendingFit: string | null = null;
+	/** The view fitting box `id` at its laid-out place, no further out than the readable zoom; null before it is placed. */
+	function boxFit(nodes: readonly Node[], id: string): Viewport | null {
+		const node = nodes.find((n) => n.id === id);
+		const at = positionOn(nodes, id);
+		if (!node?.width || !node.height || !at || !graphPanel) return null;
+		return fitViewport({ ...at, width: node.width, height: node.height }, graphPanel.getBoundingClientRect().width, visibleHeight(graphPanel));
+	}
 	/** The view centred on card `id`, with the cards at their places in `nodes`; null before the card is measured. */
 	function centredOn(nodes: readonly Node[], id: string): Viewport | null {
 		const node = nodes.find((n) => n.id === id);
