@@ -31,6 +31,7 @@ use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_base::records::main::fields::by_attribute::by_attribute;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
@@ -342,12 +343,7 @@ fn rebound_models<'py>(
 
 /// The project's models by name.
 fn models_by_name<'py>(project: &Object<'py>) -> PyResult<Bound<'py, PyDict>> {
-    let by_name: Bound<'py, PyDict> = PyDict::new(project.py());
-    for model in native_field(project, "models")?.try_iter()? {
-        let model: Object<'py> = model?;
-        by_name.set_item(native_field(&model, "name")?, &model)?;
-    }
-    Ok(by_name)
+    by_attribute(&native_field(project, "models")?, "name")
 }
 
 /// The project's model names in dependency order.
