@@ -183,8 +183,8 @@ pub(crate) fn unwritable_session() -> (bool, bool) {
     )
 }
 
-/// While another connection holds the write lock: whether closing set its deadline exactly the budget after it began, the degraded reason, and the seconds `close` took.
-pub(crate) fn close_under_held_lock(shutdown: Duration) -> (bool, Option<String>, f64) {
+/// While another connection holds the write lock: whether closing set its deadline exactly the budget after it began, whether the summary reports delivery complete, whether it names a degraded reason, and the seconds `close` took.
+pub(crate) fn close_under_held_lock(shutdown: Duration) -> (bool, bool, bool, f64) {
     let directory = tempfile::tempdir().expect("a temporary directory can be created");
     let path = directory.path().join("logs/recall.sqlite3");
     let warm = start_recall_session(config(path.clone(), "warm"));
@@ -209,7 +209,8 @@ pub(crate) fn close_under_held_lock(shutdown: Duration) -> (bool, Option<String>
     drop(holder);
     (
         started + shutdown <= deadline && deadline <= began + shutdown,
-        summary.degraded_reason,
+        summary.flush_complete,
+        summary.degraded_reason.is_some(),
         elapsed,
     )
 }

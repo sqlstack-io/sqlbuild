@@ -51,7 +51,8 @@ pub(crate) struct UnwritableTestCase {
 pub(crate) struct HeldLockTestCase {
     pub(crate) description: &'static str,
     pub(crate) shutdown_ms: u64,
-    pub(crate) expected_degraded_reason: Option<&'static str>,
+    /// Whether closing reports delivery complete and whether it names a degraded reason; the locked write and the deadline both give up at the budget, so which of their reasons is recorded is not part of the behaviour.
+    pub(crate) expected_complete_and_degraded: (bool, bool),
 }
 
 pub(crate) struct CorruptStoreTestCase {
