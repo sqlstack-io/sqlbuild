@@ -421,6 +421,51 @@ pub(crate) async fn queue_start_by_group(
     .expect("start the group run")
 }
 
+/// When `member_rerun` is set, fail marts_job's attempt in the started group run `group` and queue its retry: `true` for its automatic retry, `false` for a person's.
+pub(crate) async fn rerun_start_by_member(
+    store: &ControlStore,
+    group: Uuid,
+    member_rerun: Option<bool>,
+) {
+    crate::store::main::write::write(store, |mut transaction| async move {
+        for automatic in member_rerun.into_iter() {
+            let now = transaction.now;
+            let rows;
+            (transaction, rows) = crate::store::main::query::query(
+                transaction,
+                "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1 AND job_key='marts_job'",
+                vec![Parameter::Id(group)],
+            )
+            .await?;
+            let first: RunRequest =
+                serde_json::from_value(rows[0]["request_json"].clone()).expect("member");
+            (transaction, _) = crate::store::main::query::query(
+                transaction,
+                "UPDATE sqb_runs SET status='failed', ended_at=$1 WHERE run_id=$2",
+                vec![Parameter::Time(now), Parameter::Id(first.run_id)],
+            )
+            .await?;
+            let again = RunRequest {
+                run_id: Uuid::now_v7(),
+                origin: RunOrigin::Rerun,
+                rerun_of_run_id: Some(first.run_id),
+                chain_run_id: Some(first.run_id),
+                retry: automatic.then_some(crate::runs::models::RunRetry {
+                    attempt: 1,
+                    not_before: now,
+                }),
+                member_attempt: Some(2),
+                ..first.clone()
+            };
+            transaction =
+                crate::runs::main::requests::queue_run::queue_run(transaction, &again).await?;
+        }
+        Ok((transaction, ()))
+    })
+    .await
+    .expect("retry marts_job");
+}
+
 /// Run each dependent the failed staging job left runnable, then read the ones the group ended.
 pub(crate) async fn member_reactions(
     store: &ControlStore,

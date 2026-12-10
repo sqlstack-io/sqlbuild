@@ -1390,6 +1390,8 @@ pub(crate) struct StartByTestCase {
     pub(crate) origin: RunOrigin,
     /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
     pub(crate) rerun: Option<bool>,
+    /// Whether marts_job's first attempt in the group run fails and is retried before members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) member_rerun: Option<bool>,
     /// How long before now the group run was due: its tick's time, or when it was queued.
     pub(crate) due_minutes_ago: i64,
     /// marts_job's `start_by`, this many minutes from now, written in UTC.

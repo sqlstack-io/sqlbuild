@@ -62,7 +62,7 @@ pub(crate) fn group_child_waits(
     {
         return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
-    if past_start_by(group, name, now)? {
+    if past_start_by(group, (request, name), now)? {
         return Ok(Vec::new());
     }
     let waits: Vec<QueueWait> = group
@@ -77,10 +77,10 @@ pub(crate) fn group_child_waits(
     Ok(waits)
 }
 
-/// Whether `name`'s `start_by` deadline in `group`'s run has passed at `now`, so it no longer waits for the members it runs after; never in a run a person started.
+/// Whether the deadline of `request`, member `name` of `group`'s run, has passed at `now`, so it no longer waits for the members it runs after; never in a run or a member retry a person started.
 pub(crate) fn past_start_by(
     group: &JobGroupContext,
-    name: &str,
+    (request, name): (&RunRequest, &str),
     now: DateTime<Utc>,
 ) -> Result<bool, ControlError> {
     let (Some(parent), Some(started_for)) = (
@@ -89,6 +89,9 @@ pub(crate) fn past_start_by(
     ) else {
         return Ok(false);
     };
+    if retried_by_person(group, request) {
+        return Ok(false);
+    }
     let deadline: Option<DateTime<Utc>> = group
         .definitions
         .groups
@@ -97,6 +100,23 @@ pub(crate) fn past_start_by(
         .transpose()?
         .flatten();
     Ok(deadline.is_some_and(|deadline| deadline <= now))
+}
+
+/// Whether a person started `request`'s attempt of its member: it, or the attempt its automatic retries go back to in `group`, reruns an earlier attempt by hand.
+fn retried_by_person(group: &JobGroupContext, request: &RunRequest) -> bool {
+    let mut attempt = request;
+    while attempt.retry.is_some() {
+        let Some(earlier) = attempt.rerun_of_run_id.and_then(|id| {
+            group
+                .children
+                .iter()
+                .find(|child| child.request_json.run_id == id)
+        }) else {
+            return false;
+        };
+        attempt = &earlier.request_json;
+    }
+    attempt.rerun_of_run_id.is_some()
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
@@ -184,7 +204,7 @@ pub(crate) async fn upstream_outcomes(
         attempts.push((job.to_owned(), run_id, status));
     }
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
-    let past_deadline = past_start_by(&group, name, now)?;
+    let past_deadline = past_start_by(&group, (request, name), now)?;
     if let Some(job) = upstream
         .iter()
         .find(|job| !ran.contains(**job))

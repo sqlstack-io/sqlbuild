@@ -107,8 +107,9 @@ running, and every other member still waits for them.
 - `start_by` is a time of day, such as `"02:00"`. Add a time zone to read it in another zone, such as
   `"02:00 America/New_York"`. Without one, it is read in the zone of the group's `schedule`, and a
   group without a schedule fails `sqb compile`.
-- A group run someone starts by hand, including a rerun, ignores `start_by`: the member waits for the
-  jobs it reads from as usual. An automatic retry of a scheduled or sensor run keeps that run's deadline.
+- Anything someone starts by hand ignores `start_by`, so the member waits for the jobs it reads from
+  as usual. That covers a group run, a rerun of one, and a retry of the member inside a scheduled or
+  sensor run. An automatic retry of the run or the member keeps that run's deadline.
 - On a night the clocks change, `start_by` follows the same rule as a cron `schedule`: a time that
   occurs twice counts the second time, and a time the clocks skip counts the moment they skip it.
 - It needs `on_failure = "run"` for that member, set on the member or for the whole group. Any other
