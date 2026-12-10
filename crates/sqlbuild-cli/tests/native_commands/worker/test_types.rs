@@ -30,11 +30,12 @@ pub(crate) struct WorkerControl {
 }
 
 /// A container API's state: the answers it gives the location container's inspect and the worker's create, then 200 and 201, the last create body, the starts, and whether the worker container runs.
-#[derive(Default)]
 pub(crate) struct FakeDocker {
     pub(crate) inspect: std::collections::VecDeque<u16>,
     pub(crate) create: std::collections::VecDeque<u16>,
     pub(crate) start: std::collections::VecDeque<u16>,
+    /// Starts answer once they hold one of its permits.
+    pub(crate) start_gate: std::sync::Arc<tokio::sync::Semaphore>,
     pub(crate) created: Option<serde_json::Value>,
     pub(crate) starts: usize,
     pub(crate) running: bool,
@@ -48,6 +49,8 @@ pub(crate) struct LaunchRetryTestCase {
     pub(crate) create: &'static [u16],
     /// What it answers the worker's start in turn, then 204; every start runs the container, as a start whose answer was lost does.
     pub(crate) start: &'static [u16],
+    /// Starts answered without waiting; later ones answer once the test lets them.
+    pub(crate) prompt_starts: usize,
     /// The launcher's extra TOML, such as its `launch_retry` table.
     pub(crate) retry: &'static str,
     /// What the test does while the scheduler launches the run, such as playing the worker or cancelling.

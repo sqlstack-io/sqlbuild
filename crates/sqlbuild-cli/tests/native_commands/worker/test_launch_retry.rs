@@ -1,7 +1,8 @@
 //! A container API that fails for a moment delays a run's launch instead of failing it; one that keeps failing fails it as unavailable, a cancel ends a waiting launch at once, and a container that started despite a failed answer is monitored, not launched again.
 
 use crate::worker::helpers::{
-    cancel_waiting_launch, finish_launched_run, launched_run, leave_launch,
+    cancel_waiting_launch, finish_before_start_answers, finish_launched_run, launched_run,
+    leave_launch,
 };
 use crate::worker::test_types::LaunchRetryTestCase;
 
@@ -17,6 +18,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             inspect: &[500],
             create: &[],
             start: &[],
+            prompt_starts: 9,
             retry: "",
             drive: finish_launched_run,
             expected_outcome: ("success", None, 1, 1, false),
@@ -26,6 +28,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             inspect: &[500, 500, 500, 500, 500, 500],
             create: &[],
             start: &[],
+            prompt_starts: 9,
             retry: QUICK,
             drive: leave_launch,
             expected_outcome: ("failed", Some("launcher_unavailable"), 2, 0, false),
@@ -35,6 +38,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             inspect: &[500],
             create: &[],
             start: &[],
+            prompt_starts: 9,
             retry: SLOW,
             drive: cancel_waiting_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 0, false),
@@ -44,6 +48,7 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             inspect: &[],
             create: &[500, 409],
             start: &[],
+            prompt_starts: 9,
             retry: QUICK,
             drive: finish_launched_run,
             expected_outcome: ("success", None, 1, 1, false),
@@ -53,9 +58,20 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             inspect: &[],
             create: &[],
             start: &[500],
+            prompt_starts: 9,
             retry: SLOW,
             drive: cancel_waiting_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 1, false),
+        },
+        LaunchRetryTestCase {
+            description: "a worker that runs its whole run before its start answers 500 leaves the run as it reported, records no retry, and the scheduler keeps going",
+            inspect: &[],
+            create: &[],
+            start: &[500],
+            prompt_starts: 0,
+            retry: SLOW,
+            drive: finish_before_start_answers,
+            expected_outcome: ("success", None, 0, 1, false),
         },
     ];
     for test_case in test_cases {

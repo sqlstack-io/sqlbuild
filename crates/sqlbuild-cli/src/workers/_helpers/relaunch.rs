@@ -19,7 +19,7 @@ use crate::workers::models::{
 };
 
 impl ClaimedWorker {
-    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run that started, even between the check and the record a started run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
+    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and the record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
     pub(in crate::workers) async fn wait_to_launch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -27,7 +27,7 @@ impl ClaimedWorker {
         (bearer, reason): (&str, String),
     ) -> Result<bool, ControlError> {
         let run_id = self.claim.request.run_id;
-        if started(&observe_run(store, run_id).await?) {
+        if past_launch(observe_run(store, run_id).await?.status) {
             self.hand_over();
             return Ok(false);
         }
@@ -97,7 +97,7 @@ impl ClaimedWorker {
         .await
         {
             if !matches!(error, ControlError::Invalid(_))
-                || !started(&observe_run(store, run_id).await?)
+                || !past_launch(observe_run(store, run_id).await?.status)
             {
                 return Err(error);
             }
@@ -113,9 +113,9 @@ impl ClaimedWorker {
     }
 }
 
-/// Only the worker's container publishes that it started, so a run past launching proves its container ran.
-const fn started(state: &RunObservation) -> bool {
-    matches!(state.status, RunStatus::Running | RunStatus::Unresponsive)
+/// Only the worker's container moves a run past launching, by starting it and then ending it, so such a run's container ran; a cancel can end it too, and monitoring then finds no container.
+const fn past_launch(status: RunStatus) -> bool {
+    !matches!(status, RunStatus::Queued | RunStatus::Launched)
 }
 
 impl LaunchRetry {
@@ -155,7 +155,8 @@ impl Workers {
         let Some(WorkerChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
-        if started(state) || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
+        if (past_launch(state.status) && !terminal(state.status))
+            || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
         {
             worker.hand_over();
             return Ok(false);

@@ -435,7 +435,10 @@ pub(crate) fn launched_run(
         inspect: test_case.inspect.iter().copied().collect(),
         create: test_case.create.iter().copied().collect(),
         start: test_case.start.iter().copied().collect(),
-        ..FakeDocker::default()
+        start_gate: Arc::new(tokio::sync::Semaphore::new(test_case.prompt_starts)),
+        created: None,
+        starts: 0,
+        running: false,
     }));
     let listener = runtime
         .block_on(async { tokio::net::UnixListener::bind(&socket).expect("container API socket") });
@@ -466,6 +469,7 @@ pub(crate) fn launched_run(
         )
     });
     let log = std::fs::read_to_string(&scheduler.stderr).unwrap_or_default();
+    let scheduler_exit = scheduler.child.try_wait().expect("scheduler state");
     drop(scheduler.child.kill());
     drop(scheduler.child.wait());
     let LaunchHarness {
@@ -479,6 +483,11 @@ pub(crate) fn launched_run(
     assert!(
         ended,
         "{}: the run never ended:\n{log}",
+        test_case.description
+    );
+    assert!(
+        scheduler_exit.is_none(),
+        "{}: the scheduler stopped ({scheduler_exit:?}):\n{log}",
         test_case.description
     );
     let run = run_id.to_string();
@@ -524,6 +533,17 @@ pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
         &harness.baseline,
     ));
     harness.docker.lock().expect("container API state").running = false;
+}
+
+/// While the container API holds the answer to the worker's start, the worker runs its whole run; the API then answers.
+pub(crate) fn finish_before_start_answers(harness: &LaunchHarness) {
+    finish_launched_run(harness);
+    harness
+        .docker
+        .lock()
+        .expect("container API state")
+        .start_gate
+        .add_permits(1);
 }
 
 /// Once the launch waits for the container API, a person cancels the run.
@@ -670,10 +690,14 @@ async fn create_container(State(docker): State<Arc<Mutex<FakeDocker>>>, body: By
 }
 
 async fn start_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
-    let mut docker = docker.lock().expect("container API state");
-    docker.starts += 1;
-    docker.running = docker.created.is_some();
-    take(&mut docker.start, 204)
+    let gate: Arc<tokio::sync::Semaphore> = {
+        let mut docker = docker.lock().expect("container API state");
+        docker.starts += 1;
+        docker.running = docker.created.is_some();
+        docker.start_gate.clone()
+    };
+    drop(gate.acquire().await.expect("start gate"));
+    take(&mut docker.lock().expect("container API state").start, 204)
 }
 
 async fn kill_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusCode {
