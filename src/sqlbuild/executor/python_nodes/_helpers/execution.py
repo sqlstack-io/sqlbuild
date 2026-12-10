@@ -168,6 +168,9 @@ def _execute_ready_node(
                 lifecycle.skipped(
                     skip_code=skip_code or "explicit",
                     skip_mode=result.skip_mode.value if result.skip_mode is not None else None,
+                    cause=None
+                    if skip_code is None
+                    else verdicts.skip_cause(f"{node_kind.value}:{node.name}"),
                 )
             elif result.status == PythonNodeStatus.FAILED:
                 lifecycle.failed(error_code=None if result.failure is None else result.failure.code)

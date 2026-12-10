@@ -2547,6 +2547,21 @@ def recalled_statement_text(*, project_dir: Path) -> str:
     return "\n".join(str(content) for (content,) in rows)
 
 
+def recalled_skip_causes(*, project_dir: Path) -> dict[str, tuple[object, object]]:
+    """Each recalled skipped node's `because_of` and `root`, by resource id."""
+
+    with sqlite3.connect(project_dir / "logs" / "recall.sqlite3") as store:
+        rows: list[tuple[str, str]] = store.execute(
+            "SELECT resource_id, payload FROM recall_events "
+            "WHERE event_type = 'resource_attempt_skipped'"
+        ).fetchall()
+    causes: dict[str, tuple[object, object]] = {}
+    for resource_id, payload in rows:
+        fields: dict[str, object] = json.loads(payload)
+        causes[resource_id] = (fields.get("because_of"), fields.get("root"))
+    return causes
+
+
 def recalled_listing_schemas(*, project_dir: Path) -> set[str]:
     """The schemas named in the schema filters of the project's recalled relation listings."""
 

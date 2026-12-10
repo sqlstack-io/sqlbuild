@@ -2208,6 +2208,16 @@ class SoftSkippedLoadAuditE2ETestCase:
 
 
 @dataclass(frozen=True)
+class RecalledSkipCauseE2ETestCase:
+    """A failed-upstream build and, per skipped node, the upstream and root Recall names."""
+
+    description: str
+    env: tuple[tuple[str, str], ...]
+    build_fails: bool
+    expected_causes: dict[str, tuple[object, object]]
+
+
+@dataclass(frozen=True)
 class NodeKindRegistryTestCase:
     """Every node kind, each either downstream of a failure in a build or never so."""
 
