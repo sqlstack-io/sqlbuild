@@ -42,8 +42,7 @@ def invocation_tags_scope(
     external_context: Mapping[str, object] | None = None,
     untagged_listener: Callable[[], None] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Install the command, target and job statements name, and who hears of a statement sent
-    without them; a nested scope keeps what it omits."""
+    """Install statement tags and the untagged listener; a nested scope keeps what it omits."""
 
     candidates: dict[str, object] = {
         "command": command or getattr(args, _COMMAND_ARGUMENT, None),

@@ -17,8 +17,7 @@ def invocation_tags_scope(
     external_context: Mapping[str, object] | None = None,
     untagged_listener: Callable[[], None] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Name the command, target and orchestrated job on every warehouse statement it runs, and
-    call `untagged_listener` before one goes without them."""
+    """Tag statements with command, target and job; tell `untagged_listener` of untagged ones."""
 
     with _invocation_tags_scope(
         command=command,
