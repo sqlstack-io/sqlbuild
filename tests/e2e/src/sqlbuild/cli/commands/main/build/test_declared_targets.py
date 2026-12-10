@@ -277,8 +277,7 @@ _RUN_NODES: dict[str, str] = {
             description=(
                 "on dev the prod-only asset, discovery and check never run, and the dependent skips"
             ),
-            target="dev",
-            flags=(),
+            flags=("--target", "dev"),
             expected_output_patterns=(
                 r"push_to_crm\b.*not on this target \(only prod\)",
                 r"notify_crm\b.*upstream \S*push_to_crm was not run",
@@ -289,15 +288,19 @@ _RUN_NODES: dict[str, str] = {
         ),
         DeclaredTargetsBuildTestCase(
             description="on dev a requested discovery still never calls the prod-only discover function",
-            target="dev",
+            flags=("--discover", "--target", "dev"),
+            expected_output_patterns=(),
+            expected_runs=("export_orders",),
+        ),
+        DeclaredTargetsBuildTestCase(
+            description="without --target a requested discovery uses the default target, dev",
             flags=("--discover",),
             expected_output_patterns=(),
             expected_runs=("export_orders",),
         ),
         DeclaredTargetsBuildTestCase(
             description="on prod every node runs",
-            target="prod",
-            flags=("--discover",),
+            flags=("--discover", "--target", "prod"),
             expected_output_patterns=(),
             expected_runs=(
                 "crm_accepts_orders",
@@ -327,7 +330,7 @@ def test_given_prod_only_python_nodes_when_building_then_other_targets_never_run
     runs_file: Path = project_dir / "runs.txt"
     runs_file.touch()
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", *test_case.flags, "--target", test_case.target),
+        command=("--no-color", "build", *test_case.flags),
         project_dir=project_dir,
     )
     output: str = result.stdout + result.stderr
@@ -336,3 +339,47 @@ def test_given_prod_only_python_nodes_when_building_then_other_targets_never_run
     for pattern in test_case.expected_output_patterns:
         assert re.search(pattern, output), output
     assert tuple(sorted(runs_file.read_text().split())) == test_case.expected_runs, output
+
+
+_ROUND_TRIP_LOADER: str = (
+    "from python.nodes.crm.export.asset import export_orders\n"
+    "from python.nodes.ran import ran\n"
+    "from sqlbuild.loaders import loader\n\n\n"
+    '@loader(write_strategy="replace", targets=["prod"], depends_on=[export_orders])\n'
+    "def crm_contacts(ctx):\n"
+    '    """CRM contacts, loaded after the export reaches the CRM."""\n'
+    '    ran("crm_contacts")\n'
+    '    return [{"contact_id": 1}]\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("target", "expected_runs"),
+    [("dev", ("export_orders",)), ("prod", ("crm_contacts", "export_orders"))],
+)
+def test_given_a_prod_only_loader_after_an_asset_when_building_then_other_targets_never_run_it(
+    tmp_path: Path, target: str, expected_runs: tuple[str, ...]
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="crm",
+        repo_files={
+            "sqlbuild_project.toml": _PROJECT
+            + "\n[settings]\nallow_warehouse_round_trips = true\n",
+            "sql/models/orders.sql": _ORDERS,
+            "python/nodes/ran.py": _RAN,
+            "python/nodes/crm/export/asset.py": _RUN_NODES["python/nodes/crm/export/asset.py"],
+            "python/nodes/loaders/crm/loader.py": _ROUND_TRIP_LOADER,
+            "sql/sources/crm.yml": _RUN_NODES["sql/sources/crm.yml"],
+            "sql/models/contacts.sql": _RUN_NODES["sql/models/contacts.sql"],
+        },
+    )
+    runs_file: Path = project_dir / "runs.txt"
+    runs_file.touch()
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--target", target), project_dir=project_dir
+    )
+    output: str = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert tuple(sorted(runs_file.read_text().split())) == expected_runs, output

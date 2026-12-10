@@ -1253,10 +1253,17 @@ class BuildScheduler:
             if _resource_result_failed(result):
                 lifecycle.failed(error_code=None if result.failure is None else result.failure.code)
             elif getattr(result, "status", None) == ExecutionStatus.SKIPPED:
+                # A load skipped with no upstream cause skipped itself, as off its targets.
+                own: bool = (
+                    key.resource_type == CompiledResourceType.SOURCE
+                    and getattr(result, "skipped_because_of", None) is None
+                )
                 lifecycle.skipped(
-                    skip_code="scheduler",
+                    skip_code="explicit" if own else "scheduler",
                     skip_mode=getattr(getattr(result, "skip_mode", None), "value", None),
-                    cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
+                    cause=None
+                    if own
+                    else self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
                 )
             return result
 
@@ -1417,12 +1424,16 @@ class BuildScheduler:
     def _execute_source_node(
         self, *, key: CompiledObjectKey, connection: Any
     ) -> LoadExecutionResult:
+        source: SourceEntry = self._plan.source_map[key.name]
+        off_target: str | None = (
+            None if source.loader is None else self._verdicts.off_target(source.loader)
+        )
+        if off_target is not None:
+            return skipped_load_result(source=source, reason=off_target, mode=SkipMode.HARD)
         skip: tuple[str, str, str] | None = self._verdicts.skip(key)
         if skip is not None:
             return dataclasses.replace(
-                skipped_load_result(
-                    source=self._plan.source_map[key.name], reason=skip[0], mode=SkipMode(skip[1])
-                ),
+                skipped_load_result(source=source, reason=skip[0], mode=SkipMode(skip[1])),
                 skipped_because_of=skip[2],
             )
         return execute_build_source_node(

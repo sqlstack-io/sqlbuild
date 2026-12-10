@@ -1930,10 +1930,9 @@ class DeclaredTargetsPlanTestCase:
 
 @dataclass(frozen=True)
 class DeclaredTargetsBuildTestCase:
-    """A build on `target` with `flags`: prod-only nodes, a dependent, an every-target asset."""
+    """A build with `flags` of prod-only nodes, a dependent, and an asset on every target."""
 
     description: str
-    target: str
     flags: tuple[str, ...]
     expected_output_patterns: tuple[str, ...]
     expected_runs: tuple[str, ...]
