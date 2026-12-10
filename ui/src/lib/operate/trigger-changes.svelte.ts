@@ -8,6 +8,12 @@ import { SensorChoiceNeeded, type SensorResume, type TriggerState } from '$lib/a
  */
 type Choice = { state: TriggerState; answeredAt: number | null };
 const chosen = new SvelteMap<string, Choice>();
+/**
+ * Each trigger's newest change still being made, so a later click on it is sent only once that one is done. It settles
+ * to the last change these made, as its kind and state, or null when they made none: a reset to code and a turn-on
+ * to the same state change the server differently.
+ */
+const making = new Map<string, Promise<string | null>>();
 
 /** The state to show for a trigger: the one chosen here, else the one read. */
 export function shownState(t: { id: string; state: TriggerState }): TriggerState {
@@ -90,14 +96,39 @@ export class TriggerChanges {
 		const { ids, state } = pending.shows ?? { ids: [], state: 'running' };
 		const mine = ids.map((id): [string, Choice] => [id, { state, answeredAt: null }]);
 		for (const [id, choice] of mine) chosen.set(id, choice);
+		// A click while an earlier change to the same trigger is still saving waits for it, so the server gets the changes
+		// in the order they were clicked and the latest click wins.
+		const earlier = ids.map((id) => making.get(id) ?? null);
+		const settle = new Map<string, (made: string | null) => void>();
+		const own = new Map(ids.map((id) => [id, new Promise<string | null>((resolve) => settle.set(id, resolve))]));
+		for (const [id, promise] of own) making.set(id, promise);
+		const change = `${pending.action}:${state}`;
+		// The last change made to each trigger once this one is done: as before it, unless it is sent and made.
+		let made: (string | null)[] = [];
 		try {
+			// Sent at once when nothing is waiting, as before.
+			made = earlier.some(Boolean) ? await Promise.all(earlier.map((promise) => promise ?? null)) : ids.map(() => null);
+			const answered = () => {
+				const answeredAt = performance.now();
+				for (const [id, choice] of mine) if (chosen.get(id) === choice) chosen.set(id, { state, answeredAt });
+			};
+			// A later click replaced this change on every trigger it shows, and sends the state shown: nothing to send.
+			if (mine.length && mine.every(([id, choice]) => chosen.get(id) !== choice)) return;
+			// The changes before it already made this same change to every trigger: nothing to send.
+			if (mine.length && !resend && made.every((m) => m === change)) {
+				answered();
+				pending.done?.();
+				return;
+			}
 			await pending.send(resume);
-			const answeredAt = performance.now();
-			for (const [id, choice] of mine) if (chosen.get(id) === choice) chosen.set(id, { state, answeredAt });
+			made = ids.map(() => change);
+			answered();
 			// Only the dialog's own resend closes it; another change finishing meanwhile leaves it open.
 			if (resend) this.choosing = null;
 			pending.done?.();
 		} catch (error) {
+			// A later click replaced this change on every trigger it shows; read before this change's own choices go.
+			const replaced = mine.length > 0 && mine.every(([id, choice]) => chosen.get(id) !== choice);
 			// Nothing changed, including when the server asks about missed events first.
 			for (const [id, choice] of mine) if (chosen.get(id) === choice) chosen.delete(id);
 			const message = error instanceof Error ? error.message : String(error);
@@ -107,13 +138,18 @@ export class TriggerChanges {
 				this.choosing = { ...this.choosing, sensors: [...this.choosing.sensors, ...error.sensors.filter((s) => !known.has(s.id))] };
 				this.choiceError = `${error.sensors.map((s) => s.name).join(', ')} also missed events. Nothing changed yet.`;
 			} else if (error instanceof SensorChoiceNeeded) {
-				this.ask(pending, error.sensors);
+				// Unless a later click replaced it: the switch shows that click, so asking would contradict it.
+				if (!replaced) this.ask(pending, error.sensors);
 			} else if (resend && this.choosing) {
 				this.choiceError = message;
 			} else {
 				this.error = message;
 			}
 		} finally {
+			ids.forEach((id, i) => {
+				if (making.get(id) === own.get(id)) making.delete(id);
+				settle.get(id)?.(made[i] ?? null);
+			});
 			this.#sending--;
 			this.#refresh();
 		}
