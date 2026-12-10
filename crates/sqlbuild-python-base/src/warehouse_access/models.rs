@@ -27,7 +27,7 @@ use sqlbuild_core::execution_graph::models::{
     ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
-use sqlbuild_orchestration::group_outcomes::models::{KeptRoots, UpstreamOutcome};
+use sqlbuild_orchestration::group_outcomes::models::{HeldBackNode, KeptRoots, UpstreamOutcome};
 use sqlbuild_state::execution_history::constants::MEMORY_PATH;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -284,7 +284,7 @@ pub struct KeptOutputs {
     warehouse: Option<(Py<PyAny>, Py<PyAny>, Py<PyDict>)>,
     known: Mutex<HashMap<String, bool>>,
     roots: Mutex<KeptRoots>,
-    /// The job of each upstream member's node a seeded skip started from, by graph id.
+    /// The upstream member job a node's skip or keep traces to, by the graph id of the held, kept or seeded node; none for one this build decided.
     jobs: Mutex<HashMap<String, String>>,
 }
 
@@ -325,19 +325,28 @@ impl KeptOutputs {
         *self.roots.lock().unwrap_or_else(PoisonError::into_inner) = roots;
         *self.jobs.lock().unwrap_or_else(PoisonError::into_inner) = seeds
             .iter()
-            .filter_map(|seed| seed.root.as_ref())
-            .filter(|root| !selected.contains(&root.node_key))
-            .filter_map(|root| Some((root.node_key.clone(), root.job_key.clone()?)))
+            .filter_map(|seed| Some((seed.node_key.clone(), seed.root.as_ref()?.job_key.clone()?)))
             .collect();
         Ok(seeds)
     }
 
-    /// The upstream member's job where the skip that started at `root` began; none for a node of this build.
-    fn job(&self, root: &str) -> Option<String> {
+    /// Note the member job of the root each node the seeds hold back traces to.
+    pub fn held(&self, held: &[HeldBackNode]) {
         self.jobs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(root)
+            .extend(
+                held.iter()
+                    .filter_map(|node| Some((node.node_key.clone(), node.root.job_key.clone()?))),
+            );
+    }
+
+    /// The upstream member job the skip or keep of the node `id` traces to; none for one this build decided.
+    fn job(&self, id: &str) -> Option<String> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
             .cloned()
     }
 
@@ -346,6 +355,12 @@ impl KeptOutputs {
         let Verdict::Keep { root } = verdict else {
             return Outcome::NotRun;
         };
+        if let Some(job) = self.job(root) {
+            self.jobs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(id.to_owned(), job);
+        }
         self.roots
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -360,13 +375,18 @@ impl KeptOutputs {
         outcomes: &Outcomes,
         node: &str,
     ) -> Option<SkipOrigin> {
-        let (root, failed) = match self.name(verdict(graph, outcomes, node)) {
+        let raw: Verdict = verdict(graph, outcomes, node);
+        let job_key: Option<String> = self.job(node).or_else(|| match &raw {
+            Verdict::Keep { root } => self.job(root),
+            _ => None,
+        });
+        let (root, failed) = match self.name(raw) {
             Verdict::Run => return None,
             Verdict::Skip { root, cause } => (root, cause == SkipCause::Failed),
             Verdict::Keep { root } => (root, false),
         };
         Some(SkipOrigin {
-            job_key: self.job(&root),
+            job_key,
             root,
             failed,
             because_of: because_of(graph, outcomes, node),

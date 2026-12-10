@@ -200,6 +200,7 @@ impl BuildVerdicts {
         let own = runs.iter().map(String::as_str);
         let held;
         (*outcomes, held) = held_back(&self.graph, std::mem::take(&mut *outcomes), &seeds, own);
+        self.kept.held(&held);
         Ok(held)
     }
 
