@@ -134,7 +134,7 @@ async fn narrowed(
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
     let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
     if kind == RunKind::JobGroup {
-        return invalid("a job group cannot be narrowed; narrow one of its jobs");
+        return Err(ControlError::Invalid(narrowed_group_refusal(request)));
     }
     let Some(planner) = planner else {
         return invalid("this request cannot narrow a job");
@@ -169,4 +169,22 @@ async fn narrowed(
         return invalid("the selectors leave none of the job's nodes");
     }
     Ok((transaction, narrowed))
+}
+
+/// Why a run of a job group that narrows it is refused, naming the command that runs the one job it picks whole; the Plan page shows the same words.
+fn narrowed_group_refusal(request: &JobRunRequest) -> String {
+    let picked: Option<&str> = match (request.select.as_slice(), request.exclude.is_empty()) {
+        ([only], true) => only
+            .strip_prefix("job:")
+            .filter(|job| !job.is_empty() && !job.contains([',', '+', '*', '?', ' '])),
+        _ => None,
+    };
+    match picked {
+        Some(job) => format!(
+            "a job group cannot be narrowed; to run job {job} on its own, run sqb build --select job:{job}"
+        ),
+        None => {
+            "a job group cannot be narrowed; run the whole group, or narrow one of its jobs".into()
+        }
+    }
 }

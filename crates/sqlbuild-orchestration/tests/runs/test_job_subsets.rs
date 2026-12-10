@@ -41,6 +41,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &[],
             exclude: &["inventory"],
             expected_selection: Some(&["customers", "orders"]),
+            expected_refusal: None,
         },
         JobSubsetTestCase {
             description: "a selection outside the job adds nothing",
@@ -48,6 +49,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &["orders", "products"],
             exclude: &[],
             expected_selection: Some(&["orders"]),
+            expected_refusal: None,
         },
         JobSubsetTestCase {
             description: "a job selector excludes another job's nodes",
@@ -55,6 +57,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &[],
             exclude: &["job:customer_sync"],
             expected_selection: Some(&["inventory", "orders"]),
+            expected_refusal: None,
         },
         JobSubsetTestCase {
             description: "a selection that leaves none of the job's nodes is refused",
@@ -62,6 +65,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &["products"],
             exclude: &[],
             expected_selection: None,
+            expected_refusal: Some("the selectors leave none of the job's nodes"),
         },
         JobSubsetTestCase {
             description: "a flag cannot ride in as a selector",
@@ -69,6 +73,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &["orders", "--full-refresh"],
             exclude: &[],
             expected_selection: None,
+            expected_refusal: Some("job selectors must be selector tokens, not flags"),
         },
         JobSubsetTestCase {
             description: "an unknown selector is the planner's refusal",
@@ -76,6 +81,7 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &[],
             exclude: &["shipments"],
             expected_selection: None,
+            expected_refusal: Some("shipments is not available for ad-hoc runs"),
         },
         JobSubsetTestCase {
             description: "a job group cannot be narrowed",
@@ -83,6 +89,29 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
             select: &[],
             exclude: &["inventory"],
             expected_selection: None,
+            expected_refusal: Some(
+                "a job group cannot be narrowed; run the whole group, or narrow one of its jobs",
+            ),
+        },
+        JobSubsetTestCase {
+            description: "a job group narrowed to one of its jobs names the command that runs that job",
+            job_key: "nightly",
+            select: &["job:daily_orders"],
+            exclude: &[],
+            expected_selection: None,
+            expected_refusal: Some(
+                "a job group cannot be narrowed; to run job daily_orders on its own, run sqb build --select job:daily_orders",
+            ),
+        },
+        JobSubsetTestCase {
+            description: "a job group narrowed by node says to run it whole or narrow one of its jobs",
+            job_key: "nightly",
+            select: &["job:daily_orders", "orders"],
+            exclude: &[],
+            expected_selection: None,
+            expected_refusal: Some(
+                "a job group cannot be narrowed; run the whole group, or narrow one of its jobs",
+            ),
         },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
@@ -138,10 +167,19 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                 };
                 let outcome =
                     request_job_run(store, (&context, Some(&ExactKeyPlanner)), &request).await;
-                let refused = matches!(outcome, Err(ControlError::Invalid(_)));
+                let refusal: Option<String> = match &outcome {
+                    Err(ControlError::Invalid(message)) => Some(message.clone()),
+                    _ => None,
+                };
                 assert!(
-                    refused || outcome.as_ref().is_ok_and(|applied| *applied),
+                    refusal.is_some() || outcome.as_ref().is_ok_and(|applied| *applied),
                     "{backend:?}: {}: {outcome:?}",
+                    test_case.description
+                );
+                assert_eq!(
+                    refusal.as_deref(),
+                    test_case.expected_refusal,
+                    "{backend:?}: {}: the refusal says what to do",
                     test_case.description
                 );
                 let stored = rows(
