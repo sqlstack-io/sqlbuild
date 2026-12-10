@@ -10,9 +10,11 @@ use uuid::Uuid;
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
+use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT,
-    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT,
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
+    NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
     WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
@@ -828,39 +830,6 @@ pub struct RunIgnoredAuditFailure {
     pub violation_count: Option<i64>,
 }
 
-/// Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementRecord {
-    pub invocation_id: String,
-    pub statement_id: String,
-    pub resource_id: Option<String>,
-    pub resource_name: Option<String>,
-    pub resource_kind: Option<String>,
-    pub intent: Option<String>,
-    pub statement_kind: Option<String>,
-    pub purpose: Option<String>,
-    pub query_id: Option<String>,
-    pub started_at: Option<String>,
-    pub ended_at: Option<String>,
-    pub outcome: Option<String>,
-    pub error_type: Option<String>,
-    pub error_code: Option<String>,
-    pub duration_ms: Option<f64>,
-    pub row_count: Option<i64>,
-    pub affected_rows: Option<i64>,
-    pub sql_available: bool,
-    pub sql_unavailable_reason: Option<String>,
-    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
-    pub cursor: i64,
-}
-
-/// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct RunStatementSql {
-    pub statement_id: String,
-    pub sql: Option<String>,
-}
-
 /// Captured output and error text of a run's invocations; both can quote warehouse data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunOutput {
@@ -1127,20 +1096,6 @@ pub struct HeartbeatResponse {
     pub takeovers: Vec<Takeover>,
 }
 
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Takeover {
-    pub run_id: Uuid,
-    pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
-    /// How many statements it sent without its run tag, which no warehouse search can find.
-    #[serde(default)]
-    pub untagged_statements: u32,
-}
-
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -1273,6 +1228,24 @@ pub enum RunChange {
     UntaggedStatements {
         count: u32,
     },
+    /// When the warehouse itself stops every statement the run sends, so a run taking over its nodes after it is lost needn't wait longer; sent once, before any node starts, only where the warehouse enforces the run's `max_duration`.
+    WarehouseDeadline {
+        at: DateTime<Utc>,
+    },
+    /// A person confirmed this lost run's warehouse statements stopped, clearing `node_keys`, which it had blocked; recorded on the lost run after it ended.
+    StatementsConfirmedStopped {
+        actor: String,
+        from: ConfirmedFrom,
+        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        reason: String,
+        node_keys: BTreeSet<String>,
+    },
+    /// The run wrote nodes lost run `lost_run_id` may still write, without its statements confirmed stopped, because the block had reached its age limit at `cleared_at`.
+    LostRunBlockCleared {
+        lost_run_id: Uuid,
+        node_keys: BTreeSet<String>,
+        cleared_at: DateTime<Utc>,
+    },
     /// What each lifecycle event sink delivered, counted when the worker's command closed; sent before `Finished`.
     SinkDeliveries {
         sinks: Vec<SinkDelivery>,
@@ -1312,6 +1285,8 @@ impl RunChange {
                 | Self::AuditFailuresIgnored { .. }
                 | Self::WarehouseUser { .. }
                 | Self::UntaggedStatements { .. }
+                | Self::WarehouseDeadline { .. }
+                | Self::LostRunBlockCleared { .. }
                 | Self::SinkDeliveries { .. }
                 | Self::NodesHeldBack { .. }
         )
@@ -1340,6 +1315,9 @@ impl RunChange {
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::WarehouseUser { .. } => WAREHOUSE_USER_EVENT,
             Self::UntaggedStatements { .. } => UNTAGGED_STATEMENTS_EVENT,
+            Self::WarehouseDeadline { .. } => WAREHOUSE_DEADLINE_EVENT,
+            Self::LostRunBlockCleared { .. } => LOST_RUN_BLOCK_CLEARED_EVENT,
+            Self::StatementsConfirmedStopped { .. } => STATEMENTS_CONFIRMED_STOPPED_EVENT,
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
             Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }

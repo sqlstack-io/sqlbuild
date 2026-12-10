@@ -28,6 +28,7 @@ use crate::declarations::models::{
 };
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::health::main::failing_forwarding::failing_forwarding;
+use crate::lost_runs::models::LostRunBlocks;
 use crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes;
 use crate::node_states::main::read_person_node_states::read_person_node_states;
 use crate::node_states::models::{NodeStateCache, NodeStatesRecord};
@@ -50,10 +51,11 @@ use crate::runs::main::listings::list_person_run_edges::list_person_run_edges;
 use crate::runs::main::listings::list_person_run_family::list_person_run_family;
 use crate::runs::main::listings::list_person_run_nodes::list_person_run_nodes;
 use crate::runs::main::listings::list_person_run_warehouses::list_person_run_warehouses;
+use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use crate::runs::models::{
     NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily, RunIgnoredAuditFailure,
     RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
-    RunNodeRecord, RunOutput, RunStatementRecord, RunStatementSql,
+    RunNodeRecord, RunOutput,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -77,6 +79,7 @@ use crate::warehouse_history::main::runs::read_person_run_output::read_person_ru
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
 use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCostRecord};
+use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use futures_util::StreamExt;
 
@@ -306,6 +309,29 @@ pub(crate) async fn run_events(
             ),
         ),
         default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("run not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks", operation_id = "readPersonLostRunBlocks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = LostRunBlocks, description = "The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn lost_run_blocks(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<LostRunBlocks>, ApiError> {
+    read_person_lost_run_blocks(
+        &store,
+        (&context, principal),
+        (location_id, &target, run_id),
+        (default_role, facts.stale_claim_timeout),
     )
     .await?
     .map(Json)

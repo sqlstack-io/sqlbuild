@@ -20,7 +20,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyString};
 use sqlbuild_core::constants::RUNS_TABLE_NAME;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_orchestration::declarations::models::TriggerDefinition;
-use sqlbuild_orchestration::runs::models::Takeover;
+use sqlbuild_orchestration::lost_runs::models::Takeover;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::write_console::write_console;

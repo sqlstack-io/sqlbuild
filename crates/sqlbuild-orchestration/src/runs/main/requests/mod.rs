@@ -1,4 +1,5 @@
 pub mod check_adhoc_run;
+pub mod confirm_statements_stopped;
 pub mod evaluate_selection;
 pub(crate) mod frozen_job_inputs;
 pub(crate) mod frozen_job_request;

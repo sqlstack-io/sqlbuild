@@ -47,11 +47,14 @@ use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::group_outcomes::models::HeldBackKind;
 use sqlbuild_orchestration::group_outcomes::models::HeldBackNode;
 use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
+use sqlbuild_orchestration::lost_runs::models::Takeover;
 use sqlbuild_orchestration::run_output::constants::UPLOAD_CLOSE_BUDGET;
 use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_output_upload;
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::LOST_RUN_STATEMENTS_ERROR_CODE;
+use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
 use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
 use sqlbuild_orchestration::runs::main::execution::run_verdict::run_verdict;
@@ -65,7 +68,6 @@ use sqlbuild_orchestration::runs::models::RunExecution;
 use sqlbuild_orchestration::runs::models::RunOrigin;
 use sqlbuild_orchestration::runs::models::RunOutcome;
 use sqlbuild_orchestration::runs::models::RunReasonCode;
-use sqlbuild_orchestration::runs::models::Takeover;
 use sqlbuild_orchestration::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_orchestration::snapshots::models::SnapshotRecord;
@@ -94,9 +96,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::project_snapshot::constants::{
-    GRANT_POLL, LOST_RUN_STATEMENTS_CODE, MISSING_SECRET_CODE,
-};
+use crate::project_snapshot::constants::{GRANT_POLL, MISSING_SECRET_CODE};
 
 /// A data-only publication; this object never contains adapters, connections or user callables.
 #[pyclass(frozen, module = "sqlbuild._native")]
@@ -529,6 +529,28 @@ impl WorkerBuild {
             .change(py, WAREHOUSE_USER_KEY, RunChange::WarehouseUser { user })
     }
 
+    /// For a run that writes, where the warehouse itself stops every statement at the build's `max_duration`, record that deadline: `max_duration_seconds` from now, called once the build's own deadline has started, so never before it.
+    pub fn record_warehouse_deadline(
+        &self,
+        py: Python<'_>,
+        (max_duration_seconds, enforced): (Option<i64>, bool),
+    ) -> PyResult<()> {
+        if !enforced || self.execution.claim.request.write_set.is_empty() {
+            return Ok(());
+        }
+        let Some(at) = max_duration_seconds
+            .and_then(chrono::TimeDelta::try_seconds)
+            .and_then(|limit| chrono::Utc::now().checked_add_signed(limit))
+        else {
+            return Ok(());
+        };
+        self.worker.bind(py).get().change(
+            py,
+            WAREHOUSE_DEADLINE_KEY,
+            RunChange::WarehouseDeadline { at },
+        )
+    }
+
     /// The listener the run's invocation tag scope calls before a statement goes without its tag.
     pub fn untagged_listener<'py>(
         self: &Arc<Self>,
@@ -552,7 +574,7 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it; when they can't be confirmed stopped, fail `key` with `R015`, make that the run's reason, and raise, which stops the build.
+    /// Stop the statements of each lost run that may still write `key`, once per lost run, before this run writes it. When they can't be confirmed stopped, write it anyway once the block reached its age limit, recording that; before then, fail `key` with `R015`, saying when the block clears and how to clear it sooner, make that the run's reason, and raise, which stops the build.
     fn take_over(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         let takeovers: Vec<Takeover> = self
             .worker
@@ -578,20 +600,41 @@ impl WorkerBuild {
                 }
             };
             if let Some(reason) = unconfirmed {
+                let now = chrono::Utc::now();
+                if now >= takeover.clears_at {
+                    self.worker.bind(py).get().change(
+                        py,
+                        &format!("lost-run-block-cleared/{}", takeover.run_id),
+                        RunChange::LostRunBlockCleared {
+                            lost_run_id: takeover.run_id,
+                            node_keys: takeover.node_keys.clone(),
+                            cleared_at: now,
+                        },
+                    )?;
+                    self.taken_over
+                        .lock()
+                        .map_err(|_| poisoned())?
+                        .insert(takeover.run_id, None);
+                    continue;
+                }
                 let message: String = format!(
-                    "{key} wasn't written: run {} ended without its worker stopping its statements, which may still write it, and {reason}",
-                    takeover.run_id
+                    "{key} wasn't written: run {lost} ended without its worker stopping its statements, which may still write it, and {reason}. \
+                     The block clears at {clears}; to clear it sooner, check the warehouse, then run `sqb admin confirm-stopped {lost} --reason \"...\"` or use Confirm stopped on the run's page",
+                    lost = takeover.run_id,
+                    clears = takeover
+                        .clears_at
+                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 );
                 self.complete(
                     py,
                     key,
                     Completion {
-                        error_code: Some(LOST_RUN_STATEMENTS_CODE.to_owned()),
+                        error_code: Some(LOST_RUN_STATEMENTS_ERROR_CODE.to_owned()),
                         error_message: Some(message.clone()),
                         ..Completion::of(NodeOutcome::Failed)
                     },
                 )?;
-                self.refuse(&format!("{message} ({LOST_RUN_STATEMENTS_CODE})"))?;
+                self.refuse(&format!("{message} ({LOST_RUN_STATEMENTS_ERROR_CODE})"))?;
                 return Err(PyRuntimeError::new_err(message));
             }
         }

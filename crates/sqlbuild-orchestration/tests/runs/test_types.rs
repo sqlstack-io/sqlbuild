@@ -1418,6 +1418,38 @@ pub(crate) struct TakeoverTestCase {
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }
 
+/// A lost run whose worker reported a warehouse deadline this many seconds from now, or none, and the server's `stale_claim_timeout`.
+pub(crate) struct ClearsAtTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) warehouse_deadline_in: Option<i64>,
+    pub(crate) stale_claim_timeout: &'static str,
+    /// Whether the block clears relative to the warehouse deadline rather than to when the scheduler ended the run.
+    pub(crate) expected_from_deadline: bool,
+    /// How many seconds after that the block clears.
+    pub(crate) expected_seconds_after: i64,
+}
+
+/// A person confirming the statements of a run that started `orders` and ended as `ending` stopped, and the refusal.
+pub(crate) struct RefusedConfirmationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) rebuilt: &'static [&'static str],
+    /// Who asks: the administrator or the view-only person.
+    pub(crate) confirmer: fn(&crate::credentials::tests::test_types::RoleFixture) -> uuid::Uuid,
+    pub(crate) reason: &'static str,
+    /// The refusal, without a denial's decision ID.
+    pub(crate) expected_refusal: &'static str,
+}
+
+/// The administrator confirming a lost run's statements stopped, and the nodes that clears.
+pub(crate) struct ConfirmStoppedTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_cleared: &'static [&'static str],
+}
+
 /// A run waiting for `orders` while a run that started it holds it, until that run ends as `ending`.
 pub(crate) struct GrantedTakeoverTestCase {
     pub(crate) description: &'static str,

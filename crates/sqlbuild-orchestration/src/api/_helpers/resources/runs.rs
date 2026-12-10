@@ -33,11 +33,11 @@ use crate::store::models::ControlStore;
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn execution(
     State(store): State<ControlStore>,
-    Extension(identity): Extension<TokenIdentity>,
+    (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<RunExecution>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
-    let execution = run_execution(&store, (run_id, claim_id))
+    let execution = run_execution(&store, (run_id, claim_id), facts.stale_claim_timeout)
         .await?
         .ok_or_else(|| ApiError {
             status: StatusCode::UNAUTHORIZED,
@@ -134,11 +134,13 @@ pub(crate) async fn report_batch(
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn heartbeat(
     State(store): State<ControlStore>,
-    Extension(identity): Extension<TokenIdentity>,
+    (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<HeartbeatResponse>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
-    Ok(Json(heartbeat_run(&store, (run_id, claim_id)).await?))
+    Ok(Json(
+        heartbeat_run(&store, (run_id, claim_id), facts.stale_claim_timeout).await?,
+    ))
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/output", params(("run_id" = Uuid, Path)),

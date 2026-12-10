@@ -1,4 +1,4 @@
-//! Check results, their SQL and evidence, and maintenance history as people read them.
+//! Check results, their SQL and evidence, a run's warehouse statements, and maintenance history as people read them.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -339,4 +339,37 @@ pub(crate) struct RunFailureRecall {
     pub(crate) invocation_error: Option<(Option<String>, Option<String>)>,
     /// The worker phases the run reported, such as `compiled` and `started_execution`.
     pub(crate) phases: std::collections::BTreeSet<String>,
+}
+
+/// Warehouse statement metadata of a run: kind, timing, counts and outcome, never the SQL text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunStatementRecord {
+    pub invocation_id: String,
+    pub statement_id: String,
+    pub resource_id: Option<String>,
+    pub resource_name: Option<String>,
+    pub resource_kind: Option<String>,
+    pub intent: Option<String>,
+    pub statement_kind: Option<String>,
+    pub purpose: Option<String>,
+    pub query_id: Option<String>,
+    pub started_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub outcome: Option<String>,
+    pub error_type: Option<String>,
+    pub error_code: Option<String>,
+    pub duration_ms: Option<f64>,
+    pub row_count: Option<i64>,
+    pub affected_rows: Option<i64>,
+    pub sql_available: bool,
+    pub sql_unavailable_reason: Option<String>,
+    /// Where the read that listed it stopped: pass it as `after` to read only the statements that changed since.
+    pub cursor: i64,
+}
+
+/// One statement's executed SQL; `sql` is null when capture was off or retention dropped it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunStatementSql {
+    pub statement_id: String,
+    pub sql: Option<String>,
 }

@@ -12,7 +12,8 @@ use uuid::Uuid;
 use crate::argv::models::Namespace;
 use crate::native_commands::_helpers::admin::people::{provide_password, restore_admin};
 use crate::native_commands::_helpers::admin::requests::{
-    override_trigger, queue_job_run, queue_rerun, read_request, request_cancellation, request_check,
+    confirm_stopped, override_trigger, queue_job_run, queue_rerun, read_request,
+    request_cancellation, request_check,
 };
 use crate::native_commands::_helpers::admin::store::open_admin_store;
 use crate::native_commands::_helpers::command::admin_actions::{
@@ -66,6 +67,9 @@ async fn perform(
             reason,
             force,
         } => request_cancellation(store, context, (event_id, run_id, reason), force).await,
+        ControlAdmin::ConfirmStopped { run_id, reason } => {
+            confirm_stopped(store, context, (run_id, reason)).await
+        }
         ControlAdmin::ChangeTrigger {
             event_id,
             trigger_id,

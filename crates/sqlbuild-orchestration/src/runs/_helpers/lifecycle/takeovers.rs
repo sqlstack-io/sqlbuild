@@ -2,32 +2,41 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::lost_runs::main::block_clears_at::block_clears_at;
+use crate::lost_runs::models::Takeover;
+use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
-    NODE_WAITS_EVENT, NODES_PER_STATEMENT, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
-    WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
+    LOST_RUN_STATEMENTS_ERROR_CODE, NODE_WAITS_EVENT, NODES_PER_STATEMENT,
+    STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
 };
-use crate::runs::models::{NodeWait, RunChange, RunRequest, Takeover};
+use crate::runs::models::{NodeWait, RunChange, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
+/// A node row `n` its run started and wrote, and never finished itself: unfinished, failed as lost (`$3`), or only reported cancelled.
+const UNFINISHED_WRITE: &str = "n.kind='node' AND n.writes AND n.started_at IS NOT NULL \
+     AND (n.finished_storage_id IS NULL OR n.error_code=$3 OR n.status='cancelled')";
+
 /// The takeovers of the nodes `request`'s run holds when its claim is read: those it writes and isn't waiting for.
 pub(crate) async fn held_takeovers(
     transaction: ControlTransaction,
-    request: &RunRequest,
+    (request, limit): (&RunRequest, StaleClaimTimeout),
     waiting: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let held: BTreeSet<String> = request.write_set.difference(waiting).cloned().collect();
-    takeovers(transaction, (request.run_id, &request.target), &held).await
+    takeovers(transaction, (request.run_id, &request.target, limit), &held).await
 }
 
 /// The takeovers of the nodes the run waited for when claimed and other runs have since handed it, which it is no longer `waiting` for.
 pub(crate) async fn granted_takeovers(
     transaction: ControlTransaction,
-    (run_id, claim_id): (Uuid, Uuid),
+    (run_id, claim_id, limit): (Uuid, Uuid, StaleClaimTimeout),
     waiting: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let waits_event = Uuid::new_v5(&claim_id, NODE_WAITS_EVENT.as_bytes());
@@ -48,32 +57,108 @@ pub(crate) async fn granted_takeovers(
         .filter(|node| !waiting.contains(node))
         .collect();
     let target: String = row["target"].as_str().unwrap_or_default().to_owned();
-    takeovers(transaction, (run_id, &target), &granted).await
+    takeovers(transaction, (run_id, &target, limit), &granted).await
 }
 
-/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on.
+/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on; never one a person confirmed stopped.
 async fn takeovers(
     transaction: ControlTransaction,
-    (run_id, target): (Uuid, &str),
+    (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
     nodes: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let (transaction, unstarted) = unstarted(transaction, run_id, nodes).await?;
-    let (transaction, mut left) = left_running(transaction, (run_id, target), &unstarted).await?;
-    let (mut transaction, ended) = unreported_ends(transaction, left.keys().copied()).await?;
-    left.retain(|previous, _| ended.contains(previous));
+    lost_writers(transaction, (run_id, target, limit), &unstarted).await
+}
+
+/// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node; never one a person confirmed stopped.
+async fn lost_writers(
+    transaction: ControlTransaction,
+    (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
+    nodes: &BTreeSet<String>,
+) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
+    let (transaction, mut left) = left_running(transaction, (run_id, target), nodes).await?;
+    let (transaction, ended) =
+        recorded(transaction, left.keys().copied(), &UNREPORTED_END_KEYS).await?;
+    let (mut transaction, confirmed) = recorded(
+        transaction,
+        left.keys().copied(),
+        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
+    )
+    .await?;
+    left.retain(|previous, _| ended.contains(previous) && !confirmed.contains(previous));
     let mut found: Vec<Takeover> = Vec::with_capacity(left.len());
     for (previous, node_keys) in left {
-        let (warehouse_user, untagged_statements);
-        (transaction, (warehouse_user, untagged_statements)) =
-            statement_owner(transaction, previous).await?;
+        let owner: StatementOwner;
+        (transaction, owner) = statement_owner(transaction, previous).await?;
         found.push(Takeover {
             run_id: previous,
             node_keys,
-            warehouse_user,
-            untagged_statements,
+            clears_at: owner.clears_at(limit)?,
+            warehouse_user: owner.user,
+            untagged_statements: owner.untagged,
         });
     }
     Ok((transaction, found))
+}
+
+/// The lost runs still blocking the nodes run `run_id` on `target`, or one of its members, failed with `R015`, and, when it is a lost run itself, the nodes it still blocks; a block whose age limit has passed is left out.
+pub(crate) async fn lost_run_blocks(
+    transaction: ControlTransaction,
+    (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
+) -> Result<(ControlTransaction, LostRunBlocks), ControlError> {
+    let now = transaction.now;
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT node_key FROM sqb_run_nodes WHERE kind='node' AND error_code=$2 \
+         AND (run_id=$1 OR run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1))",
+        vec![
+            Parameter::Id(run_id),
+            Parameter::Text(LOST_RUN_STATEMENTS_ERROR_CODE.into()),
+        ],
+    )
+    .await?;
+    let failed: BTreeSet<String> = rows
+        .iter()
+        .filter_map(|row| Some(row.get("node_key")?.as_str()?.to_owned()))
+        .collect();
+    let (transaction, writers) =
+        lost_writers(transaction, (run_id, target, limit), &failed).await?;
+    let blocked_by: Vec<LostRunBlock> = writers
+        .into_iter()
+        .filter(|writer| writer.clears_at > now)
+        .map(|writer| LostRunBlock {
+            run_id: writer.run_id,
+            node_keys: writer.node_keys,
+            clears_at: writer.clears_at,
+        })
+        .collect();
+    let (transaction, ended) =
+        recorded(transaction, std::iter::once(run_id), &UNREPORTED_END_KEYS).await?;
+    let (mut transaction, confirmed) = recorded(
+        transaction,
+        std::iter::once(run_id),
+        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
+    )
+    .await?;
+    let mut blocking: Option<LostRunBlock> = None;
+    if ended.contains(&run_id) && !confirmed.contains(&run_id) {
+        let (node_keys, owner);
+        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
+        (transaction, owner) = statement_owner(transaction, run_id).await?;
+        let clears_at = owner.clears_at(limit)?;
+        blocking = (!node_keys.is_empty() && clears_at > now).then_some(LostRunBlock {
+            run_id,
+            node_keys,
+            clears_at,
+        });
+    }
+    Ok((
+        transaction,
+        LostRunBlocks {
+            blocked_by,
+            blocking,
+        },
+    ))
 }
 
 /// Those of `nodes` the run has not started, including any it has yet to plan.
@@ -127,14 +212,12 @@ async fn left_running(
             transaction,
             &format!(
                 "SELECT n.run_id, n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
-                 WHERE r.target=$1 AND n.run_id<>$2 AND n.kind='node' AND n.writes \
-                 AND n.started_at IS NOT NULL \
-                 AND (n.finished_storage_id IS NULL OR n.error_code=$3 OR n.status='cancelled') \
+                 WHERE r.target=$1 AND n.run_id<>$2 AND {UNFINISHED_WRITE} \
                  AND n.node_key IN ({}) AND NOT EXISTS (\
                  SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
                  WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$2 \
                  AND q.target=r.target AND m.started_at>n.started_at)",
-                Parameter::placeholders(4..=chunk.len() + 3)
+                Parameter::placeholders(4..=chunk.len() + 3),
             ),
             parameters,
         )
@@ -154,22 +237,51 @@ async fn left_running(
     Ok((transaction, left))
 }
 
-/// Those of `runs` the scheduler ended because their worker stopped or was stopped without ending them.
-async fn unreported_ends(
+/// The nodes ended run `run` started on `target`, never finished itself and no other run has started since: those it blocks while its statements may still write them.
+pub(crate) async fn blocked_nodes(
+    transaction: ControlTransaction,
+    (run, target): (Uuid, &str),
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT n.node_key FROM sqb_run_nodes n WHERE n.run_id=$1 AND {UNFINISHED_WRITE} \
+             AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
+             WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$1 \
+             AND q.target=$2 AND m.started_at>n.started_at)"
+        ),
+        vec![
+            Parameter::Id(run),
+            Parameter::Text(target.to_owned()),
+            Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+        ],
+    )
+    .await?;
+    Ok((
+        transaction,
+        rows.iter()
+            .filter_map(|row| Some(row.get("node_key")?.as_str()?.to_owned()))
+            .collect(),
+    ))
+}
+
+/// Those of `runs` with an event recorded under one of `keys` and the run's claim.
+pub(crate) async fn recorded(
     mut transaction: ControlTransaction,
     runs: impl Iterator<Item = Uuid>,
+    keys: &[&str],
 ) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
-    let mut ends: BTreeMap<String, Uuid> = BTreeMap::new();
+    let mut events: BTreeMap<String, Uuid> = BTreeMap::new();
     for run in runs {
-        for key in UNREPORTED_END_KEYS {
-            ends.insert(
+        for key in keys {
+            events.insert(
                 Uuid::new_v5(&claim_id(run), key.as_bytes()).to_string(),
                 run,
             );
         }
     }
-    let mut ended: BTreeSet<Uuid> = BTreeSet::new();
-    let ids: Vec<&String> = ends.keys().collect();
+    let mut found: BTreeSet<Uuid> = BTreeSet::new();
+    let ids: Vec<&String> = events.keys().collect();
     for chunk in ids.chunks(NODES_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(
@@ -184,37 +296,74 @@ async fn unreported_ends(
                 .collect(),
         )
         .await?;
-        ended.extend(
+        found.extend(
             rows.iter()
-                .filter_map(|row| ends.get(row.get("event_id")?.as_str()?).copied()),
+                .filter_map(|row| events.get(row.get("event_id")?.as_str()?).copied()),
         );
     }
-    Ok((transaction, ended))
+    Ok((transaction, found))
 }
 
-/// The warehouse user `run`'s worker reported, and the most statements it reported sending without its tag.
+/// What a lost run's worker reported about its statements, and when the scheduler ended it.
+#[derive(Default)]
+struct StatementOwner {
+    user: Option<String>,
+    untagged: u32,
+    warehouse_deadline: Option<DateTime<Utc>>,
+    ended_at: Option<DateTime<Utc>>,
+}
+
+impl StatementOwner {
+    /// When its block clears by itself under `limit`.
+    fn clears_at(&self, limit: StaleClaimTimeout) -> Result<DateTime<Utc>, ControlError> {
+        let ended_at = self
+            .ended_at
+            .ok_or_else(|| ControlError::Invalid("a lost run has no end time".into()))?;
+        Ok(block_clears_at(ended_at, self.warehouse_deadline, limit))
+    }
+}
+
+/// The warehouse user and deadline `run`'s worker reported, the most statements it reported sending without its tag, and when it ended.
 async fn statement_owner(
     transaction: ControlTransaction,
     run: Uuid,
-) -> Result<(ControlTransaction, (Option<String>, u32)), ControlError> {
-    let user_event = Uuid::new_v5(&claim_id(run), WAREHOUSE_USER_KEY.as_bytes());
+) -> Result<(ControlTransaction, StatementOwner), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT payload FROM recall_events WHERE event_id=$1 OR (invocation_id=$2 AND event_type=$3)",
+        "SELECT payload FROM recall_events WHERE event_id IN ($1, $2) OR (invocation_id=$3 AND event_type=$4)",
         vec![
-            Parameter::Text(user_event.to_string()),
+            Parameter::Text(Uuid::new_v5(&claim_id(run), WAREHOUSE_USER_KEY.as_bytes()).to_string()),
+            Parameter::Text(
+                Uuid::new_v5(&claim_id(run), WAREHOUSE_DEADLINE_KEY.as_bytes()).to_string(),
+            ),
             Parameter::Text(format!("scheduler/{run}")),
             Parameter::Text(UNTAGGED_STATEMENTS_EVENT.into()),
         ],
     )
     .await?;
-    let mut owner: (Option<String>, u32) = (None, 0);
+    let mut owner = StatementOwner::default();
     for row in &rows {
         match RunChange::stored(row.get("payload").unwrap_or(&serde_json::Value::Null))? {
-            Some(RunChange::WarehouseUser { user }) => owner.0 = Some(user),
-            Some(RunChange::UntaggedStatements { count }) => owner.1 = owner.1.max(count),
+            Some(RunChange::WarehouseUser { user }) => owner.user = Some(user),
+            Some(RunChange::UntaggedStatements { count }) => {
+                owner.untagged = owner.untagged.max(count);
+            }
+            Some(RunChange::WarehouseDeadline { at }) => owner.warehouse_deadline = Some(at),
             _ => {}
         }
     }
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT ended_at FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run)],
+    )
+    .await?;
+    owner.ended_at = rows
+        .first()
+        .and_then(|row| row.get("ended_at"))
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
     Ok((transaction, owner))
 }
