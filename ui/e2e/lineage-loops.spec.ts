@@ -75,3 +75,23 @@ test('a loop of most folders is drawn open from the start, whole in view, with n
 	const [b, pane] = [(await box.boundingBox())!, (await page.locator('.svelte-flow').boundingBox())!];
 	expect(b.x >= pane.x && b.x + b.width <= pane.x + pane.width && b.y >= pane.y && b.y + b.height <= pane.y + pane.height).toBe(true);
 });
+
+// A loop box larger than the view would open on its top-left corner, which holds only its title: Expand
+// all and Fit start on the first card inside it instead, at a phone's width as on a desktop.
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`Expand all and Fit on a loop box larger than the view start on its first card, at ${width} px`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await open(page, '/lineage?mock&loops');
+		await page.getByRole('button', { name: 'Expand all' }).click();
+		await expect(page.locator(`.svelte-flow__node[data-id="folder:loop:${LOOP}"]`)).toBeVisible();
+		for (const fit of [false, true]) {
+			if (fit) await page.getByRole('button', { name: 'Fit view' }).click();
+			await page.waitForTimeout(800);
+			const anchor = await page.locator('.svelte-flow').getAttribute('data-fit-anchor');
+			expect(anchor, 'the view starts on a card inside the box').not.toMatch(/^folder:/);
+			const card = (await page.locator(`.svelte-flow__node[data-id="${anchor}"]`).boundingBox())!;
+			const pane = (await page.locator('.svelte-flow').boundingBox())!;
+			expect(card.x >= pane.x && card.x + card.width <= pane.x + pane.width && card.y >= pane.y && card.y + card.height <= pane.y + pane.height, `${anchor} is wholly in view`).toBe(true);
+		}
+	});
+}

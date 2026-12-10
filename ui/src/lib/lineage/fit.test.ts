@@ -32,6 +32,26 @@ describe('fitting a graph to the view', () => {
 		expect(v.x).toBe(0);
 	});
 
+	it('starts on the first card inside a box only along an axis where the box is larger than the view', () => {
+		const graph = { x: 0, y: 0, width: 3000, height: 3000 };
+		const inside = { x: 1040, y: 1400, width: 200, height: 60 };
+		const onScreen = (v: { zoom: number; x: number; y: number }, r: { x: number; y: number; width: number; height: number }) =>
+			[r.x * v.zoom + v.x, r.y * v.zoom + v.y, (r.x + r.width) * v.zoom + v.x, (r.y + r.height) * v.zoom + v.y];
+		// Too tall, narrow enough: the box stays centred across, and the view starts down at its first card.
+		const tall = { x: 1000, y: 1000, width: 600, height: 2000 };
+		const v = fitViewport(graph, 1000, 800, { minZoom: 1, focus: tall, inside });
+		const [left, top, right, bottom] = onScreen(v, inside);
+		expect([left >= ANCHOR_MARGIN, right <= 1000 - ANCHOR_MARGIN, top >= ANCHOR_MARGIN, bottom <= 800 - ANCHOR_MARGIN]).toEqual([true, true, true, true]);
+		const [boxLeft, , boxRight] = onScreen(v, tall);
+		expect([boxLeft, boxRight]).toEqual([200, 800]);
+		// Too wide, short enough: the box stays whole down the view, and the view starts across at its first card.
+		const wide = { x: 1000, y: 1000, width: 2000, height: 500 };
+		const w = fitViewport(graph, 1000, 800, { minZoom: 1, focus: wide, inside: { ...inside, y: 1200 } });
+		const [, boxTop, , boxBottom] = onScreen(w, wide);
+		expect([boxTop, boxBottom]).toEqual([150, 650]);
+		expect(onScreen(w, inside)[0]).toBeGreaterThanOrEqual(ANCHOR_MARGIN);
+	});
+
 	it('picks the largest box as the cluster, and none when there are only cards', () => {
 		const card = { x: 0, y: 0, width: 236, height: 61, box: false };
 		expect(largestBox([card, { x: 10, y: 10, width: 500, height: 400, box: true }, { x: 0, y: 0, width: 300, height: 300, box: true }])).toEqual({ x: 10, y: 10, width: 500, height: 400 });
