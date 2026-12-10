@@ -243,6 +243,11 @@ pub(crate) async fn job_group_key(
     Ok((transaction, key))
 }
 
+/// The ID of `run_id`'s claim, the one every run gets; its worker's events take their IDs from it.
+pub(crate) fn claim_id(run_id: Uuid) -> Uuid {
+    Uuid::new_v5(&run_id, b"run_claimed")
+}
+
 /// Publish ownership once its slots are reserved, then take its nodes in the order runs are claimed.
 pub(crate) async fn publish_claim(
     transaction: ControlTransaction,
@@ -250,7 +255,7 @@ pub(crate) async fn publish_claim(
 ) -> Result<(ControlTransaction, RunClaim), ControlError> {
     let (transaction, job_group_key) = job_group_key(transaction, &request).await?;
     let claim = RunClaim {
-        claim_id: Uuid::new_v5(&request.run_id, b"run_claimed"),
+        claim_id: claim_id(request.run_id),
         request,
         job_group_key,
     };

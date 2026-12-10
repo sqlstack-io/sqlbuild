@@ -12,7 +12,8 @@ use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT,
-    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
@@ -1023,6 +1024,9 @@ pub struct RunExecution {
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// Ended runs whose statements may still write nodes this run holds and hasn't started; it stops each before writing them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takeovers: Vec<Takeover>,
     /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upstream_outcomes: Vec<UpstreamOutcome>,
@@ -1115,6 +1119,23 @@ pub struct HeartbeatResponse {
     /// The run writes each of these once a later heartbeat no longer lists it.
     #[serde(default)]
     pub waiting_nodes: BTreeSet<String>,
+    /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takeovers: Vec<Takeover>,
+}
+
+/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Takeover {
+    pub run_id: Uuid,
+    pub node_keys: BTreeSet<String>,
+    /// The warehouse user its worker connected as, when it reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warehouse_user: Option<String>,
+    /// How many statements it sent without its run tag, which no warehouse search can find.
+    #[serde(default)]
+    pub untagged_statements: u32,
 }
 
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
@@ -1240,6 +1261,15 @@ pub enum RunChange {
     AuditFailuresIgnored {
         count: u32,
     },
+    /// The warehouse user the worker connected as, which a run taking over its nodes looks for its statements under; sent once, before any node starts.
+    WarehouseUser {
+        #[serde(deserialize_with = "crate::runs::_helpers::lifecycle::error_text::bounded_text")]
+        user: String,
+    },
+    /// How many statements the run has sent without its tag, after the warehouse rejected the tag; sent again as the count grows.
+    UntaggedStatements {
+        count: u32,
+    },
     /// What each lifecycle event sink delivered, counted when the worker's command closed; sent before `Finished`.
     SinkDeliveries {
         sinks: Vec<SinkDelivery>,
@@ -1277,6 +1307,8 @@ impl RunChange {
                 | Self::Planned { .. }
                 | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
+                | Self::WarehouseUser { .. }
+                | Self::UntaggedStatements { .. }
                 | Self::SinkDeliveries { .. }
                 | Self::NodesHeldBack { .. }
         )
@@ -1303,6 +1335,8 @@ impl RunChange {
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
+            Self::WarehouseUser { .. } => WAREHOUSE_USER_EVENT,
+            Self::UntaggedStatements { .. } => UNTAGGED_STATEMENTS_EVENT,
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
             Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }

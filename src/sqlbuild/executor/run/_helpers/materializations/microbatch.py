@@ -89,6 +89,10 @@ from sqlbuild.executor.run._helpers.execution.results import (
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.materializations.declared_keys import (
+    apply_model_declared_keys,
+    withdraw_model_declared_keys,
+)
 from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     promote_full_refresh_rebuild,
     relation_exists,
@@ -426,8 +430,7 @@ def execute_microbatch_entry(
     reconciliation: (
         tuple[MicrobatchLifecycleState, _MicrobatchHistoryContext, tuple[BatchWindow, ...]]
         | ModelExecutionResult
-    )
-    reconciliation = _run_microbatch_reconciliation(
+    ) = _run_microbatch_reconciliation(
         context=context,
         state=state,
         targets=targets,
@@ -601,7 +604,16 @@ def execute_microbatch_entry(
                     ),
                 ),
                 promoted_relation=targets.target_qualified,
-                warnings=state.warnings,
+                warnings=[
+                    *state.warnings,
+                    *withdraw_model_declared_keys(
+                        context=context,
+                        relation=(
+                            targets.target_qualified if full_refresh_relations is None else None
+                        ),
+                        statement_recorder=state.statement_recorder,
+                    ),
+                ],
                 audit_results=state.audit_results,
                 statement_recorder=state.statement_recorder,
             ),
@@ -618,6 +630,18 @@ def execute_microbatch_entry(
                 promotion_failure,
                 **_microbatch_result_fields(history=history_context, succeeded=True),
             )
+    state.warnings.extend(
+        apply_model_declared_keys(
+            context=context,
+            relation=(
+                targets.target_qualified
+                if full_refresh_relations is None
+                else full_refresh_relations.target_qualified
+            ),
+            audited_before_visible=False,
+            statement_recorder=state.statement_recorder,
+        )
+    )
     post_hook_outcome: PostHookPhaseOutcome = run_post_hook_phase(
         context=context,
         warnings=state.warnings,

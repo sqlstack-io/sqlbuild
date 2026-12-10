@@ -706,6 +706,8 @@ pub(crate) fn assemble_model_plan_entry<'py>(
     execution_limit_fields(model, &values, &entry)?;
     entry.set_item("unique_key", unique_key)?;
     entry.set_item("replace_key", replace_key)?;
+    entry.set_item("declared_primary_key", &request.declared_keys.0)?;
+    entry.set_item("declared_foreign_keys", &request.declared_keys.1)?;
     entry.set_item("merge_exclude_columns", merge_exclude)?;
     entry.set_item("table_type", table_type)?;
     storage_fields(request, &values, &entry)?;

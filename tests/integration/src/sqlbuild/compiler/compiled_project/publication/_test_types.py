@@ -1571,3 +1571,17 @@ class ForceCancelTestCase:
     expected_force_response: tuple[int, Any]
     # The run's status and reason once its worker stops, or the claims it still holds when refused.
     expected_end: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
+class LostRunTakeoverTestCase:
+    description: str
+    # The case of the `lost_run_takeover` DuckShop edge case that holds the node outcomes.
+    case: str
+    # What the warehouse answers when the next run looks for the lost run's statements.
+    answer: str
+    # Whether the next run's status reason names the lost run.
+    expected_reason_names_lost_run: bool
+    # The job the next run runs: the lost run's own, or one selecting only the model, which
+    # loads its source without selecting it.
+    next_job: str = "annual_orders_job"

@@ -1,6 +1,5 @@
 //! A worker owns only an API credential, never a control-store connection.
 
-use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -8,6 +7,7 @@ use uuid::Uuid;
 
 use crate::api::models::ControlClient;
 use crate::runs::models::RunExecution;
+use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 #[derive(Clone, Debug)]
 pub struct WorkerClient {
@@ -23,7 +23,9 @@ pub struct WorkerSession {
     pub execution: RunExecution,
     pub(crate) cancel_requested: Arc<AtomicBool>,
     /// The nodes other runs still held at the latest heartbeat.
-    pub(crate) waiting_nodes: Arc<Mutex<BTreeSet<String>>>,
+    pub(crate) waiting_nodes: Arc<WaitingNodes>,
+    /// The ended runs whose statements may still write nodes the run holds, by run, from its execution and heartbeats.
+    pub(crate) takeovers: Arc<KnownTakeovers>,
     /// Set once no heartbeat has reached the server for the grace period; the session is then also cancelled.
     pub(crate) control_lost: Arc<AtomicBool>,
     /// How long the worker keeps going without its server.

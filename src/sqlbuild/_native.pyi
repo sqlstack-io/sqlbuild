@@ -1906,6 +1906,11 @@ class WriteClaims:
     def wait(self) -> None: ...
     def release(self, node_keys: list[str]) -> None: ...
 
+class UntaggedStatements:
+    """Counts each statement a worker build sends without its tag, when called."""
+
+    def __call__(self) -> None: ...
+
 def declaration_site() -> tuple[str, int] | None: ...
 def build_orchestration_snapshot(
     project: CompiledProjectView,
@@ -14254,6 +14259,8 @@ class ModelPlanEntry(NativeRecord):
     unique_key: tuple[str, ...]
     replace_key: tuple[str, ...]
     merge_exclude_columns: tuple[str, ...]
+    declared_primary_key: tuple[str, ...]
+    declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
     snapshot_strategy: str | None
     updated_at_column: str | None
     check_columns: tuple[str, ...]
@@ -14352,6 +14359,8 @@ class ModelPlanEntry(NativeRecord):
         unique_key: tuple[str, ...] = ...,
         replace_key: tuple[str, ...] = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        declared_primary_key: tuple[str, ...] = ...,
+        declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
         snapshot_strategy: str | None = ...,
         updated_at_column: str | None = ...,
         check_columns: tuple[str, ...] = ...,

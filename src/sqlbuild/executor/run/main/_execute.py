@@ -43,6 +43,7 @@ from sqlbuild.executor.run._helpers.execution.table_targets import resolve_table
 from sqlbuild.executor.run._helpers.materializations.custom import (
     execute_custom_entry as execute_custom_entry,
 )
+from sqlbuild.executor.run._helpers.materializations.declared_keys import apply_model_declared_keys
 from sqlbuild.executor.run._helpers.materializations.dynamic import (
     execute_dynamic_entry as execute_dynamic_entry,
 )
@@ -230,7 +231,6 @@ def _staged_lifecycle(
     warnings: list[str] = state.warnings
     audit_results: list[AuditExecutionResult] = state.audit_results
     statement_recorder: StatementRecorder = state.statement_recorder
-    hook_results: list[HookExecutionResult] = state.hook_results
     try:
         with diagnostics_context(
             sqlbuild_phase="materialize", sqlbuild_action_name="create_staging"
@@ -250,7 +250,7 @@ def _staged_lifecycle(
             warnings=warnings,
             audit_results=audit_results,
             statement_recorder=statement_recorder,
-            hook_results=hook_results,
+            hook_results=state.hook_results,
         )
 
     if entry.type_enforcement and declared_columns:
@@ -314,7 +314,7 @@ def _staged_lifecycle(
             warnings=warnings,
             audit_results=audit_results,
             statement_recorder=statement_recorder,
-            hook_results=hook_results,
+            hook_results=state.hook_results,
         )
 
     if (
@@ -373,11 +373,19 @@ def _staged_lifecycle(
             statement_recorder=statement_recorder,
         )
 
+    warnings.extend(
+        apply_model_declared_keys(
+            context=context,
+            relation=target_qualified,
+            audited_before_visible=True,
+            statement_recorder=statement_recorder,
+        )
+    )
     post_hook_outcome: PostHookPhaseOutcome = run_post_hook_phase(
         context=context,
         warnings=warnings,
         audit_results=audit_results,
-        hook_results=hook_results,
+        hook_results=state.hook_results,
         statement_recorder=statement_recorder,
         promoted_relation=target_qualified,
     )
@@ -389,7 +397,7 @@ def _staged_lifecycle(
             warnings=warnings,
             audit_results=audit_results,
             statement_recorder=statement_recorder,
-            hook_results=hook_results,
+            hook_results=state.hook_results,
             promoted_relation=target_qualified,
         )
 
@@ -490,6 +498,14 @@ def _immediate_lifecycle(
             hook_results=hook_results,
         )
 
+    warnings.extend(
+        apply_model_declared_keys(
+            context=context,
+            relation=target_qualified,
+            audited_before_visible=False,
+            statement_recorder=statement_recorder,
+        )
+    )
     post_hook_outcome: PostHookPhaseOutcome = run_post_hook_phase(
         context=context,
         warnings=warnings,

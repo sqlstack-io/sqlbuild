@@ -48,6 +48,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    FOREIGN_KEY_NAME_PREFIX,
     NULL_SAFE_KEY_MATCH,
     UNRECORDED_PRINCIPAL,
 )
@@ -66,6 +67,7 @@ from sqlbuild.adapter.contract.main.same_view_definition import same_view_defini
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
+    DeclaredTableKeys,
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
@@ -126,6 +128,7 @@ from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nu
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.bigquery._helpers.clone_refusal import is_bigquery_clone_refusal
+from sqlbuild.adapters.bigquery._helpers.declared_keys import declared_key_actions
 from sqlbuild.adapters.bigquery._helpers.grants import (
     bigquery_relation_grants,
     render_bigquery_view_grants,
@@ -813,6 +816,12 @@ class BigQueryAdapter(
         destination: str,
         statement_recorder: StatementRecorder,
     ) -> None:
+        self._drop_keys_blocking(
+            connection=connection,
+            relation=origin,
+            column=None,
+            statement_recorder=statement_recorder,
+        )
         statements: tuple[str, ...] = self.render_rename(origin=origin, destination=destination)
         statement_recorder.record_many(statements)
         stmt: str
@@ -891,6 +900,12 @@ class BigQueryAdapter(
         new_name: str,
         statement_recorder: StatementRecorder,
     ) -> None:
+        self._drop_keys_blocking(
+            connection=connection,
+            relation=destination,
+            column=old_name,
+            statement_recorder=statement_recorder,
+        )
         statements: tuple[str, ...] = self.render_rename_column(
             destination=destination, old_name=old_name, new_name=new_name
         )
@@ -2554,6 +2569,130 @@ class BigQueryAdapter(
 
         table: Any = connection.client.get_table(self._strip_identifier_quotes(relation))
         return tuple(self._column_info_from_schema_field(field) for field in table.schema)
+
+    def supports_declared_keys(self) -> bool:
+        return True
+
+    def apply_declared_keys(
+        self,
+        *,
+        connection: _BigQueryConnection,
+        destination: str,
+        keys: DeclaredTableKeys,
+        statement_recorder: StatementRecorder,
+    ) -> tuple[str, ...]:
+        """Alter live keys to `keys` in one rate-limit-friendly statement, else key by key."""
+
+        try:
+            constraints: Any = self._table_constraints(connection=connection, relation=destination)
+        except Exception as error:
+            return (f"keys not written: can't read the table's keys: {error}",)
+        actions: tuple[tuple[str, str], ...] = declared_key_actions(
+            keys=keys,
+            live_primary=self._primary_key_columns(constraints),
+            live_foreign=frozenset(key.name for key in self._foreign_keys(constraints)),
+        )
+        if not actions:
+            return ()
+        if self._alter_keys(
+            connection=connection,
+            destination=destination,
+            actions=tuple(action for _, action in actions),
+            statement_recorder=statement_recorder,
+        ):
+            return ()
+        refusals: list[str] = []
+        for what, action in actions:
+            try:
+                self._alter_keys(
+                    connection=connection,
+                    destination=destination,
+                    actions=(action,),
+                    statement_recorder=statement_recorder,
+                    raise_refusal=True,
+                )
+            except AdapterUserError as error:
+                refusals.append(f"{what} not written: {error.message}")
+        return tuple(refusals)
+
+    def _alter_keys(
+        self,
+        *,
+        connection: _BigQueryConnection,
+        destination: str,
+        actions: tuple[str, ...],
+        statement_recorder: StatementRecorder,
+        raise_refusal: bool = False,
+    ) -> bool:
+        """Run `actions` as one ALTER TABLE; whether BigQuery accepted it."""
+
+        statement: str = f"ALTER TABLE {destination} " + ", ".join(actions)
+        statement_recorder.record(statement)
+        try:
+            self.execute(connection=connection, sql=statement)
+        except AdapterUserError:
+            if raise_refusal:
+                raise
+            return False
+        return True
+
+    def _table_constraints(self, *, connection: _BigQueryConnection, relation: str) -> Any:
+        return connection.client.get_table(
+            self._strip_identifier_quotes(relation)
+        ).table_constraints
+
+    @staticmethod
+    def _primary_key_columns(constraints: Any) -> tuple[str, ...]:
+        primary: Any = None if constraints is None else constraints.primary_key
+        return () if primary is None else tuple(primary.columns)
+
+    @staticmethod
+    def _foreign_keys(constraints: Any) -> tuple[Any, ...]:
+        return () if constraints is None else tuple(constraints.foreign_keys or ())
+
+    @staticmethod
+    def _uses_column(*, key: Any, column: str) -> bool:
+        """Whether SQLBuild's foreign key `key` has `column` among its own columns."""
+
+        return key.name.startswith(FOREIGN_KEY_NAME_PREFIX) and any(
+            reference.referencing_column.casefold() == column.casefold()
+            for reference in key.column_references
+        )
+
+    def _drop_keys_blocking(
+        self,
+        *,
+        connection: _BigQueryConnection,
+        relation: str,
+        column: str | None,
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Drop the PK and SQLBuild FKs over `column` a rename can't keep; next build re-adds."""
+
+        from google.api_core.exceptions import NotFound
+
+        try:
+            constraints: Any = self._table_constraints(connection=connection, relation=relation)
+        except NotFound:
+            return
+        primary: tuple[str, ...] = self._primary_key_columns(constraints)
+        actions: list[str] = [
+            f"DROP CONSTRAINT IF EXISTS {key.name}"
+            for key in self._foreign_keys(constraints)
+            if column is not None and self._uses_column(key=key, column=column)
+        ]
+        if primary and (
+            column is None or column.casefold() in {name.casefold() for name in primary}
+        ):
+            actions.append("DROP PRIMARY KEY IF EXISTS")
+        if actions:
+            self._alter_keys(
+                connection=connection,
+                destination=self._quote_identifier_path(relation),
+                actions=tuple(actions),
+                statement_recorder=statement_recorder,
+                raise_refusal=True,
+            )
 
     def query_column_names(self, *, connection: Any, sql: str) -> tuple[str, ...]:
         cursor: Any = self.execute(

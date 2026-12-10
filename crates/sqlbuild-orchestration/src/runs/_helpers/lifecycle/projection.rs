@@ -72,6 +72,8 @@ pub(crate) async fn project_run_state(
         | RunChange::Compiled { .. }
         | RunChange::ClaimsReleased { .. }
         | RunChange::SinkDeliveries { .. }
+        | RunChange::WarehouseUser { .. }
+        | RunChange::UntaggedStatements { .. }
         | RunChange::NodesHeldBack { .. } => {}
         RunChange::NodeStarted { .. } | RunChange::NodeFinished { .. } => {
             return project_node(transaction, (request, &state.node_counts_json), cursor).await;

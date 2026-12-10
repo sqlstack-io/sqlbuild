@@ -248,6 +248,7 @@ pub(crate) fn finished_record<'py>(
             columns: schema.columns.clone(),
             audits: schema.audits.clone(),
             dynamic_columns: schema.dynamic_columns.clone(),
+            keys: schema.keys.clone(),
         },
     });
     let authored: Arc<str> = authored_query_sql.clone();
