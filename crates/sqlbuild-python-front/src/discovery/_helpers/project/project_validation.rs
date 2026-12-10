@@ -3,6 +3,7 @@
 use crate::compile_driver::main::reject_invalid_loaders::reject_invalid_loaders;
 use crate::compile_driver::main::reject_invalid_loads::reject_invalid_loads;
 use crate::compile_driver::main::reject_unknown_job_warehouses::reject_unknown_job_warehouses;
+use crate::compile_driver::main::reject_unknown_targets::reject_unknown_targets;
 use crate::compile_driver::models::ProjectConfiguration;
 use crate::discovery::main::project::project_facts::project_facts;
 use crate::discovery::main::project::validation_error::validation_error;
@@ -48,6 +49,7 @@ pub(crate) fn validate_discovered_project_inputs(
         facts.orchestration = inventory.names();
     }
     validate_project_inputs(&facts).map_err(|failure| validation_error(py, failure))?;
+    reject_unknown_targets(&inputs, inventory.as_ref())?;
     let Some(inventory) = inventory else {
         return Ok(());
     };

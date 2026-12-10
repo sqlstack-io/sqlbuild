@@ -26,6 +26,7 @@ def check(
     group: str | None = None,
     description: str | None = None,
     meta: dict[str, object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
     """Mark a Python function as a SQLBuild check."""
 
@@ -37,6 +38,7 @@ def check(
         group=group,
         description=description,
         meta=meta,
+        targets=targets,
     )
 
 

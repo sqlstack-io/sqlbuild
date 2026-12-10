@@ -12,3 +12,11 @@ pub(crate) const SCENARIO_SNAPSHOTS_DIR: &str = "tests/_scenario_snapshots";
 pub(crate) const WRITE_STRATEGY_KEY: &str = "write_strategy";
 /// The `@loader` options that shape SQLLoad's cursor window, which only a loader SQLLoad runs gets.
 pub(crate) const ENGINE_WINDOW_KEYS: [&str; 3] = ["cursor_start", "lookback", "timezone"];
+/// The discovered-input field holding each kind of Python node that may declare `targets`, and the decorator naming it.
+pub(crate) const TARGETED_NODE_FIELDS: [(&str, &str); 5] = [
+    ("loader_functions", "loader"),
+    ("asset_functions", "asset"),
+    ("for_each_assets", "asset"),
+    ("check_functions", "check"),
+    ("discover_functions", "discover"),
+];

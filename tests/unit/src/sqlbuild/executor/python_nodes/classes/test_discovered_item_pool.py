@@ -20,6 +20,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     ItemPoolCapTestCase,
     ItemPoolFailureTestCase,
     ItemPoolIgnoredCancelTestCase,
+    ItemPoolLoneAssetTestCase,
     ItemPoolMidSubmitTestCase,
     ItemPoolOrderTestCase,
     ItemPoolPlaceholderTestCase,
@@ -103,6 +104,15 @@ _PATHS: tuple[Callable[..., tuple[PythonNodeExecutionResult, ...]], ...] = (
             expected_connections=5,
             expected_most_at_once=5,
         ),
+        ItemPoolCapTestCase(
+            description="plain assets share concurrency beside a set's own cap",
+            items=tuple((f"fulfil[{index}]", "plan", 2) for index in range(4)),
+            plain=("export_a", "export_b", "export_c", "export_d"),
+            concurrency=2,
+            meet=4,
+            expected_connections=4,
+            expected_most_at_once=4,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -111,19 +121,19 @@ def test_given_ready_items_when_running_then_the_cap_is_reached_and_never_exceed
 ) -> None:
     for run_path in _PATHS:
         barrier: threading.Barrier = threading.Barrier(test_case.meet)
-        probe: ItemProbe = ItemProbe(
-            actions={name: partial(meet_at, barrier) for name, _, _ in test_case.items}
-        )
+        names: tuple[str, ...] = (*(name for name, _, _ in test_case.items), *test_case.plain)
+        probe: ItemProbe = ItemProbe(actions={name: partial(meet_at, barrier) for name in names})
         adapter: ItemPoolTestAdapter = ItemPoolTestAdapter()
         graph: PythonNodeGraph = item_graph(
-            tuple((name, set_name, limit, ()) for name, set_name, limit in test_case.items)
+            tuple((name, set_name, limit, ()) for name, set_name, limit in test_case.items),
+            plain=test_case.plain,
         )
 
         results: tuple[PythonNodeExecutionResult, ...] = run_path(
-            graph=graph, adapter=adapter, probe=probe
+            graph=graph, adapter=adapter, probe=probe, concurrency=test_case.concurrency
         )
 
-        assert [result.error_message for result in results] == [None] * len(test_case.items)
+        assert [result.error_message for result in results] == [None] * len(names)
         assert (adapter.connections, probe.most_at_once) == (
             test_case.expected_connections,
             test_case.expected_most_at_once,
@@ -234,6 +244,34 @@ def test_given_no_parallelism_when_running_then_items_run_one_by_one_on_the_call
             1,
         )
         assert probe.seen_before["c"] == frozenset({"a", "b"})
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ItemPoolLoneAssetTestCase(
+            description="one ready asset at concurrency 4",
+            concurrency=4,
+            expected_connections=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_one_ready_plain_asset_when_the_read_side_dispatches_then_it_opens_no_connection(
+    test_case: ItemPoolLoneAssetTestCase,
+) -> None:
+    probe: ItemProbe = ItemProbe()
+    adapter: ItemPoolTestAdapter = ItemPoolTestAdapter()
+
+    _ = run_read_side(
+        graph=item_graph((), plain=("export_a",)),
+        adapter=adapter,
+        probe=probe,
+        concurrency=test_case.concurrency,
+    )
+
+    assert adapter.connections == test_case.expected_connections
+    assert probe.threads == {threading.get_ident()}
 
 
 @pytest.mark.parametrize(

@@ -76,7 +76,14 @@ test('Run while the location still plans asks first, then starts a run that plan
 	// The location's answer never reaches the page, so the plan stays under way however quickly the location finishes it.
 	await page.route(/\/plans\/[^/]+\/summary$/, async (route) => {
 		const response = await route.fetch();
-		await route.fulfill({ response, body: JSON.stringify({ ...(await response.json()), outcome: null }) });
+		const summary = await response.json().catch((error: Error) => {
+			// The plan never finishes here, so it keeps asking after the page moves on to the run, and closing the page at
+			// the end disposes the answer it is still reading. Only that is expected; any other failure fails the test.
+			const left = !new URL(page.url()).pathname.endsWith('/plan');
+			if (left && error.message.includes('Response has been disposed')) return null;
+			throw error;
+		});
+		if (summary) await route.fulfill({ response, body: JSON.stringify({ ...summary, outcome: null }) });
 	});
 	await page.goto(`${server.uiUrl}/plan?cmd=${encodeURIComponent('sqb build --select raw_orders stg_orders')}`);
 	await expect(page.getByTestId('plan-loading')).toBeVisible({ timeout: 60_000 });

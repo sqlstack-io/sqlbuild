@@ -1,9 +1,9 @@
 pub mod checked_set;
 pub mod discover_for_publication;
 pub mod for_each_assets;
-pub mod publish_only_placeholders;
 pub mod published_sets;
 pub mod record_tag_failures;
+pub mod refuse_publish_only_placeholders;
 pub mod register_discover_runner;
 pub mod set_discovery_source;
 pub mod used_discovered_sets;

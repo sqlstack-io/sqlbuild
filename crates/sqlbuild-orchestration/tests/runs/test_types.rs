@@ -571,6 +571,8 @@ pub(crate) struct JobSubsetTestCase {
     pub(crate) exclude: &'static [&'static str],
     /// The frozen selection, or `None` when the request is refused as invalid.
     pub(crate) expected_selection: Option<&'static [&'static str]>,
+    /// The refusal's message; `None` when the request is accepted.
+    pub(crate) expected_refusal: Option<&'static str>,
 }
 
 /// A rerun of an ad-hoc build that pinned `nightly` to orders and inventory and `weekly` to inventory.

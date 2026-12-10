@@ -468,7 +468,8 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let plan_output: Bound<'py, PyAny> = ordered_plan(&plan_output, &waits)?;
     let worker: Option<&WorkerBuild> = context.worker.as_deref();
     let upstream = worker.map_or(&[][..], WorkerBuild::upstream_outcomes);
-    let python = Some((&lifecycle.graph, &loader_gates));
+    let target: Option<String> = context.get("effective_target_name")?.extract()?;
+    let python = Some((&lifecycle.graph, &loader_gates, target.as_deref()));
     let mut built: BuildVerdicts = BuildVerdicts::build(&plan_output, python, upstream)?;
     built.kept = KeptOutputs::new(&plan_output, (&adapter, &connection_config))?;
     let verdicts: Bound<'py, BuildVerdicts> = Bound::new(py, built)?;

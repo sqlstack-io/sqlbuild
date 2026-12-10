@@ -1,4 +1,4 @@
-"""What a node the build does not run reports."""
+"""What a node the build does not run reports, and how its lifecycle records the skip."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from sqlbuild._native import (
     CompiledObjectKey,
     CompiledResourceType,
+    SkipOrigin,
     SourceEntry,
 )
 from sqlbuild.executor.build._helpers.load_node import skipped_build_load_result
@@ -19,6 +20,9 @@ from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.types import ExecutionStatus
+from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 
 def skipped_node_result(
@@ -61,3 +65,23 @@ def skipped_node_result(
         if (load := indexes.source_load_entries_by_key.get(key)) is not None:
             return skipped_load_result(source=source_map[load.name], reason=reason)
     return None
+
+
+def record_skip(
+    *,
+    lifecycle: ResourceAttemptLifecycle,
+    key: CompiledObjectKey,
+    result: object,
+    cause: SkipOrigin | None,
+) -> None:
+    """Record `result`'s skip; a load skipped with no upstream skipped itself and has no cause."""
+
+    own: bool = (
+        key.resource_type == CompiledResourceType.SOURCE
+        and getattr(result, "skipped_because_of", None) is None
+    )
+    lifecycle.skipped(
+        skip_code="explicit" if own else "scheduler",
+        skip_mode=getattr(getattr(result, "skip_mode", None), "value", None),
+        cause=None if own else cause,
+    )
