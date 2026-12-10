@@ -76,10 +76,11 @@ def planned_identities(capture: Path) -> dict[str, dict[str, str]]:
     """Each planned model's and seed's fingerprint fields and `--changed` version hash, by node key.
 
     A model's `--changed` version hash is its local identity hash: the query fingerprint and the
-    identity metadata without the declared columns, which change detection adds back. A plan of a
-    project never built records no query fingerprint, so it is computed as the planner does.
+    identity metadata as the planner's version identity reads it, without the declared columns and
+    comments that change detection compares on their own. A plan of a project never built records
+    no query fingerprint, so it is computed as the planner does.
     """
-    from sqlbuild._native import compute_query_hash
+    from sqlbuild._native import compute_query_hash, version_identity_metadata_payload
 
     document: dict[str, Any] = json.loads(capture.read_text())
     shared: dict[str, Any] = document["__shared_nodes__"]
@@ -113,8 +114,7 @@ def planned_identities(capture: Path) -> dict[str, dict[str, str]]:
             definition_hash: str = str(resolved(value.get("fingerprint_definition_hash")) or "")
             if kind == "model" and not definition_hash:
                 definition_hash = compute_query_hash(query_sql=definition, dialect=DIALECT)
-            identity: dict[str, Any] = json.loads(metadata_json)
-            identity.pop("declared_columns_hash", None)
+            identity: dict[str, Any] = version_identity_metadata_payload(metadata_json)
             local: str = hashlib.sha256(
                 f"{definition_hash}\n{canonical(identity)}".encode()
             ).hexdigest()

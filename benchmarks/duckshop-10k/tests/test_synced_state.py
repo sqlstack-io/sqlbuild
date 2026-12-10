@@ -15,7 +15,9 @@ sys.path.insert(0, str(HERE))
 
 from synced_state import inputs, mirror_batches, planned_identities  # noqa: E402
 
-_METADATA: str = '{"declared_columns_hash":"columns","model_name":"orders"}'
+_METADATA: str = (
+    '{"comments_hash":"comments","declared_columns_hash":"columns","model_name":"orders"}'
+)
 
 NODES: dict[str, dict[str, Any]] = {
     "seed:countries": {"deps": [], "columns": [{"name": "code", "type": "VARCHAR"}]},
@@ -58,7 +60,7 @@ IDENTITIES: dict[str, dict[str, str]] = {
 }
 
 
-def test_given_a_capture_when_reading_identities_then_a_model_hashes_metadata_without_its_columns(
+def test_given_a_capture_when_reading_identities_then_a_model_hashes_only_its_version_identity(
     tmp_path: Path,
 ) -> None:
     capture: Path = tmp_path / "001-plan_output.json"
