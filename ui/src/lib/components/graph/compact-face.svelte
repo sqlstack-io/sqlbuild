@@ -10,14 +10,15 @@
 	// the card's state, then the part of its name that tells it apart from the other cards in its box
 	// (`siblingTails`), the full name on hover; zoomed out further, the dot alone. The card keeps its size
 	// and layout, so edges don't move. Sizes are on screen: the canvas's --sb-title-unzoom undoes the zoom.
-	let { id, title, tone, kind, badge, running = false }: { id: string; title: string; tone: string; kind: 'asset' | 'job' | 'group'; badge?: number; running?: boolean } = $props();
+	// `more`, on a card standing for several folders, is how many follow the first: the pill keeps ` +2` after its name.
+	let { id, title, tone, kind, badge, running = false, more = 0 }: { id: string; title: string; tone: string; kind: 'asset' | 'job' | 'group'; badge?: number; running?: boolean; more?: number } = $props();
 
 	const tails = getContext<CompactTails | undefined>(COMPACT_TAILS);
 	const tail = $derived(tails?.tail(id) ?? title);
 	// Only a discovered step drops the prefix it shares with its siblings; other names lose their end.
 	const lead = $derived(discoveredStep(id) ? (tails?.lead(id) ?? 0) : 0);
 	/** The name's size on screen, fitted at the pill stage's lowest zoom; measured again once its font has loaded. */
-	const fit = $derived((void fonts.ready, void fonts.version, pillFit(tail, lead, measureCompact)));
+	const fit = $derived((void fonts.ready, void fonts.version, pillFit(tail, lead, measureCompact, more ? ` +${more}` : '')));
 	/** The badge's size on screen. */
 	const BADGE_PX = 9;
 </script>

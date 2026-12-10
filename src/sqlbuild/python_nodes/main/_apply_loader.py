@@ -24,6 +24,7 @@ def apply_loader(
     destination: str | None = None,
     columns: Sequence[LoaderColumnSpec | SourceColumnEntry] = (),
     description: str | None = None,
+    targets: Sequence[str] = (),
     settings: Mapping[str, object] | None = None,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild loader metadata, with SQLLoad's table options as `settings`, to a function."""
@@ -41,6 +42,7 @@ def apply_loader(
             destination=destination,
             columns=normalize_columns(columns),
             description=resolve_description(function=inner, description=description),
+            targets=tuple(targets),
             settings=dict(settings or {}),
         )
         return attach_definition(

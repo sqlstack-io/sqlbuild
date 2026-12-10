@@ -11,6 +11,7 @@ Online: https://sqlbuild.com/docs/concepts/python-nodes/overview/
 - The `python/nodes/` folder
 - The SQL boundary
 - Decorators and identity
+- Running a node on some targets only
 - Runtime context
 - Returns, skips, and result persistence
 - Selection and lifecycle
@@ -99,6 +100,31 @@ All Python node decorators accept `name` (default: function name), `depends_on` 
 Every Python node is fingerprinted by its source, decorator config, and first-party transitive
 imports so `sqb plan` surfaces code diffs. Because external inputs are unobserved, runtime skipping
 is controlled by the node via `ctx.skip()` ([Planning](../planning.md#python-nodes)).
+
+## Running a node on some targets only
+
+Pass `targets` to `@asset`, `@check`, `@loader` or `@discover` to name the only targets a node
+exists on. On any other target its code never runs, and the plan says so.
+
+```python
+@asset(targets=["prod"], depends_on=model("orders"))
+def push_to_crm(ctx: AssetContext) -> None:
+    """Push orders to the CRM."""
+```
+
+```text
+$ sqb plan --target dev
+  push_to_crm   asset · not on this target (only prod)
+```
+
+- Each name must be a target the project defines. An unknown name fails compile with D011, naming
+  the node and the name, on every target.
+- On another target the node is skipped, and its dependents skip as they do after a `"hard"`
+  [skip](#returns-skips-and-result-persistence).
+- A `for_each` asset applies its `targets` to every item. Without its own `targets`, it takes its
+  `@discover` function's, and naming a target the function is not on fails compile.
+- Use `ctx.skip()` for what only the code can decide at run time, such as finding no new files.
+- SQL models have no `targets`. Jobs have their own; see [Jobs](../orchestration/jobs.md).
 
 ## Runtime context
 

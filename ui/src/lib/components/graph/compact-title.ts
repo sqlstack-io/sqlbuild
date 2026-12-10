@@ -29,9 +29,10 @@ export function pillFont(text: string, room: number, measure: Measure): number {
 /**
  * `text` as it fits `room` at `font`: whole; else, with a shared `lead` (a discovered step's),
  * cut inside the lead so the distinct rest stays whole, then the rest's end; else its end cut,
- * keeping its start.
+ * keeping its start. A `suffix`, such as a loop card's `+2`, is kept whole after the text.
  */
-export function pillText(text: string, font: number, room: number, measure: Measure, lead = 0, weight: number = PILL.weight): string {
+export function pillText(text: string, font: number, room: number, measure: Measure, lead = 0, weight: number = PILL.weight, suffix = ''): string {
+	if (suffix) return pillText(text, font, room - measure(suffix, font, weight), measure, lead, weight) + suffix;
 	const fits = (t: string) => measure(t, font, weight) <= room;
 	if (fits(text)) return text;
 	const endCut = (t: string, before = '') => {
@@ -53,10 +54,10 @@ export function pillText(text: string, font: number, room: number, measure: Meas
 }
 
 /** A pill name's fit at the pill stage's lowest zoom, where the card is narrowest. */
-export function pillFit(text: string, lead: number, measure: Measure): { px: number; text: string } {
+export function pillFit(text: string, lead: number, measure: Measure, suffix = ''): { px: number; text: string } {
 	const room = pillRoom(PILL_ZOOM);
-	const px = pillFont(text, room, measure);
-	return { px, text: pillText(text, px, room, measure, lead) };
+	const px = pillFont(text + suffix, room, measure);
+	return { px, text: pillText(text, px, room, measure, lead, PILL.weight, suffix) };
 }
 
 /** A name-only card's name size in canvas px at `zoom`, rounded up to half a px so a fit at it holds on screen. */

@@ -522,6 +522,10 @@ pub(crate) fn python_entry_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Boun
     if !changes.is_empty() {
         item.set_item("wait_changes", changes)?;
     }
+    let skip_reason: Option<String> = native_field(entry, "skip_reason")?.extract()?;
+    if let Some(skip_reason) = skip_reason {
+        item.set_item("skip_reason", skip_reason)?;
+    }
     Ok(item.into_any())
 }
 

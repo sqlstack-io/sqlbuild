@@ -57,6 +57,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
+use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_names::python_node_names;
@@ -430,8 +431,11 @@ fn run_checks<'py>(
         &host_entry(py, ExecutorHost::IngressCallbacks)?,
         &[("use_color", native_field(invocation, "use_color")?)],
     )?;
-    let verdicts: Bound<'py, BuildVerdicts> =
-        Bound::new(py, BuildVerdicts::python_only(&prepared.python_graph)?)?;
+    let target: Option<String> = pipeline_target(&prepared.pipeline)?;
+    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
+        py,
+        BuildVerdicts::python_only(&prepared.python_graph, target.as_deref())?,
+    )?;
     let ingress: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::ExecuteIngressPythonLoaderNodes)?,
         &[

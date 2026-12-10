@@ -121,7 +121,7 @@ test("a group plan's Graph view draws its members with their waits, and a member
 	await page.screenshot({ path: test.info().outputPath('group-plan-graph.png') });
 });
 
-test('a member the narrowing leaves nothing of is not shown', async ({ page }) => {
+test('a member the narrowing leaves nothing of is not shown, and the narrowed group keeps Run off', async ({ page }) => {
 	test.setTimeout(180_000);
 	// The order count reads nothing the narrowing keeps, so its job is left out; the seed both others read stays.
 	await openPlan(page, 'sqb build --select job_group:plan_job_group,+plan_orders');
@@ -129,7 +129,9 @@ test('a member the narrowing leaves nothing of is not shown', async ({ page }) =
 	expect(await stages(page)).toEqual([['Stage 1', ['plan_orders_job', 'plan_refunds_job']]]);
 	await members(page).filter({ hasText: 'plan_orders_job' }).click();
 	await expect(page.getByRole('link', { name: 'plan_orders' })).toBeVisible();
-	await expect(run(page)).toBeEnabled();
+	// A group run always runs the whole group, so the server refuses this one.
+	await expect(run(page)).toBeDisabled();
+	await expect(page.locator('.foot .why')).toHaveText('A job group cannot be narrowed; run the whole group, or narrow one of its jobs');
 });
 
 test("members that can't be planned say why in their place and hold Run back, naming them", async ({ page }) => {
