@@ -19,52 +19,15 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::copy_count::take_copies;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{close_test_store, in_own_process, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
-/// Set in the child process that runs the measurement alone, so no other test's copies show in its counts.
-const CHILD_VARIABLE: &str = "SQLBUILD_TEST_REPUBLISH_LOAD_CHILD";
-/// Marks the child's measurement on its standard output.
-const MEASUREMENT_MARKER: &str = "republish-load-measurement: ";
 /// Concurrent readers of the node states while the republish lands.
 const READERS: usize = 4;
 
 /// The republish measured in a child process running only `test`, a test's full path; `None` without PostgreSQL.
 pub(crate) fn measured_in_own_process(test: &str, nodes: usize) -> Option<RepublishLoad> {
-    let None = std::env::var_os(CHILD_VARIABLE) else {
-        return measured_here(nodes);
-    };
-    std::env::var_os("SQLBUILD_TEST_CONTROL_POSTGRES_URL")?;
-    let name = test.split_once("::").map_or(test, |(_, path)| path);
-    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args([name, "--exact", "--nocapture", "--test-threads", "1"])
-        .env(CHILD_VARIABLE, "1")
-        .output()
-        .expect("run the measurement alone");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success(),
-        "the measurement failed: {stdout}{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let line = stdout
-        .lines()
-        .find_map(|line| {
-            line.split_once(MEASUREMENT_MARKER)
-                .map(|(_, measured)| measured)
-        })
-        .expect("the child reports its measurement");
-    Some(serde_json::from_str(line).expect("measurement"))
-}
-
-/// The measurement in this process, also written to standard output for the parent.
-fn measured_here(nodes: usize) -> Option<RepublishLoad> {
-    let measured = run(republish_under_load(nodes))?;
-    println!(
-        "{MEASUREMENT_MARKER}{}",
-        serde_json::to_string(&measured).expect("measurement JSON")
-    );
-    Some(measured)
+    in_own_process(test, || run(republish_under_load(nodes)))
 }
 
 /// Publish a project of `nodes` models while its node states are watched, then republish every definition changed while `/livez` and node-state reads keep coming, counting the whole-snapshot copies the republish makes.

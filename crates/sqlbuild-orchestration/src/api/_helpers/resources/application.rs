@@ -13,6 +13,7 @@ use crate::api::_helpers::resources::request_ids::identify_request;
 use crate::api::_helpers::resources::router::router;
 use crate::api::_helpers::resources::server_errors::generic_server_errors;
 use crate::api::_helpers::resources::server_health::health_routes;
+use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::{UI_ASSETS, serve_ui};
 use crate::api::models::{ChangeFeed, DevelopmentScope, ServerFacts};
 use crate::health::models::ServerHealth;
@@ -20,7 +21,7 @@ use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use crate::store::models::{ChangeMessage, ControlStore};
 
-/// Every API route over `store`, with the change feed, node states, run handoff and server facts.
+/// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit.
 pub(crate) fn application_router(
     store: &ControlStore,
     (sender, stopped): (broadcast::Sender<ChangeMessage>, watch::Receiver<bool>),
@@ -31,6 +32,10 @@ pub(crate) fn application_router(
     router(store, feed.clone())
         .merge(health_routes())
         .merge(authentication_routes.layer(Extension(feed)))
+        .route_layer(middleware::from_fn_with_state(
+            facts.slow_request,
+            time_request,
+        ))
         .layer(Extension(facts.health.clone()))
         .layer(Extension(node_states))
         .layer(Extension(Arc::new(images)))

@@ -118,5 +118,11 @@ async fn authenticate(
     request
         .extensions_mut()
         .insert(AuthenticatedPerson(principal_id, None));
+    crate::health::main::note_request::note_request(|timings| {
+        *timings
+            .person_id
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(principal_id);
+    });
     Ok(next.run(request).await)
 }

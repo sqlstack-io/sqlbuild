@@ -70,6 +70,13 @@ pub(super) struct DecodeBudgetTestCase {
     pub(super) expected_wait: (bool, usize),
 }
 
+pub(super) struct WarmedSnapshotTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// Whether the publication's snapshot was decoded before anyone read it, and whether `current_snapshot` then finished while every MiB of the budget was held elsewhere.
+    pub(super) expected_reads: (bool, bool),
+}
+
 /// A location's three snapshots, all published long ago, with one run on the first; which keep their file copies.
 #[derive(Debug)]
 pub(super) struct SnapshotFilesKeptTestCase {

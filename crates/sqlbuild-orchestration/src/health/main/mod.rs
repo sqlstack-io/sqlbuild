@@ -1,3 +1,4 @@
+pub(in crate::health) mod _log_slow_request;
 pub mod control_cause;
 pub mod control_outage;
 pub mod control_target;
@@ -5,8 +6,10 @@ pub mod failing_forwarding;
 pub mod health_report;
 pub mod log_cause;
 pub(crate) mod log_read_timeout;
+pub(crate) mod note_request;
 pub(crate) mod note_session_cut_off;
 pub mod probe_control_database;
 pub mod read_health_details;
 pub(crate) mod return_session_cut_offs;
 pub(crate) mod take_session_cut_offs;
+pub(crate) mod within_request;
