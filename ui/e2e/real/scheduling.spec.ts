@@ -6,6 +6,7 @@ import { RealServer } from './server';
 // code default. A sensor that fails until the test's gate file exists shows its failed tick, has its event
 // skipped from the UI, and starts over once it works. A schedule turned on in the UI stays on when the job's code is
 // republished, and Reset to code then pauses it. The sensor injects a provider, which lists the sensor as using it.
+// A sensor watching the checks of a folder of models counts them in its condition and lists them on its page.
 // All of them exist only in this test's copy of the project, so the other real tests never see them.
 
 let server: RealServer;
@@ -50,6 +51,22 @@ def gated_sensor(ctx: SensorContext[PlatformEvent], team_chat):
     if not Path(os.environ["RERUN_FIXTURE_GATE"]).exists():
         raise RuntimeError("the gate is still closed")
     team_chat.post("the gate is open")
+`
+	);
+	// Paused, so it never fires: it watches the six audits of three checked models, too many to name in one line.
+	for (const i of [1, 2, 3])
+		server.write(
+			`sql/models/checked/checked_orders_${i}.sql`,
+			`MODEL (\n  description "Orders, checked",\n  columns (\n    order_id (type BIGINT, audits [not_null, unique]),\n  ),\n);\n\nSELECT order_id FROM __ref("stg_orders")\n`
+		);
+	server.write(
+		'orchestration/sensors/all_checks_sensor.py',
+		`from sqlbuild.orchestration import CheckEventKind, check_event, sensor
+
+
+@sensor(description="Posts every failed or warned check to the team", when=check_event(select="path:sql/models/checked", kinds=[CheckEventKind.FAILED, CheckEventKind.WARN]), default_status="paused")
+def all_checks_sensor(ctx):
+    pass
 `
 	);
 	await server.up();
@@ -176,6 +193,30 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	await expect(ticks.filter({ hasText: 'Handled' }).first()).toBeVisible({ timeout: 60_000 });
 	await expect(await lastTick(page, 'gated_sensor')).toContainText('Handled');
 	await page.screenshot({ path: test.info().outputPath('sensor-last-tick.png') });
+});
+
+test('a sensor watching many checks counts them in one line, lists them on its page, and is found by any of them', async ({ page }) => {
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: 'all_checks_sensor' });
+	await expect(row).toContainText(/when one of \d+ checks is failed or warn/, { timeout: 30_000 });
+	const count = Number((await row.innerText()).match(/one of (\d+) checks/)![1]);
+	expect(count, 'the project has more checks than a line names').toBeGreaterThan(3);
+	await page.screenshot({ path: test.info().outputPath('wide-sensor-list.png') });
+
+	await row.getByRole('link', { name: 'all_checks_sensor' }).click();
+	await expect(page.getByText('Posts every failed or warned check to the team')).toBeVisible({ timeout: 30_000 });
+	const all = page.locator('details', { has: page.getByText(`All ${count} checks`) });
+	// Collapsed until asked for.
+	await expect(all.locator('li')).toHaveCount(count);
+	await expect(all.locator('li').first()).toBeHidden();
+	await all.getByText(`All ${count} checks`).click();
+	await expect(all.getByRole('listitem')).toHaveCount(count);
+	const first = (await all.getByRole('listitem').first().innerText()).trim();
+	await page.screenshot({ path: test.info().outputPath('wide-sensor-page.png') });
+
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByPlaceholder('Search schedules, sensors and jobs').fill(first);
+	await expect(page.getByRole('row').filter({ hasText: 'all_checks_sensor' })).toBeVisible();
 });
 
 test('a provider a sensor injects lists the sensor among what uses it', async ({ page }) => {

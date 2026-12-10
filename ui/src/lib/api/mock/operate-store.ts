@@ -1642,6 +1642,7 @@ export class MockOperate {
 			description: def.description,
 			jobKey: def.jobKey,
 			cadence: def.cadence,
+			selection: [],
 			cron: def.kind === 'cron_schedule' ? (this.#fx.crons[def.name] ?? null) : null,
 			timezone: isSchedule ? 'UTC' : null,
 			defaultState: def.defaultState,
