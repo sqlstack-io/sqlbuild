@@ -161,17 +161,11 @@ pub(crate) async fn target_lost_run_blocks(
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        &format!(
-            "SELECT DISTINCT n.run_id FROM sqb_runs r JOIN sqb_run_nodes n ON n.run_id=r.run_id \
-             WHERE r.location_id=$1 AND r.target=$2 AND r.ended_at IS NOT NULL AND {UNFINISHED_WRITE} \
-             AND NOT EXISTS (SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
-             WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>n.run_id \
-             AND q.target=r.target AND m.started_at>n.started_at)"
-        ),
+        "SELECT run_id FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+         AND ended_at IS NOT NULL AND status IN ('failed', 'cancelled')",
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
-            Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
         ],
     )
     .await?;
@@ -190,19 +184,27 @@ pub(crate) async fn target_lost_run_blocks(
 /// Those of `runs` on `target` the scheduler ended as lost, never confirmed stopped, that still block nodes whose block has not cleared, each with those nodes.
 async fn still_blocking(
     transaction: ControlTransaction,
-    (runs, target, limit): (impl Iterator<Item = Uuid> + Clone, &str, StaleClaimTimeout),
+    (runs, target, limit): (impl Iterator<Item = Uuid>, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
     let now = transaction.now;
-    let (transaction, ended) = recorded(transaction, runs.clone(), &UNREPORTED_END_KEYS).await?;
-    let (mut transaction, confirmed) =
-        recorded(transaction, runs, &[STATEMENTS_CONFIRMED_STOPPED_KEY]).await?;
+    let (transaction, ended) = recorded(transaction, runs, &UNREPORTED_END_KEYS).await?;
+    let (mut transaction, confirmed) = recorded(
+        transaction,
+        ended.iter().copied(),
+        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
+    )
+    .await?;
     let mut blocks: Vec<LostRunBlock> = Vec::new();
     for run_id in ended.difference(&confirmed).copied() {
-        let (node_keys, owner);
-        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
+        let owner;
         (transaction, owner) = statement_owner(transaction, run_id).await?;
         let (lost_at, clears_at) = owner.lost_and_clears_at(limit)?;
-        if !node_keys.is_empty() && clears_at > now {
+        if clears_at <= now {
+            continue;
+        }
+        let node_keys;
+        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
+        if !node_keys.is_empty() {
             blocks.push(LostRunBlock {
                 run_id,
                 node_keys,
@@ -376,7 +378,10 @@ impl StatementOwner {
         let ended_at = self
             .ended_at
             .ok_or_else(|| ControlError::Invalid("a lost run has no end time".into()))?;
-        Ok((ended_at, block_clears_at(ended_at, self.warehouse_deadline, limit)))
+        Ok((
+            ended_at,
+            block_clears_at(ended_at, self.warehouse_deadline, limit),
+        ))
     }
 }
 
