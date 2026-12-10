@@ -14,6 +14,7 @@ use crate::store::main::read_output_transcript::read_output_transcript;
 use crate::store::models::OpenMode;
 use crate::writer::_helpers::delivery::locked;
 use crate::writer::_helpers::queue::WriterState;
+use crate::writer::constants::EARLY_BATCH_BYTES;
 use crate::writer::main::start_recall_session::start_recall_session;
 use crate::writer::models::{
     DeliveryStream, DeliverySummary, Priority, SessionConfig, SessionStore, SetupOutcome,
@@ -79,6 +80,9 @@ pub(crate) fn chunked(writes: &[(OutputStream, Vec<u8>)]) -> Vec<[Option<RecallV
 
 /// A retention window the fixed fixture timestamps never age out of, so maintenance prunes nothing.
 const RETENTION_DAYS: u32 = 36_500;
+
+/// How long a test waits for a store to receive what it expects before it reports what arrived; a writer that works sends far sooner.
+const RECEIVED_BOUND: Duration = Duration::from_secs(120);
 
 /// A session configuration writing invocation `invocation_id` to `path`.
 pub(crate) fn config(path: PathBuf, invocation_id: &str) -> SessionConfig {
@@ -394,22 +398,26 @@ pub(crate) fn replaced_session(
     (transcript.data, facts.rows)
 }
 
-/// Output bytes a store with a ten-minute batch window received `wait` after `written_bytes` were printed, and the output records dropped by close.
-pub(crate) fn sent_before_the_window(written_bytes: usize, wait: Duration) -> (usize, u64) {
+/// Output bytes a store with a ten-minute batch window received before close, from `written_bytes` printed in one burst, and the output records close dropped.
+pub(crate) fn sent_before_the_window(written_bytes: usize) -> (usize, u64) {
     let store = OutputBytesStore::default();
     let session = start_recall_session(SessionConfig {
         store: SessionStore::Hosted(Arc::new(store.clone())),
+        heartbeat_interval: Duration::from_secs(3600),
         ..config(PathBuf::from("unused"), "burst")
     });
+    // The first heartbeat batch takes whatever output is ready, so the burst starts once it is stored;
+    // with the next heartbeat an hour away, only the early-batch byte limit then sends before close.
+    store.received_once(RECEIVED_BOUND, |received| received.inserts > 0);
     let line: Vec<u8> = vec![b'x'; 4096];
     for _ in 0..written_bytes / line.len() {
         session.append_output(OutputStream::Stdout, &line);
     }
-    std::thread::sleep(wait);
-    let sent: usize = *store
-        .received
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let sent: usize = store
+        .received_once(RECEIVED_BOUND, |received| {
+            received.output_bytes >= EARLY_BATCH_BYTES
+        })
+        .output_bytes;
     let summary = session.close();
     (
         sent,
