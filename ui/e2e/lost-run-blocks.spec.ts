@@ -30,7 +30,7 @@ test('the run that failed for a lost run names it on the page and on the node', 
 	await page.goto('/runs/run-a7c1?mock&lost');
 	const banners = page.getByTestId('lost-run-blocked-by');
 	await expect(banners.first()).toContainText('daily_revenue blocked: run e3f8 was lost', { timeout: 20_000 });
-	await page.getByRole('button', { name: /^Select daily_revenue daily_revenue/ }).click();
+	await page.getByTestId('run-tree').getByRole('button', { name: 'daily_revenue', exact: true }).click();
 	await expect(banners).toHaveCount(2);
 	await expect(banners.nth(1).getByRole('button', { name: 'Confirm stopped' })).toBeVisible();
 });
