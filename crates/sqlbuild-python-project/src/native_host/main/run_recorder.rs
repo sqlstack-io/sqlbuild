@@ -12,6 +12,12 @@ use sqlbuild_python_front::native_host::models::Location;
 use sqlbuild_state::runs::models::ServerRun;
 use std::path::PathBuf;
 
+/// Whether a `loader_connection` writes the sources, so the run records in none of their schemas (`sqb seed` has none).
+fn loader_owns_sources(invocation: &Bound<'_, PyAny>) -> PyResult<bool> {
+    Ok(invocation.hasattr("loader_connection_config")?
+        && !native_field(invocation, "loader_connection_config")?.is_none())
+}
+
 /// A run's recorder with its started row written in each schema it writes; only an interrupt errors.
 pub fn run_recorder<'py>(
     (command, sqlbuild_version): (&'static str, &'static str),
@@ -48,7 +54,11 @@ pub fn run_recorder<'py>(
                 &native_field(invocation, "adapter")?,
                 &native_field(invocation, "connection_config")?,
             ),
-            write_locations(command, pipeline, own_tables)?,
+            write_locations(
+                command,
+                (pipeline, loader_owns_sources(invocation)?),
+                own_tables,
+            )?,
             identity,
         )
     };

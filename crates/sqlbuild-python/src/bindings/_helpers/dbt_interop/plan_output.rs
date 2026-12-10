@@ -6,6 +6,7 @@ use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_compile::compile_driver::main::setup::publish_plan_summary::publish_plan_summary;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 
 use crate::bindings::_helpers::command_runtime::connection::anchor_local_database_path;
@@ -52,7 +53,8 @@ pub(crate) fn connection_config<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = environment.py();
     let discovered = native_field(environment, "discovered_inputs")?;
-    let raw = build_effective_connection_config(&discovered.clone(), None, None, false)?;
+    let raw =
+        build_effective_connection_config(&discovered.clone(), None, None, ConnectionRole::Writer)?;
     let raw: Bound<'_, PyDict> = raw.cast_into()?;
     let project_dir = native_field(environment, "project_dir")?;
     let adapter_name = native_field(environment, "adapter_name")?;

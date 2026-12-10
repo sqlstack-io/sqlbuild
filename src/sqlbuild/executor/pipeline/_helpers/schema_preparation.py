@@ -15,8 +15,9 @@ def prepare_build_schemas(
     adapter: BaseAdapter,
     connection_config: dict[str, object],
     connection: Any | None = None,
+    source_schemas: bool = True,
 ) -> None:
-    """Ensure every planned destination schema exists."""
+    """Ensure every planned destination schema exists; loaders' only when `source_schemas`."""
 
     schemas: set[tuple[str | None, str]] = set()
     for entry in (*plan.model_entries, *plan.seed_entries, *plan.function_entries):
@@ -27,7 +28,7 @@ def prepare_build_schemas(
             schemas.add(
                 (entry.fingerprint_destination.database, entry.fingerprint_destination.schema)
             )
-    for entry in plan.source_load_entries:
+    for entry in plan.source_load_entries if source_schemas else ():
         source_entry: SourceEntry | None = plan.source_map.get(entry.name)
         if source_entry is not None and source_entry.schema is not None:
             schemas.add((source_entry.database, source_entry.schema))

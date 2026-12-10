@@ -92,6 +92,7 @@ REUSE_PATH_MARKERS: tuple[str, ...] = (
     "reuse.py",
 )
 REUSE_TERM_ALLOWED_PATHS: dict[str, frozenset[str]] = {
+    "source_connection": frozenset({"src/sqlbuild/executor/load/classes/loader_context.py"}),
     "source_target_name": frozenset(
         {"src/sqlbuild/compiler/planner/_helpers/warehouse/source_deferral.py"}
     ),
