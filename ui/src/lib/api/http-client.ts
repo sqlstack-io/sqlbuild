@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanProgress, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -764,7 +764,25 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		 * summary: changed models in full and the large sections counted.
 		 * The first page of each large section loads with it; a plan the location could not make is a result, not a throw.
 		 */
-		async planBuild(scope: Scope, command: string[], options: { fresh?: boolean; job?: PlanJob; onProgress?: (progress: PlanProgress) => void } = {}): Promise<PlanResult> {
+		async cancelPlan(scope: Scope, requestId: string): Promise<void> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { error, response } = await http.POST('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel', {
+				params: { path: { location_id: locationId, target, request_id: requestId }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+		},
+		leavePlan(scope: Scope, requestId: string): void {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			// Kept alive so it still goes out as the page closes; nothing waits for its answer.
+			void http
+				.POST('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave', {
+					params: { path: { location_id: locationId, target, request_id: requestId }, header: { 'x-sqb-csrf': csrfToken(document.cookie) } },
+					keepalive: true
+				})
+				.catch(() => undefined);
+		},
+		async planBuild(scope: Scope, command: string[], options: PlanOptions = {}): Promise<PlanResult> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
 			const job = options.job && { job_key: options.job.jobKey, select: options.job.select, exclude: options.job.exclude };
@@ -777,8 +795,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!asked.data) throw new ApiError(errorText(asked.error, asked.response), asked.response.status);
 			// The server may answer with the plan of the same command this person left under way, which the page then follows.
 			const requestId = asked.data.request_id;
+			options.onRequest?.(requestId);
 			for (;;) {
 				await new Promise((resolve) => setTimeout(resolve, PLAN_POLL_MS));
+				// A page that stopped waiting reads the plan no more, so the server can tell no one waits for it.
+				options.signal?.throwIfAborted();
 				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/summary', {
 					params: { path: { ...path, request_id: requestId } }
 				});

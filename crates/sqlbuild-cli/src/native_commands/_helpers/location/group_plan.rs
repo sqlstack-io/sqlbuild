@@ -78,6 +78,7 @@ pub(crate) async fn plan_group(
             "consumption": held.consumption,
             "project_dir": options.project_dir,
             "target": options.target,
+            "stop_marker": pings.map(WorkProgressPings::stop_marker),
             "members": requests.iter().map(|(_, request)| request).collect::<Vec<_>>(),
         }});
         if let Some(pings) = pings {

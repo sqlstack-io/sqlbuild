@@ -32,8 +32,9 @@ use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text 
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
-use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
-use sqlbuild_python_planner::planner_phases::models::PlanStepListener;
+use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
+use sqlbuild_python_planner::planner_phases::main::timing::plan_stop_requested::plan_stop_requested;
+use sqlbuild_python_planner::planner_phases::models::{PlanStepListener, PlanStopMarker};
 use sqlbuild_python_project::group_plan::main::within_group_plan::within_group_plan;
 use sqlbuild_python_project::job_settings::main::pinned_plan::pinned_plan;
 use sqlbuild_python_project::job_settings::main::within_pinned_build::within_pinned_build;
@@ -60,7 +61,7 @@ fn requested_state(
     {
         return Ok(Arc::clone(&current.state));
     }
-    started_step(LOADING_SYNCED_STATE);
+    checked_step(LOADING_SYNCED_STATE)?;
     let path: &str = request["copy"].as_str().unwrap_or_default();
     let text: String = std::fs::read_to_string(path)?;
     let copy: PreviewCopy = serde_json::from_str(&text)
@@ -84,6 +85,7 @@ pub(super) fn runtime_plan<'py>(
     request: &Value,
 ) -> PyResult<Value> {
     let _steps = PlanStepListener::enter(report_step);
+    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(std::path::PathBuf::from));
     let argv: Vec<String> = serde_json::from_value(request["argv"].clone())
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
@@ -180,14 +182,15 @@ fn build_plan<'py>(
     within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
-/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan.
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan, unless the group was asked to stop.
 pub(super) fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
     request: &Value,
 ) -> PyResult<Value> {
     let members: &[Value] = request["members"].as_array().map_or(&[], Vec::as_slice);
-    let shared = ["copy", "version", "consumption", "project_dir", "target"];
+    let shared = ["copy", "version", "consumption", "project_dir", "target", "stop_marker"];
+    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(std::path::PathBuf::from));
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
@@ -203,6 +206,8 @@ pub(super) fn runtime_group_plan<'py>(
             }
             replies.push(match runtime_plan(py, held, &planned) {
                 Ok(reply) => reply,
+                // A group asked to stop plans no further member.
+                Err(error) if plan_stop_requested() => return Err(error),
                 Err(error) => {
                     write_stderr(py, &format!("Location plan failed: {error}\n"))?;
                     json!({})

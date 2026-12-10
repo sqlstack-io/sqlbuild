@@ -38,6 +38,8 @@ pub struct RetentionPolicies {
 pub struct WorkProgressPings {
     pub(crate) step: std::sync::Arc<std::sync::Mutex<String>>,
     pub(crate) fenced: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// A file written when the server fences the work, which a plan checks before each step; removed on drop.
+    pub(crate) stop_marker: std::path::PathBuf,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -56,6 +58,11 @@ impl WorkProgressPings {
     pub fn fenced(&self) -> bool {
         self.fenced.load(std::sync::atomic::Ordering::Acquire)
     }
+
+    /// The file that appears once the server fences the work, so a plan running in another process stops at its next step.
+    pub fn stop_marker(&self) -> &std::path::Path {
+        &self.stop_marker
+    }
 }
 
 impl Drop for WorkProgressPings {
@@ -64,6 +71,7 @@ impl Drop for WorkProgressPings {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        let _ = std::fs::remove_file(&self.stop_marker);
     }
 }
 

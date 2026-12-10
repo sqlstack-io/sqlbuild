@@ -7,6 +7,12 @@ use std::cell::{Cell, RefCell};
 thread_local! {
     pub(crate) static STEPS: RefCell<Option<Vec<(&'static str, f64)>>> = const { RefCell::new(None) };
     pub(crate) static LISTENER: Cell<Option<fn(&str)>> = const { Cell::new(None) };
+    pub(crate) static STOP_MARKER: RefCell<Option<std::path::PathBuf>> = const { RefCell::new(None) };
+}
+
+/// Whether the plan on this thread was asked to stop: its stop marker, if it has one, exists.
+pub(crate) fn stop_requested() -> bool {
+    STOP_MARKER.with(|marker| marker.borrow().as_deref().is_some_and(std::path::Path::exists))
 }
 
 /// Tell this thread's step listener, if one is held, that `step` has started.

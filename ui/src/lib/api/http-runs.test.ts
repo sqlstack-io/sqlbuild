@@ -480,6 +480,21 @@ describe('planResultOf for a replaced plan', () => {
 	});
 });
 
+describe('planResultOf for a cancelled plan', () => {
+	it.each([
+		{ description: 'cancelled by its requester', message: 'Cancelled' },
+		{ description: 'cancelled because no one was waiting for it', message: 'Cancelled: no one was waiting for this plan' }
+	])('is $description, not a failure', ({ message }) => {
+		const result = planResultOf({ kind: 'plan', document: { error: { code: 'plan_cancelled', message } } } as never);
+		expect(result).toEqual({ plan: null, error: message, cancelled: true });
+	});
+
+	it('leaves any other plan error a failure', () => {
+		const result = planResultOf({ kind: 'plan', document: { error: { code: 'location_silent', message: 'The location stopped reporting' } } } as never);
+		expect(result).toEqual({ plan: null, error: 'location_silent: The location stopped reporting' });
+	});
+});
+
 describe('planResultOf for a job group', () => {
 	const summary = (models: number) => ({ models: [], sections: [{ section: 'first_run', total: models, notes: [] }], migration_steps: 0, selected_count: models, timings: { total_seconds: 1 } });
 

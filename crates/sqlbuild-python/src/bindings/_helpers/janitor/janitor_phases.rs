@@ -37,7 +37,7 @@ use sqlbuild_python_output::build_progress::models::PlanningProgressReporter;
 use sqlbuild_python_planner::planner_phases::constants::{
     COMPILING, CONNECTING, READING_WAREHOUSE,
 };
-use sqlbuild_python_planner::planner_phases::main::timing::started_step::started_step;
+use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 
 const UNKNOWN_VIEW_CODE: &str = "C503";
 const UNKNOWN_VIEW_HELP: &str =
@@ -93,7 +93,7 @@ pub(crate) fn compile_janitor_project<'py>(
         ),
         true,
     )?;
-    let started: Instant = started_step(COMPILING);
+    let started: Instant = checked_step(COMPILING)?;
     let status: Bound<'py, PyAny> = Bound::new(
         py,
         PlanningProgressReporter::new(py, &output_stream(invocation)?, use_color(invocation)?)?,
@@ -177,7 +177,7 @@ pub(crate) fn connect_janitor_warehouse<'py>(
         )?,
     )?
     .into_any();
-    let started: Instant = started_step(CONNECTING);
+    let started: Instant = checked_step(CONNECTING)?;
     progress.call_method1("on_connection_start", (1,))?;
     let connected: PyResult<Bound<'py, PyAny>> = within(
         &lifecycle(py, ("janitor", "janitor_target_connection"))?,
@@ -240,7 +240,7 @@ pub(crate) fn build_janitor_execution_plan<'py>(
     connection: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = invocation.py();
-    let started: Instant = started_step(READING_WAREHOUSE);
+    let started: Instant = checked_step(READING_WAREHOUSE)?;
     let status: Bound<'py, PyAny> =
         status_reporter(&output_stream(invocation)?, use_color(invocation)?)?;
     status.call_method1("start", ("Inspecting warehouse state...",))?;

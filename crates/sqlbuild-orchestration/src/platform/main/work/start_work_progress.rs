@@ -22,8 +22,13 @@ pub fn start_work_progress(
     };
     let shared_step = Arc::new(Mutex::new(step.to_owned()));
     let fenced = Arc::new(AtomicBool::new(false));
+    let stop_marker = std::env::temp_dir().join(format!("sqb-work-stop-{request_id}"));
     let (stop, stopping) = tokio::sync::watch::channel(false);
-    let signal = (Arc::clone(&shared_step), Arc::clone(&fenced));
+    let signal = (
+        Arc::clone(&shared_step),
+        Arc::clone(&fenced),
+        stop_marker.clone(),
+    );
     let thread = std::thread::Builder::new()
         .name("sqb-work-progress".into())
         .spawn(move || {
@@ -45,6 +50,7 @@ pub fn start_work_progress(
     Ok(WorkProgressPings {
         step: shared_step,
         fenced,
+        stop_marker,
         stop,
         thread: Some(thread),
     })
@@ -53,7 +59,7 @@ pub fn start_work_progress(
 async fn progress_loop(
     client: LocationWorkClient,
     (request_id, claim_id, session_id): (Uuid, Uuid, Uuid),
-    (step, fenced): (Arc<Mutex<String>>, Arc<AtomicBool>),
+    (step, fenced, stop_marker): (Arc<Mutex<String>>, Arc<AtomicBool>, std::path::PathBuf),
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) {
     let mut interval = tokio::time::interval(WORK_PROGRESS_INTERVAL);
@@ -87,10 +93,12 @@ async fn progress_loop(
                     matches!(status.as_u16(), 401 | 403 | 404 | 405 | 409 | 410)
                 }) =>
             {
-                fenced.store(
-                    error.status() == Some(reqwest::StatusCode::CONFLICT),
-                    Ordering::Release,
-                );
+                let conflict = error.status() == Some(reqwest::StatusCode::CONFLICT);
+                fenced.store(conflict, Ordering::Release);
+                if conflict {
+                    // A plan in the project interpreter stops at its next step once this file exists.
+                    let _ = std::fs::write(&stop_marker, b"");
+                }
                 return;
             }
             _ => {}
