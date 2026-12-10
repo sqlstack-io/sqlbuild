@@ -12,9 +12,10 @@ use uuid::Uuid;
 
 use crate::releases::main::release_version::release_version;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
+use crate::runs::_helpers::recall_delivery::listing::delivered_scheduler_events;
 use crate::runs::constants::{
-    DELIVERED_SCHEDULER_EVENTS, RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS,
-    RECALL_DELIVERY_TABLES, SCHEDULER_INVOCATION_PREFIX,
+    RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
+    SCHEDULER_INVOCATION_PREFIX,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -34,29 +35,31 @@ pub(in crate::runs) async fn owned(
     (location_id, target): (Uuid, &str),
     invocation_id: &str,
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    let (sql, id) = match invocation_id.strip_prefix(SCHEDULER_INVOCATION_PREFIX) {
-        Some(run_id) => (
-            "SELECT 1 AS owned FROM sqb_runs r WHERE r.run_id=$1 \
-             AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
-            run_id,
-        ),
-        None => (
-            "SELECT 1 AS owned FROM recall_events e JOIN sqb_runs r ON CAST(r.run_id AS TEXT)=e.run_id \
-             WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
-             AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
-            invocation_id
+    let (sql, id): (&str, Parameter) = match invocation_id.strip_prefix(SCHEDULER_INVOCATION_PREFIX)
+    {
+        Some(run_id) => match Uuid::parse_str(run_id) {
+            Ok(parsed) if parsed.to_string() == run_id => (
+                "SELECT 1 AS owned FROM sqb_runs r WHERE r.run_id=$1 \
+                 AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
+                Parameter::Id(parsed),
+            ),
+            _ => return Ok((transaction, false)),
+        },
+        None => {
+            let claim: &str = invocation_id
                 .strip_prefix("worker/")
                 .and_then(|rest| rest.split('/').next())
-                .unwrap_or_default(),
-        ),
-    };
-    let Ok(parsed) = Uuid::parse_str(id) else {
-        return Ok((transaction, false));
-    };
-    let id: Parameter = if invocation_id.starts_with(SCHEDULER_INVOCATION_PREFIX) {
-        Parameter::Id(parsed)
-    } else {
-        Parameter::Text(id.to_owned())
+                .unwrap_or_default();
+            if Uuid::parse_str(claim).is_err() {
+                return Ok((transaction, false));
+            }
+            (
+                "SELECT 1 AS owned FROM recall_events e JOIN sqb_runs r ON CAST(r.run_id AS TEXT)=e.run_id \
+                 WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
+                 AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
+                Parameter::Text(claim.to_owned()),
+            )
+        }
     };
     let (transaction, rows) = query(
         transaction,
@@ -177,9 +180,7 @@ async fn table_rows(
         match table {
             Table::Events => format!(
                 "invocation_id=$1 AND event_type IN ({})",
-                DELIVERED_SCHEDULER_EVENTS
-                    .map(|kind| format!("'{kind}'"))
-                    .join(",")
+                delivered_scheduler_events()
             ),
             Table::Invocations => return Ok((transaction, scheduler_invocation(offset))),
             _ => return Ok((transaction, Vec::new())),

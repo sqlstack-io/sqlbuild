@@ -17,7 +17,7 @@ use crate::run_output::models::RecallDeliveryInvocation;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
-use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
+use crate::runs::models::{NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
@@ -32,7 +32,7 @@ use crate::api::tests::recall_delivery_helpers::{
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{RecallDeliveryTestCase, SchedulerDecisionDeliveryTestCase};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::tests::claim_helpers::{keys, report, succeed};
+use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -352,6 +352,23 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
             )
             .await;
             succeed(store, &waiting).await;
+            report(
+                store,
+                &holding,
+                node_finished("orders", NodeOutcome::Success),
+            )
+            .await;
+            report(
+                store,
+                &holding,
+                RunChange::Finished {
+                    outcome: RunOutcome::Success,
+                    reason: "built".into(),
+                    reason_code: None,
+                    exit_code: Some(0),
+                },
+            )
+            .await;
             let bearer = issue_token(
                 store,
                 &AuditContext {
@@ -385,6 +402,20 @@ fn given_a_finished_run_that_waited_for_a_held_node_when_its_location_copies_its
                 "{}: the waiting run's scheduler decisions are listed once",
                 test_case.description
             );
+            for unread in [
+                format!("scheduler/{}", waiting.request.run_id.simple()),
+                format!("scheduler/{}", holding.request.run_id),
+            ] {
+                assert!(
+                    client
+                        .recall_delivery_page("development", (&unread, None))
+                        .await
+                        .expect("page")
+                        .is_none(),
+                    "{}: {unread} has no decisions to copy under that ID",
+                    test_case.description
+                );
+            }
             let directory = tempfile::tempdir().expect("target directory");
             let target =
                 open_sqlite_store(&directory.path().join("recall.db"), OpenMode::ReadWrite)

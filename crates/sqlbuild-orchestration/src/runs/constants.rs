@@ -34,7 +34,7 @@ pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table
 pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
 /// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
 pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
-/// Worker namespaces one delivery listing statement reads.
+/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
