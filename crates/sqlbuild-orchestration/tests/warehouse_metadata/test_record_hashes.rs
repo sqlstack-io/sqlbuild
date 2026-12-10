@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use crate::warehouse_metadata::models::{
     WarehouseAuditRecord, WarehouseColumnMigrationRecord, WarehouseConsumptionRecord,
     WarehouseFingerprintRecord, WarehouseFreshnessRecord, WarehouseJanitorRecord,
@@ -125,7 +126,12 @@ fn given_a_delivered_record_of_each_history_kind_when_its_hashes_are_read_then_t
     let test_cases = [Backend::Sqlite, Backend::Postgres].map(test_cases);
     for test_case in test_cases.into_iter().flatten() {
         let record = (test_case.record)();
-        let expected = vec![(test_case.typed_hash)(&record)];
+        let typed = (test_case.typed_hash)(&record);
+        let location = page_record_hash(
+            serde_json::from_value(json!(test_case.kind)).expect("kind"),
+            &record,
+        )
+        .expect("location hash");
         let Some(held) = run(held_hashes(
             test_case.backend,
             (test_case.kind, record.clone()),
@@ -133,9 +139,11 @@ fn given_a_delivered_record_of_each_history_kind_when_its_hashes_are_read_then_t
             continue;
         };
         assert_eq!(
-            held, expected,
+            (held, location),
+            (vec![typed.clone()], typed),
             "{:?} {}",
-            test_case.backend, test_case.description
+            test_case.backend,
+            test_case.description
         );
     }
 }

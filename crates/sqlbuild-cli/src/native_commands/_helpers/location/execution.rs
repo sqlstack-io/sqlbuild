@@ -136,6 +136,7 @@ use sqlbuild_orchestration::store::main::open_store::open_store;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
+use sqlbuild_orchestration::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     MetadataBatch, MetadataScan, StatisticsDueRead, StatisticsRead, WarehouseHistoryKind,
     WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
@@ -602,6 +603,9 @@ pub(crate) fn metadata_sync(
         scan_delivered: false,
         scan_skipped: Vec::new(),
         mirror_holds_rows: false,
+        held_hashes: None,
+        seen_hashes: std::collections::HashSet::new(),
+        tokens_loaded: false,
         reader: None,
         state_history_versions: None,
         progress: SyncProgress::new(),
@@ -663,7 +667,7 @@ pub(crate) async fn statistics_page(
         .await
 }
 
-/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver.
+/// Freeze one bounded page; a full scan's last page also removes rows the scan did not deliver. A read that compares record hashes sends only records the server lacks and names the rest seen, and its removal follows the last page instead.
 pub(crate) fn freeze_history_page(
     mut state: LocationMetadataSync,
     page: WarehouseHistoryPage,
@@ -681,17 +685,28 @@ pub(crate) fn freeze_history_page(
         .chain(&page.skipped_relations)
         .cloned()
         .collect();
+    let mut records: Vec<serde_json::Value> = page
+        .records
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<_, _>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if let Some(held) = &state.held_hashes {
+        let kind = state.kind();
+        records.retain(|record| {
+            page_record_hash(kind, record).map_or(true, |hash| {
+                let missing = !held.contains(&hash);
+                state.seen_hashes.insert(hash);
+                missing
+            })
+        });
+    }
     let batch = MetadataBatch {
         kind: state.kind(),
         session_id: poll.session_id,
         generation: state.generation,
-        records: page
-            .records
-            .iter()
-            .map(serde_json::to_value)
-            .collect::<Result<_, _>>()
-            .map_err(|error| ControlError::Invalid(error.to_string()))?,
-        scan: state.reconciling().then(|| MetadataScan {
+        records,
+        scan: (state.reconciling() && state.held_hashes.is_none()).then(|| MetadataScan {
             scan_id: state.scan_id,
             location: state.location().clone(),
             complete: page.next_after.is_none(),
@@ -858,6 +873,8 @@ pub(crate) fn next_scan(mut state: LocationMetadataSync) -> LocationMetadataSync
     state.scan_id = state.server_scan_id();
     state.observed_since = None;
     state.watermark_loaded = false;
+    state.held_hashes = None;
+    state.seen_hashes.clear();
     state.limit = MAX_HISTORY_PAGE_RECORDS;
     if state.index == state.locations.len() * WarehouseHistoryKind::ALL.len() {
         state.index = 0;
