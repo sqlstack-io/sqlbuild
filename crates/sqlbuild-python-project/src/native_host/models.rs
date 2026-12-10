@@ -155,12 +155,8 @@ impl LostStatements {
     /// Make and keep the stopper for `target` of the project `adapter` and `discovered` describe in `project_dir`, and return the user its connection runs as.
     pub fn start<'py>(
         &self,
-        (adapter, discovered, project_dir): (
-            &Bound<'py, PyAny>,
-            &Bound<'py, PyAny>,
-            &Bound<'py, PyAny>,
-        ),
-        target: &str,
+        (adapter, discovered): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        (project_dir, target): (&std::path::Path, &str),
     ) -> PyResult<Option<String>> {
         let py = adapter.py();
         let lost: Bound<'py, PyAny> = call_with(
@@ -168,7 +164,10 @@ impl LostStatements {
             &[
                 ("adapter", adapter.clone()),
                 ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
+                (
+                    "project_dir",
+                    PyString::new(py, &project_dir.to_string_lossy()).into_any(),
+                ),
                 ("target", PyString::new(py, target).into_any()),
             ],
         )?;

@@ -382,7 +382,6 @@ pub enum ExecutorHost {
     ResumeExpiredDynamicHolds,
     PlanLoads,
     HeldDynamicNames,
-    UntaggedStatementsReported,
     LostRunStatements,
 }
 

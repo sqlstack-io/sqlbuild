@@ -7,8 +7,11 @@ use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::request;
 use crate::runs::tests::monitor_helpers::start_run;
-use crate::runs::tests::takeover_helpers::{end, expected, rebuild, setup, started_orders};
-use crate::runs::tests::test_types::{GrantedTakeoverTestCase, LostRunEnding, TakeoverTestCase};
+use crate::runs::tests::takeover_helpers::{
+    abandoned_then_killed, end, expected, killed_after_cancel, lost_worker, rebuild, setup,
+    started_orders, worker_cancelled,
+};
+use crate::runs::tests::test_types::{GrantedTakeoverTestCase, TakeoverTestCase};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -19,57 +22,71 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
         TakeoverTestCase {
             description: "Sqlite: a lost worker's run is taken over",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::LostWorker,
-            rebuilt: false,
+            ending: lost_worker,
+            rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
         },
         TakeoverTestCase {
             description: "Sqlite: a cancelled run whose worker was killed is taken over",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::KilledAfterCancel,
-            rebuilt: false,
+            ending: killed_after_cancel,
+            rebuilt: &[],
+            expected_takeover: Some(("ETL", 2)),
+        },
+        TakeoverTestCase {
+            description: "Sqlite: a run killed after its worker gave up on a running node is taken over",
+            backend: Backend::Sqlite,
+            ending: abandoned_then_killed,
+            rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
         },
         TakeoverTestCase {
             description: "Sqlite: a run whose worker reported its own cancellation is not",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::WorkerCancelled,
-            rebuilt: false,
+            ending: worker_cancelled,
+            rebuilt: &[],
             expected_takeover: None,
         },
         TakeoverTestCase {
             description: "Sqlite: a lost run is not once another run built the node since",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::LostWorker,
-            rebuilt: true,
+            ending: lost_worker,
+            rebuilt: &["orders"],
             expected_takeover: None,
         },
         TakeoverTestCase {
             description: "Postgres: a lost worker's run is taken over",
             backend: Backend::Postgres,
-            ending: LostRunEnding::LostWorker,
-            rebuilt: false,
+            ending: lost_worker,
+            rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
         },
         TakeoverTestCase {
             description: "Postgres: a cancelled run whose worker was killed is taken over",
             backend: Backend::Postgres,
-            ending: LostRunEnding::KilledAfterCancel,
-            rebuilt: false,
+            ending: killed_after_cancel,
+            rebuilt: &[],
+            expected_takeover: Some(("ETL", 2)),
+        },
+        TakeoverTestCase {
+            description: "Postgres: a run killed after its worker gave up on a running node is taken over",
+            backend: Backend::Postgres,
+            ending: abandoned_then_killed,
+            rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
         },
         TakeoverTestCase {
             description: "Postgres: a run whose worker reported its own cancellation is not",
             backend: Backend::Postgres,
-            ending: LostRunEnding::WorkerCancelled,
-            rebuilt: false,
+            ending: worker_cancelled,
+            rebuilt: &[],
             expected_takeover: None,
         },
         TakeoverTestCase {
             description: "Postgres: a lost run is not once another run built the node since",
             backend: Backend::Postgres,
-            ending: LostRunEnding::LostWorker,
-            rebuilt: true,
+            ending: lost_worker,
+            rebuilt: &["orders"],
             expected_takeover: None,
         },
     ];
@@ -112,28 +129,28 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
         GrantedTakeoverTestCase {
             description: "Sqlite: a lost worker's grant names its run",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::LostWorker,
+            ending: lost_worker,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },
         GrantedTakeoverTestCase {
             description: "Sqlite: a killed cancelled run's grant names its run",
             backend: Backend::Sqlite,
-            ending: LostRunEnding::KilledAfterCancel,
+            ending: killed_after_cancel,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },
         GrantedTakeoverTestCase {
             description: "Postgres: a lost worker's grant names its run",
             backend: Backend::Postgres,
-            ending: LostRunEnding::LostWorker,
+            ending: lost_worker,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },
         GrantedTakeoverTestCase {
             description: "Postgres: a killed cancelled run's grant names its run",
             backend: Backend::Postgres,
-            ending: LostRunEnding::KilledAfterCancel,
+            ending: killed_after_cancel,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },

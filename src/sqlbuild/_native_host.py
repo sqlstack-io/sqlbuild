@@ -663,10 +663,6 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "sqlbuild.runtime.query_tags.main.invocation_tags_scope",
         "invocation_tags_scope",
     ),
-    "untagged_statements_reported": (
-        "sqlbuild.runtime.query_tags.main.untagged_statements_reported",
-        "untagged_statements_reported",
-    ),
     "LostRunStatements": (
         "sqlbuild.adapter.contract.classes.lost_run_statements",
         "LostRunStatements",

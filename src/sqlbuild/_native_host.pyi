@@ -609,9 +609,6 @@ from sqlbuild.runtime.output_capture.types import OutputRecordPriority as Output
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope as invocation_tags_scope,
 )
-from sqlbuild.runtime.query_tags.main.untagged_statements_reported import (
-    untagged_statements_reported as untagged_statements_reported,
-)
 from sqlbuild.sql_values.exceptions import SqlValueRenderingError as SqlValueRenderingError
 
 package_file: str

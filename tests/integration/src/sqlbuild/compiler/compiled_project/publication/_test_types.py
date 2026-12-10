@@ -1569,3 +1569,6 @@ class LostRunTakeoverTestCase:
     answer: str
     # Whether the next run's status reason names the lost run.
     expected_reason_names_lost_run: bool
+    # The job the next run runs: the lost run's own, or one selecting only the model, which
+    # loads its source without selecting it.
+    next_job: str = "annual_orders_job"

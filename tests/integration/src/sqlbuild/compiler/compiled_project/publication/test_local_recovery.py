@@ -543,6 +543,13 @@ def test_given_a_worker_killed_mid_node_when_the_run_ends_then_that_node_names_t
             answer=_UNCONFIRMED,
             expected_reason_names_lost_run=True,
         ),
+        LostRunTakeoverTestCase(
+            description="a run that loads the source without selecting it can't skip the check",
+            case="unconfirmed_unselected_source",
+            answer=_UNCONFIRMED,
+            expected_reason_names_lost_run=True,
+            next_job="orders_job",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -565,20 +572,27 @@ def test_given_a_worker_killed_mid_node_when_the_next_run_takes_the_node_then_it
             "python/nodes/warehouse.py",
             _RECORDED_CANCEL.format(directory=str(tmp_path), answer=test_case.answer),
         )
-        | {"sql/sources/raw.yml": _HELD_SOURCE},
+        | {
+            "sql/sources/raw.yml": _HELD_SOURCE,
+            "orchestration/jobs/orders_job.toml": (
+                'name = "orders_job"\n'
+                'description = "Build orders from the raw orders it loads."\n'
+                'select = "orders"\n'
+            ),
+        },
         default_job_files={
             "orchestration/jobs/annual_orders_job.toml": (
                 'name = "annual_orders_job"\n'
                 'description = "Load raw orders, then build orders."\n'
                 'select = "+orders"\n'
-            )
+            ),
         },
     )
     with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
         pid: int = wait_for_interpreter(worker.process, tmp_path / "worker.pid", worker.log)
         os.kill(pid, signal.SIGKILL)
         lost: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
-        next_run: str = queue_job_run(worker.api.location_id, "annual_orders_job")
+        next_run: str = queue_job_run(worker.api.location_id, test_case.next_job)
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=next_run)
         with sqlite3.connect(worker.control_store) as control:
             nodes: dict[str, list[str | None]] = {

@@ -40,8 +40,10 @@ def invocation_tags_scope(
     target: str | None = None,
     args: object = None,
     external_context: Mapping[str, object] | None = None,
+    untagged_listener: Callable[[], None] | None = None,
 ) -> Iterator[Mapping[str, str]]:
-    """Install the command, target and job statements name; a nested scope keeps what it omits."""
+    """Install the command, target and job statements name, and who hears of a statement sent
+    without them; a nested scope keeps what it omits."""
 
     candidates: dict[str, object] = {
         "command": command or getattr(args, _COMMAND_ARGUMENT, None),
@@ -55,21 +57,14 @@ def invocation_tags_scope(
         **{key: str(value) for key, value in candidates.items() if value},
     }
     token: Token[Mapping[str, str]] = _INVOCATION_TAGS.set(MappingProxyType(tags))
+    listener: Token[Callable[[], None] | None] = _UNTAGGED_LISTENER.set(
+        untagged_listener or _UNTAGGED_LISTENER.get()
+    )
     try:
         yield _INVOCATION_TAGS.get()
     finally:
+        _UNTAGGED_LISTENER.reset(listener)
         _INVOCATION_TAGS.reset(token)
-
-
-@contextmanager
-def untagged_statements_reported(listener: Callable[[], None]) -> Iterator[None]:
-    """Call `listener` for each statement sent without its tag inside this scope."""
-
-    token: Token[Callable[[], None] | None] = _UNTAGGED_LISTENER.set(listener)
-    try:
-        yield
-    finally:
-        _UNTAGGED_LISTENER.reset(token)
 
 
 def untagged_statement_sent() -> None:

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1383,24 +1383,17 @@ pub(crate) struct SkipRootsTestCase {
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }
 
-/// How the first run to start `orders` ended.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum LostRunEnding {
-    /// Its worker vanished; the scheduler failed its running nodes as lost and ended it.
-    LostWorker,
-    /// Its cancelled worker was killed for not stopping; the scheduler ended it cancelled.
-    KilledAfterCancel,
-    /// Its worker stopped its statements and reported the run cancelled itself.
-    WorkerCancelled,
-}
+/// How the first run to start `orders` ended: what its worker reported itself, then what the scheduler recorded under each event key.
+pub(crate) type LostRunEnding =
+    fn(&crate::runs::models::RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>);
 
 /// A run that started `orders` and ended as `ending`, and the takeover a later run writing `orders` gets.
 pub(crate) struct TakeoverTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) ending: LostRunEnding,
-    /// Whether another run builds `orders` cleanly before the later run claims it.
-    pub(crate) rebuilt: bool,
+    /// The nodes other runs build cleanly, one run each, before the later run claims `orders`.
+    pub(crate) rebuilt: &'static [&'static str],
     /// The takeover's warehouse user and untagged statements; `None` when there is none.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }

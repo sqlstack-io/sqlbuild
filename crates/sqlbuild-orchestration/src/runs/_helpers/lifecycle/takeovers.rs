@@ -51,7 +51,7 @@ pub(crate) async fn granted_takeovers(
     takeovers(transaction, (run_id, &target), &granted).await
 }
 
-/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node.
+/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on.
 async fn takeovers(
     transaction: ControlTransaction,
     (run_id, target): (Uuid, &str),
@@ -128,7 +128,8 @@ async fn left_running(
             &format!(
                 "SELECT n.run_id, n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
                  WHERE r.target=$1 AND n.run_id<>$2 AND n.kind='node' AND n.writes \
-                 AND n.started_at IS NOT NULL AND (n.finished_storage_id IS NULL OR n.error_code=$3) \
+                 AND n.started_at IS NOT NULL \
+                 AND (n.finished_storage_id IS NULL OR n.error_code=$3 OR n.status='cancelled') \
                  AND n.node_key IN ({}) AND NOT EXISTS (\
                  SELECT 1 FROM sqb_run_nodes m JOIN sqb_runs q ON q.run_id=m.run_id \
                  WHERE m.node_key=n.node_key AND m.kind='node' AND m.run_id<>$2 \

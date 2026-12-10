@@ -85,47 +85,69 @@ pub(crate) async fn end(
     (lease, claim): (&SchedulerLease, &RunClaim),
     ending: LostRunEnding,
 ) {
-    let scheduler = |key: &str, change: RunChange| RunChangeRequest {
-        event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
-        run_id: claim.request.run_id,
-        claim_id: Some(claim.claim_id),
-        change,
-    };
-    let cancelled = RunChange::Finished {
+    let (reported, recorded) = ending(claim);
+    for change in reported {
+        report(store, claim, change).await;
+    }
+    for (key, change) in recorded {
+        let request = RunChangeRequest {
+            event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change,
+        };
+        change_run_batch(store, (RunAuthority::Scheduler(lease), &[request]), None)
+            .await
+            .expect("scheduler ends the run");
+    }
+}
+
+fn cancelled() -> RunChange {
+    RunChange::Finished {
         outcome: RunOutcome::Cancelled,
         reason: "cancelled".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: None,
+    }
+}
+
+/// Its worker vanished; the scheduler failed its running nodes as lost and ended it.
+pub(crate) fn lost_worker(claim: &RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    let lost = RunChange::WorkerLost {
+        worker_id: claim.claim_id,
+        last_heartbeat_at: None,
+        exit_code: Some(137),
     };
-    let changes: Vec<RunChangeRequest> = match ending {
-        LostRunEnding::LostWorker => vec![
-            scheduler(
-                "worker-lost",
-                RunChange::WorkerLost {
-                    worker_id: claim.claim_id,
-                    last_heartbeat_at: None,
-                    exit_code: Some(137),
-                },
-            ),
-            scheduler(
-                UNREPORTED_END_KEYS[0],
-                RunChange::Finished {
-                    outcome: RunOutcome::Failed,
-                    reason: "worker lost".into(),
-                    reason_code: Some(RunReasonCode::WorkerLost),
-                    exit_code: Some(137),
-                },
-            ),
-        ],
-        LostRunEnding::KilledAfterCancel => vec![scheduler(UNREPORTED_END_KEYS[0], cancelled)],
-        LostRunEnding::WorkerCancelled => {
-            report(store, claim, cancelled).await;
-            return;
-        }
+    let failed = RunChange::Finished {
+        outcome: RunOutcome::Failed,
+        reason: "worker lost".into(),
+        reason_code: Some(RunReasonCode::WorkerLost),
+        exit_code: Some(137),
     };
-    change_run_batch(store, (RunAuthority::Scheduler(lease), &changes), None)
-        .await
-        .expect("scheduler ends the run");
+    (
+        Vec::new(),
+        vec![("worker-lost", lost), (UNREPORTED_END_KEYS[0], failed)],
+    )
+}
+
+/// Its cancelled worker was killed for not stopping; the scheduler ended it cancelled.
+pub(crate) fn killed_after_cancel(
+    _: &RunClaim,
+) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    (Vec::new(), vec![(UNREPORTED_END_KEYS[0], cancelled())])
+}
+
+/// Its cancelled worker reported `orders` cancelled while it may still have been running, then was killed.
+pub(crate) fn abandoned_then_killed(
+    _: &RunClaim,
+) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    let abandoned = node_finished("orders", NodeOutcome::Cancelled);
+    (vec![abandoned], vec![(UNREPORTED_END_KEYS[1], cancelled())])
+}
+
+/// Its worker stopped its statements and reported the run cancelled itself.
+pub(crate) fn worker_cancelled(_: &RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    (vec![cancelled()], Vec::new())
 }
 
 /// The takeover of `orders` from `lost`, by `owner`'s warehouse user and untagged statements; none without an owner.
@@ -141,28 +163,27 @@ pub(crate) fn expected(lost: &RunClaim, owner: Option<(&str, u32)>) -> Vec<Takeo
         .collect()
 }
 
-/// Another run builds `orders` cleanly when `rebuilt`, after the first run ended.
+/// Another run builds each of `rebuilt` cleanly, after the first run ended.
 pub(crate) async fn rebuild(
     store: &ControlStore,
     (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
-    rebuilt: bool,
+    rebuilt: &[&str],
 ) {
-    if !rebuilt {
-        return;
-    }
-    let rebuild = start_run(store, lease, &request(scope, 2, 0, &["orders"])).await;
-    for change in [
-        RunChange::NodeStarted {
-            node_key: "orders".into(),
-        },
-        node_finished("orders", NodeOutcome::Success),
-        RunChange::Finished {
-            outcome: RunOutcome::Success,
-            reason: String::new(),
-            reason_code: None,
-            exit_code: Some(0),
-        },
-    ] {
-        report(store, &rebuild, change).await;
+    for node in rebuilt {
+        let rebuild = start_run(store, lease, &request(scope, 2, 0, &[node])).await;
+        for change in [
+            RunChange::NodeStarted {
+                node_key: (*node).into(),
+            },
+            node_finished(node, NodeOutcome::Success),
+            RunChange::Finished {
+                outcome: RunOutcome::Success,
+                reason: String::new(),
+                reason_code: None,
+                exit_code: Some(0),
+            },
+        ] {
+            report(store, &rebuild, change).await;
+        }
     }
 }

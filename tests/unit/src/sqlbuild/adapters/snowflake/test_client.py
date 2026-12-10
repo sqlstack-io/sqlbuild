@@ -29,9 +29,7 @@ from sqlbuild.adapter.contract.types import (
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import FunctionLanguage
-from sqlbuild.runtime.query_tags.main.untagged_statements_reported import (
-    untagged_statements_reported,
-)
+from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
     SnowflakeExpressionInferenceProfileTestCase,
@@ -1729,7 +1727,7 @@ def test_given_snowflake_rejecting_the_tag_when_executing_then_the_untagged_stat
     connection: Any = SnowflakeAdapter().connect({"account": "acct", "user": "u"})
     reports: list[None] = []
 
-    with untagged_statements_reported(lambda: reports.append(None)):
+    with invocation_tags_scope(untagged_listener=lambda: reports.append(None)):
         connection.execute("SELECT 1")
 
     assert len(reports) == test_case.expected_reports, test_case.description

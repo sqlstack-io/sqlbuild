@@ -880,11 +880,6 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         edge: HostEdge::Executor,
     },
     HostEntry {
-        name: "untagged_statements_reported",
-        kind: HostKind::Function,
-        edge: HostEdge::Executor,
-    },
-    HostEntry {
         name: "LostRunStatements",
         kind: HostKind::Class,
         edge: HostEdge::Executor,

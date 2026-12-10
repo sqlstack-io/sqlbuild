@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 import pytest
 
-from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.lost_run_statements import LostRunStatements
 from sqlbuild.adapter.contract.exceptions import (
     RunStatementsUnconfirmedError,
@@ -39,6 +37,7 @@ from tests.unit.src.sqlbuild.adapters.helpers import (
     RunJobsClient,
     ScriptedRestApi,
     ScriptedWarehouse,
+    lost_run_statements,
 )
 
 _ACTIVE: tuple[object, ...] = (101, "active")
@@ -660,7 +659,7 @@ def test_given_a_write_run_starting_when_it_records_its_warehouse_user_then_it_l
     warehouse: ScriptedWarehouse = ScriptedWarehouse(test_case.answers)
     monkeypatch.setattr(test_case.adapter, "query", warehouse.query)
     monkeypatch.setattr(test_case.adapter, "execute", warehouse.execute)
-    lost: LostRunStatements = _lost_run_statements(test_case.adapter, monkeypatch)
+    lost: LostRunStatements = lost_run_statements(test_case.adapter, monkeypatch)
 
     user: str | None = lost.user()
 
@@ -697,24 +696,8 @@ def test_given_a_credential_that_cant_list_statements_when_taking_over_a_lost_ru
         raise RuntimeError("Insufficient privileges")
 
     monkeypatch.setattr(test_case.adapter, "query", query)
-    lost: LostRunStatements = _lost_run_statements(test_case.adapter, monkeypatch)
+    lost: LostRunStatements = lost_run_statements(test_case.adapter, monkeypatch)
 
     reason: str | None = lost.cancel(run_id=_RUN_ID, principal="etl", untagged_statements=0)
 
     assert reason == test_case.expected_reason, test_case.description
-
-
-def _lost_run_statements(
-    adapter: BaseAdapter, monkeypatch: pytest.MonkeyPatch
-) -> LostRunStatements:
-    """A stopper for `adapter` whose connections are placeholders."""
-
-    monkeypatch.setattr(
-        "sqlbuild.adapter.contract.classes.lost_run_statements.resolve_target_connection_config",
-        lambda **_: {},
-    )
-    monkeypatch.setattr(adapter, "connect", lambda config: object())
-    monkeypatch.setattr(adapter, "close", lambda connection: None)
-    return LostRunStatements(
-        adapter=adapter, discovered_inputs=None, project_dir=Path("."), target="development"
-    )

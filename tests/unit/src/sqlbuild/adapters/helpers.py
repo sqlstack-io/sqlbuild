@@ -7,11 +7,13 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import chain
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.classes.lost_run_statements import LostRunStatements
 from sqlbuild.adapter.contract.models import QueryResult, RelationRowCountEstimate
 
 
@@ -412,6 +414,20 @@ class ListedJob:
 
     def to_api_repr(self) -> dict[str, object]:
         return self.api_repr
+
+
+def lost_run_statements(adapter: BaseAdapter, monkeypatch: pytest.MonkeyPatch) -> LostRunStatements:
+    """A stopper for `adapter` whose connections are placeholders."""
+
+    monkeypatch.setattr(
+        "sqlbuild.adapter.contract.classes.lost_run_statements.resolve_target_connection_config",
+        lambda **_: {},
+    )
+    monkeypatch.setattr(adapter, "connect", lambda config: object())
+    monkeypatch.setattr(adapter, "close", lambda connection: None)
+    return LostRunStatements(
+        adapter=adapter, discovered_inputs=None, project_dir=Path("."), target="development"
+    )
 
 
 def _allow_listing() -> None:

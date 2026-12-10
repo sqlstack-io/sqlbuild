@@ -504,14 +504,21 @@ impl WorkerBuild {
         Ok(())
     }
 
-    /// Record the warehouse user the run's `target` of the project `inputs` describe connects as, which a run taking over its nodes stops its statements under; lost runs' statements are stopped through the same target.
+    /// For a run that writes, record the warehouse user its target of the project `inputs` describe in `project_dir` connects as, which a run taking over its nodes stops its statements under; lost runs' statements are stopped through the same target.
     pub fn record_warehouse_user(
         &self,
         py: Python<'_>,
-        inputs: (&Bound<'_, PyAny>, &Bound<'_, PyAny>, &Bound<'_, PyAny>),
-        target: &str,
+        inputs: (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+        project_dir: &std::path::Path,
     ) -> PyResult<()> {
-        let Some(user) = self.lost_statements.start(inputs, target)? else {
+        let request = &self.execution.claim.request;
+        if request.write_set.is_empty() {
+            return Ok(());
+        }
+        let started = self
+            .lost_statements
+            .start(inputs, (project_dir, &request.target))?;
+        let Some(user) = started else {
             return Ok(());
         };
         self.worker
@@ -520,7 +527,15 @@ impl WorkerBuild {
             .change(py, WAREHOUSE_USER_KEY, RunChange::WarehouseUser { user })
     }
 
-    /// Count a statement the run sent without its tag, reporting the count each time it doubles; a run taking over its nodes needs to know of any.
+    /// The listener the run's invocation tag scope calls before a statement goes without its tag.
+    pub fn untagged_listener<'py>(
+        self: &Arc<Self>,
+        py: Python<'py>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        Ok(Bound::new(py, UntaggedStatements::new(Arc::clone(self)))?.into_any())
+    }
+
+    /// Count a statement the run is about to send without its tag, confirming the count with the server each time it doubles, before the statement goes; a run taking over its nodes needs to know of any.
     pub fn untagged_statement_sent(&self, py: Python<'_>) -> PyResult<()> {
         let count: u32 = self.untagged_statements.fetch_add(1, Ordering::AcqRel) + 1;
         if !count.is_power_of_two() {
@@ -560,7 +575,7 @@ impl WorkerBuild {
             };
             if let Some(reason) = unconfirmed {
                 let message: String = format!(
-                    "run {} ended without its worker stopping its statements, which may still write this node, and {reason}",
+                    "{key} wasn't written: run {} ended without its worker stopping its statements, which may still write it, and {reason}",
                     takeover.run_id
                 );
                 self.complete(
@@ -799,16 +814,18 @@ impl WorkerBuild {
         self.finish_key(py, &format!("asset:{name}"), NodeOutcome::Cancelled)
     }
 
-    /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes.
+    /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes, though a lost run may still be writing it.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
-        if self.in_run(key)?
-            && !self
-                .completed
-                .lock()
-                .map_err(|_| poisoned())?
-                .contains_key(key)
+        if self
+            .completed
+            .lock()
+            .map_err(|_| poisoned())?
+            .contains_key(key)
         {
-            self.take_over(py, key)?;
+            return Ok(());
+        }
+        self.take_over(py, key)?;
+        if self.in_run(key)? {
             self.worker.bind(py).get().change(
                 py,
                 &format!("node-started/{key}"),
@@ -1676,7 +1693,9 @@ impl NativeOrchestrationWorker {
             )
         };
         match request.change {
-            RunChange::NodeStarted { .. } => outbox.confirm(request),
+            RunChange::NodeStarted { .. } | RunChange::UntaggedStatements { .. } => {
+                outbox.confirm(request)
+            }
             RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
             _ => outbox.push(request),
         }
