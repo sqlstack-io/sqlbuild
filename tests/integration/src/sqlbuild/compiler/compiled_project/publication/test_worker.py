@@ -4318,6 +4318,7 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
     assert run["status"] == "success", worker.log.read_text()
     assert order[:2] == ["run_node_waits", "run_node_waits_cleared"], order
     assert "resource_attempt_started" in order[2:], order
+    assert order[2] == "resource_attempt_started", order
     assert (events[2][1] - events[1][1]).total_seconds() < HANDOFF_SECONDS, events
     assert (
         duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)

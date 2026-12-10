@@ -463,9 +463,10 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
  * failed, what the scheduler says holds it back, its place in the queue, and since when.
  */
 export function queueParts(q: QueuedJob, run: Run, now: number): WaitPart[] {
+	// Mid-line, a wait's leading word is lower-case; a pool's name leads its wait and keeps its case.
 	const waits = q.waits.map((w) => {
 		const [first, ...rest] = describeWait(w);
-		return [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
+		return w.kind === 'pool_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
 	});
 	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits, ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
 	return facts.flatMap((parts, i) => (i ? [{ text: ' · ' }, ...parts] : parts));
