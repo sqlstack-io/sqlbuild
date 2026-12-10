@@ -21,7 +21,7 @@ import { bannersFor, currentNodes, groupNodeRows, groupNodes, latestAttempts, pr
 import type { RowState } from './utils/run-tree';
 import type { RunLog } from './utils/events';
 import { TimeMerge } from './utils/time-list';
-import { groupRetryRows } from './utils/group-retry-rows';
+import { groupRetryRows, retriableJobs } from './utils/group-retry-rows';
 
 function message(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -436,6 +436,13 @@ export function createRunDetailState(runId: string) {
 	$effect(() => {
 		if (actionError && !shownError) actionError = null;
 	});
+	/**
+	 * The jobs of this group run under way a person can retry now, inside it, by key: those whose latest attempt failed,
+	 * was cancelled or waits out an automatic retry's delay. None once the run has ended or its cancel was asked.
+	 */
+	const retryable = $derived(
+		active && run?.kind === 'job_group' && !detail?.cancel && app.can('run.rerun') ? new Set(retriableJobs(detail?.children ?? []).map((r) => r.jobKey ?? r.id)) : new Set<string>()
+	);
 	let cancelArmed = $state(false);
 
 	async function cancel() {
@@ -510,9 +517,23 @@ export function createRunDetailState(runId: string) {
 		busy = null;
 	}
 
+	/**
+	 * Retries one job of this group run as its next attempt: its nodes that didn't succeed and what they held back, or
+	 * every node when none is left to finish (a job whose only failure was an audit). A job whose worker couldn't start
+	 * has every node left to finish.
+	 */
+	async function retryJob(jobKey: string) {
+		const rows = groupRetryRows((detail?.children ?? []).filter((c) => c.jobKey === jobKey), nodes);
+		await retryMembers([jobKey], rows.some((r) => r.scope === 'unfinished_nodes') ? 'unfinished_nodes' : 'whole_job');
+	}
+
 	return {
 		rerun,
 		retryMembers,
+		retryJob,
+		get retryable() {
+			return retryable;
+		},
 		/** A refusal is about the action that drew it: opening the menu again, to try something else, clears it. */
 		clearActionError() {
 			actionError = null;

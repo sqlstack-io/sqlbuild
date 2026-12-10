@@ -65,7 +65,8 @@
 		picked = false,
 		preparing: prep = null,
 		excluded = new Set(),
-		note
+		note,
+		retry = null
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -109,6 +110,8 @@
 		excluded?: ReadonlySet<string>;
 		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
 		note?: (n: RunNode) => string;
+		/** A group run under way: the jobs a person can retry inside it, by key, and how; their rows offer it. */
+		retry?: { jobs: ReadonlySet<string>; busy: boolean; onretry: (jobKey: string) => void } | null;
 	} = $props();
 
 	const ROW = 27;
@@ -484,6 +487,8 @@
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
 									{#if q?.retry}<span class="retry" data-testid="retry-mark" title="Retries attempt {q.retry.prior.memberAttempt ?? 1}: {queueNote(q, r.run!, now)}"><RotateCwIcon size={11} />retry</span>{/if}
+									{#if r.kind === 'job' && !q?.retry && r.run?.jobKey && retry?.jobs.has(r.run.jobKey)}{@const key = r.run.jobKey}<!-- raw-button: a small action on the job's row -->
+										<button class="retry-job" aria-label="Retry {key}" title="Run {key} again inside this run, as its next attempt: what didn't succeed, then the jobs it held back" disabled={retry.busy} onclick={() => retry!.onretry(key)}><RotateCwIcon size={11} />Retry</button>{/if}
 								{/if}
 								{#if r.kind !== 'node'}<span class="counts"><!-- The timeline says why beside the job's bar; this narrow column says "blocked" where "N failed" goes, and why on hover. -->{#if mode === 'filter' && r.kind === 'job' && blockers.get(r.runId)}<span class="blocked" title={blockers.get(r.runId)}>blocked</span>{/if}{#if r.counts.failed}<b>{r.counts.failed} failed</b>{/if}<span class="total">{groupedCount(r.counts.total)}</span></span>{/if}
 							</div>
@@ -536,6 +541,28 @@
 		display: inline-flex;
 		flex: none;
 		color: var(--sb-warning);
+	}
+	/* A failed job's retry, beside its name: quiet until hovered, so a long list of failures doesn't shout. */
+	.retry-job {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 3px;
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		color: var(--muted-foreground);
+		font-size: 11px;
+		line-height: 16px;
+		cursor: pointer;
+	}
+	.retry-job:hover:not(:disabled) {
+		border-color: var(--foreground);
+		color: var(--foreground);
+	}
+	.retry-job:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	/* A queued job that retries a failed attempt: beside its name, in the tone of what it retries. */
 	.retry {

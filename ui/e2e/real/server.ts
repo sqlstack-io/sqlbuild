@@ -118,6 +118,8 @@ export type RealServerOptions = {
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
+	/** Whether `failNextLaunch` can make a job's next worker exit before it starts, as a refused container launch does. */
+	failableLaunches?: boolean;
 	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
 	uiUser?: 'tester' | 'colleague';
 };
@@ -144,6 +146,8 @@ export class RealServer {
 	private readonly env: Record<string, string>;
 	private readonly launcherToml: string;
 	private readonly maxWorkers: number;
+	/** What the launcher starts workers with: `sqb`, or a script that fails one job's launch after `failNextLaunch`. */
+	private readonly executable: string;
 	private readonly postgres: string;
 	private readonly uiUser: 'tester' | 'colleague';
 	private serverChild: ChildProcess | null = null;
@@ -159,7 +163,7 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, uiUser = USER }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, uiUser = USER, failableLaunches = false }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.uiUser = uiUser;
@@ -171,6 +175,18 @@ export class RealServer {
 		this.env = env;
 		this.launcherToml = launcherToml;
 		this.maxWorkers = maxWorkers;
+		this.executable = SQB;
+		if (failableLaunches) {
+			this.executable = join(this.root, 'launch-worker');
+			const sqb = spawnSync('sh', ['-c', `command -v "${SQB}"`], { encoding: 'utf8' }).stdout.trim() || SQB;
+			// The worker's environment names its job in the invocation context, as `"job_name":"<job>"`.
+			const marker = join(this.root, 'fail-next-launch');
+			writeFileSync(
+				this.executable,
+				`#!/bin/sh\nif [ -e "${marker}" ] && env | grep -qF "\\"job_name\\":\\"$(cat "${marker}")\\"" && rm "${marker}"; then echo 'The test refused this launch' >&2; exit 1; fi\nexec "${sqb}" "$@"\n`,
+				{ mode: 0o755 }
+			);
+		}
 		const server = new URL(postgres);
 		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
 	}
@@ -242,7 +258,7 @@ export class RealServer {
 	private serverToml(port: number, url: string): string {
 		return (
 			`[server]\nhost = "127.0.0.1"\nport = ${port}\n\n[trusted_proxy]\norigin = "${this.uiUrl}"\n\n[trusted_proxy.identities]\n${USER} = "${this.personId}"\n${COLLEAGUE} = "${this.colleagueId}"\n\n` +
-			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${SQB}"\n\n${this.launcherToml}`
+			`[[launchers.local]]\nlocation = "${LOCATION}"\ntarget = "${TARGET}"\nserver_url = "${url}"\nmax_workers = ${this.maxWorkers}\nproject_dir = "${this.dir}"\nexecutable = "${this.executable}"\n\n${this.launcherToml}`
 		);
 	}
 
@@ -602,6 +618,11 @@ export class RealServer {
 	/** Deletes a project file; the location notices and publishes the next version. */
 	remove(path: string): void {
 		rmSync(join(this.dir, path));
+	}
+
+	/** The launcher's next worker for `job` exits before it starts; needs `failableLaunches`. */
+	failNextLaunch(job: string): void {
+		writeFileSync(join(this.root, 'fail-next-launch'), job);
 	}
 
 	release(): void {

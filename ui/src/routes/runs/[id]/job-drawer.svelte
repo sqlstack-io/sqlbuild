@@ -92,6 +92,7 @@
 	const live = $derived(!!run && isActiveRun(run.status));
 	const cancelling = $derived(live && !!run?.cancelRequestedAt);
 	const canCancel = $derived(app.can('run.cancel'));
+	const retryable = $derived(view.retryable.has(jobKey));
 	let confirming = $state(false);
 	/** The jobs still to end in this run that wait for this one, directly or through others; null while being read. */
 	let heldBack = $state<string[] | null>(null);
@@ -140,6 +141,10 @@
 	}
 </script>
 
+{#snippet retry()}
+	<Button size="sm" variant="outline" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Runs it again inside this run, as its next attempt: what didn't succeed, then the jobs it held back" onclick={() => view.retryJob(jobKey)}>Retry job</Button>
+{/snippet}
+
 <RunDrawer label="Job {jobKey} in this run" testid="job-detail" {onclose} bind:width>
 	{#snippet header()}
 		<span class="name">{jobKey}</span>
@@ -166,8 +171,12 @@
 				{:else}
 					<Button size="sm" variant="outline" disabled={view.busy !== null} title="Stops this job only; the jobs after it wait until it is retried" onclick={openCancel}>Cancel job</Button>
 				{/if}
+				{#if retryable}{@render retry()}{/if}
 			</div>
 			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+		{:else if retryable}
+			<!-- Its next attempt inside this run, which resumes the jobs it held back once it succeeds. -->
+			<div class="cancel">{@render retry()}</div>
 		{/if}
 	{/snippet}
 	{#snippet actions()}
