@@ -3309,6 +3309,7 @@ export interface components {
             job_key: string;
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
+            start_by?: null | components["schemas"]["StartBy"];
             /** @description Members this one waits for, from the lineage between their nodes. */
             waits_for: string[];
         };
@@ -6647,6 +6648,13 @@ export interface components {
             target: string;
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
+        };
+        /** @description The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started. */
+        StartBy: {
+            /** @description The time of day, as `HH:MM`. */
+            time: string;
+            /** @description The time zone the time is read in, such as `Europe/London`. */
+            timezone: string;
         };
         StartedLogin: {
             browser_code: string;

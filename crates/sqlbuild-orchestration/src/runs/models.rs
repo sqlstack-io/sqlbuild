@@ -1531,6 +1531,10 @@ pub(crate) struct JobGroupContext {
     /// The members whose stored request doesn't.
     pub(crate) unreadable: Vec<UnreadableMember>,
     pub(crate) definitions: crate::declarations::models::Definitions,
+    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
+    pub(crate) started_for: Option<DateTime<Utc>>,
+    /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
+    pub(crate) started_by_person: BTreeSet<Uuid>,
 }
 
 impl JobGroupContext {

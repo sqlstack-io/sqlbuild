@@ -1403,6 +1403,23 @@ pub(crate) struct SkipRootsTestCase {
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }
 
+pub(crate) struct StartByTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What started the group run.
+    pub(crate) origin: RunOrigin,
+    /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) rerun: Option<bool>,
+    /// The retries of marts_job inside the group run before members are claimed, each after the attempt before it failed: `true` for an automatic retry, `false` for a person's.
+    pub(crate) member_rerun: &'static [bool],
+    /// How long before now the group run was due: its tick's time, or when it was queued.
+    pub(crate) due_minutes_ago: i64,
+    /// marts_job's `start_by`, this many minutes from now, written in UTC.
+    pub(crate) start_by_minutes_from_now: i64,
+    /// The members claimable while staging_job, which marts_job reads from, has not ended, sorted.
+    pub(crate) expected_claimed: Vec<&'static str>,
+}
+
 /// How the first run to start `orders` ended: what its worker reported itself, then what the scheduler recorded under each event key.
 pub(crate) type LostRunEnding =
     fn(&crate::runs::models::RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>);

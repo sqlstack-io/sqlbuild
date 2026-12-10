@@ -5618,6 +5618,24 @@ def orders_job_project(job_values: str) -> dict[str, str]:
     }
 
 
+def deadline_group_project(start_by: str) -> dict[str, str]:
+    """A project whose unscheduled group runs orders_job after staging_job, then `start_by`."""
+    return {
+        **orders_job_project('select = "orders"\n'),
+        "sql/models/stg_orders.sql": (
+            "MODEL (description 'Staged orders.');\nSELECT 1 AS order_id\n"
+        ),
+        "orchestration/jobs/staging_job.toml": (
+            'name = "staging_job"\ndescription = "Staged orders."\nselect = "stg_orders"\n'
+        ),
+        "orchestration/job_groups/orders_job_group.toml": (
+            'name = "orders_job_group"\ndescription = "Orders."\n'
+            'jobs = ["orders_job", "staging_job"]\n\n'
+            '[dependencies.orders_job]\non_failure = "run"\n' + start_by
+        ),
+    }
+
+
 def orchestration_job(name: str, select: str, exclude: str = "") -> str:
     """A job file selecting `select` and excluding `exclude`, which may be empty."""
 

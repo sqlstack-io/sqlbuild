@@ -14,10 +14,14 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     PythonProjectLayoutCompileTestCase,
     UnrelatedPythonPackageBuildTestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import orders_job_project
+from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
+    deadline_group_project,
+    orders_job_project,
+)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 _LAYOUT_CONFIG: str = 'name = "python_layout"\nadapter = "duckdb"\n'
+
 _ASSET_MODULE: str = (
     "from sqlbuild.assets import asset\n\n\n"
     "@asset\n"
@@ -112,6 +116,42 @@ _ASSET_MODULE: str = (
                 "error[D017]",
                 "orchestration/jobs/orders_job.toml:4:64:",
                 "schedule starts_at must be an RFC 3339 timestamp",
+            ),
+        ),
+        PythonProjectLayoutCompileTestCase(
+            description="a start_by time in a group without a schedule needs a zone",
+            repo_files=deadline_group_project('start_by = "02:00"\n'),
+            expected_exit_code=1,
+            expected_stderr_fragments=(
+                "error[D017]",
+                "orchestration/job_groups/orders_job_group.toml:7:12:",
+                (
+                    'dependencies.orders_job.start_by = "02:00" has no time zone and the group '
+                    'has no schedule to take one from; write one, such as "02:00 UTC"'
+                ),
+            ),
+        ),
+        PythonProjectLayoutCompileTestCase(
+            description="a start_by in an unknown time zone is reported at its value",
+            repo_files=deadline_group_project('start_by = "02:00 Mars/Olympus"\n'),
+            expected_exit_code=1,
+            expected_stderr_fragments=(
+                "error[D017]",
+                "orchestration/job_groups/orders_job_group.toml:7:12:",
+                "unknown time zone 'Mars/Olympus'",
+            ),
+        ),
+        PythonProjectLayoutCompileTestCase(
+            description="a start_by duration is refused, as only clock times are supported",
+            repo_files=deadline_group_project('start_by = "3h"\n'),
+            expected_exit_code=1,
+            expected_stderr_fragments=(
+                "error[D017]",
+                "orchestration/job_groups/orders_job_group.toml:7:12:",
+                (
+                    'start_by must be a time of day, such as "06:00" or "06:00 Europe/London"; '
+                    "only clock times are supported"
+                ),
             ),
         ),
         PythonProjectLayoutCompileTestCase(
