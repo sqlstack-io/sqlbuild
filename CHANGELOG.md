@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.340.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.339.0...v0.340.0) (2026-12-10)
+
+
+### Features
+
+* clear a lost run's warehouse block after an age limit, or sooner when someone confirms its statements stopped ([4caf6b3](https://github.com/sqlstack-io/sqlbuild/commit/4caf6b362caaae3aac60f5477a8504834b216918))
+* let a job group member start by a time of day in scheduled and sensor runs ([#2145](https://github.com/sqlstack-io/sqlbuild/issues/2145)) ([7d17cf5](https://github.com/sqlstack-io/sqlbuild/commit/7d17cf5d55f2289a076e4ef9f04ac581fd638a70))
+* Recall names the group run and retry of a server job's invocation ([#2149](https://github.com/sqlstack-io/sqlbuild/issues/2149)) ([6bec1ea](https://github.com/sqlstack-io/sqlbuild/commit/6bec1ea122812e86300422640146fa44b2dcc644))
+
+
+### Bug Fixes
+
+* SQLLoad's Parquet loads into BigQuery now work, and stop at max_duration ([4caf6b3](https://github.com/sqlstack-io/sqlbuild/commit/4caf6b362caaae3aac60f5477a8504834b216918))
+
 ## [0.339.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.338.0...v0.339.0) (2026-12-10)
 
 
