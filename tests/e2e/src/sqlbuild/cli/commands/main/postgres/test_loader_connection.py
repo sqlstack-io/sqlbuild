@@ -14,7 +14,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     build_loader_roles_project_files,
     build_unique_schema_name,
-    execute_postgres_sql,
+    create_loader_roles_warehouse,
+    drop_loader_roles_warehouse,
     fetch_postgres_rows,
     postgres_table_owners,
 )
@@ -25,11 +26,15 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
     "test_case",
     [
         PostgresLoaderConnectionE2ETestCase(
-            description="loads write as the loader role and models build as the transformer",
-            loaded_tables=("raw_events", "raw_notes"),
-            built_tables=("event_notes",),
-            expected_rows=((1, 1), (2, 1)),
-            unset_fragments=("loader_connection", "raw_events"),
+            description="a load adding a column to the loader's raw table alters it as the loader",
+            loader_connection='loader_connection = "loader"\n',
+            expected_owner_roles={
+                r"raw\_%": 0,
+                r"\_sqlload%": 0,
+                r"event\_notes": 1,
+                r"\_sqlbuild%": 1,
+            },
+            expected_rows=((0, 1), (1, 1), (2, 1)),
         )
     ],
     ids=lambda case: case.description,
@@ -41,72 +46,100 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
 ) -> None:
     schema: str = build_unique_schema_name(prefix="sqb_loader_roles")
     suffix: str = uuid.uuid4().hex[:8]
-    loader, transformer = f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}"
-    execute_postgres_sql(
-        config=postgres_e2e_config,
-        sql=(
-            f"CREATE ROLE {loader} LOGIN PASSWORD 'secret'; "
-            f"CREATE ROLE {transformer} LOGIN PASSWORD 'secret'; "
-            f"GRANT CREATE ON DATABASE {postgres_e2e_config['dbname']} TO {loader}, {transformer}; "
-            f"CREATE SCHEMA {schema}; "
-            f"GRANT USAGE, CREATE ON SCHEMA {schema} TO {loader}, {transformer}; "
-            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} IN SCHEMA {schema} "
-            f"GRANT SELECT ON TABLES TO {transformer}"
-        ),
-    )
+    roles: tuple[str, str] = (f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}")
+    create_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="loader_roles",
         repo_files=build_loader_roles_project_files(
-            schema=schema, config=postgres_e2e_config, roles=(loader, transformer)
+            schema=schema,
+            config=postgres_e2e_config,
+            roles=roles,
+            loader_connection=test_case.loader_connection,
         ),
     )
-    project_file: Path = project_dir / "sqlbuild_project.toml"
 
     try:
-        set_run: subprocess.CompletedProcess[str] = run_sqb(
+        result: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build"), project_dir=project_dir
         )
-        assert set_run.returncode == 0, set_run.stdout + set_run.stderr
-        owners: dict[str, str] = postgres_table_owners(schema=schema, config=postgres_e2e_config)
-        sqlbuild_owners: set[str] = set(
-            postgres_table_owners(
-                schema=schema, config=postgres_e2e_config, pattern=r"\_sqlbuild%"
-            ).values()
+        assert result.returncode == 0, result.stdout + result.stderr
+        owners: dict[str, set[str]] = {
+            pattern: set(
+                postgres_table_owners(
+                    schema=schema, config=postgres_e2e_config, pattern=pattern
+                ).values()
+            )
+            for pattern in test_case.expected_owner_roles
+        }
+        added_columns: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+            config=postgres_e2e_config,
+            sql=(
+                "SELECT column_name FROM information_schema.columns WHERE "
+                f"table_schema = '{schema}' AND table_name = 'raw_events' "
+                "AND column_name = 'event_kind'"
+            ),
         )
         rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
             config=postgres_e2e_config,
             sql=f"SELECT event_id, note_id FROM {schema}.event_notes ORDER BY event_id",
         )
-        project_file.write_text(
-            project_file.read_text(encoding="utf-8").replace('loader_connection = "loader"\n', ""),
-            encoding="utf-8",
-        )
-        unset_run: subprocess.CompletedProcess[str] = run_sqb(
-            command=("--no-color", "build"), project_dir=project_dir
-        )
 
+        assert owners == {
+            pattern: {roles[role]} for pattern, role in test_case.expected_owner_roles.items()
+        }
+        assert added_columns == (("event_kind",),)
         assert rows == test_case.expected_rows
-        assert {name: owners[name] for name in test_case.loaded_tables} == dict.fromkeys(
-            test_case.loaded_tables, loader
-        ), owners
-        assert {name: owners[name] for name in test_case.built_tables} == dict.fromkeys(
-            test_case.built_tables, transformer
-        ), owners
-        assert sqlbuild_owners == {transformer}, owners
-        unset_output: str = unset_run.stdout + unset_run.stderr
-        assert unset_run.returncode != 0, unset_output
-        assert all(fragment in unset_output for fragment in test_case.unset_fragments), unset_output
-        assert transformer in unset_output, unset_output
     finally:
-        execute_postgres_sql(
-            config=postgres_e2e_config,
-            sql=(
-                f"DROP SCHEMA IF EXISTS {schema} CASCADE; "
-                f"DROP OWNED BY {loader}, {transformer}; "
-                f"DROP ROLE IF EXISTS {loader}; DROP ROLE IF EXISTS {transformer}"
+        drop_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresLoaderConnectionE2ETestCase(
+            description="the transformer can't add a column to the loader's raw table",
+            loader_connection="",
+            expected_fragments=(
+                "must be owner of table raw_events",
+                "ADD COLUMN",
+                "loader_connection",
             ),
         )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names_the_fix(
+    tmp_path: Path,
+    test_case: PostgresLoaderConnectionE2ETestCase,
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    schema: str = build_unique_schema_name(prefix="sqb_loader_roles")
+    suffix: str = uuid.uuid4().hex[:8]
+    roles: tuple[str, str] = (f"sqb_loader_{suffix}", f"sqb_transformer_{suffix}")
+    create_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="loader_roles",
+        repo_files=build_loader_roles_project_files(
+            schema=schema,
+            config=postgres_e2e_config,
+            roles=roles,
+            loader_connection=test_case.loader_connection,
+        ),
+    )
+
+    try:
+        result: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "build"), project_dir=project_dir
+        )
+        output: str = result.stdout + result.stderr
+
+        assert result.returncode != 0, output
+        assert all(fragment in output for fragment in test_case.expected_fragments), output
+        assert f"role: {roles[1]}" in output, output
+    finally:
+        drop_loader_roles_warehouse(schema=schema, config=postgres_e2e_config, roles=roles)
 
 
 if __name__ == "__main__":

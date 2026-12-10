@@ -1051,10 +1051,10 @@ def prepare_postgres_preserve_project(
 _SQLLOAD_LOADER: str = """from sqlbuild.loaders import loader
 
 
-@loader(write_strategy="replace")
+@loader(write_strategy="append", state="logged")
 def raw_events(ctx):
     '''Events SQLLoad writes.'''
-    return [{"event_id": 1}, {"event_id": 2}]
+    return [{"event_id": 1, "event_kind": "click"}, {"event_id": 2, "event_kind": "view"}]
 """
 
 _SELF_MANAGED_LOADER: str = """from sqlbuild.loaders import loader
@@ -1069,7 +1069,7 @@ def raw_notes(ctx):
 
 
 def build_loader_roles_project_files(
-    *, schema: str, config: dict[str, object], roles: tuple[str, str]
+    *, schema: str, config: dict[str, object], roles: tuple[str, str], loader_connection: str
 ) -> dict[str, str]:
     """A Postgres project whose target builds as `roles[1]` and loads as `roles[0]`: a SQLLoad
     loader, a self-managed loader and a model reading both."""
@@ -1087,7 +1087,7 @@ def build_loader_roles_project_files(
             'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n\n'
             f"[connections.transformer]\n{connection(transformer)}\n"
             f"[connections.loader]\n{connection(loader)}\n"
-            f'[targets.dev]\nconnection = "transformer"\nloader_connection = "loader"\n'
+            f'[targets.dev]\nconnection = "transformer"\n{loader_connection}'
             f'schema = "{schema}"\n\n[defaults]\nmaterialized = "table"\n'
         ),
         "sql/sources/raw.yml": (
@@ -1124,3 +1124,46 @@ def postgres_table_owners(
             ),
         )
     }
+
+
+def create_loader_roles_warehouse(
+    *, schema: str, config: dict[str, object], roles: tuple[str, str]
+) -> None:
+    """Roles `roles` (loader, transformer) in a new `schema` both can create in, where the loader
+    owns `raw_events` as an earlier SQLLoad load left it (one row, no `event_kind` yet), and the
+    transformer can read what the loader creates but not alter it."""
+
+    loader, transformer = roles
+    execute_postgres_sql(
+        config=config,
+        sql=(
+            f"CREATE ROLE {loader} LOGIN PASSWORD 'secret'; "
+            f"CREATE ROLE {transformer} LOGIN PASSWORD 'secret'; "
+            f"GRANT CREATE ON DATABASE {config['dbname']} TO {loader}, {transformer}; "
+            f"CREATE SCHEMA {schema}; "
+            f"GRANT USAGE, CREATE ON SCHEMA {schema} TO {loader}, {transformer}; "
+            f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} IN SCHEMA {schema} "
+            f"GRANT SELECT ON TABLES TO {transformer}; "
+            f"SET ROLE {loader}; "
+            f"CREATE TABLE {schema}.raw_events (event_id BIGINT, _sqlload_load_id TEXT, "
+            "_sqlload_loaded_at TIMESTAMPTZ); "
+            f"INSERT INTO {schema}.raw_events VALUES (0, 'earlier', now()); "
+            "RESET ROLE"
+        ),
+    )
+
+
+def drop_loader_roles_warehouse(
+    *, schema: str, config: dict[str, object], roles: tuple[str, str]
+) -> None:
+    """Drop `schema` and the roles `create_loader_roles_warehouse` made."""
+
+    loader, transformer = roles
+    execute_postgres_sql(
+        config=config,
+        sql=(
+            f"DROP SCHEMA IF EXISTS {schema} CASCADE; "
+            f"DROP OWNED BY {loader}, {transformer}; "
+            f"DROP ROLE IF EXISTS {loader}; DROP ROLE IF EXISTS {transformer}"
+        ),
+    )

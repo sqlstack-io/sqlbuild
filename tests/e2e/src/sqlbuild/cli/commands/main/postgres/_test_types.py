@@ -324,7 +324,7 @@ class PostgresSeedFileMockE2ETestCase:
 @dataclass(frozen=True)
 class PostgresLoaderConnectionE2ETestCase:
     description: str
-    loaded_tables: tuple[str, ...]
-    built_tables: tuple[str, ...]
-    expected_rows: tuple[tuple[object, ...], ...]
-    unset_fragments: tuple[str, ...]
+    loader_connection: str
+    expected_owner_roles: dict[str, int] = field(default_factory=dict)
+    expected_rows: tuple[tuple[object, ...], ...] = ()
+    expected_fragments: tuple[str, ...] = ()

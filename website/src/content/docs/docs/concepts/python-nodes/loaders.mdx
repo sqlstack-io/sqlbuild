@@ -309,8 +309,9 @@ The loader connection resolves like `connection`: project and local settings for
 expansion and the target's warehouse rules, but never the writer's credentials. Its statements carry
 the same query tags, are recorded and costed with the run, and are cancelled with it. When the
 warehouse refuses a load for privileges, the error names the role, the table and the statement.
-DuckDB and MotherDuck load through the build's own database connection and reject
-`loader_connection`.
+`sqb plan` and `sqb build` plan loads through `connection`, which only reads, so that role needs
+to read the raw tables but not write them. DuckDB and MotherDuck reject `loader_connection`: they
+load through the build's own database connection.
 
 ## Limitations
 
