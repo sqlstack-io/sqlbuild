@@ -1,17 +1,20 @@
-//! A finished run's worker invocation read as transported Recall records, one bounded page at a time.
+//! A finished run's worker invocation, or the scheduler's decisions about it, read as transported Recall records, one bounded page at a time.
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
+use sqlbuild_recall::records::constants::ORCHESTRATED_ORIGIN;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::main::restore_relational_values::restore_relational_values;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use uuid::Uuid;
 
+use crate::releases::main::release_version::release_version;
 use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
 use crate::runs::constants::{
-    RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
+    DELIVERED_SCHEDULER_EVENTS, RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS,
+    RECALL_DELIVERY_TABLES, SCHEDULER_INVOCATION_PREFIX,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -25,27 +28,41 @@ pub(in crate::runs) struct ReadPage {
     pub(in crate::runs) next: Option<RecallDeliveryCursor>,
 }
 
-/// Whether `invocation_id` is under the `worker/<claim>` namespace of a finished run of this location target; the scheduler's `run_claimed` event, whose ID is the claim, links the two.
+/// Whether `invocation_id` is a finished run's of this location target: under its `worker/<claim>` namespace, which the scheduler's `run_claimed` event, whose ID is the claim, links to the run, or its `scheduler/<run>`.
 pub(in crate::runs) async fn owned(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     invocation_id: &str,
 ) -> Result<(ControlTransaction, bool), ControlError> {
-    let claim: &str = invocation_id
-        .strip_prefix("worker/")
-        .and_then(|rest| rest.split('/').next())
-        .unwrap_or_default();
-    match Uuid::parse_str(claim) {
-        Ok(_) => {}
-        Err(_) => return Ok((transaction, false)),
-    }
+    let (sql, id) = match invocation_id.strip_prefix(SCHEDULER_INVOCATION_PREFIX) {
+        Some(run_id) => (
+            "SELECT 1 AS owned FROM sqb_runs r WHERE r.run_id=$1 \
+             AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
+            run_id,
+        ),
+        None => (
+            "SELECT 1 AS owned FROM recall_events e JOIN sqb_runs r ON CAST(r.run_id AS TEXT)=e.run_id \
+             WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
+             AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
+            invocation_id
+                .strip_prefix("worker/")
+                .and_then(|rest| rest.split('/').next())
+                .unwrap_or_default(),
+        ),
+    };
+    let Ok(parsed) = Uuid::parse_str(id) else {
+        return Ok((transaction, false));
+    };
+    let id: Parameter = if invocation_id.starts_with(SCHEDULER_INVOCATION_PREFIX) {
+        Parameter::Id(parsed)
+    } else {
+        Parameter::Text(id.to_owned())
+    };
     let (transaction, rows) = query(
         transaction,
-        "SELECT 1 AS owned FROM recall_events e JOIN sqb_runs r ON CAST(r.run_id AS TEXT)=e.run_id \
-         WHERE e.event_type='run_claimed' AND e.producer='scheduler' AND e.event_id=$1 \
-         AND r.location_id=$2 AND r.target=$3 AND r.ended_at IS NOT NULL LIMIT 1",
+        sql,
         vec![
-            Parameter::Text(claim.to_owned()),
+            id,
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
         ],
@@ -155,7 +172,19 @@ async fn table_rows(
     (offset, limit): (u64, usize),
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     let spec = table_spec(table);
-    let filter: String = if table == Table::Artifacts {
+    let scheduler: bool = invocation_id.starts_with(SCHEDULER_INVOCATION_PREFIX);
+    let filter: String = if scheduler {
+        match table {
+            Table::Events => format!(
+                "invocation_id=$1 AND event_type IN ({})",
+                DELIVERED_SCHEDULER_EVENTS
+                    .map(|kind| format!("'{kind}'"))
+                    .join(",")
+            ),
+            Table::Invocations => return Ok((transaction, scheduler_invocation(offset))),
+            _ => return Ok((transaction, Vec::new())),
+        }
+    } else if table == Table::Artifacts {
         format!(
             "digest IN (SELECT digest FROM {} WHERE invocation_id=$1)",
             table_spec(Table::ArtifactRefs).name
@@ -177,6 +206,21 @@ async fn table_rows(
         ],
     )
     .await
+}
+
+/// The invocations row of a `scheduler/<run>`, which the control store doesn't keep: a target store counts an invocation as delivered once it holds that row.
+fn scheduler_invocation(offset: u64) -> Vec<Row> {
+    if offset > 0 {
+        return Vec::new();
+    }
+    vec![Row::from([
+        ("command".to_owned(), Value::from("scheduler")),
+        ("origin".to_owned(), Value::from(ORCHESTRATED_ORIGIN)),
+        (
+            "producer_version".to_owned(),
+            Value::from(release_version().unwrap_or("unknown")),
+        ),
+    ])]
 }
 
 /// The row's own columns as a transported record, which the receiver gives its envelope and digest, and the bytes of its text and content.

@@ -100,6 +100,15 @@ pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
+/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
+pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
+    NODES_HELD_BACK_EVENT,
+    NODE_WAITS_EVENT,
+    NODE_WAITS_CLEARED_EVENT,
+    "run_worker_lost",
+];
+/// The invocation the scheduler records a run's events under, followed by the run ID.
+pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
