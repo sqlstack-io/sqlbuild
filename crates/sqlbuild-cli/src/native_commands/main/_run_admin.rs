@@ -64,7 +64,8 @@ async fn perform(
             event_id,
             run_id,
             reason,
-        } => request_cancellation(store, context, (event_id, run_id, reason)).await,
+            force,
+        } => request_cancellation(store, context, (event_id, run_id, reason), force).await,
         ControlAdmin::ChangeTrigger {
             event_id,
             trigger_id,

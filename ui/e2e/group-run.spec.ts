@@ -317,6 +317,65 @@ test('a group run whose cancel was requested offers no Rerun, and its Cancel say
 	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
 });
 
+/** A group run of four jobs: stage waits for load and mart for stage, report for nothing. */
+function chain(): { fake: FakeControl; run: FakeGroupRun } {
+	const job = (key: string, waitsFor: string[] = []) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, waitsFor });
+	const fake = new FakeControl({
+		shop: { jobs: [job('load_orders'), job('stage_orders', ['load_orders']), job('orders_mart', ['stage_orders']), job('report'), { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] }
+	});
+	return { fake, run: fake.startGroupRun(GROUP, 3) };
+}
+
+// Cancelling one job of a group run under way: the confirmation names the jobs held back until it is retried, the job
+// shows it is stopping, and only then can its cancel be forced, which stops it at once.
+test('Cancel job stops one job of a group run, names the jobs it holds back, and only a cancel under way can be forced', async ({ page }) => {
+	const { fake, run } = chain();
+	const load = run.members[0];
+	fake.advance(load);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByTestId('run-tree').getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+	const detail = page.getByTestId('job-detail');
+	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
+
+	await detail.getByRole('button', { name: 'Cancel job' }).click();
+	const dialog = page.getByTestId('cancel-job-dialog');
+	// Mart waits for load through stage; report waits for nothing, so it carries on.
+	await expect(dialog.getByTestId('cancel-held-back')).toHaveText(['stage_orders', 'orders_mart'].join(''));
+	await dialog.getByRole('button', { name: 'Cancel job' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/cancel-member').map((w) => [w.body.job_key, w.body.force])).toEqual([['load_orders', false]]);
+
+	await expect(detail.getByTestId('job-cancel')).toContainText('Cancelling…', { timeout: 20_000 });
+	const force = detail.getByRole('button', { name: 'Force cancel' });
+	await force.click();
+	await detail.getByRole('button', { name: 'Confirm force cancel' }).click();
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/cancel-member').map((w) => [w.body.job_key, w.body.force])).toEqual([
+		['load_orders', false],
+		['load_orders', true]
+	]);
+	await expect(detail.getByTestId('job-forced')).toHaveText('Cancelled (forced)', { timeout: 20_000 });
+	await expect(detail.getByTestId('job-forced')).toHaveAttribute('title', 'the cancel was forced, so the worker was killed without waiting for it to stop');
+	await expect(detail.getByTestId('job-running')).toHaveCount(0);
+	await expect(detail.getByTestId('job-cancel')).toHaveCount(0);
+});
+
+test("a person without run.cancel sees a job's cancel under way but can't cancel or force it", async ({ page }) => {
+	const { fake, run } = chain();
+	fake.actions = fake.actions.filter((a) => a !== 'run.cancel');
+	run.members[1].cancelRequestedAt = new Date(Date.now() - 10_000).toISOString();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+	const detail = page.getByTestId('job-detail');
+	await expect(detail).toContainText('load_orders');
+	await expect(detail.getByTestId('job-cancel')).toHaveCount(0);
+	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(detail.getByTestId('job-cancel')).toHaveText('Cancelling…');
+	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
+});
+
 test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
 	const [running, failing] = run.members;

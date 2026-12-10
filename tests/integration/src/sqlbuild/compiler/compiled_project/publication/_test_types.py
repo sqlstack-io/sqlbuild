@@ -1565,6 +1565,15 @@ class FunctionRerunTestCase:
 
 
 @dataclass(frozen=True)
+class ForceCancelTestCase:
+    description: str
+    # How the person's forced cancel is answered, as (HTTP status, body or error).
+    expected_force_response: tuple[int, Any]
+    # The run's status and reason once its worker stops, or the claims it still holds when refused.
+    expected_end: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
 class LostRunTakeoverTestCase:
     description: str
     # The case of the `lost_run_takeover` DuckShop edge case that holds the node outcomes.
