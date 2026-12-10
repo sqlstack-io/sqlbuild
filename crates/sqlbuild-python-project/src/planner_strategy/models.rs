@@ -101,6 +101,11 @@ pub struct ModelEntryDecisions<'py> {
         Bound<'py, pyo3::types::PyAny>,
     ),
     pub invocation_time: Bound<'py, pyo3::types::PyAny>,
+    /// The primary key columns and `(columns, relation, fields)` foreign keys the warehouse gets.
+    pub declared_keys: (
+        Bound<'py, pyo3::types::PyAny>,
+        Bound<'py, pyo3::types::PyAny>,
+    ),
 }
 
 /// The project lookups that resolve one model's cursor inputs.

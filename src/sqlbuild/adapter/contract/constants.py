@@ -58,3 +58,4 @@ REMOTE_DATABASES_SQL: str = (
 REMOTE_DATABASES_MESSAGE: str = (
     "{count} attached databases run statements outside this process, which can't be found by run"
 )
+FOREIGN_KEY_NAME_PREFIX: str = "sqb_fk_"
