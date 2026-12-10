@@ -99,11 +99,11 @@ test('a janitor run says what it did to each object in its own terms', async ({ 
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(page.locator('.head .meta')).toContainText('janitor', { timeout: 30_000 });
 	await expect(page.getByTestId('run-summary')).toHaveText(`${nodes.length} nodes 1 archived 2 pruned`, { useInnerText: true });
-	const gantt = page.getByTestId('run-gantt');
+	const gantt = page.getByTestId('run-tree');
 	for (const label of ['archived', 'pruned']) await expect(gantt).toContainText(label);
 	await expect(gantt).not.toContainText(/built|rebuilt|incremental|rows/);
 	// Every object has a bar from the worker's own start for it, after Preparing ends.
-	const bars = gantt.locator('.track .bar:not(.prep-bar, .prep-step)');
+	const bars = gantt.locator('.line.node .track .span');
 	await expect(bars).toHaveCount(nodes.length);
 	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
 	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));
