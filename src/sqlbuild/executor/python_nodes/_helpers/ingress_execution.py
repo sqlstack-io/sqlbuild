@@ -220,7 +220,7 @@ def _item_concurrency(
         if node.name not in loader_names:
             return run_ready_python_node(node=node, runtime=runtime, **arguments)
         return loader_python_result(
-            execute(node=by_name[node.name], on_runtime=runtime), node_name=node.name
+            result=execute(node=by_name[node.name], on_runtime=runtime), node_name=node.name
         )
 
     def run(progress: LifecycleProgress) -> None:

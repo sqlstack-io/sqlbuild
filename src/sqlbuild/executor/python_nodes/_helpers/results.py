@@ -84,9 +84,8 @@ def normalize_python_node_return(
 
 
 def loader_python_result(
-    result: LifecycleNodeResult | LoadExecutionResult,
-    /,
     *,
+    result: LifecycleNodeResult | LoadExecutionResult,
     node_name: str,
     payload: LoadExecutionResult | None = None,
 ) -> PythonNodeExecutionResult:
@@ -103,7 +102,11 @@ def loader_python_result(
     return PythonNodeExecutionResult(
         node_name=node_name,
         kind=PythonNodeKind.LOADER,
-        status=PythonNodeStatus(result.status),
+        status=(
+            PythonNodeStatus.SUCCESS
+            if result.status == LifecycleNodeStatus.SUCCESS
+            else PythonNodeStatus.SKIPPED
+        ),
         payload=payload,
         error_message=result.error_message,
         skip_reason=result.skip_reason,

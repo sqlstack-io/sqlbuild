@@ -78,14 +78,16 @@ def execute_python_check_nodes(
     }
     loader_results_by_name: dict[str, PythonNodeExecutionResult] = {
         result.source_name: loader_python_result(
-            result, node_name=result.source_name, payload=result
+            result=result, node_name=result.source_name, payload=result
         )
         for result in upstream_load_results
     }
     if upstream_load_results_by_loader_name is not None:
         loader_results_by_name.update(
             {
-                loader_name: loader_python_result(result, node_name=loader_name, payload=result)
+                loader_name: loader_python_result(
+                    result=result, node_name=loader_name, payload=result
+                )
                 for loader_name, result in upstream_load_results_by_loader_name.items()
             }
         )
