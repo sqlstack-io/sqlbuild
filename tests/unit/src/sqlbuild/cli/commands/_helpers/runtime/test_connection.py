@@ -32,6 +32,7 @@ from tests.unit.src.sqlbuild.cli.commands._helpers.runtime._test_types import (
     ResolveDbtProfileConnectionConfigTestCase,
     ResolveEnvironmentConnectionConfigTestCase,
     ResolveProjectConnectionConfigTestCase,
+    RoleConnections,
 )
 from tests.unit.src.sqlbuild.cli.commands._helpers.runtime.helpers import (
     write_case_adapter_file,
@@ -214,6 +215,8 @@ def test_given_named_connection_layers_when_resolving_then_uses_locked_precedenc
                 "warehouse": "catalog-warehouse",
             },
             role="catalog",
+            named=RoleConnections(catalog_connection="catalog"),
+            missing=RoleConnections(catalog_connection="missing"),
         ),
         NamedConnectionBehaviorTestCase(
             description="loader credentials never inherit writer fields",
@@ -223,6 +226,8 @@ def test_given_named_connection_layers_when_resolving_then_uses_locked_precedenc
                 "warehouse": "catalog-warehouse",
             },
             role="loader",
+            named=RoleConnections(loader_connection="catalog"),
+            missing=RoleConnections(loader_connection="missing"),
         ),
     ],
     ids=lambda case: case.description,
@@ -247,7 +252,7 @@ def test_given_role_connection_when_resolving_then_only_its_own_named_layers_and
                 "development": TargetConfig(
                     connection_name="writer",
                     connection={"role": "writer-role"},
-                    **{f"{test_case.role}_connection": "catalog"},
+                    **test_case.named,
                 )
             },
         ),
@@ -263,9 +268,7 @@ def test_given_role_connection_when_resolving_then_only_its_own_named_layers_and
     )
     with pytest.raises(CompileInputError, match="SQLBUILD_MISSING_WRITER_PASSWORD"):
         build_effective_connection_config(discovered_inputs=discovered)
-    discovered.local_config.targets["development"] = LocalTargetConfig(
-        **{f"{test_case.role}_connection": "missing"}
-    )
+    discovered.local_config.targets["development"] = LocalTargetConfig(**test_case.missing)
     with pytest.raises(
         CompileInputError, match=f"{test_case.role}_connection: Unknown connection 'missing'"
     ):
