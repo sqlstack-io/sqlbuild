@@ -268,6 +268,7 @@ class LoadRuntimeParams:
     project_relations: Mapping[SqlResourceRef, str] | None = None
     on_rows_written: Callable[[str, int], None] | None = None
     loader_projects: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    loader_connection_config: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)

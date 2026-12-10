@@ -6,6 +6,7 @@ use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
 use sqlbuild_python_compile::compile_driver::main::setup::selected_target_settings::selected_target_settings;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::query_command::project::{ProjectInputs, project_adapter};
@@ -53,7 +54,7 @@ pub(crate) fn project_setup_context<'py>(
             &project.discovered,
             (&project.project_dir, target),
             (cli_vars, false),
-            false,
+            ConnectionRole::Writer,
         )?;
         let vars = build_effective_runtime_config(
             &project.discovered,

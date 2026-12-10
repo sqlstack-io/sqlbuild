@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::declarations::models::JobDefinition;
 use crate::runs::_helpers::requests::adhoc::publication_plan;
+use crate::runs::_helpers::requests::job::narrowed_group_refusal;
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::models::{
@@ -134,7 +135,7 @@ async fn narrowed(
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
     let invalid = |message: &str| Err(ControlError::Invalid(message.into()));
     if kind == RunKind::JobGroup {
-        return invalid("a job group cannot be narrowed; narrow one of its jobs");
+        return Err(ControlError::Invalid(narrowed_group_refusal(request)));
     }
     let Some(planner) = planner else {
         return invalid("this request cannot narrow a job");

@@ -518,6 +518,10 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
         "catalog_connection",
         optional_text_field(mapping, "catalog_connection")?,
     ));
+    fields.push((
+        "loader_connection",
+        optional_text_field(mapping, "loader_connection")?,
+    ));
     fields.push((PLAN_FROM_KEY, plan_from(mapping)?));
     fields.push((
         PAUSE_DYNAMIC_KEY,

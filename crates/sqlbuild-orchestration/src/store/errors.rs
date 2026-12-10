@@ -12,6 +12,9 @@ pub enum ControlError {
     /// A read ran past PostgreSQL's statement limit and was cancelled: that read's own failure, which leaves the control database's health alone.
     #[error("control store read ran past its time limit: {0}")]
     ReadTimedOut(sqlx_core::Error),
+    /// Other writers in this process held the PostgreSQL writer lock for longer than a statement may wait for it.
+    #[error("control store: other writers held the writer lock for over {} s", .0.as_secs())]
+    WriterTurnTimedOut(std::time::Duration),
     #[error("control-store worker failed: {0}")]
     Worker(#[from] tokio::task::JoinError),
     #[error("control-store filesystem: {0}")]
@@ -93,6 +96,7 @@ impl ControlError {
     pub fn transient(&self) -> bool {
         match self {
             Self::Database(error) => Self::transient_database(error),
+            Self::WriterTurnTimedOut(_) => true,
             Self::Sqlite(rusqlite::Error::SqliteFailure(error, _)) => matches!(
                 error.code,
                 rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked

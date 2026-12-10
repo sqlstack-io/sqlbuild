@@ -103,6 +103,8 @@ test('Run while the location still plans asks first, then starts a run that plan
 	await server.until('the run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
 	expect(await server.status(runId)).toBe('success');
 	expect((await server.nodes(runId)).map((n) => [n.node_key, n.status])).toContainEqual(['model:stg_orders', 'success']);
+	// The plan never finishes, so its polls go on until the page closes; a poll caught by the close is not a failure.
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('a plan that arrives while Run asks keeps the question open, as Run of the plan', async ({ page }) => {

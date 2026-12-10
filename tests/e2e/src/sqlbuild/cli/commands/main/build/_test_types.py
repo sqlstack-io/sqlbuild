@@ -1978,6 +1978,33 @@ class BlockedAssetBuild(NamedTuple):
     returncode: int
 
 
+FAN_OUT_EXPORTS: tuple[str, ...] = ("export_1", "export_2", "export_3", "export_4")
+FAN_OUT_SLEEP_SECONDS: float = 1.0
+
+
+@dataclass(frozen=True)
+class PythonFanOutBuildTestCase:
+    """A root feeding independent sleeping assets, built at one `concurrency`."""
+
+    description: str
+    concurrency: int
+    exports_read_a_model: bool
+    expected_most_at_once: int
+    expected_fan_out_at_most_seconds: float
+
+
+class PythonFanOutBuild(NamedTuple):
+    """How a fan-out build went: its exit and output, and how its Python nodes ran."""
+
+    returncode: int
+    output: str
+    most_at_once: int
+    fan_out_seconds: float
+    upstream_gaps: dict[str, float]
+    logged_exporters: list[tuple[str, str]]
+    recalled_exporters: list[tuple[str, str]]
+
+
 @dataclass(frozen=True)
 class LiveLogBuildTestCase:
     description: str
@@ -2208,10 +2235,11 @@ class SnapshotNextVersionTestCase:
 
 @dataclass(frozen=True)
 class AssetJoinE2ETestCase:
-    """Test case for an asset reading two assets whose outcomes vary."""
+    """Test case for an asset reading two assets whose outcomes vary, built at `concurrency`."""
 
     description: str
     env: tuple[tuple[str, str], ...]
+    concurrency: str
     build_fails: bool
     expected_calls: tuple[str, ...]
     expected_output: str

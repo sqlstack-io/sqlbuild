@@ -13,6 +13,7 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_compile::compile_driver::main::setup::selected_target_settings::selected_target_settings;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use sqlbuild_python_front::native_host::main::resume_expired_dynamic_holds::resume_expired_dynamic_holds;
 use sqlbuild_python_front::native_host::types::ResumeLocation;
 
@@ -47,7 +48,7 @@ pub(super) fn runtime_resume(
         &discovered,
         (&project_dir, &target),
         (&py.None().into_bound(py), true),
-        false,
+        ConnectionRole::Writer,
     )?;
     let pause_location: Option<WarehouseStateLocation> = match dynamic {
         true => pause_location((&discovered, &target), &adapter_name, (&config, &adapter))?,

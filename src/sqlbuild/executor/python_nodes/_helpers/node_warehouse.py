@@ -34,6 +34,13 @@ def node_runtime(*, runtime: PythonNodeRuntime, name: str) -> tuple[PythonNodeRu
             connection_config=with_session_warehouse(
                 connection_config=runtime.connection_config, warehouse=warehouse
             ),
+            loader_connection_config=(
+                None
+                if runtime.loader_connection_config is None
+                else with_session_warehouse(
+                    connection_config=runtime.loader_connection_config, warehouse=warehouse
+                )
+            ),
         ),
         None,
     )
