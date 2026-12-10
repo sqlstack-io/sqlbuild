@@ -18,8 +18,6 @@ ABANDONED_STEPS_NOTICE: str = (
     "Stopped waiting for {steps} after {seconds:g} seconds; providers are left without teardown.\n"
 )
 MIN_PARALLEL_ITEMS: int = 2
-# What Python nodes that are not discovered items count against in the item pool: no discover
-# set has an empty name.
 PLAIN_NODES_LIMIT_KEY: str = ""
 MEMORY_DATABASE: str = ":memory:"
 CONNECTION_PRIVATE_MEMORY_DATABASE_KEYS: dict[str, str] = {
