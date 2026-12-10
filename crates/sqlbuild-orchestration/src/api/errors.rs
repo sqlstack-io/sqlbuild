@@ -21,6 +21,12 @@ pub enum ClientError {
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
+    /// The server answered 503 because its control database was busy, not down: the same request may succeed shortly.
+    #[error("API answered HTTP 503: {reason}")]
+    Busy {
+        case: crate::health::models::ControlCauseCase,
+        reason: String,
+    },
     /// The server refused a request as invalid or conflicting and said why, naming its code, the body field and the request ID when it gave them.
     #[error("API refused the request with HTTP {status}: {reason}{}", ClientError::refusal_detail(*.code, .field.as_deref(), *.request_id))]
     Refused {
@@ -58,6 +64,7 @@ impl ClientError {
     pub fn status(&self) -> Option<reqwest::StatusCode> {
         match self {
             Self::Rejected(status) | Self::Refused { status, .. } => Some(*status),
+            Self::Busy { .. } => Some(reqwest::StatusCode::SERVICE_UNAVAILABLE),
             Self::Configuration(_) | Self::Transport(_) => None,
         }
     }
@@ -65,7 +72,7 @@ impl ClientError {
     /// Whether the server may accept the same request later: it was unreachable or busy, rather than refusing it.
     pub(crate) fn retryable(&self) -> bool {
         match self {
-            Self::Transport(_) => true,
+            Self::Transport(_) | Self::Busy { .. } => true,
             Self::Rejected(status) => Self::retryable_status(*status),
             Self::Configuration(_) | Self::Refused { .. } => false,
         }
