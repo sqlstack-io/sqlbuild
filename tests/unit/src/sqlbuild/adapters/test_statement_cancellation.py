@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import threading
+import time
 
 import pytest
 
@@ -24,6 +26,7 @@ from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild.runtime.execution_limits.types import ItemKind
 from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryQueuedJobTestCase,
+    QueuedBackstopTestCase,
     StatementCancellationTestCase,
 )
 from tests.unit.src.sqlbuild.adapters.helpers import (
@@ -242,6 +245,59 @@ def test_given_queued_bigquery_job_when_waiting_then_item_clock_is_stopped(
 
     assert [config.job_timeout_ms for config in client.job_configs] == [None]
     assert running < test_case.expected_maximum_running_seconds
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QueuedBackstopTestCase(
+            description="snowflake",
+            adapter_type=SnowflakeAdapter,
+            connection_type=_SnowflakeConnection,
+            expected_server_limit_seconds=1,
+            expected_backstop_seconds=31.0,
+            expected_cut_off=False,
+        ),
+        QueuedBackstopTestCase(
+            description="databricks",
+            adapter_type=DatabricksAdapter,
+            connection_type=_DatabricksConnection,
+            expected_server_limit_seconds=1,
+            expected_backstop_seconds=1.0,
+            expected_cut_off=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_statement_queued_1s_then_running_half_a_second_under_a_1s_item_limit_when_the_backstop_watches_then_it_is_not_cut_off(
+    test_case: QueuedBackstopTestCase,
+) -> None:
+    raw: CancellableRawConnection = CancellableRawConnection()
+    connection = test_case.connection_type(raw)
+    policy: ItemTimeoutPolicy = ItemTimeoutPolicy(limit="1s", seconds=1, source="test")
+
+    with item_deadline_scope(
+        kind=ItemKind.MODEL,
+        name="orders",
+        policy=policy,
+        adapter=test_case.adapter_type(),
+        connection=connection,
+    ) as deadline:
+        assert deadline is not None
+        _ = connection.execute("SELECT 1")
+        sent: str = " ".join(raw.executed) + str(raw.cursors[-1].statement_params)
+        server_limit: int = int(re.findall(r"TIMEOUT\D+(\d+)", sent)[0])
+        backstop: float = policy.seconds + deadline._grace
+        deadline.statement_started()
+        time.sleep(1.5)
+        cut_off: bool = deadline.expired
+        deadline.statement_finished(query_id=None)
+
+    assert (server_limit, backstop, cut_off) == (
+        test_case.expected_server_limit_seconds,
+        test_case.expected_backstop_seconds,
+        test_case.expected_cut_off,
+    )
 
 
 if __name__ == "__main__":
