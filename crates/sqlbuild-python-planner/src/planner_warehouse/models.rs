@@ -43,6 +43,8 @@ use pyo3::types::PyList;
 use pyo3::types::PyListMethods;
 use pyo3::types::PyTuple;
 use pyo3::types::{PyDictMethods, PyString};
+use sqlbuild_analysis::fingerprint_storage::main::selected_positions::selected_positions;
+use sqlbuild_analysis::fingerprint_storage::models::FingerprintIdentity;
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_entry::fingerprint_cache_entry;
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_key::fingerprint_cache_key;
 use sqlbuild_analysis::planner_warehouse::main::fingerprint_cache_lookup::fingerprint_cache_lookup;
@@ -67,7 +69,8 @@ use sqlbuild_state::consumption::constants::RECENT_EXECUTIONS;
 use sqlbuild_state::consumption::main::recent_executions::recent_executions;
 use sqlbuild_state::consumption::models::ConsumptionRow;
 use sqlbuild_state::warehouse_state::models::{
-    InvalidObservation, RelationFilter, StateLocation, StateRelation, WarehouseState,
+    InvalidObservation, RelationFilter, StateFingerprint, StateLocation, StateRelation,
+    WarehouseState,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -636,17 +639,34 @@ impl WarehouseReads for SyncedReads {
             database: read.database,
             schema: read.schema.to_owned(),
         };
-        let latest: Vec<Bound<'py, PyAny>> = self
-            .state
-            .latest_fingerprints(&location)
+        let latest: Vec<&StateFingerprint> = self.state.latest_fingerprints(&location);
+        let kept: Vec<&StateFingerprint> = match &read.node_names {
+            None => latest,
+            Some(names) if names.is_empty() && read.filtered_node_types.is_empty() => Vec::new(),
+            Some(names) => {
+                let identities: Vec<FingerprintIdentity<'_>> = latest
+                    .iter()
+                    .map(|stored| FingerprintIdentity {
+                        node_type: &stored.node_type,
+                        node_name: &stored.node_name,
+                    })
+                    .collect();
+                selected_positions(&identities, names, &read.filtered_node_types)
+                    .into_iter()
+                    .map(|position| latest[position])
+                    .collect()
+            }
+        };
+        let kept: Vec<Bound<'py, PyAny>> = kept
             .into_iter()
             .map(|stored| synced_reads::fingerprint(&datetime, stored))
             .collect::<PyResult<_>>()?;
+        let names: Option<Vec<String>> = read.node_names.filter(|names| names.is_empty());
         selected_set(
             py,
             &location.schema,
-            latest,
-            (read.node_names, read.filtered_node_types),
+            kept,
+            (names, read.filtered_node_types),
         )
     }
 
