@@ -299,6 +299,19 @@ impl JobGroupDefinition {
             .unwrap_or_default()
     }
 
+    /// The first member whose `start_by` can't be honoured: it names no member, its member doesn't run regardless of failures, or its time or zone is not valid.
+    #[must_use]
+    pub fn unusable_start_by(&self) -> Option<&str> {
+        self.start_by
+            .iter()
+            .find(|(member, start_by)| {
+                !self.jobs.contains_key(*member)
+                    || self.member_dependency_failure(member) != DependencyFailure::Run
+                    || start_by.first_after(DateTime::UNIX_EPOCH).is_err()
+            })
+            .map(|(member, _)| member.as_str())
+    }
+
     /// When `member` stops waiting for the members it runs after, in a group run a schedule or sensor started for `started_for`; `None` when it always waits, and an error when its `start_by` is no valid time and zone.
     pub fn member_deadline(
         &self,

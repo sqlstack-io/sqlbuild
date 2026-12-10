@@ -383,6 +383,10 @@ pub(crate) fn compile_declarations(
                         .as_ref()
                         .map(|schedule| schedule.timezone.value.as_str()),
                 )
+                .map(|mut deadlines| {
+                    deadlines.retain(|member, _| members.contains(member));
+                    deadlines
+                })
                 .map_err(|(_, message)| {
                     PyValueError::new_err(format!("job group {name}: {message}"))
                 })?,
