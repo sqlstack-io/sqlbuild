@@ -468,7 +468,7 @@ pub(crate) struct LocationMetadataSync {
     pub(crate) progress: SyncProgress,
     /// The adapter's history reads start or wake billed compute, as the publication's connection check reports.
     pub(crate) reads_wake_compute: bool,
-    /// The server applied a delivered page of the current synchronization, so the synced copy changed.
+    /// The server applied a delivered page of the current synchronization, or a delivery failed after it may have committed part of a page, so the synced copy may have changed.
     pub(crate) applied: bool,
     /// The generation was published after the last plan of what changed, which waits for this sync.
     pub(crate) replan: bool,
