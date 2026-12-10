@@ -681,6 +681,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonLostRunBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/maintenance": {
         parameters: {
             query?: never;
@@ -3699,12 +3715,19 @@ export interface components {
              * @description When the nodes clear by themselves.
              */
             clears_at: string;
+            /**
+             * Format: date-time
+             * @description When the scheduler ended the run because its worker was lost.
+             */
+            lost_at: string;
             node_keys: string[];
             /**
              * Format: uuid
              * @description The lost run.
              */
             run_id: string;
+            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
+            warehouse_user?: string | null;
         };
         /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
         LostRunBlocks: {
@@ -9062,6 +9085,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every lost run still blocking nodes on the target, the oldest loss first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlock"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

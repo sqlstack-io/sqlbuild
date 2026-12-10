@@ -43,7 +43,7 @@
 
 <Modal {open} title="Confirm statements stopped" onclose={close} testid="confirm-stopped-dialog">
 	<p class="note">
-		You are saying run <code>{runWord}</code>'s warehouse statements have stopped. Check the warehouse first: a statement still running could
+		You are saying run <code>{runWord}</code>'s warehouse statements have stopped. {#if block.warehouseUser}Check the query history of <code>{block.warehouseUser}</code> first{:else}Check the warehouse first{/if}: a statement still running could
 		overwrite what another run writes. This clears {block.nodeKeys.length === 1 ? 'the node' : `all ${block.nodeKeys.length} nodes`} it blocks now, instead of at
 		{formatClock(block.clearsAt, app.now)}:
 	</p>

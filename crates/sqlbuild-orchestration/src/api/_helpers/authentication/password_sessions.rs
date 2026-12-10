@@ -441,6 +441,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_maintenance::read),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
+            get(crate::api::_helpers::resources::person_maintenance::lost_run_blocks),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/microbatches/{model}",
             get(crate::api::_helpers::resources::person_maintenance::coverage),
         )
