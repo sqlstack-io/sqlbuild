@@ -293,9 +293,17 @@ SOURCED_GROUP_FILES: dict[str, str] = {
         'name = "orders_job"\ndescription = "Orders and the band function."\n'
         'select = "kind:function orders sourced_orders"\n[settings]\nwarehouse = "ORDERS_WH"\n'
     ),
+    "sql/models/sourced_refunds.sql": (
+        "MODEL (description 'Refunded orders from the source.', materialized table);\n"
+        'SELECT id FROM __source("raw_orders_table") WHERE id < 0\n'
+    ),
+    "orchestration/jobs/refunds_job.toml": (
+        'name = "refunds_job"\ndescription = "Refunds and the band function."\n'
+        'select = "kind:function refunds sourced_refunds"\n[settings]\nwarehouse = "REFUNDS_WH"\n'
+    ),
 }
-"""A source over the built seed table, read by a model the orders job adds, so its plan checks
-source bindings."""
+"""A source over the built seed table, read by a model each of the orders and refunds jobs adds, so
+both members' plans check source bindings."""
 
 UNBUILT_GROUP_FILES: dict[str, str] = {
     "sql/models/late_orders.sql": (

@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// The project's models in discovery order and those declaring `migrate_from`, ordered once per group plan.
+/// The project's models in discovery order and, in compile order so the first invalid declaration reported stays the same, those declaring `migrate_from`; listed once per group plan.
 pub(crate) fn discovery_models<'py>(
     runtime: &Bound<'py, PyAny>,
 ) -> PyResult<DiscoveredModels<'py>> {
@@ -47,15 +47,17 @@ pub(crate) fn discovery_models<'py>(
         || {
             count_stage(py, MIGRATION_DISCOVERIES, 1)?;
             let mut ordered_names: Vec<String> = Vec::new();
-            let mut declaring: Vec<String> = Vec::new();
             for item in ordered(runtime)? {
-                let name: String = name_object(&item)?.extract()?;
+                ordered_names.push(name_object(&item)?.extract()?);
+            }
+            let mut declaring: Vec<String> = Vec::new();
+            for item in compiled_models(&project)?.try_iter()? {
+                let item = item?;
                 if config_value(py, &model_values(&item)?, MIGRATE_FROM_CONFIG_KEY)?
                     .is_instance_of::<PyString>()
                 {
-                    declaring.push(name.clone());
+                    declaring.push(name_object(&item)?.extract()?);
                 }
-                ordered_names.push(name);
             }
             Ok(DiscoveryModels {
                 graph,

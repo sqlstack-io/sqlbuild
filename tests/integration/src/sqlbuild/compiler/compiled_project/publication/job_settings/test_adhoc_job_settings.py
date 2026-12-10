@@ -484,7 +484,7 @@ shapes to build."""
             expected_members=[
                 ("seeds_job", 0, ["raw_orders"], None),
                 ("orders_job", 1, ["orders", "sourced_orders"], "ORDERS_WH"),
-                ("refunds_job", 1, ["refunds"], "REFUNDS_WH"),
+                ("refunds_job", 1, ["refunds", "sourced_refunds"], "REFUNDS_WH"),
                 ("reports_job", 2, ["order_summary"], None),
             ],
             expected_member_errors=[None, None, None, None],
