@@ -726,10 +726,9 @@
 	{/snippet}
 	{#snippet end()}
 		<div class="status-summary">
-			<!-- Each count names what it counts; a node that needs building also counts by its last build. -->
-			{#each [['ok', 'var(--sb-success)', 'last build succeeded', 'succeeded'], ['warn', 'var(--sb-warning)', 'last build warned', 'warned'], ['stale', 'var(--sb-stale)', 'need building', 'need building'], ['fail', 'var(--sb-error)', 'last build failed', 'failed']] as [st, c, label, word] (st)}
+			{#each [['ok', 'var(--sb-success)', 'last build succeeded'], ['warn', 'var(--sb-warning)', 'last build warned'], ['stale', 'var(--sb-stale)', 'stale'], ['fail', 'var(--sb-error)', 'last build failed']] as [st, c, label] (st)}
 				{@const n = catalogNodes.filter((c) => (st === 'stale' ? !!c.stale?.length : cardStatus(c) === st)).length}
-				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}<span class="word">{word}</span></span>{/if}
+				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}</span>{/if}
 			{/each}
 		</div>
 	{/snippet}
@@ -909,10 +908,6 @@
 	.status-summary i {
 		width: 7px;
 		height: 7px;
-	}
-	.status-summary .word {
-		margin-left: 1px;
-		font-weight: 400;
 	}
 	.sb-flow :global(.svelte-flow__controls) {
 		box-shadow: none;

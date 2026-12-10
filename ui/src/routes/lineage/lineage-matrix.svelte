@@ -35,6 +35,11 @@
 	const keysOf = (c: MatrixCell) => [...new Set(c.links.flatMap((l) => [l.from, l.to]))];
 </script>
 
+<!-- What a cell's colour and a dot mean, each part kept on one line. -->
+{#snippet colours()}
+	<span class="faint"><span class="key"><span class="swatch failed"></span>Red: a node failed</span> · <span class="key"><span class="swatch stale"></span>purple: needs building</span> · <span class="key"><span class="dot-key">·</span> no link</span></span>
+{/snippet}
+
 <div class="matrix-view">
 	<div class="matrix-bar">
 		{#if drill}
@@ -44,11 +49,11 @@
 				<span>{named(drill.row)} × {named(drill.col)}</span>
 			</nav>
 			<span class="faint">{plural(drill.cell.links.length, 'link')}. Rows: {named(drill.row)}, reading columns: {named(drill.col)}.</span>
-			<span class="faint key"><span class="dot-key">·</span> no link</span>
+			{@render colours()}
 			<Button variant="outline" size="bar" onclick={() => onshow(keysOf(drill!.cell))}>Show these on the graph</Button>
 		{:else}
 			<span class="faint">Rows read from columns. <span class="warn">⚠</span> above the diagonal is a loop.</span>
-			<span class="faint key"><span class="dot-key">·</span> no link</span>
+			{@render colours()}
 			{#each [...open].sort() as f (f)}
 				<span class="chip"><FolderOpenIcon size={12} />{folderLabel(f)}<button aria-label="Close {folderLabel(f)}" title="Close {folderLabel(f)}" onclick={() => close(f)}><XIcon size={12} /></button></span>
 			{/each}
@@ -125,6 +130,20 @@
 	/* The dot's key stays on one line, apart from the sentence before it. */
 	.key {
 		white-space: nowrap;
+	}
+	.swatch {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: 5px;
+		border-radius: 2px;
+		vertical-align: -1px;
+	}
+	.swatch.failed {
+		background: color-mix(in srgb, var(--sb-error) 35%, transparent);
+	}
+	.swatch.stale {
+		background: color-mix(in srgb, var(--sb-stale) 35%, transparent);
 	}
 	.dot-key {
 		padding: 0 2px;
