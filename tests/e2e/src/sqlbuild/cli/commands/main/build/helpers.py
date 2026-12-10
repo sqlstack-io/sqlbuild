@@ -2994,6 +2994,7 @@ def _source_load_loader(index: int) -> str:
     """A loader of source `orders_<index>`, after export `index`, that marks its start."""
 
     return (
+        "import time\n"
         f"from python.nodes.exports.export_{index}.asset import export_{index}\n"
         "from python.nodes.timeline import mark\n"
         "from sqlbuild.loaders import loader\n\n\n"
@@ -3001,12 +3002,16 @@ def _source_load_loader(index: int) -> str:
         f"def orders_{index}(ctx):\n"
         f'    """Orders from file {index}."""\n'
         f'    mark("orders_{index}", "start")\n'
+        f"    time.sleep({SOURCE_LOAD_SLOW_SECONDS / 4})\n"
+        f'    mark("orders_{index}", "end")\n'
         f'    return [{{"order_id": {index}}}]\n'
     )
 
 
-def run_source_load_start(*, tmp_path: Path, reads_model: bool) -> SourceLoadStartBuild:
-    """Build two exports, the second slow, each feeding a source, and time the loads."""
+def run_source_load_start(
+    *, tmp_path: Path, reads_model: bool, concurrency: int
+) -> SourceLoadStartBuild:
+    """Build three exports, the second slow, each feeding a source, and time the loads."""
 
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -3024,12 +3029,19 @@ def run_source_load_start(*, tmp_path: Path, reads_model: bool) -> SourceLoadSta
             "python/nodes/exports/export_2/asset.py": _source_load_export(
                 2, seconds=SOURCE_LOAD_SLOW_SECONDS, reads_model=reads_model
             ),
+            # A short third export and its load: with loaders on a budget of their own, the
+            # first load would run beside both other exports.
+            "python/nodes/exports/export_3/asset.py": _source_load_export(
+                3, seconds=SOURCE_LOAD_SLOW_SECONDS / 4, reads_model=reads_model
+            ),
+            "python/nodes/loaders/orders_3/loader.py": _source_load_loader(3),
             "python/nodes/loaders/orders_1/loader.py": _source_load_loader(1),
             "python/nodes/loaders/orders_2/loader.py": _source_load_loader(2),
             "sql/sources/orders.yml": (
                 "sources:\n"
                 "  - name: orders_1\n    description: Orders from file 1.\n    managed: true\n"
                 "  - name: orders_2\n    description: Orders from file 2.\n    managed: true\n"
+                "  - name: orders_3\n    description: Orders from file 3.\n    managed: true\n"
             ),
             "sql/models/base_orders.sql": (
                 "MODEL (description 'Orders the exports read.', materialized table);\n"
@@ -3039,14 +3051,16 @@ def run_source_load_start(*, tmp_path: Path, reads_model: bool) -> SourceLoadSta
                 "MODEL (description 'Orders from every file.', materialized table);\n"
                 'SELECT order_id FROM __source("orders_1")\n'
                 'UNION ALL SELECT order_id FROM __source("orders_2")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_3")\n'
             ),
         },
     )
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "--concurrency", "4"), project_dir=project_dir
+        command=("--no-color", "build", "--concurrency", str(concurrency)), project_dir=project_dir
     )
+    timeline: str = (project_dir / "timeline.txt").read_text()
     marks: dict[tuple[str, str], float] = {}
-    for line in (project_dir / "timeline.txt").read_text().splitlines():
+    for line in timeline.splitlines():
         name, event, at = line.split()
         marks[(name, event)] = float(at)
     return SourceLoadStartBuild(
@@ -3058,6 +3072,7 @@ def run_source_load_start(*, tmp_path: Path, reads_model: bool) -> SourceLoadSta
         < marks[("export_2", "end")],
         second_load_waited_for_its_export=marks[("orders_2", "start")]
         >= marks[("export_2", "end")],
+        most_at_once=_most_at_once(_fan_out_intervals(timeline)),
     )
 
 
