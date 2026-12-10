@@ -187,18 +187,17 @@ fn given_a_published_job_when_a_run_narrows_it_then_only_the_jobs_own_selected_n
                 };
                 let outcome =
                     request_job_run(store, (&context, Some(&ExactKeyPlanner)), &request).await;
-                let refusal: Option<String> = match &outcome {
-                    Err(ControlError::Invalid(message)) => Some(message.clone()),
-                    _ => None,
-                };
+                let refusal: Option<String> = outcome.as_ref().err().map(ToString::to_string);
                 assert!(
                     refusal.is_some() || outcome.as_ref().is_ok_and(|applied| *applied),
                     "{backend:?}: {}: {outcome:?}",
                     test_case.description
                 );
                 assert_eq!(
-                    refusal.as_deref(),
-                    test_case.expected_refusal,
+                    refusal,
+                    test_case
+                        .expected_refusal
+                        .map(|reason| format!("invalid control-plane data: {reason}")),
                     "{backend:?}: {}: the refusal says what to do",
                     test_case.description
                 );
