@@ -16,6 +16,7 @@ pub fn control_cause(
             (database_case(error, pool_full), database_chain(error))
         }
         ControlError::Sqlite(error) => (sqlite_case(error), chain(error)),
+        ControlError::WriterTurnTimedOut(_) => (ControlCauseCase::Locked, vec![error.to_string()]),
         ControlError::Worker(error) => (ControlCauseCase::Other, chain(error)),
         ControlError::Io(error) => (ControlCauseCase::Other, chain(error)),
         _ => return None,
