@@ -1,14 +1,44 @@
 //! Group membership and failure policy from the parent's publication; a retried member counts once, and a member whose stored request doesn't decode counts by its own columns.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{JobGroupContext, JobGroupRun, UnreadableMember};
+use crate::runs::models::{
+    JobGroupContext, JobGroupRun, RunOrigin, RunRequest, RunRetry, UnreadableMember,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
+
+/// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
+#[derive(Debug, Deserialize)]
+struct GroupRunStart {
+    request_json: RunRequest,
+    queued_at: DateTime<Utc>,
+    scheduled_for: Option<DateTime<Utc>>,
+}
+
+/// One member attempt in a group run, superseded or not, and the attempt it reruns: enough to tell whether a person started it.
+#[derive(Debug, Deserialize)]
+struct MemberAttemptLink {
+    run_id: Uuid,
+    #[serde(default)]
+    rerun_of_run_id: Option<Uuid>,
+    #[serde(default)]
+    retry: Option<RunRetry>,
+}
+
+/// A member attempt's stored request, read only for its links.
+#[derive(Debug, Deserialize)]
+struct MemberAttemptRow {
+    request_json: MemberAttemptLink,
+}
 
 pub(crate) async fn load_group(
     transaction: ControlTransaction,
@@ -43,6 +73,22 @@ pub(crate) async fn load_group(
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
     let definitions = frozen.take(parent.request_json.snapshot_id);
     let definitions = definitions?;
+    let has_deadlines = parent
+        .request_json
+        .job_key
+        .as_ref()
+        .and_then(|name| definitions.groups.get(name))
+        .is_some_and(|group| !group.start_by.is_empty());
+    let (transaction, started_for) = if has_deadlines {
+        started_for(transaction, parent_id).await?
+    } else {
+        (transaction, None)
+    };
+    let (transaction, started_by_person) = if started_for.is_some() {
+        started_by_person(transaction, parent_id).await?
+    } else {
+        (transaction, BTreeSet::new())
+    };
     Ok((
         transaction,
         JobGroupContext {
@@ -50,6 +96,79 @@ pub(crate) async fn load_group(
             children,
             unreadable,
             definitions,
+            started_for,
+            started_by_person,
         },
     ))
+}
+
+/// The member attempts in group run `parent_id` that a person started: a person's retry, or an automatic retry that goes back to one. Superseded attempts count, as an automatic retry supersedes the attempt it retries; an attempt whose stored request doesn't decode starts nothing.
+async fn started_by_person(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, BTreeSet<Uuid>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1",
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let mut attempts: BTreeMap<Uuid, MemberAttemptLink> = BTreeMap::new();
+    for row in rows {
+        match decode_row::<MemberAttemptRow>(row) {
+            Ok(row) => {
+                attempts.insert(row.request_json.run_id, row.request_json);
+            }
+            Err(ControlError::Invalid(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let by_person: BTreeSet<Uuid> = attempts
+        .keys()
+        .copied()
+        .filter(|run_id| {
+            let mut attempt = &attempts[run_id];
+            while attempt.retry.is_some() {
+                let Some(earlier) = attempt.rerun_of_run_id.and_then(|id| attempts.get(&id)) else {
+                    return false;
+                };
+                attempt = earlier;
+            }
+            attempt.rerun_of_run_id.is_some()
+        })
+        .collect();
+    Ok((transaction, by_person))
+}
+
+/// When a schedule or sensor had the group run `run_id` start: the time its schedule tick was due, or failing that when it was queued, as a sensor's run is queued when the sensor asks for it. An automatic retry takes the time of the run it retries, so it keeps that run's deadlines; `None` for any other run, which a person started.
+async fn started_for(
+    mut transaction: ControlTransaction,
+    mut run_id: Uuid,
+) -> Result<(ControlTransaction, Option<DateTime<Utc>>), ControlError> {
+    loop {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT r.request_json, r.queued_at, t.scheduled_for FROM sqb_runs r \
+             LEFT JOIN sqb_ticks t ON t.tick_id=r.tick_id WHERE r.run_id=$1",
+            vec![Parameter::Id(run_id)],
+        )
+        .await?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok((transaction, None));
+        };
+        let start: GroupRunStart = decode_row(row)?;
+        let request = &start.request_json;
+        match (request.retry, request.rerun_of_run_id, request.origin) {
+            (Some(_), Some(source), _) => run_id = source,
+            (None, _, RunOrigin::Schedule) => {
+                return Ok((
+                    transaction,
+                    Some(start.scheduled_for.unwrap_or(start.queued_at)),
+                ));
+            }
+            (None, _, RunOrigin::Sensor) => return Ok((transaction, Some(start.queued_at))),
+            _ => return Ok((transaction, None)),
+        }
+    }
 }

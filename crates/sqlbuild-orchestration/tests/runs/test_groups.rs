@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
@@ -190,10 +191,14 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             assert_eq!(second.request.snapshot_id, published.snapshot_id);
             assert_eq!(second.request.selection, ["orders".to_owned()].into());
             assert_eq!(second.request.write_set, second.request.selection);
-            let execution = run_execution(store, (second.request.run_id, second.claim_id))
-                .await
-                .expect("execution")
-                .expect("pinned");
+            let execution = run_execution(
+                store,
+                (second.request.run_id, second.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("pinned");
             assert!(execution.upstream_outcomes.is_empty());
             assert_eq!(
                 execution.claim.job_group_key.as_deref(),

@@ -327,6 +327,9 @@ SELECT
         JSONExtract(context_external_context, 'integration', 'run_id', 'Nullable(String)'), NULL)
         AS integration_run_id,
     if(isValidJSON(context_external_context),
+        JSONExtract(context_external_context, 'integration', 'group_run_id', 'Nullable(String)'),
+        NULL) AS integration_group_run_id,
+    if(isValidJSON(context_external_context),
         JSONExtract(context_external_context, 'integration', 'retry_number', 'Nullable(Int64)'),
         NULL) AS integration_retry,
     context_recall_filter_active AS recall_filter_active,

@@ -1038,3 +1038,85 @@ pub(crate) async fn core_skips(
 ) -> BTreeMap<String, String> {
     core_decision(store, execution).await.0
 }
+
+/// A run of the customers job, as `request` freezes one, with the job's settings, pool and narrowing.
+pub(crate) fn customers_job_run(place: (Uuid, Uuid), id: u128) -> RunRequest {
+    let mut past = request(place, id, 0, &["source:shop.customers", "model:customers"]);
+    past.kind = RunKind::Job;
+    past.job_key = Some("customers_job".into());
+    past.settings = BTreeMap::from([("warehouse".into(), json!("ORDERS_WH"))]);
+    past.pools = BTreeMap::from([("warehouse_slots".into(), pool_slots(1, 4))]);
+    past.narrowing = Some(crate::runs::models::RunNarrowing {
+        select: vec!["customers+".into()],
+        exclude: Vec::new(),
+    });
+    past
+}
+
+/// What a rerun of a [`customers_job_run`] records: that job, its settings, pool and narrowing, a rerun of `{source}` in the chain `{job_run}` started, building `selection`.
+pub(crate) fn customers_job_rerun(selection: &[&str]) -> Value {
+    json!({
+        "kind": "job",
+        "job_key": "customers_job",
+        "origin": "rerun",
+        "rerun_of": "{source}",
+        "parent": null,
+        "chain": "{job_run}",
+        "settings": {"warehouse": "ORDERS_WH"},
+        "pools": {"warehouse_slots": {"amount": 1, "limit": 4}},
+        "narrowing": {"select": ["customers+"], "exclude": []},
+        "selection": selection,
+    })
+}
+
+/// What an ad-hoc build started as `origin` records: no job, no link and nothing of a job's settings, building `selection`.
+pub(crate) fn adhoc_build(origin: &str, selection: &[&str]) -> Value {
+    json!({
+        "kind": "adhoc",
+        "job_key": null,
+        "origin": origin,
+        "rerun_of": null,
+        "parent": null,
+        "chain": null,
+        "settings": {},
+        "pools": {},
+        "narrowing": null,
+        "selection": selection,
+    })
+}
+
+/// `expected` with each placeholder, such as `{source}`, replaced by its run's ID.
+pub(crate) fn with_run_ids(expected: &Value, ids: &[(&str, Uuid)]) -> Value {
+    let text = ids
+        .iter()
+        .fold(expected.to_string(), |text, (placeholder, id)| {
+            text.replace(placeholder, &id.to_string())
+        });
+    serde_json::from_str(&text).expect("the expected record with run IDs")
+}
+
+/// What a launched run records about its job and its source, from its run row and frozen request.
+pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
+    let row = rows(
+        store,
+        "SELECT kind, job_key, origin, rerun_of_run_id, parent_run_id, request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await
+    .into_iter()
+    .next()
+    .expect("the launched run");
+    let frozen = json_column(&row["request_json"]);
+    json!({
+        "kind": row["kind"],
+        "job_key": row["job_key"],
+        "origin": row["origin"],
+        "rerun_of": row["rerun_of_run_id"],
+        "parent": row["parent_run_id"],
+        "chain": frozen.get("chain_run_id").cloned().unwrap_or(Value::Null),
+        "settings": frozen["settings"],
+        "pools": frozen.get("pools").cloned().unwrap_or_else(|| json!({})),
+        "narrowing": frozen.get("narrowing").cloned().unwrap_or(Value::Null),
+        "selection": frozen["selection"],
+    })
+}

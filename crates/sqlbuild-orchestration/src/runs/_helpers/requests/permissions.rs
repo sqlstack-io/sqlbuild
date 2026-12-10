@@ -14,7 +14,8 @@ use crate::runs::constants::VARS_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunRequest};
 use crate::runs::types::ExecutionScope;
 use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use crate::store::main::query::query;
+use crate::store::models::{ControlTransaction, Parameter};
 
 /// Settings that override incremental windows; any of them rewrites history.
 const CURSOR_SETTINGS: [&str; 6] = [
@@ -82,7 +83,7 @@ pub(in crate::runs) fn job_denial(job: &str, reason: &str) -> String {
     format!("{reason}: applying job {job}'s settings needs job.run, as running the job does")
 }
 
-/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc.
+/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc, and a person rerunning a job run under run.adhoc alone also needs job.run, as applying the job's settings does.
 pub(crate) fn execution_scopes(
     request: &RunRequest,
     executions: &[RunRequest],
@@ -111,6 +112,13 @@ pub(crate) fn execution_scopes(
     let mut scopes: Vec<ExecutionScope> = vec![(scope(action, nodes.clone()), None)];
     if action == Action::RunRerun && adhoc && request.rerun_of_run_id.is_some() {
         scopes.push((scope(Action::RunAdhoc, nodes.clone()), None));
+    }
+    if action == Action::RunAdhoc
+        && !adhoc
+        && request.rerun_of_run_id.is_some()
+        && let Some(job) = &request.job_key
+    {
+        scopes.push((scope(Action::JobRun, nodes.clone()), Some(job.clone())));
     }
     if launches && adhoc {
         for (name, job) in applying_jobs(request) {
@@ -193,4 +201,31 @@ pub(in crate::runs) fn rewrites_history(request: &RunRequest, executions: &[RunR
         }
     }
     false
+}
+
+/// A person's authority to cancel run `run_id`, which also covers confirming its statements stopped; a missing run still needs run.cancel somewhere before it reads as missing.
+pub(crate) async fn authorize_run_cancel(
+    transaction: ControlTransaction,
+    credentials: (&AuditContext, Uuid),
+    run_id: Uuid,
+) -> Result<(ControlTransaction, AuditContext), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run_id)],
+    )
+    .await?;
+    let Some(row) = rows.into_iter().next() else {
+        authorize_person(
+            transaction,
+            credentials,
+            &PermissionScope::action(Action::RunCancel, None),
+            DefaultRole::None,
+        )
+        .await?;
+        return Err(ControlError::Invalid("run does not exist".into()));
+    };
+    let frozen: RunRequest = serde_json::from_value(row["request_json"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    authorize_execution(transaction, credentials, (&frozen, Action::RunCancel)).await
 }

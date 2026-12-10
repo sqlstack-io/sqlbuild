@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -9,6 +10,7 @@ use crate::credentials::models::AuditContext;
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::group_outcomes::models::HeldBackKind;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::execution::run_verdict::run_verdict;
@@ -17,13 +19,16 @@ use crate::runs::main::{
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
 use crate::runs::models::RunChange;
-use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunStatus};
-use crate::runs::tests::claim_helpers::{finish, member_reactions, publish_dependency_group};
+use crate::runs::models::{JobRunRequest, NodeOutcome, RunOrigin, RunOutcome, RunStatus};
+use crate::runs::tests::claim_helpers::{
+    finish, member_reactions, publish_dependency_group, publish_start_by_group,
+    queue_start_by_group, rerun_start_by_member,
+};
 use crate::runs::tests::helpers::core_decision;
 use crate::runs::tests::retry_helpers::{
     claim_ready, report, run_record, start_group_case, view_only,
 };
-use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
+use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase, StartByTestCase};
 use crate::runs::tests::test_types::{
     GroupDependencyTestCase, MemberReaction, MemberRetryScopeTestCase,
 };
@@ -412,10 +417,14 @@ fn given_nodes_another_member_skipped_on_purpose_or_failed_when_a_member_reads_t
                 .await
                 .expect("advance once the upstream members end");
             let orders = &claim_ready(store, &started).await["orders_job"];
-            let execution = run_execution(store, (orders.request.run_id, orders.claim_id))
-                .await
-                .expect("execution")
-                .expect("claimed");
+            let execution = run_execution(
+                store,
+                (orders.request.run_id, orders.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("claimed");
             let (skips, held) = core_decision(store, &execution).await;
             let intended = intended_roots(&execution.upstream_outcomes);
             assert_eq!(
@@ -605,10 +614,14 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
                 .await
                 .expect("advance");
             let resumed = &claim_ready(store, &started).await["orders_job"];
-            let execution = run_execution(store, (resumed.request.run_id, resumed.claim_id))
-                .await
-                .expect("execution")
-                .expect("claimed");
+            let execution = run_execution(
+                store,
+                (resumed.request.run_id, resumed.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("claimed");
             let told: Vec<(String, Option<String>)> = execution
                 .upstream_outcomes
                 .iter()
@@ -643,4 +656,191 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
         });
     }
     assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_then_it_starts_anyway_in_scheduled_and_triggered_runs()
+ {
+    let test_cases = [
+        StartByTestCase {
+            description: "SQLite: a scheduled run before the deadline waits for the job marts_job reads from",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[],
+            due_minutes_ago: 30,
+            start_by_minutes_from_now: 30,
+            expected_claimed: vec!["staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a scheduled run past the deadline starts marts_job while its upstream runs",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a run a person started past the time still waits",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Manual,
+            rerun: None,
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a sensor's run counts from when the sensor asked for it",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Sensor,
+            rerun: None,
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: an automatic retry keeps the deadline of the scheduled run it retries",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: Some(true),
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a person's rerun of a scheduled run waits",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: Some(false),
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["staging_job"],
+        },
+        StartByTestCase {
+            description: "PostgreSQL: a scheduled run past the deadline starts marts_job while its upstream runs",
+            backend: Backend::Postgres,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "PostgreSQL: an automatic retry keeps the deadline of the scheduled run it retries",
+            backend: Backend::Postgres,
+            origin: RunOrigin::Schedule,
+            rerun: Some(true),
+            member_rerun: &[],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: a person's retry of marts_job inside a scheduled run waits",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[false],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: an automatic retry of marts_job inside a scheduled run keeps the deadline",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[true],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["marts_job", "staging_job"],
+        },
+        StartByTestCase {
+            description: "SQLite: an automatic retry of a person's retry of marts_job still waits",
+            backend: Backend::Sqlite,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[false, true],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["staging_job"],
+        },
+        StartByTestCase {
+            description: "PostgreSQL: an automatic retry of a person's retry of marts_job still waits",
+            backend: Backend::Postgres,
+            origin: RunOrigin::Schedule,
+            rerun: None,
+            member_rerun: &[false, true],
+            due_minutes_ago: 90,
+            start_by_minutes_from_now: -30,
+            expected_claimed: vec!["staging_job"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let start_by = (Utc::now() + TimeDelta::minutes(test_case.start_by_minutes_from_now))
+                .format("%H:%M")
+                .to_string();
+            publish_start_by_group(
+                store,
+                location,
+                &json!({"time": start_by, "timezone": "UTC"}),
+            )
+            .await;
+            let group = queue_start_by_group(
+                store,
+                location,
+                (test_case.origin, test_case.due_minutes_ago, test_case.rerun),
+            )
+            .await;
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+            rerun_start_by_member(store, group, test_case.member_rerun).await;
+            let mut claimed: Vec<String> = Vec::new();
+            for _ in 0..3 {
+                let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                    .await
+                    .expect("claim a member")
+                else {
+                    break;
+                };
+                assert_eq!(
+                    claim.request.parent_run_id,
+                    Some(group),
+                    "{}: only the group run under test has members to claim",
+                    test_case.description
+                );
+                claimed.extend(claim.request.job_key.clone());
+            }
+            claimed.sort();
+            assert_eq!(
+                claimed, test_case.expected_claimed,
+                "{}: inventory_job, without start_by, always waits",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
 }

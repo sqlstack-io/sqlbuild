@@ -39,3 +39,12 @@ pub(crate) struct GroupCycleTestCase {
     pub(crate) jobs: Vec<(&'static str, Vec<&'static str>)>,
     pub(crate) expected_error: &'static str,
 }
+
+/// A member's `start_by` time and zone, when its group run was due to start, and the deadline expected.
+pub(crate) struct StartByDeadlineTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) time: &'static str,
+    pub(crate) timezone: &'static str,
+    pub(crate) started_for: &'static str,
+    pub(crate) expected_deadline: &'static str,
+}

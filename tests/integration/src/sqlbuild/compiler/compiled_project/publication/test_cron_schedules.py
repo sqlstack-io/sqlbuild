@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
                     "test_dev.py::test_given_development_when_reloaded_and_restarted_then_local_scope_and_paused_defaults_survive",
                     "test_worker.py::test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_failure_policy_hold",
                     "development_orders/jobs/annual_orders_job.toml",
+                    "deadline_member/job_groups/deadline_orders_job_group.toml",
                 }
             ),
         )

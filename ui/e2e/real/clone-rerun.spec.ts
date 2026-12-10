@@ -90,14 +90,14 @@ test("a clone run says what it did to each object, and reruns only what didn't c
 	await page.goto(`${server.uiUrl}/runs/${runId}`);
 	await expect(page.locator('.head .meta')).toContainText('clone from prod', { timeout: 30_000 });
 	// Each object's row says what the run did to it; the failed one says only that it failed.
-	const gantt = page.getByTestId('run-gantt');
+	const gantt = page.getByTestId('run-tree');
 	for (const label of ['copied', 'view recreated', 'missing in origin']) await expect(gantt).toContainText(label);
 	await expect(gantt).not.toContainText(/built|rebuilt|incremental|rows/);
 	// The header counts the run's objects in its own terms, as many as its plan named.
 	const summary = page.getByTestId('run-summary');
 	await expect(summary).toHaveText(`${nodes.size} nodes 1 failed 1 warning 1 copied 1 view recreated`, { useInnerText: true });
 	// Every object that ran has a bar, from the worker's own start for it, after Preparing ends.
-	const bars = gantt.locator('.track .bar:not(.prep-bar, .prep-step)');
+	const bars = gantt.locator('.line.node .track .span');
 	await expect(bars).toHaveCount(nodes.size);
 	const prepEnd = await gantt.locator('.prep-bar').evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--e')));
 	const starts = await bars.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).getPropertyValue('--s'))));

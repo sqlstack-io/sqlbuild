@@ -11,3 +11,11 @@ pub(super) struct RecordExitTestCase {
     /// Whether a forced stop still signals the group afterwards.
     pub(super) expected_registered: bool,
 }
+
+/// A run claim with `request`'s fields set, and what its worker's invocation context names.
+pub(super) struct InvocationContextTestCase {
+    pub(super) description: &'static str,
+    pub(super) request: serde_json::Value,
+    pub(super) expected_group_run_id: Option<&'static str>,
+    pub(super) expected_retry_number: Option<u64>,
+}

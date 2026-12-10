@@ -1,3 +1,4 @@
+use crate::resource_diagnostics::main::comment_too_long::comment_too_long;
 use crate::resource_diagnostics::main::cursor_lacks_inputs::cursor_lacks_inputs;
 use crate::resource_diagnostics::main::header_code_offset::header_code_offset;
 use crate::resource_diagnostics::main::header_help::header_help;
@@ -5,8 +6,8 @@ use crate::resource_diagnostics::main::missing_description::missing_description;
 use crate::resource_diagnostics::main::yaml_help::yaml_help;
 use crate::resource_diagnostics::models::{CursorModel, HeaderHelp};
 use crate::resource_diagnostics::tests::test_types::{
-    CursorInputsTestCase, HeaderOffsetTestCase, HelpTestCase, MissingDescriptionTestCase,
-    YamlHelpTestCase,
+    CommentLengthTestCase, CursorInputsTestCase, HeaderOffsetTestCase, HelpTestCase,
+    MissingDescriptionTestCase, YamlHelpTestCase,
 };
 
 #[test]
@@ -195,6 +196,74 @@ fn given_cursor_models_when_checking_inputs_then_only_unbounded_windows_are_repo
         assert_eq!(
             cursor_lacks_inputs("events", &model).is_some(),
             test_case.expected_lacks,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_descriptions_when_checking_warehouse_comment_limits_then_only_ones_past_the_limit_fail() {
+    let test_cases = [
+        CommentLengthTestCase {
+            description: "a BigQuery table description at the limit",
+            adapter: Some("bigquery"),
+            column: None,
+            text: "a".repeat(16_384),
+            expected_message: None,
+        },
+        CommentLengthTestCase {
+            description: "a BigQuery table description one past the limit",
+            adapter: Some("bigquery"),
+            column: None,
+            text: "a".repeat(16_385),
+            expected_message: Some(
+                "model 'orders' description is 16385 characters; BigQuery keeps a table \
+                 description of at most 16384",
+            ),
+        },
+        CommentLengthTestCase {
+            description: "a BigQuery column description at the limit, in two-byte characters",
+            adapter: Some("bigquery"),
+            column: Some("id"),
+            text: "\u{e9}".repeat(1_024),
+            expected_message: None,
+        },
+        CommentLengthTestCase {
+            description: "a BigQuery column description one past the limit",
+            adapter: Some("bigquery"),
+            column: Some("id"),
+            text: "a".repeat(1_025),
+            expected_message: Some(
+                "model 'orders' column 'id' description is 1025 characters; BigQuery keeps a \
+                 column description of at most 1024",
+            ),
+        },
+        CommentLengthTestCase {
+            description: "a column description past BigQuery's limit on another warehouse",
+            adapter: Some("snowflake"),
+            column: Some("id"),
+            text: "a".repeat(20_000),
+            expected_message: None,
+        },
+        CommentLengthTestCase {
+            description: "a project naming no adapter",
+            adapter: None,
+            column: Some("id"),
+            text: "a".repeat(20_000),
+            expected_message: None,
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            comment_too_long(
+                test_case.adapter,
+                ("model", "orders"),
+                test_case.column,
+                &test_case.text
+            )
+            .as_deref(),
+            test_case.expected_message,
             "{}",
             test_case.description
         );

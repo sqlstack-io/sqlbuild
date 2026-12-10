@@ -681,6 +681,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonLostRunBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/maintenance": {
         parameters: {
             query?: never;
@@ -1073,6 +1089,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonRunIgnoredAudits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonLostRunBlocks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1651,6 +1683,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retryGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/{run_id}/confirm-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmStatementsStopped"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2665,6 +2713,22 @@ export interface components {
             since?: string | null;
             status: components["schemas"]["HealthStatus"];
         };
+        /** @description A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks. */
+        ConfirmStoppedRequest: {
+            /** @description Where the person confirmed it, recorded with the confirmation; `api` when not given. */
+            from?: components["schemas"]["ConfirmedFrom"];
+            reason: string;
+        };
+        /**
+         * @description Where a person confirmed a lost run's statements stopped.
+         * @enum {string}
+         */
+        ConfirmedFrom: "ui" | "cli" | "api";
+        /** @description The nodes a confirmation cleared, and whether it was new; a replay clears nothing more. */
+        ConfirmedStopped: {
+            applied: boolean;
+            node_keys: string[];
+        };
         /** @description A row whose key was already stored with different content; the first row is kept. */
         ConflictEvidence: {
             existing_sha256: string;
@@ -3261,6 +3325,7 @@ export interface components {
             job_key: string;
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
+            start_by?: null | components["schemas"]["StartBy"];
             /** @description Members this one waits for, from the lineage between their nodes. */
             waits_for: string[];
         };
@@ -3642,6 +3707,33 @@ export interface components {
         /** @description How a server without a session is signed in to, answered before sign-in only where people can't. */
         LoginModeAnswer: {
             login_mode: components["schemas"]["LoginMode"];
+        };
+        /** @description Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped. */
+        LostRunBlock: {
+            /**
+             * Format: date-time
+             * @description When the nodes clear by themselves.
+             */
+            clears_at: string;
+            /**
+             * Format: date-time
+             * @description When the scheduler ended the run because its worker was lost.
+             */
+            lost_at: string;
+            node_keys: string[];
+            /**
+             * Format: uuid
+             * @description The lost run.
+             */
+            run_id: string;
+            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
+            warehouse_user?: string | null;
+        };
+        /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
+        LostRunBlocks: {
+            /** @description Each lost run still blocking nodes this run failed with `R015`. */
+            blocked_by: components["schemas"]["LostRunBlock"][];
+            blocking?: null | components["schemas"]["LostRunBlock"];
         };
         /** @description A running calendar schedule whose last date is at most a day away, or which has none left. */
         LowCalendar: {
@@ -5277,6 +5369,26 @@ export interface components {
             /** @enum {string} */
             kind: "untagged_statements";
         } | {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "warehouse_deadline";
+        } | {
+            actor: string;
+            from: components["schemas"]["ConfirmedFrom"];
+            /** @enum {string} */
+            kind: "statements_confirmed_stopped";
+            node_keys: string[];
+            reason: string;
+        } | {
+            /** Format: date-time */
+            cleared_at: string;
+            /** @enum {string} */
+            kind: "lost_run_block_cleared";
+            /** Format: uuid */
+            lost_run_id: string;
+            node_keys: string[];
+        } | {
             /** @enum {string} */
             kind: "sink_deliveries";
             sinks: components["schemas"]["SinkDelivery"][];
@@ -5737,6 +5849,10 @@ export interface components {
             root_run_id: string;
             /** Format: uuid */
             run_id: string;
+            /** @description The build-wide settings the run applies, its own then those its pinned jobs give, such as a job's warehouse; empty when it sets none. */
+            settings?: {
+                [key: string]: unknown;
+            };
             /** @description A group run's: each published version a member passed over as it started, by generation; empty for every other run. */
             skipped_versions?: components["schemas"]["SkippedVersion"][];
             /**
@@ -6560,6 +6676,13 @@ export interface components {
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
         };
+        /** @description The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started. */
+        StartBy: {
+            /** @description The time of day, as `HH:MM`. */
+            time: string;
+            /** @description The time zone the time is read in, such as `Europe/London`. */
+            timezone: string;
+        };
         StartedLogin: {
             browser_code: string;
             /** Format: date-time */
@@ -6610,6 +6733,11 @@ export interface components {
         Table: "invocations" | "output" | "events" | "diagnostics" | "artifacts" | "artifact_refs" | "heartbeats" | "delivery" | "meta" | "conflicts";
         /** @description A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them. */
         Takeover: {
+            /**
+             * Format: date-time
+             * @description When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
+             */
+            clears_at: string;
             node_keys: string[];
             /** Format: uuid */
             run_id: string;
@@ -8960,6 +9088,44 @@ export interface operations {
             };
         };
     };
+    listPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every lost run still blocking nodes on the target, the oldest loss first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlock"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPersonMaintenance: {
         parameters: {
             query?: {
@@ -10098,6 +10264,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunIgnoredAuditFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlocks"];
                 };
             };
             /** @description Session rejected */
@@ -11841,6 +12053,58 @@ export interface operations {
                 };
             };
             /** @description The group run has ended, the job is still queued or running or isn't a member, or it has no unfinished nodes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    confirmStatementsStopped: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmStoppedRequest"];
+            };
+        };
+        responses: {
+            /** @description The nodes the confirmation cleared; replaying it returns them again with applied false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedStopped"];
+                };
+            };
+            /** @description The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty */
             400: {
                 headers: {
                     [name: string]: unknown;

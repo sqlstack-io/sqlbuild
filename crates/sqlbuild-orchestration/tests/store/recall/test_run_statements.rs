@@ -282,7 +282,7 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
             let later = ask(store.clone());
             tokio::task::yield_now().await;
             lock.commit().await.expect("release artifacts");
-            let outcome = |records: &[crate::runs::models::RunStatementRecord]| {
+            let outcome = |records: &[crate::warehouse_history::models::RunStatementRecord]| {
                 records
                     .iter()
                     .find(|r| r.statement_id == test_case.statement_id)

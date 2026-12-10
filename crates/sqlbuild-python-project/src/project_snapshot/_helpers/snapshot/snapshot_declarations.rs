@@ -40,6 +40,7 @@ use sqlbuild_python_base::orchestration_reads::main::imported_declarations::impo
 use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 use sqlbuild_python_base::orchestration_reads::models::ImportedDeclarations;
+use sqlbuild_python_front::discovery::main::sources::member_deadlines::member_deadlines;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
@@ -410,6 +411,19 @@ pub(crate) fn compile_declarations(
                 wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
+                start_by: member_deadlines(
+                    &group.dependencies,
+                    run.schedule
+                        .as_ref()
+                        .map(|schedule| schedule.timezone.value.as_str()),
+                )
+                .map(|mut deadlines| {
+                    deadlines.retain(|member, _| members.contains(member));
+                    deadlines
+                })
+                .map_err(|(_, message)| {
+                    PyValueError::new_err(format!("job group {name}: {message}"))
+                })?,
                 pin_version: group.pin_version,
             },
         );

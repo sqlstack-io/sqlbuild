@@ -719,7 +719,7 @@ def _bound_parts(bound: MeasurementThresholdBound | None) -> tuple[object, objec
     return (getattr(getattr(bound, "operator", None), "value", None), getattr(bound, "limit", None))
 
 
-RESOURCE_DIAGNOSTIC_CODES: frozenset[str] = frozenset({"P010", "P011", "C216"})
+RESOURCE_DIAGNOSTIC_CODES: frozenset[str] = frozenset({"P010", "P011", "C216", "C263"})
 RESOURCE_PROJECT_FILE: str = 'name = "orders"\nadapter = "duckdb"\n'
 
 

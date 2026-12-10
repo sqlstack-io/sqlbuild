@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
-use crate::runs::models::Takeover;
+use crate::lost_runs::models::Takeover;
 
 /// The nodes other runs still hold, which only ever shrinks.
 pub type WaitingNodes = Mutex<BTreeSet<String>>;

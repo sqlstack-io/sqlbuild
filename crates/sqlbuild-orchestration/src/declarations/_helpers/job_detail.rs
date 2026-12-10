@@ -54,6 +54,7 @@ pub(crate) fn members_in_order(group: &JobGroupDefinition) -> Vec<JobMember> {
                 job_key: name.clone(),
                 waits_for: waits.clone(),
                 reasons: group.wait_reasons.get(name).cloned().unwrap_or_default(),
+                start_by: group.start_by.get(name).cloned(),
             });
         }
     }

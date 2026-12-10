@@ -188,7 +188,7 @@ describe('job mapping', () => {
 				{ job_key: 'stock', waits_for: [], reasons: [] },
 				{ job_key: 'orders', waits_for: [], reasons: [] },
 				{ job_key: 'customers', waits_for: ['orders'], reasons: [{ upstream_job: 'orders', from_node: 'model:orders', to_node: 'model:customers' }] },
-				{ job_key: 'audit', waits_for: ['customers', 'stock'], reasons: [] }
+				{ job_key: 'audit', waits_for: ['customers', 'stock'], reasons: [], start_by: { time: '06:00', timezone: 'Europe/London' } }
 			]
 		};
 		const detail = jobDetailOf(toJob(wire, [], []), wire);
@@ -200,6 +200,7 @@ describe('job mapping', () => {
 		]);
 		expect(detail.groupMembers?.flatMap((m) => m.upstream.map((u) => u.source))).toEqual([null, null, null]);
 		expect(detail.groupMembers?.[2].reasons).toEqual([{ upstreamJob: 'orders', fromNode: 'model:orders', toNode: 'model:customers' }]);
+		expect(detail.groupMembers?.map((m) => m.startBy)).toEqual([null, null, null, { time: '06:00', timezone: 'Europe/London' }]);
 		expect(detail.members).toEqual(['stock', 'orders', 'customers', 'audit']);
 		expect([detail.select, detail.sourceFile, detail.exclude, detail.targets, detail.cursorType]).toEqual([null, null, [], null, null]);
 	});
