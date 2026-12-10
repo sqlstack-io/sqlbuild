@@ -87,6 +87,49 @@ fn given_invalid_limits_or_reasons_when_publishing_then_the_snapshot_is_refused(
                     {"upstream_job": "orders", "from_node": "returns", "to_node": "customers"}]}}}),
             expected_error: "group daily has wait reasons outside its members' waits or the snapshot",
         },
+        DeclarationCheckTestCase {
+            description: "a start_by that is no time of day",
+            jobs: json!({
+                "orders": {"description": "Orders", "selection": ["orders"]},
+                "customers": {"description": "Customers", "selection": ["customers"]},
+            }),
+            groups: json!({"daily": {"description": "Daily", "selection": ["customers", "orders"],
+                "jobs": {"orders": [], "customers": []}, "dependency_failure": {"customers": "run"},
+                "start_by": {"customers": {"time": "6am", "timezone": "UTC"}}}}),
+            expected_error: "group daily: start_by of customers needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone",
+        },
+        DeclarationCheckTestCase {
+            description: "a start_by in an unknown zone",
+            jobs: json!({
+                "orders": {"description": "Orders", "selection": ["orders"]},
+                "customers": {"description": "Customers", "selection": ["customers"]},
+            }),
+            groups: json!({"daily": {"description": "Daily", "selection": ["customers", "orders"],
+                "jobs": {"orders": [], "customers": []}, "dependency_failure": {"customers": "run"},
+                "start_by": {"customers": {"time": "06:00", "timezone": "Mars/Olympus"}}}}),
+            expected_error: "group daily: start_by of customers needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone",
+        },
+        DeclarationCheckTestCase {
+            description: "a start_by on a member that waits out failures",
+            jobs: json!({
+                "orders": {"description": "Orders", "selection": ["orders"]},
+                "customers": {"description": "Customers", "selection": ["customers"]},
+            }),
+            groups: json!({"daily": {"description": "Daily", "selection": ["customers", "orders"],
+                "jobs": {"orders": [], "customers": []}, "start_by": {"customers": {"time": "06:00", "timezone": "UTC"}}}}),
+            expected_error: "group daily: start_by of customers needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone",
+        },
+        DeclarationCheckTestCase {
+            description: "a start_by on a job outside the group",
+            jobs: json!({
+                "orders": {"description": "Orders", "selection": ["orders"]},
+                "customers": {"description": "Customers", "selection": ["customers"]},
+            }),
+            groups: json!({"daily": {"description": "Daily", "selection": ["customers", "orders"],
+                "jobs": {"orders": [], "customers": []}, "dependency_failure": {"customers": "run"},
+                "start_by": {"returns": {"time": "06:00", "timezone": "UTC"}}}}),
+            expected_error: "group daily: start_by of returns needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone",
+        },
     ];
     for test_case in test_cases {
         let mut input = snapshot(Uuid::nil());

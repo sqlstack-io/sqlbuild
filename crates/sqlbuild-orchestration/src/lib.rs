@@ -15,6 +15,8 @@ pub mod group_outcomes;
 
 pub mod health;
 
+pub mod lost_runs;
+
 pub mod dev_events;
 
 pub mod discovered_sets;

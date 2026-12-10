@@ -3,7 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::tests::helpers::waits;
-use crate::declarations::tests::test_types::{GroupCycleTestCase, GroupWaitsTestCase};
+use chrono::{DateTime, Utc};
+
+use crate::declarations::models::StartBy;
+use crate::declarations::tests::test_types::{
+    GroupCycleTestCase, GroupWaitsTestCase, StartByDeadlineTestCase,
+};
 
 #[test]
 fn given_member_lineage_when_deriving_group_waits_then_each_member_waits_for_the_first_owners_upstream()
@@ -183,6 +188,97 @@ fn given_members_reading_each_other_when_deriving_group_waits_then_the_cycle_nam
         assert_eq!(
             error.to_string(),
             test_case.expected_error,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_start_by_time_when_a_group_run_was_due_then_the_deadline_is_the_next_such_time_in_its_zone()
+ {
+    let test_cases = [
+        StartByDeadlineTestCase {
+            description: "a time later that day passes that day",
+            time: "06:00",
+            timezone: "UTC",
+            started_for: "2026-06-01T05:00:00Z",
+            expected_deadline: "2026-06-01T06:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "a time earlier in the day passes after midnight",
+            time: "02:00",
+            timezone: "UTC",
+            started_for: "2026-06-01T22:00:00Z",
+            expected_deadline: "2026-06-02T02:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "the time the run was due to start passes a day later",
+            time: "06:00",
+            timezone: "UTC",
+            started_for: "2026-06-01T06:00:00Z",
+            expected_deadline: "2026-06-02T06:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "the zone's date counts, not UTC's",
+            time: "20:00",
+            timezone: "America/New_York",
+            started_for: "2026-06-01T23:00:00Z",
+            expected_deadline: "2026-06-02T00:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "London summer time is an hour ahead of UTC",
+            time: "06:00",
+            timezone: "Europe/London",
+            started_for: "2026-06-01T04:30:00Z",
+            expected_deadline: "2026-06-01T05:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "London winter time is UTC",
+            time: "06:00",
+            timezone: "Europe/London",
+            started_for: "2026-12-01T04:30:00Z",
+            expected_deadline: "2026-12-01T06:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "the night the clocks go forward a later time moves an hour earlier in UTC",
+            time: "06:00",
+            timezone: "Europe/London",
+            started_for: "2026-03-28T23:00:00Z",
+            expected_deadline: "2026-03-29T05:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "a time the clocks skip passes when they skip it",
+            time: "01:30",
+            timezone: "Europe/London",
+            started_for: "2026-03-28T23:00:00Z",
+            expected_deadline: "2026-03-29T01:00:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "a time the clocks go back over passes the second time, as a cron time does",
+            time: "01:30",
+            timezone: "Europe/London",
+            started_for: "2026-10-24T23:00:00Z",
+            expected_deadline: "2026-10-25T01:30:00Z",
+        },
+        StartByDeadlineTestCase {
+            description: "a run due after the clocks went back over the time waits for the next night",
+            time: "01:30",
+            timezone: "Europe/London",
+            started_for: "2026-10-25T01:45:00Z",
+            expected_deadline: "2026-10-26T01:30:00Z",
+        },
+    ];
+    for test_case in test_cases {
+        let start_by = StartBy {
+            time: test_case.time.to_owned(),
+            timezone: test_case.timezone.to_owned(),
+        };
+        let started_for: DateTime<Utc> = test_case.started_for.parse().expect("start");
+        let deadline: DateTime<Utc> = start_by.first_after(started_for).expect("deadline");
+        assert_eq!(
+            deadline.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            test_case.expected_deadline,
             "{}",
             test_case.description
         );

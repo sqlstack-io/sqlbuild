@@ -9,6 +9,7 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::run_execution::run_execution;
@@ -300,10 +301,14 @@ async fn member_claim(
 
 /// The nodes the execution of `claim` skips before its worker starts, by the node that caused each.
 async fn execution_skips(store: &ControlStore, claim: &RunClaim) -> BTreeMap<String, String> {
-    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
-        .await
-        .expect("execution")
-        .expect("claimed");
+    let execution = run_execution(
+        store,
+        (claim.request.run_id, claim.claim_id),
+        StaleClaimTimeout::default(),
+    )
+    .await
+    .expect("execution")
+    .expect("claimed");
     crate::runs::tests::helpers::core_skips(store, &execution).await
 }
 

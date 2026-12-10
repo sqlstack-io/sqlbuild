@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::runs::_helpers::lifecycle::claims::{job_group_key, waiting_nodes};
 use crate::runs::_helpers::lifecycle::takeovers::held_takeovers;
@@ -23,6 +24,7 @@ use crate::store::models::{ControlStore, ControlTransaction, Parameter, Transact
 pub async fn run_execution(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
+    stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<Option<RunExecution>, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, rows) = query(
@@ -54,8 +56,12 @@ pub async fn run_execution(
     let (transaction, upstream_outcomes) =
         upstream_outcomes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
-    let (transaction, takeovers) =
-        held_takeovers(transaction, &metadata.request_json, &waiting_nodes).await?;
+    let (transaction, takeovers) = held_takeovers(
+        transaction,
+        (&metadata.request_json, stale_claim_timeout),
+        &waiting_nodes,
+    )
+    .await?;
     let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
     let (transaction, mut documents) = read_snapshot_documents(
         transaction,

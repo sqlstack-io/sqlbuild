@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -106,10 +107,14 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
                 .expect("claim")
                 .expect("a rerun starts while its job's run is still running");
             assert_eq!(
-                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id))
-                    .await
-                    .expect("heartbeat")
-                    .waiting_nodes,
+                heartbeat_run(
+                    store,
+                    (rerun.request.run_id, rerun.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("heartbeat")
+                .waiting_nodes,
                 keys(test_case.expected_waiting),
                 "{}: the rerun waits while the active run holds the failed node and its blocked descendant",
                 test_case.description
@@ -124,11 +129,15 @@ fn given_a_node_failing_mid_run_when_a_rerun_of_it_and_its_blocked_descendant_ar
             )
             .await;
             assert!(
-                heartbeat_run(store, (rerun.request.run_id, rerun.claim_id))
-                    .await
-                    .expect("heartbeat")
-                    .waiting_nodes
-                    .is_empty(),
+                heartbeat_run(
+                    store,
+                    (rerun.request.run_id, rerun.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("heartbeat")
+                .waiting_nodes
+                .is_empty(),
                 "{}: the released nodes pass to the rerun at once",
                 test_case.description
             );
@@ -682,9 +691,13 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
             for run in [&holder, &waiter] {
                 age_heartbeat(store, run.request.run_id, 50).await;
             }
-            let heartbeat = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id))
-                .await
-                .expect("the waiting run heartbeats");
+            let heartbeat = heartbeat_run(
+                store,
+                (waiter.request.run_id, waiter.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("the waiting run heartbeats");
             assert_eq!(
                 heartbeat.waiting_nodes,
                 keys(&["orders"]),

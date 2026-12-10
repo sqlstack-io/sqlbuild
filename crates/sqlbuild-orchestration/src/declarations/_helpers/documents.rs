@@ -46,7 +46,7 @@ pub(crate) fn decode_definitions(
     Ok(definitions)
 }
 
-/// Every declaration limits each of its groups alike, and every wait reason names known nodes.
+/// Every declaration limits each of its groups alike, every wait reason names known nodes, and every `start_by` can be honoured.
 pub(crate) fn limits_and_reasons(
     definitions: &Definitions,
     input: &SnapshotInput,
@@ -60,6 +60,11 @@ pub(crate) fn limits_and_reasons(
         if !known_reasons(group, input) {
             return Err(ControlError::Invalid(format!(
                 "group {name} has wait reasons outside its members' waits or the snapshot"
+            )));
+        }
+        if let Some(member) = group.unusable_start_by() {
+            return Err(ControlError::Invalid(format!(
+                "group {name}: start_by of {member} needs on_failure = \"run\" and a time of day as HH:MM in an IANA time zone"
             )));
         }
     }

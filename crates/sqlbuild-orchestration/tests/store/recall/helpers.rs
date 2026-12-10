@@ -289,7 +289,7 @@ pub(crate) fn large_run_sql(run: &str, statements: usize, offset: usize) -> Stri
 pub(crate) async fn read_statements(
     store: &ControlStore,
     (after, limit): (i64, u32),
-) -> Vec<crate::runs::models::RunStatementRecord> {
+) -> Vec<crate::warehouse_history::models::RunStatementRecord> {
     let scope =
         crate::warehouse_history::_helpers::run_recall::RunRecallScope::of_invocations(vec![
             "worker/orders".into(),

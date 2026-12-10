@@ -21,7 +21,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable, password sign-in, default role, scheduler, attention snooze and slow-request limit.
+/// The listener, control database variable, password sign-in, default role, scheduler, attention snooze, stale-claim timeout and slow-request limit.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -32,6 +32,8 @@ pub(crate) struct ServerSection {
     pub(crate) default_role: Option<String>,
     pub(crate) scheduler: Option<bool>,
     pub(crate) attention_snooze: Option<String>,
+    /// How long a lost run blocks the nodes it may still write, such as `30m`.
+    pub(crate) stale_claim_timeout: Option<String>,
     /// Milliseconds an API request takes before the server logs where its time went.
     pub(crate) slow_request_ms: Option<u32>,
 }

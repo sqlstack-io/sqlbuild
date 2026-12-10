@@ -3,6 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
@@ -17,6 +18,7 @@ use crate::store::models::{ControlStore, Parameter, TransactionMode};
 pub async fn heartbeat_run(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
+    stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
@@ -71,7 +73,12 @@ pub async fn heartbeat_run(
     let waiting;
     (transaction, waiting) = waiting_nodes(transaction, run_id).await?;
     let takeovers;
-    (transaction, takeovers) = granted_takeovers(transaction, (run_id, claim_id), &waiting).await?;
+    (transaction, takeovers) = granted_takeovers(
+        transaction,
+        (run_id, claim_id, stale_claim_timeout),
+        &waiting,
+    )
+    .await?;
     commit(transaction).await?;
     Ok(HeartbeatResponse {
         cancel_requested: cancelled,

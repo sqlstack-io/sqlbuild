@@ -111,6 +111,8 @@
 	const selectedMember = $derived(memberSelection && !memberSelection.node ? memberSelection.member : null);
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
+	/** The time of day the selected member stops waiting in a run a schedule or sensor starts, as `start_by` sets it; null when it always waits. */
+	const memberStartBy = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember)?.startBy ?? null);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
 	const latest = $derived(runs[0] ?? null);
@@ -289,6 +291,9 @@
 								{/each}
 							{:else}
 								<p class="faint">Doesn't wait for another job in this group.</p>
+							{/if}
+							{#if memberStartBy !== null}
+								<p class="start-by">Starts by {memberStartBy.time} {memberStartBy.timezone} in runs a schedule or sensor starts, even if these jobs are still running.</p>
 							{/if}
 						</InspectorSection>
 						<InspectorSection title="Last run">

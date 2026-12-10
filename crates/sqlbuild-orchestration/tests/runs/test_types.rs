@@ -1403,6 +1403,23 @@ pub(crate) struct SkipRootsTestCase {
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }
 
+pub(crate) struct StartByTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What started the group run.
+    pub(crate) origin: RunOrigin,
+    /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) rerun: Option<bool>,
+    /// The retries of marts_job inside the group run before members are claimed, each after the attempt before it failed: `true` for an automatic retry, `false` for a person's.
+    pub(crate) member_rerun: &'static [bool],
+    /// How long before now the group run was due: its tick's time, or when it was queued.
+    pub(crate) due_minutes_ago: i64,
+    /// marts_job's `start_by`, this many minutes from now, written in UTC.
+    pub(crate) start_by_minutes_from_now: i64,
+    /// The members claimable while staging_job, which marts_job reads from, has not ended, sorted.
+    pub(crate) expected_claimed: Vec<&'static str>,
+}
+
 /// How the first run to start `orders` ended: what its worker reported itself, then what the scheduler recorded under each event key.
 pub(crate) type LostRunEnding =
     fn(&crate::runs::models::RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>);
@@ -1416,6 +1433,38 @@ pub(crate) struct TakeoverTestCase {
     pub(crate) rebuilt: &'static [&'static str],
     /// The takeover's warehouse user and untagged statements; `None` when there is none.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}
+
+/// A lost run whose worker reported a warehouse deadline this many seconds from now, or none, and the server's `stale_claim_timeout`.
+pub(crate) struct ClearsAtTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) warehouse_deadline_in: Option<i64>,
+    pub(crate) stale_claim_timeout: &'static str,
+    /// Whether the block clears relative to the warehouse deadline rather than to when the scheduler ended the run.
+    pub(crate) expected_from_deadline: bool,
+    /// How many seconds after that the block clears.
+    pub(crate) expected_seconds_after: i64,
+}
+
+/// A person confirming the statements of a run that started `orders` and ended as `ending` stopped, and the refusal.
+pub(crate) struct RefusedConfirmationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) rebuilt: &'static [&'static str],
+    /// Who asks: the administrator or the view-only person.
+    pub(crate) confirmer: fn(&crate::credentials::tests::test_types::RoleFixture) -> uuid::Uuid,
+    pub(crate) reason: &'static str,
+    /// The refusal, without a denial's decision ID.
+    pub(crate) expected_refusal: &'static str,
+}
+
+/// The administrator confirming a lost run's statements stopped, and the nodes that clears.
+pub(crate) struct ConfirmStoppedTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_cleared: &'static [&'static str],
 }
 
 /// A run waiting for `orders` while a run that started it holds it, until that run ends as `ending`.

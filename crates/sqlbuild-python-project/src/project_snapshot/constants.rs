@@ -4,8 +4,6 @@ use crate::project_snapshot::models::RunsIn;
 
 /// The code a node fails with when a provider it uses is missing secrets, as `sqb build` reports it.
 pub(crate) const MISSING_SECRET_CODE: &str = "D012";
-/// The code a node fails with when a lost run that may still write it couldn't be confirmed stopped.
-pub(crate) const LOST_RUN_STATEMENTS_CODE: &str = "R015";
 
 /// How long a build with only nodes other runs hold waits before asking the server again.
 pub(crate) const GRANT_POLL: std::time::Duration = std::time::Duration::from_secs(2);
