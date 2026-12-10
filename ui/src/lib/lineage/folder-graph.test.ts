@@ -231,6 +231,30 @@ describe('folders that read each other', () => {
 		for (const e of g.edges.filter((e) => !back.includes(e))) expect([e.id, x(e.source) < x(e.target), e.style]).toEqual([e.id, true, expect.not.stringContaining('stroke-dasharray')]);
 	});
 
+	it('keeps a node in a loop drawn: a loop holding a node card stays open, with no control to close it', () => {
+		// m holds x beside its subfolder f: f's a reads x, and x reads f's b.
+		const g = folderGraph([m('b', 'm/f'), m('x', 'm', ['b']), m('a', 'm/f', ['x']), m('y', 'm')], ['m']);
+		const box = g.nodes.find((n) => n.id.startsWith('folder:loop:'));
+		expect(box?.parentId).toBe('folder:m');
+		expect(g.nodes.find((n) => n.id === 'model:x')?.parentId).toBe(box?.id);
+		expect(g.nodes.some((n) => n.id.startsWith('group:loop:'))).toBe(false);
+		expect(box?.data.ontoggle).toBeUndefined();
+		expect(g.standIn('model:x')).toBe('model:x');
+	});
+
+	it('finds no loop through folders left out for room', () => {
+		// Room for two folders and the "more" card: a and b are drawn; q, r and s are left out. a reads q and q
+		// reads a; r and s read each other.
+		const nodes = [
+			...['a1', 'a3', 'a4', 'a5'].map((n) => m(n, 'a')), m('a2', 'a', ['q1']), m('q1', 'q', ['a1']),
+			...['b1', 'b2', 'b3', 'b4'].map((n) => m(n, 'b')),
+			m('r1', 'r'), m('s1', 's', ['r1']), m('r2', 'r', ['s1'])
+		];
+		const g = folderGraph(nodes, [], { reserve: MAX_DRAWN - 3 });
+		expect(g.fit.more).toBe(3);
+		expect(g.nodes.map((n) => n.id).sort()).toEqual(['group:a', 'group:b', MORE_ID]);
+	});
+
 	it('opens a loop of more than four folders at once, with no control to close it; one of four stays a card', () => {
 		const onclose = () => {};
 		expect(folderCards(folderGraph(ring(4), [], { onclose })).map(([id]) => id)).toEqual(['group:loop:r0|r1|r2|r3']);

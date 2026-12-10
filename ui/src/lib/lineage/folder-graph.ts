@@ -272,6 +272,8 @@ function mergeLoops(
 	const pairs = new Map<string | null, [string, string][]>([null, ...drawn.filter((n) => n.type === 'folderBox').map((n) => n.id)].map((c) => [c, []]));
 	const weight = new Map<string, number>();
 	for (const e of first) {
+		// A line to a folder left out for room ends at nothing drawn, so it joins no loop.
+		if (!parentOf.has(e.source) || !parentOf.has(e.target)) continue;
 		// Each box around the source, innermost first, mapped to what of the source sits directly in it.
 		const around = new Map<string | null, string>();
 		for (let at: string | null = e.source; at !== null; at = parentOf.get(at) ?? null) around.set(parentOf.get(at) ?? null, at);
@@ -291,9 +293,11 @@ function mergeLoops(
 			loops.push({ key: LOOP + order.map(memberOf).join(LOOP_JOIN), members: order.map(memberOf), container });
 		}
 	const asked = new Set(given);
-	const large = (loop: Loop) => loop.members.length > OPEN_LOOP_FOLDERS;
-	const isOpen = (loop: Loop) => large(loop) || asked.has(loop.key) || loop.members.some((m) => open.has(m));
 	const memberIds = (loop: Loop) => new Set(drawn.filter((n) => (n.parentId ?? null) === loop.container && loop.members.includes(memberOf(n.id))).map((n) => n.id));
+	// A loop stays open, with no control to close it, when one card would hide most of the graph, or a node
+	// drawn on its own, which focusing or selecting it could then never bring back.
+	const fixed = (loop: Loop) => loop.members.length > OPEN_LOOP_FOLDERS || [...memberIds(loop)].some((id) => drawn.find((n) => n.id === id)?.type === 'asset');
+	const isOpen = (loop: Loop) => fixed(loop) || asked.has(loop.key) || loop.members.some((m) => open.has(m));
 	const named = (loop: Loop) => loop.members.map((m) => label(folderCardId(m)) ?? shortName(m)).join(' · ');
 
 	// A closed loop's card stands for its folders and everything in them; an open loop's box holds them.
@@ -309,7 +313,7 @@ function mergeLoops(
 		const data = card(loop);
 		labels.set(folderCardId(loop.key), named(loop));
 		if (isOpen(loop)) {
-			const box: FolderBoxData = { folder: loop.key, label: named(loop), nodeCount: data.count, stale: data.stale, failed: data.failed, ontoggle: large(loop) ? undefined : onclose };
+			const box: FolderBoxData = { folder: loop.key, label: named(loop), nodeCount: data.count, stale: data.stale, failed: data.failed, ontoggle: fixed(loop) ? undefined : onclose };
 			added.push({ id: folderBoxId(loop.key), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: CARD_HEIGHT + 2 * BOX_PAD + BOX_HEADER, selectable: false, ...inside(loop.container), data: { ...box, loop: true } });
 			for (const id of ids) reparent.set(id, folderBoxId(loop.key));
 			continue;
