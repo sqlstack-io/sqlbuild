@@ -26,6 +26,7 @@ use sqlbuild_orchestration::declarations::models::{
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
 use crate::graph::models::ProjectSelection;
+use crate::job_settings::constants::{BUILD_FUNCTIONS_SETTING, FUNCTION_NODE_KINDS};
 use crate::native_host::main::compile_calendars::compile_calendars;
 use crate::native_host::main::compile_sensors::compile_sensors;
 use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
@@ -174,6 +175,28 @@ fn run_pools(
     Ok(pools)
 }
 
+/// The job's own `build_functions` setting when it has one, otherwise the configured value.
+fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
+    settings
+        .get(BUILD_FUNCTIONS_SETTING)
+        .and_then(Value::as_bool)
+        .unwrap_or(configured)
+}
+
+/// `selection` without its functions when the job does not build them, so it neither writes nor claims them, and waits on the group member that does.
+fn without_unbuilt_functions(selection: BTreeSet<String>, builds: bool) -> BTreeSet<String> {
+    if builds {
+        return selection;
+    }
+    selection
+        .into_iter()
+        .filter(|key| {
+            key.split_once(':')
+                .is_none_or(|(kind, _)| !FUNCTION_NODE_KINDS.contains(&kind))
+        })
+        .collect()
+}
+
 /// The job's own `concurrency` setting when it has one, otherwise the target's resolved value.
 fn job_concurrency(
     settings: &BTreeMap<String, Value>,
@@ -188,9 +211,9 @@ fn job_concurrency(
 pub(crate) fn compile_declarations(
     py: Python<'_>,
     mut input: SnapshotInput,
-    ((project_dir, graph, selected), concurrency): (
+    ((project_dir, graph, selected), (concurrency, builds_functions)): (
         (&Path, &ProjectGraph, &ProjectSelection),
-        ResolvedConcurrency,
+        (ResolvedConcurrency, bool),
     ),
     (inventory, declarations): (&OrchestrationInventory, Vec<Bound<'_, PyAny>>),
 ) -> PyResult<SnapshotInput> {
@@ -295,6 +318,10 @@ pub(crate) fn compile_declarations(
                 .map_err(|error| PyValueError::new_err(format!("job {name}: {error}")))?,
             None => BTreeSet::new(),
         };
+        let selection: BTreeSet<String> = without_unbuilt_functions(
+            selection,
+            job_builds_functions(&job.settings, builds_functions),
+        );
         let resources = job
             .resources
             .as_ref()

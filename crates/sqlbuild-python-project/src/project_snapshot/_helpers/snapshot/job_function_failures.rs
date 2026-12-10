@@ -7,9 +7,8 @@ use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
+use crate::job_settings::constants::BUILD_FUNCTIONS_SETTING;
 use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
-
-const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
 
 /// `path:line:column: job NAME: ...` for each job declared for `target` whose `select` names functions while `build_functions` is false for it.
 pub(crate) fn job_function_failures(

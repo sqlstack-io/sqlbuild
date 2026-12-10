@@ -16,12 +16,12 @@ use sqlbuild_python_project::compiled_project::constants::{
 use sqlbuild_python_project::compiled_views::main::project::functions::functions;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::NativeProjectGraph;
+use sqlbuild_python_project::job_settings::constants::BUILD_FUNCTIONS_SETTING;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
 use crate::compile_driver::_helpers::jobs::job_node_settings::{configured_decision, strings};
 use crate::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 
-const BUILD_FUNCTIONS_SETTING: &str = "build_functions";
 const NO_FUNCTIONS_OPTION: &str = "--no-functions";
 
 /// The project's functions the build leaves out, and each source that decided with its value; an ad-hoc build whose selection names a function the configuration leaves out is refused.

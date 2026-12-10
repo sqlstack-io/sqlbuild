@@ -3324,6 +3324,7 @@ class CliNamespace:
     load_sources: bool | None
     reload: bool
     run_tests: bool
+    build_functions: bool
     run_audits: bool
     allow_snapshot_full_refresh: bool
     allow_table_type_downgrade: bool
@@ -6755,6 +6756,7 @@ class BuildCommandRequest(NativeRecord):
     debug: bool
     cli_vars: dict[str, object] | None
     run_tests: bool
+    build_functions: bool
     run_audits: bool
     ignore_audit_failures: bool | None
     manifest: bool
@@ -6802,6 +6804,7 @@ class BuildCommandRequest(NativeRecord):
         debug: bool = False,
         cli_vars: dict[str, object] | None = None,
         run_tests: bool = True,
+        build_functions: bool = True,
         run_audits: bool = True,
         ignore_audit_failures: bool | None = None,
         manifest: bool = False,
@@ -10385,6 +10388,8 @@ class CompilePipelineOptions(NativeRecord):
     selection_diagnostics: bool
     plan_sql_tests: bool
     configured_run_tests: tuple[str, bool] | None
+    configured_build_functions: tuple[str, bool] | None
+    build_functions: bool
     record_migration_fingerprints: bool
     accepts_unit_test_selectors: bool
     sql_test_selection: SqlTestSelection
@@ -10417,6 +10422,8 @@ class CompilePipelineOptions(NativeRecord):
         selection_diagnostics: bool = ...,
         plan_sql_tests: bool = ...,
         configured_run_tests: tuple[str, bool] | None = ...,
+        configured_build_functions: tuple[str, bool] | None = ...,
+        build_functions: bool = ...,
         record_migration_fingerprints: bool = ...,
         accepts_unit_test_selectors: bool = ...,
         sql_test_selection: SqlTestSelection = ...,
@@ -10629,6 +10636,7 @@ class PlannerSelection(NativeRecord):
     exclude: tuple[str, ...]
     selected_keys: frozenset[CompiledObjectKey] | None
     python_read_source_names: frozenset[str]
+    unbuilt_functions: frozenset[CompiledObjectKey]
     sql_test_selection: SqlTestSelection
     def __init__(
         self,
@@ -10636,6 +10644,7 @@ class PlannerSelection(NativeRecord):
         exclude: tuple[str, ...] = ...,
         selected_keys: frozenset[CompiledObjectKey] | None = ...,
         python_read_source_names: frozenset[str] = ...,
+        unbuilt_functions: frozenset[CompiledObjectKey] = ...,
         sql_test_selection: SqlTestSelection = ...,
     ) -> None: ...
 
@@ -12153,6 +12162,7 @@ class TargetConfig(NativeRecord):
     catalog_connection: str | None
     ignore_audit_failures: bool | None
     run_tests: bool | None
+    build_functions: bool | None
     plan_from: str | None
     pause_dynamic: bool | None
     env_file: str | None
@@ -12188,6 +12198,7 @@ class TargetConfig(NativeRecord):
         catalog_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
         run_tests: bool | None = ...,
+        build_functions: bool | None = ...,
         plan_from: str | None = ...,
         pause_dynamic: bool | None = ...,
         env_file: str | None = ...,
@@ -12226,6 +12237,7 @@ class LocalTargetConfig(NativeRecord):
     catalog_connection: str | None
     ignore_audit_failures: bool | None
     run_tests: bool | None
+    build_functions: bool | None
     plan_from: str | None
     pause_dynamic: bool | None
     env_file: str | None
@@ -12262,6 +12274,7 @@ class LocalTargetConfig(NativeRecord):
         catalog_connection: str | None = ...,
         ignore_audit_failures: bool | None = ...,
         run_tests: bool | None = ...,
+        build_functions: bool | None = ...,
         plan_from: str | None = ...,
         pause_dynamic: bool | None = ...,
         env_file: str | None = ...,
@@ -12292,6 +12305,7 @@ class SettingsConfig(NativeRecord):
     allow_warehouse_round_trips: bool
     ignore_audit_failures: bool
     run_tests: bool | None
+    build_functions: bool | None
     record_run_host: bool
     test_run_on: str
     scenario_run_on: str
@@ -12318,6 +12332,7 @@ class SettingsConfig(NativeRecord):
         allow_warehouse_round_trips: bool = ...,
         ignore_audit_failures: bool = ...,
         run_tests: bool | None = ...,
+        build_functions: bool | None = ...,
         record_run_host: bool = ...,
         test_run_on: str = ...,
         scenario_run_on: str = ...,

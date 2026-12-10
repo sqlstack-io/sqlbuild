@@ -33,6 +33,7 @@ use sqlbuild_python_project::planner_identity::main::execution_deps::execution_d
 use sqlbuild_python_project::planner_scope::main::build_planner_scope::build_planner_scope;
 use sqlbuild_python_project::planner_scope::main::project_graph::project_graph;
 use sqlbuild_python_project::project_snapshot::main::compile_declarations::compile_declarations;
+use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_project::project_snapshot::main::compile_project_roles::compile_project_roles;
 use sqlbuild_python_project::project_snapshot::main::model_nodes::model_nodes;
 use sqlbuild_python_project::project_snapshot::main::providers_document::providers_document;
@@ -140,12 +141,18 @@ pub(crate) fn orchestration_snapshot<'py>(
             &discovered_inputs,
             project.effective_target_name().as_deref(),
         )?;
+        let builds_functions: bool = configured_build_functions(
+            &discovered_inputs,
+            &project.effective_target_name().into_pyobject(py)?,
+        )?
+        .extract::<Option<(String, bool)>>()?
+        .is_none_or(|(_, builds)| builds);
         input = compile_declarations(
             py,
             input,
             (
                 (&project_dir, graph.bind(py).get().graph(), &selected),
-                concurrency,
+                (concurrency, builds_functions),
             ),
             (&inventory, declarations),
         )?;

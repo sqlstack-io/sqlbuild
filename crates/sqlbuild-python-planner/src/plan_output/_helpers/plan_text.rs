@@ -36,7 +36,8 @@ use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_python_project::compiled_project::constants::{
-    JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY, MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
+    BUILD_FUNCTIONS_SOURCES_KEY, JOB_IGNORED_AUDIT_FAILURES_KEY, JOB_WAREHOUSES_KEY,
+    MODEL_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
 };
 use sqlbuild_python_project::compiled_project::main::named_warehouses::named_warehouses;
 
@@ -492,6 +493,15 @@ fn source_freshness(metadata: &Bound<'_, PyAny>) -> PyResult<Option<SourceFreshn
 }
 
 /// The names of a metadata tuple that are strings.
+/// Each source that decided a build switch, such as `run_tests`, with its value; empty when none did.
+fn switch_sources(metadata: &Bound<'_, PyAny>, key: &str) -> PyResult<Vec<(String, bool)>> {
+    Ok(mapping_get(metadata, key)?
+        .extract::<Option<std::collections::BTreeMap<String, bool>>>()?
+        .unwrap_or_default()
+        .into_iter()
+        .collect())
+}
+
 fn pruned_models(metadata: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let names: Bound<'_, PyAny> = mapping_get(metadata, "direct_pruned_model_names")?;
     if !names.is_instance_of::<PyTuple>() {
@@ -610,17 +620,8 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
         )?))?,
-        run_tests_sources: {
-            let sources = mapping_get(&metadata, RUN_TESTS_SOURCES_KEY)?;
-            if sources.is_none() {
-                Vec::new()
-            } else {
-                sources
-                    .extract::<std::collections::BTreeMap<String, bool>>()?
-                    .into_iter()
-                    .collect()
-            }
-        },
+        run_tests_sources: switch_sources(&metadata, RUN_TESTS_SOURCES_KEY)?,
+        build_functions_sources: switch_sources(&metadata, BUILD_FUNCTIONS_SOURCES_KEY)?,
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,

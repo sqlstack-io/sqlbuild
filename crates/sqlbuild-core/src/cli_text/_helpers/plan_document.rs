@@ -10,7 +10,7 @@ use crate::cli_text::_helpers::plan_sections::{
 use crate::cli_text::_helpers::tree_rows::treeify;
 use crate::cli_text::constants::{
     IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE, PYTHON_INGRESS_TITLE,
-    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE,
+    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE, FUNCTIONS_TITLE,
 };
 use crate::cli_text::models::{
     CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,
@@ -45,6 +45,12 @@ fn header_lines(report: &PlanTextReport, full_refresh: bool) -> Vec<String> {
         lines.push(format!(
             "{SQL_TESTS_TITLE}: {}",
             format_run_tests(&report.run_tests_sources)
+        ));
+    }
+    if !report.build_functions_sources.is_empty() {
+        lines.push(format!(
+            "{FUNCTIONS_TITLE}: {}",
+            format_run_tests(&report.build_functions_sources)
         ));
     }
     for NamedWarehouseText {
