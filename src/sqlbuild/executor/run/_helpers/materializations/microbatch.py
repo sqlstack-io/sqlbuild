@@ -554,7 +554,7 @@ def execute_microbatch_entry(
                 ),
                 **_microbatch_result_fields(history=history_context, succeeded=False),
             )
-    batch_outcome: MicrobatchPhaseOutcome = _execute_microbatch_batches(
+    batch_outcome: MicrobatchPhaseOutcome = _execute_batches_then_comments(
         context=context,
         declared_columns=declared_columns,
         is_full_refresh=is_full_refresh,
@@ -1101,6 +1101,59 @@ def _resolve_microbatch_targets(*, context: ModelMaterializationContext) -> Micr
             name=delta_table,
         ),
     )
+
+
+def _execute_batches_then_comments(
+    *,
+    context: ModelMaterializationContext,
+    declared_columns: tuple[ColumnInfo, ...],
+    is_full_refresh: bool,
+    batches: tuple[BatchWindow, ...],
+    targets: MicrobatchTargets,
+    state: MicrobatchLifecycleState,
+    history_context: _MicrobatchHistoryContext,
+    on_progress: Callable[[str], None] | None,
+    lifecycle_plan: _MicrobatchLifecyclePlan,
+) -> MicrobatchPhaseOutcome:
+    """Run the batches, then update a kept table's comments once, even when no batch ran."""
+
+    outcome: MicrobatchPhaseOutcome = _execute_microbatch_batches(
+        context=context,
+        declared_columns=declared_columns,
+        is_full_refresh=is_full_refresh,
+        batches=batches,
+        targets=targets,
+        state=state,
+        history_context=history_context,
+        on_progress=on_progress,
+        lifecycle_plan=lifecycle_plan,
+    )
+    if outcome.failure is not None or is_full_refresh:
+        return outcome
+    try:
+        write_model_comments(
+            context=context,
+            name=targets.target_table,
+            is_view=False,
+            created=False,
+            statement_recorder=outcome.state.statement_recorder,
+        )
+    except Exception as exc:
+        return MicrobatchPhaseOutcome(
+            state=outcome.state,
+            completed_batches=outcome.completed_batches,
+            rows_affected=outcome.rows_affected,
+            failure=build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.DML,
+                error=exc,
+                promoted_relation=targets.target_qualified,
+                warnings=outcome.state.warnings,
+                audit_results=outcome.state.audit_results,
+                statement_recorder=outcome.state.statement_recorder,
+            ),
+        )
+    return outcome
 
 
 def _execute_microbatch_batches(
@@ -3153,6 +3206,13 @@ def _apply_microbatch_dml(
                     },
                     statement_recorder=state.statement_recorder,
                 )
+                write_model_comments(
+                    context=context,
+                    name=targets.target_table,
+                    is_view=False,
+                    created=True,
+                    statement_recorder=state.statement_recorder,
+                )
             else:
                 reported_rows: int | None = _execute_dml(
                     adapter=context.adapter,
@@ -3172,14 +3232,6 @@ def _apply_microbatch_dml(
                     else staged_rows
                     if staged_rows is not None
                     else _count_microbatch_delta_rows(context=context, targets=targets)
-                )
-            if completed_batches == 0:
-                write_model_comments(
-                    context=context,
-                    relation=targets.target_qualified,
-                    is_view=False,
-                    created=is_full_refresh,
-                    statement_recorder=state.statement_recorder,
                 )
     except Exception as exc:
         return build_failed_result(

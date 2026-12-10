@@ -9,6 +9,7 @@ use sqlbuild_analysis::planner_changes::main::recorded_comments_hash::recorded_c
 use sqlbuild_analysis::planner_changes::main::with_comments_hash::with_comments_hash;
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
 
 /// The change kind of a model whose relation a migration handed over.
 const RENAMED_CHANGE_KIND: &str = "renamed";
@@ -28,8 +29,9 @@ pub(crate) fn described_comments(
     for column in native_field(schema_entry, "columns")?.try_iter()? {
         let column = column?;
         let name: String = native_field(&column, "name")?.extract()?;
+        let written: &str = unquoted_column_name(&name);
         columns.push((
-            stored_column_name(dialect, &name, false),
+            stored_column_name(dialect, written, written.len() != name.len()),
             description(&column)?,
         ));
     }

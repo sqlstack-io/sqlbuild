@@ -61,7 +61,7 @@ def execute_view_entry(
         )
         write_model_comments(
             context=context,
-            relation=target_qualified,
+            name=context.entry.destination.name,
             is_view=True,
             created=True,
             statement_recorder=statement_recorder,

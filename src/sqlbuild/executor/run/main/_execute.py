@@ -433,7 +433,7 @@ def _immediate_lifecycle(
             )
         write_model_comments(
             context=context,
-            relation=target_qualified,
+            name=targets.target_table,
             is_view=False,
             created=True,
             statement_recorder=statement_recorder,

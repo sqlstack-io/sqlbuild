@@ -1253,7 +1253,7 @@ def _apply_delta(
     )
     write_model_comments(
         context=context,
-        relation=target_qualified,
+        name=context.entry.destination.name,
         is_view=False,
         created=False,
         statement_recorder=statement_recorder,

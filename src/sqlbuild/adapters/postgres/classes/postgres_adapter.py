@@ -32,6 +32,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import (
     _render_typed_value_list,
     _validate_rectangular_typed_array,
 )
+from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
 from sqlbuild.adapter.contract.classes.historical_check_snapshot_sql import (
     HistoricalCheckSnapshotSql,
@@ -147,6 +148,7 @@ _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.postgres")
 
 
 class PostgresAdapter(
+    CommentOnMixin,
     MicrobatchMixin,
     ConsumptionMixin,
     ObservationsMixin,
@@ -182,9 +184,6 @@ class PostgresAdapter(
         historical_close=HistoricalSnapshotCloseStyle.CORRELATED,
         historical_insert=HistoricalSnapshotInsertStyle.WITH_INSERT,
     )
-
-    def supports_warehouse_comments(self) -> bool:
-        return True
 
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Store a unit test's output in a temporary table of one transaction, for poolers."""

@@ -59,7 +59,6 @@ from sqlbuild.adapter.contract.models import (
     FunctionInfo,
     MigrationStagePlan,
     QueryResult,
-    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -659,49 +658,6 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
         return (f"CREATE OR REPLACE VIEW {destination} AS {sql}",)
-
-    def render_relation_comments(
-        self, *, destination: str, comments: RelationComments
-    ) -> tuple[str, ...]:
-        """`COMMENT ON` statements giving `destination` these comments; NULL ones only on clears."""
-
-        kind: str = "VIEW" if comments.is_view else "TABLE"
-        statements: list[str] = []
-        if comments.table is not None or comments.clears:
-            statements.append(
-                f"COMMENT ON {kind} {destination} IS {self._comment_literal(comments.table)}"
-            )
-        column: str
-        text: str | None
-        for column, text in comments.columns:
-            if text is not None or comments.clears:
-                statements.append(
-                    f"COMMENT ON COLUMN {destination}.{self.render_exact_identifier(column)} "
-                    f"IS {self._comment_literal(text)}"
-                )
-        return tuple(statements)
-
-    def write_relation_comments(
-        self,
-        *,
-        connection: Any,
-        destination: str,
-        comments: RelationComments,
-        statement_recorder: StatementRecorder,
-    ) -> None:
-        statements: tuple[str, ...] = self.render_relation_comments(
-            destination=destination, comments=comments
-        )
-        if not statements:
-            return
-        statement_recorder.record_many(statements)
-        with self.transaction(connection):
-            statement: str
-            for statement in statements:
-                self.execute(connection=connection, sql=statement)
-
-    def _comment_literal(self, text: str | None) -> str:
-        return "NULL" if text is None else self._quote_sql_string(text)
 
     def render_table_function_call(self, *, target: str, call_suffix_sql: str) -> str:
         return f"{target}{call_suffix_sql}"

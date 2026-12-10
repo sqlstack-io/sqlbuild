@@ -1048,6 +1048,12 @@ def prepare_postgres_preserve_project(
     )
 
 
+def commented_postgres_view_sql(columns: str) -> str:
+    """A view of one `id` column whose header declares `columns`."""
+
+    return f'MODEL (description "It\'s a view.", materialized view{columns});\n\nSELECT 1 AS id\n'
+
+
 def commented_postgres_incremental_sql(description: str) -> str:
     """An incremental model over `orders_raw` whose mixed-case `Amount` column is described."""
 

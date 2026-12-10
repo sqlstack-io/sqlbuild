@@ -15,6 +15,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
     build_unique_schema_name,
     cleanup_postgres_schema,
     commented_postgres_incremental_sql,
+    commented_postgres_view_sql,
     ensure_postgres_schema_ready,
     execute_postgres_sql,
     postgres_relation_comments,
@@ -31,6 +32,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
             expected_created={
                 "orders_raw": "Raw orders.",
                 "orders_view": "It's a view.",
+                "orders_view.id": "View id.",
                 "orders": "Orders kept incrementally.",
                 "orders.amount": "Amount in cents.",
             },
@@ -60,8 +62,8 @@ def test_given_postgres_models_when_descriptions_change_then_comments_follow(
                 schema_name=schema_name,
                 config=postgres_e2e_config,
             ),
-            "sql/models/orders_view.sql": (
-                'MODEL (description "It\'s a view.", materialized view);\n\nSELECT 1 AS id\n'
+            "sql/models/orders_view.sql": commented_postgres_view_sql(
+                ', columns (id (description "View id."))'
             ),
             "sql/models/orders_raw.sql": (
                 'MODEL (description "Raw orders.", materialized table);\n\n'
@@ -81,6 +83,7 @@ def test_given_postgres_models_when_descriptions_change_then_comments_follow(
             sql=f"COMMENT ON COLUMN {schema_name}.orders.note IS 'Set elsewhere.'",
             config=postgres_e2e_config,
         )
+        (project_dir / "sql/models/orders_view.sql").write_text(commented_postgres_view_sql(""))
         (project_dir / "sql/models/orders.sql").write_text(
             commented_postgres_incremental_sql(test_case.edited_description)
         )

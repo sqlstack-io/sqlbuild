@@ -460,13 +460,15 @@ class StrictAdapter(
         self,
         *,
         connection: Any,
-        destination: str,
+        database: str | None,
+        schema: str | None,
+        name: str,
         comments: RelationComments,
         statement_recorder: StatementRecorder,
     ) -> None:
         """Optional: set a relation's table and column comments to `comments`."""
 
-        del connection, destination, comments, statement_recorder
+        del connection, database, schema, name, comments, statement_recorder
 
     def _dynamic_unsupported(self, destination: str) -> AdapterUserError:
         return AdapterUserError(

@@ -15,6 +15,7 @@ from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name im
 from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
+from sqlbuild.executor.run.main._matched_column_comments import matched_column_comments
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
@@ -58,11 +59,18 @@ def execute_seed(
         if adapter.supports_warehouse_comments():
             adapter.write_relation_comments(
                 connection=connection,
-                destination=target_qualified,
+                database=seed_entry.destination.database,
+                schema=seed_entry.destination.schema,
+                name=seed_entry.destination.name,
                 comments=RelationComments(
                     is_view=False,
                     table=seed_entry.table_comment,
-                    columns=seed_entry.column_comments,
+                    columns=matched_column_comments(
+                        comments=seed_entry.column_comments,
+                        columns=tuple(column.name for column in seed_entry.columns),
+                        live=False,
+                        clears=False,
+                    ),
                     clears=False,
                 ),
                 statement_recorder=statement_recorder,

@@ -119,7 +119,7 @@ def finish_staging(
         phase = ExecutionPhase.STAGING
         write_model_comments(
             context=context,
-            relation=targets.staging_qualified,
+            name=targets.staging_table,
             is_view=False,
             created=True,
             statement_recorder=state.statement_recorder,

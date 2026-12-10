@@ -2848,7 +2848,7 @@ def commented_incremental_sql(description: str, id_column: str) -> str:
           ),
           columns (
             {id_column}
-            amount (description "Amount in cents."),
+            Amount (description "Amount in cents."),
           ),
         );
 

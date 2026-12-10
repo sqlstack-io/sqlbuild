@@ -5,47 +5,66 @@ from __future__ import annotations
 from sqlbuild._native import ModelPlanEntry
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import RelationComments
+from sqlbuild.adapter.relations.main.cached_relation_columns import cached_relation_columns
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.executor.run.main._matched_column_comments import matched_column_comments
 from sqlbuild.executor.run.models import ModelMaterializationContext
 
 
 def write_model_comments(
     *,
     context: ModelMaterializationContext,
-    relation: str,
+    name: str,
     is_view: bool,
     created: bool,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Comment `relation` when created or its comments changed; a kept one clears other columns."""
+    """Comment relation `name` beside the destination when created or its comments changed."""
 
     entry: ModelPlanEntry = context.entry
     if not (created or entry.comments_changed):
         return
     if not context.adapter.supports_warehouse_comments():
         return
-    columns: tuple[tuple[str, str | None], ...] = entry.column_comments
     with diagnostics_context(sqlbuild_phase="comments", sqlbuild_action_name="write"):
-        if not created:
-            described: frozenset[str] = frozenset(name for name, _ in columns)
-            columns += tuple(
-                (column.name, None)
-                for column in context.adapter.get_columns(
-                    connection=context.connection,
-                    database=entry.destination.database,
-                    schema=entry.destination.schema,
-                    name=entry.destination.name,
-                )
-                if column.name not in described
-            )
+        columns, live = _relation_columns(context=context, name=name)
         context.adapter.write_relation_comments(
             connection=context.connection,
-            destination=relation,
+            database=entry.destination.database,
+            schema=entry.destination.schema,
+            name=name,
             comments=RelationComments(
                 is_view=is_view,
                 table=entry.table_comment,
-                columns=columns,
-                clears=not created,
+                columns=matched_column_comments(
+                    comments=entry.column_comments,
+                    columns=columns,
+                    live=live,
+                    clears=entry.comments_changed,
+                ),
+                clears=entry.comments_changed,
             ),
             statement_recorder=statement_recorder,
         )
+
+
+def _relation_columns(
+    *, context: ModelMaterializationContext, name: str
+) -> tuple[tuple[str, ...], bool]:
+    """The model's output columns when compile knows them and nothing clears, else the live ones."""
+
+    entry: ModelPlanEntry = context.entry
+    if not entry.column_comments and not entry.comments_changed:
+        return (), False
+    if entry.expected_output_columns is not None and not entry.comments_changed:
+        return entry.expected_output_columns, False
+    return tuple(
+        column.name
+        for column in cached_relation_columns(
+            adapter=context.adapter,
+            connection=context.connection,
+            database=entry.destination.database,
+            schema=entry.destination.schema,
+            name=name,
+        )
+    ), True

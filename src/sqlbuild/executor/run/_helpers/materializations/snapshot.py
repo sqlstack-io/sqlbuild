@@ -319,7 +319,7 @@ def execute_snapshot_entry(  # noqa: PLR0915
         try:
             write_model_comments(
                 context=context,
-                relation=target_qualified,
+                name=context.entry.destination.name,
                 is_view=False,
                 created=False,
                 statement_recorder=statement_recorder,
@@ -441,7 +441,7 @@ def _apply_snapshot_phase(
             )
             write_model_comments(
                 context=context,
-                relation=full_refresh_relations.rebuild_qualified,
+                name=full_refresh_relations.rebuild_name,
                 is_view=False,
                 created=True,
                 statement_recorder=statement_recorder,
@@ -466,7 +466,7 @@ def _apply_snapshot_phase(
             )
             write_model_comments(
                 context=context,
-                relation=target_qualified,
+                name=entry.destination.name,
                 is_view=False,
                 created=True,
                 statement_recorder=statement_recorder,
