@@ -51,6 +51,12 @@ pub(in crate::workers) fn environment(
     if let Some(group) = &claim.job_group_key {
         integration["group_name"] = group.as_str().into();
     }
+    if let Some(group_run_id) = claim.request.parent_run_id {
+        integration["group_run_id"] = group_run_id.to_string().into();
+    }
+    if let Some(retry) = claim.request.retry {
+        integration["retry_number"] = retry.attempt.into();
+    }
     [
         (RUN_TOKEN_VARIABLE, bearer.into()),
         (

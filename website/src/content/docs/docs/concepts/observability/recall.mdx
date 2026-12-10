@@ -158,8 +158,10 @@ record where they came from so local checks stay distinct from scheduled product
   (`--no-connection`) from `config_and_connection` without storing raw CLI arguments that could
   carry secrets.
 - **`external_context`:** Integration metadata JSON. The `invocations` view exposes `integration`,
-  `integration_job`, `integration_run_id`, and `integration_retry`; additional fields (such as
-  Dagster `step_key`/`partition_key` or server `group_name`) are queryable via JSON functions.
+  `integration_job`, `integration_run_id`, `integration_group_run_id` (the group run a SQLBuild
+  server job ran in), and `integration_retry` (which automatic retry it was; empty for a first
+  try); additional fields (such as Dagster `step_key`/`partition_key` or server `group_name`) are
+  queryable via JSON functions.
 
 ## Settings
 

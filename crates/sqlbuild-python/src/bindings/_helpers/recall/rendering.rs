@@ -148,7 +148,8 @@ fn relation_note(name: &str) -> &'static str {
         "invocations" => {
             "one row per invocation; status is completed, failed, cancelled, running, abandoned \
              or unknown; origin is orchestrated, integration, ci or local; integration, \
-             integration_job, integration_run_id and integration_retry come from external_context"
+             integration_job, integration_run_id, integration_group_run_id and integration_retry \
+             come from external_context"
         }
         "statements" => {
             "one row per statement; outcome handled means SQLBuild recovered from the failure; \

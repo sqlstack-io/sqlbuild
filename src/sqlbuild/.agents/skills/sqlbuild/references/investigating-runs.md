@@ -65,7 +65,7 @@ what they printed. `sqb recall query` runs one read-only `SELECT` over a set of 
 | `invocations.cost_status` | `complete`, `partial`, `pending`, `unavailable`, `collection_failed`; `NULL` when the adapter attributes no cost |
 | `invocations.origin` | `orchestrated` (a SQLBuild server launched it on a location), `integration` (another orchestrator such as Dagster started it), `ci` (CI environment variables were set), `local`; `NULL` on runs older SQLBuild versions recorded |
 | `invocations.command_mode` | What a diagnostic checked: `sqb debug` records `config_only` (`--no-connection`) or `config_and_connection`; `NULL` for other commands |
-| `invocations.integration`, `integration_job`, `integration_run_id`, `integration_retry` | The orchestrator, job, run and retry from `external_context`, for example `dagster` and its job name; `NULL` when there is none or an older version stored it as non-JSON |
+| `invocations.integration`, `integration_job`, `integration_run_id`, `integration_group_run_id`, `integration_retry` | The orchestrator, job, run, group run and retry from `external_context`, for example `dagster` and its job name; a SQLBuild server job records the group run it ran in and, from its first automatic retry, the retry's number; `NULL` when there is none or an older version stored it as non-JSON |
 | `invocations.error_type`, `error_code`, `error_message` | The cause of a failed invocation, also when it failed only through its exit code (`sqb debug`: `C980` connection, `C981` query, `C982` other check; `sqb janitor`: `C504` blocked by a schema holding sources) |
 | `statements.outcome` | `completed`, `failed`, `handled` (failed, and SQLBuild recovered, such as a timed-out cost history read retried in smaller windows), `no_terminal` |
 | `statements.purpose` | `model_build` for a model's build statements, `cost_telemetry` for cost history reads, and others; check with `SELECT DISTINCT purpose` |
@@ -316,7 +316,7 @@ events (view): every lifecycle fact
   ingested_at TEXT
   content_hash TEXT
 
-invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is orchestrated, integration, ci or local; integration, integration_job, integration_run_id and integration_retry come from external_context
+invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is orchestrated, integration, ci or local; integration, integration_job, integration_run_id, integration_group_run_id and integration_retry come from external_context
   invocation_id TEXT  join key
   invocation_started_at ANY
   started_at ANY
@@ -351,6 +351,7 @@ invocations (view): one row per invocation; status is completed, failed, cancell
   integration ANY
   integration_job ANY
   integration_run_id ANY
+  integration_group_run_id ANY
   integration_retry ANY
   recall_filter_active INTEGER
   last_heartbeat_at ANY
