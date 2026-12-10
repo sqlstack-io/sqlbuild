@@ -34,6 +34,7 @@ use crate::native_host::main::compile_sensors::compile_sensors;
 use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
 use crate::native_host::models::CalendarRequest;
 use crate::project_snapshot::_helpers::snapshot::snapshot_providers::with_orchestration_consumers;
+use crate::project_snapshot::types::PublishedSettings;
 use sqlbuild_python_base::orchestration_reads::main::dependency_failures::dependency_failures;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
@@ -215,7 +216,7 @@ pub(crate) fn compile_declarations(
     mut input: SnapshotInput,
     ((project_dir, graph, selected), (concurrency, (discovered_inputs, effective_target))): (
         (&Path, &ProjectGraph, &ProjectSelection),
-        (ResolvedConcurrency, (&Bound<'_, PyAny>, Option<&str>)),
+        PublishedSettings<'_, '_>,
     ),
     (inventory, declarations): (&OrchestrationInventory, Vec<Bound<'_, PyAny>>),
 ) -> PyResult<SnapshotInput> {

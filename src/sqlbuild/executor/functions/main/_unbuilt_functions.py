@@ -32,9 +32,11 @@ def unbuilt_functions_reason(
     )
     if not unbuilt:
         return None
+    left_out: object = plan.metadata.get(FUNCTIONS_NOT_BUILT_KEY)
     switched_off: frozenset[tuple[str | None, str | None, str]] = frozenset(
         (location.database, location.schema, location.name)
-        for name in plan.metadata.get(FUNCTIONS_NOT_BUILT_KEY, ())
+        for name in (left_out if isinstance(left_out, list | tuple) else ())
+        if isinstance(name, str)
         if (location := plan.function_locations.get(name)) is not None
     )
     databases: set[str | None] = {location.database for location in unbuilt}
