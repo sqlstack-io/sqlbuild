@@ -13,6 +13,9 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     stringify_warehouse_rows,
 )
 from tests.integration.src.sqlbuild.adapters.bigquery.helpers import (
+    bigquery_table_keys as read_bigquery_table_keys,
+)
+from tests.integration.src.sqlbuild.adapters.bigquery.helpers import (
     build_bigquery_connection_config,
     build_unique_dataset_name,
     fetch_rows,
@@ -540,3 +543,60 @@ def build_bigquery_date_snapshot_project_files(
             'SELECT customer_id, plan, updated_on FROM __ref("plans_typed")\n'
         ),
     }
+
+
+def declared_keys_customers_model() -> str:
+    """Customers with a primary key, which an orders foreign key can reference."""
+
+    return (
+        "MODEL (description 'One row per customer.',\n"
+        "  columns (customer_id (type INT64, key primary), region (type STRING)),\n"
+        ");\n\n"
+        "SELECT 7 AS customer_id, 'eu' AS region UNION ALL SELECT 8, 'us'\n"
+    )
+
+
+def declared_keys_customer_regions_model() -> str:
+    """A view keyed like customers, which a foreign key can name but no table key can reference."""
+
+    return (
+        "MODEL (description 'One row per customer, with its region.',\n"
+        "  materialized view,\n"
+        "  columns (customer_id (type INT64, key primary), region (type STRING)),\n"
+        ");\n\n"
+        'SELECT customer_id, region FROM __ref("customers")\n'
+    )
+
+
+def declared_keys_orders_model(*, keys: str, order_ids: tuple[int, ...]) -> str:
+    """An incremental orders model merging by order_id, declaring `keys` after its columns."""
+
+    rows: str = " UNION ALL ".join(
+        f"SELECT {order_id} AS order_id, 7 AS customer_id, 'eu' AS region" for order_id in order_ids
+    )
+    return (
+        "MODEL (description 'One row per order.',\n"
+        "  materialized incremental,\n"
+        "  incremental_strategy merge,\n"
+        "  unique_key [order_id],\n"
+        "  columns (order_id (type INT64), customer_id (type INT64), region (type STRING)),\n"
+        f"  keys ({keys}),\n"
+        ");\n\n"
+        f"{rows}\n"
+    )
+
+
+def bigquery_table_keys(
+    *, dataset_name: str, table: str
+) -> tuple[tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]]:
+    """The table's primary key columns and its foreign keys as `(columns, target table, fields)`."""
+
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    config: dict[str, object] = build_bigquery_connection_config(schema=dataset_name)
+    connection: Any = adapter.connect(config)
+    try:
+        return read_bigquery_table_keys(
+            connection=connection, table_id=f"{config['project']}.{dataset_name}.{table}"
+        )
+    finally:
+        adapter.close(connection)

@@ -213,3 +213,20 @@ class BigQueryDateSnapshotValidityE2ETestCase:
     strategy_lines: str
     snapshot_config: str
     expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class BigQueryDeclaredKeysE2ETestCase:
+    description: str
+    first_keys: str
+    changed_keys: str
+    expected_warning_codes: tuple[str, ...]
+    expected_audit_only_keys: str
+    expected_first_order_keys: tuple[
+        tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
+    ]
+    expected_changed_order_keys: tuple[
+        tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
+    ]
+    expected_customer_primary_key: tuple[str, ...]
+    expected_order_ids: tuple[int, ...]

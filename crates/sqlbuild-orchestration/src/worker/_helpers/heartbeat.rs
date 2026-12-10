@@ -1,6 +1,5 @@
 //! A dedicated native runtime keeps heartbeat IO independent of warehouse work and Python's GIL.
 
-use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -10,15 +9,12 @@ use crate::worker::_helpers::session::observe;
 use crate::worker::constants::HEARTBEAT_INTERVAL;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
+use crate::worker::types::SessionSignals;
 
 /// Heartbeat every interval. Once none has reached the server for `grace`, mark control lost and cancel the session, so the build cancels its statements and starts nothing more before the server's silence limit.
 async fn heartbeat_loop(
     client: WorkerClient,
-    (cancelled, waiting, lost): (
-        Arc<AtomicBool>,
-        Arc<Mutex<BTreeSet<String>>>,
-        Arc<AtomicBool>,
-    ),
+    (cancelled, (waiting, takeovers), lost): SessionSignals,
     (mut stop, grace): (tokio::sync::watch::Receiver<bool>, Duration),
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
@@ -38,7 +34,7 @@ async fn heartbeat_loop(
         match result {
             Ok(heartbeat) => {
                 contact = Instant::now();
-                observe((&cancelled, &waiting), heartbeat);
+                observe((&cancelled, &waiting, &takeovers), heartbeat);
             }
             Err(WorkerError::Rejected(status))
                 if matches!(status.as_u16(), 401 | 403 | 404 | 410) =>
@@ -63,10 +59,17 @@ pub(crate) async fn start_session(
 ) -> Result<WorkerSession, WorkerError> {
     let cancelled = Arc::new(AtomicBool::new(false));
     let waiting_nodes = Arc::new(Mutex::new(execution.waiting_nodes.clone()));
+    let takeovers = Arc::new(Mutex::new(
+        execution
+            .takeovers
+            .iter()
+            .map(|takeover| (takeover.run_id, takeover.clone()))
+            .collect(),
+    ));
     let control_lost = Arc::new(AtomicBool::new(false));
-    let signal = (
+    let signal: SessionSignals = (
         Arc::clone(&cancelled),
-        Arc::clone(&waiting_nodes),
+        (Arc::clone(&waiting_nodes), Arc::clone(&takeovers)),
         Arc::clone(&control_lost),
     );
     let (stop, stopping) = tokio::sync::watch::channel(false);
@@ -104,6 +107,7 @@ pub(crate) async fn start_session(
         execution,
         cancel_requested: cancelled,
         waiting_nodes,
+        takeovers,
         control_lost,
         grace,
         stop,

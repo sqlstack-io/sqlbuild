@@ -1,6 +1,7 @@
 pub mod audit_key_rows;
 pub mod binding_validated;
 pub mod config;
+pub mod declared_keys;
 pub mod declared_rows;
 pub mod defaulted_destination;
 pub mod dep_rows;

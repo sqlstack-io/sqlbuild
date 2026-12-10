@@ -87,6 +87,7 @@ def test_given_first_class_adapters_when_checking_contract_then_no_method_comes_
             description="unit-test output storage is optional and defaults to inline",
             expected_optional_methods=frozenset(
                 {
+                    "apply_declared_keys",
                     "create_sql_test_output",
                     "cursor_type_range",
                     "drop_sql_test_output",
@@ -98,6 +99,7 @@ def test_given_first_class_adapters_when_checking_contract_then_no_method_comes_
                     "render_dynamic_operation",
                     "render_track_changes",
                     "session_schema",
+                    "supports_declared_keys",
                     "session_warehouse",
                     "use_session_warehouse",
                     "current_session_warehouse",

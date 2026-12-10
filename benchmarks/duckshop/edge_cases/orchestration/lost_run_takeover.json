@@ -1,0 +1,40 @@
+{
+  "description": "A local worker is killed with SIGKILL while it loads the raw_held source, so its statements may outlive it. A run that takes no node over from a lost run never looks for statements. The next run of the job holds raw_held free from its start and looks for the lost run's statements, once, before it writes raw_held: when the warehouse confirms they stopped it loads raw_held and builds orders, and when it can't, raw_held fails with R015 naming the lost run, nothing writes it or anything downstream of it, and the run fails. A run of a job selecting only orders still loads raw_held, so it looks for the lost run's statements the same way and fails closed when it can't confirm them.",
+  "cases": {
+    "confirmed": {
+      "expected_status": "success",
+      "expected_statuses": {
+        "source:raw_held": [
+          "success",
+          null
+        ],
+        "model:orders": [
+          "success",
+          null
+        ]
+      }
+    },
+    "unconfirmed": {
+      "expected_status": "failed",
+      "expected_statuses": {
+        "source:raw_held": [
+          "failed",
+          "R015"
+        ],
+        "model:orders": [
+          "not_run",
+          null
+        ]
+      }
+    },
+    "unconfirmed_unselected_source": {
+      "expected_status": "failed",
+      "expected_statuses": {
+        "model:orders": [
+          "skipped",
+          null
+        ]
+      }
+    }
+  }
+}

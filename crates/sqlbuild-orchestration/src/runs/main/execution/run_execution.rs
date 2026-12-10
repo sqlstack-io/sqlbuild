@@ -9,6 +9,7 @@ use crate::discovered_sets::constants::DISCOVERED_DOCUMENT;
 use crate::discovered_sets::types::DiscoveredSets;
 use crate::runs::_helpers::groups::selection::upstream_outcomes;
 use crate::runs::_helpers::lifecycle::claims::{job_group_key, waiting_nodes};
+use crate::runs::_helpers::lifecycle::takeovers::held_takeovers;
 use crate::runs::models::{ExecutionMetadata, RunClaim, RunExecution, RunKind, RunRequest};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::store::errors::ControlError;
@@ -53,6 +54,8 @@ pub async fn run_execution(
     let (transaction, upstream_outcomes) =
         upstream_outcomes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
+    let (transaction, takeovers) =
+        held_takeovers(transaction, &metadata.request_json, &waiting_nodes).await?;
     let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
     let (transaction, mut documents) = read_snapshot_documents(
         transaction,
@@ -81,6 +84,7 @@ pub async fn run_execution(
         upstream_outcomes,
         discovered,
         waiting_nodes,
+        takeovers,
         job_select,
         job_exclude,
     }))

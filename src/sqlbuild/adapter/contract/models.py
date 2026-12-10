@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -9,6 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from sqlbuild.adapter.contract.constants import FOREIGN_KEY_NAME_PREFIX
 from sqlbuild.adapter.contract.types import (
     CursorKind,
     FunctionNullabilityRule,
@@ -477,6 +479,37 @@ class LifeCycleEvent:
     kind: LifeCycleEventKind
     content: str
     level: LogLevel | None = None
+
+
+@dataclass(frozen=True)
+class ForeignKeyConstraint:
+    """A foreign key: its columns, the qualified relation it references, and the columns there."""
+
+    columns: tuple[str, ...]
+    relation: str
+    fields: tuple[str, ...]
+
+    @property
+    def constraint_name(self) -> str:
+        """A name that marks the key as SQLBuild's and changes whenever any of its parts change."""
+
+        identity: str = "|".join(
+            (
+                ",".join(column.casefold() for column in self.columns),
+                self.relation.replace("`", "").replace('"', "").casefold(),
+                ",".join(field.casefold() for field in self.fields),
+            )
+        )
+        return FOREIGN_KEY_NAME_PREFIX + hashlib.sha256(identity.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class DeclaredTableKeys:
+    """The keys a built table carries, and whether its checks guarantee them before it shows."""
+
+    primary: tuple[str, ...]
+    foreign: tuple[ForeignKeyConstraint, ...]
+    rely: bool
 
 
 @dataclass(frozen=True)

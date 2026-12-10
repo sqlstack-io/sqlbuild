@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use chrono::{TimeDelta, Utc};
 use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
+use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
 use sqlbuild_orchestration::runs::main::execution::advance_groups::advance_groups;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_batch;
@@ -137,7 +138,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         (store, lease, &worker.claim),
                         lost,
                         (
-                            "local-exit",
+                            UNREPORTED_END_KEYS[0],
                             RunChange::Finished {
                                 outcome,
                                 reason,

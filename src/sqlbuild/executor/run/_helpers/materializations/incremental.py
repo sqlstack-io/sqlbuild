@@ -56,6 +56,10 @@ from sqlbuild.executor.run._helpers.execution.results import (
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.materializations.declared_keys import (
+    apply_model_declared_keys,
+    withdraw_model_declared_keys,
+)
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -157,7 +161,6 @@ def execute_incremental_entry(
         schema=target_schema,
         name=delta_table,
     )
-    warnings: list[str] = []
     audit_results: list[AuditExecutionResult] = []
     hook_results: list[HookExecutionResult] = []
     statement_recorder: StatementRecorder = StatementRecorder()
@@ -177,7 +180,7 @@ def execute_incremental_entry(
     preparation: _DeltaPreparation = prepared
     context = _context_with_runtime_cursor(context=context, preparation=preparation)
     entry = context.entry
-    warnings.extend(_cursor_safety_warnings(entry.cursor_bounds))
+    warnings: list[str] = _cursor_safety_warnings(entry.cursor_bounds)
 
     pre_hook_exit: ModelExecutionResult | None = run_pre_hook_phase(
         context=context,
@@ -389,11 +392,26 @@ def execute_incremental_entry(
             ),
             staging_relation=delta_qualified,
             promoted_relation=target_qualified,
-            warnings=warnings,
+            warnings=[
+                *warnings,
+                *withdraw_model_declared_keys(
+                    context=context,
+                    relation=target_qualified,
+                    statement_recorder=statement_recorder,
+                ),
+            ],
             audit_results=audit_results,
             statement_recorder=statement_recorder,
         )
 
+    warnings.extend(
+        apply_model_declared_keys(
+            context=context,
+            relation=target_qualified,
+            audited_before_visible=False,
+            statement_recorder=statement_recorder,
+        )
+    )
     post_hook_outcome: PostHookPhaseOutcome = run_post_hook_phase(
         context=context,
         warnings=warnings,

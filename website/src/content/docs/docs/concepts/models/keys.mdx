@@ -69,6 +69,24 @@ order_id (key primary, audits [unique (severity warn)])
 
 This runs one `unique` audit on `order_id`, at `error` severity.
 
+## Keys in the warehouse
+
+On BigQuery, SQLBuild also writes the keys onto the built table, where the query optimizer and BI
+tools read them. The warehouse doesn't check these keys; the audits do.
+
+| Warehouse | Written on the table |
+| --- | --- |
+| BigQuery | `PRIMARY KEY (...) NOT ENFORCED` and `FOREIGN KEY (...) REFERENCES ... NOT ENFORCED` |
+| Other warehouses | Nothing; the audits check the keys |
+
+A foreign key reaches the warehouse only when it references another table or incremental model
+whose declared primary key is exactly its `fields`, in the same order. Other foreign keys, including
+those to views, sources, seeds and the model itself, are checked by their audit only, and the plan
+shows one `AUDIT_ONLY_FOREIGN_KEYS` note for the model.
+
+When you change or remove a declared key, the model's next build alters the table to match. An
+incremental model keeps its rows.
+
 ## Errors
 
 | Declaration | Error |
@@ -89,5 +107,14 @@ This runs one `unique` audit on `order_id`, at `error` severity.
   `model_schema`. An inherited column can still declare `references`.
 - `unique` and `relationships` skip rows where any key column is `NULL`. The `not_null` audits on
   primary key columns catch those rows.
+- On BigQuery, rebuilding a table removes the foreign keys other tables declare to it. They return
+  when those models next build.
+- BigQuery can't rename a table that has a primary key, or a column that a key uses. SQLBuild drops
+  those keys before such a rename, and the model's next build adds them again.
+- BigQuery has no setting that tells its optimizer how far to trust a key. For an `append`
+  incremental model, whose audits can't see duplicates against rows already in the table, the
+  optimizer still trusts the declared primary key.
+- When the warehouse refuses a key, for example a foreign key whose column types differ from its
+  target's, the build succeeds and warns, naming the key.
 - Both audits also work on their own, at column or model level. See
   [Built-in generic audits](/docs/concepts/audits#built-in-generic-audits).
