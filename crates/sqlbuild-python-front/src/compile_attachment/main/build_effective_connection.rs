@@ -1,6 +1,7 @@
 //! Merge base project connection with the selected environment overrides.
 
 use crate::compile_attachment::_helpers::effective_config::expanded_connection;
+use crate::contracts::models::ConnectionRole;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::pyfunction;
 
@@ -17,6 +18,6 @@ pub fn build_effective_connection<'py>(
         (project_config, local_config),
         target_config,
         effective_vars,
-        false,
+        ConnectionRole::Writer,
     )
 }

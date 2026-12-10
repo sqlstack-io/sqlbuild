@@ -121,7 +121,7 @@ connection:
 
 | Connection | Role | Settings |
 | --- | --- | --- |
-| Referenced by a target (`connection`/`catalog_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](adapters.md)); optional `kind` must match `adapter` |
+| Referenced by a target (`connection`/`catalog_connection`/`loader_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](adapters.md)); optional `kind` must match `adapter` |
 | Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked with SQLLoad's own rules when the project compiles |
 
 ```toml
@@ -142,8 +142,7 @@ retries = 3
 ```
 
 HTTP-only keys (`base_url`, `auth`, `headers`, `rate_limit`, `max_in_flight`, `retries`) are
-rejected on warehouse connections. `${ENV:...}` references in source connections expand, and SQLLoad checks
-their values, when a load or loader uses them.
+rejected on warehouse connections. Source connections expand and check values on first use.
 
 ## Targets
 
@@ -155,6 +154,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `loader_schema` | Write schema for managed source loaders (defaults to `schema`). Also holds [SQLBuild's own tables](#sqlbuilds-own-tables-without-a-target-schema) and [Python node results](python-nodes/overview.md#result-persistence) when `schema = "preserve"` |
 | `database` | Model build database |
 | `connection` | Warehouse connection name from `[connections.<name>]` |
+| `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
 | `vars` | Target-specific project variables |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
@@ -397,6 +397,7 @@ Global feature toggles under `[settings]`:
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
 | `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |
 | `record_run_host` | `true` | Store hostname in `_sqlbuild_runs` ([Run records](../cli/build.md#run-records)) |
+| `warehouse_comments` | `true` | Project file only; write model, seed and snapshot descriptions to the warehouse as table and column comments. `false` writes none, for teams whose catalog tool owns comments ([Descriptions](models/configuration.md#descriptions)) |
 
 ### Unit test and scenario limits
 
@@ -417,8 +418,7 @@ ignore = ["SQLCLEAN001"]
 Configure built-in (`SQLCLEAN*`, `SQBR*`) and custom (`XSQBR*`) Rules in `sqlbuild_project.toml`
 only. Use `[[rules.rule_exceptions]]` (`rule`, `path`, `reason`, plus `relation`/optional `cte` for
 relation-level rules) and `[[rules.rule_ignores]]` (`paths`/`selectors`, `reason`). Inline
-`-- sqb: ignore` comments are rejected (`SQBRSUPPRESSION000`). See
-[Compiler-integrated Rules](rules.md).
+`-- sqb: ignore` is rejected (`SQBRSUPPRESSION000`); see [Compiler-integrated Rules](rules.md).
 
 ## Scopes
 

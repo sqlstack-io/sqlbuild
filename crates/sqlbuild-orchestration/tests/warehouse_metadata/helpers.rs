@@ -1,6 +1,19 @@
 //! A small served copy and the state fixture that holds the same facts.
 
 use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::credentials::tests::location_helpers::create_location;
+use crate::platform::main::health::report_location_health::report_location_health;
+use crate::platform::models::{LocationHealth, LocationHealthReport};
+use crate::runs::tests::helpers::snapshot;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::store::tests::store_test_types::Backend;
+use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
+use crate::warehouse_metadata::models::MetadataBatch;
 
 /// A copy as the server serves it: one relation, a fingerprint, a run, an observation and a consumption row.
 pub(crate) fn served_copy() -> Value {
@@ -51,4 +64,101 @@ pub(crate) fn stored_parts() -> Value {
             "input_version": null, "recorded_at": "2026-03-01T10:00:00Z"}],
         "has_consumption": true,
     })
+}
+
+/// One location's mirrored fingerprints after it delivered a page of `records` rows once in full, or first only its leading `committed` rows (what a delivery cut off after its first chunks committed) and then the whole page again: each row's source id and stored record, in id order, whether the last delivery applied anything, and whether the rows match a clean delivery's at another location.
+pub(crate) async fn redelivered_fingerprints(
+    backend: Backend,
+    (records, committed): (usize, Option<usize>),
+) -> Option<(Vec<String>, bool, bool)> {
+    let fixture = open_test_store(backend).await?;
+    let store = &fixture.store;
+    crate::store::main::migrate_store::migrate_store(store)
+        .await
+        .expect("migrate");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../benchmarks/duckshop/edge_cases/orchestration/fingerprint_lookup.json");
+    let data: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("fixture"))
+        .expect("fingerprint inputs");
+    let page: Vec<Value> = (0..records)
+        .map(|index| {
+            let mut record = data["record"].clone();
+            record["event_id"] = json!(format!("orders-build-{index:04}"));
+            record["run_id"] = json!(format!("orders-run-{index:04}"));
+            record
+        })
+        .collect();
+    let clean: Uuid = create_location(store, "orders", "test-admin")
+        .await
+        .expect("clean location");
+    let retried: Uuid = create_location(store, "inventory", "test-admin")
+        .await
+        .expect("retried location");
+    deliver(store, clean, &[page.as_slice()]).await;
+    let leading: &[Value] = &page[..committed.unwrap_or(0)];
+    let applied: bool = deliver(store, retried, &[leading, page.as_slice()]).await;
+    let clean_rows: Vec<(String, String)> = mirrored(store, clean).await;
+    let retried_rows: Vec<(String, String)> = mirrored(store, retried).await;
+    close_test_store(fixture).await;
+    Some((
+        retried_rows.iter().map(|(id, _)| id.clone()).collect(),
+        applied,
+        retried_rows == clean_rows,
+    ))
+}
+
+/// Deliver each non-empty page in turn to `location` in one reader session; whether the last one applied anything.
+async fn deliver(store: &ControlStore, location: Uuid, pages: &[&[Value]]) -> bool {
+    publish_snapshot(store, &snapshot(location))
+        .await
+        .expect("snapshot");
+    let session_id: Uuid = Uuid::now_v7();
+    report_location_health(
+        store,
+        location,
+        &LocationHealthReport {
+            event_id: Uuid::now_v7(),
+            session_id,
+            target: "development".into(),
+            health: LocationHealth::Heartbeat {},
+        },
+    )
+    .await
+    .expect("reader session");
+    let mut applied = false;
+    for records in pages.iter().filter(|records| !records.is_empty()) {
+        let batch: MetadataBatch = serde_json::from_value(json!({"kind": "fingerprints",
+            "session_id": session_id, "generation": 1, "records": records}))
+        .expect("batch");
+        applied = ingest_fingerprints(store, (location, "development"), &batch)
+            .await
+            .expect("ingest")
+            .applied;
+    }
+    applied
+}
+
+/// `location`'s mirrored fingerprints: source id and stored record, in source id order.
+async fn mirrored(store: &ControlStore, location: Uuid) -> Vec<(String, String)> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT source_event_id, record_json, definition_text_hash FROM sqb_warehouse_fingerprints \
+         WHERE location_id=$1 ORDER BY source_event_id",
+        vec![Parameter::Id(location)],
+    )
+    .await
+    .expect("mirrored fingerprints");
+    commit(transaction).await.expect("close");
+    rows.iter()
+        .map(|row| {
+            (
+                row["source_event_id"]
+                    .as_str()
+                    .expect("source id")
+                    .to_owned(),
+                format!("{}|{}", row["record_json"], row["definition_text_hash"]),
+            )
+        })
+        .collect()
 }

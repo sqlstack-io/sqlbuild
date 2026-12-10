@@ -143,7 +143,8 @@ def test_given_a_served_calendar_when_time_passes_and_a_provider_fails_then_refr
         | {
             "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
             + '\n[connections.local]\ndatabase = "warehouse.duckdb"\n'
-            + '\n[targets.development]\nschema = "main"\n',
+            + '\n[targets.development]\nschema = "main"\n'
+            + '\n[targets.production]\nschema = "main"\n',
             **{
                 path: text.replace("America/New_York", test_case.expected_timezone)
                 for path, text in duckshop_orchestration("calendar_orders").items()

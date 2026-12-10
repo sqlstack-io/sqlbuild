@@ -21,6 +21,33 @@ pub enum ControlStore {
     Postgres(sqlx_postgres::PgPool),
 }
 
+/// The connections a server's PostgreSQL pool may open, and whether its installation set them in `server.toml`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControlPool {
+    pub connections: u32,
+    pub configured: bool,
+}
+
+impl ControlPool {
+    /// The size `configured` in `server.toml`, or else 10 connections plus 2 for each of the `workers` the server's launchers may run at once.
+    #[must_use]
+    pub fn for_server(configured: Option<std::num::NonZeroU32>, workers: usize) -> Self {
+        match configured {
+            Some(connections) => Self {
+                connections: connections.get(),
+                configured: true,
+            },
+            None => Self {
+                connections: crate::store::constants::POOL_CONNECTIONS.saturating_add(
+                    crate::store::constants::POOL_CONNECTIONS_PER_WORKER
+                        .saturating_mul(u32::try_from(workers).unwrap_or(u32::MAX)),
+                ),
+                configured: false,
+            },
+        }
+    }
+}
+
 /// A SQLite store's file, and an idle connection that keeps its WAL index between transactions.
 #[derive(Clone, Debug)]
 pub struct SqliteStore {
@@ -94,7 +121,7 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
-/// This process's turn to write one SQLite store, and the time its gate reports the turn taken until it drops.
+/// This process's turn to write one control store, and the time its gate reports the turn taken until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {
     pub(crate) _turn: tokio::sync::OwnedMutexGuard<()>,
@@ -131,6 +158,8 @@ pub(crate) struct PostgresSession {
         Option<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>>,
     /// Set while a writer may still commit or abandon its hold.
     pub(crate) hold: Option<WriterHold>,
+    /// A writer's turn on this process's gate, held until the transaction ends.
+    pub(crate) turn: Option<WriterTurn>,
 }
 
 impl std::ops::Deref for SqliteSession {
@@ -163,7 +192,7 @@ impl PostgresSession {
 
 impl Drop for PostgresSession {
     fn drop(&mut self) {
-        record_abandoned_postgres(self.hold.take(), self.transaction.take());
+        record_abandoned_postgres(self.hold.take(), self.transaction.take(), self.turn.take());
     }
 }
 

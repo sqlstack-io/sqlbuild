@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from sqlbuild._native import (
     CliCommand,
@@ -51,11 +51,19 @@ class ResolveDbtProfileConnectionConfigTestCase:
     expected_connection: dict[str, object]
 
 
+class RoleConnections(TypedDict, total=False):
+    catalog_connection: str
+    loader_connection: str
+
+
 @dataclass(frozen=True)
 class NamedConnectionBehaviorTestCase:
     description: str
     expected_connection: dict[str, object]
     expected_error_fragment: str | None = None
+    role: Literal["catalog", "loader"] = "catalog"
+    named: RoleConnections = field(default_factory=RoleConnections)
+    missing: RoleConnections = field(default_factory=RoleConnections)
 
 
 @dataclass(frozen=True)

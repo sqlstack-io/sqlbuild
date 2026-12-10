@@ -640,9 +640,10 @@ const BUDGETS: Record<string, Budget> = {
 	// widest 50, mutations 44.
 	// About 590 cards opened and laid out in the worker: none of the layout's calls on the page's thread
 	// (44.6 million of its 54.5 million calls before the worker). New cards are drawn hidden until placed,
-	// which restyles each card's contents as it shows. Measured restyles 9592, relayouts 41655, forced 2,
-	// widest 17735, mutations 9611, nodes 59091, drawn 594, calls 10,346,521.
-	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 17920, animations: 339, animated: 86, mutations: 9710, nodes: 59700, head: 143, drawn: 600, reads: 0, calls: 10_450_000, layout: 0 },
+	// which restyles each card's contents as it shows. Folders that read each other open in one box per loop,
+	// each direction between them its own line rather than one two-way line. Measured restyles 9609,
+	// relayouts 27196, forced 1, widest 19155, mutations 9628, nodes 60841, drawn 595, calls 10,367,057.
+	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 143, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
 	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 143, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
 	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts

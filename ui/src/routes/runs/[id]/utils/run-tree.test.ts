@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, jobTree, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
@@ -267,5 +267,41 @@ describe('visibleRows', () => {
 
 	it('narrows to a search, keeping the ancestors of what matches', () => {
 		expect(labels(visibleRows(tree, view({ search: 'stg_49' })))).toEqual(['big_job', '  core/staging', '    stg_49']);
+	});
+});
+
+describe('jobTree', () => {
+	it("draws a large single job's run as the group run draws a job: folders closed, a failure counted on its folder", () => {
+		const rows = jobTree('big', [...staging, ...marts], catalog);
+		// No job row: the job's chain of folders shows as one row per folder, named in full.
+		expect(labels(visibleRows(rows, view()))).toEqual(['core/staging', 'core/marts']);
+		const [stagingRow, martsRow] = rows;
+		expect([stagingRow.counts.total, stagingRow.counts.failed]).toEqual([50, 0]);
+		expect([martsRow.counts.total, martsRow.counts.failed, martsRow.worst]).toEqual([10, 1, 'running']);
+		// A failed filter opens only what holds a failure.
+		expect(labels(visibleRows(rows, view({ state: 'failed' })))).toEqual(['core/marts', '  mart_failed']);
+	});
+
+	it('lists a small job\'s nodes directly, so it still reads as a list', () => {
+		const five = Array.from({ length: 5 }, (_, i) => node('small', `n_${i}`, 'success', i, i + 1));
+		const rows = jobTree('small', five, new Map(five.map((n) => entry(n.nodeKey.slice(6), 'sql/models/orders/x.sql'))));
+		expect(rows.map((r) => [r.kind, r.label])).toEqual(five.map((n) => ['node', n.nodeKey.slice(6)]));
+	});
+
+	it("lists a large job's nodes directly when they all sit in one folder", () => {
+		const rows = jobTree('one', staging, catalog);
+		expect(rows.length).toBe(staging.length);
+		expect(rows.every((r) => r.kind === 'node')).toBe(true);
+	});
+
+	it('groups nodes with no project file, such as relations a janitor drops, under their schema', () => {
+		const dropped = Array.from({ length: 60 }, (_, i) => ({ ...node('jan', '', 'success', 1, 2), nodeKey: `relation:${i % 2 ? 'shop' : 'marts'}.old_${i}` }) as RunNode);
+		// Until the Catalog loads every node lacks a file, so none is grouped by schema yet.
+		expect(jobTree('jan', dropped, new Map()).every((r) => r.kind === 'node')).toBe(true);
+		const rows = jobTree('jan', dropped, new Map([entry('orders', 'sql/models/orders.sql')]));
+		expect(rows.map((r) => [r.kind, r.label, r.counts.total])).toEqual([
+			['folder', 'marts', 30],
+			['folder', 'shop', 30]
+		]);
 	});
 });

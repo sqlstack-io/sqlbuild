@@ -226,6 +226,7 @@ pub(crate) fn python_node<'py>(
         ("provider_usages", usages),
         ("identity", identity),
         ("description", get("description")?),
+        ("targets", get("targets")?),
         (metadata_field, metadata),
     ];
     if documented {

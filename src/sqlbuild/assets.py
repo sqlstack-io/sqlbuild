@@ -38,8 +38,9 @@ def asset(  # noqa: PLR0913
     column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Mark a Python function as a SQLBuild asset; `for_each` makes one node per discovered item."""
+    """Mark a function as an asset; `for_each` makes one per item, `targets` limits its targets."""
 
     return apply_asset(
         function=function,
@@ -53,6 +54,7 @@ def asset(  # noqa: PLR0913
         column_lineage=column_lineage,
         retry=retry,
         for_each=for_each,
+        targets=targets,
     )
 
 

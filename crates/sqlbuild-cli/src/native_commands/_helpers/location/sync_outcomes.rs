@@ -152,7 +152,7 @@ pub(crate) async fn failed_read(
     Ok(Some(state))
 }
 
-/// Send the pending page and report its health; a failed delivery keeps the page for an exact retry.
+/// Send the pending page and report its health; a failed delivery keeps the page for an exact retry, and a busy control database is waited out without reporting the sync failing. A failed delivery may have committed part of the page before its answer was lost, so its retry can find nothing left to apply: any failed delivery counts as applied, and the completed sync plans again.
 pub(crate) async fn deliver_metadata_page(
     mut state: LocationMetadataSync,
     target: &str,
@@ -170,6 +170,20 @@ pub(crate) async fn deliver_metadata_page(
     let response = match response {
         Ok(response) => response,
         Err(error) => {
+            state.applied = true;
+            if let ClientError::Busy { reason, .. } = &error
+                && let Some(wait) = state.wait_out_busy()
+            {
+                state.next_at = Instant::now() + wait;
+                drop(write_output(&[(
+                    Stream::Stderr,
+                    &format!(
+                        "Warehouse history sync waiting: {reason}. Sending the same page again in {} s.\n",
+                        wait.as_secs()
+                    ),
+                )]));
+                return Ok(Some(state));
+            }
             tokio::select! {
             result = &mut stopped => { result?; return Ok(None); },
             () = metadata_health(&state, (client, poll), (started, Some(WarehouseSyncFailure::Delivery))) => {},

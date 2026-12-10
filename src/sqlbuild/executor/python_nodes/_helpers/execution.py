@@ -199,10 +199,21 @@ def _execute_ready_node_in_cost_scope(
     node_kind: PythonNodeKind = PythonNodeKind.ASSET
     run_id: str = runtime.run_id
     providers: ProviderContainer | None = runtime.providers
+    off_target: str | None = verdicts.off_target(node.name)
+    if off_target is not None:
+        result: PythonNodeExecutionResult = PythonNodeExecutionResult(
+            node_name=node.name,
+            kind=node_kind,
+            status=PythonNodeStatus.SKIPPED,
+            skip_mode=SkipMode.HARD,
+            skip_reason=off_target,
+        )
+        _persist_python_node_result(result_store=result_store, result=result, run_id=run_id)
+        return result, None
     skip: tuple[str, str, str] | None = verdicts.skip_node(node.name)
     if skip is not None:
         reason, mode, root = skip
-        result: PythonNodeExecutionResult = PythonNodeExecutionResult(
+        result = PythonNodeExecutionResult(
             node_name=node.name,
             kind=node_kind,
             status=PythonNodeStatus.SKIPPED,

@@ -242,7 +242,10 @@ pub(crate) fn python_entry_lines(
     section_lines(label, &entries, &report.display, |entry| {
         let mut lines: Vec<String> = vec![name_value_line(
             &entry.name,
-            &format!("{} ({})", entry.kind, entry.identity_status),
+            &entry.skip_reason.as_ref().map_or_else(
+                || format!("{} ({})", entry.kind, entry.identity_status),
+                |reason| format!("{} · {reason}", entry.kind),
+            ),
             width,
             true,
         )];

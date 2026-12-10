@@ -52,6 +52,13 @@ impl Workers {
 }
 
 impl Launchers {
+    /// How many workers every launcher together may run at once.
+    pub(crate) fn max_workers(&self) -> usize {
+        self.locations()
+            .map(|launcher| launcher.scope().max_workers.get())
+            .sum()
+    }
+
     pub(in crate::workers) fn locations(&self) -> impl Iterator<Item = Launcher<'_>> {
         self.local
             .iter()

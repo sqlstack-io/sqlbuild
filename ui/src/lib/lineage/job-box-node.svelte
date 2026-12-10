@@ -23,6 +23,8 @@
 	// An open folder's header drags its box like a title bar; a click that did not move closes it.
 	const guard = clickGuard();
 	const close = (e: MouseEvent) => guard.still(e) && folder?.ontoggle?.(folder.folder);
+	/** What the header's tooltip names: the folder's path, or for folders that read each other, their names. */
+	const named = $derived(folder && (folder.folder.startsWith('loop:') ? folder.label : folder.folder));
 </script>
 
 <div class="box" class:collapsed={!folder && d.collapsed} class:discovered={!folder && !!d.discovered && !d.collapsed}>
@@ -33,9 +35,10 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<span class="head-hit" aria-hidden="true" onpointerdown={guard.down} onclick={close}></span>
 		<!-- raw-button: the header of a box on the lineage canvas: dragging it moves the box, a click closes it -->
-		<button class="head folder-head" title="Close {folder.folder}; drag to move it" aria-expanded="true" onpointerdown={guard.down} onclick={close}>
-			<ChevronDownIcon size={14} class="chevron" />
-			<span class="name" title={folder.folder}>{folder.label}</span>
+		<!-- A box that can't close, as a loop too large for one card, has no chevron and only drags. -->
+		<button class="head folder-head" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
+			{#if folder.ontoggle}<ChevronDownIcon size={14} class="chevron" />{/if}
+			<span class="name" title={named}>{folder.label}</span>
 			<span class="faint">· {plural(folder.nodeCount, folder.noun ?? 'node')}{#if folder.stale} · <span class="stale">{folder.stale} stale</span>{/if}{#if folder.failed} · <span class="failed">{folder.failed} failed</span>{/if}</span>
 		</button>
 		<!-- Shown in place of the cards by a page that collapses folders when zoomed out (the run graph). -->

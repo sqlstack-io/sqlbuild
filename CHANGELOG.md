@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.341.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.340.0...v0.341.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* DuckDB microbatch targets no longer carry a `sqlbuild-generation:` table comment; the model description replaces it on the first build after upgrading. Dropping and recreating a DuckDB target outside SQLBuild no longer starts a new ledger generation.
+
+### Features
+
+* list every lost run blocking nodes in Maintenance's Claims tab ([#2158](https://github.com/sqlstack-io/sqlbuild/issues/2158)) ([1f5c5cf](https://github.com/sqlstack-io/sqlbuild/commit/1f5c5cf1cef7274da287f45a6d4a678f7ebdec05))
+* **ui:** show a single job's run timeline as the group run's folder tree ([#2162](https://github.com/sqlstack-io/sqlbuild/issues/2162)) ([0ad8df5](https://github.com/sqlstack-io/sqlbuild/commit/0ad8df54f7fc8c57eaaaa754c36a7163723890fa))
+* write descriptions as warehouse comments on DuckDB and Postgres ([#2153](https://github.com/sqlstack-io/sqlbuild/issues/2153)) ([cce5a46](https://github.com/sqlstack-io/sqlbuild/commit/cce5a46bd477d65eee126f14cc30e31a55c18f57))
+
+
+### Bug Fixes
+
+* a rerun of a job run from its page stays a run of that job, with its settings and pools ([4cf49fc](https://github.com/sqlstack-io/sqlbuild/commit/4cf49fc81c212b755b90f176bfda8e753e74d351))
+* draw a run's lineage through managed loaders, so a Python node leads to the source its loader fills ([#2161](https://github.com/sqlstack-io/sqlbuild/issues/2161)) ([66a04b6](https://github.com/sqlstack-io/sqlbuild/commit/66a04b6341bb829e253b373134389b482ff785ac))
+* rerunning a job run from its page needs run.rerun, or run.adhoc with job.run on that job; run.adhoc alone is refused ([4cf49fc](https://github.com/sqlstack-io/sqlbuild/commit/4cf49fc81c212b755b90f176bfda8e753e74d351))
+
+
+### Performance Improvements
+
+* share project-wide planning work across one group plan's members ([#2155](https://github.com/sqlstack-io/sqlbuild/issues/2155)) ([5e6dc1c](https://github.com/sqlstack-io/sqlbuild/commit/5e6dc1cc2f672bada1b911d6195e75d2b929add2))
+
 ## [0.340.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.339.0...v0.340.0) (2026-12-10)
 
 

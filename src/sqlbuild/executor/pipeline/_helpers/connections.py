@@ -74,6 +74,7 @@ def prepare_build_connections(
     connection_config: dict[str, object],
     connection_count: int,
     callbacks: BuildCallbacks,
+    source_schemas: bool = True,
 ) -> BuildConnectionPreparation:
     """Open build connections and prepare schemas with disjoint timings."""
 
@@ -99,6 +100,7 @@ def prepare_build_connections(
                 adapter=adapter,
                 connection_config=connection_config,
                 connection=scheduler_connection,
+                source_schemas=source_schemas,
             )
         finally:
             schema_seconds = time.monotonic() - schema_start

@@ -1,5 +1,6 @@
 //! `sqb debug`: report the runtime, resolved configuration and connection health.
 
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyException;
@@ -406,7 +407,7 @@ fn build_report(
             &context.discovered_inputs,
             (&context.project_dir, &context.selected_target),
             (&py.None().into_bound(py), true),
-            false,
+            ConnectionRole::Writer,
         )
     })?;
     let connection_config: Bound<'_, PyDict> =

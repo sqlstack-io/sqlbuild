@@ -319,3 +319,24 @@ class PostgresSeedFileMockE2ETestCase:
     expected_rate: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class PostgresLoaderConnectionE2ETestCase:
+    description: str
+    loader_connection: str
+    loader_setup: str = ""
+    admin_setup: str = ""
+    expected_owner_roles: dict[str, int] = field(default_factory=dict)
+    expected_rows: tuple[tuple[object, ...], ...] = ()
+    expected_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostgresWarehouseCommentsE2ETestCase:
+    """An incremental model's edited description, and the comments after each build."""
+
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

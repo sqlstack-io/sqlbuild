@@ -3,6 +3,8 @@
 pub const AUDIT_GATE_METADATA_KEY: &str = "audit_gate";
 pub const MIGRATION_FINGERPRINT_METADATA_KEY: &str = "migration_fingerprint";
 pub const DECLARED_COLUMNS_METADATA_KEY: &str = "declared_columns_hash";
+/// Metadata key of the hash of the table and column comments last written to the relation.
+pub const COMMENTS_METADATA_KEY: &str = "comments_hash";
 pub const LOCAL_FUNCTION_HASHES_METADATA_KEY: &str = "local_function_hashes";
 /// Metadata key of the model config entries in version identity.
 pub const CONFIG_METADATA_KEY: &str = "config";

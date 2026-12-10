@@ -54,9 +54,8 @@
 	});
 	const jobFigs = $derived(pick(allJobFigs, ['failed', 'blocked', 'running', 'ready', 'waiting on upstream', 'skipped', 'cancelled'], 'succeeded'));
 
-	/** On a group run, the tree state each node figure narrows to as well. */
+	/** The tree state each node figure narrows the run's tree to as well. */
 	const TREE: Record<string, RowState> = { failed: 'failed', running: 'running', skipped: 'skipped', not_run: 'not_run', waiting: 'waiting', built: 'built' };
-	const group = $derived(view.run?.kind === 'job_group');
 	const nodeFig = (key: string, count: number, word: string, filter: QuickFilter, tone: Fig['tone'], colour: string, note?: string): Fig => {
 		const on = view.logHolds(filter.text);
 		return {
@@ -69,7 +68,7 @@
 			on,
 			toggle: () => {
 				view.toggleLog(filter.text);
-				if (group && TREE[key]) view.treeFilter = on ? null : TREE[key];
+				if (TREE[key]) view.treeFilter = on ? null : TREE[key];
 			},
 			title: on ? `Take ${filter.text} out of the log filter` : `Filter the log: ${filter.text}`
 		};

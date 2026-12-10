@@ -1,4 +1,4 @@
-"""Build-scheduler adapter for load nodes: one SQLLoad run of a load's tables."""
+"""Build-scheduler adapter for load nodes: one SQLLoad run of a load's tables, or its skip."""
 
 from __future__ import annotations
 
@@ -7,12 +7,21 @@ from dataclasses import replace
 from itertools import chain
 from typing import Any
 
-from sqlbuild._native import CompiledObjectKey, CostContext, LoadPlanEntry, PlanOutput
+from sqlbuild._native import (
+    BuildVerdicts,
+    CompiledObjectKey,
+    CostContext,
+    LoadPlanEntry,
+    PlanOutput,
+    SourceEntry,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
+from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
@@ -46,7 +55,11 @@ def execute_build_load_node(
         project=LoadProject(*runtime.load_projects[entry.name]),
         source_map=plan.source_map,
         adapter=adapter,
-        connection_config=connection_config,
+        connection_config=load_config(
+            adapter=adapter,
+            connection_config=connection_config,
+            loader_connection_config=runtime.loader_connection_config,
+        ),
         base_connection=connection,
         database=runtime.default_database,
         on_rows=rows_reporter(
@@ -137,3 +150,20 @@ def _table_report(*, table: LoadedTable) -> dict[str, object]:
         "changes": list(table.changes),
         "retryable": table.retryable,
     }
+
+
+def verdict_load_skip(
+    *, source: SourceEntry, key: CompiledObjectKey, verdicts: BuildVerdicts
+) -> LoadExecutionResult | None:
+    """`source`'s skipped load: hard when its loader is off target, else as `verdicts` hold it."""
+
+    off_target: str | None = None if source.loader is None else verdicts.off_target(source.loader)
+    if off_target is not None:
+        return skipped_load_result(source=source, reason=off_target, mode=SkipMode.HARD)
+    skip: tuple[str, str, str] | None = verdicts.skip(key)
+    if skip is None:
+        return None
+    return replace(
+        skipped_load_result(source=source, reason=skip[0], mode=SkipMode(skip[1])),
+        skipped_because_of=skip[2],
+    )

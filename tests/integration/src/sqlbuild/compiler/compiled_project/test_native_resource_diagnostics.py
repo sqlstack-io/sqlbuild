@@ -1,4 +1,4 @@
-"""P010, P011 and C216 computed by the native compiled project over its attached resources."""
+"""P010, P011, C216 and C263 computed by the native compiled project over its attached resources."""
 
 from pathlib import Path
 
@@ -23,6 +23,12 @@ _UDF_AFTER_MENTIONS: str = (
     '@udf(arguments={"amount": "INTEGER"}, returns="BOOLEAN", runtime_version="3.11")\n'
     "def main(amount):\n"
     "    return amount > 100\n"
+)
+
+_BIGQUERY_PROJECT: str = 'name = "orders"\nadapter = "bigquery"\n'
+_LONG_COLUMN_MODEL: str = (
+    'MODEL (\n  description "Orders",\n  columns (\n'
+    f'    id (type INTEGER, description "{"a" * 1_025}"),\n  ),\n);\nSELECT 1 AS id\n'
 )
 
 
@@ -143,6 +149,60 @@ _UDF_AFTER_MENTIONS: str = (
                     "not produce audits",
                     "python/nodes/factories/quality.py",
                     9,
+                    1,
+                    None,
+                ),
+            ),
+        ),
+        NativeResourceDiagnosticTestCase(
+            description="a column description past BigQuery's limit",
+            files={
+                "sqlbuild_project.toml": _BIGQUERY_PROJECT,
+                "sql/models/orders.sql": _LONG_COLUMN_MODEL,
+            },
+            expected_diagnostics=(
+                (
+                    "C263",
+                    "model 'orders' column 'id' description is 1025 characters; BigQuery keeps "
+                    "a column description of at most 1024",
+                    "sql/models/orders.sql",
+                    1,
+                    1,
+                    None,
+                ),
+            ),
+        ),
+        NativeResourceDiagnosticTestCase(
+            description="a column description past BigQuery's limit with comments off",
+            files={
+                "sqlbuild_project.toml": _BIGQUERY_PROJECT
+                + "[settings]\nwarehouse_comments = false\n",
+                "sql/models/orders.sql": _LONG_COLUMN_MODEL,
+            },
+            expected_diagnostics=(),
+        ),
+        NativeResourceDiagnosticTestCase(
+            description="a column description past BigQuery's limit on DuckDB",
+            files={"sql/models/orders.sql": _LONG_COLUMN_MODEL},
+            expected_diagnostics=(),
+        ),
+        NativeResourceDiagnosticTestCase(
+            description="a seed description past BigQuery's limit",
+            files={
+                "sqlbuild_project.toml": _BIGQUERY_PROJECT,
+                "sql/seeds/product_types.csv": "product_type_id\n1\n",
+                "sql/seeds/product_types.yml": (
+                    f"seeds:\n  - name: product_types\n    description: {'a' * 16_385}\n"
+                    "    columns:\n      - name: product_type_id\n        type: INTEGER\n"
+                ),
+            },
+            expected_diagnostics=(
+                (
+                    "C263",
+                    "seed 'product_types' description is 16385 characters; BigQuery keeps a "
+                    "table description of at most 16384",
+                    "sql/seeds/product_types.yml",
+                    2,
                     1,
                     None,
                 ),

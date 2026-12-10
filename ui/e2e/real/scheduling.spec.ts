@@ -6,6 +6,7 @@ import { RealServer } from './server';
 // code default. A sensor that fails until the test's gate file exists shows its failed tick, has its event
 // skipped from the UI, and starts over once it works. A schedule turned on in the UI stays on when the job's code is
 // republished, and Reset to code then pauses it. The sensor injects a provider, which lists the sensor as using it.
+// A sensor watching the checks of a folder of models counts them in its condition and lists them on its page.
 // All of them exist only in this test's copy of the project, so the other real tests never see them.
 
 let server: RealServer;
@@ -50,6 +51,22 @@ def gated_sensor(ctx: SensorContext[PlatformEvent], team_chat):
     if not Path(os.environ["RERUN_FIXTURE_GATE"]).exists():
         raise RuntimeError("the gate is still closed")
     team_chat.post("the gate is open")
+`
+	);
+	// Paused, so it never fires: it watches the six audits of three checked models, too many to name in one line.
+	for (const i of [1, 2, 3])
+		server.write(
+			`sql/models/checked/checked_orders_${i}.sql`,
+			`MODEL (\n  description "Orders, checked",\n  columns (\n    order_id (type BIGINT, audits [not_null, unique]),\n  ),\n);\n\nSELECT order_id FROM __ref("stg_orders")\n`
+		);
+	server.write(
+		'orchestration/sensors/all_checks_sensor.py',
+		`from sqlbuild.orchestration import CheckEventKind, check_event, sensor
+
+
+@sensor(description="Posts every failed or warned check to the team", when=check_event(select="path:sql/models/checked", kinds=[CheckEventKind.FAILED, CheckEventKind.WARN]), default_status="paused")
+def all_checks_sensor(ctx):
+    pass
 `
 	);
 	await server.up();
@@ -178,6 +195,30 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	await page.screenshot({ path: test.info().outputPath('sensor-last-tick.png') });
 });
 
+test('a sensor watching many checks counts them in one line, lists them on its page, and is found by any of them', async ({ page }) => {
+	await page.goto(`${server.uiUrl}/triggers`);
+	const row = page.getByRole('row').filter({ hasText: 'all_checks_sensor' });
+	await expect(row).toContainText(/when one of \d+ checks is failed or warn/, { timeout: 30_000 });
+	const count = Number((await row.innerText()).match(/one of (\d+) checks/)![1]);
+	expect(count, 'the project has more checks than a line names').toBeGreaterThan(3);
+	await page.screenshot({ path: test.info().outputPath('wide-sensor-list.png') });
+
+	await row.getByRole('link', { name: 'all_checks_sensor' }).click();
+	await expect(page.getByText('Posts every failed or warned check to the team')).toBeVisible({ timeout: 30_000 });
+	const all = page.locator('details', { has: page.getByText(`All ${count} checks`) });
+	// Collapsed until asked for.
+	await expect(all.locator('li')).toHaveCount(count);
+	await expect(all.locator('li').first()).toBeHidden();
+	await all.getByText(`All ${count} checks`).click();
+	await expect(all.getByRole('listitem')).toHaveCount(count);
+	const first = (await all.getByRole('listitem').first().innerText()).trim();
+	await page.screenshot({ path: test.info().outputPath('wide-sensor-page.png') });
+
+	await page.goto(`${server.uiUrl}/triggers`);
+	await page.getByPlaceholder('Search schedules, sensors and jobs').fill(first);
+	await expect(page.getByRole('row').filter({ hasText: 'all_checks_sensor' })).toBeVisible();
+});
+
 test('a provider a sensor injects lists the sensor among what uses it', async ({ page }) => {
 	await page.goto(`${server.uiUrl}/providers`);
 	const row = page.getByRole('row').filter({ hasText: 'team_chat' });
@@ -226,4 +267,49 @@ test("a person's own pause or turn-on shows at once on every page, even while th
 	await page.getByRole('button', { name: /Reset to code/ }).click();
 	await expect(state).toHaveText('paused');
 	expect((await server.runs()).some((r) => r.job_key === name)).toBe(false);
+});
+
+test("a switch moves on the click and waits for the server, a trigger's page opened meanwhile agrees, and a refused change moves back", async ({ page }) => {
+	// No change signals arrive, so each page shows only what it read and what was chosen here.
+	await page.route(/\/targets\/[^/]+\/changes$/, () => new Promise<void>(() => {}));
+	const name = 'overnight_orders_job';
+	const turnOn = page.getByRole('button', { name: `Turn on ${name}` });
+	const pause = page.getByRole('button', { name: `Pause ${name}` });
+	await page.goto(`${server.uiUrl}/triggers`);
+	await expect(turnOn).toBeVisible({ timeout: 30_000 });
+
+	// The server's answer is held until the test lets it through, as on a slow server.
+	let answer: () => void = () => {};
+	const answered = new Promise<void>((resolve) => (answer = resolve));
+	await page.route('**/api/control/triggers/batch', async (route) => {
+		await answered;
+		await route.continue();
+	});
+	await turnOn.click();
+	await expect(pause).toHaveAttribute('aria-busy', 'true');
+	// The trigger's own page, read before the answer, shows the choice and keeps showing it once the answer comes.
+	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
+	const state = page.locator('.head .sb-status');
+	await expect(state).toHaveText('on', { timeout: 30_000 });
+	const written = page.waitForResponse('**/api/control/triggers/batch');
+	answer();
+	await written;
+	await page.waitForTimeout(1_000);
+	await expect(state).toHaveText('on');
+	await page.goto(`${server.uiUrl}/triggers`);
+	await expect(pause).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+
+	await page.unrouteAll();
+	await page.route('**/api/control/triggers/batch', (route) => route.fulfill({ status: 500, json: { error: 'the control store is unavailable' } }));
+	await pause.click();
+	await expect(page.getByRole('alert')).toContainText('the control store is unavailable');
+	await expect(pause).toHaveAttribute('aria-busy', 'false');
+	await page.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	await page.unrouteAll();
+	await pause.click();
+	await expect(pause).toHaveCount(0);
+	await page.reload();
+	await expect(turnOn).toBeVisible({ timeout: 30_000 });
 });

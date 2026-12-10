@@ -142,6 +142,7 @@ const R_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_run_on", FieldDefault::None),
         FieldSpec::new("scenario_run_on", FieldDefault::None),
         FieldSpec::new("catalog_connection", FieldDefault::None),
+        FieldSpec::new("loader_connection", FieldDefault::None),
         FieldSpec::new("ignore_audit_failures", FieldDefault::None),
         FieldSpec::new("run_tests", FieldDefault::None),
         FieldSpec::new("build_functions", FieldDefault::None),
@@ -208,6 +209,7 @@ const R_LOCAL_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_run_on", FieldDefault::None),
         FieldSpec::new("scenario_run_on", FieldDefault::None),
         FieldSpec::new("catalog_connection", FieldDefault::None),
+        FieldSpec::new("loader_connection", FieldDefault::None),
         FieldSpec::new("ignore_audit_failures", FieldDefault::None),
         FieldSpec::new("run_tests", FieldDefault::None),
         FieldSpec::new("build_functions", FieldDefault::None),
@@ -249,6 +251,7 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("record_run_host", FieldDefault::True),
         FieldSpec::new("test_run_on", FieldDefault::Text("auto")),
         FieldSpec::new("scenario_run_on", FieldDefault::Text("auto")),
+        FieldSpec::new("warehouse_comments", FieldDefault::True),
     ],
 };
 const R_SCOPES_CONFIG: RecordSpec = RecordSpec {

@@ -289,11 +289,12 @@ fn compile_seeds<'py>(
         closed?;
         read
     };
+    let dialect: Option<String> = native_field(invocation, "adapter_name")?.extract()?;
     let plan_output: Bound<'py, PyAny> = build_seed_command_plan(
         &project,
         &scope,
         &native_field(&context, "relations")?,
-        Some(fingerprints),
+        (Some(fingerprints), dialect),
     )?;
     build_static_pipeline_result(
         py,
@@ -462,8 +463,10 @@ fn own_tables_place(
             (&native_field(invocation, "connection_config")?, &adapter),
         )?
         .own_tables_place(&adapter, || {
-            Ok(runs_in_own_tables(SEED_COMMAND, (&adapter, pipeline))?
-                .then_some(RUN_HISTORY_TABLES))
+            Ok(
+                runs_in_own_tables(SEED_COMMAND, (&adapter, pipeline), false)?
+                    .then_some(RUN_HISTORY_TABLES),
+            )
         })?,
     )
 }

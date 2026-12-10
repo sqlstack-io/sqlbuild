@@ -423,6 +423,10 @@ pub(crate) fn execute_build_plan<'py>(
                 ),
                 ("default_database", default_database),
                 ("default_schema", default_schema),
+                (
+                    "loader_connection_config",
+                    context.get("loader_connection_config")?,
+                ),
                 ("start_cursor_ts", start_ts.clone()),
                 ("end_cursor_ts", end_ts.clone()),
                 ("start_cursor_int", start_int.clone()),

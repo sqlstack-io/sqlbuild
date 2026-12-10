@@ -180,6 +180,7 @@ def _run_build_pipeline(
         connection_config=connection_config,
         connection_count=effective_concurrency,
         callbacks=inputs.callbacks,
+        source_schemas=runtime.loader_connection_config is None,
     )
     timing_tracker: BuildPhaseTimingTracker | None = BuildPhaseTimingTracker.current()
     execution_error: BaseException | None = None

@@ -8,7 +8,10 @@
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
-	import type { OldNameView } from '$lib/api';
+	import type { LostRunBlock, OldNameView } from '$lib/api';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';
+	import { shortRunId as runWord } from '$lib/operate/labels';
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 	import { formatRelation } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/build-area/labels';
@@ -25,13 +28,20 @@
 
 	const history = createResource((client, scope) => client.maintenanceHistory(scope), ['warehouse_sync']);
 
-	type Tab = 'migrations' | 'views' | 'janitor';
+	// Lost runs whose warehouse statements may still write the nodes they held: each block clears by itself, or
+	// sooner when someone with run.cancel confirms the statements stopped.
+	const claims = createResource((client, scope) => (client.supports('listLostRunBlocks') ? client.listLostRunBlocks(scope) : Promise.resolve([] as LostRunBlock[])), ['runs']);
+	const mayConfirm = $derived(app.client.supports('confirmStopped') && app.can('run.cancel'));
+	let confirming = $state<LostRunBlock | null>(null);
+
+	type Tab = 'migrations' | 'views' | 'janitor' | 'claims';
 	let tab = $state<Tab>('migrations');
 	let query = $state('');
 
 	const migrations = $derived(history.data?.migrations ?? []);
 	const views = $derived(history.data?.oldNameViews ?? []);
 	const janitor = $derived(history.data?.janitorEvents ?? []);
+	const blocks = $derived(claims.data ?? []);
 
 	const q = $derived(query.trim().toLowerCase());
 	const shownMigrations = $derived(
@@ -43,6 +53,7 @@
 	const shownJanitor = $derived(
 		janitor.filter((j) => !q || `${j.originalQualifiedName ?? ''} ${j.archiveQualifiedName}`.toLowerCase().includes(q))
 	);
+	const shownClaims = $derived(blocks.filter((b) => !q || `${b.runId} ${b.nodeKeys.join(' ')} ${b.warehouseUser ?? ''}`.toLowerCase().includes(q)));
 	const liveViews = $derived(views.filter((v) => oldNameStatus(v, app.now) === 'live').length);
 	const expiredViews = $derived(views.filter((v) => oldNameStatus(v, app.now) === 'expired').length);
 
@@ -56,7 +67,15 @@
 		return { text: 'Pending', help: 'Waiting for the move to finish' };
 	}
 
-	const total = $derived(tab === 'migrations' ? `${shownMigrations.length} of ${migrations.length} renames and moves` : tab === 'views' ? `${shownViews.length} of ${views.length} old names` : `${shownJanitor.length} of ${janitor.length} clean-ups`);
+	const total = $derived(
+		tab === 'migrations'
+			? `${shownMigrations.length} of ${migrations.length} renames and moves`
+			: tab === 'views'
+				? `${shownViews.length} of ${views.length} old names`
+				: tab === 'janitor'
+					? `${shownJanitor.length} of ${janitor.length} clean-ups`
+					: `${shownClaims.length} of ${blocks.length} lost runs`
+	);
 	const migrationColumns: TableColumn[] = [
 		{ id: 'when', label: 'When', width: '120px' },
 		{ id: 'what', label: 'What', width: '150px' },
@@ -81,6 +100,14 @@
 		{ id: 'archived', label: 'Archived', width: '120px' },
 		{ id: 'run', label: 'Run', width: '110px' }
 	];
+	const claimColumns: TableColumn[] = $derived([
+		{ id: 'run', label: 'Lost run', width: '170px' },
+		{ id: 'nodes', label: 'Blocked nodes', minWidth: 220, truncate: false },
+		{ id: 'lost', label: 'Lost', width: '110px', title: 'When the scheduler ended the run because its worker was lost' },
+		{ id: 'clears', label: 'Clears', width: '130px', title: 'When the nodes clear by themselves' },
+		{ id: 'user', label: 'Warehouse user', width: '160px', title: 'Whose query history shows whether its statements stopped' },
+		...(mayConfirm ? [{ id: 'action', label: '', width: '170px', truncate: false }] : [])
+	]);
 </script>
 
 <AppTopbar title="Maintenance">
@@ -92,13 +119,14 @@
 	tabs={[
 		{ value: 'migrations', label: 'Renames & moves', count: migrations.length },
 		{ value: 'views', label: 'Old names', count: views.length },
-		{ value: 'janitor', label: 'Clean-up', count: janitor.length }
+		{ value: 'janitor', label: 'Clean-up', count: janitor.length },
+		{ value: 'claims', label: 'Claims', count: blocks.length }
 	]}
 />
 
 <ListToolbar
 	bind:query
-	placeholder={tab === 'janitor' ? 'Search relations' : 'Search models and relations'}
+	placeholder={tab === 'janitor' ? 'Search relations' : tab === 'claims' ? 'Search runs, nodes and users' : 'Search models and relations'}
 	{total}
 	counts={tab === 'views'
 		? [
@@ -166,6 +194,24 @@
 					</tr>
 		{/snippet}
 	</DataTable>
+	{:else if tab === 'claims'}
+	<DataTable class="static" columns={claimColumns} rows={shownClaims} key={(b) => b.runId} resource={claims} empty={blocks.length ? 'Nothing matches the search.' : 'No lost run is blocking any node.'}>
+		{#snippet row(b)}
+					<tr data-testid="lost-run-claim">
+						<td>
+							<a class="link" href={to(`/runs/${b.runId}`)}><code>{runWord(b.runId)}</code></a>
+							<div class="cell-desc" title="Its warehouse statements were not confirmed stopped">Not confirmed stopped</div>
+						</td>
+						<td>
+							<div class="nodes">{#each b.nodeKeys.slice(0, 6) as node (node)}<code>{node}</code>{/each}{#if b.nodeKeys.length > 6}<span class="muted">and {b.nodeKeys.length - 6} more</span>{/if}</div>
+						</td>
+						<td><RelativeTime value={formatAgo(b.lostAt, app.now)} exact={formatStamp(b.lostAt)} /></td>
+						<td><RelativeTime value={formatIn(b.clearsAt, app.now)} exact={formatStamp(b.clearsAt)} /></td>
+						<td>{#if b.warehouseUser}<code>{b.warehouseUser}</code>{:else}<span class="muted">Not reported</span>{/if}</td>
+						{#if mayConfirm}<td><Button size="sm" variant="outline" onclick={() => (confirming = b)} data-testid="lost-run-confirm">Confirm stopped</Button></td>{/if}
+					</tr>
+		{/snippet}
+	</DataTable>
 	{:else}
 	<DataTable class="static" columns={janitorColumns} rows={shownJanitor} key={(j) => j.eventId} resource={history} empty={janitor.length ? 'Nothing matches the search.' : 'No clean-ups yet.'}>
 		{#snippet row(j)}
@@ -183,6 +229,9 @@
 		{/snippet}
 	</DataTable>
 	{/if}
+{#if confirming && app.scope}
+	<ConfirmStoppedDialog scope={app.scope} block={confirming} open onconfirmed={() => claims.refresh()} onclose={() => (confirming = null)} />
+{/if}
 
 <style>
 	.model {
@@ -199,6 +248,12 @@
 		white-space: nowrap;
 		color: var(--muted-foreground);
 		font-size: 12px;
+	}
+	.nodes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 8px;
+		font-size: 12.5px;
 	}
 	.steps li span {
 		color: var(--sb-text-faint);

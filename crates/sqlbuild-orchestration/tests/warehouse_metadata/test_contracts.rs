@@ -4,6 +4,8 @@
 mod helpers;
 #[path = "test_preview_state.rs"]
 mod preview_state;
+#[path = "test_redelivered_page.rs"]
+mod redelivered_page;
 #[path = "test_resume_locations.rs"]
 mod resume_locations;
 #[path = "test_types.rs"]

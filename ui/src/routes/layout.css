@@ -527,6 +527,22 @@
 	cursor: not-allowed;
 	opacity: 0.55;
 }
+/* Moved on the click, waiting for the server to answer. */
+.sb-toggle[aria-busy='true'] {
+	cursor: progress;
+	animation: sb-toggle-pending 0.8s ease-in-out infinite alternate;
+}
+@keyframes sb-toggle-pending {
+	to {
+		opacity: 0.5;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sb-toggle[aria-busy='true'] {
+		animation: none;
+		opacity: 0.6;
+	}
+}
 /* Prism token theme — mapped to SQLBuild syntax tokens (works light + dark) */
 .token.comment,
 .token.prolog,

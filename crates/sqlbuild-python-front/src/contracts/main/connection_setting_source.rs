@@ -9,6 +9,7 @@ use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
 use crate::contracts::_helpers::connection_layers::connection_layers;
 use crate::contracts::_helpers::effective_config::key;
+use crate::contracts::models::ConnectionRole;
 
 /// `<file> [<table>] <key>` of the layer the writer connection keeps `name` from, and its unexpanded value.
 pub fn connection_setting_source<'py>(
@@ -17,7 +18,7 @@ pub fn connection_setting_source<'py>(
     name: &str,
 ) -> PyResult<Option<(String, Bound<'py, PyAny>)>> {
     let py: Python<'py> = configs.0.py();
-    let (layers, _) = connection_layers(configs, target_config, false)?;
+    let (layers, _) = connection_layers(configs, target_config, ConnectionRole::Writer)?;
     let wanted = key(PyString::new(py, name).as_any())?;
     Ok(
         connection_key_source(&layers, &wanted).map(|(source, value)| {
