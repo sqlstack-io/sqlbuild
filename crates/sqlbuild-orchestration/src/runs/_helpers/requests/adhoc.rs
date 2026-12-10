@@ -209,11 +209,13 @@ pub(crate) async fn frozen_publication_request(
         && let Some(source) = rerun_source(&request.command, &past)
     {
         let kept;
-        (transaction, kept) = keep_source_job(transaction, source, &mut frozen).await?;
-        if kept {
-            let effective = build_settings((&frozen.settings, &frozen.job_settings));
-            frozen.write_set =
-                held_write_set(&publication.writers, (&frozen.selection, &effective));
+        (transaction, kept) = keep_source_job(transaction, source, frozen.clone()).await?;
+        if let Some(job_run) = kept {
+            let effective = build_settings((&job_run.settings, &job_run.job_settings));
+            frozen = RunRequest {
+                write_set: held_write_set(&publication.writers, (&job_run.selection, &effective)),
+                ..job_run
+            };
         }
     }
     let still_running: Vec<RunSoFar> = past

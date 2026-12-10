@@ -53,24 +53,21 @@ pub(crate) fn frozen_settings<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<BTreeMap<String, Value>, D::Error> {
     let value: Value = frozen(deserializer)?;
-    let map = |value: Option<&Value>| -> BTreeMap<String, Value> {
-        value
-            .and_then(Value::as_object)
-            .map(|fields| {
-                fields
-                    .iter()
-                    .map(|(name, value)| (name.clone(), value.clone()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
     if value.get("run_id").is_none() {
-        return Ok(map(Some(&value)));
+        return Ok(settings_map(Some(&value)));
     }
     Ok(build_settings((
-        &map(value.get("settings")),
-        &map(value.get("job_settings")),
+        &settings_map(value.get("settings")),
+        &settings_map(value.get("job_settings")),
     )))
+}
+
+/// A JSON object of settings by name; anything else is no settings.
+fn settings_map(value: Option<&Value>) -> BTreeMap<String, Value> {
+    match value {
+        Some(Value::Object(fields)) => fields.clone().into_iter().collect(),
+        _ => BTreeMap::new(),
+    }
 }
 
 /// A member's stale inputs from its stored frozen request, or of an already projected record.

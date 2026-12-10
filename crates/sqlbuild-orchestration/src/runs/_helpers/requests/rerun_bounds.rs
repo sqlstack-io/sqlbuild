@@ -135,11 +135,13 @@ pub(crate) fn rerun_source(command: &[String], past: &PastRuns) -> Option<Uuid> 
             "--select" | "-s" => selecting = true,
             "--exclude" => selecting = false,
             option if option.starts_with('-') => {}
-            term if selecting => named.extend(
-                run_ids(term)
-                    .into_iter()
-                    .filter_map(|written| past.get(written).map(|run| run.run_id)),
-            ),
+            term if selecting => {
+                for written in run_ids(term) {
+                    if let Some(run) = past.get(written) {
+                        named.insert(run.run_id);
+                    }
+                }
+            }
             _ => {}
         }
     }

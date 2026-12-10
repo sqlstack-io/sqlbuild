@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
 
@@ -86,6 +87,25 @@ for (const { name, row, nodes } of [
 		await expect(page.getByRole('link', { name: rerun.run_id.slice(0, 8), exact: true })).toBeVisible({ timeout: 30_000 });
 	});
 }
+
+test("an ad-hoc build that names another job within the run is no rerun of the run's job", async () => {
+	test.setTimeout(240_000);
+	const runId = randomUUID();
+	const launched = await server.send('tester', 'POST', '/api/control/runs/adhoc', {
+		run_id: runId,
+		location_id: server['locationId'],
+		target: 'dev',
+		command: ['build', '--select', `job:refund_summary_job,run:${sourceRunId}`],
+		reason: 'Build one job within a run',
+		priority: 0
+	});
+	expect(launched.status, JSON.stringify(launched.body)).toBeLessThan(300);
+	await server.until('the build to end', async () => ended(await server.status(runId)));
+	const run = (await server.runs()).find((r) => r.run_id === runId)!;
+	// The job it names decides its settings, so it takes neither the run's job nor its link.
+	expect(run.job_key, server.tail()).not.toBe(JOB);
+	expect(run.rerun_of_run_id).toBeNull();
+});
 
 test("rerunning a group member's run is a run of its job that stays out of the ended group run", async ({ page }) => {
 	test.setTimeout(300_000);
