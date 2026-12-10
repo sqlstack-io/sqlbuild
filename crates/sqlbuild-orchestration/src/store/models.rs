@@ -94,7 +94,7 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
-/// This process's turn to write one SQLite store, and the time its gate reports the turn taken until it drops.
+/// This process's turn to write one control store, and the time its gate reports the turn taken until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {
     pub(crate) _turn: tokio::sync::OwnedMutexGuard<()>,
@@ -131,6 +131,8 @@ pub(crate) struct PostgresSession {
         Option<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>>,
     /// Set while a writer may still commit or abandon its hold.
     pub(crate) hold: Option<WriterHold>,
+    /// A writer's turn on this process's gate, held until the transaction ends.
+    pub(crate) turn: Option<WriterTurn>,
 }
 
 impl std::ops::Deref for SqliteSession {
@@ -163,7 +165,7 @@ impl PostgresSession {
 
 impl Drop for PostgresSession {
     fn drop(&mut self) {
-        record_abandoned_postgres(self.hold.take(), self.transaction.take());
+        record_abandoned_postgres(self.hold.take(), self.transaction.take(), self.turn.take());
     }
 }
 

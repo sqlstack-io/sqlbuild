@@ -32,5 +32,6 @@ def asset(
     column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[[Callable[..., object]], Callable[..., object]]: ...
 def get_asset_definition(function: Callable[..., object]) -> AssetDefinition | None: ...

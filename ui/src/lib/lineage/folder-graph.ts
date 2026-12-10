@@ -6,7 +6,7 @@ import type { CatalogNode } from '$lib/api';
 import { GROUPED_ABOVE, catalogGraph, cardData, folderOf, groupCard, type GroupCard } from './catalog-graph';
 import { layoutLayer, loopsOf, type LayoutItem } from './job-graph';
 import { assertLayoutInput, layoutCompound } from './layout';
-import { twoWayEdges, visibleEdges } from './visible-edges';
+import { edgeStyle, twoWayEdges, visibleEdges, type NodeLink } from './visible-edges';
 import { shortName } from '$lib/build-area/labels';
 import { groupedCount } from '$lib/format/plural';
 import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
@@ -152,7 +152,9 @@ export function withFoldersOpen(tree: FolderTree, key: string, open: ReadonlySet
 
 /** `open` without the folder and every folder inside it. */
 export function withFolderClosed(open: ReadonlySet<string>, folder: string): Set<string> {
-	return new Set([...open].filter((f) => f !== folder && !f.startsWith(`${folder}/`)));
+	// Closing a loop closes the folders in it too.
+	const closing = [folder, ...loopMembers(folder)];
+	return new Set([...open].filter((f) => !closing.some((c) => f === c || f.startsWith(`${c}/`))));
 }
 
 /** What stands for a node in the folder graph: the node when every folder around it is open, otherwise the outermost closed folder's card. */
@@ -185,7 +187,7 @@ export function folderGraph(
 	nodes: CatalogNode[],
 	given: Iterable<string>,
 	{ tree = folderTree(nodes), onclose, onmore, scope = [], reserve = 0, explicit = false }: { tree?: FolderTree; onclose?: (folder: string) => void; onmore?: () => void; scope?: readonly string[]; reserve?: number; explicit?: boolean } = {}
-): { nodes: Node[]; edges: Edge[]; open: Set<string>; fit: FolderFit } {
+): { nodes: Node[]; edges: Edge[]; open: Set<string>; fit: FolderFit; standIn: (key: string) => string } {
 	const byKey = new Map(nodes.map((n) => [n.key, n]));
 	// What opens is decided once, for every way folders open: the scope, then the opens asked for while they fit.
 	const fit = fitOpenFolders(tree, given, { scope, reserve, explicit });
@@ -212,13 +214,177 @@ export function folderGraph(
 	for (const key of top.nodes) drawn.push({ id: key, type: 'asset', position: { x: 0, y: 0 }, data: cardData(byKey.get(key)!) });
 	if (fit.more) drawn.push({ id: MORE_ID, type: 'stub', position: { x: 0, y: 0 }, selectable: false, data: { folder: '', label: `+${groupedCount(fit.more)} more · Pick folders`, title: 'Pick the folders to draw', onadd: onmore } });
 
-	const standIn = standInOf(tree, open);
 	const links = nodes.flatMap((n) => n.upstream.filter((up) => byKey.has(up)).map((up) => ({ from: up, to: n.key })));
 	const label = (id: string) => folderLabels.get(id) ?? shortName(id);
-	const edges = twoWayEdges(visibleEdges(links, standIn, { label }), label);
+	const merged = mergeLoops(drawn, links, standInOf(tree, open), { given, open, label, card: (loop) => groupCard(loop.key, loop.members.flatMap((m) => (tree.folders.has(m) ? itemsIn(tree, m) : [m])).map((k) => byKey.get(k)!)), onclose });
+	for (const [id, name] of merged.labels) folderLabels.set(id, name);
+	const edges = merged.edges;
 	// Lineage to a folder left out for room leads nowhere drawn.
-	const ids = fit.more ? new Set(drawn.map((n) => n.id)) : null;
-	return { nodes: drawn, edges: ids ? edges.filter((e) => ids.has(e.source) && ids.has(e.target)) : edges, open, fit };
+	const ids = fit.more ? new Set(merged.nodes.map((n) => n.id)) : null;
+	return { nodes: merged.nodes, edges: ids ? edges.filter((e) => ids.has(e.source) && ids.has(e.target)) : edges, open, fit, standIn: merged.standIn };
+}
+
+/** The start of a loop's key, the folders that read one another joined by `LOOP_JOIN`, as `open` holds it when the loop is open. */
+export const LOOP = 'loop:';
+const LOOP_JOIN = '|';
+/** The folders a loop's key names; empty for any other folder. */
+export const loopMembers = (key: string): string[] => (key.startsWith(LOOP) ? key.slice(LOOP.length).split(LOOP_JOIN) : []);
+
+/** An edge inside an open loop that closes it: it runs right to left, and the layout leaves it out. */
+export type LoopEdge = 'back';
+
+type Loop = { key: string; members: string[]; container: string | null };
+
+/**
+ * A loop of more folders than this draws open, its folders in their box, instead of as one card: such
+ * a card would stand for most of the graph and hide it. Its box has no close control.
+ */
+const OPEN_LOOP_FOLDERS = 4;
+
+/** The height of the lane an open loop's box keeps below its cards for the line that closes the loop. */
+export const LOOP_LANE = 32;
+
+/** The end of the id of a line that closes an open loop: the layout, which sees only ids and ends, leaves it out. */
+const BACK = '~back';
+
+/** The folder or node a drawn card or box stands for. */
+const memberOf = (id: string) => (id.startsWith('group:') ? id.slice(6) : id.startsWith('folder:') ? id.slice(7) : id);
+
+/**
+ * Folders that read each other both ways can't be drawn with every line left to right. Each such loop
+ * among the cards and boxes side by side in one place (a strongly connected component) is drawn as one
+ * card named after its folders, with lineage to any of them meeting the card. Opening the card, as a
+ * folder opens, draws a box around them, ordered so the fewest lines run backwards; those lines, which
+ * close the loop, are marked `loop: 'back'` and drawn dashed. Opening a folder inside a loop opens the
+ * loop with it.
+ */
+function mergeLoops(
+	drawn: Node[],
+	links: NodeLink[],
+	standIn: (key: string) => string,
+	{ given, open, label, card, onclose }: { given: Iterable<string>; open: ReadonlySet<string>; label: (id: string) => string; card: (loop: Loop) => GroupCard; onclose?: (folder: string) => void }
+): { nodes: Node[]; edges: Edge[]; standIn: (key: string) => string; labels: Map<string, string> } {
+	const parentOf = new Map(drawn.map((n) => [n.id, n.parentId ?? null]));
+	// The lineage between what sits side by side in each place, weighted by how many node links it stands for.
+	// A line counts in one place only, the innermost holding both its ends: there it joins the two cards or
+	// boxes holding them; further out both ends are inside one box, and further in, one end is outside.
+	const first = visibleEdges(links, standIn, { label });
+	const pairs = new Map<string | null, [string, string][]>([null, ...drawn.filter((n) => n.type === 'folderBox').map((n) => n.id)].map((c) => [c, []]));
+	const weight = new Map<string, number>();
+	for (const e of first) {
+		// A line to a folder left out for room ends at nothing drawn, so it joins no loop.
+		if (!parentOf.has(e.source) || !parentOf.has(e.target)) continue;
+		// Each box around the source, innermost first, mapped to what of the source sits directly in it.
+		const around = new Map<string | null, string>();
+		for (let at: string | null = e.source; at !== null; at = parentOf.get(at) ?? null) around.set(parentOf.get(at) ?? null, at);
+		let t: string | null = e.target;
+		while (t !== null && !around.has(parentOf.get(t) ?? null)) t = parentOf.get(t) ?? null;
+		if (t === null) continue;
+		const place = parentOf.get(t) ?? null;
+		const s = around.get(place)!;
+		if (s === t || !pairs.has(place)) continue;
+		pairs.get(place)!.push([s, t]);
+		weight.set(`${s}>${t}`, (weight.get(`${s}>${t}`) ?? 0) + e.data.count);
+	}
+	const loops: Loop[] = [];
+	for (const [container, between] of pairs)
+		for (const set of new Set(loopsOf(between).values())) {
+			const order = loopOrder(set, (s, t) => weight.get(`${s}>${t}`) ?? 0);
+			loops.push({ key: LOOP + order.map(memberOf).join(LOOP_JOIN), members: order.map(memberOf), container });
+		}
+	const asked = new Set(given);
+	const memberIds = (loop: Loop) => new Set(drawn.filter((n) => (n.parentId ?? null) === loop.container && loop.members.includes(memberOf(n.id))).map((n) => n.id));
+	// A loop stays open, with no control to close it, when one card would hide most of the graph, or a node
+	// drawn on its own, which focusing or selecting it could then never bring back.
+	const fixed = (loop: Loop) => loop.members.length > OPEN_LOOP_FOLDERS || [...memberIds(loop)].some((id) => drawn.find((n) => n.id === id)?.type === 'asset');
+	const isOpen = (loop: Loop) => fixed(loop) || asked.has(loop.key) || loop.members.some((m) => open.has(m));
+	const named = (loop: Loop) => loop.members.map((m) => label(folderCardId(m)) ?? shortName(m)).join(' · ');
+
+	// A closed loop's card stands for its folders and everything in them; an open loop's box holds them.
+	const hidden = new Set<string>();
+	const closedCard = new Map<string, string>();
+	const labels = new Map<string, string>();
+	const added: Node[] = [];
+	const reparent = new Map<string, string>();
+	const inside = (box: string | null) => (box ? { parentId: box, extent: 'parent' as const } : {});
+	for (const loop of loops) {
+		if (loop.container !== null && hidden.has(loop.container)) continue;
+		const ids = memberIds(loop);
+		const data = card(loop);
+		labels.set(folderCardId(loop.key), named(loop));
+		if (isOpen(loop)) {
+			const box: FolderBoxData = { folder: loop.key, label: named(loop), nodeCount: data.count, stale: data.stale, failed: data.failed, ontoggle: fixed(loop) ? undefined : onclose };
+			added.push({ id: folderBoxId(loop.key), type: 'folderBox', position: { x: 0, y: 0 }, width: MIN_BOX_WIDTH, height: CARD_HEIGHT + 2 * BOX_PAD + BOX_HEADER, selectable: false, ...inside(loop.container), data: { ...box, loop: true } });
+			for (const id of ids) reparent.set(id, folderBoxId(loop.key));
+			continue;
+		}
+		const id = folderCardId(loop.key);
+		// Zoomed out, the pill names the first folder, then how many more (`more` on its face), so it reads as several folders.
+		const short = label(folderCardId(loop.members[0]));
+		added.push({ id, type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(loop.container), data: { ...data, label: named(loop), short, loop: loop.members } });
+		for (const n of drawn) for (let at: string | null = n.id; at !== null; at = parentOf.get(at) ?? null) if (ids.has(at)) (hidden.add(n.id), ids.has(n.id) && closedCard.set(n.id, id));
+	}
+	// Parents come before their children: a loop's box goes before the folders it holds, in the place they held.
+	const kept = drawn.filter((n) => !hidden.has(n.id)).map((n) => (reparent.has(n.id) ? { ...n, ...inside(reparent.get(n.id)!) } : n));
+	const nodesOut = [...added.filter((n) => !n.parentId), ...kept.flatMap((n) => [n, ...added.filter((a) => a.parentId === n.id)])];
+	const parentOut = new Map(nodesOut.map((n) => [n.id, n.parentId ?? null]));
+	const loopStandIn = (key: string) => {
+		const s = standIn(key);
+		for (let at: string | null = s; at !== null; at = parentOf.get(at) ?? null) if (closedCard.has(at)) return closedCard.get(at)!;
+		return s;
+	};
+	const named2 = (id: string) => labels.get(id) ?? label(id);
+	/** Where an edge's ends sit in the open loop box holding both, in the loop's order, or null when no open loop holds both. */
+	const loopPlace = (e: Edge): [number, number] | null => {
+		for (const box of new Set(reparent.values())) {
+			const order = loopMembers(box.slice('folder:'.length));
+			const at = (id: string) => {
+				let x: string | null = id;
+				while (x !== null && parentOut.get(x) !== box) x = parentOut.get(x) ?? null;
+				return x === null ? -1 : order.indexOf(memberOf(x));
+			};
+			const [s, t] = [at(e.source), at(e.target)];
+			if (s >= 0 && t >= 0 && s !== t) return [s, t];
+		}
+		return null;
+	};
+	// Inside an open loop each direction is its own line, so the lines that run left to right stay solid and
+	// only the one that closes the loop is dashed; elsewhere a pair drawn both ways is one two-way line.
+	// With no loop drawn closed, every line ends where it did before loops were merged.
+	const all = closedCard.size ? visibleEdges(links, loopStandIn, { label: named2 }) : first;
+	const inLoop = new Map(all.map((e) => [e.id, loopPlace(e)]));
+	const edges: Edge[] = [
+		...twoWayEdges(all.filter((e) => !inLoop.get(e.id)), named2),
+		...all.filter((e) => inLoop.get(e.id)).map((e) => {
+			const [s, t] = inLoop.get(e.id)!;
+			return s > t ? { ...e, id: e.id + BACK, style: edgeStyle(e.data.count, 'neutral', true), data: { ...e.data, loop: 'back' as LoopEdge } } : e;
+		})
+	];
+	return { nodes: nodesOut, edges, standIn: loopStandIn, labels };
+}
+
+/**
+ * An order of a loop's members that leaves the least lineage running backwards (Eades, Lin and Smyth):
+ * members that only feed the rest go first, members that only read it go last, and otherwise the
+ * member feeding the most more than it reads goes next.
+ */
+function loopOrder(members: readonly string[], weight: (s: string, t: string) => number): string[] {
+	const left: string[] = [];
+	const right: string[] = [];
+	const rest = new Set([...members].sort());
+	const flow = (m: string, dir: 'out' | 'in') => [...rest].reduce((sum, o) => sum + (o === m ? 0 : dir === 'out' ? weight(m, o) : weight(o, m)), 0);
+	while (rest.size) {
+		const sink = [...rest].find((m) => flow(m, 'out') === 0);
+		if (sink) {
+			right.unshift(sink);
+			rest.delete(sink);
+			continue;
+		}
+		const source = [...rest].find((m) => flow(m, 'in') === 0) ?? [...rest].reduce((a, b) => (flow(b, 'out') - flow(b, 'in') > flow(a, 'out') - flow(a, 'in') ? b : a));
+		left.push(source);
+		rest.delete(source);
+	}
+	return [...left, ...right];
 }
 
 /** The id of the card standing for the top-level folders left out for room. */
@@ -400,7 +566,7 @@ export const opensByFolder = (count: number) => count > GROUPED_ABOVE;
 export function scopeGraph(nodes: CatalogNode[], { open, scope = [], tree = folderTree(nodes), grouped = opensByFolder(nodes.length), onclose, reserve, explicit, onmore }: ScopeGraphOptions): { nodes: Node[]; edges: Edge[]; grouped: boolean; standIn: (key: string) => string; fit?: FolderFit } {
 	if (grouped) {
 		const graph = folderGraph(nodes, open, { tree, onclose, scope, reserve, explicit, onmore });
-		return { nodes: graph.nodes, edges: graph.edges, grouped, standIn: standInOf(tree, graph.open), fit: graph.fit };
+		return { nodes: graph.nodes, edges: graph.edges, grouped, standIn: graph.standIn, fit: graph.fit };
 	}
 	const keys = new Set(nodes.map((n) => n.key));
 	const graph = catalogGraph(nodes);
@@ -433,7 +599,8 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 			return { id: n.id, width: n.measured?.width ?? n.width ?? CARD_WIDTH, height: n.measured?.height ?? n.height ?? CARD_HEIGHT };
 		});
 		const seen = new Set<string>();
-		const pairs = edges.flatMap((e) => {
+		// The line that closes an open loop runs backwards on purpose; the layout orders by the rest.
+		const pairs = edges.filter((e) => !e.id.endsWith(BACK)).flatMap((e) => {
 			const [s, t] = [lift(e.source, container), lift(e.target, container)];
 			if (s === null || t === null || s === t || seen.has(`${s}>${t}`)) return [];
 			seen.add(`${s}>${t}`);
@@ -444,7 +611,9 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		for (const [id, r] of placed) rects.set(id, { x: r.x, y: r.y });
 		const width = Math.max(...[...placed.values()].map((r) => r.x + r.width));
 		const height = Math.max(...[...placed.values()].map((r) => r.y + r.height));
-		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER } : { width, height };
+		// An open loop's box keeps a lane below its cards for the line that closes the loop, clear of the lines routed past them.
+		const lane = container.startsWith(folderBoxId(LOOP)) ? LOOP_LANE : 0;
+		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER + lane } : { width, height };
 		if (container) sizes.set(container, size);
 		return size;
 	};
