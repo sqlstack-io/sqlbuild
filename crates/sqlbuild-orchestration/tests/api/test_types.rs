@@ -882,6 +882,24 @@ pub(crate) struct DriftedWorkerTestCase {
     pub(crate) expected_reason: Option<&'static str>,
 }
 
+/// A person plans `build orders` again while their first plan of it is unfinished, then another command with every place in the target's queue taken.
+pub(crate) struct PlanReplaceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the first plan asked for a fresh plan.
+    pub(crate) first_fresh: bool,
+    /// Whether the location has taken the first plan when the person plans again.
+    pub(crate) claimed: bool,
+    /// Whether the target published again before the person planned the same command again.
+    pub(crate) republished: bool,
+    /// Whether planning the same command again follows the first plan, rather than replacing it.
+    pub(crate) expected_followed: bool,
+    /// The command planned again, and whether it asks for a fresh plan; either way it differs from the first plan.
+    pub(crate) replacement: (&'static [&'static str], bool),
+    /// Whether the location's late result and progress on the replaced plan are refused; `None` when it never took it.
+    pub(crate) expected_late_reports_fenced: Option<bool>,
+}
+
 /// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
 pub(crate) struct StalledPlanTestCase {
     pub(crate) description: &'static str,
