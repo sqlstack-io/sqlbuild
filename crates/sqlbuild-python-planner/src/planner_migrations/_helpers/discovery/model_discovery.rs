@@ -1,7 +1,7 @@
 //! Native migration discovery over existing inspection and fingerprint cache boundaries.
 
 use crate::planner_migrations::_helpers::discovery::discovery_events::renames;
-use crate::planner_migrations::_helpers::discovery::discovery_models::ordered;
+use crate::planner_migrations::_helpers::discovery::discovery_models::discovery_metadata;
 use crate::planner_migrations::_helpers::discovery::discovery_requests::automatic;
 use crate::planner_migrations::_helpers::planning::matching::match_migration_fingerprints;
 use crate::planner_migrations::_helpers::planning::matching::migration_destination_fingerprints;
@@ -9,17 +9,19 @@ use crate::planner_migrations::models::DiscoveryRequest;
 use crate::planner_migrations::models::FingerprintInputs;
 use crate::planner_migrations::models::ModelMigrationDiscovery;
 use crate::planner_phases::main::inputs::runtime_dialect::runtime_dialect;
-use pyo3::prelude::{PyAnyMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyTuple, PyTupleMethods};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 use std::collections::BTreeSet;
+use uuid::Uuid;
 
 /// Manual and automatically discovered migration requests with their destination fingerprints.
 pub(crate) fn discover_model_migrations<'py>(
     request: DiscoveryRequest<'py>,
+    (models, graph): (Vec<Bound<'py, PyAny>>, Uuid),
 ) -> PyResult<ModelMigrationDiscovery<'py>> {
     let DiscoveryRequest {
         runtime,
@@ -32,7 +34,6 @@ pub(crate) fn discover_model_migrations<'py>(
         fingerprints: cache,
     } = request;
     let py = runtime.py();
-    let models = ordered(&runtime)?;
     let declared_names = PyDict::new(py);
     for declaration in &declarations {
         declared_names.set_item(&declaration.model_name, py.None())?;
@@ -50,9 +51,7 @@ pub(crate) fn discover_model_migrations<'py>(
             destination_fingerprints: PyDict::new(py),
         });
     }
-    let metadata = crate::planner_migrations::_helpers::discovery::discovery_models::metadata(
-        &runtime, &models,
-    )?;
+    let metadata = discovery_metadata(&runtime, (&models, graph))?;
     let inputs = FingerprintInputs {
         metadata_jsons: metadata.into_any(),
         dialect: runtime_dialect(&runtime)?

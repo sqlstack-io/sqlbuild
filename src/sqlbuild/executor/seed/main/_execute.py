@@ -8,12 +8,14 @@ from typing import Any
 from sqlbuild._native import SeedPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import RelationComments
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
 from sqlbuild.executor.build.models import SeedExecutionResult
 from sqlbuild.executor.run.classes.fingerprint_writes import FingerprintWrites
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
+from sqlbuild.executor.run.main._matched_column_comments import matched_column_comments
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.seed._helpers.fingerprinting import write_seed_fingerprint
@@ -54,6 +56,25 @@ def execute_seed(
             replace=True,
             statement_recorder=statement_recorder,
         )
+        if adapter.supports_warehouse_comments():
+            adapter.write_relation_comments(
+                connection=connection,
+                database=seed_entry.destination.database,
+                schema=seed_entry.destination.schema,
+                name=seed_entry.destination.name,
+                comments=RelationComments(
+                    is_view=False,
+                    table=seed_entry.table_comment,
+                    columns=matched_column_comments(
+                        comments=seed_entry.column_comments,
+                        columns=tuple(column.name for column in seed_entry.columns),
+                        live=False,
+                        clears=False,
+                    ),
+                    clears=False,
+                ),
+                statement_recorder=statement_recorder,
+            )
         warnings: tuple[str, ...] = write_seed_fingerprint(
             seed_entry=seed_entry,
             adapter=adapter,

@@ -88,6 +88,8 @@ export type Run = {
 	memberAttempt: number | null;
 	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
 	narrowing: { select: string[]; exclude: string[] } | null;
+	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. */
+	settings: Record<string, unknown>;
 	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
 	command: string[] | null;
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
@@ -201,7 +203,7 @@ export type RunRow = {
 };
 
 /** Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or someone confirms its statements stopped. */
-export type LostRunBlock = { runId: string; nodeKeys: string[]; clearsAt: Iso };
+export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: Iso; clearsAt: Iso; warehouseUser: string | null };
 
 /** What a run's page offers to confirm stopped: the lost runs still blocking nodes this run failed with R015, and the nodes this run, if lost, still blocks. */
 export type LostRunBlocks = { blockedBy: LostRunBlock[]; blocking: LostRunBlock | null };

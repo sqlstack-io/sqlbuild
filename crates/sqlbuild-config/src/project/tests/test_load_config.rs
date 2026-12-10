@@ -209,7 +209,7 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                 Some(
                     "remove require_sql_analysis from sqlbuild_local.toml\n  = help: to change the \
                      policy for everyone, set this in sqlbuild_project.toml:\n            [settings]\n\
-                     \x20           require_sql_analysis = false",
+                     \x20           require_sql_analysis = true",
                 ),
             ),
         },
@@ -224,9 +224,32 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
                 Some(
                     "remove allow_warehouse_round_trips from sqlbuild_local.toml\n  = help: to \
                      change the policy for everyone, set this in sqlbuild_project.toml:\n            \
-                     [settings]\n\x20           allow_warehouse_round_trips = false",
+                     [settings]\n\x20           allow_warehouse_round_trips = true",
                 ),
             ),
+        },
+        ProjectFailureTestCase {
+            description: "a local file cannot turn warehouse comments off",
+            project: PROJECT,
+            local: "[settings]\nwarehouse_comments = false\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "cannot set [settings] warehouse_comments; it is a shared project policy that \
+                 only sqlbuild_project.toml can set",
+                Some(
+                    "remove warehouse_comments from sqlbuild_local.toml\n  = help: to change the \
+                     policy for everyone, set this in sqlbuild_project.toml:\n            [settings]\n\
+                     \x20           warehouse_comments = false",
+                ),
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a non-boolean warehouse_comments is rejected",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\nwarehouse_comments = 'no'\n",
+            local: "",
+            expected_failure: Some(ConfigFailure::plain(
+                "Expected 'warehouse_comments' to be a boolean when provided",
+            )),
         },
         ProjectFailureTestCase {
             description: "a path default normalizing to an existing key is rejected",

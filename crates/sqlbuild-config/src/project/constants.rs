@@ -10,9 +10,14 @@ pub(crate) const CHECK_DECLARED_COLUMNS_KEY: &str = "check_declared_columns";
 pub(crate) const LEGACY_COLUMN_CONTRACT_MODE_KEY: &str = "column_contract_mode";
 pub(crate) const REQUIRE_SQL_ANALYSIS_KEY: &str = "require_sql_analysis";
 pub(crate) const ALLOW_WAREHOUSE_ROUND_TRIPS_KEY: &str = "allow_warehouse_round_trips";
+/// Whether builds write model, seed and snapshot descriptions to the warehouse as comments.
+pub(crate) const WAREHOUSE_COMMENTS_KEY: &str = "warehouse_comments";
 /// The `[settings]` keys that are shared project policy, which only the project file may set.
-pub(crate) const SHARED_POLICY_SETTINGS: [&str; 2] =
-    [REQUIRE_SQL_ANALYSIS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY];
+pub(crate) const SHARED_POLICY_SETTINGS: [&str; 3] = [
+    REQUIRE_SQL_ANALYSIS_KEY,
+    ALLOW_WAREHOUSE_ROUND_TRIPS_KEY,
+    WAREHOUSE_COMMENTS_KEY,
+];
 pub(crate) const QUERY_CHANGE_TRACKING_KEY: &str = "query_change_tracking";
 pub(crate) const CONCURRENCY_KEY: &str = "concurrency";
 pub(crate) const LEGACY_CONCURRENCY_KEY: &str = "max_concurrency";
@@ -76,7 +81,7 @@ pub(crate) const SCENARIO_RUN_ON_KEY: &str = "scenario_run_on";
 /// The places a test or scenario may run; `auto` picks per test.
 pub(crate) const RUN_ON_CHOICES: [&str; 3] = ["auto", "local", "warehouse"];
 pub(crate) const DEFAULT_RUN_ON: &str = "auto";
-pub(crate) const SETTINGS_KEYS: [&str; 23] = [
+pub(crate) const SETTINGS_KEYS: [&str; 24] = [
     "sql_analysis",
     "require_sql_analysis",
     "query_change_tracking",
@@ -100,6 +105,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 23] = [
     RECORD_RUN_HOST_KEY,
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
+    WAREHOUSE_COMMENTS_KEY,
 ];
 pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
     "append_cursor_inclusive",

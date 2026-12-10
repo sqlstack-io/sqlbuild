@@ -12,7 +12,9 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
+use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::janitor_bounds::janitor_beyond_project;
+use crate::runs::_helpers::requests::job_rerun::keep_source_job;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::_helpers::requests::permissions::{
     authorize_execution, beyond_rerun_denial, execution_scopes, job_denial,
@@ -20,7 +22,7 @@ use crate::runs::_helpers::requests::permissions::{
 use crate::runs::_helpers::requests::publication::{
     publish_request, record_authored, request_retry,
 };
-use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
+use crate::runs::_helpers::requests::rerun_bounds::{rerun_fit, rerun_source};
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{ADHOC_AUDIT_TAG, ADHOC_GROUP_CODE, LOAD_VERB};
 use crate::runs::models::{
@@ -201,6 +203,20 @@ pub(crate) async fn frozen_publication_request(
     let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {
         frozen.origin = RunOrigin::Rerun;
+    }
+    let mut transaction = transaction;
+    if fit == RerunFit::Within
+        && let Some(source) = rerun_source(&request.command, &past)
+    {
+        let kept;
+        (transaction, kept) = keep_source_job(transaction, source, frozen.clone()).await?;
+        if let Some(job_run) = kept {
+            let effective = build_settings((&job_run.settings, &job_run.job_settings));
+            frozen = RunRequest {
+                write_set: held_write_set(&publication.writers, (&job_run.selection, &effective)),
+                ..job_run
+            };
+        }
     }
     let still_running: Vec<RunSoFar> = past
         .iter()
@@ -431,6 +447,11 @@ pub(in crate::runs) async fn request_adhoc_run_in(
                 error => error,
             })?;
     let (transaction, _) = publish_request(transaction, &frozen).await?;
+    let transaction = if frozen.chain_run_id.is_some() {
+        replace_queued_retries(transaction, &frozen).await?
+    } else {
+        transaction
+    };
     let transaction = record_authored(transaction, &context, (request.run_id, &authored)).await?;
     let transaction = append_audit(
         transaction,

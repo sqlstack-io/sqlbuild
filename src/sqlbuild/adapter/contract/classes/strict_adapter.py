@@ -28,6 +28,7 @@ from sqlbuild.adapter.contract.models import (
     LoadDestination,
     LoadPrivilegeVerdict,
     MigrationStagePlan,
+    RelationComments,
     RelationGrant,
     RelationInfo,
     RelationReadProbe,
@@ -462,6 +463,25 @@ class StrictAdapter(
             LoadPrivilegeVerdict(destination=destination, checked=False)
             for destination in destinations
         )
+
+    def supports_warehouse_comments(self) -> bool:
+        """Optional: whether built relations carry model, snapshot and seed descriptions."""
+
+        return False
+
+    def write_relation_comments(
+        self,
+        *,
+        connection: Any,
+        database: str | None,
+        schema: str | None,
+        name: str,
+        comments: RelationComments,
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Optional: set a relation's table and column comments to `comments`."""
+
+        del connection, database, schema, name, comments, statement_recorder
 
     def _dynamic_unsupported(self, destination: str) -> AdapterUserError:
         return AdapterUserError(

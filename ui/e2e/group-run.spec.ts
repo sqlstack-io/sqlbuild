@@ -782,7 +782,7 @@ test("a job run's clock tick costs the same at 3,500 nodes as at 500, running or
 		// Blocks count only in code compiled after the count starts, so it starts before the page loads.
 		const settle = await countCalls(page, fake, { shared: true, blocks: true });
 		await page.goto(`/runs/${member.id}`);
-		await expect(page.getByTestId('run-gantt').locator('.row.prep')).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByTestId('tree-preparing')).toBeVisible({ timeout: 30_000 });
 		fake.holdFeed = true;
 		await page.clock.pauseAt(Date.now() + 1000);
 		await page.clock.runFor(4000);

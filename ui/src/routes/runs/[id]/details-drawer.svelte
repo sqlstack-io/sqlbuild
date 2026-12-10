@@ -33,6 +33,8 @@
 		];
 	});
 	const selection = $derived(p?.selection.length ? p.selection : (d?.selection ?? []));
+	/** The settings the run applied, its job's included, in name order. */
+	const settings = $derived(Object.entries(d?.run.settings ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 	const invocationColumns: TableColumn[] = [
 		{ id: 'invocation', label: 'Invocation', minWidth: 160 },
 		{ id: 'attempt', label: 'Attempt', width: '70px' },
@@ -60,6 +62,12 @@
 					<dd>
 						{#if selection.length > 12}<details><summary>{selection.length} nodes</summary><code>{selection.join(' ')}</code></details>{:else}{@render copyable(selection.join(' '), 'Copy selection')}{/if}
 						{#if p?.exclude.length}<span class="muted"> excluding </span><code>{p.exclude.join(' ')}</code>{/if}
+					</dd>
+				{/if}
+				{#if settings.length}
+					<dt>Settings</dt>
+					<dd data-testid="run-settings">
+						{#each settings as [name, value] (name)}<div><code>{name} = {typeof value === 'string' ? value : JSON.stringify(value)}</code></div>{/each}
 					</dd>
 				{/if}
 				{#if p}

@@ -67,7 +67,12 @@ async fn takeovers(
     nodes: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let (transaction, unstarted) = unstarted(transaction, run_id, nodes).await?;
-    lost_writers(transaction, (run_id, target, limit), &unstarted).await
+    let (transaction, writers) =
+        lost_writers(transaction, (run_id, target, limit), &unstarted).await?;
+    Ok((
+        transaction,
+        writers.into_iter().map(|(writer, _)| writer).collect(),
+    ))
 }
 
 /// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node; never one a person confirmed stopped.
@@ -75,7 +80,7 @@ async fn lost_writers(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
     nodes: &BTreeSet<String>,
-) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
+) -> Result<(ControlTransaction, Vec<(Takeover, DateTime<Utc>)>), ControlError> {
     let (transaction, mut left) = left_running(transaction, (run_id, target), nodes).await?;
     let (transaction, ended) =
         recorded(transaction, left.keys().copied(), &UNREPORTED_END_KEYS).await?;
@@ -86,17 +91,21 @@ async fn lost_writers(
     )
     .await?;
     left.retain(|previous, _| ended.contains(previous) && !confirmed.contains(previous));
-    let mut found: Vec<Takeover> = Vec::with_capacity(left.len());
+    let mut found: Vec<(Takeover, DateTime<Utc>)> = Vec::with_capacity(left.len());
     for (previous, node_keys) in left {
         let owner: StatementOwner;
         (transaction, owner) = statement_owner(transaction, previous).await?;
-        found.push(Takeover {
-            run_id: previous,
-            node_keys,
-            clears_at: owner.clears_at(limit)?,
-            warehouse_user: owner.user,
-            untagged_statements: owner.untagged,
-        });
+        let (lost_at, clears_at) = owner.lost_and_clears_at(limit)?;
+        found.push((
+            Takeover {
+                run_id: previous,
+                node_keys,
+                clears_at,
+                warehouse_user: owner.user,
+                untagged_statements: owner.untagged,
+            },
+            lost_at,
+        ));
     }
     Ok((transaction, found))
 }
@@ -125,40 +134,87 @@ pub(crate) async fn lost_run_blocks(
         lost_writers(transaction, (run_id, target, limit), &failed).await?;
     let blocked_by: Vec<LostRunBlock> = writers
         .into_iter()
-        .filter(|writer| writer.clears_at > now)
-        .map(|writer| LostRunBlock {
+        .filter(|(writer, _)| writer.clears_at > now)
+        .map(|(writer, lost_at)| LostRunBlock {
             run_id: writer.run_id,
             node_keys: writer.node_keys,
+            lost_at,
             clears_at: writer.clears_at,
+            warehouse_user: writer.warehouse_user,
         })
         .collect();
-    let (transaction, ended) =
-        recorded(transaction, std::iter::once(run_id), &UNREPORTED_END_KEYS).await?;
-    let (mut transaction, confirmed) = recorded(
-        transaction,
-        std::iter::once(run_id),
-        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
-    )
-    .await?;
-    let mut blocking: Option<LostRunBlock> = None;
-    if ended.contains(&run_id) && !confirmed.contains(&run_id) {
-        let (node_keys, owner);
-        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
-        (transaction, owner) = statement_owner(transaction, run_id).await?;
-        let clears_at = owner.clears_at(limit)?;
-        blocking = (!node_keys.is_empty() && clears_at > now).then_some(LostRunBlock {
-            run_id,
-            node_keys,
-            clears_at,
-        });
-    }
+    let (transaction, mut blocking) =
+        still_blocking(transaction, (std::iter::once(run_id), target, limit)).await?;
     Ok((
         transaction,
         LostRunBlocks {
             blocked_by,
-            blocking,
+            blocking: blocking.pop(),
         },
     ))
+}
+
+/// Every lost run on `target` in location `location_id` whose block has not cleared, the oldest loss first.
+pub(crate) async fn target_lost_run_blocks(
+    transaction: ControlTransaction,
+    (location_id, target, limit): (Uuid, &str, StaleClaimTimeout),
+) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT run_id FROM sqb_runs WHERE location_id=$1 AND target=$2 \
+         AND ended_at IS NOT NULL AND status IN ('failed', 'cancelled')",
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+        ],
+    )
+    .await?;
+    let runs: Vec<Uuid> = rows
+        .iter()
+        .filter_map(|row| row.get("run_id")?.as_str())
+        .map(Uuid::parse_str)
+        .collect::<Result<_, _>>()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, mut blocks) =
+        still_blocking(transaction, (runs.into_iter(), target, limit)).await?;
+    blocks.sort_by_key(|block| (block.lost_at, block.run_id));
+    Ok((transaction, blocks))
+}
+
+/// Those of `runs` on `target` the scheduler ended as lost, never confirmed stopped, that still block nodes whose block has not cleared, each with those nodes.
+async fn still_blocking(
+    transaction: ControlTransaction,
+    (runs, target, limit): (impl Iterator<Item = Uuid>, &str, StaleClaimTimeout),
+) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {
+    let now = transaction.now;
+    let (transaction, ended) = recorded(transaction, runs, &UNREPORTED_END_KEYS).await?;
+    let (mut transaction, confirmed) = recorded(
+        transaction,
+        ended.iter().copied(),
+        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
+    )
+    .await?;
+    let mut blocks: Vec<LostRunBlock> = Vec::new();
+    for run_id in ended.difference(&confirmed).copied() {
+        let owner;
+        (transaction, owner) = statement_owner(transaction, run_id).await?;
+        let (lost_at, clears_at) = owner.lost_and_clears_at(limit)?;
+        if clears_at <= now {
+            continue;
+        }
+        let node_keys;
+        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
+        if !node_keys.is_empty() {
+            blocks.push(LostRunBlock {
+                run_id,
+                node_keys,
+                lost_at,
+                clears_at,
+                warehouse_user: owner.user,
+            });
+        }
+    }
+    Ok((transaction, blocks))
 }
 
 /// Those of `nodes` the run has not started, including any it has yet to plan.
@@ -314,12 +370,18 @@ struct StatementOwner {
 }
 
 impl StatementOwner {
-    /// When its block clears by itself under `limit`.
-    fn clears_at(&self, limit: StaleClaimTimeout) -> Result<DateTime<Utc>, ControlError> {
+    /// When the scheduler ended the run, and when its block clears by itself under `limit`.
+    fn lost_and_clears_at(
+        &self,
+        limit: StaleClaimTimeout,
+    ) -> Result<(DateTime<Utc>, DateTime<Utc>), ControlError> {
         let ended_at = self
             .ended_at
             .ok_or_else(|| ControlError::Invalid("a lost run has no end time".into()))?;
-        Ok(block_clears_at(ended_at, self.warehouse_deadline, limit))
+        Ok((
+            ended_at,
+            block_clears_at(ended_at, self.warehouse_deadline, limit),
+        ))
     }
 }
 

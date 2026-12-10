@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.statement_counts.helpers i
 )
 
 _BUDGETED_PREFIXES: tuple[str, ...] = (
+    "COMMENT",
     "DROP ",
     "SELECT COUNT ",
     "INFORMATION_SCHEMA ",
@@ -32,7 +33,10 @@ _BUDGETED_PREFIXES: tuple[str, ...] = (
     "INSERT _sqlbuild_fingerprints",
 )
 _FIRST_BUILD: dict[str, int] = {
-    "CATALOG PRAGMA_TABLE_INFO": 3,
+    # The microbatch model's comment commits its new table, so later batches reuse its column read.
+    "CATALOG PRAGMA_TABLE_INFO": 2,
+    # Each model's description, written to the relation it creates.
+    "COMMENT": 6,
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
     "DROP TABLE delta": 1,
     "DROP TABLE relation": 2,
@@ -49,6 +53,9 @@ _FIRST_BUILD: dict[str, int] = {
 _UNCHANGED_BUILD: dict[str, int] = {
     "CATALOG DUCKDB_VIEWS": 1,
     "CATALOG PRAGMA_TABLE_INFO": 8,
+    # The table and view are created again, so they carry their descriptions again; the
+    # incremental and microbatch models keep theirs.
+    "COMMENT": 2,
     # Every model rebuilt unchanged records its build in one write at the end of the build.
     "CREATE TABLE IF NOT EXISTS _sqlbuild_fingerprints": 1,
     "DROP TABLE delta": 4,

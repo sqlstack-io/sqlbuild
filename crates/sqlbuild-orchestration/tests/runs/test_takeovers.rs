@@ -11,6 +11,7 @@ use crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
+use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::request;
@@ -108,7 +109,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
                 return;
             };
             let store = &fixture.store;
-            let (lease, scope) = setup(store).await;
+            let (lease, scope, roles) = role_setup(store).await;
             let first = start_run(
                 store,
                 &lease,
@@ -118,6 +119,28 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             started_orders(store, &first).await;
             end(store, (&lease, &first), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
+            let claims_tab: Vec<(uuid::Uuid, BTreeSet<String>)> =
+                read_person_target_lost_run_blocks(
+                    store,
+                    (&roles.context, administrator(&roles)),
+                    (scope.0, "development"),
+                    (DefaultRole::None, StaleClaimTimeout::default()),
+                )
+                .await
+                .expect("target read")
+                .into_iter()
+                .map(|block| (block.run_id, block.node_keys))
+                .collect();
+            assert_eq!(
+                claims_tab,
+                test_case
+                    .expected_takeover
+                    .map(|_| (first.request.run_id, BTreeSet::from(["orders".to_owned()])))
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                "{}: the target's claims list the run exactly when a later run takes it over",
+                test_case.description
+            );
             let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
             let execution = run_execution(
                 store,
@@ -291,7 +314,7 @@ fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_th
                 return;
             };
             let store = &fixture.store;
-            let (lease, scope) = setup(store).await;
+            let (lease, scope, roles) = role_setup(store).await;
             let lost = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             started_orders(store, &lost).await;
             let deadline = test_case
@@ -299,8 +322,19 @@ fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_th
                 .map(|seconds| Utc::now() + Duration::seconds(seconds));
             warehouse_deadline(store, &lost, deadline).await;
             end(store, (&lease, &lost), lost_worker).await;
-            let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
             let limit = StaleClaimTimeout::parse(test_case.stale_claim_timeout).expect("limit");
+            let claims_tab: Vec<uuid::Uuid> = read_person_target_lost_run_blocks(
+                store,
+                (&roles.context, administrator(&roles)),
+                (scope.0, "development"),
+                (DefaultRole::None, limit),
+            )
+            .await
+            .expect("target read")
+            .into_iter()
+            .map(|block| block.run_id)
+            .collect();
+            let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
             let execution = run_execution(store, (later.request.run_id, later.claim_id), limit)
                 .await
                 .expect("execution")
@@ -309,6 +343,16 @@ fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_th
             let anchor = deadline
                 .filter(|_| test_case.expected_from_deadline)
                 .unwrap_or(ended);
+            assert_eq!(
+                claims_tab,
+                (anchor + Duration::seconds(test_case.expected_seconds_after) > Utc::now())
+                    .then_some(lost.request.run_id)
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                "{:?}: {}: the target's claims list the run until its block clears",
+                test_case.backend,
+                test_case.description
+            );
             assert_eq!(
                 execution
                     .takeovers
@@ -481,6 +525,14 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     (DefaultRole::None, StaleClaimTimeout::default()),
                 )
             };
+            let target_blocks = || {
+                read_person_target_lost_run_blocks(
+                    store,
+                    (&roles.context, administrator(&roles)),
+                    (scope.0, "development"),
+                    (DefaultRole::None, StaleClaimTimeout::default()),
+                )
+            };
             let before = (
                 blocks(lost.request.run_id)
                     .await
@@ -490,6 +542,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .await
                     .expect("read")
                     .expect("run"),
+                target_blocks().await.expect("target read"),
             );
             let confirm = ConfirmStoppedRequest {
                 reason: "The warehouse console shows no queries for ETL".into(),
@@ -523,11 +576,13 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                 .iter()
                 .map(|node| (*node).to_owned())
                 .collect();
+            let lost_at = ended_at(store, lost.request.run_id).await;
             let block = LostRunBlock {
                 run_id: lost.request.run_id,
                 node_keys: cleared.clone(),
-                clears_at: ended_at(store, lost.request.run_id).await
-                    + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+                lost_at,
+                clears_at: lost_at + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+                warehouse_user: Some("ETL".into()),
             };
             let after = (
                 blocks(lost.request.run_id)
@@ -538,6 +593,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .await
                     .expect("read")
                     .expect("run"),
+                target_blocks().await.expect("target read"),
             );
             assert_eq!(
                 (before, after),
@@ -548,13 +604,18 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                             blocking: Some(block.clone())
                         },
                         LostRunBlocks {
-                            blocked_by: vec![block],
+                            blocked_by: vec![block.clone()],
                             blocking: None
                         },
+                        vec![block],
                     ),
-                    (LostRunBlocks::default(), LostRunBlocks::default()),
+                    (
+                        LostRunBlocks::default(),
+                        LostRunBlocks::default(),
+                        Vec::new()
+                    ),
                 ),
-                "{:?}: {}: the lost run's page and the run it failed both offer the block until it is confirmed",
+                "{:?}: {}: the lost run's page, the run it failed and the target's claims all offer the block until it is confirmed",
                 test_case.backend,
                 test_case.description
             );

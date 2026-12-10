@@ -1,5 +1,6 @@
 //! What the members of one group plan share.
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,4 +18,6 @@ pub(crate) struct JobGroupShared {
     pub(crate) job_resolutions: Vec<(Uuid, PythonSelectionGraph, Rc<RefCell<JobResolutions>>)>,
     /// Each project's attached-audit gate and hook-read edges, by its lineage graph.
     pub(crate) gate_edges: Vec<(Uuid, Rc<ExecutionGates>)>,
+    /// Other shared work, each a Rust value holding what identifies it, never a Python object.
+    pub(crate) held: Vec<Rc<dyn Any>>,
 }

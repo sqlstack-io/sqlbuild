@@ -11,6 +11,7 @@ use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};
+use crate::runs::_helpers::lifecycle::narrowing;
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
     NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
@@ -424,17 +425,21 @@ pub struct RunRecord {
     pub ignored_audit_failures: u32,
     pub last_event_storage_id: i64,
     /// How a person narrowed this run of a job, or the run it reruns, as typed; `None` when it runs the whole job.
+    #[serde(default, deserialize_with = "narrowing::frozen_narrowing")]
+    pub narrowing: Option<RunNarrowing>,
+    /// The build-wide settings the run applies, its own then those its pinned jobs give, such as a job's warehouse; empty when it sets none.
     #[serde(
         default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_narrowing"
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "narrowing::frozen_settings"
     )]
-    pub narrowing: Option<RunNarrowing>,
+    pub settings: BTreeMap<String, serde_json::Value>,
     /// The cursor window a backfill processes; `None` for every other run.
     #[serde(
         default,
         alias = "backfill_window",
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_window"
+        deserialize_with = "narrowing::frozen_window"
     )]
     pub window: Option<RunWindow>,
     /// Set only when listing the queue: where the run stands and what it waits on.
@@ -444,21 +449,18 @@ pub struct RunRecord {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_member_attempt"
+        deserialize_with = "narrowing::frozen_member_attempt"
     )]
     pub member_attempt: Option<u8>,
     /// An ad-hoc run's command as the person typed it, as argument tokens after `sqb`; absent for every other run.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::authored_command"
+        deserialize_with = "narrowing::authored_command"
     )]
     pub command: Option<Vec<String>>,
     /// What the run does: a build, or a clone or janitor that copies or cleans up each object as a node.
-    #[serde(
-        default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_work"
-    )]
+    #[serde(default, deserialize_with = "narrowing::frozen_work")]
     pub work: RunWork,
     /// Each node a claimed run waits to write while another run holds it; empty when it waits for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -467,10 +469,7 @@ pub struct RunRecord {
     #[serde(default)]
     pub version_policy: Option<VersionPolicy>,
     /// A group member's inputs built earlier in its group run on an older version that has changed since; empty when there are none.
-    #[serde(
-        default,
-        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_stale_reads"
-    )]
+    #[serde(default, deserialize_with = "narrowing::frozen_stale_reads")]
     pub stale_reads: Vec<StaleRead>,
     /// A group run's: each published version a member passed over as it started, by generation; empty for every other run.
     #[serde(default)]

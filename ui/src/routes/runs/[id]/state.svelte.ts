@@ -209,7 +209,7 @@ export function createRunDetailState(runId: string) {
 	// The header's figures, the Errors chip and the Pick chips only add their words to it or take them out;
 	// what is shown, what is pressed and the "Showing …" line are read back from it.
 	let logQuery = $state<string>(remembered('logQuery', ''));
-	/** A group run's header figure narrows its tree, timeline and graph to one state, as well as the log. */
+	/** A header figure narrows the run's tree, and a group run's graph, to one state, as well as the log. */
 	let treeFilter = $state<RowState | null>(remembered('treeFilter', null));
 	/** On a group run, the member job whose detail is open above the log. */
 	let memberRun = $state<string | null>(remembered('memberRun', null));

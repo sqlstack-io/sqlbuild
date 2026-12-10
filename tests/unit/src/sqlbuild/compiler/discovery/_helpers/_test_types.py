@@ -1012,3 +1012,12 @@ class TargetConcurrencyConfigTestCase:
     expected_concurrency: int | None = None
     expected_error_fragment: str = ""
     expected_error_code: str = "D001"
+
+
+@dataclass(frozen=True)
+class WarehouseCommentsConfigTestCase:
+    """One project's `[settings] warehouse_comments` and the value it loads as."""
+
+    description: str
+    settings_lines: str
+    expected_warehouse_comments: bool
