@@ -535,7 +535,7 @@ pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
     harness.docker.lock().expect("container API state").running = false;
 }
 
-/// While the container API holds the answer to the worker's start, the worker runs its whole run; the API then answers.
+/// While the container API holds the answer to the worker's start, the worker runs its whole run; the API then answers, and the scheduler polls a few times more.
 pub(crate) fn finish_before_start_answers(harness: &LaunchHarness) {
     finish_launched_run(harness);
     harness
@@ -544,6 +544,7 @@ pub(crate) fn finish_before_start_answers(harness: &LaunchHarness) {
         .expect("container API state")
         .start_gate
         .add_permits(1);
+    std::thread::sleep(Duration::from_secs(3));
 }
 
 /// Once the launch waits for the container API, a person cancels the run.

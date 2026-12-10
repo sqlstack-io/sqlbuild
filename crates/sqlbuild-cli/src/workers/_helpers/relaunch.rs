@@ -12,6 +12,7 @@ use sqlbuild_orchestration::runs::models::{
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
+use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end, terminal};
 use crate::workers::models::{
@@ -19,7 +20,7 @@ use crate::workers::models::{
 };
 
 impl ClaimedWorker {
-    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and the record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
+    /// After a launch the container API didn't answer: wait out the next back-off and record it, or end the run once `retry` allows no more attempts; whether the run ended. A start whose answer was lost may have started the container anyway, so a run past launching, even one that passed it between the check and a record such a run refuses, goes to monitoring, and an ending run's container is stopped before its claims are released.
     pub(in crate::workers) async fn wait_to_launch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -53,7 +54,7 @@ impl ClaimedWorker {
             if let Some(child) = self.child.as_mut() {
                 drop(child.kill().await);
             }
-            publish_end(
+            if let Err(error) = publish_end(
                 (store, lease, &self.claim),
                 None,
                 (
@@ -66,7 +67,14 @@ impl ClaimedWorker {
                     },
                 ),
             )
-            .await?;
+            .await
+            {
+                if !refused_as(store, run_id, &error, past_launch).await? {
+                    return Err(error);
+                }
+                self.hand_over();
+                return Ok(false);
+            }
             self.relaunch = None;
             drop(writeln!(
                 std::io::stderr().lock(),
@@ -96,9 +104,7 @@ impl ClaimedWorker {
         )
         .await
         {
-            if !matches!(error, ControlError::Invalid(_))
-                || !past_launch(observe_run(store, run_id).await?.status)
-            {
+            if !refused_as(store, run_id, &error, past_launch).await? {
                 return Err(error);
             }
             self.hand_over();
@@ -111,6 +117,17 @@ impl ClaimedWorker {
         self.relaunch = None;
         self.relaunched_at = Some(Instant::now());
     }
+}
+
+/// Whether the store refused a change to run `run_id` because the run moved on meanwhile, as `moved_on` judges its status now: a worker that started or finished while the scheduler decided.
+async fn refused_as(
+    store: &ControlStore,
+    run_id: Uuid,
+    error: &ControlError,
+    moved_on: fn(RunStatus) -> bool,
+) -> Result<bool, ControlError> {
+    Ok(matches!(error, ControlError::Invalid(_))
+        && moved_on(observe_run(store, run_id).await?.status))
 }
 
 /// Only the worker's container moves a run past launching, by starting it and then ending it, so such a run's container ran; a cancel can end it too, and monitoring then finds no container.
@@ -166,7 +183,7 @@ impl Workers {
             return Ok(true);
         }
         if state.cancel_requested_at.is_some() {
-            publish_end(
+            if let Err(error) = publish_end(
                 (store, lease, &worker.claim),
                 None,
                 (
@@ -179,7 +196,11 @@ impl Workers {
                     },
                 ),
             )
-            .await?;
+            .await
+                && !refused_as(store, worker.claim.request.run_id, &error, terminal).await?
+            {
+                return Err(error);
+            }
             worker.relaunch = None;
             return Ok(true);
         }
