@@ -360,6 +360,13 @@ class IntegrationColumnsTestCase:
 
 
 @dataclass(frozen=True)
+class LatestInvocationTestCase:
+    description: str
+    invocation_id: str
+    expected_scheduler_note: bool
+
+
+@dataclass(frozen=True)
 class InvocationPrefixTestCase:
     description: str
     prefix_length: int
