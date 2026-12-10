@@ -27,7 +27,7 @@ class LostRunStatements:
         """The warehouse user the target connects as; `None` when the adapter can't say."""
 
         with self._connection() as connection:
-            return self._user(connection)
+            return self._adapter._warehouse_user(connection=connection)
 
     def cancel(self, *, run_id: str, principal: str | None, untagged_statements: int) -> str | None:
         """Why run `run_id`'s statements couldn't be confirmed stopped; `None` once they are."""
@@ -57,13 +57,3 @@ class LostRunStatements:
             yield connection
         finally:
             self._adapter.close(connection)
-
-    def _user(self, connection: Any) -> str | None:
-        expression: str | None = self._adapter.render_current_warehouse_user()
-        rows: tuple[tuple[object, ...], ...] = (
-            self._adapter.query(connection=connection, sql=f"SELECT {expression}", limit=1).rows
-            if expression is not None
-            else ()
-        )
-        user: object | None = next(iter(rows), (None,))[0]
-        return None if user is None else str(user)

@@ -1,7 +1,8 @@
 //! What a worker session shares with its heartbeat thread.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
@@ -12,3 +13,10 @@ pub type WaitingNodes = Mutex<BTreeSet<String>>;
 
 /// Each lost run whose statements may still write nodes this run holds, by run ID.
 pub type KnownTakeovers = Mutex<BTreeMap<Uuid, Takeover>>;
+
+/// What the session shares with its heartbeat thread: whether it is cancelled, its waits and takeovers, and whether control is lost.
+pub type SessionSignals = (
+    Arc<AtomicBool>,
+    (Arc<WaitingNodes>, Arc<KnownTakeovers>),
+    Arc<AtomicBool>,
+);

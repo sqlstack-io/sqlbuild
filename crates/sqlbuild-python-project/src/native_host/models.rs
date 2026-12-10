@@ -16,7 +16,7 @@ use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::{PyAnyMethods as _, PyDict, PyDictMethods, PyString};
+use pyo3::types::{PyDict, PyDictMethods, PyString};
 use sqlbuild_core::constants::RUNS_TABLE_NAME;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_orchestration::declarations::models::TriggerDefinition;

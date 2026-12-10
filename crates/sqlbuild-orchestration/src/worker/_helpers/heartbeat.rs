@@ -9,16 +9,12 @@ use crate::worker::_helpers::session::observe;
 use crate::worker::constants::HEARTBEAT_INTERVAL;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
-use crate::worker::types::{KnownTakeovers, WaitingNodes};
+use crate::worker::types::SessionSignals;
 
 /// Heartbeat every interval. Once none has reached the server for `grace`, mark control lost and cancel the session, so the build cancels its statements and starts nothing more before the server's silence limit.
 async fn heartbeat_loop(
     client: WorkerClient,
-    (cancelled, (waiting, takeovers), lost): (
-        Arc<AtomicBool>,
-        (Arc<WaitingNodes>, Arc<KnownTakeovers>),
-        Arc<AtomicBool>,
-    ),
+    (cancelled, (waiting, takeovers), lost): SessionSignals,
     (mut stop, grace): (tokio::sync::watch::Receiver<bool>, Duration),
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
@@ -71,7 +67,7 @@ pub(crate) async fn start_session(
             .collect(),
     ));
     let control_lost = Arc::new(AtomicBool::new(false));
-    let signal = (
+    let signal: SessionSignals = (
         Arc::clone(&cancelled),
         (Arc::clone(&waiting_nodes), Arc::clone(&takeovers)),
         Arc::clone(&control_lost),
