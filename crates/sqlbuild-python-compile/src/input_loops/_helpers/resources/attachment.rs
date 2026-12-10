@@ -7,6 +7,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
 use pyo3::{IntoPyObjectExt, pyfunction};
+use sqlbuild_analysis::resource_diagnostics::main::limits_comment_length::limits_comment_length;
 use sqlbuild_attachments::audits::constants::BUILTIN_AUDITS;
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost, UserCodeHost};
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -598,7 +599,7 @@ pub(crate) fn diagnostic_settings<'py>(
     Ok(settings)
 }
 
-/// The project's adapter when builds write descriptions as warehouse comments, else `None`.
+/// The project's adapter when builds write descriptions as warehouse comments it limits in length, else `None`.
 fn comment_adapter<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let project_config: Bound<'py, PyAny> = native_field(discovered, "project_config")?;
     let writes: bool = native_field(
@@ -609,7 +610,17 @@ fn comment_adapter<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     if !writes {
         return Ok(discovered.py().None().into_bound(discovered.py()));
     }
-    resolve_effective_adapter_name(&project_config, &native_field(discovered, "local_config")?)
+    let adapter: Bound<'py, PyAny> = resolve_effective_adapter_name(
+        &project_config,
+        &native_field(discovered, "local_config")?,
+    )?;
+    if adapter
+        .extract::<Option<String>>()?
+        .is_some_and(|name| limits_comment_length(&name))
+    {
+        return Ok(adapter);
+    }
+    Ok(discovered.py().None().into_bound(discovered.py()))
 }
 
 /// The project's `max_description_lines` and `line_width` as `sqb format` resolves them, else the defaults.

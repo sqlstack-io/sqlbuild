@@ -179,12 +179,12 @@ impl<'py> Diagnostics<'_, 'py> {
 }
 
 impl<'py> Diagnostics<'_, 'py> {
-    /// C263 for each description of `(kind, name)` and its `columns` the warehouse would refuse as a comment.
+    /// C263 for each description of `(kind, name)` and its lazily read `columns` the warehouse would refuse as a comment.
     fn comment_lengths(
         &self,
         (kind, name, resource_type): (&str, &str, &str),
         description: Option<&str>,
-        columns: Option<Bound<'py, PyAny>>,
+        columns: impl FnOnce() -> PyResult<Option<Bound<'py, PyAny>>>,
         location: impl Fn() -> PyResult<Bound<'py, PyAny>>,
     ) -> PyResult<Vec<Bound<'py, PyAny>>> {
         let Some(adapter) = self.settings.comment_adapter.as_deref() else {
@@ -194,7 +194,7 @@ impl<'py> Diagnostics<'_, 'py> {
         if let Some(text) = description {
             texts.push((None, text.to_owned()));
         }
-        if let Some(columns) = columns {
+        if let Some(columns) = columns()? {
             for column in columns.try_iter()? {
                 let column: Bound<'py, PyAny> = column?;
                 let text: Option<String> = native_field(&column, "description")?.extract()?;
@@ -346,9 +346,11 @@ fn missing_descriptions<'py>(
             || diagnostics.header_location(&path, contents),
             &help,
         )?);
-        let columns: Option<Bound<'py, PyAny>> = match &record.schema {
-            Some(schema) => Some(schema.host.columns.project(py)?.into_any()),
-            None => None,
+        let columns = || -> PyResult<Option<Bound<'py, PyAny>>> {
+            Ok(match &record.schema {
+                Some(schema) => Some(schema.host.columns.project(py)?.into_any()),
+                None => None,
+            })
         };
         found.extend(
             diagnostics
@@ -414,7 +416,7 @@ fn missing_descriptions<'py>(
                 .comment_lengths(
                     ("seed", &name, "seed"),
                     description.as_deref(),
-                    Some(native_field(entry, "columns")?),
+                    || Ok(Some(native_field(entry, "columns")?)),
                     || diagnostics.yaml_location(&path, contents, &name),
                 )?
                 .into_iter()

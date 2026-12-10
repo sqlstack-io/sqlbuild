@@ -1,8 +1,9 @@
 //! The message of a description too long for the warehouse to keep as a comment.
 
 use crate::resource_diagnostics::constants::{
-    BIGQUERY_ADAPTER, BIGQUERY_COLUMN_DESCRIPTION_CHARACTERS, BIGQUERY_TABLE_DESCRIPTION_CHARACTERS,
+    BIGQUERY_COLUMN_DESCRIPTION_CHARACTERS, BIGQUERY_TABLE_DESCRIPTION_CHARACTERS,
 };
+use crate::resource_diagnostics::main::limits_comment_length::limits_comment_length;
 
 /// Why `adapter` would refuse `text` as the comment of `(kind, name)` or its `column`; BigQuery's limits count characters.
 #[must_use]
@@ -12,7 +13,7 @@ pub fn comment_too_long(
     column: Option<&str>,
     text: &str,
 ) -> Option<String> {
-    if adapter != Some(BIGQUERY_ADAPTER) {
+    if !adapter.is_some_and(limits_comment_length) {
         return None;
     }
     let (limit, of) = match column {

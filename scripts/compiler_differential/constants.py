@@ -603,6 +603,7 @@ _FOLDED_INTO_P001: str = (
 )
 DISCOVERY_UNREACHABLE_CODES: dict[str, str] = {}
 RENDER_UNREACHABLE_CODES: dict[str, str] = {
+    "C263": "only a BigQuery project raises it, and every corpus project compiles for DuckDB",
     "S001": _SCOPE_QUERY_ONLY,
     "S002": _SCOPE_QUERY_ONLY,
     "S003": _FOLDED_INTO_P001,

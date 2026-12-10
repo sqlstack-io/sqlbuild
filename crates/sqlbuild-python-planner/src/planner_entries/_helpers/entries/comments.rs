@@ -5,8 +5,9 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyTuple};
 use serde_json::{Value, json};
 use sqlbuild_analysis::analysis_route::main::stored_column_name::stored_column_name;
-use sqlbuild_analysis::planner_changes::main::recorded_comments_hash::recorded_comments_hash;
-use sqlbuild_analysis::planner_changes::main::with_comments_hash::with_comments_hash;
+use sqlbuild_analysis::planner_changes::main::recorded_metadata_hash::recorded_metadata_hash;
+use sqlbuild_analysis::planner_changes::main::with_metadata_hash::with_metadata_hash;
+use sqlbuild_core::fingerprint_identity::constants::COMMENTS_METADATA_KEY;
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_sqltext::resolution::main::unquoted_column_name::unquoted_column_name;
@@ -74,11 +75,12 @@ pub(crate) fn planned_comments<'py>(
         .extract::<String>()?
         == RENAMED_CHANGE_KIND;
     let changed: bool = previous.is_some()
-        && (recorded_comments_hash(previous.as_deref()) != hash || handed_over && hash.is_some());
+        && (recorded_metadata_hash(previous.as_deref(), COMMENTS_METADATA_KEY) != hash
+            || handed_over && hash.is_some());
     let metadata: Bound<'py, PyAny> = match &hash {
         Some(hash) => PyString::new(
             py,
-            &with_comments_hash(&metadata.extract::<String>()?, hash),
+            &with_metadata_hash(&metadata.extract::<String>()?, COMMENTS_METADATA_KEY, hash),
         )
         .into_any(),
         None => metadata,
