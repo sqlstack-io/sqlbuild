@@ -39,6 +39,16 @@ export function largeProjectNodes(template: CatalogNode): CatalogNode[] {
 			if (folder === 'finance') nodes.find((n) => n.key === staging[0])!.upstream.push(marts.get('orders')![0]);
 		});
 	});
+	// Folders that read each other, as real projects' do: Python models read the sources marts, a seeds
+	// model reads a Python one, and a sources model reads a seeds mart, so python, sources and seeds form
+	// one loop of folders while every node still reads only nodes before it.
+	const [sources, seeds] = [marts.get('sources')!, marts.get('seeds')!];
+	const python = ['scores', 'forecast', 'clusters', 'scores_daily', 'forecast_weekly', 'clusters_labelled'].map((noun) => `python__${noun}`);
+	python.forEach((key, i) => nodes.push({ ...template, key, group: 'python', path: `sql/models/python/${key}.py`, upstream: [i < 3 ? sources[i] : python[i - 3]], description: 'Python model' }));
+	const node = (key: string) => nodes.find((n) => n.key === key)!;
+	node(`seeds__stg__${NOUNS[10]}`).upstream.push(python[5]);
+	node(`sources__stg__${NOUNS[13]}`).upstream.push(seeds[0]);
+	node(`customers__stg__${NOUNS[0]}`).upstream.push(python[4]);
 	return nodes;
 }
 

@@ -410,7 +410,7 @@
 			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
 			const on = !!l && l.edges.has(e.id);
 			const dim = (!!l && !on) || (filteredOut.has(e.source) && filteredOut.has(e.target));
-			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral');
+			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', !!(e.data as { loop?: string } | undefined)?.loop);
 			const animated = on && selectedIds.size > 0;
 			if (e.style !== style || e.animated !== animated) edgesChanged = true;
 			return { ...e, style, animated };

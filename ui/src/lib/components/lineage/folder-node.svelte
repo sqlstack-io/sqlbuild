@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
 	import FolderIcon from '@lucide/svelte/icons/folder';
+	import FoldersIcon from '@lucide/svelte/icons/folders';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import type { GroupCard } from '$lib/lineage/catalog-graph';
@@ -10,7 +11,7 @@
 	import { FOLDER_STATUS_ROOM } from '$lib/lineage/geometry';
 
 	let { id, data }: NodeProps = $props();
-	const d = $derived(data as GroupCard);
+	const d = $derived(data as GroupCard & { loop?: string[] });
 	// Zoomed out, the folder's colour: anything running, as the run tree's rows do, then any failure, then any stale node, then ok.
 	// The status line's counts, most pressing first. When they don't fit in words, each keeps its dot and
 	// number; the card's title still names them all.
@@ -32,10 +33,10 @@
 </script>
 
 <!-- A closed folder; clicking it opens the folder into a box around its folders and nodes. -->
-<div class="group" class:dimmed={d.dimmed} title="Open {d.group}: {plural(d.count, d.noun ?? 'node')}{said && ` (${said})`}">
+<div class="group" class:dimmed={d.dimmed} title="{d.loop ? `${d.loop.join(', ')} read each other. Open to see how` : `Open ${d.group}`}: {plural(d.count, d.noun ?? 'node')}{said && ` (${said})`}">
 	<Handle type="target" position={Position.Left} class="node-handle" />
 	<div class="head">
-		<FolderIcon size={14} strokeWidth={1.75} class="glyph" />
+		{#if d.loop}<FoldersIcon size={14} strokeWidth={1.75} class="glyph" />{:else}<FolderIcon size={14} strokeWidth={1.75} class="glyph" />{/if}
 		<span class="name">{d.label ?? d.group}</span>
 		<span class="count">{d.count}</span>
 		<span class="hit" aria-hidden="true"><ChevronRightIcon size={13} class="glyph" /></span>
