@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
@@ -15,6 +16,8 @@ use crate::platform::main::person_reads::read_person_plan_summary::read_person_p
 use crate::platform::models::{
     LocationWorkRecord, PlanDiffQuery, PlanDiffRead, PlanRows, PlanRowsQuery, PlanSummaryRead,
 };
+use crate::runs::main::requests::cancel_person_plan::cancel_person_plan;
+use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
@@ -44,6 +47,36 @@ pub(crate) async fn request(
         )
         .await?,
     ))
+}
+
+#[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/leave",
+    operation_id = "leavePlan",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)),
+    responses((status = 204, description = "Noted: the unfinished plan is cancelled unless it is read again within 30 seconds; nothing happens for a finished plan or anyone else's"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn leave(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<StatusCode, ApiError> {
+    leave_person_plan(&store, (&context, principal), (location_id, &target, request_id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/cancel",
+    operation_id = "cancelPlan",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)),
+    responses((status = 204, description = "The unfinished plan is cancelled: a waiting plan never runs and a running one stops at its next step; nothing happens for a finished plan or anyone else's"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn cancel(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<StatusCode, ApiError> {
+    cancel_person_plan(&store, (&context, principal), (location_id, &target, request_id)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}",

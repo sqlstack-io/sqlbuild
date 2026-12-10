@@ -110,6 +110,8 @@ use crate::api::_helpers::resources::{
     person_republish::read,
     person_republish::discovered,
     person_plans::request,
+    person_plans::leave,
+    person_plans::cancel,
     person_plans::read,
     person_plans::summary,
     person_plans::rows,

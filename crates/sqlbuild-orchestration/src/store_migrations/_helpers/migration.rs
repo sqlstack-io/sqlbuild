@@ -149,6 +149,12 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         postgres: include_str!("../sql/0023_recall_server_run.postgres.sql"),
         step: Some(recreate_recall_views),
     },
+    StoreMigration {
+        name: "plan_polls",
+        sqlite: include_str!("../sql/0024_plan_polls.sqlite.sql"),
+        postgres: include_str!("../sql/0024_plan_polls.postgres.sql"),
+        step: None,
+    },
 ];
 
 /// The schema version a store created by this build has.

@@ -983,3 +983,18 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the location's health names the refusal it received, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_shown: bool,
 }
+
+/// One way a plan's requester stops waiting for it, or keeps waiting, and whether the server cancels it.
+pub(crate) struct PlanAbandonTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether the location has taken the plan before its requester stops waiting.
+    pub(crate) claimed: bool,
+    /// Seconds since the plan was last read, or `None` for a plan never read, which counts from its request.
+    pub(crate) read_seconds_ago: Option<i64>,
+    /// Seconds since the requester said they left the plan's page, if they did.
+    pub(crate) left_seconds_ago: Option<i64>,
+    /// Whether the requester reads the plan again after the times above.
+    pub(crate) read_again: bool,
+    pub(crate) expected_cancelled: bool,
+}

@@ -114,11 +114,20 @@ pub(in crate::runs) async fn request_plan_in(
         .iter()
         .find(|(stored, current)| *current && follows(stored, request))
     {
+        // Asking again is waiting for it again: the plan counts as read, and an earlier notice of leaving its page lapses.
+        let request_id = followed.record.request_json.request_id;
+        let now = transaction.now;
+        let (transaction, _) = query(
+            transaction,
+            "UPDATE sqb_location_work SET last_polled_at=$2, left_at=NULL WHERE request_id=$1",
+            vec![Parameter::Id(request_id), Parameter::Time(now)],
+        )
+        .await?;
         return Ok((
             transaction,
             PlanAccepted {
                 applied: false,
-                request_id: followed.record.request_json.request_id,
+                request_id,
             },
         ));
     }
@@ -228,4 +237,38 @@ fn follows(stored: &StoredLocationWork, request: &PlanRequest) -> bool {
     matches!(&stored.record.request_json.work,
         LocationWork::Plan { command, fresh, job, .. }
             if *command == request.command && *job == request.job && (*fresh || !request.fresh))
+}
+
+/// The unfinished plan `request_id` on the target, by request and session, when the person `credentials` names asked for it and may still list the target; anyone else's plan reads as none.
+pub(crate) async fn own_unfinished_plan(
+    transaction: ControlTransaction,
+    credentials: (&AuditContext, Uuid),
+    (location_id, target, request_id): (Uuid, &str, Uuid),
+) -> Result<(ControlTransaction, Option<(Uuid, Option<Uuid>)>), ControlError> {
+    let (transaction, context) = authorize_listing(
+        transaction,
+        credentials,
+        (location_id, target),
+        DefaultRole::None,
+    )
+    .await?;
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT w.session_id FROM sqb_location_work w WHERE w.request_id=$1 AND w.location_id=$2 \
+         AND w.target=$3 AND w.requested_by=$4 AND w.completed_at IS NULL \
+         AND w.request_json->'work'->>'kind'='plan'",
+        vec![
+            Parameter::Id(request_id),
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+            Parameter::Text(context.actor.clone()),
+        ],
+    )
+    .await?;
+    let Some(row) = rows.first() else {
+        return Ok((transaction, None));
+    };
+    let session_id: Option<Uuid> = serde_json::from_value(row["session_id"].clone())
+        .map_err(|error| ControlError::Invalid(format!("invalid work identity: {error}")))?;
+    Ok((transaction, Some((request_id, session_id))))
 }
