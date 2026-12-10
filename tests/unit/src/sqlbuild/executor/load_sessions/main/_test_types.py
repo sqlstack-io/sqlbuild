@@ -35,9 +35,8 @@ class LoadSessionTagsTestCase:
 @dataclass(frozen=True)
 class InPlaceLoadTestCase:
     description: str
-    # The Snowflake connection's `load_method`, with `ENDPOINT` for the stub bucket's URL;
-    # `None` when it has none.
-    load_method: dict[str, str] | None
+    # The Snowflake connection's settings, with `ENDPOINT` for the stub bucket's URL.
+    connection_config: dict[str, object]
     # Text the plan shows, statements sent, and statements never sent.
     expected_plan: tuple[str, ...]
     expected_sent: tuple[str, ...]

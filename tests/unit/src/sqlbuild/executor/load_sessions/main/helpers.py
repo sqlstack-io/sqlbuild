@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import unquote, urlparse
 
 from sqlbuild._native import run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -93,12 +93,13 @@ class RecordingSnowflake:
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         self.execute(connection=connection, sql=sql)
-        if "RESULT_SCAN" in sql:
-            return QueryResult(rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),))
-        return QueryResult()
+        return {True: _LAKE_STAGE_ROWS, False: QueryResult()}["RESULT_SCAN" in sql]
 
     def close(self, connection: Any) -> None:
         pass
+
+
+_LAKE_STAGE_ROWS: QueryResult = QueryResult(rows=(("LAKE_STAGE", "s3://lake-bucket/", ""),))
 
 
 class _Autocommit:
@@ -107,41 +108,34 @@ class _Autocommit:
 
 
 @contextmanager
-def stub_bucket(files: dict[str, str]) -> Iterator[str]:
-    """An S3 endpoint serving `files` (key to text) in any bucket: its URL."""
+def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
+    """An S3 endpoint listing and serving `files` (key to text) in `bucket`: its URL."""
+
+    listed: str = "".join(
+        f"<Contents><Key>{name}</Key><LastModified>2026-01-03T00:00:00.000Z"
+        f'</LastModified><ETag>"{index}"</ETag><Size>{len(text)}</Size></Contents>'
+        for index, (name, text) in enumerate(sorted(files.items()))
+    )
+    replies: dict[str, str] = {f"/{bucket}/{name}": text for name, text in files.items()}
+    replies[f"/{bucket}"] = (
+        f"<ListBucketResult><Name>{bucket}</Name><IsTruncated>false</IsTruncated>"
+        f"{listed}</ListBucketResult>"
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             pass
 
         def do_GET(self) -> None:
-            url = urlparse(self.path)
-            bucket, _, key = unquote(url.path).lstrip("/").partition("/")
-            if not key:
-                prefix: str = parse_qs(url.query).get("prefix", [""])[0]
-                listed: str = "".join(
-                    f"<Contents><Key>{name}</Key><LastModified>2026-01-03T00:00:00.000Z"
-                    f'</LastModified><ETag>"{index}"</ETag><Size>{len(text)}</Size></Contents>'
-                    for index, (name, text) in enumerate(sorted(files.items()))
-                    if name.startswith(prefix)
-                )
-                self._reply(
-                    f"<ListBucketResult><Name>{bucket}</Name><IsTruncated>false</IsTruncated>"
-                    f"{listed}</ListBucketResult>"
-                )
-                return
-            self._reply(files[key])
-
-        def _reply(self, text: str) -> None:
-            body: bytes = text.encode()
+            body: bytes = replies[unquote(urlparse(self.path).path)].encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Last-Modified", "Sat, 03 Jan 2026 00:00:00 GMT")
             self.end_headers()
             self.wfile.write(body)
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread: threading.Thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}"

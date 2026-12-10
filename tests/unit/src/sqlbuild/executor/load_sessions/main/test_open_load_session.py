@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -58,8 +58,6 @@ kind = "s3"
 bucket = "lake-bucket"
 region = "us-east-1"
 endpoint = "{endpoint}"
-access_key_id = "test"
-secret_access_key = "test"
 
 [targets.dev]
 connection = "warehouse"
@@ -261,7 +259,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
         InPlaceLoadTestCase(
             description="an existing stage over the files: the plan shows the in-place route and "
             "Snowflake COPYs them from the stage, with nothing put",
-            load_method=_EXISTING_STAGE,
+            connection_config={"load_method": _EXISTING_STAGE},
             expected_plan=(
                 "route  Snowflake COPYs directly from s3://lake-bucket/src/ "
                 "(nothing through the loader)",
@@ -272,7 +270,7 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
         ),
         InPlaceLoadTestCase(
             description="no load_method: SQLLoad reads the files and puts them on the user stage",
-            load_method=None,
+            connection_config={},
             expected_plan=("2 new of 2 files",),
             expected_sent=(_PUT,),
             expected_unsent=(_FROM_STAGE,),
@@ -281,10 +279,12 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
         InPlaceLoadTestCase(
             description="a stage SQLLoad would create: refused, as a build's session only uses "
             "an existing one",
-            load_method={
-                "type": "external_stage",
-                "url": "s3://lake-bucket/",
-                "storage_integration": "LAKE_INT",
+            connection_config={
+                "load_method": {
+                    "type": "external_stage",
+                    "url": "s3://lake-bucket/",
+                    "storage_integration": "LAKE_INT",
+                }
             },
             expected_plan=(),
             expected_sent=(),
@@ -295,23 +295,20 @@ def test_given_a_build_scope_when_sqlload_loads_then_its_statements_carry_the_bu
     ids=lambda case: case.description,
 )
 def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then_they_take_its_route(
-    test_case: InPlaceLoadTestCase,
+    test_case: InPlaceLoadTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
     adapter: RecordingSnowflake = RecordingSnowflake()
     with stub_bucket(
-        {"src/1.csv": "id,amount\n1,10\n2,20\n", "src/2.csv": "id,amount\n3,30\n"}
+        "lake-bucket", {"src/1.csv": "id,amount\n1,10\n2,20\n", "src/2.csv": "id,amount\n3,30\n"}
     ) as endpoint:
-        load_method: str | None = (
-            None
-            if test_case.load_method is None
-            else json.dumps(test_case.load_method).replace("ENDPOINT", endpoint)
-        )
         sessions: dict[str, dict[str, object]] = load_sessions(
             session="warehouse",
-            adapter=adapter,  # type: ignore[arg-type]
-            connection_config={}
-            if load_method is None
-            else {"load_method": json.loads(load_method)},
+            adapter=cast(BaseAdapter, adapter),
+            connection_config=json.loads(
+                json.dumps(test_case.connection_config).replace("ENDPOINT", endpoint)
+            ),
             base_connection=None,
             database="DB",
         )
@@ -327,13 +324,10 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
             error = str(failure)
 
     plan: str = "\n".join(lines)
-    assert [text for text in test_case.expected_plan if text not in plan] == [], plan
-    assert [
-        text for text in test_case.expected_sent if not any(text in sql for sql in adapter.sent)
-    ] == [], adapter.sent
-    assert [
-        text for text in test_case.expected_unsent if any(text in sql for sql in adapter.sent)
-    ] == [], adapter.sent
+    sent: str = "\n".join(adapter.sent)
+    assert all(text in plan for text in test_case.expected_plan), plan
+    assert all(text in sent for text in test_case.expected_sent), sent
+    assert not any(text in sent for text in test_case.expected_unsent), sent
     assert (test_case.expected_error in error, bool(error)) == (
         True,
         bool(test_case.expected_error),

@@ -20,7 +20,7 @@ def load_sessions(
     base_connection: Any,
     database: str | None,
 ) -> dict[str, dict[str, object]]:
-    """`session` as `run_sqlload_project` takes it: each table SQLLoad loads opens its own, reading files where the connection's `load_method` says."""
+    """`session` as `run_sqlload_project` takes it, with the connection's `load_method`."""
 
     context: Context = copy_context()
 
