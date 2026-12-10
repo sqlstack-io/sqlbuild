@@ -24,10 +24,16 @@ class LostRunStatements:
         self._target: str = target
 
     def user(self) -> str | None:
-        """The warehouse user the target connects as; `None` when the adapter can't say."""
+        """The warehouse user the target connects as; `None` when adapter or warehouse can't say.
 
-        with self._connection() as connection:
-            return self._adapter._warehouse_user(connection=connection)
+        A warehouse that can't be opened here fails the build's own connection, which reports it.
+        """
+
+        try:
+            with self._connection() as connection:
+                return self._adapter._warehouse_user(connection=connection)
+        except Exception:
+            return None
 
     def cancel(self, *, run_id: str, principal: str | None, untagged_statements: int) -> str | None:
         """Why run `run_id`'s statements couldn't be confirmed stopped; `None` once they are."""

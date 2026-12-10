@@ -164,10 +164,7 @@ impl LostStatements {
             &[
                 ("adapter", adapter.clone()),
                 ("discovered_inputs", discovered.clone()),
-                (
-                    "project_dir",
-                    PyString::new(py, &project_dir.to_string_lossy()).into_any(),
-                ),
+                ("project_dir", project_dir.into_pyobject(py)?.into_any()),
                 ("target", PyString::new(py, target).into_any()),
             ],
         )?;
