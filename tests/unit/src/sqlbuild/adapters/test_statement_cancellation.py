@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,7 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.adapters.snowflake.classes.snowflake_connection import _SnowflakeConnection
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
+from sqlbuild.runtime.execution_limits.exceptions import ItemTimeoutError
 from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
     execution_deadline_scope,
 )
@@ -23,8 +26,15 @@ from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_dead
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild.runtime.execution_limits.types import ItemKind
 from tests.unit.src.sqlbuild.adapters._test_types import (
+    BigQueryJobDeadlineTestCase,
     BigQueryQueuedJobTestCase,
+    BigQueryRefusedJobTestCase,
     StatementCancellationTestCase,
+)
+from tests.unit.src.sqlbuild.adapters.bigquery.helpers import (
+    JOB_LIMITS,
+    FakeBigQueryJobClient,
+    run_bigquery_job,
 )
 from tests.unit.src.sqlbuild.adapters.helpers import (
     BLOCKING_SQL,
@@ -242,6 +252,110 @@ def test_given_queued_bigquery_job_when_waiting_then_item_clock_is_stopped(
 
     assert [config.job_timeout_ms for config in client.job_configs] == [None]
     assert running < test_case.expected_maximum_running_seconds
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryJobDeadlineTestCase(
+            description="copy job stops at the build limit",
+            operation="copy",
+            limit="build",
+            layouts_differ=False,
+            expected_timeouts=[1],
+            expected_deleted=(),
+        ),
+        BigQueryJobDeadlineTestCase(
+            description="seed load job stops at the build limit",
+            operation="load",
+            limit="build",
+            layouts_differ=False,
+            expected_timeouts=[1],
+            expected_deleted=(),
+        ),
+        BigQueryJobDeadlineTestCase(
+            description="copy job replacing a differently clustered table drops it first",
+            operation="copy",
+            limit="build",
+            layouts_differ=True,
+            expected_timeouts=[1],
+            expected_deleted=("example-project.marts.orders",),
+        ),
+        BigQueryJobDeadlineTestCase(
+            description="copy job under only an item limit has no timeout",
+            operation="copy",
+            limit="item",
+            layouts_differ=False,
+            expected_timeouts=[None],
+            expected_deleted=(),
+        ),
+        BigQueryJobDeadlineTestCase(
+            description="seed load job without any limit has no timeout",
+            operation="load",
+            limit="none",
+            layouts_differ=False,
+            expected_timeouts=[None],
+            expected_deleted=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_bigquery_build_limit_when_copying_or_loading_then_the_job_times_out_at_it(
+    test_case: BigQueryJobDeadlineTestCase, tmp_path: Path
+) -> None:
+    client: FakeBigQueryJobClient = FakeBigQueryJobClient(layouts_differ=test_case.layouts_differ)
+    seed_path: Path = tmp_path / "orders.csv"
+    _ = seed_path.write_text("order_id\n1\n", encoding="utf-8")
+
+    with JOB_LIMITS[test_case.limit]():
+        run_bigquery_job(
+            operation=test_case.operation,
+            adapter=BigQueryAdapter(),
+            connection=_BigQueryConnection(client=client, location=None),
+            seed_path=seed_path,
+        )
+
+    minutes: list[int | None] = [
+        config.job_timeout_ms and math.ceil(int(config.job_timeout_ms) / 60_000)
+        for config in client.job_configs
+    ]
+    assert (minutes, tuple(client.deleted)) == (
+        test_case.expected_timeouts,
+        test_case.expected_deleted,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryRefusedJobTestCase(description="copy job", operation="copy", layouts_differ=False),
+        BigQueryRefusedJobTestCase(
+            description="copy job onto a differently clustered table keeps the table",
+            operation="copy",
+            layouts_differ=True,
+        ),
+        BigQueryRefusedJobTestCase(
+            description="seed load job", operation="load", layouts_differ=False
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_expired_limit_when_copying_or_loading_then_nothing_is_submitted_or_dropped(
+    test_case: BigQueryRefusedJobTestCase, tmp_path: Path
+) -> None:
+    client: FakeBigQueryJobClient = FakeBigQueryJobClient(layouts_differ=test_case.layouts_differ)
+    seed_path: Path = tmp_path / "orders.csv"
+    _ = seed_path.write_text("order_id\n1\n", encoding="utf-8")
+
+    with JOB_LIMITS["expired item"](), pytest.raises(ItemTimeoutError):
+        run_bigquery_job(
+            operation=test_case.operation,
+            adapter=BigQueryAdapter(),
+            connection=_BigQueryConnection(client=client, location=None),
+            seed_path=seed_path,
+        )
+
+    assert (tuple(client.job_configs), tuple(client.deleted)) == test_case.expected_submitted
 
 
 if __name__ == "__main__":

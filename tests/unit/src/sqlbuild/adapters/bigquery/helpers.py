@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any, cast
@@ -15,6 +16,13 @@ from sqlbuild.adapter.contract.models import (
 from sqlbuild.adapter.contract.types import RetentionScope
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
+from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
+    execution_deadline_scope,
+)
+from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
+from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
+from sqlbuild.runtime.execution_limits.types import ItemKind
 
 USAGE_COLUMNS: tuple[str, ...] = ("object_name", "user_name", "query_count", "last_read_at")
 
@@ -244,20 +252,36 @@ class FakeBigQueryBadRequest(Exception):
 
 
 class FakeBigQueryJobClient(FakeBigQueryClient):
-    """Client double accepting copy and load jobs."""
+    """Client double accepting copy and load jobs, recording each job's config and dropped table.
+
+    With `layouts_differ`, each table is clustered by its own name, so a copy drops its destination.
+    """
+
+    def __init__(self, *, layouts_differ: bool = False) -> None:
+        super().__init__()
+        self.layouts_differ: bool = layouts_differ
+        self.job_configs: list[Any] = []
+        self.deleted: list[str] = []
 
     def get_table(self, name: str) -> SimpleNamespace:
-        del name
         return SimpleNamespace(
-            time_partitioning=None, range_partitioning=None, clustering_fields=None
+            time_partitioning=None,
+            range_partitioning=None,
+            clustering_fields={False: None, True: [name]}[self.layouts_differ],
         )
 
+    def delete_table(self, name: str, **kwargs: Any) -> None:
+        del kwargs
+        self.deleted.append(name)
+
     def copy_table(self, origin: str, destination: str, **kwargs: Any) -> FakeBigQueryJob:
-        del origin, destination, kwargs
+        del origin, destination
+        self.job_configs.append(kwargs["job_config"])
         return FakeBigQueryJob(self.rows)
 
     def load_table_from_file(self, file: Any, destination: str, **kwargs: Any) -> FakeBigQueryJob:
-        del file, destination, kwargs
+        del file, destination
+        self.job_configs.append(kwargs["job_config"])
         return FakeBigQueryJob(self.rows)
 
 
@@ -399,3 +423,33 @@ def create_orders_table(client: FakeBigQueryFirstQueryFailingClient) -> None:
         config={"physical_storage": {"cluster_by": ["product_id"]}},
         statement_recorder=StatementRecorder(),
     )
+
+
+@contextmanager
+def _expired_item_limit() -> Iterator[None]:
+    with item_deadline_scope(
+        kind=ItemKind.MODEL,
+        name="orders",
+        policy=ItemTimeoutPolicy(limit="60s", seconds=60, source="test"),
+        adapter=None,
+        connection=None,
+    ) as deadline:
+        cast(ItemDeadline, deadline).expire()
+        yield
+
+
+JOB_LIMITS: dict[str, Callable[[], AbstractContextManager[object]]] = {
+    "none": nullcontext,
+    "build": lambda: execution_deadline_scope(
+        max_duration_seconds=60, max_duration="60s", target_name="dev", remediation=None
+    ),
+    "item": lambda: item_deadline_scope(
+        kind=ItemKind.MODEL,
+        name="orders",
+        policy=ItemTimeoutPolicy(limit="60s", seconds=60, source="test"),
+        adapter=None,
+        connection=None,
+    ),
+    "expired item": _expired_item_limit,
+}
+"""Each limit a job can run under: a 60-second build or item limit, an expired one, or none."""

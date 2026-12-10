@@ -62,19 +62,33 @@ class _BigQueryConnection:
     ) -> Any:
         """Submit a job; only the whole-build limit becomes a job timeout, as it counts queueing."""
 
-        deadline: ExecutionDeadline | ItemDeadline | None = current_execution_deadline()
-        if deadline is not None:
-            deadline.enforce()
-        build: ExecutionDeadline | None = current_build_deadline()
         job_location: str | None = location or self.location
         from google.cloud import bigquery
 
         job_config: Any = bigquery.QueryJobConfig(
             query_parameters=list(query_parameters), labels=job_labels()
         )
+        return self.client.query(
+            sql, location=job_location, job_config=self.bounded_by_build_deadline(job_config)
+        )
+
+    @staticmethod
+    def enforce_deadline() -> None:
+        """Refuse new work once the build's or the current item's deadline has passed."""
+
+        deadline: ExecutionDeadline | ItemDeadline | None = current_execution_deadline()
+        if deadline is not None:
+            deadline.enforce()
+
+    @classmethod
+    def bounded_by_build_deadline(cls, job_config: Any) -> Any:
+        """Refuse a job past any deadline, else time it out at the build's, queueing included."""
+
+        cls.enforce_deadline()
+        build: ExecutionDeadline | None = current_build_deadline()
         if build is not None:
             job_config.job_timeout_ms = max(1, math.ceil(build.remaining_seconds * 1000))
-        return self.client.query(sql, location=job_location, job_config=job_config)
+        return job_config
 
     def job_result(self, job: Any) -> Any:
         """Wait for a job while it is registered for cancellation at a deadline."""

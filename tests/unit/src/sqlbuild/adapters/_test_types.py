@@ -183,6 +183,28 @@ class StatementCancellationTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryJobDeadlineTestCase:
+    """A BigQuery copy or load job submitted under a named limit, and the timeout it gets."""
+
+    description: str
+    operation: str
+    limit: str
+    layouts_differ: bool
+    expected_timeouts: list[int | None]
+    expected_deleted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryRefusedJobTestCase:
+    """A BigQuery copy or load job started past its limit, and what reaches BigQuery."""
+
+    description: str
+    operation: str
+    layouts_differ: bool
+    expected_submitted: tuple[tuple[object, ...], tuple[str, ...]] = ((), ())
+
+
+@dataclass(frozen=True)
 class BigQueryQueuedJobTestCase:
     """One BigQuery job that waits in a queue before it runs."""
 

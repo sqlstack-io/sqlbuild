@@ -179,7 +179,7 @@ and cancels running statements:
 | Snowflake | `STATEMENT_TIMEOUT_IN_SECONDS` | Driver cancel | 7 days |
 | DuckDB, MotherDuck, SQLite | None | Connection interrupt | ~24 days |
 | PostgreSQL | `SET LOCAL statement_timeout` (in tx) | Driver cancel | ~24 days |
-| BigQuery | `job_timeout_ms` | `jobs.cancel` | ~24 days |
+| BigQuery | `job_timeout_ms` on query, copy, and load jobs | `jobs.cancel` (queries) | ~24 days |
 | Databricks | `STATEMENT_TIMEOUT` (max 48h) | Cursor cancel | ~24 days |
 | SQL Server | None | Driver cancel | ~24 days |
 
