@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
@@ -76,7 +77,7 @@ impl ClaimedWorker {
                 (store, lease, &self.claim),
                 lost,
                 (
-                    "local-shutdown",
+                    UNREPORTED_END_KEYS[1],
                     RunChange::Finished {
                         outcome: if state.cancel_requested_at.is_some() {
                             RunOutcome::Cancelled

@@ -22,6 +22,7 @@ use sqlbuild_analysis::job_settings::models::{
 use sqlbuild_core::cli_text::models::WarehousePlacement;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
+use crate::compile_driver::_helpers::jobs::build_functions_sources::function_jobs;
 use crate::compile_driver::_helpers::jobs::named_warehouses::named_warehouses_metadata;
 use crate::compile_driver::main::setup::project_graph::project_graph;
 use crate::compile_driver::models::PlannedJobSettings;
@@ -179,7 +180,7 @@ fn unattached_audit_reads(
     Ok(reads)
 }
 
-fn strings(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+pub(crate) fn strings(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     value.try_iter()?.map(|item| item?.extract()).collect()
 }
 
@@ -224,8 +225,14 @@ pub(crate) fn planned_job_settings(
         Ok(ResolvedJobSettings {
             nodes: Some(settings),
             declared,
+            named,
             ..
         }) => Ok(Some(PlannedJobSettings {
+            function_jobs: function_jobs(
+                selection.graph(),
+                (&declared, &named),
+                node_setting(NodeConsumer::FunctionEntries),
+            ),
             ignoring_jobs: jobs_setting(
                 &settings,
                 &declared,
@@ -488,6 +495,18 @@ impl PlannedJobSettings {
         })
     }
 
+    /// Whether the build creates `function` and what decided it: a named job whose selection holds it, else the configuration.
+    pub(crate) fn decides_function(
+        &self,
+        function: &ObjectKey,
+        configured: Option<&(String, bool)>,
+    ) -> (bool, Option<String>) {
+        match self.function_jobs.get(function) {
+            Some((job, builds)) => (*builds, Some(format!("job {job}"))),
+            None => configured_decision(configured),
+        }
+    }
+
     /// The audited node's `ignore_audit_failures`, or for a singular audit, its read nodes' together.
     fn audit_ignores(
         &self,
@@ -565,7 +584,7 @@ pub(crate) fn node_warehouses<'py>(
     Ok((nodes, python))
 }
 
-/// Whether a test runs when no job decides: the target's or the project's `run_tests`, else on by default.
+/// Whether a test runs, or a function is built, when no job decides: the target's or the project's setting, else on by default.
 pub(crate) fn configured_decision(configured: Option<&(String, bool)>) -> (bool, Option<String>) {
     configured.map_or((true, None), |(source, runs)| (*runs, Some(source.clone())))
 }

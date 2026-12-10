@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime
+from operator import itemgetter
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -15,7 +16,11 @@ from typing import Any
 import pytest
 
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import TableFreshnessMetadata
+from sqlbuild.adapter.contract.models import (
+    DeclaredTableKeys,
+    ForeignKeyConstraint,
+    TableFreshnessMetadata,
+)
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 
 _ENV_KEYS: tuple[str, ...] = ("SQB_TEST_BIGQUERY_PROJECT",)
@@ -167,3 +172,69 @@ def _continue_freshness_poll(metadata: TableFreshnessMetadata) -> None:
 _FRESHNESS_ACTIONS: MappingProxyType[bool, Callable[[TableFreshnessMetadata], None]] = (
     MappingProxyType({False: _continue_freshness_poll, True: _return_advanced_freshness})
 )
+
+
+def bigquery_table_keys(
+    *, connection: Any, table_id: str
+) -> tuple[tuple[str, ...], tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]]:
+    """The table's primary key columns and its foreign keys as `(columns, target table, fields)`."""
+
+    constraints: dict[str, Any] = (
+        connection.client.get_table(table_id).to_api_repr().get("tableConstraints", {})
+    )
+    return (
+        tuple(constraints.get("primaryKey", {}).get("columns", ())),
+        tuple(sorted(map(_foreign_key_shape, constraints.get("foreignKeys", ())))),
+    )
+
+
+def _foreign_key_shape(
+    key: dict[str, Any],
+) -> tuple[tuple[str, ...], str, tuple[str, ...]]:
+    references: list[dict[str, str]] = key["columnReferences"]
+    return (
+        tuple(map(itemgetter("referencingColumn"), references)),
+        key["referencedTable"]["tableId"],
+        tuple(map(itemgetter("referencedColumn"), references)),
+    )
+
+
+def create_keyed_orders(
+    *, adapter: BigQueryAdapter, connection: Any, project: str, dataset: str
+) -> tuple[tuple[str, ...], int]:
+    """Create keyed customers and orders tables; the refusals and the statements keying orders.
+
+    Orders gets a primary key on `order_id` and a foreign key from `customer_id` to customers.
+    """
+
+    customers: str = qualified_name(project=project, dataset=dataset, name="customers")
+    orders: str = qualified_name(project=project, dataset=dataset, name="orders")
+    execute_statements(
+        adapter=adapter,
+        connection=connection,
+        statements=(
+            f"CREATE TABLE {customers} AS SELECT 7 AS customer_id",
+            f"CREATE TABLE {orders} AS SELECT 1 AS order_id, 7 AS customer_id",
+        ),
+    )
+    orders_recorder: StatementRecorder = build_statement_recorder()
+    refusals: tuple[str, ...] = adapter.apply_declared_keys(
+        connection=connection,
+        destination=customers,
+        keys=DeclaredTableKeys(primary=("customer_id",), foreign=(), rely=False),
+        statement_recorder=build_statement_recorder(),
+    ) + adapter.apply_declared_keys(
+        connection=connection,
+        destination=orders,
+        keys=DeclaredTableKeys(
+            primary=("order_id",),
+            foreign=(
+                ForeignKeyConstraint(
+                    columns=("customer_id",), relation=customers, fields=("customer_id",)
+                ),
+            ),
+            rely=False,
+        ),
+        statement_recorder=orders_recorder,
+    )
+    return refusals, len(orders_recorder.snapshot())

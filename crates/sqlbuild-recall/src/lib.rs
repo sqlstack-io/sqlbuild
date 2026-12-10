@@ -7,4 +7,5 @@ pub mod records;
 pub mod schema;
 pub mod settings;
 pub mod store;
+pub mod transcript;
 pub mod writer;

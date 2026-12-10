@@ -50,6 +50,7 @@ pub(crate) fn build_planner_scope<'py>(
                 "selected_keys",
                 "python_read_source_names",
                 "sql_test_selection",
+                "unbuilt_functions",
             ],
         ),
     )?;
@@ -118,6 +119,11 @@ pub(crate) fn build_planner_scope<'py>(
     if auto_load || selected.iter().any(|key| key.0 == SOURCE) {
         (selected, upstream) =
             expand_loaders(&project_graph(&project)?, selected, upstream, &executable);
+    }
+    let unbuilt = args.value("unbuilt_functions")?;
+    if !unbuilt.is_none() {
+        let unbuilt: BTreeSet<ObjectKey> = keys(&unbuilt)?.into_iter().collect();
+        selected.retain(|key| !unbuilt.contains(key));
     }
     let end_audit_sources: HashSet<ObjectKey> = selected
         .iter()

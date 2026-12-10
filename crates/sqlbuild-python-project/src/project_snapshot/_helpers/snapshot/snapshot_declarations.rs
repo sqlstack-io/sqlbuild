@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::path::Path;
 
+use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use serde_json::Value;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
@@ -24,13 +25,16 @@ use sqlbuild_orchestration::declarations::models::{
     ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
+use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
 use crate::graph::models::ProjectSelection;
+use crate::job_settings::constants::{BUILD_FUNCTIONS_SETTING, FUNCTION_NODE_KINDS};
 use crate::native_host::main::compile_calendars::compile_calendars;
 use crate::native_host::main::compile_sensors::compile_sensors;
 use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
 use crate::native_host::models::CalendarRequest;
 use crate::project_snapshot::_helpers::snapshot::snapshot_providers::with_orchestration_consumers;
+use crate::project_snapshot::types::PublishedSettings;
 use sqlbuild_python_base::orchestration_reads::main::dependency_failures::dependency_failures;
 use sqlbuild_python_base::orchestration_reads::main::imported_declarations::imported_declarations;
 use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
@@ -175,6 +179,28 @@ fn run_pools(
     Ok(pools)
 }
 
+/// The job's own `build_functions` setting when it has one, otherwise the configured value.
+fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
+    settings
+        .get(BUILD_FUNCTIONS_SETTING)
+        .and_then(Value::as_bool)
+        .unwrap_or(configured)
+}
+
+/// `selection` without its functions when the job does not build them, so it neither writes nor claims them, and waits on the group member that does.
+fn without_unbuilt_functions(selection: BTreeSet<String>, builds: bool) -> BTreeSet<String> {
+    if builds {
+        return selection;
+    }
+    selection
+        .into_iter()
+        .filter(|key| {
+            key.split_once(':')
+                .is_none_or(|(kind, _)| !FUNCTION_NODE_KINDS.contains(&kind))
+        })
+        .collect()
+}
+
 /// The job's own `concurrency` setting when it has one, otherwise the target's resolved value.
 fn job_concurrency(
     settings: &BTreeMap<String, Value>,
@@ -189,9 +215,9 @@ fn job_concurrency(
 pub(crate) fn compile_declarations(
     py: Python<'_>,
     mut input: SnapshotInput,
-    ((project_dir, graph, selected), concurrency): (
+    ((project_dir, graph, selected), (concurrency, (discovered_inputs, effective_target))): (
         (&Path, &ProjectGraph, &ProjectSelection),
-        ResolvedConcurrency,
+        PublishedSettings<'_, '_>,
     ),
     (inventory, declarations): (&OrchestrationInventory, Vec<Bound<'_, PyAny>>),
 ) -> PyResult<SnapshotInput> {
@@ -270,6 +296,10 @@ pub(crate) fn compile_declarations(
     let pool_limits: PoolLimits = load_pool_limits(&project_config_paths(project_dir))
         .map_err(|_| PyValueError::new_err("cannot read [pools] of sqlbuild_project.toml"))?;
     let limits: &BTreeMap<String, u32> = pool_limits.on(&input.target);
+    let builds_functions: bool =
+        configured_build_functions(discovered_inputs, &effective_target.into_pyobject(py)?)?
+            .extract::<Option<(String, bool)>>()?
+            .is_none_or(|(_, builds)| builds);
     let mut jobs: BTreeMap<String, JobDefinition> = BTreeMap::new();
     let mut triggers: BTreeMap<String, TriggerDefinition> = BTreeMap::new();
     let mut calendar_requests: Vec<CalendarRequest> = Vec::new();
@@ -296,6 +326,10 @@ pub(crate) fn compile_declarations(
                 .map_err(|error| PyValueError::new_err(format!("job {name}: {error}")))?,
             None => BTreeSet::new(),
         };
+        let selection: BTreeSet<String> = without_unbuilt_functions(
+            selection,
+            job_builds_functions(&job.settings, builds_functions),
+        );
         let resources = job
             .resources
             .as_ref()

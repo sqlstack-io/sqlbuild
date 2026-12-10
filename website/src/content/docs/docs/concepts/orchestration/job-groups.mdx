@@ -25,7 +25,9 @@ Each node is built by exactly one member. A model, seed, snapshot, load, Python 
 managed source that two members select, after their `exclude`, fails `sqb compile` with `D017`,
 which lists every such node with the selector term that makes each member select it, such as
 `tag:finance` or `+orders`. A tag a model inherits from `[defaults]` or `[path_defaults]` names the
-table it comes from. Functions don't count: they are built for whichever member needs them. A
+table it comes from. Functions don't count: they are built for whichever member needs them, or,
+under `build_functions = false`, by the [functions job](/docs/concepts/functions#functions-in-a-build)
+that other members wait for. A
 member that selects a managed source counts as building it even with `load_sources = false`. To
 fix an overlap, give each node one job-selecting tag, add the node to the other members'
 `exclude`, or give seeds and shared upstream nodes their own job.

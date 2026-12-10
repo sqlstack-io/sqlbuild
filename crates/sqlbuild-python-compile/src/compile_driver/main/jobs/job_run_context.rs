@@ -5,11 +5,11 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_project::compiled_project::constants::{
-    JOB_FULL_REFRESH_KEY, JOB_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
+    BUILD_FUNCTIONS_SOURCES_KEY, JOB_FULL_REFRESH_KEY, JOB_WAREHOUSES_KEY, RUN_TESTS_SOURCES_KEY,
 };
 use sqlbuild_python_project::compiled_project::main::named_warehouses::named_warehouses;
 
-/// The jobs whose models the planned build rebuilds, each job's warehouse its nodes run on, and what decided whether its SQL tests run.
+/// The jobs whose models the planned build rebuilds, each job's warehouse its nodes run on, and what decided whether its SQL tests run and whether it creates functions.
 pub fn job_run_context(pipeline: &Bound<'_, PyAny>) -> PyResult<JobRunContext> {
     let metadata: Bound<'_, PyAny> =
         native_field(&native_field(pipeline, "plan_output")?, "metadata")?;
@@ -22,14 +22,19 @@ pub fn job_run_context(pipeline: &Bound<'_, PyAny>) -> PyResult<JobRunContext> {
             .map(|job| job?.extract())
             .collect::<PyResult<_>>()?
     };
-    let run_tests_sources: Vec<(String, bool)> = mapping_get(&metadata, RUN_TESTS_SOURCES_KEY)?
-        .extract::<Option<std::collections::BTreeMap<String, bool>>>()?
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
+    let sources = |key: &str| -> PyResult<Vec<(String, bool)>> {
+        Ok(mapping_get(&metadata, key)?
+            .extract::<Option<std::collections::BTreeMap<String, bool>>>()?
+            .unwrap_or_default()
+            .into_iter()
+            .collect())
+    };
     Ok((
         jobs,
         named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
-        run_tests_sources,
+        (
+            sources(RUN_TESTS_SOURCES_KEY)?,
+            sources(BUILD_FUNCTIONS_SOURCES_KEY)?,
+        ),
     ))
 }

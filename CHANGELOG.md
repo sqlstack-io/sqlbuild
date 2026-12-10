@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.337.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.336.1...v0.337.0) (2026-12-10)
+
+
+### Features
+
+* add your own query_tag text to a build's warehouse tags ([#2126](https://github.com/sqlstack-io/sqlbuild/issues/2126)) ([735e73c](https://github.com/sqlstack-io/sqlbuild/commit/735e73c1158c736cab35ef5c0686a590b298a7fe))
+* skip events name the upstream they read and where the skip started ([#2138](https://github.com/sqlstack-io/sqlbuild/issues/2138)) ([3a6d9a2](https://github.com/sqlstack-io/sqlbuild/commit/3a6d9a2ebc5178de145309f2c46ca48325322fd7))
+
 ## [0.336.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.336.0...v0.336.1) (2026-12-10)
 
 

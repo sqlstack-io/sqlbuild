@@ -75,6 +75,25 @@ _DAILY_BUILD: dict[str, str] = {
 }
 
 
+_LAYERED_FUNCTION_FILES: dict[str, str] = {
+    "sql/functions/sql/order_cents.sql": (
+        "FUNCTION (description 'Amount in cents.',"
+        " arguments (amount INTEGER), returns INTEGER);\nSELECT amount * 100\n"
+    ),
+    "sql/models/stg_orders.sql": (
+        "MODEL (description 'Staged orders.', tags [staging],\n"
+        "  columns (order_id (type INTEGER), cents (type INTEGER)),\n"
+        ");\n\n"
+        "SELECT CAST(1 AS INTEGER) AS order_id,"
+        ' __udf("order_cents")(CAST(5 AS INTEGER)) AS cents\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Typed orders.', tags [marts],\n"
+        "  columns (order_id (type INTEGER), cents (type INTEGER)),\n"
+        ");\n\n"
+        'SELECT order_id, __udf("order_cents")(cents) AS cents\nFROM __ref("stg_orders")\n'
+    ),
+}
 _PROVIDER_PROJECT: dict[str, str] = {
     "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
     "sql/models/orders.sql": "MODEL (description 'Orders.');\n\nSELECT 1 AS order_id\n",
@@ -1367,23 +1386,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             description="DuckShop layer jobs that share a function wait only by lineage",
             files={
                 **duckshop_orchestration("shared_function_layers"),
-                "sql/functions/sql/order_cents.sql": (
-                    "FUNCTION (description 'Amount in cents.',"
-                    " arguments (amount INTEGER), returns INTEGER);\nSELECT amount * 100\n"
-                ),
-                "sql/models/stg_orders.sql": (
-                    "MODEL (description 'Staged orders.', tags [staging],\n"
-                    "  columns (order_id (type INTEGER), cents (type INTEGER)),\n"
-                    ");\n\n"
-                    "SELECT CAST(1 AS INTEGER) AS order_id,"
-                    ' __udf("order_cents")(CAST(5 AS INTEGER)) AS cents\n'
-                ),
-                "sql/models/orders.sql": (
-                    "MODEL (description 'Typed orders.', tags [marts],\n"
-                    "  columns (order_id (type INTEGER), cents (type INTEGER)),\n"
-                    ");\n\n"
-                    'SELECT order_id, __udf("order_cents")(cents) AS cents\nFROM __ref("stg_orders")\n'
-                ),
+                **_LAYERED_FUNCTION_FILES,
             },
             expected_jobs=("marts_layer_job", "staging_layer_job"),
             expected_groups={
@@ -1392,6 +1395,64 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "staging_layer_job": [],
                 }
             },
+        ),
+        SnapshotDiscoveryTestCase(
+            description="with functions off, the marts job waits on the functions job it reads",
+            files={
+                **duckshop_orchestration("functions_job_layers"),
+                **_LAYERED_FUNCTION_FILES,
+                "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
+                + "\n[settings]\nbuild_functions = false\n",
+            },
+            expected_jobs=("functions_layer_job", "marts_layer_job"),
+            expected_groups={
+                "functions_first_job_group": {
+                    "functions_layer_job": [],
+                    "marts_layer_job": ["functions_layer_job"],
+                }
+            },
+            expected_selections={
+                "functions_layer_job": ("udf:order_cents",),
+                "marts_layer_job": ("model:orders",),
+            },
+        ),
+        SnapshotDiscoveryTestCase(
+            description="with functions off and no functions job, the marts job claims no function",
+            files={
+                "orchestration/jobs/marts_layer_job.toml": duckshop_orchestration(
+                    "functions_job_layers"
+                )["orchestration/jobs/marts_layer_job.toml"],
+                **_LAYERED_FUNCTION_FILES,
+                "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
+                + "\n[settings]\nbuild_functions = false\n",
+            },
+            expected_jobs=("marts_layer_job",),
+            expected_selections={"marts_layer_job": ("model:orders",)},
+        ),
+        SnapshotDiscoveryTestCase(
+            description="a job turning functions on under a project false keeps the function it calls",
+            files={
+                "orchestration/jobs/marts_layer_job.toml": duckshop_orchestration(
+                    "functions_job_layers"
+                )["orchestration/jobs/marts_layer_job.toml"]
+                + "\n[settings]\nbuild_functions = true\n",
+                **_LAYERED_FUNCTION_FILES,
+                "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
+                + "\n[settings]\nbuild_functions = false\n",
+            },
+            expected_jobs=("marts_layer_job",),
+            expected_selections={"marts_layer_job": ("model:orders", "udf:order_cents")},
+        ),
+        SnapshotDiscoveryTestCase(
+            description="with functions on, the marts job still creates the function it calls",
+            files={
+                "orchestration/jobs/marts_layer_job.toml": duckshop_orchestration(
+                    "functions_job_layers"
+                )["orchestration/jobs/marts_layer_job.toml"],
+                **_LAYERED_FUNCTION_FILES,
+            },
+            expected_jobs=("marts_layer_job",),
+            expected_selections={"marts_layer_job": ("model:orders", "udf:order_cents")},
         ),
         SnapshotDiscoveryTestCase(
             description="DuckShop edge-case declaration containers",
@@ -1416,6 +1477,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             },
             expected_jobs=(
                 "edge_functions_excluded_job",
+                "edge_functions_not_built_job",
                 "edge_snapshot_inventory_job",
                 "edge_snapshot_orders_job",
                 "edge_snapshot_products_job",
@@ -1879,6 +1941,9 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
     assert {
         name: definitions[name].get("declared_at") for name in test_case.expected_declared_at
     } == test_case.expected_declared_at
+    assert {
+        name: tuple(definitions[name]["selection"]) for name in test_case.expected_selections
+    } == test_case.expected_selections
     assert {
         name: publication["documents"]["triggers"][name].get("declared_at")
         for name in test_case.expected_trigger_declared_at

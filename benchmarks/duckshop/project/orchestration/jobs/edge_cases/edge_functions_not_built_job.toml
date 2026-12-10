@@ -1,0 +1,8 @@
+# A model whose job creates no functions: it neither creates nor claims the functions it calls,
+# and DuckDB still registers its Python functions on each connection.
+name = "edge_functions_not_built_job"
+description = "Refresh the ticket tokens without creating functions."
+select = "int_edge_ticket_tokens"
+
+[settings]
+build_functions = false

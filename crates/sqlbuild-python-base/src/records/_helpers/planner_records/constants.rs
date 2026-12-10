@@ -74,6 +74,7 @@ const R_PLANNER_SELECTION: RecordSpec = RecordSpec {
         FieldSpec::new("exclude", FieldDefault::EmptyTuple),
         FieldSpec::new("selected_keys", FieldDefault::None),
         FieldSpec::new("python_read_source_names", FieldDefault::EmptyFrozenset),
+        FieldSpec::new("unbuilt_functions", FieldDefault::EmptyFrozenset),
         FieldSpec::new(
             "sql_test_selection",
             FieldDefault::NativeCall(RecordId::SqlTestSelection),
@@ -626,6 +627,8 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("unique_key", FieldDefault::EmptyTuple),
         FieldSpec::new("replace_key", FieldDefault::EmptyTuple),
         FieldSpec::new("merge_exclude_columns", FieldDefault::EmptyTuple),
+        FieldSpec::new("declared_primary_key", FieldDefault::EmptyTuple),
+        FieldSpec::new("declared_foreign_keys", FieldDefault::EmptyTuple),
         FieldSpec::new("snapshot_strategy", FieldDefault::None),
         FieldSpec::new("updated_at_column", FieldDefault::None),
         FieldSpec::new("check_columns", FieldDefault::EmptyTuple),

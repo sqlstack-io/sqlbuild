@@ -183,6 +183,7 @@ pub(crate) fn build_validated(
         RecordId::BuildCommandRequest,
         &[
             ("project_dir", path_object(py, inputs.project_dir)?),
+            ("command_name", text(py, "review")),
             (
                 "no_sql_validation",
                 native_field(inputs.request, "no_sql_validation")?,

@@ -37,6 +37,10 @@ pub fn resolve_planner_scopes<'py>(
                     "sql_test_selection",
                     native_field(selection, "sql_test_selection")?,
                 ),
+                (
+                    "unbuilt_functions",
+                    native_field(selection, "unbuilt_functions")?,
+                ),
             ],
         )?),
     )?;

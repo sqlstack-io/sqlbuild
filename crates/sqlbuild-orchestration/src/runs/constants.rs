@@ -34,7 +34,7 @@ pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table
 pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
 /// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
 pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
-/// Worker namespaces one delivery listing statement reads.
+/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
@@ -92,6 +92,14 @@ pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
+/// A worker's report of the warehouse user it connected as.
+pub(crate) const WAREHOUSE_USER_EVENT: &str = "run_warehouse_user";
+/// The key a worker's warehouse-user report takes its event ID from, under its claim.
+pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
+/// A worker's report of how many statements it sent without its run tag.
+pub(crate) const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
+/// The keys the scheduler ends a run under, after its worker stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
+pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 /// The group run event recorded when a retried member succeeds.
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a claimed run records for the nodes it waits for, each with the run holding it.
@@ -100,6 +108,13 @@ pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
+/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
+pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
+    NODES_HELD_BACK_EVENT,
+    NODE_WAITS_EVENT,
+    NODE_WAITS_CLEARED_EVENT,
+    "run_worker_lost",
+];
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;
@@ -116,7 +131,7 @@ pub(crate) const LOADER_KEY_PREFIX: &str = "loader:";
 /// A followed run's repeated output reads are audited at most once per person, run and kind in this window, on each server.
 pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration::from_secs(600);
 
-/// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012` and `R014`.
+/// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
 
 /// The code a node fails with when its provider is missing secrets.
