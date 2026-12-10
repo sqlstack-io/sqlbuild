@@ -289,14 +289,12 @@ fn compile_seeds<'py>(
         closed?;
         read
     };
+    let dialect: Option<String> = native_field(invocation, "adapter_name")?.extract()?;
     let plan_output: Bound<'py, PyAny> = build_seed_command_plan(
         &project,
         &scope,
         &native_field(&context, "relations")?,
-        (
-            Some(fingerprints),
-            native_field(invocation, "adapter_name")?.extract()?,
-        ),
+        (Some(fingerprints), dialect),
     )?;
     build_static_pipeline_result(
         py,
