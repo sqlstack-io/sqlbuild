@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
+use crate::lost_runs::models::Takeover;
 use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
@@ -13,7 +14,7 @@ use crate::runs::constants::{
     WAREHOUSE_DEADLINE_KEY, WAREHOUSE_DEADLINE_MARGIN_SECONDS, WAREHOUSE_USER_KEY,
     WORKER_LOST_ERROR_CODE,
 };
-use crate::runs::models::{NodeWait, RunChange, RunRequest, Takeover};
+use crate::runs::models::{NodeWait, RunChange, RunRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};

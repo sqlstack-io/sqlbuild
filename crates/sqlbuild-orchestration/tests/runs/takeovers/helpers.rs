@@ -6,6 +6,7 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
+use crate::lost_runs::models::Takeover;
 use crate::runs::constants::{
     DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, UNREPORTED_END_KEYS, WAREHOUSE_DEADLINE_KEY,
     WAREHOUSE_USER_KEY,
@@ -13,7 +14,6 @@ use crate::runs::constants::{
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
-    Takeover,
 };
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};

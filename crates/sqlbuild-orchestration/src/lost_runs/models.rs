@@ -101,3 +101,19 @@ impl Default for StaleClaimTimeout {
         ))
     }
 }
+
+/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Takeover {
+    pub run_id: Uuid,
+    pub node_keys: BTreeSet<String>,
+    /// The warehouse user its worker connected as, when it reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warehouse_user: Option<String>,
+    /// How many statements it sent without its run tag, which no warehouse search can find.
+    #[serde(default)]
+    pub untagged_statements: u32,
+    /// When the nodes stop being blocked if its statements can't be confirmed stopped: its warehouse deadline plus a margin where the warehouse enforced one, else `stale_claim_timeout` after the scheduler ended it.
+    pub clears_at: DateTime<Utc>,
+}

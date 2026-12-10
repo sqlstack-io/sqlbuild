@@ -305,7 +305,7 @@ pub(crate) struct RunFollowRecord {
     /// Event metadata oldest first, without payloads.
     pub(crate) events: Vec<crate::runs::models::RunEventRecord>,
     /// Statement metadata in start order, each with the cursor to read on from.
-    pub(crate) statements: Vec<crate::runs::models::RunStatementRecord>,
+    pub(crate) statements: Vec<crate::warehouse_history::models::RunStatementRecord>,
     pub(crate) output: FollowedOutput,
 }
 
