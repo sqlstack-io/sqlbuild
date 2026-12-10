@@ -106,6 +106,22 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             expected_absent=("udf__tax START",),
         ),
         BuildFunctionsLevelTestCase(
+            description="a job leaving functions unset beats one turning them off in one build",
+            target_settings={},
+            settings="",
+            jobs=_JOBS,
+            earlier_builds=(_EVERYTHING,),
+            command_args=(
+                "build",
+                "--verbose",
+                "--select",
+                "job:mart_job job:quiet_mart_job",
+            ),
+            expected_exit_code=0,
+            expected_present=("udf__tax START", "Completed successfully"),
+            expected_absent=("job quiet_mart_job)",),
+        ),
+        BuildFunctionsLevelTestCase(
             description="a job turning functions on creates those its models call",
             target_settings={"prod": "build_functions = false"},
             settings="",

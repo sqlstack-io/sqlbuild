@@ -1,6 +1,6 @@
 //! Which functions a planned build leaves out, and what decided it: `--no-functions`, a job, the target or the project.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -123,7 +123,7 @@ fn refuse_named(
     ))
 }
 
-/// Each function the selection of a named job that sets `setting` holds, with the job that decides it: one that builds it, else one that doesn't. A group names its members.
+/// Each function the selection of a named job that sets `setting` holds, with the job that decides it: one that builds it, else one that doesn't, unless a named job leaving `setting` unset holds it too, which leaves it to the configured value. A group names its members.
 pub(crate) fn function_jobs(
     graph: &ProjectGraph,
     (declared, named): (&BTreeMap<String, DeclaredRun>, &[String]),
@@ -138,20 +138,23 @@ pub(crate) fn function_jobs(
         }
     }
     let mut decided: BTreeMap<ObjectKey, (String, bool)> = BTreeMap::new();
+    let mut unset: BTreeSet<ObjectKey> = BTreeSet::new();
     for job in jobs {
         let Some(DeclaredRun::Job { settings, .. }) = declared.get(job) else {
-            continue;
-        };
-        let Some(builds) = settings.get(setting).and_then(Value::as_bool) else {
             continue;
         };
         let Some(Ok(keys)) = graph.jobs.as_ref().and_then(|resolved| resolved.get(job)) else {
             continue;
         };
+        let builds: Option<bool> = settings.get(setting).and_then(Value::as_bool);
         for key in keys
             .iter()
             .filter(|key| FUNCTION_NODE_KINDS.contains(&key.0.as_str()))
         {
+            let Some(builds) = builds else {
+                unset.insert(key.clone());
+                continue;
+            };
             let entry = decided
                 .entry(key.clone())
                 .or_insert_with(|| (job.clone(), builds));
@@ -160,5 +163,6 @@ pub(crate) fn function_jobs(
             }
         }
     }
+    decided.retain(|key, (_, builds)| *builds || !unset.contains(key));
     decided
 }
