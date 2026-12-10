@@ -10,6 +10,7 @@ from sqlbuild.compiler.python_nodes.types import (
     PythonNodeStatus,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.python_nodes.constants import (
     ERROR_DETAIL_CHARS,
     ERROR_SUMMARY_CHARS,
@@ -23,8 +24,11 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeResult,
     PythonNodeSkipResult,
 )
+from sqlbuild.executor.scheduling.main._carried_failure import carried_failure
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
+from sqlbuild.executor.scheduling.models import LifecycleNodeResult
+from sqlbuild.executor.scheduling.types import LifecycleNodeStatus
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 
 
@@ -76,6 +80,38 @@ def normalize_python_node_return(
         kind=kind,
         status=PythonNodeStatus.SUCCESS,
         payload=returned,
+    )
+
+
+def loader_python_result(
+    *,
+    result: LifecycleNodeResult | LoadExecutionResult,
+    node_name: str,
+    payload: LoadExecutionResult | None = None,
+) -> PythonNodeExecutionResult:
+    """A loader's lifecycle or load result as its Python node's, carrying a failure's record."""
+
+    if result.status == LifecycleNodeStatus.FAILED:
+        return failed_result(
+            PythonNodeExecutionResult,
+            node_name=node_name,
+            kind=PythonNodeKind.LOADER,
+            payload=payload,
+            **carried_failure(result),
+        )
+    return PythonNodeExecutionResult(
+        node_name=node_name,
+        kind=PythonNodeKind.LOADER,
+        status=(
+            PythonNodeStatus.SUCCESS
+            if result.status == LifecycleNodeStatus.SUCCESS
+            else PythonNodeStatus.SKIPPED
+        ),
+        payload=payload,
+        error_message=result.error_message,
+        skip_reason=result.skip_reason,
+        skip_mode=result.skip_mode,
+        skipped_because_of=result.skipped_because_of,
     )
 
 

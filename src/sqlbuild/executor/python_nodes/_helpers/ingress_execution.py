@@ -31,14 +31,14 @@ from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
-from sqlbuild.executor.python_nodes._helpers.discovered_items import pool_limits, shares_warehouse
+from sqlbuild.executor.python_nodes._helpers.discovered_items import pool_limits
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
 from sqlbuild.executor.python_nodes._helpers.lifecycle_nodes import build_ingress_lifecycle_nodes
 from sqlbuild.executor.python_nodes._helpers.node_warehouse import node_runtime
+from sqlbuild.executor.python_nodes._helpers.results import loader_python_result
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
-from sqlbuild.executor.python_nodes.classes.ingress_loader_pool import IngressLoaderPool
 from sqlbuild.executor.python_nodes.classes.ingress_results import IngressResultAccumulator
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
@@ -171,7 +171,7 @@ def execute_ingress_python_loader_nodes(
             callbacks=resolved_callbacks,
             run_state=run_state,
             results=results,
-            loaders=(runtime, execute),
+            execute=execute,
         ),
     )
     _record_scheduler_skips(
@@ -198,49 +198,55 @@ def _item_concurrency(
     callbacks: IngressCallbacks,
     run_state: PythonNodeRunState,
     results: IngressResultAccumulator,
-    loaders: tuple[
-        PythonNodeRuntime,
-        Callable[..., LifecycleNodeResult],
-    ],
+    execute: Callable[..., LifecycleNodeResult],
 ) -> LifecycleConcurrency | None:
-    """How ingress runs Python nodes and loaders beside each other; `None` when none may."""
+    """How ingress runs Python nodes and loaders side by side in one pool; `None` when none may."""
 
     parallel: dict[str, tuple[str, int]] = pool_limits(
         nodes=(python_graph.nodes_by_name[node.name] for node in nodes), runtime=runtime
     )
-    loader_runtime, execute = loaders
-    loader_names: frozenset[str] = (
-        frozenset(
-            node.name
-            for node in nodes
-            if python_graph.nodes_by_name[node.name].kind == PythonNodeKind.LOADER
-        )
-        if runtime.max_concurrency > 1 and shares_warehouse(runtime)
-        else frozenset()
-    )
-    if not parallel and not loader_names:
+    if not parallel:
         return None
     by_name: dict[str, LifecycleExecutionNode] = {node.name: node for node in nodes}
-    loader_pool: IngressLoaderPool = IngressLoaderPool(
-        runtime=loader_runtime, eligible=lambda node: node.name in loader_names, execute=execute
+    loader_names: frozenset[str] = frozenset(
+        node.name
+        for node in nodes
+        if python_graph.nodes_by_name[node.name].kind == PythonNodeKind.LOADER
     )
+
+    def run_node(
+        *, node: ExecutablePythonNode, runtime: PythonNodeRuntime, **arguments: Any
+    ) -> PythonNodeExecutionResult:
+        if node.name not in loader_names:
+            return run_ready_python_node(node=node, runtime=runtime, **arguments)
+        return loader_python_result(
+            result=execute(node=by_name[node.name], on_runtime=runtime), node_name=node.name
+        )
 
     def run(progress: LifecycleProgress) -> None:
         def complete_item(*, node: ExecutablePythonNode, result: PythonNodeExecutionResult) -> None:
-            if callbacks.on_node_complete is not None:
-                callbacks.on_node_complete(result)
-            _finalize_ingress_python_result(
-                node=node,
-                result=result,
-                discovered_node=python_graph.nodes_by_name[node.name],
-                runtime=runtime,
-                callbacks=callbacks,
-                run_state=run_state,
-                results=results,
-            )
+            if node.name not in loader_names:
+                if callbacks.on_node_complete is not None:
+                    callbacks.on_node_complete(result)
+                _finalize_ingress_python_result(
+                    node=node,
+                    result=result,
+                    discovered_node=python_graph.nodes_by_name[node.name],
+                    runtime=runtime,
+                    callbacks=callbacks,
+                    run_state=run_state,
+                    results=results,
+                )
             progress.complete(
                 node=by_name[node.name], result=_python_result_to_lifecycle_result(result)
             )
+
+        def python_only(
+            report: Callable[[str], None] | None,
+        ) -> Callable[[str], None] | None:
+            if report is None:
+                return None
+            return lambda name: None if name in loader_names else report(name)
 
         DiscoveredItemPool(
             limits=parallel,
@@ -256,20 +262,13 @@ def _item_concurrency(
                     name=name, python_graph=python_graph, results=results
                 ),
                 complete=complete_item,
-                started=callbacks.on_asset_start,
-                cancelled=callbacks.on_node_cancelled,
+                started=python_only(callbacks.on_asset_start),
+                cancelled=python_only(callbacks.on_node_cancelled),
+                run=run_node,
             ),
         ).run()
 
-    def run_ready(progress: LifecycleProgress) -> None:
-        if progress.ready[0] in loader_names:
-            loader_pool.run(progress)
-        else:
-            run(progress)
-
-    return LifecycleConcurrency(
-        eligible=lambda node: node.name in parallel or node.name in loader_names, run=run_ready
-    )
+    return LifecycleConcurrency(eligible=lambda node: node.name in parallel, run=run)
 
 
 def _verdict_skip(
