@@ -1046,6 +1046,8 @@ pub struct SchemaHandles {
     pub columns: Arc<HeaderColumns>,
     pub audits: Arc<HeaderAudits>,
     pub dynamic_columns: Arc<HeaderFamilies>,
+    /// The primary and foreign keys the header declares.
+    pub keys: sqlbuild_model_config::header_metadata::models::DeclaredKeys,
 }
 
 /// A model input's user values and the attribute projections its views build.

@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlbuild._native import InferredNullability
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
+    ForeignKeyConstraint,
     RelationUsageReport,
     ReplacementKey,
     RowDiffResult,
@@ -352,3 +353,13 @@ class BigQueryJobLabelsTestCase:
     run_id: str
     resource_name: str
     expected_labels: dict[str, str]
+
+
+@dataclass(frozen=True)
+class DeclaredKeyActionsTestCase:
+    description: str
+    primary: tuple[str, ...]
+    foreign: tuple[ForeignKeyConstraint, ...]
+    live_primary: tuple[str, ...]
+    live_foreign: frozenset[str]
+    expected_actions: tuple[str, ...]

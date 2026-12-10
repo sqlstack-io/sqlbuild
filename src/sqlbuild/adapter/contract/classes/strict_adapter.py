@@ -22,6 +22,7 @@ from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
     CursorValue,
+    DeclaredTableKeys,
     ExpressionInferenceProfile,
     FunctionDefinition,
     MigrationStagePlan,
@@ -429,6 +430,24 @@ class StrictAdapter(
         """Optional: SQL that turns on change tracking for a table a dynamic model reads."""
 
         del destination
+        return ()
+
+    def supports_declared_keys(self) -> bool:
+        """Optional: whether built tables carry the primary and foreign keys models declare."""
+
+        return False
+
+    def apply_declared_keys(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        keys: DeclaredTableKeys,
+        statement_recorder: StatementRecorder,
+    ) -> tuple[str, ...]:
+        """Optional: give a built table exactly these keys; returns why any key wasn't written."""
+
+        del connection, destination, keys, statement_recorder
         return ()
 
     def _dynamic_unsupported(self, destination: str) -> AdapterUserError:

@@ -14241,6 +14241,8 @@ class ModelPlanEntry(NativeRecord):
     unique_key: tuple[str, ...]
     replace_key: tuple[str, ...]
     merge_exclude_columns: tuple[str, ...]
+    declared_primary_key: tuple[str, ...]
+    declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
     snapshot_strategy: str | None
     updated_at_column: str | None
     check_columns: tuple[str, ...]
@@ -14339,6 +14341,8 @@ class ModelPlanEntry(NativeRecord):
         unique_key: tuple[str, ...] = ...,
         replace_key: tuple[str, ...] = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        declared_primary_key: tuple[str, ...] = ...,
+        declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
         snapshot_strategy: str | None = ...,
         updated_at_column: str | None = ...,
         check_columns: tuple[str, ...] = ...,
