@@ -14,9 +14,12 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const SMALL = 500;
 const LARGE = 3_500;
-/** Every timeline row is 32 px; 8 more are drawn either side of the window, and the Preparing row stays. */
-const ROW = 32;
+/** Every flat timeline row is 32 px and every tree line 27 px; 8 more are drawn either side of the window, and the Preparing row stays. */
 const OVERSCAN = 8;
+/** Where a timeline scrolls, what one of its rows is, and how tall: a single job's run is a tree, a group's tree column a flat timeline beside it. */
+type Timeline = { scroller: string; row: string; height: number };
+const TREE: Timeline = { scroller: '[data-testid="run-tree"] .rows', row: '.line', height: 27 };
+const FLAT: Timeline = { scroller: '[data-testid="run-gantt"] .scroller', row: '.row', height: 32 };
 /**
  * How much the calls per window scrolled may grow from the shorter list to the longer one. A pass over every
  * row on each scroll adds at least a call per row: about 35% more per window at 3,500 rows.
@@ -82,7 +85,7 @@ async function settled(page: Page) {
  * drawn at once, the window's height, the long tasks while scrolling, and whether the last row is drawn
  * at the bottom of the window once scrolled to the end.
  */
-async function sweep(page: Page) {
+async function sweep(page: Page, timeline: Timeline) {
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send('Performance.enable');
 	await cdp.send('Profiler.enable');
@@ -110,14 +113,14 @@ async function sweep(page: Page) {
 	const hold = (route: Route) => (holding ? void held.push(route) : route.continue());
 	await page.route('**/api/**', hold);
 	await page.waitForTimeout(2_100);
-	await page.evaluate(async () => {
-		document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!.scrollTop = 0;
+	await page.evaluate(async (scroller) => {
+		document.querySelector<HTMLElement>(scroller)!.scrollTop = 0;
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-	});
+	}, timeline.scroller);
 	await calls();
 	const [layouts, restyles] = [await metric('LayoutCount'), await metric('RecalcStyleCount')];
-	const swept = await page.evaluate(async (row) => {
-		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
+	const swept = await page.evaluate(async ({ scroller: within, row: rowSelector, height: row }) => {
+		const scroller = document.querySelector<HTMLElement>(within)!;
 		const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		const tasks = (window as unknown as { __longTasks: { ms: number; start: number }[] }).__longTasks;
 		tasks.length = 0;
@@ -125,7 +128,7 @@ async function sweep(page: Page) {
 		let most = 0;
 		let windows = 0;
 		for (;;) {
-			most = Math.max(most, scroller.querySelectorAll('.row').length);
+			most = Math.max(most, scroller.querySelectorAll(rowSelector).length);
 			if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break;
 			scroller.scrollTop += scroller.clientHeight;
 			windows++;
@@ -137,11 +140,11 @@ async function sweep(page: Page) {
 			.getEntriesByType('resource')
 			.filter((e) => (e as PerformanceResourceTiming).responseEnd >= t0 && e.name.includes('/api/'))
 			.map((e) => `${Math.round((e as PerformanceResourceTiming).responseEnd - t0)}ms ${new URL(e.name).pathname.split('/').slice(-2).join('/')}`);
-		const rows = scroller.querySelectorAll('.row');
+		const rows = scroller.querySelectorAll(rowSelector);
 		const bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
 		const windowBottom = scroller.getBoundingClientRect().bottom;
 		return { most, windows, height: scroller.clientHeight, scrollHeight: scroller.scrollHeight, longTasks: tasks.map((task) => `${task.ms}ms at ${Math.round(task.start - t0)}ms`), fetched, lastRowAtBottom: Math.abs(bottom - windowBottom) <= row };
-	}, ROW);
+	}, timeline);
 	const work = { calls: await calls(), layouts: (await metric('LayoutCount')) - layouts, restyles: (await metric('RecalcStyleCount')) - restyles };
 	await cdp.detach();
 	holding = false;
@@ -165,7 +168,7 @@ function scrollsInStep(short: Awaited<ReturnType<typeof sweep>>, long: Awaited<R
 }
 
 /** The most rows a window of `height` px draws: those it shows, the overscan either side, and the Preparing row. */
-const bound = (height: number) => Math.ceil(height / ROW) + 2 * OVERSCAN + 2;
+const bound = (height: number, timeline: Timeline) => Math.ceil(height / timeline.height) + 2 * OVERSCAN + 2;
 
 async function runToEnd(target: string): Promise<string> {
 	const runId = server.startGroupRun(target);
@@ -185,14 +188,18 @@ test('a single job timeline draws rows bounded by its height for 500 and 3,500 n
 	const swept: Record<string, Awaited<ReturnType<typeof sweep>>> = {};
 	for (const [label, runId, count] of [['500', small, SMALL], ['3,500', large, LARGE]] as const) {
 		await page.goto(`${server.uiUrl}/runs/${runId}`);
-		await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 60_000 });
+		const tree = page.getByTestId('run-tree');
+		await expect(tree.locator('.line').first()).toBeVisible({ timeout: 60_000 });
+		// A job's nodes in more than one folder open closed by folder; every folder is opened, so every node is a line.
+		for (const caret of await tree.locator('.line.folder button.caret[aria-label^="Open"]').all()) await caret.click();
+		await expect(tree.locator('.line.folder button.caret[aria-label^="Open"]')).toHaveCount(0);
 		await settled(page);
-		swept[label] = await sweep(page);
+		swept[label] = await sweep(page, TREE);
 		test.info().annotations.push({ type: `${label} nodes`, description: JSON.stringify(swept[label]) });
 		// The list is as tall as every row, so every node can be scrolled to.
-		expect(swept[label].scrollHeight).toBeGreaterThanOrEqual(count * ROW);
+		expect(swept[label].scrollHeight).toBeGreaterThanOrEqual(count * TREE.height);
 		expect(swept[label].lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
-		expect(swept[label].most).toBeLessThanOrEqual(bound(swept[label].height));
+		expect(swept[label].most).toBeLessThanOrEqual(bound(swept[label].height, TREE));
 	}
 	await page.screenshot({ path: test.info().outputPath('single-job-3500.png') });
 	scrollsInStep(swept['500'], swept['3,500'], '500', '3,500');
@@ -220,21 +227,21 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 	await find.fill('bulk_0');
 	await expect(page.getByTestId('run-gantt').locator('.row').first()).toBeVisible({ timeout: 30_000 });
 	await settled(page);
-	const thousand = await sweep(page);
+	const thousand = await sweep(page, FLAT);
 	test.info().annotations.push({ type: 'tree column, 1,000 nodes', description: JSON.stringify(thousand) });
 	await find.fill('bulk_');
 	await settled(page);
-	const swept = await sweep(page);
+	const swept = await sweep(page, FLAT);
 	test.info().annotations.push({ type: 'tree column, 3,500 nodes', description: JSON.stringify(swept) });
 	await page.screenshot({ path: test.info().outputPath('tree-column-3500.png') });
-	expect(swept.scrollHeight).toBeGreaterThanOrEqual(LARGE * ROW);
+	expect(swept.scrollHeight).toBeGreaterThanOrEqual(LARGE * FLAT.height);
 	expect(swept.lastRowAtBottom, 'the window follows the scroll to the last row').toBe(true);
-	expect(swept.most).toBeLessThanOrEqual(bound(swept.height));
+	expect(swept.most).toBeLessThanOrEqual(bound(swept.height, FLAT));
 	scrollsInStep(thousand, swept, '1,000', '3,500');
 
 	// Narrowing the tree while scrolled to the end draws the narrower list's rows in the frame it changes,
 	// not after the browser has clamped the scroll back a window per frame over a blank pane.
-	expect(await page.evaluate(() => document.querySelector('[data-testid="run-gantt"] .scroller')!.scrollTop)).toBeGreaterThan(LARGE * ROW - 2_000);
+	expect(await page.evaluate(() => document.querySelector('[data-testid="run-gantt"] .scroller')!.scrollTop)).toBeGreaterThan(LARGE * FLAT.height - 2_000);
 	await page.evaluate((row) => {
 		const scroller = document.querySelector<HTMLElement>('[data-testid="run-gantt"] .scroller')!;
 		// The narrowed list's rows that fit in the window below the 28 px axis; a short window shows fewer than ten.
@@ -256,7 +263,7 @@ test("the timeline beside a group run's tree column reaches every node, drawing 
 			requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
-	}, ROW);
+	}, FLAT.height);
 	await page.getByTestId('tree-column').getByRole('textbox', { name: 'Find a job, folder or node' }).fill('bulk_000');
 	await page.waitForFunction(() => (window as unknown as { __narrowed: { frames: number } }).__narrowed.frames >= 0, undefined, { timeout: 30_000 });
 	const narrowed = await page.evaluate(() => (window as unknown as { __narrowed: { frames: number; shown: number; fit: number } }).__narrowed);

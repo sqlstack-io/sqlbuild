@@ -31,7 +31,8 @@
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
-	import type { NodeWait, Run } from '$lib/api';
+	import type { NodeWait, Run, RunNode } from '$lib/api';
+	import type { PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import { groupTiming, timingLines } from './utils/run-timing';
@@ -61,7 +62,10 @@
 		marks = [],
 		blockers = new Map(),
 		queued = null,
-		picked = false
+		picked = false,
+		preparing: prep = null,
+		excluded = new Set(),
+		note
 	}: {
 		tree: TreeRow[];
 		/** Node keys the default view shows. */
@@ -99,9 +103,17 @@
 		queued?: ReadonlyMap<string, QueuedJob> | null;
 		/** The tree holds only the jobs a header figure picked: none of them fold away. */
 		picked?: boolean;
+		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
+		preparing?: PreparingSpan | null;
+		/** Nodes the selection leaves out (`--exclude`): struck through, faintly. */
+		excluded?: ReadonlySet<string>;
+		/** What a node with no bar says in its place, such as why it was skipped; without it such a node says nothing. */
+		note?: (n: RunNode) => string;
 	} = $props();
 
 	const ROW = 27;
+	/** A group run's tree starts at its jobs; a single job's run at its folders. */
+	const hasJobs = $derived(tree.some((r) => r.kind === 'job'));
 	const OVERSCAN = 8;
 
 	/** The scheduler's write-claim waits by node row ID: the run holding the claim (null for a run elsewhere) and its job. */
@@ -215,8 +227,10 @@
 	// reading one there lays the whole page out before its first paint.
 	let rowsBox = $state<DOMRectReadOnly>();
 	const viewHeight = $derived(rowsBox?.height ?? 400);
-	const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN));
-	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop + viewHeight) / ROW) + OVERSCAN));
+	/** The Preparing line's height above the rows, in the timeline of a single job's run. */
+	const prepTop = $derived(mode === 'timeline' && prep ? ROW : 0);
+	const first = $derived(Math.max(0, Math.floor((scrollTop - prepTop) / ROW) - OVERSCAN));
+	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop - prepTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
 	let frame = 0;
 	function onscroll() {
@@ -230,7 +244,7 @@
 	// ---- the time window ----
 	const sec = (ms: number | null) => (ms === null ? null : (ms - origin) / 1000);
 	const nowSec = $derived((now - origin) / 1000);
-	const ends = $derived(Math.max(60, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
+	const ends = $derived(Math.max(60, prep ? sec(prep.end)! : 0, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
 	const fullSpan = $derived(ends + Math.max(60, ends * 0.2));
 	const span = $derived(ui.vspan || fullSpan);
 	let axisBox = $state<DOMRectReadOnly>();
@@ -335,7 +349,7 @@
 	<div class="bar">
 		<label class="search">
 			<SearchIcon size={13} aria-hidden="true" />
-			<input placeholder="Find a job, folder or node" bind:value={ui.search} aria-label="Find a job, folder or node" />
+			<input placeholder={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} bind:value={ui.search} aria-label={hasJobs ? 'Find a job, folder or node' : 'Find a folder or node'} />
 		</label>
 		{#if stateFilter}
 			<span class="chip" data-testid="tree-state-filter">Only {stateFilter}
@@ -352,7 +366,7 @@
 		<Button variant="outline" size="sm" onclick={resetView} data-testid="reset-view">Reset view</Button>
 	</div>
 	<div class="head">
-		<span class="name">Job · folder · node</span>
+		<span class="name">{hasJobs ? 'Job · folder · node' : 'Folder · node'}</span>
 		{#if mode === 'timeline'}
 			<!-- The name column's edge, in the header: drag it, or use the arrow keys, to widen or narrow every name. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -405,9 +419,23 @@
 		}}
 		data-held={held ? '' : undefined}
 		role="tree"
-		aria-label="Jobs, folders and nodes"
+		aria-label={hasJobs ? 'Jobs, folders and nodes' : 'Folders and nodes'}
 		tabindex="0">
-		<div style:height="{lines.length * ROW}px" class="space">
+		<div style:height="{prepTop + lines.length * ROW}px" class="space">
+			{#if prepTop && prep}
+				{@const s = sec(prep.start)!}
+				{@const e = sec(prep.end)!}
+				<!-- The worker's start, compile, connection and plan before its first node runs: each timed step a segment
+				     over the bar, so the plain bar left between them is time no step reported. Its steps are in the log too. -->
+				<div class="line prep" data-testid="tree-preparing" title={prep.steps.length ? prep.steps.join('\n') : 'Starting the worker, compiling and planning'}>
+					<div class="name" style:--depth={0}><span class="caret"></span><span class="label">Preparing</span></div>
+					<div class="track">
+						<span class="span prep-bar" style:--s={s} style:--e={e}></span>
+						{#each prep.timed as step, i (i)}{#if step.start < prep.end}<span class="span prep-step" data-testid="prep-step" style:--s={sec(step.start)} style:--e={sec(Math.min(step.end, prep.end))} title={step.label}></span>{/if}{/each}
+						<span class="note" style:--s={s} style:--e={e}>{formatSpan(e - s)}{prep.live ? ' so far' : ''}</span>
+					</div>
+				</div>
+			{/if}
 			<div style:transform="translateY({first * ROW}px)">
 				{#each inView as line (key(line))}
 					{#if line.kind === 'fold'}
@@ -433,7 +461,7 @@
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
 						     detail; the caret and the name are the keyboard's way. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-						<div class="line {r.kind} s-{r.worst}" class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
+						<div class="line {r.kind} s-{r.worst}" class:warn={r.node?.status === 'warn'} class:focus={focus === r.id} role="treeitem" aria-selected={focus === r.id} aria-level={line.depth + 1} aria-expanded={r.kind === 'node' ? undefined : line.open} data-row={r.id} onclick={(e) => onrow(e, () => (r.kind === 'node' ? onopennode(r.node!.nodeKey) : toggleOpen(r.id, line.open)))}>
 							<div class="name" style:--depth={line.depth}>
 								{#if r.kind !== 'node'}
 									<!-- raw-button: opens or closes a branch of the tree -->
@@ -450,7 +478,8 @@
 											const showing = focus === r.id;
 											if (!showing && !line.open) toggleOpen(r.id, false);
 											onopenjob(r.runId, !showing);
-										}}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</button>
+										}}
+										class:excluded={r.kind === 'node' && excluded.has(r.node!.nodeKey)}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</button>
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
@@ -480,6 +509,8 @@
 										<span class="note waiting" title={nodeWaitTechnical([wait])}>claim held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
+									{:else if r.kind === 'node' && note}
+										<span class="note waiting">{note(r.node!)}</span>
 									{:else if q && !q.upstream}
 										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if r.kind !== 'node'}
@@ -522,6 +553,24 @@
 	/* The retry's last attempt on its row, failed, then its wait in the queue, hatched, until a worker takes it. */
 	.span.attempt-failed {
 		background: var(--sb-error);
+	}
+	/* A single job's run's preparation: quiet, so the nodes stay the chart's subject. */
+	.line.prep {
+		color: var(--sb-text-faint);
+		cursor: default;
+	}
+	.span.prep-bar {
+		background: var(--sb-text-faint);
+		opacity: 0.55;
+	}
+	/* A timed step of the preparation: darker than the bar under it, with a hairline between neighbours. */
+	.span.prep-step {
+		background: var(--sb-text-faint);
+		box-shadow: inset -1px 0 0 var(--background);
+	}
+	.label.excluded {
+		opacity: 0.55;
+		text-decoration: line-through;
 	}
 	.span.queued-wait {
 		background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--sb-text-faint) 60%, transparent) 0 2px, transparent 2px 5px);
@@ -841,6 +890,10 @@
 	}
 	.s-built {
 		--tone: var(--sb-success);
+	}
+	/* A node that built with a warning keeps the warning's tone on its bar. */
+	.line.node.warn {
+		--tone: var(--sb-warning);
 	}
 	/* Running is what a reader looks for first: its whole row is tinted, not only its mark. */
 	.s-running {

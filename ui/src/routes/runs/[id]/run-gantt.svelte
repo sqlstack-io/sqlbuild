@@ -8,6 +8,7 @@
 	import { axisTicks as ticksFor, formatSpan, formatTick, rowsText, tickStep as stepFor } from './utils';
 	import type { PreparingSpan } from './utils/preparing';
 	import { nodeTimes } from './utils/run-timing';
+	import { nodeNote } from './utils/run-tree';
 
 	let {
 		nodes,
@@ -184,18 +185,7 @@
 	/** What a clone or janitor run did to the node, where its status doesn't already say it. */
 	const actionOf = (n: RunNode) => (n.action ? nodeActionLabel[n.action] : null);
 
-	function skipText(n: RunNode): string {
-		const cause = causeOf(n.nodeKey);
-		if (cause) return cause;
-		if (n.status === 'skipped' && n.skippedBecauseOf) {
-			const across = n.skippedBecauseOf.runId !== n.runId;
-			return `skipped: ${n.skippedBecauseOf.nodeKey} failed${across ? ` in ${n.skippedBecauseOf.jobKey ?? n.skippedBecauseOf.runId}` : ''}`;
-		}
-		if (n.status === 'pending') return active ? 'Waiting' : 'Not run';
-		if (n.status === 'not_run') return 'Not run';
-		if (n.status === 'cancelled') return 'Cancelled';
-		return actionOf(n) ?? n.status;
-	}
+	const skipText = (n: RunNode) => nodeNote(n, causeOf(n.nodeKey), active);
 </script>
 
 <div class="gantt" data-testid="run-gantt">
