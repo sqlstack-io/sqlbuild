@@ -37,6 +37,7 @@ from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
 )
 from sqlbuild.executor.python_nodes._helpers.lifecycle_nodes import build_ingress_lifecycle_nodes
 from sqlbuild.executor.python_nodes._helpers.node_warehouse import node_runtime
+from sqlbuild.executor.python_nodes._helpers.results import loader_python_result
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
 from sqlbuild.executor.python_nodes.classes.ingress_results import IngressResultAccumulator
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
@@ -218,7 +219,9 @@ def _item_concurrency(
     ) -> PythonNodeExecutionResult:
         if node.name not in loader_names:
             return run_ready_python_node(node=node, runtime=runtime, **arguments)
-        return _loader_python_result(execute(node=by_name[node.name], on_runtime=runtime))
+        return loader_python_result(
+            execute(node=by_name[node.name], on_runtime=runtime), node_name=node.name
+        )
 
     def run(progress: LifecycleProgress) -> None:
         def complete_item(*, node: ExecutablePythonNode, result: PythonNodeExecutionResult) -> None:
@@ -637,31 +640,6 @@ def _to_executable_python_node(node: DiscoveredPythonNode) -> ExecutablePythonNo
         column_lineage=node.asset.column_lineage if node.asset is not None else None,
         retry=node.asset.retry if node.asset is not None else None,
         discovered=node.asset.discovered if node.asset is not None else None,
-    )
-
-
-def _loader_python_result(result: LifecycleNodeResult) -> PythonNodeExecutionResult:
-    """A loader's lifecycle result as the pool's result, carrying a failure's record over."""
-
-    if result.status == LifecycleNodeStatus.FAILED:
-        return failed_result(
-            PythonNodeExecutionResult,
-            node_name=result.name,
-            kind=PythonNodeKind.LOADER,
-            **carried_failure(result),
-        )
-    return PythonNodeExecutionResult(
-        node_name=result.name,
-        kind=PythonNodeKind.LOADER,
-        status=(
-            PythonNodeStatus.SUCCESS
-            if result.status == LifecycleNodeStatus.SUCCESS
-            else PythonNodeStatus.SKIPPED
-        ),
-        error_message=result.error_message,
-        skip_reason=result.skip_reason,
-        skip_mode=result.skip_mode,
-        skipped_because_of=result.skipped_because_of,
     )
 
 
