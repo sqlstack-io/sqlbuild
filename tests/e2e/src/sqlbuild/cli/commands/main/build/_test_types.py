@@ -2184,10 +2184,11 @@ class SnapshotNextVersionTestCase:
 
 @dataclass(frozen=True)
 class AssetJoinE2ETestCase:
-    """Test case for an asset reading two assets whose outcomes vary."""
+    """Test case for an asset reading two assets whose outcomes vary, built at `concurrency`."""
 
     description: str
     env: tuple[tuple[str, str], ...]
+    concurrency: str
     build_fails: bool
     expected_calls: tuple[str, ...]
     expected_output: str
