@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::runs::models::JobGroupRootFailure;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 

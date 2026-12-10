@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::declarations::models::{DeclaredAt, TriggerStatus};
+use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::platform::models::PlatformEventKind;
-use crate::runs::models::{JobGroupRootFailure, NodeOutcome, RunOutcome};
+use crate::runs::models::{NodeOutcome, RunOutcome};
 
 /// What wakes a sensor; a sensor without one polls every `minimum_interval_seconds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

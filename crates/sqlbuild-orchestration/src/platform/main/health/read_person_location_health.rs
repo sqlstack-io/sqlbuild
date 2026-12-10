@@ -7,16 +7,15 @@ use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::main::current_jobs::current_jobs;
 use crate::declarations::models::ServerPoolCaps;
-use crate::platform::_helpers::health::failing_syncs::sync_state;
+use crate::platform::_helpers::health::failing_syncs::target_sync;
 use crate::platform::_helpers::health::pool_cap_warnings::{
     pool_cap_observation, pool_cap_warnings,
 };
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::health::recent_health::recent_health;
+use crate::platform::_helpers::health::release_refusal::release_refusal;
 use crate::platform::constants::LOCATION_RETENTION_DAYS;
-use crate::platform::models::{
-    LocationState, LocationVerdict, PersonLocationHealth, SyncRequest, TestedAt,
-};
+use crate::platform::models::{LocationState, LocationVerdict, PersonLocationHealth, TestedAt};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::store::errors::ControlError;
@@ -42,9 +41,8 @@ pub async fn read_person_location_health(
         recent_health(transaction, location_id, Some(target)).await?;
     let state = LocationState::of(&observations, (target, now));
     let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
-    let mut warehouse_sync = sync_state(&observations, (target, now));
-    let (transaction, requested) = pending_sync(transaction, (location_id, target)).await?;
-    warehouse_sync.requested = requested;
+    let (transaction, warehouse_sync) =
+        target_sync(transaction, &observations, (location_id, target)).await?;
     let (transaction, tested_at) = tested_at(
         transaction,
         (location_id, target),
@@ -61,6 +59,8 @@ pub async fn read_person_location_health(
         (&warehouse_sync, tested_at),
         &problems.facts(),
     );
+    let (transaction, release_refusal) =
+        release_refusal(transaction, (location_id, target)).await?;
     let (transaction, jobs) = current_jobs(transaction, (location_id, target), caps).await?;
     commit(transaction).await?;
     if let Some(warning) =
@@ -74,30 +74,8 @@ pub async fn read_person_location_health(
         verdict,
         warehouse_sync,
         observations,
+        release_refusal,
     })
-}
-
-/// The newest sync someone asked for that the location hasn't started, while the request lasts, naming who asked.
-async fn pending_sync(
-    transaction: ControlTransaction,
-    (location_id, target): (Uuid, &str),
-) -> Result<(ControlTransaction, Option<SyncRequest>), ControlError> {
-    let now = transaction.now;
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT w.requested_at, COALESCE(p.name, w.requested_by) AS requested_by FROM sqb_location_work w \
-         LEFT JOIN sqb_principals p ON 'principal:' || p.principal_id = w.requested_by \
-         WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
-         AND w.request_json->'work'->>'kind'='sync_warehouse' ORDER BY w.requested_at DESC LIMIT 1",
-        vec![
-            Parameter::Id(location_id),
-            Parameter::Text(target.to_owned()),
-            Parameter::Time(now),
-        ],
-    )
-    .await?;
-    let request: Option<SyncRequest> = rows.into_iter().next().map(decode_row).transpose()?;
-    Ok((transaction, request))
 }
 
 /// When the target last checked its warehouse connection; a version published before the retention window, whose check was pruned, counts as tested at its publish.

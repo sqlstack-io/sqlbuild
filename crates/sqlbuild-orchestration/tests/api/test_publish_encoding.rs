@@ -105,6 +105,10 @@ fn given_encoded_snapshot_bodies_when_publishing_then_gzip_is_bounded_after_auth
                 .header("Content-Type", "application/json")
                 .header("Content-Encoding", test_case.encoding)
                 .bearer_auth(bearer)
+                .header(
+                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::TEST_RELEASE,
+                )
                 .body((test_case.body)())
                 .send()
                 .await
@@ -137,6 +141,10 @@ fn given_encoded_snapshot_bodies_when_publishing_then_gzip_is_bounded_after_auth
         let current: serde_json::Value = client
             .get(&path)
             .bearer_auth(&token.bearer)
+            .header(
+                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::TEST_RELEASE,
+            )
             .send()
             .await
             .expect("current snapshot")

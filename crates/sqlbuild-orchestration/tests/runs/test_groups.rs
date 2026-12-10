@@ -148,6 +148,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
                 RunChange::Finished {
                     outcome: RunOutcome::Success,
@@ -193,7 +194,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 .await
                 .expect("execution")
                 .expect("pinned");
-            assert!(execution.skipped_nodes.is_empty());
+            assert!(execution.upstream_outcomes.is_empty());
             assert_eq!(
                 execution.claim.job_group_key.as_deref(),
                 Some("daily_orders")
@@ -312,7 +313,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                 (parent.status, parent.status_reason.as_deref()),
                 (
                     test_case.expected_status,
-                    Some("all group children have durable terminal outcomes")
+                    Some("the group was cancelled by test-operator: Cancel the group")
                 ),
                 "{}: a cancel of the group ends it, not the cancels it sent its members",
                 test_case.description

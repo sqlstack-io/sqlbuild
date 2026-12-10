@@ -4,7 +4,7 @@ use crate::api::models::ServerFacts;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::models::{OutputBatch, OutputBatchReceipt};
 use axum::extract::{Path, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::StatusCode;
 use axum::{Extension, Json};
 use sqlbuild_recall::records::models::OutputChunk;
 use sqlbuild_recall::store::models::InsertOutcome;
@@ -15,7 +15,7 @@ use crate::api::models::{JsonBody, MutationResponse};
 use crate::credentials::models::{CredentialScope, TokenIdentity};
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
-use crate::runs::constants::{ACCEPTS_HEADER, MAX_RUN_CHANGE_BATCH, SERVER_CAPABILITIES};
+use crate::runs::constants::MAX_RUN_CHANGE_BATCH;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -29,13 +29,13 @@ use crate::runs::models::{
 use crate::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
-    responses((status = 200, body = RunExecution, headers(("x-sqlbuild-accepts" = String, description = "Comma-separated report fields the server takes: `node-warnings` for a node's warnings on `node_finished`, `reason-codes` for a reason code on `finished`"))), (status = 401, description = "Inactive claim or invalid credential"),
+    responses((status = 200, body = RunExecution), (status = 401, description = "Inactive claim or invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn execution(
     State(store): State<ControlStore>,
     Extension(identity): Extension<TokenIdentity>,
     Path(run_id): Path<Uuid>,
-) -> Result<([(HeaderName, HeaderValue); 1], Json<RunExecution>), ApiError> {
+) -> Result<Json<RunExecution>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     let execution = run_execution(&store, (run_id, claim_id))
         .await?
@@ -47,11 +47,7 @@ pub(crate) async fn execution(
             field: None,
             cause: None,
         })?;
-    let accepts = (
-        HeaderName::from_static(ACCEPTS_HEADER),
-        HeaderValue::from_static(SERVER_CAPABILITIES),
-    );
-    Ok(([accepts], Json(execution)))
+    Ok(Json(execution))
 }
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/events", operation_id = "report_run_event", params(("run_id" = Uuid, Path)),

@@ -73,6 +73,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     append_observation_history,
     append_old_name_history,
     append_retried_fingerprints,
+    bearer_headers,
     hold_write_lock,
     location_process,
     open_legacy_warehouse,
@@ -867,7 +868,7 @@ def test_given_external_warehouse_retention_when_a_complete_scan_arrives_then_mi
                     "health": {"kind": "heartbeat"},
                 }
             ).encode(),
-            headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+            headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
         )
         with urlopen(heartbeat, timeout=5) as response:
             assert json.load(response) == {"applied": True}

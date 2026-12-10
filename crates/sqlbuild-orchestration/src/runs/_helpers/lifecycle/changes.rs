@@ -1,10 +1,13 @@
 //! Lifecycle authority checks precede fact publication and physical claim release.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::runs::_helpers::groups::selection::upstream_outcomes;
+use crate::runs::main::execution::intended_roots::intended_roots;
 use crate::runs::main::execution::run_verdict::run_verdict;
 use crate::runs::models::{
-    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunStatus,
+    ChangingRun, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunRequest,
+    RunStatus,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -101,6 +104,7 @@ pub(crate) fn validate_authority(
                         | RunChange::ClaimsReleased { .. }
                         | RunChange::AuditFailuresIgnored { .. }
                         | RunChange::SinkDeliveries { .. }
+                        | RunChange::NodesHeldBack { .. }
                         | RunChange::Finished {
                             outcome: RunOutcome::Success
                                 | RunOutcome::Warn
@@ -168,7 +172,8 @@ pub(crate) fn validate_change(
         | RunChange::Planned { .. }
         | RunChange::ClaimsReleased { .. }
         | RunChange::AuditFailuresIgnored { .. }
-        | RunChange::SinkDeliveries { .. } => {
+        | RunChange::SinkDeliveries { .. }
+        | RunChange::NodesHeldBack { .. } => {
             matches!(state.status, Running | Unresponsive)
         }
         RunChange::WorkerLost { worker_id, .. } => {
@@ -221,7 +226,31 @@ pub(crate) async fn check_finish(
             Ok((key, (settled, cause)))
         })
         .collect::<Result<BTreeMap<_, _>, ControlError>>()?;
-    if run_verdict(&nodes).0 != outcome {
+    let elsewhere = nodes.iter().any(|(key, (_, cause))| {
+        cause
+            .as_ref()
+            .is_some_and(|cause| cause != key && !nodes.contains_key(cause))
+    });
+    let (transaction, intended) = if elsewhere {
+        let (transaction, rows) = query(
+            transaction,
+            "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+        let run: RunRequest = rows
+            .into_iter()
+            .next()
+            .map(|row| serde_json::from_value(row["request_json"].clone()))
+            .transpose()
+            .map_err(|error| ControlError::Invalid(error.to_string()))?
+            .ok_or_else(mismatch)?;
+        let (transaction, upstream) = upstream_outcomes(transaction, &run).await?;
+        (transaction, intended_roots(&upstream))
+    } else {
+        (transaction, BTreeSet::new())
+    };
+    if run_verdict(&nodes, &intended).0 != outcome {
         return Err(mismatch());
     }
     Ok(transaction)

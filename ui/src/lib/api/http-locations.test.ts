@@ -104,6 +104,13 @@ describe('toLocationDetail', () => {
 		const detail = toLocationDetail(location, { ...server('healthy', null), state: 'healthy', observations: [seen(5, { kind: 'connection', generation: 4, healthy: true }), seen(20, { kind: 'compile_failed', generation: 3, error: 'job x: unknown' })] }, null, now);
 		expect([detail.health, detail.lastLoadError, detail.connectionTest?.outcome]).toEqual(['healthy', null, 'ok']);
 	});
+
+	it("names the server's refusal of a location on another SQLBuild version, and nothing once it checks in again", () => {
+		const reason = 'this location runs SQLBuild 0.330.0 and the server runs SQLBuild 0.331.0; run the same SQLBuild version on both';
+		const refused = toLocationDetail(location, { verdict: { fact: 'not_checking_in', tier: 'stops_runs' }, warehouse_sync: { failing: false }, state: 'broken', observations: [seen(400, { kind: 'heartbeat' })], release_refusal: { refused_at: at(300), reason } }, null, now);
+		const back = toLocationDetail(location, { ...server('healthy', null), state: 'healthy', observations: [seen(5, { kind: 'heartbeat' })], release_refusal: null }, null, now);
+		expect([refused.releaseRefusal, back.releaseRefusal]).toEqual([{ refusedAt: at(300), reason }, null]);
+	});
 });
 
 describe('warehouseSyncOf', () => {

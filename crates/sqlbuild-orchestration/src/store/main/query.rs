@@ -1,12 +1,15 @@
 //! Execute inside an owned transaction, without blocking an async runtime on SQLite.
 
+use std::sync::atomic::Ordering;
+
+use crate::health::main::note_request::note_request;
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
 use crate::store::errors::ControlError;
 use crate::store::models::{Connection, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
-/// Runs `sql` in `transaction`. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe.
+/// Runs `sql` in `transaction`. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
 pub(crate) async fn query(
     mut transaction: ControlTransaction,
     sql: &str,
@@ -14,11 +17,12 @@ pub(crate) async fn query(
 ) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     #[cfg(test)]
     crate::store::_helpers::statement_count::count_statement();
+    let started: std::time::Instant = std::time::Instant::now();
     let connection = transaction
         .connection
         .take()
         .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
-    let rows: Vec<Row> = match connection {
+    let rows: Result<Vec<Row>, ControlError> = match connection {
         Connection::Sqlite(connection) => {
             let sql = sql.to_owned();
             let (connection, result) = tokio::task::spawn_blocking(move || {
@@ -27,7 +31,7 @@ pub(crate) async fn query(
             })
             .await?;
             transaction.connection = Some(Connection::Sqlite(connection));
-            result?
+            result
         }
         Connection::Postgres(mut connection) => {
             let result = match postgres_query(connection.transaction()?, sql, parameters).await {
@@ -44,8 +48,13 @@ pub(crate) async fn query(
                 other => other,
             };
             transaction.connection = Some(Connection::Postgres(connection));
-            result?
+            result
         }
     };
-    Ok((transaction, rows))
+    note_request(|timings| {
+        timings.store.0.fetch_add(1, Ordering::Relaxed);
+        let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        timings.store.1.fetch_add(micros, Ordering::Relaxed);
+    });
+    Ok((transaction, rows?))
 }

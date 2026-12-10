@@ -20,6 +20,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WorkerExecutionTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    bearer_headers,
     plan_nodes,
     scheduled_worker,
     signed_in_admin,
@@ -216,7 +217,7 @@ def test_given_a_clone_or_janitor_job_when_it_runs_then_each_object_is_a_node_wi
         )
         request: Request = Request(
             f"{runs_url}/{run['run_id']}/nodes",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             nodes: list[dict[str, Any]] = json.load(response)

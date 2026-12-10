@@ -36,6 +36,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     BlockedMemberTestCase,
     BlockedProducerLoadTestCase,
+    BuiltBeforeTestCase,
     CancelRetryTestCase,
     CheckExecutionTestCase,
     CheckResultsTestCase,
@@ -46,6 +47,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     GroupExecutionTestCase,
     HeldBackMemberTestCase,
     HeldNodeRunTestCase,
+    IntendedSkipGroupTestCase,
     MemberCancelTestCase,
     MemberRetryFunctionTestCase,
     NodeResultsTestCase,
@@ -54,6 +56,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
     SiblingAssetLoadTestCase,
+    SkipDecisionTestCase,
     SnapshotWorkerTestCase,
     UnclaimedLoadTestCase,
     WorkerExecutionTestCase,
@@ -71,8 +74,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     MEMBER_CANCEL_OUTCOMES,
     MEMBER_CANCEL_REASON,
     REGION_PROVIDER_FILES,
+    SKIP_DECISION_SELECTION,
     STAGING_CANCEL,
     awaits_grant,
+    bearer_headers,
     blocked_group_files,
     blocked_member_group,
     blocked_sensor_files,
@@ -83,11 +88,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     control_query,
     current_snapshot,
     duckdb_rows,
+    group_against_one_build,
     hold_write_lock,
+    intended_skip_group_files,
     launch_adhoc,
     loader_member_outcome,
     member_attempts,
     member_cancel_group,
+    member_cancel_group_reason,
     member_cancel_record,
     member_cancel_response,
     member_outcomes,
@@ -96,6 +104,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     processes_naming,
     provider_secrets_health,
     publish_generation,
+    report_totals_files,
     report_worker_change,
     request_adhoc,
     restarted_scheduler,
@@ -110,6 +119,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     scheduled_worker,
     selected_nodes,
     sensor_requests,
+    skip_decision_files,
     skipped_member_reasons,
     snapshot_api,
     started_and_frozen_functions,
@@ -179,6 +189,66 @@ FAILING_TEARDOWN_FILES: dict[str, str] = {
         'name = "marts_job"\ndescription = "Build marts."\nselect = "orders totals ledger_orders"\n'
     ),
 }
+
+
+# When each skip-decision case runs, and the SQL that sets the warehouse up for it.
+_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
+    "the loaded tables exist",
+    (
+        "CREATE TABLE raw_fan AS SELECT 0 AS row_id",
+        "CREATE TABLE raw_chain AS SELECT 0 AS row_id",
+    ),
+)
+_FIRST_RUN: tuple[str, tuple[str, ...]] = ("a first run", ())
+_VIEW_EXISTS: tuple[str, tuple[str, ...]] = (
+    "the view already exists",
+    (*_TABLES_EXIST[1], "CREATE VIEW chain_view AS SELECT row_id FROM raw_chain"),
+)
+_PRESENT_FAILS: tuple[str, tuple[str, ...]] = ("the present feed fails", _TABLES_EXIST[1])
+_ORDERS: str = "CREATE TABLE raw_orders AS SELECT 1 AS order_id"
+_ORDERS_AND_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
+    "the loaded tables exist",
+    (*_TABLES_EXIST[1], _ORDERS),
+)
+# The unmanaged source a round-trip chain reads.
+_CHAIN_READS_ORDERS: tuple[str, ...] = ("raw_orders",)
+
+# The nodes that run when only the absent feed skips, in one build as in the group.
+SKIP_DECISION_RAN: frozenset[str] = frozenset(
+    {
+        "asset:feed_present",
+        "asset:feed_fan_in",
+        "source:raw_fan",
+        "model:fan_view",
+        "asset:rounds_fan",
+        "source:raw_rounds",
+        "asset:report_rounds",
+    }
+)
+# How the group, its members and the nodes that run end: everything succeeds around the skip.
+_ALL_SUCCEED: tuple[str, dict[str, str], frozenset[str]] = (
+    "success",
+    dict.fromkeys(("feeds_job", "rounds_job", "reports_job"), "success"),
+    SKIP_DECISION_RAN,
+)
+# A round-trip chain loader soft-skips in the SQL stage, which keeps its source, so what reads it runs.
+_ROUND_TRIP_SUCCEEDS: tuple[str, dict[str, str], frozenset[str]] = (
+    "success",
+    _ALL_SUCCEED[1],
+    SKIP_DECISION_RAN
+    | {
+        "model:chain_view",
+        "asset:rounds_chain",
+        "asset:rounds_both",
+        "model:chain_report",
+    },
+)
+# A failed feed fails its member and blocks the members that read it.
+_FEED_FAILS: tuple[str, dict[str, str], frozenset[str]] = (
+    "failed",
+    {"feeds_job": "failed", "rounds_job": "blocked", "reports_job": "blocked"},
+    frozenset(),
+)
 
 
 @pytest.mark.parametrize(
@@ -431,7 +501,7 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
         assert parent["status"] == test_case.expected_status, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         # A run another schedule tick queues, such as at midnight UTC, is not this group's.
         with urlopen(request, timeout=5) as response:
@@ -533,6 +603,7 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
             expected_marts_attempts=[("blocked", False), ("success", True)],
             expected_alerts=["staging_job"],
             expected_warehouse=[(11, 1)],
+            expected_report_attempts=[("blocked", False), ("success", True)],
         )
         for name, backend in (("SQLite", "sqlite"), ("PostgreSQL", "postgres"))
     ],
@@ -541,7 +612,9 @@ def test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_fail
 def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the_failure_then_it_resumes_without_a_retry_or_alert_of_its_own(
     test_case: BlockedMemberTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with blocked_member_group(tmp_path, monkeypatch, test_case.backend, files={}) as group:
+    with blocked_member_group(
+        tmp_path, monkeypatch, test_case.backend, files=report_totals_files(tmp_path)
+    ) as group:
         assert (group.marts["status"], group.marts["node_counts_json"]) == (
             "blocked",
             {"success": 1, "skipped": 1},
@@ -552,6 +625,15 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
             "WHERE run_id=? AND node_key='model:totals'",
             group.marts["run_id"],
         ) == [("skipped", "model:broken_orders")]
+        report: dict[str, Any] = wait_for_run(
+            group.worker.api, group.worker.process, group.worker.log, job_key="report_job"
+        )
+        assert control_query(
+            group.database,
+            "SELECT status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND node_key='model:report_totals'",
+            report["run_id"],
+        ) == [("skipped", "model:broken_orders")], "the report names the root two members up"
         _ = group.feed.write_text("value\n17\n")
         assert retry_group_member(group, tmp_path / "control", "staging_job") == {"applied": True}
         open_gate(group.gate)
@@ -562,6 +644,9 @@ def test_given_a_member_held_back_by_another_s_failure_when_a_person_retries_the
         assert member_attempts(group.database, "marts_job") == test_case.expected_marts_attempts, (
             "the blocked member resumes after the retry, with no automatic attempt of its own"
         )
+        assert (
+            member_attempts(group.database, "report_job") == test_case.expected_report_attempts
+        ), "the member blocked through marts resumes too, through its stored root"
         assert run_failure_alerts(group.database) == test_case.expected_alerts
     with duckdb.connect(
         str(group.worker.project / "warehouse.duckdb"), read_only=True
@@ -708,15 +793,15 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
-            "SQLite, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "SQLite, an asset kept below an export with nothing new soft-skips the loader, as one build does",
             "sqlite",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:relay_export"),
+            expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
                     "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
@@ -727,7 +812,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
-            "SQLite, an asset that skips itself leaves the next member's loader to run",
+            "SQLite, an asset that skips itself soft-skips the next member's loader, as one build does",
             "sqlite",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
@@ -736,8 +821,8 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             .replace("export_totals", "export_orders"),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
             "PostgreSQL, a failed asset blocks the loader in the next member, naming the asset",
@@ -751,15 +836,15 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_loader_called=False,
         ),
         SiblingAssetLoadTestCase(
-            "PostgreSQL, an asset kept below an export with nothing new names it and leaves the loader to run",
+            "PostgreSQL, an asset kept below an export with nothing new soft-skips the loader, as one build does",
             "postgres",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/unchanged_export.py"
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:relay_export"),
+            expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
                     "benchmarks/duckshop/edge_cases/orchestration/relay_export.py"
@@ -770,7 +855,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             expected_relay=[("skipped", "asset:export_orders")],
         ),
         SiblingAssetLoadTestCase(
-            "PostgreSQL, an asset that skips itself leaves the next member's loader to run",
+            "PostgreSQL, an asset that skips itself soft-skips the next member's loader, as one build does",
             "postgres",
             asset_source=Path(
                 "benchmarks/duckshop/edge_cases/orchestration/self_skipping_export.py"
@@ -779,8 +864,8 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             .replace("export_totals", "export_orders"),
             expected_group="success",
             expected_marts="success",
-            expected_load=("success", None),
-            expected_loader_called=True,
+            expected_load=("skipped", "asset:export_orders"),
+            expected_loader_called=False,
         ),
     ],
     ids=lambda case: case.description,
@@ -1277,7 +1362,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__doubles_amounts",
+                    "upstream stg_orders__doubles_amounts failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1318,7 +1409,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__doubles_case_amounts [ten]",
+                    "upstream stg_orders__doubles_case_amounts [ten] failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1359,7 +1456,13 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "model:stg_orders", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:stg_orders__amounts_stay_small",
+                    "upstream stg_orders__amounts_stay_small failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
                 (
@@ -1405,10 +1508,22 @@ def test_given_a_member_held_back_by_another_s_failure_when_it_ends_then_it_is_b
                 ),
             },
             expected_run_nodes=[
-                ("model:order_totals", "skipped", None, "udf:udf__order_band", None),
+                (
+                    "model:order_totals",
+                    "skipped",
+                    None,
+                    "sql_test:udf__order_band__labels_amounts",
+                    "upstream udf__order_band__labels_amounts failed",
+                ),
                 ("model:orders", "success", None, None, None),
                 ("model:raw_orders", "success", None, None, None),
-                ("model:stg_orders", "skipped", None, "udf:udf__order_band", None),
+                (
+                    "model:stg_orders",
+                    "skipped",
+                    None,
+                    "sql_test:udf__order_band__labels_amounts",
+                    "upstream udf__order_band__labels_amounts failed",
+                ),
                 (
                     "udf:udf__order_band",
                     "failed",
@@ -1724,7 +1839,7 @@ def test_given_a_failing_seed_audit_when_a_worker_builds_then_its_seed_fails_wit
                 (run["run_id"],),
             ).fetchall()
         assert nodes == [
-            ("model:coded_orders", "skipped", None, None),
+            ("model:coded_orders", "skipped", None, "upstream order_codes failed"),
             ("model:orders", "success", None, None),
             (
                 "seed:order_codes",
@@ -2086,7 +2201,7 @@ def test_given_a_retained_baseline_when_starting_a_worker_then_verification_and_
         claim: ClaimedWorker = claimed_worker(tmp_path / "control", api, publication)
         identity: tuple[str, str] = (claim.run_id, claim.claim_id)
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-        location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+        location_headers: dict[str, str] = {**bearer_headers(api.bearer)}
         with pytest.raises(RuntimeError, match="does not match"):
             _ = baseline.start_worker(api.url, claim.bearer, (claim.run_id, str(uuid4())))
         with baseline.start_worker(api.url, claim.bearer, identity) as worker:
@@ -2214,7 +2329,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             _ = wrong.start_worker(api.url, claim.bearer, (claim.run_id, claim.claim_id))
 
         runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-        location_headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+        location_headers: dict[str, str] = {**bearer_headers(api.bearer)}
         with urlopen(Request(runs_url, headers=location_headers), timeout=5) as response:
             run: dict[str, Any] = json.load(response)["runs"][0]
         assert (run["status"], run["status_reason"]) == (
@@ -2485,7 +2600,7 @@ def test_given_a_provider_missing_secrets_when_a_scheduled_run_starts_then_it_fa
             f"/runs/{run['run_id']}/nodes"
         )
         with urlopen(
-            Request(nodes_url, headers={"Authorization": f"Bearer {worker.api.bearer}"}), timeout=5
+            Request(nodes_url, headers={**bearer_headers(worker.api.bearer)}), timeout=5
         ) as response:
             listed: list[dict[str, Any]] = json.load(response)
         assert [(node["node_key"], node["missing_secret"]) for node in listed] == [
@@ -2742,7 +2857,7 @@ def test_given_attached_python_code_when_a_worker_starts_then_publication_pins_i
         with urlopen(
             Request(
                 f"{runs_url}/{run['run_id']}/nodes",
-                headers={"Authorization": f"Bearer {worker.api.bearer}"},
+                headers={**bearer_headers(worker.api.bearer)},
             ),
             timeout=5,
         ) as response:
@@ -3114,14 +3229,20 @@ def test_given_a_real_group_child_rebuild_when_a_node_sensor_matches_then_only_t
             ),
             expected_skip_reasons=MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
             expected_group=(
-                (
-                    "cancelled",
-                    {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage].replace(
-                        " was cancelled", " cancelled"
+                "cancelled" if via == "api" else "failed",
+                member_cancel_group_reason(
+                    (
+                        {"running": STAGING_CANCEL, "queued": MARTS_CANCEL}[stage]
+                        if via == "api"
+                        else STAGING_CANCEL.replace("orders-admin", "local-control-store-owner")
+                    ).replace(" was cancelled", " cancelled"),
+                    (
+                        MEMBER_CANCEL_OUTCOMES[mode, stage][0]
+                        if via == "api"
+                        else CANCEL_WITH_FAILED_REFUNDS
                     ),
-                )
-                if via == "api"
-                else ("failed", "all group children have durable terminal outcomes")
+                    MEMBER_CANCEL_OUTCOMES[mode, stage][1] if via == "api" else [],
+                ),
             ),
             expected_alerts=[] if via == "api" else ["annual_orders_job_group", "refunds_job"],
             expected_refusal=(
@@ -3154,10 +3275,9 @@ def test_given_a_running_group_when_one_member_is_cancelled_then_what_reads_it_s
         ended: dict[str, Any] = wait_for_run(
             group.worker.api, group.worker.process, group.worker.log, run_id=group.group_id
         )
-        assert (ended["status"], ended["status_reason"]) == test_case.expected_group, (
-            member_outcomes(group),
-            group.worker.log.read_text(),
-        )
+        assert ended["status"] == test_case.expected_group[0] and re.fullmatch(
+            test_case.expected_group[1], ended["status_reason"]
+        ), (ended["status_reason"], member_outcomes(group), group.worker.log.read_text())
         assert member_outcomes(group) == test_case.expected_members
         assert (
             member_cancel_record(group, CANCELLED_MEMBER[test_case.stage])
@@ -3389,7 +3509,7 @@ def test_given_a_committed_claim_when_launch_preparation_fails_then_unstarted_wo
         assert worker.process.wait(timeout=15) != 0, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -3442,7 +3562,7 @@ def test_given_a_stopped_worker_when_terminal_publication_fails_then_shutdown_re
         assert worker.process.wait(timeout=10) != 0, worker.log.read_text()
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -3492,7 +3612,7 @@ def test_given_an_uncooperative_worker_when_scheduler_stops_then_the_fence_and_c
             os.kill(pid, 0)
         request: Request = Request(
             f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development/runs",
-            headers={"Authorization": f"Bearer {worker.api.bearer}"},
+            headers={**bearer_headers(worker.api.bearer)},
         )
         with urlopen(request, timeout=5) as response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
@@ -4141,3 +4261,231 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
         duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
         == test_case.expected_rows
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        IntendedSkipGroupTestCase(
+            f"{name}, a {mode} skip",
+            backend,
+            mode,
+            expected_group="success",
+            expected_members={
+                "feed_job": "success",
+                "orders_job": "success",
+                "totals_job": "success",
+            },
+        )
+        for name, backend, mode in (
+            ("SQLite", "sqlite", "hard"),
+            ("PostgreSQL", "postgres", "hard"),
+            ("SQLite", "sqlite", "soft"),
+            ("PostgreSQL", "postgres", "soft"),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_read_what_it_held_back_then_they_end_as_one_build_would_and_the_group_succeeds(
+    test_case: IntendedSkipGroupTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=test_case.description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        queued=("all_job", "annual_orders_job_group"),
+        files=intended_skip_group_files(test_case.mode),
+        warehouse_setup=lambda path: (
+            duckdb.connect(str(path))
+            .execute("CREATE TABLE raw_gated AS SELECT 7 AS gated_id")
+            .close()
+        ),
+    )
+    with (
+        control_database(test_case.backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, case, database_url=url) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        alone: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="all_job"
+        )
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        members: dict[str, str] = dict(
+            control_query(
+                database,
+                "SELECT job_key, status FROM sqb_runs WHERE parent_run_id=? ORDER BY job_key",
+                group["run_id"],
+            )
+        )
+        as_members: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n "
+            "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.parent_run_id=? AND n.kind='node' "
+            "ORDER BY n.node_key",
+            group["run_id"],
+        )
+        as_one: list[tuple[Any, ...]] = control_query(
+            database,
+            "SELECT node_key, status, skipped_because_of FROM sqb_run_nodes "
+            "WHERE run_id=? AND kind='node' ORDER BY node_key",
+            alone["run_id"],
+        )
+        assert (group["status"], members, as_members) == (
+            test_case.expected_group,
+            test_case.expected_members,
+            as_one,
+        ), (
+            f"group: {group['status']} {members} {as_members}\n"
+            f"one build: {alone['status']} {as_one}\n{worker.log.read_text()}"
+        )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SkipDecisionTestCase(
+            f"{name}, the chain's view in {view_member}, {when}",
+            backend,
+            setup_sql,
+            view_member,
+            failing=failing,
+            expected_group=group,
+            expected_members=members,
+            expected_ran=ran,
+            chain_reads=chain_reads,
+        )
+        for name, backend, view_member, (when, setup_sql), failing, (
+            group,
+            members,
+            ran,
+        ), chain_reads in (
+            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
+            ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _PRESENT_FAILS,
+                ("present",),
+                _FEED_FAILS,
+                (),
+            ),
+            (
+                "SQLite",
+                "sqlite",
+                "feeds_job",
+                _ORDERS_AND_TABLES_EXIST,
+                (),
+                _ROUND_TRIP_SUCCEEDS,
+                _CHAIN_READS_ORDERS,
+            ),
+            (
+                "PostgreSQL",
+                "postgres",
+                "feeds_job",
+                _ORDERS_AND_TABLES_EXIST,
+                (),
+                _ROUND_TRIP_SUCCEEDS,
+                _CHAIN_READS_ORDERS,
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_or_fail_then_each_node_ends_as_one_build_decides(
+    test_case: SkipDecisionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files: dict[str, str] = skip_decision_files(
+        view_member=test_case.view_member,
+        failing=test_case.failing,
+        chain_reads=test_case.chain_reads,
+        present_flag=tmp_path / "absent_feed_present",
+    )
+
+    def setup(path: Path) -> None:
+        with duckdb.connect(str(path)) as warehouse:
+            for statement in test_case.setup_sql:
+                warehouse.execute(statement)
+
+    differences, status, members, ran, report = group_against_one_build(
+        (tmp_path, monkeypatch), (test_case.backend, test_case.description), (files, setup)
+    )
+    assert (differences, status, members, ran) == (
+        {},
+        test_case.expected_group,
+        test_case.expected_members,
+        test_case.expected_ran,
+    ), report
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BuiltBeforeTestCase("SQLite, the chain loads first", "sqlite", (), *_ALL_SUCCEED[:2]),
+        BuiltBeforeTestCase(
+            "SQLite, the chain loads round trip", "sqlite", _CHAIN_READS_ORDERS, *_ALL_SUCCEED[:2]
+        ),
+        BuiltBeforeTestCase("PostgreSQL, the chain loads first", "postgres", (), *_ALL_SUCCEED[:2]),
+        BuiltBeforeTestCase(
+            "PostgreSQL, the chain loads round trip",
+            "postgres",
+            _CHAIN_READS_ORDERS,
+            *_ALL_SUCCEED[:2],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_build_of_every_node_before_when_a_group_runs_with_one_feed_absent_then_each_node_ends_as_one_build_decides(
+    test_case: BuiltBeforeTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    present: Path = tmp_path / "absent_feed_present"
+    files: dict[str, str] = skip_decision_files(
+        view_member="feeds_job",
+        failing=(),
+        chain_reads=test_case.chain_reads,
+        present_flag=present,
+    )
+
+    def setup(path: Path) -> None:
+        with duckdb.connect(str(path)) as warehouse:
+            warehouse.execute(_ORDERS)
+        present.touch()
+        built: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "build",
+                "--target",
+                "development",
+                "--select",
+                SKIP_DECISION_SELECTION,
+            ],
+            cwd=path.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        present.unlink()
+        assert built.returncode == 0, built.stdout + built.stderr
+
+    differences, status, members, _, report = group_against_one_build(
+        (tmp_path, monkeypatch), (test_case.backend, test_case.description), (files, setup)
+    )
+    assert (differences, status, members) == (
+        {},
+        test_case.expected_group,
+        test_case.expected_members,
+    ), report

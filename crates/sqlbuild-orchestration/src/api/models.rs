@@ -458,6 +458,8 @@ pub enum ApiErrorCode {
     /// A pinned snapshot the request reads no longer decodes.
     UnreadableSnapshot,
     RateLimited,
+    /// The location or worker runs a different SQLBuild release than the server.
+    ReleaseMismatch,
     /// A code from a newer server than this client.
     #[serde(other)]
     Other,
@@ -490,6 +492,7 @@ impl ApiErrorCode {
             Self::NotCheckingIn => "not_checking_in",
             Self::UnreadableSnapshot => "unreadable_snapshot",
             Self::RateLimited => "rate_limited",
+            Self::ReleaseMismatch => "release_mismatch",
             Self::Other => "other",
         }
     }
@@ -962,6 +965,8 @@ pub(crate) struct BoundedReader<R> {
 #[derive(Clone, Debug, Default)]
 pub struct ServerFacts {
     pub version: String,
+    /// How long an API request takes before the server logs where its time went.
+    pub slow_request: crate::health::models::SlowRequestLimit,
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     pub audit: crate::credentials::models::AuditRetention,

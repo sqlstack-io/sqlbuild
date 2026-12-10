@@ -49,6 +49,7 @@ pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 
@@ -243,11 +244,11 @@ pub(crate) async fn finish_as_executed(
 ) -> std::collections::BTreeMap<String, String> {
     use crate::runs::main::execution::run_execution::run_execution;
 
-    let skipped = run_execution(store, (claim.request.run_id, claim.claim_id))
+    let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
         .await
         .expect("execution")
-        .expect("claimed")
-        .skipped_nodes;
+        .expect("claimed");
+    let skipped = crate::runs::tests::helpers::core_skips(store, &execution).await;
     report(store, claim, RunChange::Started).await;
     for node in &claim.request.selection {
         let cause = skipped.get(node).cloned();
@@ -265,6 +266,7 @@ pub(crate) async fn finish_as_executed(
             phase: None,
             action: None,
             warnings: Vec::new(),
+            soft_skip: false,
         };
         report(store, claim, change).await;
     }
@@ -357,6 +359,7 @@ pub(crate) fn skipped_because(node_key: &str, cause: &str) -> RunChange {
         phase: None,
         action: None,
         warnings: Vec::new(),
+        soft_skip: false,
     }
 }
 
@@ -454,4 +457,42 @@ pub(crate) async fn run_family(
 pub(crate) fn apply_run_family(held: &mut BTreeMap<Uuid, RunRecord>, answer: &RunFamily) {
     held.retain(|run_id, _| !answer.full && answer.run_ids.contains(run_id));
     held.extend(answer.runs.iter().map(|run| (run.run_id, run.clone())));
+}
+
+/// Report `claim`'s run as started, each of `nodes` as it ended, then the run's `outcome`.
+pub(crate) async fn report_member(
+    store: &ControlStore,
+    claim: &RunClaim,
+    (nodes, outcome): (
+        &[crate::runs::tests::test_types::ChainNode],
+        crate::runs::models::RunOutcome,
+    ),
+) {
+    use crate::runs::models::RunChange;
+
+    report(store, claim, RunChange::Started).await;
+    for (node, ended, cause, message) in nodes {
+        let change = RunChange::NodeFinished {
+            node_key: (*node).into(),
+            outcome: *ended,
+            rows_affected: None,
+            table_rows: None,
+            no_change_reason: None,
+            error_code: None,
+            skipped_because_of: cause.map(str::to_owned),
+            error_message: message.map(str::to_owned),
+            phase: None,
+            action: None,
+            warnings: Vec::new(),
+            soft_skip: false,
+        };
+        report(store, claim, change).await;
+    }
+    let finished = RunChange::Finished {
+        outcome,
+        reason: "worker finished".into(),
+        reason_code: None,
+        exit_code: Some(0),
+    };
+    report(store, claim, finished).await;
 }

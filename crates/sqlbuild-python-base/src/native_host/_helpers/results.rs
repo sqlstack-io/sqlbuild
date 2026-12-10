@@ -184,7 +184,7 @@ record!(ModelExecutionResult<V> {
     cursor_type,
     cursor_grain, empty_cursor_inputs, waiting_on_empty_inputs, future_cursor_safety,
     maximum_start_safety, audit_results, warning_messages, lifecycle_events, hook_results,
-    skip_mode, skip_reason, error_code, error_help, error_message, failed_sql,
+    skip_mode, skip_reason, skipped_because_of, error_code, error_help, error_message, failed_sql,
     microbatch_run_type, microbatch_strategy, microbatch_plan_reason,
     microbatch_recovery_batch_count, microbatch_known_gap_count,
     microbatch_unaccounted_interval_count, microbatch_synthetic_completion_count,
@@ -206,6 +206,7 @@ record!(SeedExecutionResult {
     error_message,
     warning_messages,
     skip_reason,
+    skipped_because_of,
     failure,
 });
 record!(FunctionExecutionResult {
@@ -219,6 +220,7 @@ record!(FunctionExecutionResult {
     warning_messages,
     lifecycle_events,
     skip_reason,
+    skipped_because_of,
     failure,
 });
 record!(SqlTestDifferenceSample { values });
@@ -387,6 +389,7 @@ impl<'py> ReadResult<'py> for LoadExecutionResult<Bound<'py, PyAny>> {
             lifecycle_events: ReadResult::read(&field(value, "lifecycle_events")?)?,
             skip_mode: ReadResult::read(&field(value, "skip_mode")?)?,
             skip_reason: ReadResult::read(&field(value, "skip_reason")?)?,
+            skipped_because_of: ReadResult::read(&field(value, "skipped_because_of")?)?,
             error_message: ReadResult::read(&field(value, "error_message")?)?,
             result_payload: ReadResult::read(&field(value, "result_payload")?)?,
             result_metadata: mapping(&field(value, "result_metadata")?)?,

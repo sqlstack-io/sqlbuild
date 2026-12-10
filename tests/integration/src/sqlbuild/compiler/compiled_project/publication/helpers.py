@@ -110,10 +110,12 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.docker
     docker_deployment,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
+    bearer_headers,
     person_headers,
     person_login,
     person_request,
     provision_person,
+    sqlbuild_version,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.integration.src.sqlbuild.executor.audit_results.main.helpers import build_record
@@ -589,7 +591,7 @@ def sync_warehouse_history(api: SnapshotApi, batch: dict[str, Any]) -> dict[str,
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/development/metadata",
         data=json.dumps(batch).encode(),
-        headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
     )
     with urlopen(request, timeout=5) as response:
         result: dict[str, Any] = json.load(response)
@@ -737,7 +739,7 @@ def check_in(api: SnapshotApi, target: str) -> None:
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/health",
         data=json.dumps(report).encode(),
-        headers={"Authorization": f"Bearer {api.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(api.bearer), "Content-Type": "application/json"},
         method="POST",
     )
     with urlopen(request, timeout=5) as response:
@@ -747,7 +749,7 @@ def check_in(api: SnapshotApi, target: str) -> None:
 def location_health_reports(api: SnapshotApi) -> list[dict[str, Any]]:
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/health",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=2) as response:
         return json.load(response)
@@ -864,7 +866,7 @@ def wait_for_location_work(
     """Observe completion through the scoped API rather than private coordination tables."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/work/{request_id}",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     deadline: float = time.monotonic() + 15
     result: dict[str, Any] = {"result_json": None}
@@ -1210,7 +1212,7 @@ def current_snapshot(api: SnapshotApi, target: str) -> dict[str, Any]:
     """Observe the public API instead of inspecting stored snapshot implementation details."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}/snapshots",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         result: dict[str, Any] = json.load(response)
@@ -1259,7 +1261,8 @@ def uncooperative_launcher(directory: Path, executable: str) -> Iterator[WorkerD
     del executable
     script: Path = directory / "worker"
     _ = script.write_text(
-        f"#!{sys.executable}\nimport os, signal, time\nfrom pathlib import Path\n"
+        f"#!{sys.executable}\nimport os, signal, sys, time\nfrom pathlib import Path\n"
+        f"if sys.argv[1:] == ['--version']:\n    sys.exit(print('sqb {sqlbuild_version()}'))\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "Path('worker.pid').write_text(str(os.getpid()))\n"
         "time.sleep(90)\n"
@@ -1451,7 +1454,7 @@ def worker_result(worker: ScheduledWorker, test_case: WorkerExecutionTestCase) -
     ), log.read_text()
     assert run["job_key"] == "annual_orders_job"
     runs_url: str = f"{api.url}/api/locations/{api.location_id}/targets/development/runs"
-    headers: dict[str, str] = {"Authorization": f"Bearer {api.bearer}"}
+    headers: dict[str, str] = {**bearer_headers(api.bearer)}
     with urlopen(
         Request(f"{runs_url}/{run['run_id']}/nodes", headers=headers), timeout=5
     ) as response:
@@ -1553,7 +1556,7 @@ def selected_nodes(api: SnapshotApi, run: dict[str, Any], target: str = "develop
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}"
         f"/runs/{run['run_id']}/nodes",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         return [node["node_key"] for node in json.load(response)]
@@ -1572,7 +1575,7 @@ def wait_for_run(
     """A terminal API projection must follow the scheduler's actual isolated warehouse execution."""
     request: Request = Request(
         f"{api.url}/api/locations/{api.location_id}/targets/{quote(target, safe='')}/runs",
-        headers={"Authorization": f"Bearer {api.bearer}"},
+        headers={**bearer_headers(api.bearer)},
     )
     deadline: float = time.monotonic() + 30
     current: dict[str, Any] = {"status": "queued"}
@@ -2931,7 +2934,7 @@ def report_worker_change(api: SnapshotApi, claim: ClaimedWorker, change: dict[st
                 "change": change,
             }
         ).encode(),
-        headers={"Authorization": f"Bearer {claim.bearer}", "Content-Type": "application/json"},
+        headers={**bearer_headers(claim.bearer), "Content-Type": "application/json"},
         method="POST",
     )
     with urlopen(request, timeout=5) as response:
@@ -3211,6 +3214,331 @@ BLOCKED_GROUP_WAREHOUSE: str = (
 )
 
 
+def intended_skip_group_files(mode: str) -> dict[str, str]:
+    """A group whose feed member holds an asset that skips itself on purpose in `mode`, as a
+    production-only node does on another target, then loads and models rows behind it beside
+    events; orders and totals members read the gated model, and orders also reads events.
+    `all_job` builds every node at once, as one member would."""
+    gate: str = (
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset\n"
+        "def gate_feed(ctx):\n"
+        '    """A feed that only production has."""\n'
+        f'    return ctx.skip(reason="production only", mode="{mode}")\n'
+    )
+    loaders: str = (
+        "from python.nodes.assets.gate_feed.asset import gate_feed\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        "@loader(write_strategy='replace', depends_on=[gate_feed])\n"
+        "def raw_gated(ctx):\n"
+        '    """Rows behind the feed."""\n'
+        '    return [{"gated_id": 1}]\n\n\n'
+        "@loader(write_strategy='replace')\n"
+        "def raw_events(ctx):\n"
+        '    """Three events."""\n'
+        '    return [{"event_id": event_id} for event_id in range(3)]\n'
+    )
+    return {
+        "python/nodes/assets/gate_feed/asset.py": gate,
+        **node_module_files("python/nodes/loaders/feed.py", loaders),
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_gated\n    description: Gated rows.\n    managed: true\n"
+            "  - name: raw_events\n    description: Events.\n    managed: true\n"
+        ),
+        "sql/models/gated.sql": (
+            "MODEL (description 'Gated rows.', materialized table);\n"
+            'SELECT gated_id FROM __source("raw_gated")\n'
+        ),
+        "sql/models/events.sql": (
+            "MODEL (description 'Events.', materialized table);\n"
+            'SELECT event_id FROM __source("raw_events")\n'
+        ),
+        "sql/models/gated_orders.sql": (
+            "MODEL (description 'Orders from gated rows and events.', materialized table);\n"
+            'SELECT g.gated_id, e.event_id FROM __ref("gated") AS g '
+            'CROSS JOIN __ref("events") AS e\n'
+        ),
+        "sql/models/event_orders.sql": (
+            "MODEL (description 'Orders from events.', materialized table);\n"
+            'SELECT event_id FROM __ref("events")\n'
+        ),
+        "sql/models/gated_totals.sql": (
+            "MODEL (description 'Gated totals.', materialized table);\n"
+            'SELECT count(*) AS total FROM __ref("gated")\n'
+        ),
+        "orchestration/jobs/feed_job.toml": (
+            'name = "feed_job"\ndescription = "Load the feed and events."\n'
+            'select = "+gated +events"\n'
+        ),
+        "orchestration/jobs/orders_job.toml": (
+            'name = "orders_job"\ndescription = "Build orders."\n'
+            'select = "gated_orders event_orders"\n'
+        ),
+        "orchestration/jobs/totals_job.toml": (
+            'name = "totals_job"\ndescription = "Build totals."\nselect = "gated_totals"\n'
+        ),
+        "orchestration/jobs/all_job.toml": (
+            'name = "all_job"\ndescription = "Build every node at once."\n'
+            'select = "+gated_orders +event_orders +gated_totals"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Load the feed, then build what reads it."\n'
+            'jobs = ["feed_job", "orders_job", "totals_job"]\n'
+        ),
+    }
+
+
+def skip_decision_files(
+    *,
+    view_member: str,
+    failing: tuple[str, ...],
+    chain_reads: tuple[str, ...] = (),
+    present_flag: Path | None = None,
+) -> dict[str, str]:
+    """DuckShop's feed factory as the feed member: one feed of its loop skips itself softly, a
+    fan-in over both feeds still runs and loads `raw_fan`, and a step and a chain after the skipped
+    feed leave `raw_chain` unloaded; views read the two sources, the chain's in `view_member`. The
+    feeds in `failing` raise instead. The rounds member's assets read the views, one of them
+    both, and load `raw_rounds` back from the fan-in's side; the reports member's asset reads that
+    source and a model reads the chain's view. The chain also reads the unmanaged sources in
+    `chain_reads`, so with any `raw_chain` loads after the SQL; while `present_flag` exists, the
+    absent feed arrives."""
+    factory: str = (
+        (Path("benchmarks/duckshop/edge_cases/orchestration") / "member_skip_past_built_factory.py")
+        .read_text()
+        .replace("FAILING: tuple[str, ...] = ()", f"FAILING: tuple[str, ...] = {failing!r}")
+        .replace(
+            "CHAIN_READS: tuple[str, ...] = ()",
+            f"CHAIN_READS: tuple[str, ...] = {chain_reads!r}",
+        )
+        .replace('PRESENT_FLAG: str = ""', f"PRESENT_FLAG: str = {str(present_flag or '')!r}")
+    )
+    rounds: str = (
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.loaders import loader\n"
+        "from sqlbuild.refs import model\n\n\n"
+        '@asset(depends_on=model("fan_view"))\n'
+        "def rounds_fan(ctx):\n"
+        '    """Reads the fan-in\'s view."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
+        '@asset(depends_on=model("chain_view"))\n'
+        "def rounds_chain(ctx):\n"
+        '    """Reads the chain\'s view."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
+        '@asset(depends_on=[model("fan_view"), model("chain_view")])\n'
+        "def rounds_both(ctx):\n"
+        '    """Reads both views, so one built is enough."""\n'
+        "    return ctx.result(materialized=True)\n\n\n"
+        "@loader(write_strategy='replace', depends_on=[rounds_fan])\n"
+        "def raw_rounds(ctx):\n"
+        '    """Rows back from the fan-in\'s side."""\n'
+        '    return [{"row_id": 3}]\n'
+    )
+    chain_view: str = {"rounds_job": " chain_view", "feeds_job": ""}[view_member]
+    feeds: str = {"rounds_job": "+fan_view +raw_chain", "feeds_job": "+fan_view +chain_view"}[
+        view_member
+    ]
+    return {
+        "sqlbuild_project.toml": (
+            'name = "orders"\nadapter = "duckdb"\n'
+            '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+            '[targets.development]\nschema = "main"\n'
+            "[settings]\nallow_warehouse_round_trips = true\n"
+        ),
+        "python/nodes/feeds/feed_pipeline/factory.py": factory,
+        **node_module_files("python/nodes/rounds/nodes.py", rounds),
+        "python/nodes/reports/report_rounds/asset.py": (
+            "from sqlbuild.assets import asset\n"
+            "from sqlbuild.refs import source\n\n\n"
+            '@asset(depends_on=source("raw_rounds"))\n'
+            "def report_rounds(ctx):\n"
+            '    """Reads the rows loaded back."""\n'
+            "    return ctx.result(materialized=True)\n"
+        ),
+        "sql/sources/raw.yml": (
+            "sources:\n"
+            "  - name: raw_fan\n    description: Fan-in rows.\n    managed: true\n"
+            "  - name: raw_chain\n    description: Chain rows.\n    managed: true\n"
+            "  - name: raw_rounds\n    description: Rows back.\n    managed: true\n"
+            + "".join(
+                f"  - name: {name}\n    description: Rows as they arrive.\n" for name in chain_reads
+            )
+        ),
+        "sql/models/fan_view.sql": (
+            "MODEL (description 'The fan-in rows.', materialized view);\n"
+            'SELECT row_id FROM __source("raw_fan")\n'
+        ),
+        "sql/models/chain_view.sql": (
+            "MODEL (description 'The chain rows.', materialized view);\n"
+            'SELECT row_id FROM __source("raw_chain")\n'
+        ),
+        "sql/models/chain_report.sql": (
+            "MODEL (description 'The chain rows reported.', materialized table);\n"
+            'SELECT row_id FROM __ref("chain_view")\n'
+        ),
+        "orchestration/jobs/feeds_job.toml": (
+            f'name = "feeds_job"\ndescription = "Run the feeds and their views."\n'
+            f'select = "{feeds}"\n'
+        ),
+        "orchestration/jobs/rounds_job.toml": (
+            'name = "rounds_job"\ndescription = "Read the views and load rows back."\n'
+            f'select = "rounds_fan rounds_chain rounds_both raw_rounds{chain_view}"\n'
+        ),
+        "orchestration/jobs/reports_job.toml": (
+            'name = "reports_job"\ndescription = "Report the rows loaded back."\n'
+            'select = "report_rounds chain_report"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Run the feeds, read their views, then report."\n'
+            'jobs = ["feeds_job", "rounds_job", "reports_job"]\n'
+        ),
+    }
+
+
+# Every node the group's members select, as one build's selection.
+SKIP_DECISION_SELECTION: str = (
+    "+fan_view +chain_view rounds_fan rounds_chain rounds_both raw_rounds report_rounds "
+    "chain_report"
+)
+
+
+def one_build_outcomes(
+    directory: Path, files: dict[str, str], setup: Callable[[Path], None], selection: str
+) -> dict[str, tuple[str, str | None]]:
+    """Each node's status and reason, by node key, when one `sqb build` runs `selection` over
+    `files` in a fresh copy of the project: a skip's reason, or a failure's first line."""
+    write_files(project_dir=directory, files=files)
+    setup(directory / "warehouse.duckdb")
+    output: Path = directory / "build.json"
+    built: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("sqb")),
+            "build",
+            "--target",
+            "development",
+            "--select",
+            selection,
+            "--json-output",
+            str(output),
+        ],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert output.exists(), built.stdout + built.stderr
+    kinds: dict[str, str] = {"view": "model", "table": "model"}
+    outcomes: dict[str, tuple[str, str | None]] = {}
+    for node in json.loads(output.read_text())["assets"]:
+        outcomes[f"{kinds.get(node['kind'], node['kind'])}:{node['name']}"] = (
+            node["status"],
+            said_why(node.get("skip_reason") or node.get("error_message")),
+        )
+    return outcomes
+
+
+# A traceback's last line, the exception's message.
+_RAISED: re.Pattern[str] = re.compile(r"Traceback[\s\S]*\n[\w.]+: (?P<said>[^\n]+)\s*")
+# Any other reason's first line, without the file it points at.
+_FIRST_LINE: re.Pattern[str] = re.compile(r"\s*(?P<said>[^\n]*?)(?: \(File [^\n]*)?(?:\n[\s\S]*)?")
+
+
+def said_why(reason: str | None) -> str | None:
+    """A node's reason as both sides word it: a traceback by its exception's message, else the
+    first line without the file it points at."""
+    text: str = reason or ""
+    said: re.Match[str] | None = _RAISED.fullmatch(text) or _FIRST_LINE.fullmatch(text)
+    assert said is not None, text
+    return said.group("said") or None
+
+
+# One build reports no node for an unmanaged source, which a member lists as built.
+_UNREPORTED: frozenset[str] = frozenset({"source:raw_orders"})
+
+
+def group_against_one_build(
+    fixtures: tuple[Path, pytest.MonkeyPatch],
+    case: tuple[Literal["sqlite", "postgres"], str],
+    project: tuple[dict[str, str], Callable[[Path], None]],
+) -> tuple[dict[str, tuple[Any, Any]], str, dict[str, str], frozenset[str], str]:
+    """One build of the skip-decision selection and the group run of the same `project`, each from
+    its own warehouse that `setup` prepares: the nodes whose outcome differs, the group's status,
+    each member's status, the nodes one build ran with success, and a report for a failure."""
+    tmp_path, monkeypatch = fixtures
+    backend, description = case
+    files, setup = project
+    alone: dict[str, tuple[str, str | None]] = one_build_outcomes(
+        tmp_path / "alone", files, setup, SKIP_DECISION_SELECTION
+    )
+    worker_case: WorkerExecutionTestCase = WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="",
+        expected_rows=[],
+        default_job_files={},
+        queued=("annual_orders_job_group",),
+        files=files,
+        warehouse_setup=setup,
+    )
+    with (
+        control_database(backend) as url,
+        scheduled_worker(tmp_path, monkeypatch, worker_case, database_url=url) as worker,
+    ):
+        database: str = url or f"sqlite://{worker.control_store}"
+        group: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key="annual_orders_job_group"
+        )
+        members: dict[str, str] = dict(
+            control_query(
+                database,
+                "SELECT r.job_key, r.status FROM sqb_runs r WHERE r.parent_run_id=? "
+                "AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
+                "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
+                group["run_id"],
+            )
+        )
+        as_members: dict[str, tuple[str, str | None]] = group_node_outcomes(
+            database, group["run_id"]
+        )
+        log: str = worker.log.read_text()
+    differences: dict[str, tuple[Any, Any]] = {
+        key: (alone.get(key), as_members.get(key))
+        for key in filter(
+            lambda key: alone.get(key) != as_members.get(key),
+            sorted((alone.keys() | as_members.keys()) - _UNREPORTED),
+        )
+    }
+    ran: frozenset[str] = frozenset(filter(lambda key: alone[key][0] == "success", alone))
+    report: str = (
+        f"(one build, group) per node: {differences}\n"
+        f"group {group['status']}: {group.get('status_reason')}\nmembers {members}\n{log}"
+    )
+    return differences, group["status"], members, ran, report
+
+
+def group_node_outcomes(database: str, group_run_id: str) -> dict[str, tuple[str, str | None]]:
+    """Each node's status and reason, by node key, across a group's latest member attempts, as
+    their finish events give them."""
+    rows: list[tuple[Any, ...]] = control_query(
+        database,
+        "SELECT n.node_key, n.status, CAST(e.payload AS TEXT) FROM sqb_run_nodes n "
+        "JOIN sqb_runs r ON r.run_id=n.run_id "
+        "LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id "
+        "WHERE r.parent_run_id=? AND n.kind='node' AND NOT EXISTS(SELECT 1 FROM sqb_runs s "
+        "WHERE s.parent_run_id=r.parent_run_id AND s.rerun_of_run_id=r.run_id)",
+        group_run_id,
+    )
+    outcomes: dict[str, tuple[str, str | None]] = {}
+    for key, status, payload in rows:
+        change: dict[str, Any] = json.loads(payload or "{}").get("change", {}).get("change", {})
+        outcomes[key] = (status, said_why(change.get("error_message")))
+    return outcomes
+
+
 def blocked_group_files(feed: Path, gate: Path) -> dict[str, str]:
     """A group whose marts member reads one node of the staging member, which fails while `feed`
     holds no number, and whose gate member, after marts, waits until the test writes to `gate`."""
@@ -3411,6 +3739,39 @@ def blocked_sensor_files() -> dict[str, str]:
     )
 
 
+def report_totals_files(directory: Path) -> dict[str, str]:
+    """A report member after marts: one model reads totals, which marts holds back while staging
+    fails, so a retry of staging must resume it through marts; another reads orders and feeds
+    gate_orders, so the gate member in `directory` waits for the report member to end."""
+    csv: str = "header=true, auto_detect=false"
+    return {
+        "sql/models/report_totals.sql": (
+            "MODEL (description 'Reported totals.', materialized table);\n"
+            'SELECT amount FROM __ref("totals")\n'
+        ),
+        "sql/models/report_orders.sql": (
+            "MODEL (description 'Reported orders.', materialized table);\n"
+            'SELECT amount FROM __ref("orders")\n'
+        ),
+        "sql/models/gate_orders.sql": (
+            "MODEL (description 'Reported orders once the test opens the gate.', "
+            "materialized table);\n"
+            'SELECT o.amount FROM __ref("report_orders") AS o '
+            f"CROSS JOIN read_csv('{directory / 'gate.fifo'}', columns={{'opened': 'INTEGER'}}, "
+            f"{csv}) AS g\n"
+        ),
+        "orchestration/jobs/report_job.toml": (
+            'name = "report_job"\ndescription = "Report totals and orders."\n'
+            'select = "report_totals report_orders"\n'
+        ),
+        "orchestration/job_groups/annual_orders_job_group.toml": (
+            'name = "annual_orders_job_group"\n'
+            'description = "Stage, build marts and their report, then the gated orders."\n'
+            'jobs = ["marts_job", "staging_job", "report_job", "gate_job"]\n'
+        ),
+    }
+
+
 @contextmanager
 def blocked_member_group(
     directory: Path,
@@ -3589,6 +3950,46 @@ MEMBER_CANCEL_OUTCOMES: dict[
         ("skip", "skipped", [("report_job", f"skipped because {MARTS_CANCEL}")]),
     )
 }
+
+
+def _first_skip(
+    member: tuple[str, str, list[tuple[str, str, str | None]]],
+) -> tuple[str, str, str | None]:
+    """A member's job, then its first skipped node and that node's cause."""
+    job: str
+    nodes: list[tuple[str, str, str | None]]
+    job, _, nodes = member
+    key: str
+    cause: str | None
+    key, _, cause = next(filter(lambda node: node[1] == "skipped", nodes))
+    return job, key, cause
+
+
+def member_cancel_group_reason(
+    cancel: str,
+    members: list[tuple[str, str, list[tuple[str, str, str | None]]]],
+    skip_reasons: list[tuple[str, str]],
+) -> str:
+    """The group's reason, as a pattern, once `cancel` ended a member: a failed member first, by
+    its node and any message, then the cancel, then each member the cancel skipped or blocked, by
+    job, naming what held it back as that member's own reason does."""
+    said: dict[str, str] = dict(skip_reasons)
+    ordered: list[tuple[str, str, list[tuple[str, str, str | None]]]] = sorted(members)
+    failed: list[str] = [
+        re.escape(f"{job} failed: {nodes[0][0]} ") + ".+"
+        for job, _, nodes in filter(lambda member: member[1] == "failed", ordered)
+    ]
+    held: list[str] = [
+        re.escape(f"{job} was skipped: {said[job]}")
+        for job, _, _ in filter(lambda member: member[1] == "skipped", ordered)
+    ]
+    held += [
+        re.escape(f"{job} was blocked: {key} was blocked by {cause}, which failed")
+        for job, key, cause in map(_first_skip, filter(lambda m: m[1] == "blocked", ordered))
+    ]
+    held.sort()
+    return "; ".join([*failed, re.escape(cancel), *held])
+
 
 # How each member ends when an admin cancels staging_job mid-statement, every member set to `run`,
 # and refunds_job fails on its own.
@@ -3919,7 +4320,7 @@ def recall_delivery_invocations(worker: ScheduledWorker) -> set[str]:
     request: Request = Request(
         f"{worker.api.url}/api/locations/{worker.api.location_id}/targets/development"
         "/recall-deliveries?since=2000-01-01T00:00:00Z",
-        headers={"Authorization": f"Bearer {worker.api.bearer}"},
+        headers={**bearer_headers(worker.api.bearer)},
     )
     with urlopen(request, timeout=5) as response:
         return {row["invocation_id"] for row in json.load(response)}

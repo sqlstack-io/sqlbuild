@@ -293,6 +293,51 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 
 
 @dataclass(frozen=True)
+class IntendedSkipGroupTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # How the feed member's gate skips itself: "hard" or "soft".
+    mode: str
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
+
+
+@dataclass(frozen=True)
+class SkipDecisionTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # SQL creating what the warehouse holds before the first run, such as the loaded tables.
+    setup_sql: tuple[str, ...]
+    # The member that selects the chain's view.
+    view_member: str
+    # The feeds that raise, a real failure that must still block what reads it.
+    failing: tuple[str, ...]
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
+    # The nodes that run and succeed, in the group as in one build.
+    expected_ran: frozenset[str]
+    # Unmanaged sources the chain reads besides the absent feed; one makes its loader a round trip,
+    # which loads after the SQL.
+    chain_reads: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class BuiltBeforeTestCase:
+    description: str
+    backend: Literal["sqlite", "postgres"]
+    # As for `SkipDecisionTestCase`; one build ran everything, the absent feed included, first.
+    chain_reads: tuple[str, ...]
+    # The group's status once it ends.
+    expected_group: str
+    # Each member's status, by job.
+    expected_members: dict[str, str]
+
+
+@dataclass(frozen=True)
 class BlockedMemberTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
@@ -303,6 +348,8 @@ class BlockedMemberTestCase:
     expected_alerts: list[str]
     # Orders, and whether totals was built.
     expected_warehouse: list[tuple[int, int]]
+    # The report member's attempts in order, as for marts; empty without a report member.
+    expected_report_attempts: list[tuple[str, bool]] = field(default_factory=list)
     # The sensors that requested a run, sorted.
     expected_sensors: list[str] = field(default_factory=list)
     # Their run keys in the same order; "{marts}" stands for the marts member's run ID.
@@ -403,7 +450,7 @@ class MemberCancelTestCase:
     expected_cancel: tuple[str | None, str | None]
     # Each skipped member's status reason, as (job, reason).
     expected_skip_reasons: list[tuple[str, str]]
-    # The group run's status and status reason.
+    # The group run's status and a pattern its status reason matches.
     expected_group: tuple[str, str]
     # The jobs whose runs raised a run failure alert, sorted.
     expected_alerts: list[str]

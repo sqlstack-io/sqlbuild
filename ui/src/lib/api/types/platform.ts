@@ -178,6 +178,8 @@ export type LocationDetail = {
 	missingSecrets: MissingProviderSecrets[];
 	/** The server's verdict on the target; null when the person can't read its health. */
 	verdict: LocationVerdictFact | null;
+	/** Why the server refused the location since its last check-in: it runs another SQLBuild version. Null once it checks in again. */
+	releaseRefusal?: { refusedAt: Iso; reason: string } | null;
 };
 
 /** A target's worst open fact as the server names it, any of its open problems included, and whether it stops runs. */

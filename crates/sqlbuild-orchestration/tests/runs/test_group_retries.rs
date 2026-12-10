@@ -253,12 +253,13 @@ fn given_a_member_with_retry_when_it_fails_in_a_group_then_it_retries_inside_the
                 .expect("claim dependent")
                 .expect("dependent ready");
             assert_eq!(dependent.request.job_key.as_deref(), Some("marts_job"));
+            let execution = run_execution(store, (dependent.request.run_id, dependent.claim_id))
+                .await
+                .expect("execution")
+                .expect("claimed");
             assert!(
-                run_execution(store, (dependent.request.run_id, dependent.claim_id))
+                crate::runs::tests::helpers::core_skips(store, &execution)
                     .await
-                    .expect("execution")
-                    .expect("claimed")
-                    .skipped_nodes
                     .is_empty(),
                 "{}: the dependent builds everything once the retry succeeded",
                 test_case.description

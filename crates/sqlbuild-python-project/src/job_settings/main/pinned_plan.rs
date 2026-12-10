@@ -22,10 +22,5 @@ pub fn pinned_plan(py: Python<'_>, request: &Value) -> PyResult<PinnedBuild> {
         serde_json::from_value(request["project_dir"].clone()).map_err(invalid)?,
         serde_json::from_value(request["target"].clone()).map_err(invalid)?,
     );
-    pinned_build(
-        py,
-        (PLAN_COMMAND, directory),
-        (&jobs, given),
-        &BTreeMap::new(),
-    )
+    pinned_build(py, (PLAN_COMMAND, directory), (&jobs, given))
 }

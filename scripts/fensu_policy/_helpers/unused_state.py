@@ -49,6 +49,7 @@ from scripts.fensu_policy.constants import (
     RUST_TEST_MODULE_PATTERN,
     RUST_TEST_PATH_SEGMENTS,
     RUST_VARIANT_IMPORT_PATTERN,
+    SNAPSHOT_DEPS_PATTERN,
     SQL_ADD_COLUMN_PATTERN,
     SQL_ASSIGNMENT,
     SQL_COLUMN_CONSTRAINT_WORDS,
@@ -78,6 +79,7 @@ from scripts.fensu_policy.models import EnumVariant, StateDefinition, StateReads
 
 _OBSERVATION_STATE: re.Pattern[str] = re.compile(OBSERVATION_STATE_PATTERN)
 _SYNCED_COPY: re.Pattern[str] = re.compile(SYNCED_COPY_PATTERN)
+_SNAPSHOT_DEPS: re.Pattern[str] = re.compile(SNAPSHOT_DEPS_PATTERN)
 _PLANNER_WAREHOUSE_IDENTIFIER: re.Pattern[str] = re.compile(PLANNER_WAREHOUSE_IDENTIFIER_PATTERN)
 _PLANNER_WAREHOUSE_LITERAL: re.Pattern[str] = re.compile(PLANNER_WAREHOUSE_LITERAL_PATTERN)
 _LEXEMES: re.Pattern[str] = re.compile(RUST_LITERAL_PATTERN, re.DOTALL)
@@ -635,6 +637,12 @@ def synced_copy_reference_lines(*, source: str) -> list[int]:
     """One-based lines whose code, not a line comment, names the plan preview's synced copy."""
 
     return _reference_lines(source=source, pattern=_SYNCED_COPY)
+
+
+def snapshot_deps_reference_lines(*, source: str) -> list[int]:
+    """One-based lines whose code, not a line comment, reads a published node's `deps`."""
+
+    return _reference_lines(source=source, pattern=_SNAPSHOT_DEPS)
 
 
 def warehouse_access_lines(*, source: str) -> list[int]:

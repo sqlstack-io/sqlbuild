@@ -22,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     WaitingRepublishTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    bearer_headers,
     check_in,
     current_snapshot,
     location_process,
@@ -446,7 +447,7 @@ def test_given_a_service_account_key_over_network_http_when_republishing_then_it
             assert current["record"]["generation"] == test_case.expected_generation, log.read_text()
             readback_request: Request = Request(
                 f"{api.url}/api/control/locations/{location}/targets/development/discovered",
-                headers={"Authorization": f"Bearer {key}"},
+                headers={**bearer_headers(key)},
             )
             with urlopen(readback_request, timeout=5) as response:
                 readback: dict[str, Any] = json.load(response)

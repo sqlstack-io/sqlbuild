@@ -102,6 +102,10 @@
 						<span title={formatStamp(running.lastSeenAt)}>last check-in {formatAgo(running.lastSeenAt, app.now)}</span>
 					{:else if processes.live.length > 1}
 						<b class="fg" title="Usually a deploy in progress; the new one takes over once it loads">{processes.live.length} processes running</b>
+					{:else if detail.releaseRefusal}
+						<!-- copy-allow: consequence warning -->
+						<b class="err">Refused by the server</b> · no runs can start ·
+						<span data-testid="release-refusal" title={formatStamp(detail.releaseRefusal.refusedAt)}>{detail.releaseRefusal.reason} ({formatAgo(detail.releaseRefusal.refusedAt, app.now)})</span>
 					{:else}
 						<!-- copy-allow: consequence warning -->
 						<b class="err">Not running</b> · no runs can start

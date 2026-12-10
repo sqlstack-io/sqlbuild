@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.336.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.335.0...v0.336.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* group members decide skips as one build does ([#2113](https://github.com/sqlstack-io/sqlbuild/issues/2113))
+
+### Features
+
+* cancel a run's warehouse statements and confirm they stopped ([#2130](https://github.com/sqlstack-io/sqlbuild/issues/2130)) ([6f8b72a](https://github.com/sqlstack-io/sqlbuild/commit/6f8b72a89c68b16d5ee67bfe1c8933b08b878c0c))
+* **server:** log slow API requests with where their time went ([#2128](https://github.com/sqlstack-io/sqlbuild/issues/2128)) ([9a19670](https://github.com/sqlstack-io/sqlbuild/commit/9a19670ccdf02b78d1a599213856b08bee794f0d))
+
+
+### Bug Fixes
+
+* group members decide skips as one build does ([#2113](https://github.com/sqlstack-io/sqlbuild/issues/2113)) ([8f39028](https://github.com/sqlstack-io/sqlbuild/commit/8f39028b582b824e870d768d543a5f1f6140d7a3))
+* **server:** serve the current snapshot from the decode cache and decode each publication for its first reader ([#2132](https://github.com/sqlstack-io/sqlbuild/issues/2132)) ([c4c271b](https://github.com/sqlstack-io/sqlbuild/commit/c4c271beddcf045ef3239d20ae1ad037db55b899))
+
 ## [0.335.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.334.0...v0.335.0) (2026-12-09)
 
 

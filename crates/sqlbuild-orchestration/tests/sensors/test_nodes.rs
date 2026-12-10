@@ -213,6 +213,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
             ];
             for change in changes {
@@ -310,6 +311,7 @@ fn given_any_run_rebuilds_when_consuming_then_only_genuine_scoped_successes_queu
                     phase: None,
                     action: None,
                     warnings: Vec::new(),
+                    soft_skip: false,
                 },
             ] {
                 change_run(

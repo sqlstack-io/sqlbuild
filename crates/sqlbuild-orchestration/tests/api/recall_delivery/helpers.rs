@@ -49,6 +49,7 @@ pub(crate) async fn finish(worker: &crate::worker::models::WorkerClient) {
                 phase: None,
                 action: None,
                 warnings: Vec::new(),
+                soft_skip: false,
             },
         )
         .await

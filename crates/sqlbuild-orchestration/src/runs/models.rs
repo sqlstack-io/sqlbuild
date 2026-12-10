@@ -9,8 +9,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
+use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
+    CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
+    SINK_DELIVERIES_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
@@ -791,6 +793,9 @@ pub struct RunEventRecord {
     /// For a run's node waits: each node it waits for and the holder, or, once a release clears them, each node it got and the run that released it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_waits: Option<Vec<NodeWait>>,
+    /// For a group member's launch: each node it was told to skip because of another member, and why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_back: Option<Vec<HeldBackNode>>,
 }
 
 /// One error-severity audit failure a run or one of its current members let through; never its SQL or evidence.
@@ -915,31 +920,6 @@ pub struct RunNodeErrorRead {
     pub decision_id: Option<Uuid>,
 }
 
-/// One root failure of a group run: a failed member job's failed node, and what was held back because of it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct JobGroupRootFailure {
-    pub job_key: String,
-    /// Null when the job failed before any node, such as when its project couldn't load.
-    pub node_key: Option<String>,
-    /// The other member jobs holding a node skipped because of it, by key.
-    pub blocked_jobs: Vec<String>,
-    /// The first 20 nodes skipped because of it, or left unrun in its job, by key.
-    pub blocked_nodes: Vec<String>,
-    pub blocked_node_count: i64,
-}
-
-/// What held a run back, with its node counts: a group run's root failures, or a blocked member's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RunRootCauses {
-    /// The first 20 root failures.
-    pub root_failures: Vec<JobGroupRootFailure>,
-    pub root_failure_count: i64,
-    pub failed_node_count: i64,
-    pub skipped_node_count: i64,
-    /// Skipped nodes whose cause another member job built; zero outside a group run.
-    pub upstream_skipped_node_count: i64,
-}
-
 /// An error-severity audit failure in one run: its name, the warehouse's SQLSTATE and redacted error text, or its failing rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RunAuditFailure {
@@ -1028,74 +1008,21 @@ pub struct RunExecution {
     pub environment_hash: String,
     pub sqb_version: String,
     pub node_hashes: BTreeMap<String, String>,
-    /// Derived from completed sibling facts and pinned lineage, never a mutable request rewrite.
-    #[serde(default)]
-    pub skipped_nodes: BTreeMap<String, String>,
     /// The discovered sets the run's snapshot saved, which the worker compiles from.
     #[schema(value_type = Object)]
     pub discovered: DiscoveredSets,
     /// Nodes other runs still hold, left out when none so older workers still read the execution.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub waiting_nodes: BTreeSet<String>,
+    /// How the nodes of the group's upstream members ended, every one of which has, which this run's build decides its own nodes from; left out when they all succeeded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upstream_outcomes: Vec<UpstreamOutcome>,
     /// A job run's `select` as the run's snapshot recorded it, which decides the functions that take the job's settings; absent for other runs and older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_select: Option<String>,
     /// A job run's `exclude` as the run's snapshot recorded it, if the job has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_exclude: Option<String>,
-    /// Whether the server takes a node's warnings on `node_finished`. It travels in the execution response's `x-sqlbuild-accepts` header, never the body, which older workers refuse a new field in; an older server sends no header, so its workers leave warnings out.
-    #[serde(skip)]
-    pub accepts_node_warnings: bool,
-    /// Whether the server takes a reason code on `finished`, learned from the same header; an older server refuses the field, so its workers leave it out.
-    #[serde(skip)]
-    pub accepts_reason_codes: bool,
-}
-
-impl RunExecution {
-    /// `change` as this run's server takes it: a node's warnings and a finish's reason code left out when the server never said it accepts them, so an older server still records the outcome.
-    #[must_use]
-    pub fn reportable(&self, change: RunChange) -> RunChange {
-        match change {
-            RunChange::Finished {
-                outcome,
-                reason,
-                reason_code: Some(_),
-                exit_code,
-            } if !self.accepts_reason_codes => RunChange::Finished {
-                outcome,
-                reason,
-                reason_code: None,
-                exit_code,
-            },
-            RunChange::NodeFinished { .. } if self.accepts_node_warnings => change,
-            RunChange::NodeFinished {
-                node_key,
-                outcome,
-                rows_affected,
-                table_rows,
-                no_change_reason,
-                error_code,
-                skipped_because_of,
-                error_message,
-                phase,
-                action,
-                warnings: _,
-            } => RunChange::NodeFinished {
-                node_key,
-                outcome,
-                rows_affected,
-                table_rows,
-                no_change_reason,
-                error_code,
-                skipped_because_of,
-                error_message,
-                phase,
-                action,
-                warnings: Vec::new(),
-            },
-            other => other,
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1165,6 +1092,8 @@ pub enum RunReasonCode {
     UpstreamNotSucceeded,
     /// A person, service account or the server cancelled the run.
     Cancelled,
+    /// The run's snapshot came from a different SQLBuild release than the server's, so no worker of the server's release may run it.
+    ReleaseMismatch,
     /// A code from a newer release than this one.
     #[serde(other)]
     Other,
@@ -1241,6 +1170,13 @@ pub enum RunChange {
             deserialize_with = "crate::runs::_helpers::lifecycle::error_text::node_warnings"
         )]
         warnings: Vec<String>,
+        /// Whether the node skipped softly: one that is not a load kept what it last produced, so a reader in another member may still run, and a load is the root of what it holds back, as in one build. A worker sends it only to a server whose execution says it accepts it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        soft_skip: bool,
+    },
+    /// The nodes the build holds back because of how nodes of upstream members ended; sent once, before any of them is reported.
+    NodesHeldBack {
+        held_back: Vec<HeldBackNode>,
     },
     /// Observational attached-check facts never expand the frozen execution selection.
     CheckStarted {
@@ -1327,6 +1263,7 @@ impl RunChange {
                 | Self::ClaimsReleased { .. }
                 | Self::AuditFailuresIgnored { .. }
                 | Self::SinkDeliveries { .. }
+                | Self::NodesHeldBack { .. }
         )
     }
 
@@ -1351,6 +1288,7 @@ impl RunChange {
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::SinkDeliveries { .. } => SINK_DELIVERIES_EVENT,
+            Self::NodesHeldBack { .. } => NODES_HELD_BACK_EVENT,
         }
     }
 

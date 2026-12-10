@@ -91,6 +91,13 @@ async fn keyed_request(
             let extensions = request.extensions_mut();
             extensions.insert(context);
             extensions.insert(AuthenticatedPerson(identity.principal_id, None));
+            crate::health::main::note_request::note_request(|timings| {
+                *timings
+                    .person_id
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some(identity.principal_id);
+            });
             extensions.insert(DefaultRole::None);
             extensions.insert(identity);
             let response = next.run(request).await;
@@ -123,7 +130,7 @@ async fn note_use(
 }
 
 /// The sign-in guard's context, or one built from the socket peer where no guard ran.
-fn context_of(request: &Request) -> AuditContext {
+pub(crate) fn context_of(request: &Request) -> AuditContext {
     request
         .extensions()
         .get::<AuditContext>()

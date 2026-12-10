@@ -258,6 +258,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                         phase: None,
                         action: None,
                         warnings: Vec::new(),
+                        soft_skip: false,
                     },
                     ..started.clone()
                 };
@@ -943,6 +944,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                         phase: None,
                         action: None,
                         warnings: Vec::new(),
+                        soft_skip: false,
                     }),
                 )
                 .await
@@ -955,7 +957,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     ((*node).to_owned(), (*outcome, cause.map(str::to_owned)))
                 })
                 .collect();
-            let (outcome, reason) = run_verdict(&facts);
+            let (outcome, reason) = run_verdict(&facts, &std::collections::BTreeSet::new());
             assert_eq!(
                 (outcome, reason.as_deref()),
                 (test_case.expected_outcome, test_case.expected_reason),

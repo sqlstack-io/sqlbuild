@@ -196,6 +196,7 @@ class ModelExecutionResult:
     hook_results: tuple[HookExecutionResult, ...] = field(default_factory=tuple)
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
+    skipped_because_of: str | None = None
     error_code: str | None = None
     error_help: str | None = None
     error_message: str | None = None

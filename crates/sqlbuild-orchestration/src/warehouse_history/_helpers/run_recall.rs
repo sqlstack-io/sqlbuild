@@ -25,7 +25,8 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
-    RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT, SUPERSEDED_CHILD,
+    NODES_HELD_BACK_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT,
+    SUPERSEDED_CHILD,
 };
 use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{
@@ -345,6 +346,7 @@ pub(crate) async fn run_events_in(
                  CASE WHEN event_type='{MEMBER_RETRYING_EVENT}' THEN (SELECT p.name FROM sqb_principals p \
                  WHERE 'principal:' || CAST(p.principal_id AS TEXT)=payload->'member'->>'requested_by') END AS requester_name, \
                  CASE WHEN event_type IN ('{NODE_WAITS_EVENT}','{NODE_WAITS_CLEARED_EVENT}') THEN payload END AS waits_payload, \
+                 CASE WHEN event_type='{NODES_HELD_BACK_EVENT}' THEN payload END AS held_back_payload, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'audit_name' END AS check_name, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'attached_column_name' END AS check_column, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'binding_key' END AS check_binding_key, \
@@ -367,6 +369,9 @@ pub(crate) async fn run_events_in(
             let requester = row.remove("requester_name").unwrap_or(Value::Null);
             if let Some(waits) = event_payload(&row.remove("waits_payload").unwrap_or(Value::Null))? {
                 row.insert("node_waits".into(), waits["waits"].clone());
+            }
+            if let Some(held) = event_payload(&row.remove("held_back_payload").unwrap_or(Value::Null))? {
+                row.insert("held_back".into(), held["change"]["change"]["held_back"].clone());
             }
             let launched = row.get("event_type").and_then(Value::as_str) == Some(RUN_LAUNCHED_EVENT);
             let started: Option<String> = start_message(row);
