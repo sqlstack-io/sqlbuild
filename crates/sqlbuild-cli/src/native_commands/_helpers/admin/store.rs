@@ -1,7 +1,7 @@
 //! `sqb admin` opens its store quietly, unless asked to say so or opening is slow.
 
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
@@ -18,7 +18,7 @@ pub(crate) async fn open_admin_store(namespace: &Namespace) -> Result<ControlSto
         namespace,
         &control_database_variable(namespace, &ServerSection::default()),
     )?;
-    let opening = open_migrated_store(&url);
+    let opening = open_migrated_store(&url, ControlPool::for_server(None, 0));
     tokio::pin!(opening);
     if !flag(namespace, "verbose") {
         tokio::select! {
