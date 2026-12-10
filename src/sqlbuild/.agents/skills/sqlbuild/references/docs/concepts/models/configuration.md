@@ -103,6 +103,43 @@ a Python UDF docstring, which is part of the deployed body). `sqb format --check
 `model_schema` is left to compile), and `sqb format` moves a leading comment into an empty model
 description.
 
+### Warehouse comments
+
+Builds write the descriptions of models, snapshots and seeds to the warehouse: the description
+becomes the table or view comment and each column's description its column comment, where SQL
+clients, catalogs and BI tools show them. There is nothing to declare. Sources are left alone,
+because SQLBuild doesn't create them.
+
+| When | What a build sends |
+|------|--------------------|
+| It creates or rebuilds the relation (tables, views and seeds on every build; an incremental, microbatch or snapshot model on its first build or a full refresh) | The comments, in the same step, before the relation is promoted |
+| Only a description changed on a relation it keeps (incremental, microbatch, snapshot) | One comment update for that relation, with no rebuild |
+| Nothing changed | Nothing; SQLBuild records what it last wrote with the model's state, so it reads nothing from the warehouse |
+
+SQLBuild owns these comments: a comment set by hand on a relation it builds is replaced the next
+time it writes that relation's comments. A description removed from the header clears its comment.
+Under `sqb build --changed`, a description-only edit is not a change, so the comment updates the
+next time that model runs.
+
+Set `warehouse_comments = false` under `[settings]` in `sqlbuild_project.toml` to write no comments,
+for teams whose catalog tool owns them. It is a project policy, so `sqlbuild_local.toml` can't set
+it. Comments are written on DuckDB and Postgres. A column that the relation doesn't have gets no
+comment.
+
+Postgres lets only a relation's owner comment on it, so a build that writes to an incremental or
+snapshot table owned by another role fails that model when its comments change. Build as the
+owner, or set `warehouse_comments = false`.
+
+A description longer than the warehouse keeps as a comment is a `C263` compile error naming the
+resource: on BigQuery, 16,384 characters for a table and 1,024 for a column. Only adapters with a
+comment limit check lengths: a DuckDB or Postgres project accepts any length, so a long description
+compiles there and fails `C263` once the project moves to BigQuery. With
+`warehouse_comments = false` there is no limit.
+
+Comments go in the header, never in a layout block: a `comment` or `description` option or table
+property in a `bigquery`, `snowflake` or `databricks` block is a compile error that points to the
+header's `description`.
+
 ## Header strings
 
 A quoted value in any SQLBuild header (`MODEL`, `SCENARIO`, `SCHEMA`, `FUNCTION`, `HOOK`, `MACRO`,

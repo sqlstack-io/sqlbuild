@@ -17,7 +17,7 @@ use crate::project::constants::{
     DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
     DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY,
     SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY,
-    UNIT_TEST_MAX_REAL_MODELS_KEY,
+    UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -337,6 +337,14 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
             Built::Value(ConfigValue::Bool(optional_bool(
                 mapping,
                 RECORD_RUN_HOST_KEY,
+                true,
+            )?)),
+        ),
+        (
+            WAREHOUSE_COMMENTS_KEY,
+            Built::Value(ConfigValue::Bool(optional_bool(
+                mapping,
+                WAREHOUSE_COMMENTS_KEY,
                 true,
             )?)),
         ),

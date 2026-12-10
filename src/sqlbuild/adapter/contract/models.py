@@ -513,6 +513,16 @@ class DeclaredTableKeys:
 
 
 @dataclass(frozen=True)
+class RelationComments:
+    """A relation's table comment and (stored column name, comment) pairs; `clears` sends NULLs."""
+
+    is_view: bool
+    table: str | None
+    columns: tuple[tuple[str, str | None], ...]
+    clears: bool
+
+
+@dataclass(frozen=True)
 class RunStatementsCancellation:
     """Whether a run's statements are confirmed stopped, how many were cancelled, and why not."""
 

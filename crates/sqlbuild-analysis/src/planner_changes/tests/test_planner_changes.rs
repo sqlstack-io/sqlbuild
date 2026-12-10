@@ -131,9 +131,11 @@ fn given_recorded_metadata_when_comparing_then_reports_function_and_config_chang
             expected_config_changed: false,
         },
         MetadataChangesTestCase {
-            description: "audit gate and declared columns are ignored, numbers compare by value",
-            current: r#"{"config":{"batch":1},"audit_gate":{"a":1},"declared_columns_hash":"x"}"#,
-            recorded: Some(r#"{"config":{"batch":1.0},"declared_columns_hash":"y"}"#),
+            description: "audit gate, declared columns and comments are ignored, numbers compare by value",
+            current: r#"{"config":{"batch":1},"audit_gate":{"a":1},"declared_columns_hash":"x","comments_hash":"c1"}"#,
+            recorded: Some(
+                r#"{"config":{"batch":1.0},"declared_columns_hash":"y","comments_hash":"c0"}"#,
+            ),
             origin_names: None,
             expected_functions: Vec::new(),
             expected_config_changed: false,

@@ -45,6 +45,7 @@ use sqlbuild_state::events::models::{EventRelation, FingerprintKey};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::collections::HashSet;
+use uuid::Uuid;
 
 #[derive(Debug)]
 pub(crate) struct OldNamePlanner<'py> {
@@ -199,6 +200,21 @@ pub(crate) struct DiscoveryRequest<'py> {
     pub state: Bound<'py, PyAny>,
     pub project_schemas: Bound<'py, PyAny>,
     pub fingerprints: Bound<'py, PyAny>,
+}
+
+/// A project's model names in discovery order and those declaring a migration origin, by its lineage graph.
+#[derive(Debug)]
+pub(crate) struct DiscoveryModels {
+    pub graph: Uuid,
+    pub ordered: Vec<String>,
+    pub declaring: Vec<String>,
+}
+
+/// The version identity metadata JSON of a project's models by name, in discovery order, by its lineage graph.
+#[derive(Debug)]
+pub(crate) struct DiscoveryMetadata {
+    pub graph: Uuid,
+    pub metadata: Vec<(String, String)>,
 }
 
 /// One schema's fingerprint positions by lowercased built relation name and by node name.

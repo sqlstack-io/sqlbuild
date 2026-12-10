@@ -319,3 +319,13 @@ class PostgresSeedFileMockE2ETestCase:
     expected_rate: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class PostgresWarehouseCommentsE2ETestCase:
+    """An incremental model's edited description, and the comments after each build."""
+
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

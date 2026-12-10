@@ -5,7 +5,7 @@ use sqlbuild_core::fingerprint_identity::main::decoded_object::decoded_object;
 use sqlbuild_core::fingerprint_identity::main::normalize_version_identity_metadata::normalize_version_identity_metadata;
 use sqlbuild_core::fingerprint_identity::main::without_default_refresh_mode::without_default_refresh_mode;
 
-/// The metadata without audit-gate, migration, declared-column and default refresh-mode entries; with `without_functions`, also without function hashes.
+/// The metadata without audit-gate, migration, declared-column, comment and default refresh-mode entries; with `without_functions`, also without function hashes.
 pub fn version_identity_payload(
     metadata_json: Option<&str>,
     without_functions: bool,

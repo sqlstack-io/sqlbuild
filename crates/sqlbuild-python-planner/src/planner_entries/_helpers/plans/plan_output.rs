@@ -1,5 +1,6 @@
 //! `PlanOutput` assembly from planned model entries, seeds, sources, functions, audits and tests.
 
+use crate::planner_entries::_helpers::entries::comments::seed_comments;
 use crate::planner_entries::_helpers::entries::model_entries::scope_overlaps;
 use crate::planner_entries::_helpers::entries::values::{
     error_of, native, none, planner_model, planner_type, string,
@@ -143,10 +144,19 @@ fn seed_entries<'py>(
             continue;
         }
         let name = sqlbuild_python_project::resource_views::main::seed_reads::name::name(&seed)?;
+        let [table_comment, column_comments] = seed_comments(
+            project,
+            &seed,
+            native_field(snapshot, "column_dialect")?
+                .extract::<Option<String>>()?
+                .as_deref(),
+        )?;
         entries.push(planner_model(
             py,
             RecordId::SeedPlanEntry,
             &[
+                table_comment,
+                column_comments,
                 ("key", sqlbuild_python_project::resource_views::main::seed_reads::key::key(&seed)?),
                 ("name", name.clone()),
                 ("destination", sqlbuild_python_project::resource_views::main::seed_reads::destination::destination(&seed)?),

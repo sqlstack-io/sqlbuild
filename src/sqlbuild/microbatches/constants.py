@@ -3,7 +3,6 @@
 from sqlbuild._native import StateSqlValueType
 
 DIRECT_MICROBATCH_SCOPE_KIND: str = "direct_logical"
-MICROBATCH_GENERATION_COMMENT_PREFIX: str = "sqlbuild-generation:"
 MICROBATCH_REPLAY_GENERATION_PREFIX: str = "replay:"
 MICROBATCH_GENERATION_WILDCARD: str = "*"
 MICROBATCH_WRITE_ATTEMPTS: int = 3
