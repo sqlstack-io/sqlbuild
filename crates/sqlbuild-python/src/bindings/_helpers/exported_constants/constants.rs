@@ -58,6 +58,7 @@ use sqlbuild_python_front::attachments::constants::{
 };
 use sqlbuild_python_front::state_rows::constants::MIGRATION_WRITE_ATTEMPTS;
 use sqlbuild_python_output::result_output::constants::RESULT_PATH_ENV;
+use sqlbuild_python_project::compiled_project::constants::FUNCTIONS_NOT_BUILT_KEY;
 use sqlbuild_python_project::semantic_shapes::constants::{VALID_FROM_DEFAULT, VALID_TO_DEFAULT};
 
 /// Text constants exported under their Python names.
@@ -124,6 +125,7 @@ pub(crate) const EXPORTED_TEXTS: &[(&str, &str)] = &[
     ("NODE_TYPE_MODEL", NODE_TYPE_MODEL),
     ("NODE_TYPE_SEED", NODE_TYPE_SEED),
     ("AUDIT_GATE_METADATA_KEY", AUDIT_GATE_METADATA_KEY),
+    ("FUNCTIONS_NOT_BUILT_KEY", FUNCTIONS_NOT_BUILT_KEY),
     ("CUSTOM_HOST_RUNTIME_VERSION", CUSTOM_HOST_RUNTIME_VERSION),
     ("CUSTOM_HOST_LAUNCH_MODULE", CUSTOM_HOST_LAUNCH_MODULE),
     ("CUSTOM_RULE_PROJECT_SUBJECT", CUSTOM_RULE_PROJECT_SUBJECT),
