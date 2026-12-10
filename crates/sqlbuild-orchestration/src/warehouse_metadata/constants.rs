@@ -8,6 +8,8 @@ pub const MAX_HISTORY_RECORDS: usize = 100;
 pub const MAX_HISTORY_PAGE_RECORDS: usize = 2000;
 /// Encoded records one page carries before the reader ends it, far below the API body bound.
 pub const HISTORY_PAGE_BYTES: usize = 8 * 1024 * 1024;
+/// Hex characters of a record's hash: 128 bits.
+pub(crate) const RECORD_HASH_CHARS: usize = 32;
 pub(crate) const CATALOG_MIRROR: &str = "sqb_warehouse_catalog";
 /// The table part of a catalog relation's scoped event id.
 pub(crate) const CATALOG_EVENT_TABLE: &str = "catalog";
