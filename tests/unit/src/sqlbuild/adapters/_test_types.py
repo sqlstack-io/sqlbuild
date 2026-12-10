@@ -176,6 +176,18 @@ class DuckDbRowCountEstimateTestCase:
 
 
 @dataclass(frozen=True)
+class QueuedBackstopTestCase:
+    """One adapter's item-deadline backstop for a statement that queues, then executes."""
+
+    description: str
+    adapter_type: type
+    connection_type: type
+    expected_server_limit_seconds: int
+    expected_backstop_seconds: float
+    expected_cut_off: bool
+
+
+@dataclass(frozen=True)
 class StatementCancellationTestCase:
     description: str
     expected_limit_range: tuple[int, int]

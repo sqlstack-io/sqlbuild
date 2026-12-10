@@ -194,7 +194,7 @@ item's first warehouse statement (cleanup/rollback always runs and is excluded):
 | DuckDB, MotherDuck, SQLite | Connection interrupt | SQLite write-lock waits count |
 | PostgreSQL | `SET LOCAL statement_timeout` + driver cancel | Lock waits count |
 | BigQuery | `jobs.cancel` | Excluded while job is pending |
-| Databricks | `STATEMENT_TIMEOUT` + cursor cancel | May count |
+| Databricks | `STATEMENT_TIMEOUT` + cursor cancel + client backstop | Excluded by warehouse limit |
 | SQL Server | Driver cancel | Lock waits count |
 
 When limits nest, the earliest deadline wins.
