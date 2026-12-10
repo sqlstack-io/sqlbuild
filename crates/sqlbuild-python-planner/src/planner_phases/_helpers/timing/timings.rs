@@ -12,7 +12,12 @@ thread_local! {
 
 /// Whether the plan on this thread was asked to stop: its stop marker, if it has one, exists.
 pub(crate) fn stop_requested() -> bool {
-    STOP_MARKER.with(|marker| marker.borrow().as_deref().is_some_and(std::path::Path::exists))
+    STOP_MARKER.with(|marker| {
+        marker
+            .borrow()
+            .as_deref()
+            .is_some_and(std::path::Path::exists)
+    })
 }
 
 /// Tell this thread's step listener, if one is held, that `step` has started.

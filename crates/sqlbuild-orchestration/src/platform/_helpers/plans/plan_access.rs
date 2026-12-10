@@ -1,5 +1,4 @@
-//! A plan read only by the person who asked for it, and whether they may read SQL on every current node. Reading an
-//! unfinished plan records that someone is still waiting for it.
+//! A plan read only by the person who asked for it, and whether they may read SQL on every current node.
 
 use chrono::TimeDelta;
 use uuid::Uuid;

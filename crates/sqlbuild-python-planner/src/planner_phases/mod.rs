@@ -5,4 +5,5 @@ pub mod constants;
 pub mod main;
 pub mod models;
 #[cfg(test)]
+#[path = "../../tests/planner_phases/test_contracts.rs"]
 mod tests;

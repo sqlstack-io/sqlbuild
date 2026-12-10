@@ -96,7 +96,6 @@ async fn progress_loop(
                 let conflict = error.status() == Some(reqwest::StatusCode::CONFLICT);
                 fenced.store(conflict, Ordering::Release);
                 if conflict {
-                    // A plan in the project interpreter stops at its next step once this file exists.
                     let _ = std::fs::write(&stop_marker, b"");
                 }
                 return;

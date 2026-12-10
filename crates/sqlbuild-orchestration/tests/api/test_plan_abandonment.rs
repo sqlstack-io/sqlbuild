@@ -1,16 +1,17 @@
-//! A plan no one is waiting for is cancelled: unread for 90 seconds, or 30 seconds after its requester left its page.
-//! Its requester can also cancel it. A cancelled plan never reaches the location, and a running one is fenced.
+//! A plan no one waits for, or whose requester cancels it, ends cancelled before the location plans it, or fences it.
 
 use chrono::{TimeDelta, Utc};
-use serde_json::{Value, json};
+use futures_util::future::OptionFuture;
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::plans_helpers::{
-    claim_when, late_reports_fenced, person, plan_request, register_instance,
+    claim_when, expected_state, late_reports_fenced, owner_context, person, plan_request,
+    plan_state, register_instance,
 };
-use crate::api::tests::test_types::PlanAbandonTestCase;
+use crate::api::tests::test_types::{PlanAbandonTestCase, PlanCancelTestCase};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::{AuditContext, BuiltinRole};
+use crate::credentials::models::BuiltinRole;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -19,39 +20,15 @@ use crate::runs::main::requests::cancel_person_plan::cancel_person_plan;
 use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
-use crate::runs::tests::helpers::{json_column, rows, snapshot};
+use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::{ControlStore, Parameter};
+use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-
-fn owner_context() -> AuditContext {
-    AuditContext {
-        actor: "control-store-owner".into(),
-        granting_role: "control-store-owner".into(),
-        request_id: Uuid::now_v7(),
-        ip_address: None,
-    }
-}
-
-/// The plan's error code, `null` while unfinished, and its `left_at`.
-async fn plan_state(store: &ControlStore, request_id: Uuid) -> (Value, bool) {
-    let found = rows(
-        store,
-        "SELECT result_json, left_at FROM sqb_location_work WHERE request_id=$1",
-        vec![Parameter::Id(request_id)],
-    )
-    .await;
-    let row = found.first().expect("the plan");
-    (
-        json_column(&row["result_json"])["outcome"]["document"]["error"]["code"].clone(),
-        !row["left_at"].is_null(),
-    )
-}
 
 #[test]
 fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_cancels_it() {
@@ -169,32 +146,28 @@ fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_can
                 ],
             )
             .await;
-            if test_case.read_again {
+            OptionFuture::from(test_case.read_again.then(|| {
                 read_person_plan_summary(
                     store,
                     (&context, viewer),
                     (location, "development", plan.request_id),
                 )
-                .await
-                .expect("read")
-                .expect("the requester's plan");
-            }
+            }))
+            .await
+            .transpose()
+            .expect("read");
             let next = claim_location_work(store, location, &poll)
                 .await
                 .expect("claim");
-            let expected_code = if test_case.expected_cancelled {
-                json!("plan_cancelled")
-            } else {
-                Value::Null
-            };
             assert_eq!(
                 (
                     plan_state(store, plan.request_id).await.0,
                     next.map(|claim| claim.request.request_id),
                 ),
                 (
-                    expected_code,
-                    (!test_case.claimed && !test_case.expected_cancelled).then_some(plan.request_id),
+                    json!(test_case.expected_cancelled.then_some("plan_cancelled")),
+                    (!test_case.claimed && !test_case.expected_cancelled)
+                        .then_some(plan.request_id),
                 ),
                 "{description}: a plan no one waits for is cancelled before the location takes it, and one someone still reads is planned",
                 description = test_case.description
@@ -223,9 +196,33 @@ fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_can
 #[test]
 fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_their_own_plan_changes()
  {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        PlanCancelTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_queue_full: true,
+            expected_untouched: (None, false),
+            expected_left: (None, true),
+            expected_read_again: (None, false),
+            expected_cancelled: (Some("plan_cancelled"), false),
+            expected_planned_anew: true,
+            expected_colleague_plan: (None, false),
+        },
+        PlanCancelTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_queue_full: true,
+            expected_untouched: (None, false),
+            expected_left: (None, true),
+            expected_read_again: (None, false),
+            expected_cancelled: (Some("plan_cancelled"), false),
+            expected_planned_anew: true,
+            expected_colleague_plan: (None, false),
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let Some(fixture) = open_test_store(backend).await else {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
             };
             let store = &fixture.store;
@@ -250,7 +247,13 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                 "orders-late",
             ] {
                 people.push(
-                    person(store, (&context, admin), (name, location), &[BuiltinRole::Viewer]).await,
+                    person(
+                        store,
+                        (&context, admin),
+                        (name, location),
+                        &[BuiltinRole::Viewer],
+                    )
+                    .await,
                 );
             }
             let [viewer, colleague, analyst, auditor, late] = people[..] else {
@@ -270,7 +273,9 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
             let mine = plan_request(&["build", "orders"]);
             plan(viewer, mine.clone()).await.expect("viewer's plan");
             let theirs = plan_request(&["build", "orders"]);
-            plan(colleague, theirs.clone()).await.expect("colleague's plan");
+            plan(colleague, theirs.clone())
+                .await
+                .expect("colleague's plan");
             for other in [analyst, auditor] {
                 plan(other, plan_request(&["build", "products"]))
                     .await
@@ -312,15 +317,16 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                     plan_state(store, theirs.request_id).await,
                 ),
                 (
-                    true,
-                    (Value::Null, false),
-                    (Value::Null, true),
-                    (Value::Null, false),
-                    (json!("plan_cancelled"), false),
-                    true,
-                    (Value::Null, false),
+                    test_case.expected_queue_full,
+                    expected_state(test_case.expected_untouched),
+                    expected_state(test_case.expected_left),
+                    expected_state(test_case.expected_read_again),
+                    expected_state(test_case.expected_cancelled),
+                    test_case.expected_planned_anew,
+                    expected_state(test_case.expected_colleague_plan),
                 ),
-                "{backend:?}: another person's leave or cancel changes nothing; leaving is undone by reading; cancelling frees the plan's place in the full queue, which planning the same command again takes with a new plan; a colleague's plan of the same command is untouched"
+                "{}: another person's leave or cancel changes nothing; leaving is undone by reading; cancelling frees the plan's place in the full queue, which planning the same command again takes with a new plan; a colleague's plan of the same command is untouched",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

@@ -1,19 +1,16 @@
 //! A plan no one is waiting for is cancelled, to spare the location and the warehouse the work.
 
 use chrono::TimeDelta;
-use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::_helpers::plans::plan_errors::finish_plans_with_error;
-use crate::platform::constants::{
-    PLAN_CANCELLED_CODE, PLAN_LEFT_SECONDS, PLAN_UNREAD_SECONDS, STALLED_WORK_PAGE,
-};
+use crate::platform::constants::{PLAN_LEFT_SECONDS, PLAN_UNREAD_SECONDS, STALLED_WORK_PAGE};
+use crate::platform::main::work::cancel_plans::cancel_plans;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
 /// Cancel one page of unfinished plans, of one location target or every one, that no one has read for `PLAN_UNREAD_SECONDS`, counting from the request when never read, or whose requester left their page `PLAN_LEFT_SECONDS` ago without reading them since; how many were cancelled.
-pub(crate) async fn cancel_unread_plans(
+pub(in crate::platform) async fn cancel_unread_plans(
     transaction: ControlTransaction,
     scope: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, usize), ControlError> {
@@ -48,10 +45,10 @@ pub(crate) async fn cancel_unread_plans(
     for row in rows {
         plans.push((identity(&row, "request_id")?, identity(&row, "session_id")?));
     }
-    let transaction = finish_plans_with_error(
+    let transaction = cancel_plans(
         transaction,
         &plans,
-        &json!({"code": PLAN_CANCELLED_CODE, "message": "Cancelled: no one was waiting for this plan"}),
+        "Cancelled: no one was waiting for this plan",
     )
     .await?;
     Ok((transaction, plans.len()))

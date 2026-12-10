@@ -1,11 +1,9 @@
 //! A person cancels their unfinished plan: a waiting plan never runs, and a running one stops at its next step.
 
-use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::platform::_helpers::plans::plan_errors::finish_plans_with_error;
-use crate::platform::constants::PLAN_CANCELLED_CODE;
+use crate::platform::main::work::cancel_plans::cancel_plans;
 use crate::runs::_helpers::requests::plan::own_unfinished_plan;
 use crate::store::errors::ControlError;
 use crate::store::main::write::write;
@@ -19,10 +17,10 @@ pub async fn cancel_person_plan(
 ) -> Result<(), ControlError> {
     write(store, |transaction| async move {
         let (transaction, own) = own_unfinished_plan(transaction, credentials, plan).await?;
-        let transaction = finish_plans_with_error(
+        let transaction = cancel_plans(
             transaction,
             &own.into_iter().collect::<Vec<_>>(),
-            &json!({"code": PLAN_CANCELLED_CODE, "message": "Cancelled"}),
+            "Cancelled",
         )
         .await?;
         Ok((transaction, ()))

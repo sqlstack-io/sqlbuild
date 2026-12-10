@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::PyErr;
@@ -85,7 +86,7 @@ pub(super) fn runtime_plan<'py>(
     request: &Value,
 ) -> PyResult<Value> {
     let _steps = PlanStepListener::enter(report_step);
-    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(std::path::PathBuf::from));
+    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
     let argv: Vec<String> = serde_json::from_value(request["argv"].clone())
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     let select: Vec<String> = serde_json::from_value(request["select"].clone()).unwrap_or_default();
@@ -189,8 +190,15 @@ pub(super) fn runtime_group_plan<'py>(
     request: &Value,
 ) -> PyResult<Value> {
     let members: &[Value] = request["members"].as_array().map_or(&[], Vec::as_slice);
-    let shared = ["copy", "version", "consumption", "project_dir", "target", "stop_marker"];
-    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(std::path::PathBuf::from));
+    let shared = [
+        "copy",
+        "version",
+        "consumption",
+        "project_dir",
+        "target",
+        "stop_marker",
+    ];
+    let _stop = PlanStopMarker::enter(request["stop_marker"].as_str().map(PathBuf::from));
     within_group_plan(|| {
         let mut replies: Vec<Value> = Vec::with_capacity(members.len());
         for (index, member) in members.iter().enumerate() {
@@ -206,7 +214,6 @@ pub(super) fn runtime_group_plan<'py>(
             }
             replies.push(match runtime_plan(py, held, &planned) {
                 Ok(reply) => reply,
-                // A group asked to stop plans no further member.
                 Err(error) if plan_stop_requested() => return Err(error),
                 Err(error) => {
                     write_stderr(py, &format!("Location plan failed: {error}\n"))?;

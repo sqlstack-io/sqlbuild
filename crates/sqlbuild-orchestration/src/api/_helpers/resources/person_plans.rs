@@ -60,7 +60,12 @@ pub(crate) async fn leave(
     Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<StatusCode, ApiError> {
-    leave_person_plan(&store, (&context, principal), (location_id, &target, request_id)).await?;
+    leave_person_plan(
+        &store,
+        (&context, principal),
+        (location_id, &target, request_id),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -75,7 +80,12 @@ pub(crate) async fn cancel(
     Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<StatusCode, ApiError> {
-    cancel_person_plan(&store, (&context, principal), (location_id, &target, request_id)).await?;
+    cancel_person_plan(
+        &store,
+        (&context, principal),
+        (location_id, &target, request_id),
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

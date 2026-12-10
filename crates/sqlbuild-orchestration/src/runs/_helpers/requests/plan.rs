@@ -114,7 +114,6 @@ pub(in crate::runs) async fn request_plan_in(
         .iter()
         .find(|(stored, current)| *current && follows(stored, request))
     {
-        // Asking again is waiting for it again: the plan counts as read, and an earlier notice of leaving its page lapses.
         let request_id = followed.record.request_json.request_id;
         let now = transaction.now;
         let (transaction, _) = query(

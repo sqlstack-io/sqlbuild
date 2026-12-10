@@ -86,7 +86,7 @@ async fn plan_one(
             "previews": previews,
             "project_dir": options.project_dir,
             "target": options.target,
-            "stop_marker": pings.map(WorkProgressPings::stop_marker),
+            "stop_marker": pings.map(|pings| &pings.stop_marker),
         }});
         if let Some(pings) = pings {
             pings.set_step(PLANNING_STEP);
@@ -130,7 +130,7 @@ async fn plan_one(
         "upstream": upstream,
         "project_dir": options.project_dir,
         "target": options.target,
-        "stop_marker": pings.map(WorkProgressPings::stop_marker),
+        "stop_marker": pings.map(|pings| &pings.stop_marker),
     }});
     let keep = PlanToKeep {
         generation,

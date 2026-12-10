@@ -998,3 +998,22 @@ pub(crate) struct PlanAbandonTestCase {
     pub(crate) read_again: bool,
     pub(crate) expected_cancelled: bool,
 }
+
+/// An expected plan state: its error code, if it ended, and whether its requester has left its page.
+pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
+
+pub(crate) struct PlanCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether a fifth person's plan is refused while four plans wait on the target.
+    pub(crate) expected_queue_full: bool,
+    /// The requester's plan after a colleague leaves and cancels it.
+    pub(crate) expected_untouched: ExpectedPlanState,
+    pub(crate) expected_left: ExpectedPlanState,
+    /// The requester's plan once they read it after leaving.
+    pub(crate) expected_read_again: ExpectedPlanState,
+    pub(crate) expected_cancelled: ExpectedPlanState,
+    /// Whether planning the same command again takes the freed place with a new plan.
+    pub(crate) expected_planned_anew: bool,
+    pub(crate) expected_colleague_plan: ExpectedPlanState,
+}
