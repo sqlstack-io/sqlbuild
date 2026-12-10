@@ -20,7 +20,7 @@ use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope,
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::models::{
-    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
+    NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::{SchedulerLease, SchedulerState};
@@ -32,7 +32,7 @@ use sqlbuild_orchestration::store::main::open_store::open_store;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::main::connect_worker::connect_worker;
 use sqlbuild_orchestration::worker::main::start_worker::start_worker;
-use sqlbuild_orchestration::worker::models::WorkerSession;
+use sqlbuild_orchestration::worker::models::{WorkerClient, WorkerSession};
 use uuid::Uuid;
 
 use crate::admin_helpers::{administer, invoke_admin};
@@ -413,6 +413,9 @@ pub(crate) async fn wait_for_worker_log(control: &mut TestControl, expected: &st
     .expect("worker supervision phase completes");
 }
 
+/// Permits enough that a gate never holds a request in a test.
+pub(crate) const UNHELD: usize = 1 << 20;
+
 /// The full sha256 image ID the run's snapshot pins.
 const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -436,6 +439,8 @@ pub(crate) fn launched_run(
         create: test_case.create.iter().copied().collect(),
         start: test_case.start.iter().copied().collect(),
         start_gate: Arc::new(tokio::sync::Semaphore::new(test_case.prompt_starts)),
+        inspects: 0,
+        inspect_gate: Arc::new(tokio::sync::Semaphore::new(test_case.prompt_inspects)),
         created: None,
         starts: 0,
         running: false,
@@ -520,6 +525,12 @@ pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
         }),
         "the worker's container never started"
     );
+    play_worker(harness);
+    harness.docker.lock().expect("container API state").running = false;
+}
+
+/// Run the created container's run as its worker would, whether or not the container runs.
+fn play_worker(harness: &LaunchHarness) {
     let container: Value = harness
         .docker
         .lock()
@@ -532,7 +543,6 @@ pub(crate) fn finish_launched_run(harness: &LaunchHarness) {
         (harness.run_id, &container),
         &harness.baseline,
     ));
-    harness.docker.lock().expect("container API state").running = false;
 }
 
 /// While the container API holds the answer to the worker's start, the worker runs its whole run; the API then answers, and the scheduler polls a few times more.
@@ -547,6 +557,73 @@ pub(crate) fn finish_before_start_answers(harness: &LaunchHarness) {
     std::thread::sleep(Duration::from_secs(3));
 }
 
+/// While the scheduler stops the container of a launch out of attempts, checking the container first, the worker runs its whole run; the check then answers, and the scheduler polls a few times more.
+pub(crate) fn finish_while_launch_gives_up(harness: &LaunchHarness) {
+    wait_for_inspects(harness, 1);
+    play_worker(harness);
+    let_inspects(harness, UNHELD);
+    std::thread::sleep(Duration::from_secs(3));
+}
+
+/// A person cancels a waiting launch while the scheduler checks its container with what it saw before the cancel; on its next check, made after it saw the cancel, a worker that passed its own cancel check just before the cancel starts and stops cancelled before the check answers, and the scheduler polls a few times more.
+pub(crate) fn finish_while_cancel_ends_launch(harness: &LaunchHarness) {
+    wait_for_inspects(harness, 1);
+    cancel(harness);
+    let_inspects(harness, 1);
+    wait_for_inspects(harness, 2);
+    let container: Value = harness
+        .docker
+        .lock()
+        .expect("container API state")
+        .created
+        .clone()
+        .expect("the worker container's create body");
+    let (client, claim_id) = container_worker(&harness.url, (harness.run_id, &container));
+    harness.runtime.block_on(async {
+        client
+            .report(
+                Uuid::new_v5(&claim_id, b"worker-started"),
+                RunChange::Started,
+            )
+            .await
+            .expect("worker starts the run");
+        client
+            .report(
+                Uuid::new_v5(&claim_id, b"launch-test-cancelled"),
+                RunChange::Finished {
+                    outcome: RunOutcome::Cancelled,
+                    reason: "the worker saw the cancel".into(),
+                    reason_code: Some(RunReasonCode::Cancelled),
+                    exit_code: None,
+                },
+            )
+            .await
+            .expect("worker reports the cancel");
+    });
+    let_inspects(harness, UNHELD);
+    std::thread::sleep(Duration::from_secs(3));
+}
+
+/// Wait until the scheduler has inspected the worker container `count` times.
+fn wait_for_inspects(harness: &LaunchHarness, count: usize) {
+    assert!(
+        wait_until(harness, |harness| {
+            harness.docker.lock().expect("container API state").inspects >= count
+        }),
+        "the scheduler never inspected the worker container {count} times"
+    );
+}
+
+/// Let `permits` more inspects of the worker container answer.
+fn let_inspects(harness: &LaunchHarness, permits: usize) {
+    harness
+        .docker
+        .lock()
+        .expect("container API state")
+        .inspect_gate
+        .add_permits(permits);
+}
+
 /// Once the launch waits for the container API, a person cancels the run.
 pub(crate) fn cancel_waiting_launch(harness: &LaunchHarness) {
     let run = harness.run_id.to_string();
@@ -554,6 +631,12 @@ pub(crate) fn cancel_waiting_launch(harness: &LaunchHarness) {
         wait_until(harness, |harness| retries(&harness.connection, &run) > 0),
         "the launch never waited"
     );
+    cancel(harness);
+}
+
+/// A person cancels the run.
+fn cancel(harness: &LaunchHarness) {
+    let run = harness.run_id.to_string();
     let event_id = Uuid::now_v7().to_string();
     let applied = administer(
         &harness.control,
@@ -600,12 +683,8 @@ fn retries(connection: &rusqlite::Connection, run: &str) -> i64 {
         .expect("launch retries")
 }
 
-/// Run the started container's run as its worker would: connect with the token its environment carries, start, build `orders` and finish successfully.
-async fn finish_as_worker(
-    url: &str,
-    (run_id, container): (Uuid, &Value),
-    baseline: &SnapshotInput,
-) {
+/// The created container's worker connection, from the token its environment carries and its claim label, and its claim.
+fn container_worker(url: &str, (run_id, container): (Uuid, &Value)) -> (WorkerClient, Uuid) {
     let token: &str = container["Env"]
         .as_array()
         .into_iter()
@@ -617,7 +696,19 @@ async fn finish_as_worker(
         .as_str()
         .and_then(|claim| claim.parse().ok())
         .expect("claim label on the worker container");
-    let client = connect_worker(url, token, (run_id, claim_id)).expect("worker connection");
+    (
+        connect_worker(url, token, (run_id, claim_id)).expect("worker connection"),
+        claim_id,
+    )
+}
+
+/// Run the started container's run as its worker would: connect, start, build `orders` and finish successfully.
+async fn finish_as_worker(
+    url: &str,
+    (run_id, container): (Uuid, &Value),
+    baseline: &SnapshotInput,
+) {
+    let (client, claim_id) = container_worker(url, (run_id, container));
     let session = start_worker(&client, baseline)
         .await
         .expect("worker starts the run");
@@ -707,6 +798,12 @@ async fn kill_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> StatusC
 }
 
 async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Response {
+    let gate: Arc<tokio::sync::Semaphore> = {
+        let mut docker = docker.lock().expect("container API state");
+        docker.inspects += 1;
+        docker.inspect_gate.clone()
+    };
+    gate.acquire().await.expect("inspect gate").forget();
     let docker = docker.lock().expect("container API state");
     let running = docker.running;
     let status: &str =

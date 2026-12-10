@@ -36,6 +36,10 @@ pub(crate) struct FakeDocker {
     pub(crate) start: std::collections::VecDeque<u16>,
     /// Starts answer once they hold one of its permits.
     pub(crate) start_gate: std::sync::Arc<tokio::sync::Semaphore>,
+    /// Inspects of the worker container so far.
+    pub(crate) inspects: usize,
+    /// Each inspect of the worker container takes one of its permits before it answers.
+    pub(crate) inspect_gate: std::sync::Arc<tokio::sync::Semaphore>,
     pub(crate) created: Option<serde_json::Value>,
     pub(crate) starts: usize,
     pub(crate) running: bool,
@@ -51,6 +55,8 @@ pub(crate) struct LaunchRetryTestCase {
     pub(crate) start: &'static [u16],
     /// Starts answered without waiting; later ones answer once the test lets them.
     pub(crate) prompt_starts: usize,
+    /// Inspects of the worker container answered without waiting; later ones answer once the test lets them.
+    pub(crate) prompt_inspects: usize,
     /// The launcher's extra TOML, such as its `launch_retry` table.
     pub(crate) retry: &'static str,
     /// What the test does while the scheduler launches the run, such as playing the worker or cancelling.
