@@ -17,11 +17,6 @@ pub(crate) async fn append_control_events(
     let mut event_ids: Vec<String> = Vec::with_capacity(events.len());
     let mut rows = Vec::with_capacity(events.len());
     for (sequence, event) in (first..).zip(events) {
-        if event.invocation_id != invocation_id {
-            return Err(ControlError::Invalid(
-                "batched events belong to one invocation".into(),
-            ));
-        }
         event_ids.push(event.event_id.to_string());
         rows.push(event_row(event, (sequence, started_at.as_deref()))?);
     }

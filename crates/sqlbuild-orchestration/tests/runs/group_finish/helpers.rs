@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -21,7 +21,7 @@ use crate::runs::models::{
 };
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
-use crate::runs::tests::test_types::GroupFinishSummary;
+use crate::runs::tests::test_types::{GroupFinishSummary, WideGroupEnd};
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -210,7 +210,7 @@ pub(crate) async fn end_wide_group(
     store: &ControlStore,
     width: usize,
     (seed, wide_runs): ((NodeOutcome, RunOutcome), usize),
-) -> (RunStatus, usize, Duration) {
+) -> WideGroupEnd {
     let (location, group, lease) = started_wide_group(store, width).await;
     let seed_member = next_member(store, &lease, location).await;
     finish(store, &seed_member, seed).await;
@@ -247,7 +247,76 @@ pub(crate) async fn end_wide_group(
         .find(|run| run.run_id == group)
         .expect("group")
         .status;
-    (status, issued, elapsed)
+    let wide = rows(
+        store,
+        "SELECT node_counts_json FROM sqb_runs WHERE parent_run_id=$1 AND job_key='wide_job'",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let recorded = rows(
+        store,
+        "SELECT n.node_key FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE r.parent_run_id=$1 AND r.job_key='wide_job' AND n.kind='node' AND n.status='skipped' \
+         AND n.skipped_because_of='seed' AND n.ended_at IS NOT NULL AND n.finished_storage_id IS NOT NULL \
+         AND n.changed_storage_id=n.finished_storage_id",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    WideGroupEnd {
+        status,
+        statements: issued,
+        elapsed,
+        wide_counts: serde_json::from_value(json_column(&wide[0]["node_counts_json"]))
+            .expect("wide counts"),
+        recorded_skips: recorded.len(),
+    }
+}
+
+/// Once the seed and the wide member succeeded, mark the group's `wide_0002` node finished as a stray writer might, then let the scheduler try to end the group: its refusal, and the group's status and node statuses after it.
+pub(crate) async fn end_with_a_finished_group_node(
+    store: &ControlStore,
+) -> (String, RunStatus, Vec<(String, String)>) {
+    let mut reports = vec![RunChange::Started];
+    reports.extend((0..4).map(|index| {
+        node_finished(
+            &wide_node(index),
+            (NodeOutcome::Success, Some(1)),
+            (None, None, None),
+            None,
+        )
+    }));
+    reports.push(member_finished(RunOutcome::Success));
+    let (location, group, lease, _) = running_wide_member(store, reports).await;
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_run_nodes SET status='success' WHERE run_id=$1 AND node_key=$2",
+        vec![Parameter::Id(group), Parameter::Text(wide_node(2))],
+    )
+    .await
+    .expect("finish one group node early");
+    commit(transaction).await.expect("commit");
+    let refusal = advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
+        .await
+        .expect_err("the scheduler refuses to finish a finished node");
+    let ended = list_runs(store, (location, "development"), 10)
+        .await
+        .expect("runs")
+        .runs
+        .into_iter()
+        .find(|run| run.run_id == group)
+        .expect("group");
+    let own = rows(
+        store,
+        "SELECT n.node_key, n.status FROM sqb_run_nodes n WHERE n.run_id=$1 AND n.kind='node' ORDER BY n.node_key",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    (
+        refusal.to_string(),
+        ended.status,
+        own.iter().map(node_status).collect(),
+    )
 }
 
 /// A group of four wide nodes whose seed succeeded and whose wide member has reported `reports`: its location, its run ID, the scheduler's lease and the wide member's claim.
@@ -335,6 +404,22 @@ async fn group_summary(
         vec![Parameter::Id(group), Parameter::Text(wide_node(1))],
     )
     .await;
+    let links = rows(
+        store,
+        "SELECT n.node_key, n.changed_storage_id, n.finished_storage_id, e.payload FROM sqb_run_nodes n \
+         JOIN recall_events e ON e.storage_id=n.finished_storage_id WHERE n.run_id=$1 AND n.kind='node'",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let sequences: Vec<i64> = rows(
+        store,
+        "SELECT invocation_sequence FROM recall_events WHERE invocation_id=$1 ORDER BY storage_id",
+        vec![Parameter::Text(format!("scheduler/{group}"))],
+    )
+    .await
+    .iter()
+    .map(|row| row["invocation_sequence"].as_i64().expect("sequence"))
+    .collect();
     GroupFinishSummary {
         status: ended.status,
         statuses: own.iter().map(node_status).collect(),
@@ -342,6 +427,8 @@ async fn group_summary(
         copies_members: own == members,
         unfinished: unfinished.len(),
         failure: finished_failure(&json_column(&finished[0]["payload"])).expect("stored finish"),
+        own_events: links.len() == own.len() && links.iter().all(finishes_own_event),
+        sequences_in_order: sequences.iter().copied().eq(0..sequences.len() as i64),
     }
 }
 
@@ -364,7 +451,16 @@ pub(crate) fn summary(
         copies_members: true,
         unfinished: 0,
         failure: (failure.0.map(str::to_owned), failure.1.map(str::to_owned)),
+        own_events: true,
+        sequences_in_order: true,
     }
+}
+
+/// Whether a node row's stored finish is its own node's finish, and its last change that finish.
+fn finishes_own_event(row: &Value) -> bool {
+    let change = RunChange::stored(&json_column(&row["payload"])).expect("stored change");
+    change.as_ref().and_then(RunChange::node_key) == row["node_key"].as_str()
+        && row["changed_storage_id"] == row["finished_storage_id"]
 }
 
 /// A node row's key and status.

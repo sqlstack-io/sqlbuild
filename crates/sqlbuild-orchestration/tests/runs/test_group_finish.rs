@@ -1,13 +1,16 @@
 //! A job group ends in statements that do not grow with its number of nodes, and stores each node as its members left it.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome, RunStatus};
 use crate::runs::tests::group_finish_helpers::{
-    end_cancelling, end_reporting, end_wide_group, member_finished, node_finished, summary,
-    wide_node,
+    end_cancelling, end_reporting, end_wide_group, end_with_a_finished_group_node, member_finished,
+    node_finished, summary, wide_node,
 };
-use crate::runs::tests::test_types::{GroupFinishCostTestCase, GroupFinishRowsTestCase};
+use crate::runs::tests::test_types::{
+    FinishedGroupNodeTestCase, GroupFinishCostTestCase, GroupFinishRowsTestCase,
+};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -22,6 +25,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             seed: (NodeOutcome::Success, RunOutcome::Success),
             wide_runs: 1,
             expected_group: RunStatus::Success,
+            expected_wide_status: "success",
             expected_within: Duration::from_secs(5),
         },
         GroupFinishCostTestCase {
@@ -30,6 +34,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             seed: (NodeOutcome::Failed, RunOutcome::Failed),
             wide_runs: 0,
             expected_group: RunStatus::Failed,
+            expected_wide_status: "skipped",
             expected_within: Duration::from_secs(5),
         },
         GroupFinishCostTestCase {
@@ -38,6 +43,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             seed: (NodeOutcome::Success, RunOutcome::Success),
             wide_runs: 1,
             expected_group: RunStatus::Success,
+            expected_wide_status: "success",
             expected_within: Duration::from_secs(5),
         },
         GroupFinishCostTestCase {
@@ -46,6 +52,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
             seed: (NodeOutcome::Failed, RunOutcome::Failed),
             wide_runs: 0,
             expected_group: RunStatus::Failed,
+            expected_wide_status: "skipped",
             expected_within: Duration::from_secs(5),
         },
     ];
@@ -53,23 +60,45 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
     for test_case in test_cases {
         let mut ended: Vec<(usize, Duration)> = Vec::new();
         for width in [50, 5000] {
-            let (status, statements, elapsed) = run(async {
+            let wide_end = run(async {
                 let fixture = open_test_store(test_case.backend)
                     .await
                     .expect("required backend");
                 migrate_store(&fixture.store).await.expect("migrate");
-                let ended =
+                let wide_end =
                     end_wide_group(&fixture.store, width, (test_case.seed, test_case.wide_runs))
                         .await;
                 close_test_store(fixture).await;
-                ended
+                wide_end
             });
             assert_eq!(
-                status, test_case.expected_group,
+                wide_end.status, test_case.expected_group,
                 "{}: {width} nodes",
                 test_case.description
             );
-            ended.push((statements, elapsed));
+            assert_eq!(
+                wide_end.wide_counts,
+                BTreeMap::from([(
+                    test_case.expected_wide_status.to_owned(),
+                    i64::try_from(width).expect("width")
+                )]),
+                "{}: the wide member's counts at {width} nodes",
+                test_case.description
+            );
+            assert_eq!(
+                wide_end.recorded_skips,
+                usize::try_from(
+                    wide_end
+                        .wide_counts
+                        .get("skipped")
+                        .copied()
+                        .unwrap_or_default()
+                )
+                .expect("count"),
+                "{}: each skipped node names the seed and stores its end and finish",
+                test_case.description
+            );
+            ended.push((wide_end.statements, wide_end.elapsed));
         }
         let [(narrow, _), (wide, elapsed)] = ended[..] else {
             panic!("{}: both widths end", test_case.description);
@@ -216,6 +245,63 @@ fn given_a_group_cancelled_while_a_member_runs_when_it_ends_then_its_nodes_and_c
             let ended = end_cancelling(&fixture.store, test_case.reports).await;
             assert_eq!(
                 ended, test_case.expected_summary,
+                "{}",
+                test_case.description
+            );
+            completed += 1;
+            close_test_store(fixture).await;
+        });
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_group_node_that_already_ended_when_the_scheduler_ends_the_group_then_it_refuses_and_changes_nothing()
+ {
+    let expected_statuses = || {
+        [
+            ("seed", "pending"),
+            ("wide_0000", "pending"),
+            ("wide_0001", "pending"),
+            ("wide_0002", "success"),
+            ("wide_0003", "pending"),
+        ]
+        .map(|(node, status)| (node.to_owned(), status.to_owned()))
+        .to_vec()
+    };
+    let expected_refusal =
+        "invalid control-plane data: node change is inconsistent with its current outcome";
+    let test_cases = [
+        FinishedGroupNodeTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_refusal,
+            expected_group: RunStatus::Running,
+            expected_statuses: expected_statuses(),
+        },
+        FinishedGroupNodeTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_refusal,
+            expected_group: RunStatus::Running,
+            expected_statuses: expected_statuses(),
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            migrate_store(&fixture.store).await.expect("migrate");
+            let ended = end_with_a_finished_group_node(&fixture.store).await;
+            assert_eq!(
+                ended,
+                (
+                    test_case.expected_refusal.to_owned(),
+                    test_case.expected_group,
+                    test_case.expected_statuses
+                ),
                 "{}",
                 test_case.description
             );
