@@ -248,8 +248,9 @@
 		}
 		if (!splitEl.clientHeight) return;
 		sized = true;
-		const rows = nodes.length;
-		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 32) / splitEl.clientHeight));
+		// The tree's lines as it opens, closed by folder, and the Preparing line, each 27 px.
+		const rows = untrack(() => tree.length) + 1;
+		topFrac = untrack(() => topView) === 'graph' ? 0.68 : Math.min(0.6, Math.max(0.22, (125 + rows * 27) / splitEl.clientHeight));
 	});
 	function onDrag(e: PointerEvent) {
 		if (!dragging || !splitEl) return;
@@ -329,7 +330,7 @@
 									<div class="graph"><GraphBoundary><RunLineage bind:this={lineage} {view} {narrowed} /></GraphBoundary></div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
+								<RunTree tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} done={doneWord} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => lineage?.reset()} />
 							{:else}
 								<GraphBoundary><RunLineage {view} /></GraphBoundary>
 							{/if}

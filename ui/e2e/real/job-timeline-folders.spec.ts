@@ -64,11 +64,15 @@ for (const { name, viewport } of [
 	});
 }
 
-test("a small job's run lists its nodes, as it did before folders", async ({ page }) => {
+test("a small job's run lists its nodes and ticks them into a plan, as it did before folders", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(`${server.uiUrl}/runs/${smallRun}`);
 	const tree = page.getByTestId('run-tree');
 	await expect(tree.locator('.line.node')).toHaveCount(5, { timeout: 60_000 });
 	await expect(tree.locator('.line.folder')).toHaveCount(0);
+	// Ticking a node selects it for a plan and leaves every node in the timeline, as the flat list did.
+	await tree.getByRole('checkbox', { name: 'Select wide_orders_02' }).check();
+	await expect(page.getByTestId('plan-these')).toHaveText(/Plan these 1/);
+	await expect(tree.locator('.line.node')).toHaveCount(5);
 	await page.screenshot({ path: test.info().outputPath('small-list.png') });
 });

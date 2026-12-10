@@ -164,9 +164,9 @@
 	}
 
 	// ---- the lines, and the few in view ----
-	// As a filter the tree stays whole and its ticks narrow the view beside it; as the timeline's column it
-	// is the view, so a selection narrows it.
-	const ticking = $derived(mode === 'filter' && !!ontick);
+	// With tick boxes the tree stays whole: as a filter its ticks narrow the view beside it, and a single job's
+	// timeline keeps every node as its flat list did. A group run's timeline, without them, narrows to a selection.
+	const ticking = $derived(!!ontick);
 	// ---- the jobs' order, held while the reader points at the rows or has focus in them ----
 	// A live run re-sorts its jobs (running first), which would move a row from under the pointer just as
 	// it is clicked. Their counts and bars stay live; only the order waits, until a second after they leave.
@@ -467,7 +467,7 @@
 									<!-- raw-button: opens or closes a branch of the tree -->
 									<button class="caret" aria-label={line.open ? `Close ${r.label}` : `Open ${r.label}`} onclick={() => toggleOpen(r.id, line.open)}><ChevronRightIcon size={13} class={line.open ? 'open' : ''} /></button>
 								{:else}<span class="caret"></span>{/if}
-								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title="Add to the selection, which narrows the view beside the tree, or take it out" onchange={() => ontick!(r, tick === 'all')} />{/if}
+								{#if ticking}{@const tick = tickOf.get(r.id)}<input type="checkbox" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" title={mode === 'filter' ? 'Add to the selection, which narrows the view beside the tree, or take it out' : 'Add to the selection, or take it out'} onchange={() => ontick!(r, tick === 'all')} />{/if}
 								<span class="sb-mark" data-state={r.worst}></span>
 								{#if r.kind === 'folder'}
 									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
