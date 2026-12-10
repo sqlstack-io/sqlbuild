@@ -180,9 +180,10 @@ record where they came from so local checks stay distinct from scheduled product
   additional fields (such as Dagster `step_key`/`partition_key` or server `group_name`) are
   queryable via JSON functions. For a SQLBuild server job:
   - `integration_group_run_id` is the group run the job ran in; empty outside a group.
-  - `integration_retry` is the number of the automatic retry it ran as, starting at 1. A member of
-    a group run that was retried automatically carries the group's retry number. It is empty for
-    a first try and for a retry a person asked for. Dagster records `0` for a first try.
+  - `integration_retry` is the number of the automatic retry it ran as, starting at 1. A member's
+    first try in a group run that was retried automatically carries the group's retry number. It
+    is empty for a first try and for a retry a person asked for. Dagster records `0` for a first
+    try.
 
 ## Settings
 
