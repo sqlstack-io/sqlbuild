@@ -264,6 +264,7 @@ const BUILD_COMMAND_REQUEST: RecordSpec = RecordSpec {
         FieldSpec::new("debug", FieldDefault::False),
         FieldSpec::new("cli_vars", FieldDefault::None),
         FieldSpec::new("run_tests", FieldDefault::True),
+        FieldSpec::new("build_functions", FieldDefault::True),
         FieldSpec::new("run_audits", FieldDefault::True),
         FieldSpec::new("ignore_audit_failures", FieldDefault::None),
         FieldSpec::new("manifest", FieldDefault::False),
