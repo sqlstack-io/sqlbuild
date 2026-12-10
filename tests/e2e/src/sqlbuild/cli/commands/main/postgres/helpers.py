@@ -1149,13 +1149,14 @@ def create_loader_roles_warehouse(
     schemas: tuple[str, str],
     config: dict[str, object],
     roles: tuple[str, str],
-    loader_setup: str,
+    setup: tuple[str, str],
 ) -> None:
     """Roles `roles` (loader, transformer) that may create schemas, the transformer's build schema
-    `schemas[0]`, then `loader_setup` run as the loader with `{raw}` naming `schemas[1]`; the
-    transformer can read what the loader creates but not alter it."""
+    `schemas[0]`, then `setup`'s SQL run as the loader with `{raw}` naming `schemas[1]` and as the
+    admin with `{loader}` and `{dbname}`; the transformer can read what the loader creates."""
 
     loader, transformer = roles
+    loader_setup, admin_setup = setup
     execute_postgres_sql(
         config=config,
         sql=(
@@ -1165,7 +1166,8 @@ def create_loader_roles_warehouse(
             f"CREATE SCHEMA {schemas[0]} AUTHORIZATION {transformer}; "
             f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT USAGE ON SCHEMAS TO {transformer}; "
             f"ALTER DEFAULT PRIVILEGES FOR ROLE {loader} GRANT SELECT ON TABLES TO {transformer}; "
-            f"SET ROLE {loader}; {loader_setup.format(raw=schemas[1])} RESET ROLE"
+            f"SET ROLE {loader}; {loader_setup.format(raw=schemas[1])} RESET ROLE; "
+            f"{admin_setup.format(loader=loader, dbname=config['dbname'])}"
         ),
     )
 

@@ -326,6 +326,7 @@ class PostgresLoaderConnectionE2ETestCase:
     description: str
     loader_connection: str
     loader_setup: str = ""
+    admin_setup: str = ""
     expected_owner_roles: dict[str, int] = field(default_factory=dict)
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_fragments: tuple[str, ...] = ()

@@ -27,6 +27,7 @@ _EARLIER_LOAD: str = (
     "_sqlload_loaded_at TIMESTAMPTZ); "
     "INSERT INTO {raw}.raw_events VALUES (0, 'earlier', now());"
 )
+_NO_NEW_SCHEMAS: str = "REVOKE CREATE ON DATABASE {dbname} FROM {loader};"
 _OWNERS: dict[str, int] = {
     r"raw\_%": 0,
     r"shop\_\_orders": 0,
@@ -49,6 +50,7 @@ _OWNERS: dict[str, int] = {
             description="a load adding a column to the loader's raw table alters it as the loader",
             loader_connection='loader_connection = "loader"\n',
             loader_setup=_EARLIER_LOAD,
+            admin_setup=_NO_NEW_SCHEMAS,
             expected_owner_roles=_OWNERS,
             expected_rows=((0, 1), (1, 1), (2, 1)),
         ),
@@ -68,7 +70,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
         schemas=schemas,
         config=postgres_e2e_config,
         roles=roles,
-        loader_setup=test_case.loader_setup,
+        setup=(test_case.loader_setup, test_case.admin_setup),
     )
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -153,7 +155,7 @@ def test_given_no_loader_connection_when_loading_the_loaders_table_then_it_names
         schemas=schemas,
         config=postgres_e2e_config,
         roles=roles,
-        loader_setup=test_case.loader_setup,
+        setup=(test_case.loader_setup, test_case.admin_setup),
     )
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,

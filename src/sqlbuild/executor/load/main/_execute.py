@@ -114,7 +114,9 @@ def _execute_source_load(
             connection=connection,
             loader_connection_config=runtime.loader_connection_config,
         ) as (connection_config, connection):
-            if not runtime.schema_prepared:
+            if not runtime.schema_prepared and not _loader_schema_exists(
+                adapter=adapter, connection=connection, source_entry=source_entry, runtime=runtime
+            ):
                 adapter.ensure_schema(
                     connection=connection,
                     database=source_entry.database,
@@ -215,3 +217,17 @@ def _execute_source_load(
             duration_ms=int((time.monotonic() - start) * 1000),
             lifecycle_events=statement_recorder.snapshot(),
         )
+
+
+def _loader_schema_exists(
+    *, adapter: BaseAdapter, connection: Any, source_entry: SourceEntry, runtime: LoadRuntimeParams
+) -> bool:
+    """Whether a `loader_connection` finds the schema; a role without CREATE can't re-create it."""
+
+    return (
+        runtime.loader_connection_config is not None
+        and source_entry.schema is not None
+        and adapter.schema_exists(
+            connection=connection, database=source_entry.database, schema=source_entry.schema
+        )
+    )
