@@ -1643,9 +1643,13 @@ def run_and_node_status(control_store: Path, run_id: str, node_key: str) -> tupl
 
 
 def claimed_worker(
-    directory: Path, api: SnapshotApi, publication: dict[str, Any], node: str = "model:orders"
+    directory: Path,
+    api: SnapshotApi,
+    publication: dict[str, Any],
+    node: str = "model:orders",
+    job_key: str | None = None,
 ) -> ClaimedWorker:
-    """Provision only the launch boundary for a run claiming `node`; the rest uses real HTTP."""
+    """Provision only the launch boundary for a `job_key` run claiming `node`; the rest is HTTP."""
     run_id: str = str(uuid4())
     claim_id: str = str(uuid4())
     token_id: str = str(uuid4())
@@ -1660,7 +1664,7 @@ def claimed_worker(
         "image_id": None,
         "kind": "job",
         "origin": "manual",
-        "job_key": None,
+        "job_key": job_key,
         "parent_run_id": None,
         "root_run_id": run_id,
         "trigger_id": None,
@@ -1674,9 +1678,10 @@ def claimed_worker(
     }
     with sqlite3.connect(directory / ".sqlbuild/control.sqlite3") as connection:
         _ = connection.execute(
-            "INSERT INTO sqb_runs (run_id,location_id,target,snapshot_id,kind,origin,root_run_id,"
-            "requested_by,selection_json,request_json,write_set_digest,status,queued_at,"
-            "node_counts_json,last_event_storage_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO sqb_runs (run_id,location_id,target,snapshot_id,kind,origin,job_key,"
+            "root_run_id,requested_by,selection_json,request_json,write_set_digest,status,"
+            "queued_at,node_counts_json,last_event_storage_id) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 run_id,
                 api.location_id,
@@ -1684,6 +1689,7 @@ def claimed_worker(
                 publication["snapshot_id"],
                 "job",
                 "manual",
+                job_key,
                 run_id,
                 "test-admin",
                 json.dumps(selection),
@@ -2954,13 +2960,16 @@ def report_worker_change(api: SnapshotApi, claim: ClaimedWorker, change: dict[st
         assert response.status == 200, response.read()
 
 
-def run_event_order(control_store: Path, run_id: str, event_types: frozenset[str]) -> list[str]:
-    """The run's scheduler and worker events of `event_types`, in the order they happened."""
+def run_event_times(
+    control_store: Path, run_id: str, event_types: frozenset[str]
+) -> list[tuple[str, datetime]]:
+    """The run's scheduler and worker events of `event_types` and when each happened, in order."""
     with sqlite3.connect(control_store) as control:
         return [
-            event_type
-            for (event_type,) in control.execute(
-                "SELECT event_type FROM recall_events WHERE (invocation_id=? OR invocation_id IN ("
+            (event_type, datetime.fromisoformat(occurred_at))
+            for (event_type, occurred_at) in control.execute(
+                "SELECT event_type, occurred_at FROM recall_events "
+                "WHERE (invocation_id=? OR invocation_id IN ("
                 "SELECT invocation_id FROM recall_invocations WHERE invocation_id LIKE 'worker/%' "
                 "AND json_extract(external_context, '$.run_id')=?)) "
                 f"AND event_type IN ({','.join('?' * len(event_types))}) "

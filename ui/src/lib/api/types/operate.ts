@@ -768,8 +768,11 @@ export type GroupRootFailure = {
 // ---- queue ----
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
-/** A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null). */
-export type NodeWait = { nodeKey: string; runId: string | null };
+/**
+ * A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null).
+ * A run listing also names the holder's job (`jobKey`, null for a run of no job); the run's log doesn't.
+ */
+export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null };
 
 export type QueueWait =
 	/** Running runs of the same location and target hold the slots of a pool this run takes. */

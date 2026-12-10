@@ -212,7 +212,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
 		childRunCount,
-		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })),
+		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null, jobKey: w.job_key ?? null })),
 		triggerId: wire.trigger_id ?? null,
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
