@@ -517,6 +517,9 @@ pub struct DiagnosticSettings {
     pub python_resources: Vec<PythonResourceRow>,
     /// The project's `max_description_lines` and `line_width`, which Python descriptions keep to.
     pub description_limit: (usize, i64),
+    /// The adapter whose comment limits descriptions keep to, when builds write them as warehouse
+    /// comments; `None` with `warehouse_comments = false` or no adapter.
+    pub comment_adapter: Option<String>,
 }
 
 /// The compile's runs behind the project's attachment methods.

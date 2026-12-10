@@ -361,7 +361,7 @@ fn shared_policy_failure(key: &str, value: &ConfigValue) -> ConfigFailure {
                 file_name: PROJECT_CONFIG_FILENAME,
                 section: SETTINGS_SECTION,
                 key,
-                value: SettingValue::Bool(!is_truthy(value)),
+                value: SettingValue::Bool(is_truthy(value)),
             },
         ),
     ]);

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;
+use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
 use pyo3::{IntoPyObjectExt, pyfunction};
@@ -583,6 +584,7 @@ pub(crate) fn diagnostic_settings<'py>(
     settings.set_item("sql_hooks", hooks)?;
     settings.set_item("loaders", loader_rows(discovered)?)?;
     settings.set_item("description_limit", description_limit(discovered)?)?;
+    settings.set_item("comment_adapter", comment_adapter(discovered)?)?;
     settings.set_item(
         "python_resources",
         call_with(
@@ -594,6 +596,17 @@ pub(crate) fn diagnostic_settings<'py>(
         )?,
     )?;
     Ok(settings)
+}
+
+/// The project's adapter when builds write descriptions as warehouse comments, else `None`.
+fn comment_adapter<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let project_config: Bound<'py, PyAny> = native_field(discovered, "project_config")?;
+    let writes: bool = native_field(&native_field(&project_config, "settings")?, "warehouse_comments")?
+        .is_truthy()?;
+    if !writes {
+        return Ok(discovered.py().None().into_bound(discovered.py()));
+    }
+    resolve_effective_adapter_name(&project_config, &native_field(discovered, "local_config")?)
 }
 
 /// The project's `max_description_lines` and `line_width` as `sqb format` resolves them, else the defaults.

@@ -406,6 +406,42 @@ fn given_warehouse_layout_blocks_when_validating_then_each_follows_its_warehouse
             expected_outcome: "model 'orders_daily': snowflake.options.data_retention_time_in_days is set by time_travel_retention, not the layout block",
         },
         ValidateTestCase {
+            description: "a Snowflake comment, which the model's description owns",
+            config: table(vec![block(
+                "snowflake",
+                vec![("options", map(vec![("comment", Value::Str("Orders"))]))],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': snowflake.options.comment is set by description, not the layout block",
+        },
+        ValidateTestCase {
+            description: "a BigQuery description, which the model's description owns",
+            config: table(vec![block(
+                "bigquery",
+                vec![
+                    ("partition_by", Value::Str("event_date")),
+                    ("options", map(vec![("DESCRIPTION", Value::Str("Orders"))])),
+                ],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': bigquery.options.description is set by description, not the layout block",
+        },
+        ValidateTestCase {
+            description: "a Databricks comment property, which the model's description owns",
+            config: table(vec![block(
+                "databricks",
+                vec![(
+                    "table_properties",
+                    map(vec![("comment", Value::Str("Orders"))]),
+                )],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': databricks.table_properties.comment is set by description, not the layout block",
+        },
+        ValidateTestCase {
             description: "Databricks clustering and partitioning together",
             config: table(vec![block(
                 "databricks",

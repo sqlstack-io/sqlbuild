@@ -366,15 +366,42 @@ pub const BIGQUERY_PARTITION_FUNCTIONS: [&str; 5] = [
 pub const SNOWFLAKE_LAYOUT_FIELDS: [&str; 2] = [CLUSTER_BY_KEY, OPTIONS_KEY];
 /// The options a `snowflake (...)` block may set, each in whole days.
 pub const SNOWFLAKE_OPTIONS: [&str; 1] = ["max_data_extension_time_in_days"];
-/// Table settings other model keys own, with the key that sets each.
-pub const OWNED_LAYOUT_SETTINGS: [(&str, &str); 3] = [
-    ("data_retention_time_in_days", "time_travel_retention"),
+/// Table settings other model keys own: the setting, the key that sets it, what that key does,
+/// and the header entry the help shows.
+pub const OWNED_LAYOUT_SETTINGS: [(&str, &str, &str, &str); 5] = [
+    (
+        "data_retention_time_in_days",
+        TIME_TRAVEL_RETENTION_KEY,
+        RETENTION_PURPOSE,
+        RETENTION_EXAMPLE,
+    ),
     (
         "delta.deletedFileRetentionDuration",
-        "time_travel_retention",
+        TIME_TRAVEL_RETENTION_KEY,
+        RETENTION_PURPOSE,
+        RETENTION_EXAMPLE,
     ),
-    ("delta.logRetentionDuration", "time_travel_retention"),
+    (
+        "delta.logRetentionDuration",
+        TIME_TRAVEL_RETENTION_KEY,
+        RETENTION_PURPOSE,
+        RETENTION_EXAMPLE,
+    ),
+    // The warehouse comment is the header's description, which builds write.
+    ("comment", DESCRIPTION_KEY, COMMENT_PURPOSE, COMMENT_EXAMPLE),
+    (
+        "description",
+        DESCRIPTION_KEY,
+        COMMENT_PURPOSE,
+        COMMENT_EXAMPLE,
+    ),
 ];
+const TIME_TRAVEL_RETENTION_KEY: &str = "time_travel_retention";
+const RETENTION_PURPOSE: &str = "to set how long the table keeps its history";
+const RETENTION_EXAMPLE: &str = "time_travel_retention '7d'";
+const DESCRIPTION_KEY: &str = "description";
+const COMMENT_PURPOSE: &str = "to set the table's warehouse comment";
+const COMMENT_EXAMPLE: &str = "description 'One row per order.'";
 /// The fields of a `databricks (...)` block.
 pub const DATABRICKS_LAYOUT_FIELDS: [&str; 3] =
     [CLUSTER_BY_KEY, PARTITION_BY_KEY, TABLE_PROPERTIES_KEY];

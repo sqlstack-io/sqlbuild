@@ -33,3 +33,12 @@ pub(crate) struct YamlHelpTestCase {
     pub(crate) entry: (&'static str, &'static str, &'static str),
     pub(crate) expected_help: &'static str,
 }
+
+pub(crate) struct CommentLengthTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) adapter: Option<&'static str>,
+    /// The column the description belongs to, or `None` for the table's own.
+    pub(crate) column: Option<&'static str>,
+    pub(crate) text: String,
+    pub(crate) expected_message: Option<&'static str>,
+}
