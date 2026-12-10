@@ -41,7 +41,7 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
             ),
         });
     }
-    let (full_refresh, run_tests) = run_mode(facts);
+    let (full_refresh, run_tests, functions) = run_mode(facts);
     let rows: Vec<(String, String)> = [
         ("command", sanitize(&facts.command)),
         ("run_id", display_value(facts.run_id.as_deref())),
@@ -55,6 +55,7 @@ pub fn render_run_context(facts: &RunContextFacts, style: CliStyle) -> String {
         ),
         ("full_refresh", full_refresh),
         ("run_tests", run_tests),
+        ("functions", functions),
         (
             "selected",
             format!(

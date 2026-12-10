@@ -31,7 +31,7 @@
 	const readyRetries = $derived([...(view.queued?.values() ?? [])].filter((q) => !q.upstream && q.retry).length);
 	const JOB_TITLES: Record<string, string> = {
 		blocked: 'Show only the jobs held back by a node in another job, with no failure of their own',
-		ready: 'Show only the jobs ready to start, each waiting for a free worker',
+		ready: 'Show only the jobs no upstream job holds back, next to start',
 		'waiting on upstream': 'Show only the jobs waiting for the jobs they read from to finish'
 	};
 	const allJobFigs = $derived.by((): Fig[] => {

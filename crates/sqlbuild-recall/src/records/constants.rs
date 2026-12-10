@@ -69,6 +69,8 @@ pub(crate) const CONTENT_HASH_HEX: usize = 32;
 pub const INTEGRATION_ORIGIN: &str = "integration";
 /// The origin of an invocation a SQLBuild server launched on a location.
 pub const ORCHESTRATED_ORIGIN: &str = "orchestrated";
+/// The invocation a SQLBuild server's scheduler records a run's decisions under, followed by the run ID; its location copies it into the target's store.
+pub const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 /// The integration name a location's workers put in the external context of the runs they execute.
 pub const SQLBUILD_INTEGRATION_NAME: &str = "sqlbuild";
 /// The origin of an invocation a CI system ran.

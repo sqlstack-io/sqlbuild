@@ -487,12 +487,13 @@ pub(crate) async fn resume_held(
     Ok(transaction)
 }
 
-/// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces.
+/// Whether the member's latest attempt is an automatic retry no worker has claimed, which a person's retry replaces. A member's first try in a group run the group's own retry queued is requested by the retry too, but has no member attempt: it is not one.
 fn queued_retry(member: &JobGroupRun) -> bool {
     member.state.status == RunStatus::Queued
         && member.state.worker_instance.is_none()
         && member.state.cancel_requested_at.is_none()
         && member.request_json.requested_by == RETRY_ACTOR
+        && member.request_json.member_attempt.is_some()
 }
 
 /// The nodes the retry builds and what it writes: the unfinished nodes of the member's latest attempt, which a replaced retry already selects, or every node of its first attempt.

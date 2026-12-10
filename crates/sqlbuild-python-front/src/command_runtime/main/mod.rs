@@ -1,3 +1,4 @@
+pub mod configured_build_functions;
 pub mod configured_run_tests;
 pub mod published_concurrency;
 pub mod resolve_clone_concurrency;

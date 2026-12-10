@@ -942,6 +942,7 @@
              "help": "nonblank reason recorded with the cancellation fact and security audit",
              "group": 1
             },
+            {"kind": "store_true", "options": ["--force"], "dest": "admin_force", "nargs": 0, "const": true, "default": false, "help": "kill the run's worker now instead of waiting for it to stop; only for a run already being cancelled", "group": 1},
             {"kind": "store_true", "options": ["--json"], "dest": "json", "nargs": 0, "const": true, "default": false, "help": "print only the JSON result, on stdout", "group": 1},
             {"kind": "store_true", "options": ["--verbose", "-v"], "dest": "verbose", "nargs": 0, "const": true, "default": false, "help": "also say when the control store opens and is ready", "group": 1}
            ]
@@ -2831,6 +2832,17 @@
          "--no-tests"
         ],
         "dest": "run_tests",
+        "nargs": 0,
+        "const": false,
+        "default": true,
+        "group": 1
+       },
+       {
+        "kind": "store_false",
+        "options": [
+         "--no-functions"
+        ],
+        "dest": "build_functions",
         "nargs": 0,
         "const": false,
         "default": true,

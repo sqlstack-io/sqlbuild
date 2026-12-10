@@ -59,5 +59,9 @@ pub const NAMED_WAREHOUSE_WAREHOUSE_KEY: &str = "warehouse";
 pub const NAMED_WAREHOUSE_NOT_APPLIED_KEY: &str = "not_applied";
 /// Plan metadata mapping what decided whether SQL unit tests run (`--no-tests`, `job <name>` or `target <name>`) to its value.
 pub const RUN_TESTS_SOURCES_KEY: &str = "run_tests_sources";
+/// Plan metadata mapping what decided whether the build creates functions (`--no-functions`, `job <name>`, `target <name>` or the project) to its value.
+pub const BUILD_FUNCTIONS_SOURCES_KEY: &str = "build_functions_sources";
+/// Plan metadata naming the functions `build_functions = false` leaves out of the build.
+pub const FUNCTIONS_NOT_BUILT_KEY: &str = "functions_not_built";
 /// Plan metadata mapping each named job whose own nodes run at most so many at once to that limit.
 pub const JOB_CONCURRENCY_KEY: &str = "job_concurrency";

@@ -91,6 +91,7 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 		case 'recovered':
 			return 'Heartbeats resumed';
 		case 'cancel_requested':
+		case 'force_cancel_requested':
 			return e.message;
 		case 'terminated':
 			// A run that never started says so, in the same words everywhere.
@@ -222,6 +223,7 @@ const RUN_KINDS: Partial<Record<RunEvent['type'], string>> = {
 	unresponsive: 'silent',
 	recovered: 'recovered',
 	cancel_requested: 'cancelling',
+	force_cancel_requested: 'cancelling',
 	member_retrying: 'retrying',
 	retrying: 'retrying',
 	retry_narrowed: 'retrying',

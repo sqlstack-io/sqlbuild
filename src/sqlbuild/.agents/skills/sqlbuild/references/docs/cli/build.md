@@ -48,6 +48,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--target <name>` | Override the active/default target |
 | `SELECTOR ...`, `--select`, `-s`, `--exclude` | Select or exclude models, Python nodes, or unit tests (`test:<name>`) |
 | `--no-tests`, `--no-audits` | Skip SQL unit tests or audits (`sqb build` never runs [Python tests](test.md#python-tests)) |
+| `--no-functions` | Create no functions; models call the ones already in the warehouse ([Building without functions](#building-without-functions)) |
 | `--ignore-audit-failures`, `--no-ignore-audit-failures` | Override `ignore_audit_failures` ([Ignoring audit failures](../concepts/audits.md#ignoring-audit-failures)); incompatible with `--no-audits` |
 | `--no-python`, `--no-load`, `--load`, `--reload` | Control read-side Python assets and managed source loading (`--reload` passes `ctx.is_reload=True`) |
 | `--no-sql-analysis`, `--no-cache` | Disable SQL analysis (`--no-sql-validation` alias) or bypass compile cache |
@@ -112,7 +113,7 @@ Write kinds with `=` (`--changed=definition`, not `--changed definition`). Previ
 1. Load managed sources (unless `--no-load`, which audits existing source data).
 2. Load selected seeds and run source audits.
 3. Run SQL unit tests before their target models, unless `--no-tests` or `run_tests = false` in the job, the target or `[settings]` turns them off ([Skipping SQL unit tests](#skipping-sql-unit-tests)). The plan's `SQL unit tests` line names what decided.
-4. Materialize models in topological order; error-severity audits gate staging promotion.
+4. Create functions and materialize models in topological order, unless `--no-functions` or `build_functions = false` leaves functions to the warehouse ([Building without functions](#building-without-functions)); error-severity audits gate staging promotion.
 
 Each finished resource prints one numbered row with its tests and audits, followed by any failures,
 grouped skip reasons, a `Checks` count line (tests + audits), and a final resource completion line.
@@ -158,6 +159,37 @@ first level that sets it decides:
 When a level sets it, the plan's `SQL unit tests` line and the `run_tests` key in `sqb plan --json`
 show the value and the level that set it. `sqb test` always runs the tests it selects.
 
+### Building without functions
+
+Set `build_functions = false` on deployed targets where one
+[functions job](../concepts/functions.md#functions-in-a-build) creates functions and every other
+build only calls them. A build under `false` creates no functions, and its models call the ones
+already in the warehouse:
+
+```toml
+[targets.prod]
+build_functions = false
+```
+
+The first level that sets it decides:
+
+| Level | Setting |
+| --- | --- |
+| Command line | `sqb build --no-functions` |
+| Job | `build_functions` in the job's `[settings]` ([Job settings](../concepts/orchestration/jobs.md#settings-when-a-build-names-a-job)) |
+| Target | `[targets.<name>] build_functions` |
+| Project | `[settings] build_functions` in `sqlbuild_local.toml`, then `sqlbuild_project.toml` |
+| Default | `true` |
+
+When a level sets it, the plan's `Functions` line and the `build_functions` key in
+`sqb plan --json` show the value and the level that set it.
+
+- A job whose `select` names functions while `build_functions` is `false` for it fails
+  `sqb compile` with `D017`. So does `sqb build --select` naming functions while the target or
+  project sets `false`. `--no-functions` is never refused.
+- A model that calls a function missing from the warehouse fails with `N010`.
+- DuckDB and MotherDuck still register Python functions on each connection of the build.
+
 ## Limits
 
 Target [`execution_limits`](../concepts/project-configuration.md#execution-limits) cap whole
@@ -179,7 +211,7 @@ and cancels running statements:
 | Snowflake | `STATEMENT_TIMEOUT_IN_SECONDS` | Driver cancel | 7 days |
 | DuckDB, MotherDuck, SQLite | None | Connection interrupt | ~24 days |
 | PostgreSQL | `SET LOCAL statement_timeout` (in tx) | Driver cancel | ~24 days |
-| BigQuery | `job_timeout_ms` | `jobs.cancel` | ~24 days |
+| BigQuery | `job_timeout_ms` on query, copy, and load jobs | `jobs.cancel` (queries) | ~24 days |
 | Databricks | `STATEMENT_TIMEOUT` (max 48h) | Cursor cancel | ~24 days |
 | SQL Server | None | Driver cancel | ~24 days |
 
@@ -194,7 +226,7 @@ item's first warehouse statement (cleanup/rollback always runs and is excluded):
 | DuckDB, MotherDuck, SQLite | Connection interrupt | SQLite write-lock waits count |
 | PostgreSQL | `SET LOCAL statement_timeout` + driver cancel | Lock waits count |
 | BigQuery | `jobs.cancel` | Excluded while job is pending |
-| Databricks | `STATEMENT_TIMEOUT` + cursor cancel | May count |
+| Databricks | `STATEMENT_TIMEOUT` + cursor cancel + client backstop | Excluded on SQL warehouses; counts on clusters |
 | SQL Server | Driver cancel | Lock waits count |
 
 When limits nest, the earliest deadline wins.
@@ -215,7 +247,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N006` | An incremental model planned as a first build already exists, so it was left unchanged. |
 | `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
 | `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
-| `N010` | The model directly calls a function the build excludes, and the function doesn't exist in the warehouse. Build the function first. |
+| `N010` | The model directly calls a function the build excludes or doesn't create under `build_functions = false`, and the function doesn't exist in the warehouse. Build the function first, or run the job that builds functions. |
 
 One code is a build warning rather than a node failure. It appears under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:

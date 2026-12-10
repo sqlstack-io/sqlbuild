@@ -128,7 +128,7 @@ pub(crate) const PLAN_ROUTE: Route = routed(
     REQUEST_KEYWORD_SHAPE,
 );
 
-const BUILD_FIELDS: [Field; 43] = [
+const BUILD_FIELDS: [Field; 44] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     same("no_cache"),
@@ -162,6 +162,7 @@ const BUILD_FIELDS: [Field; 43] = [
     same("debug"),
     CLI_VARS,
     same("run_tests"),
+    same("build_functions"),
     same("run_audits"),
     same("ignore_audit_failures"),
     same("manifest"),

@@ -17,7 +17,7 @@
 	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
-	import { nodeActionLabel, nodeWaitTechnical, shortRunId } from '$lib/operate/labels';
+	import { nodeActionLabel, nodeWaitTechnical, shortRunId, waitText } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
@@ -30,7 +30,8 @@
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
 	import { formatStamp } from '$lib/format/time';
 	import { attemptFailure } from '$lib/run/failure';
-	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import type { NodeWait, Run } from '$lib/api';
 	import type { QueuedJob } from './utils/members';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import { groupTiming, timingLines } from './utils/run-timing';
@@ -103,9 +104,9 @@
 	const ROW = 27;
 	const OVERSCAN = 8;
 
-	/** The scheduler's write-claim waits by node row ID: the run holding the claim, or null for a run elsewhere. */
-	const claims = $derived(new Map<string, string | null>(tree.flatMap((job) => (job.run?.waitingFor ?? []).map((w) => [`n:${job.runId}:${w.nodeKey}`, w.runId] as const))));
-	/** Each job run's job, to name a claim's holder when it is in this run. */
+	/** The scheduler's write-claim waits by node row ID: the run holding the claim (null for a run elsewhere) and its job. */
+	const claims = $derived(new Map<string, NodeWait>(tree.flatMap((job) => (job.run?.waitingFor ?? []).map((w) => [`n:${job.runId}:${w.nodeKey}`, w] as const))));
+	/** Each job run's job, to name a claim's holder in this run when the server doesn't. */
 	const jobNames = $derived(new Map(tree.map((job) => [job.runId, job.label])));
 
 	// ---- the name column: dragged wider or narrower, remembered per browser ----
@@ -308,7 +309,7 @@
 	/** Each fold's name and, in the timeline, why its jobs wait. */
 	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
 		[QUEUED_FOLD]: { label: (jobs) => `${jobs} jobs queued`, why: 'waiting for a slot or their upstream jobs' },
-		[NEXT_FOLD]: { label: (jobs) => `Next: waiting for a worker (${jobs})`, why: 'ready: each starts as soon as a worker is free' },
+		[NEXT_FOLD]: { label: (jobs) => `Next to start (${jobs})`, why: 'no upstream job holds these back; a row says what else does' },
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
 	/** How many of this group run's jobs hold a worker now, while it runs; null for a run without jobs. The location's worker limit isn't reported. */
@@ -320,12 +321,15 @@
 		const from = prior.startedAt ? sec(Date.parse(prior.startedAt)) : null;
 		const to = prior.endedAt ? sec(Date.parse(prior.endedAt))! : queuedAt;
 		const failed = `Attempt ${prior.memberAttempt ?? 1} failed${prior.endedAt ? ` at ${formatStamp(prior.endedAt)}` : ''}`;
-		return { from, to, queuedAt, failed, queued: `Retry queued ${formatStamp(run.queuedAt)}, waiting for a worker`, room: Math.max(0, (1 - (nowSec - ui.v0) / span) * trackWidth - 6) };
+		return { from, to, queuedAt, failed, queued: [`Retry queued ${formatStamp(run.queuedAt)}`, ...q.waits.map(waitText)].join(' · '), room: Math.max(0, (1 - (nowSec - ui.v0) / span) * trackWidth - 6) };
 	}
 </script>
 
 <svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
 <svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
+
+<!-- A ready job's place and what holds it back, each run it names a link. -->
+{#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span} style:--name={mode === 'timeline' ? `${nameW}px` : undefined} bind:contentRect={treeBox}>
 	<div class="bar">
@@ -460,7 +464,7 @@
 										{@const rb = retryBar(q, r.run!)}
 										{#if rb.from !== null}<span class="span attempt-failed" style:--s={rb.from} style:--e={rb.to} title={rb.failed}></span>{/if}
 										<span class="span queued-wait" style:--s={rb.queuedAt} style:--e={nowSec} title={rb.queued}></span>
-										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{queueNote(q, r.run!, now)} · {countsOf(r.counts)}</span>
+										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if bar}
 										{#if bar.segments}
 											<span class="gaps" style:--s={bar.s} style:--e={bar.e} title={bar.title}></span>
@@ -470,12 +474,14 @@
 										{/if}
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
-										{@const holder = claims.get(r.id) ?? null}
-										<span class="note waiting" title={nodeWaitTechnical([{ nodeKey: r.node!.nodeKey, runId: holder }])}>waiting for the claim, held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if jobNames.get(holder)}{` (${jobNames.get(holder)})`}{/if}{:else}a run elsewhere{/if}</span>
+										{@const wait = claims.get(r.id)!}
+										{@const holder = wait.runId}
+										{@const job = holder && (wait.jobKey ?? jobNames.get(holder))}
+										<span class="note waiting" title={nodeWaitTechnical([wait])}>claim held by {#if holder}<a href={to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
 									{:else if q && !q.upstream}
-										<span class="note waiting">{queueNote(q, r.run!, now)} · {countsOf(r.counts)}</span>
+										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if r.kind !== 'node'}
 										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}

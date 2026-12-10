@@ -944,6 +944,33 @@ def run_tests_project_files(
     }
 
 
+def build_functions_project_files(
+    *, target_settings: dict[str, str], settings: str, jobs: dict[str, str]
+) -> dict[str, str]:
+    """Two SQL functions, models that call them, targets `dev` and `prod`, and `jobs` by name."""
+
+    targets: str = "".join(
+        f"[targets.{name}]\n{target_settings.get(name, '')}\n" for name in ("dev", "prod")
+    )
+    return {
+        "sqlbuild_project.toml": (
+            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            f'[connection]\ndatabase = "demo.duckdb"\n\n{targets}\n[settings]\n{settings}\n'
+        ),
+        "sql/functions/sql/udf__rate.sql": sql_function_file(name="Rate", body="amount * 2"),
+        "sql/functions/sql/udf__tax.sql": sql_function_file(name="Tax", body="amount + 1"),
+        "sql/models/staging.sql": (
+            "MODEL (description 'Staged.', materialized table);\n"
+            'SELECT __udf("udf__rate")(3) AS amount\n'
+        ),
+        "sql/models/mart.sql": (
+            "MODEL (description 'Mart.', materialized table);\n"
+            'SELECT __udf("udf__tax")(amount) AS amount FROM __ref("staging")\n'
+        ),
+        **{f"orchestration/jobs/{name}.toml": body for name, body in jobs.items()},
+    }
+
+
 EARLY_LINT_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n\n[vars]\nfloor = "2"\n\n'

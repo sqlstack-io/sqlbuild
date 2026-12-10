@@ -256,6 +256,8 @@ impl TargetSettingsValues {
 #[derive(Debug)]
 pub struct PlannedJobSettings {
     pub(crate) settings: NodeJobSettings,
+    /// Each function a named job's selection holds, with the job that decides whether the build creates it and its `build_functions`.
+    pub(crate) function_jobs: BTreeMap<ObjectKey, (String, bool)>,
     /// The named jobs that set `ignore_audit_failures = true` for nodes they select.
     pub(crate) ignoring_jobs: Vec<String>,
     /// The named jobs that set `full_refresh = true` for models they select.
@@ -264,4 +266,13 @@ pub struct PlannedJobSettings {
     pub(crate) job_warehouses: BTreeMap<String, NamedWarehouse>,
     /// The nodes each audit attached to no node reads, by the audit's key.
     pub(crate) unattached_audit_reads: BTreeMap<ObjectKey, Vec<ObjectKey>>,
+}
+
+/// The functions a planned build leaves out under `build_functions = false`, and what decided it.
+#[derive(Debug)]
+pub struct UnbuiltFunctions {
+    /// The left-out functions' keys, for the planner's selection and the error a model that calls one meets.
+    pub keys: Vec<ObjectKey>,
+    /// Each source that decided (`--no-functions`, `job <name>`, `target <name>`, the project) with its value.
+    pub(crate) sources: BTreeMap<String, bool>,
 }

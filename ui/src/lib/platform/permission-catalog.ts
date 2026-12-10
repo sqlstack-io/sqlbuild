@@ -114,6 +114,7 @@ const AUDIT_ONLY: Record<string, string> = {
 	'run.acknowledgement_withdrawn': 'Withdrew acknowledgement',
 	'run.adhoc_requested': 'Requested an ad-hoc run',
 	'run.cancel_requested': 'Requested cancel',
+	'run.force_cancel_requested': 'Forced cancel',
 	'run.rerun_requested': 'Requested rerun',
 	'session.created': 'Signed in',
 	'session.revoked': 'Signed out',

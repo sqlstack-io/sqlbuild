@@ -63,7 +63,7 @@ const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
 ];
 const LOCAL_CONFIG_ELSEWHERE: [&str; 4] = ["settings", "setting_overrides", "vars", "scenario"];
 /// Settings that tune how a run executes or validates, not what a node computes.
-const RUNTIME_SETTINGS: [&str; 16] = [
+const RUNTIME_SETTINGS: [&str; 17] = [
     "sql_analysis",
     "require_sql_analysis",
     "allow_warehouse_round_trips",
@@ -76,13 +76,14 @@ const RUNTIME_SETTINGS: [&str; 16] = [
     "delta_compile",
     "ignore_audit_failures",
     "run_tests",
+    "build_functions",
     "record_run_host",
     "test_run_on",
     "scenario_run_on",
     "warehouse_comments",
 ];
 /// Target settings that tune how a run executes, not what its nodes compute.
-const TARGET_RUNTIME_SETTINGS: [&str; 1] = ["run_tests"];
+const TARGET_RUNTIME_SETTINGS: [&str; 2] = ["run_tests", "build_functions"];
 const PYTHON_SUFFIX: &str = ".py";
 /// Discovered Python node collections, in `PYTHON_NODE_KINDS` order.
 const PYTHON_NODE_COLLECTIONS: [&str; 3] =
