@@ -45,6 +45,7 @@ import type {
 	CheckEvidence,
 	RunCostRow,
 	EffectiveWarehouse,
+	LostRunBlock,
 	LostRunBlocks,
 	IgnoredAuditFailure,
 	CostSummary,
@@ -407,6 +408,11 @@ export class MockApiClient implements ApiClient {
 	async readLostRunBlocks(scope: Scope, _runId: string): Promise<LostRunBlocks> {
 		this.#location(scope);
 		return { blockedBy: [], blocking: null };
+	}
+
+	async listLostRunBlocks(scope: Scope): Promise<LostRunBlock[]> {
+		this.#location(scope);
+		return [];
 	}
 
 	async confirmStopped(scope: Scope, runId: string, reason: string): Promise<string[]> {

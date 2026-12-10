@@ -10,6 +10,7 @@ use crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
+use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks};
@@ -370,6 +371,14 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     (DefaultRole::None, StaleClaimTimeout::default()),
                 )
             };
+            let target_blocks = || {
+                read_person_target_lost_run_blocks(
+                    store,
+                    (&roles.context, credentials(&roles.administrator)),
+                    (scope.0, "development"),
+                    (DefaultRole::None, StaleClaimTimeout::default()),
+                )
+            };
             let before = (
                 blocks(lost.request.run_id)
                     .await
@@ -379,6 +388,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .await
                     .expect("read")
                     .expect("run"),
+                target_blocks().await.expect("target read"),
             );
             let person = if test_case.view_only {
                 roles.member_id
@@ -430,11 +440,13 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             .await
             .expect("replay");
             let orders = BTreeSet::from(["orders".to_owned()]);
+            let lost_at = ended_at(store, lost.request.run_id).await;
             let block = LostRunBlock {
                 run_id: lost.request.run_id,
                 node_keys: orders.clone(),
-                clears_at: ended_at(store, lost.request.run_id).await
-                    + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+                lost_at,
+                clears_at: lost_at + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+                warehouse_user: Some("ETL".into()),
             };
             let after = (
                 blocks(lost.request.run_id)
@@ -445,6 +457,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                     .await
                     .expect("read")
                     .expect("run"),
+                target_blocks().await.expect("target read"),
             );
             assert_eq!(
                 (before, after),
@@ -455,13 +468,18 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
                             blocking: Some(block.clone())
                         },
                         LostRunBlocks {
-                            blocked_by: vec![block],
+                            blocked_by: vec![block.clone()],
                             blocking: None
                         },
+                        vec![block],
                     ),
-                    (LostRunBlocks::default(), LostRunBlocks::default()),
+                    (
+                        LostRunBlocks::default(),
+                        LostRunBlocks::default(),
+                        Vec::new()
+                    ),
                 ),
-                "{:?}: {}: the lost run's page and the run it failed both offer the block until it is confirmed",
+                "{:?}: {}: the lost run's page, the run it failed and the target's claims all offer the block until it is confirmed",
                 test_case.backend,
                 test_case.description
             );

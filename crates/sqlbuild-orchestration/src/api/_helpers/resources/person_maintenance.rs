@@ -1,11 +1,14 @@
-//! Maintenance history and microbatch coverage reads use live person grants over the whole target.
+//! Maintenance history, lost-run blocks and microbatch coverage reads use live person grants over the whole target.
 
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
+use crate::api::models::ServerFacts;
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
+use crate::runs::models::LostRunBlock;
 use crate::store::models::ControlStore;
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;
 use crate::warehouse_history::main::maintenance::read_person_microbatch_coverage::read_person_microbatch_coverage;
@@ -31,6 +34,28 @@ pub(crate) async fn read(
             (&context, principal),
             (location_id, &target, &options),
             default_role,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks", operation_id = "listPersonLostRunBlocks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = Vec<LostRunBlock>, description = "Every lost run still blocking nodes on the target, the oldest loss first"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn lost_run_blocks(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<LostRunBlock>>, ApiError> {
+    Ok(Json(
+        read_person_target_lost_run_blocks(
+            &store,
+            (&context, principal),
+            (location_id, &target),
+            (default_role, facts.stale_claim_timeout),
         )
         .await?,
     ))

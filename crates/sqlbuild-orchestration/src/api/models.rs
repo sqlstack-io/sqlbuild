@@ -100,6 +100,7 @@ use crate::api::_helpers::resources::{
     person_checks::sql,
     person_checks::evidence,
     person_maintenance::read,
+    person_maintenance::lost_run_blocks,
     person_bootstrap::read,
     person_preferences::set,
     person_maintenance::coverage,

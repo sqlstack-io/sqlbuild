@@ -1,0 +1,26 @@
+//! The lost runs blocking nodes on a target need live view over the whole target, as its maintenance history does.
+
+use uuid::Uuid;
+
+use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::runs::_helpers::lifecycle::takeovers::target_lost_run_blocks;
+use crate::runs::models::{LostRunBlock, StaleClaimTimeout};
+use crate::snapshots::main::reads::listing_read::listing_read;
+use crate::store::errors::ControlError;
+use crate::store::models::ControlStore;
+
+/// Every lost run in location `location_id` still blocking nodes on `target`, with when each block clears under `limit`, the oldest loss first.
+pub async fn read_person_target_lost_run_blocks(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    (location_id, target): (Uuid, &str),
+    (default_role, limit): (DefaultRole, StaleClaimTimeout),
+) -> Result<Vec<LostRunBlock>, ControlError> {
+    listing_read(
+        store,
+        (credentials, default_role),
+        (location_id, target),
+        |transaction| target_lost_run_blocks(transaction, (location_id, target, limit)),
+    )
+    .await
+}

@@ -197,7 +197,7 @@ export type RunRow = {
 };
 
 /** Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or someone confirms its statements stopped. */
-export type LostRunBlock = { runId: string; nodeKeys: string[]; clearsAt: Iso };
+export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: Iso; clearsAt: Iso; warehouseUser: string | null };
 
 /** What a run's page offers to confirm stopped: the lost runs still blocking nodes this run failed with R015, and the nodes this run, if lost, still blocks. */
 export type LostRunBlocks = { blockedBy: LostRunBlock[]; blocking: LostRunBlock | null };
