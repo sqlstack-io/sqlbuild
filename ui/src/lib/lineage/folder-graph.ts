@@ -235,6 +235,9 @@ export type LoopEdge = 'back';
 
 type Loop = { key: string; members: string[]; container: string | null };
 
+/** The height of the lane an open loop's box keeps below its cards for the line that closes the loop. */
+export const LOOP_LANE = 32;
+
 /** The end of the id of a line that closes an open loop: the layout, which sees only ids and ends, leaves it out. */
 const BACK = '~back';
 
@@ -303,7 +306,9 @@ function mergeLoops(
 			continue;
 		}
 		const id = folderCardId(loop.key);
-		added.push({ id, type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(loop.container), data: { ...data, label: named(loop), loop: loop.members } });
+		// Zoomed out, the pill names the first folder, then how many more (`more` on its face), so it reads as several folders.
+		const short = label(folderCardId(loop.members[0]));
+		added.push({ id, type: 'folder', position: { x: 0, y: 0 }, selectable: false, ...inside(loop.container), data: { ...data, label: named(loop), short, loop: loop.members } });
 		for (const n of drawn) for (let at: string | null = n.id; at !== null; at = parentOf.get(at) ?? null) if (ids.has(at)) (hidden.add(n.id), ids.has(n.id) && closedCard.set(n.id, id));
 	}
 	// Parents come before their children: a loop's box goes before the folders it holds, in the place they held.
@@ -592,7 +597,9 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		for (const [id, r] of placed) rects.set(id, { x: r.x, y: r.y });
 		const width = Math.max(...[...placed.values()].map((r) => r.x + r.width));
 		const height = Math.max(...[...placed.values()].map((r) => r.y + r.height));
-		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER } : { width, height };
+		// An open loop's box keeps a lane below its cards for the line that closes the loop, clear of the lines routed past them.
+		const lane = container.startsWith(folderBoxId(LOOP)) ? LOOP_LANE : 0;
+		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER + lane } : { width, height };
 		if (container) sizes.set(container, size);
 		return size;
 	};

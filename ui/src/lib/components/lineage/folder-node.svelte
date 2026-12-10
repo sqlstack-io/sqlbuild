@@ -45,7 +45,7 @@
 		{#each counts as c (c.word)}<span><i class={c.mark && 'sb-mark'} data-state={c.mark} style:background={c.color}></i>{c.n}{#if words}&nbsp;{c.word}{/if}</span>{/each}
 		{#if !counts.length}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
 	</div>
-	<CompactFace {id} title={d.label ?? d.group} {tone} kind="group" badge={d.count} running={!!d.running} />
+	<CompactFace {id} title={d.label ?? d.group} {tone} kind="group" badge={d.count} running={!!d.running} more={d.loop ? d.loop.length - 1 : 0} />
 	<Handle type="source" position={Position.Right} class="node-handle" />
 </div>
 
