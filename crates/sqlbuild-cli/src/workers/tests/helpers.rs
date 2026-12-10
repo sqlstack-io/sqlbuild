@@ -44,8 +44,14 @@ pub(super) fn run_claim(request: &serde_json::Value) -> RunClaim {
             "settings": {}
         }
     });
-    if let (Some(fields), Some(changes)) = (claim["request"].as_object_mut(), request.as_object()) {
-        fields.extend(changes.clone());
-    }
+    claim["request"]
+        .as_object_mut()
+        .expect("the request is an object")
+        .extend(
+            request
+                .as_object()
+                .expect("the changes are an object")
+                .clone(),
+        );
     serde_json::from_value(claim).expect("a run claim")
 }

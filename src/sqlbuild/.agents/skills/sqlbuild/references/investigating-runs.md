@@ -316,7 +316,7 @@ events (view): every lifecycle fact
   ingested_at TEXT
   content_hash TEXT
 
-invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is orchestrated, integration, ci or local; integration, integration_job, integration_run_id, integration_group_run_id and integration_retry come from external_context
+invocations (view): one row per invocation; status is completed, failed, cancelled, running, abandoned or unknown; origin is orchestrated, integration, ci or local; integration and the integration_* columns come from external_context
   invocation_id TEXT  join key
   invocation_started_at ANY
   started_at ANY
