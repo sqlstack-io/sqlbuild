@@ -653,10 +653,19 @@ pub(crate) struct GroupDependencyTestCase {
 pub(crate) struct MemberRetryBudgetTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// The member fails once in the group run the group's own retry queued, after the first group run failed.
-    pub(crate) in_group_retry: bool,
-    /// Whether the member's one retry succeeds.
-    pub(crate) retry_succeeds: bool,
+    /// Group runs that fail before the one under test, each queuing the next as the group's own retry.
+    pub(crate) failed_group_runs: usize,
+    /// How the member's retry ends, and then the member held back behind it.
+    pub(crate) retry_outcome: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    pub(crate) marts_outcome: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    /// Each member run claimed after the member's first try failed: its job and member attempt.
+    pub(crate) expected_claims: &'static [(&'static str, Option<u8>)],
     pub(crate) expected_group: crate::runs::models::RunStatus,
 }
 
