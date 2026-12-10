@@ -16,7 +16,7 @@ pub fn compile_declarations(
     input: SnapshotInput,
     ((project_dir, graph, selected), configured): (
         (&Path, &ProjectGraph, &ProjectSelection),
-        (ResolvedConcurrency, bool),
+        (ResolvedConcurrency, &Bound<'_, PyAny>),
     ),
     (inventory, declarations): (&OrchestrationInventory, Vec<Bound<'_, PyAny>>),
 ) -> PyResult<SnapshotInput> {

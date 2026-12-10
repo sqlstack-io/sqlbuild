@@ -59,7 +59,7 @@ cpus = 2
 | `[retry]` | No | `attempts` (`2`–`11`) and `delay_seconds` (`0`–`86400`) |
 | `[clone]` | No | Turns the job into a clone job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
 | `[janitor]` | No | Turns the job into a janitor job; see [Clone and janitor jobs](#clone-and-janitor-jobs) |
-| `[settings]` | No | Build jobs only. Build options (`concurrency`, `vars`, `full_refresh`, `changed`, `run_tests`, `ignore_audit_failures`, `warehouse`, etc.); cannot set `select` or `exclude` |
+| `[settings]` | No | Build jobs only. Build options (`concurrency`, `vars`, `full_refresh`, `changed`, `run_tests`, `build_functions`, `ignore_audit_failures`, `warehouse`, etc.); cannot set `select` or `exclude` |
 | `[resources]` | No | Docker worker limits (`memory`, `cpus`, `pids`); see [Limit worker containers](/docs/concepts/orchestration/server#limit-worker-containers) |
 
 Select pipelines by folder or tag rather than listing nodes individually; rule `SQBRORCHESTRATION101`
@@ -134,6 +134,7 @@ job's nodes:
 | --- | --- |
 | `full_refresh` | Rebuilds the job's incremental models from scratch and recreates its functions |
 | `run_tests` | SQL unit tests of the job's models |
+| `build_functions` | Functions the job's `select` names; under `false`, the job also leaves out and claims none of the functions its models call |
 | `ignore_audit_failures` | Audits of the job's nodes (and singular audits whose referenced nodes all ignore failures) |
 | `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](/docs/concepts/adapters/snowflake#a-jobs-own-warehouse) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
@@ -147,8 +148,9 @@ A job's settings apply only to the job's own selection (`+job:nightly_orders_job
 nodes without the job's settings). A function takes a job's settings only when the job's `select`
 names it directly, by name, `kind:function` or tag; a function the job reaches through `+`
 or `~`, or only needs to build its models, is built without them. `sqb plan --json` exposes
-`full_refresh_jobs`, `job_warehouses`, `job_concurrency`, and `run_tests`, which maps what decided
-whether SQL unit tests run (`job <name>`, `target <name>` or `project settings`) to its value.
+`full_refresh_jobs`, `job_warehouses`, `job_concurrency`, `run_tests` and `build_functions`, which
+map what decided whether SQL unit tests run or functions are created (`job <name>`,
+`target <name>` or `project settings`) to its value.
 
 ## Overlap and retries
 

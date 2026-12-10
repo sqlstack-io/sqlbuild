@@ -492,7 +492,6 @@ fn source_freshness(metadata: &Bound<'_, PyAny>) -> PyResult<Option<SourceFreshn
     }))
 }
 
-/// The names of a metadata tuple that are strings.
 /// Each source that decided a build switch, such as `run_tests`, with its value; empty when none did.
 fn switch_sources(metadata: &Bound<'_, PyAny>, key: &str) -> PyResult<Vec<(String, bool)>> {
     Ok(mapping_get(metadata, key)?
@@ -502,6 +501,7 @@ fn switch_sources(metadata: &Bound<'_, PyAny>, key: &str) -> PyResult<Vec<(Strin
         .collect())
 }
 
+/// The names of a metadata tuple that are strings.
 fn pruned_models(metadata: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let names: Bound<'_, PyAny> = mapping_get(metadata, "direct_pruned_model_names")?;
     if !names.is_instance_of::<PyTuple>() {

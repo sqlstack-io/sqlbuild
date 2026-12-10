@@ -192,7 +192,7 @@ pub(crate) fn pipeline_result<'py>(
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
         planned_job_settings((project, discovered), (options, cli_warehouse))?;
-    let unbuilt: UnbuiltFunctions<'py> =
+    let unbuilt: UnbuiltFunctions =
         unbuilt_functions(project, job_settings.as_ref(), options)?;
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
@@ -202,7 +202,10 @@ pub(crate) fn pipeline_result<'py>(
             ("exclude", exclude),
             ("selected_keys", selected_sql_keys),
             ("python_read_source_names", python_read_source_names),
-            ("unbuilt_functions", unbuilt.keys.clone().into_any()),
+            (
+                "unbuilt_functions",
+                PyFrozenSet::new(py, KeyCache::new(py)?.keys(&unbuilt.keys)?)?.into_any(),
+            ),
             ("sql_test_selection", sql_test_selection),
         ],
     )?;

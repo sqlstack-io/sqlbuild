@@ -37,6 +37,7 @@ const DESCRIPTIONS = {
 	'--exclude': 'Selector expression to leave out',
 	'--no-python': 'Skip Python nodes',
 	'--no-tests': 'Skip unit tests during the build',
+	'--no-functions': 'Create no functions; models call the ones in the warehouse',
 	'--no-audits': 'Skip audits during the build',
 	'--max-microbatches': 'Process at most this many microbatches per incremental model',
 	'--no-load': 'Skip loaders',

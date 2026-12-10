@@ -9,8 +9,8 @@ use crate::cli_text::_helpers::plan_sections::{
 };
 use crate::cli_text::_helpers::tree_rows::treeify;
 use crate::cli_text::constants::{
-    IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE, PYTHON_INGRESS_TITLE,
-    PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE, FUNCTIONS_TITLE,
+    FUNCTIONS_TITLE, IGNORED_AUDIT_FAILURES_NOTICE, PLAN_READY_TITLE, PRE_SQL_INGRESS_PHASE,
+    PYTHON_INGRESS_TITLE, PYTHON_READ_SIDE_TITLE, READ_SIDE_PHASE, SQL_TESTS_TITLE,
 };
 use crate::cli_text::models::{
     CliStyle, ModelPlanText, NamedWarehouseText, PlanTextReport, WarehousePlacement,

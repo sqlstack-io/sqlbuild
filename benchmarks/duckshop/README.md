@@ -128,7 +128,9 @@ project and does not change it:
 - jobs, job groups and sensors in `orchestration/*/edge_cases/`, among them
   `edge_named_warehouse_job`, which names a warehouse only the `edge` target defines and is limited
   to that target, `edge_functions_excluded_job`, which selects a model and excludes the Python
-  functions it calls, which DuckDB still registers on each connection, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
+  functions it calls, which DuckDB still registers on each connection,
+  `edge_functions_not_built_job`, which turns `build_functions` off so it neither creates nor claims
+  the functions its model calls, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
   so `jobpath:edge_cases` reaches a subfolder.
 
 It has 181 models (14 staging, 147 intermediate, 20 marts), 5 Python functions, a SQL table

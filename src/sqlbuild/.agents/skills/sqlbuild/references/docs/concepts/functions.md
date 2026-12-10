@@ -211,9 +211,30 @@ function that only an unselected upstream model calls belongs to that model's bu
 excluded function runs against the function already in the warehouse; when the function isn't
 there, the model fails with `N010` naming it.
 
+Deployed targets often leave functions to one functions job. Set `build_functions = false` on the
+target and turn it back on in a job that selects only functions:
+
+```toml
+# orchestration/jobs/functions_job.toml
+name = "functions_job"
+description = "Create every function."
+select = "kind:function"
+
+[settings]
+build_functions = true
+```
+
+Put the functions job in a [job group](orchestration/job-groups.md) with the jobs
+whose models call the functions. A job under `false` creates and claims no function, so it waits
+for the member that creates the functions its models call. Without such a member, its models call
+the functions already in the warehouse.
+[Building without functions](../cli/build.md#building-without-functions) lists every level that
+sets it.
+
 DuckDB and MotherDuck keep Python functions on each connection rather than in the warehouse.
 There a build registers the Python functions its selected nodes call, directly or through an
-unselected view, that it doesn't create itself, including those `exclude` matches. It registers
+unselected view, that it doesn't create itself, including those `exclude` matches and those
+`build_functions = false` leaves out. It registers
 them on each of its connections. The registration creates nothing in the warehouse and takes no
 claim, and the plan lists those functions under **Registered for this connection**.
 

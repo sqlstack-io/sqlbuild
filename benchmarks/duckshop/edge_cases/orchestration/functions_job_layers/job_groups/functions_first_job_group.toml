@@ -1,0 +1,4 @@
+# The marts job waits for the functions job, which writes the function it calls.
+name = "functions_first_job_group"
+description = "Create functions, then build marts."
+jobs = ["marts_layer_job", "functions_layer_job"]

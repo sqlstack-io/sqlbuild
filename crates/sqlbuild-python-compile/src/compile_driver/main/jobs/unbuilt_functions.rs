@@ -7,10 +7,10 @@ use crate::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 
 /// The project's functions the build leaves out: `--no-functions`, else each function's job, else the configuration.
 #[inline]
-pub fn unbuilt_functions<'py>(
-    project: &Bound<'py, PyAny>,
+pub fn unbuilt_functions(
+    project: &Bound<'_, PyAny>,
     job_settings: Option<&PlannedJobSettings>,
-    options: &Bound<'py, PyAny>,
-) -> PyResult<UnbuiltFunctions<'py>> {
+    options: &Bound<'_, PyAny>,
+) -> PyResult<UnbuiltFunctions> {
     build_functions_sources::unbuilt_functions(project, job_settings, options)
 }

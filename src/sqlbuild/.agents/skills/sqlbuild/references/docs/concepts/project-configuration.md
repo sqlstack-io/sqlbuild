@@ -165,6 +165,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `test_run_on`, `scenario_run_on` | `auto`, `local`, or `warehouse` (overrides `[settings]`) |
 | `ignore_audit_failures` | Overrides `[settings] ignore_audit_failures` ([Audits](audits.md#ignoring-audit-failures)) |
 | `run_tests` | Overrides `[settings] run_tests` for this target's builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
+| `build_functions` | Overrides `[settings] build_functions` for this target's builds ([Building without functions](../cli/build.md#building-without-functions)) |
 | `plan_from` | `live` (default) or `synced_state` ([Planning from synced state](#planning-from-synced-state)) |
 | `pause_dynamic` | Keep Snowflake [dynamic models](models/dynamic.md) suspended between builds (default `false`) |
 | `env_file` | Replaces project `env_file` for this target ([Env file](#env-file)) |
@@ -395,6 +396,7 @@ Global feature toggles under `[settings]`:
 | `allow_warehouse_round_trips` | `false` | Project file only; allow loaders depending on SQL-reading assets ([Warehouse round trips](python-nodes/overview.md#warehouse-round-trips)) |
 | `ignore_audit_failures` | `false` | Continue past failing audits (recorded as `fail`) |
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
+| `build_functions` | `true` | Create functions in builds ([Building without functions](../cli/build.md#building-without-functions)) |
 | `record_run_host` | `true` | Store hostname in `_sqlbuild_runs` ([Run records](../cli/build.md#run-records)) |
 
 ### Unit test and scenario limits
