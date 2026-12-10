@@ -5,6 +5,7 @@ use futures_util::future::OptionFuture;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::api::tests::helpers::begun;
 use crate::api::tests::plans_helpers::{
     claim_when, expected_state, late_reports_fenced, owner_context, person, plan_request,
     plan_state, register_instance,
@@ -26,7 +27,7 @@ use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::Parameter;
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -204,6 +205,7 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
             expected_untouched: (None, false),
             expected_left: (None, true),
             expected_read_again: (None, false),
+            expected_reread: [TransactionMode::Read],
             expected_cancelled: (Some("plan_cancelled"), false),
             expected_planned_anew: true,
             expected_colleague_plan: (None, false),
@@ -215,6 +217,7 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
             expected_untouched: (None, false),
             expected_left: (None, true),
             expected_read_again: (None, false),
+            expected_reread: [TransactionMode::Read],
             expected_cancelled: (Some("plan_cancelled"), false),
             expected_planned_anew: true,
             expected_colleague_plan: (None, false),
@@ -299,6 +302,12 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                 .expect("read")
                 .expect("the requester's plan");
             let read_again = plan_state(store, mine.request_id).await;
+            let (_, reread) = begun(read_person_plan_summary(
+                store,
+                (&context, viewer),
+                key(&mine),
+            ))
+            .await;
             cancel_person_plan(store, (&context, viewer), key(&mine))
                 .await
                 .expect("cancel");
@@ -312,6 +321,7 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                     untouched,
                     left,
                     read_again,
+                    reread,
                     cancelled,
                     again.applied && again.request_id != mine.request_id,
                     plan_state(store, theirs.request_id).await,
@@ -321,11 +331,12 @@ fn given_an_unfinished_plan_when_its_requester_cancels_or_leaves_it_then_only_th
                     expected_state(test_case.expected_untouched),
                     expected_state(test_case.expected_left),
                     expected_state(test_case.expected_read_again),
+                    test_case.expected_reread.to_vec(),
                     expected_state(test_case.expected_cancelled),
                     test_case.expected_planned_anew,
                     expected_state(test_case.expected_colleague_plan),
                 ),
-                "{}: another person's leave or cancel changes nothing; leaving is undone by reading; cancelling frees the plan's place in the full queue, which planning the same command again takes with a new plan; a colleague's plan of the same command is untouched",
+                "{}: another person's leave or cancel changes nothing; leaving is undone by reading; reading again within seconds takes no writer turn; cancelling frees the plan's place in the full queue, which planning the same command again takes with a new plan; a colleague's plan of the same command is untouched",
                 test_case.description
             );
             close_test_store(fixture).await;

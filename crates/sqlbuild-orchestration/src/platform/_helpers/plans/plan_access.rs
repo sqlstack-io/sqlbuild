@@ -15,6 +15,10 @@ use crate::store::main::query::query;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
+/// An unfinished plan whose read is not recorded in the last `PLAN_READ_RECORD_SECONDS`, or whose requester had left its page, which a read undoes.
+const UNRECORDED_READ: &str = "request_id=$1 AND completed_at IS NULL \
+     AND (last_polled_at IS NULL OR last_polled_at<$2 OR left_at IS NOT NULL)";
+
 /// `read_person_plan`, and whether the reader may read SQL on every current node.
 pub(crate) async fn read_person_plan_with_sql(
     store: &ControlStore,
@@ -43,9 +47,16 @@ pub(crate) async fn read_person_plan_with_sql(
         (Action::ViewSql, location_id, target),
     )
     .await?;
+    let now = transaction.now;
+    let (transaction, due) = query(
+        transaction,
+        &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
+        unrecorded_read(request_id, now),
+    )
+    .await?;
     commit(transaction).await?;
-    if record.completed_at.is_none() {
-        record_plan_read(store, request_id).await?;
+    if !due.is_empty() {
+        drop(record_plan_read(store, request_id).await);
     }
     if !sql {
         without_code_diffs(&mut record);
@@ -53,20 +64,23 @@ pub(crate) async fn read_person_plan_with_sql(
     Ok(Some((record, sql)))
 }
 
-/// Record that the requester read their unfinished plan, at most every `PLAN_READ_RECORD_SECONDS` unless they had left its page, which the read undoes.
+fn unrecorded_read(request_id: Uuid, now: chrono::DateTime<chrono::Utc>) -> Vec<Parameter> {
+    vec![
+        Parameter::Id(request_id),
+        Parameter::Time(now - TimeDelta::seconds(PLAN_READ_RECORD_SECONDS)),
+    ]
+}
+
+/// Record that the requester read their unfinished plan, so the plan reader takes the writer's turn only when a record is due and never fails a read on it.
 async fn record_plan_read(store: &ControlStore, request_id: Uuid) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_location_work SET last_polled_at=$2, left_at=NULL \
-         WHERE request_id=$1 AND completed_at IS NULL \
-         AND (last_polled_at IS NULL OR last_polled_at<$3 OR left_at IS NOT NULL)",
-        vec![
-            Parameter::Id(request_id),
-            Parameter::Time(now),
-            Parameter::Time(now - TimeDelta::seconds(PLAN_READ_RECORD_SECONDS)),
-        ],
+        &format!(
+            "UPDATE sqb_location_work SET last_polled_at=$3, left_at=NULL WHERE {UNRECORDED_READ}"
+        ),
+        [unrecorded_read(request_id, now), vec![Parameter::Time(now)]].concat(),
     )
     .await?;
     commit(transaction).await

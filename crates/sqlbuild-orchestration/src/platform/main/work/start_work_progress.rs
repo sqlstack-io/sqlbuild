@@ -96,7 +96,10 @@ async fn progress_loop(
                 let conflict = error.status() == Some(reqwest::StatusCode::CONFLICT);
                 fenced.store(conflict, Ordering::Release);
                 if conflict {
-                    let _ = std::fs::write(&stop_marker, b"");
+                    let _ = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&stop_marker);
                 }
                 return;
             }

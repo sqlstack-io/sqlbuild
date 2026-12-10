@@ -801,7 +801,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				// A page that stopped waiting reads the plan no more, so the server can tell no one waits for it.
 				options.signal?.throwIfAborted();
 				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/summary', {
-					params: { path: { ...path, request_id: requestId } }
+					params: { path: { ...path, request_id: requestId } },
+					signal: options.signal
 				});
 				if (response.status === 401) onUnauthorized();
 				if (!response.ok) throw new ApiError(errorText(error, response), response.status);

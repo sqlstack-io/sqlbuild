@@ -1012,6 +1012,8 @@ pub(crate) struct PlanCancelTestCase {
     pub(crate) expected_left: ExpectedPlanState,
     /// The requester's plan once they read it after leaving.
     pub(crate) expected_read_again: ExpectedPlanState,
+    /// The transactions a read right after that one takes: a recorded read is not written again within seconds.
+    pub(crate) expected_reread: [crate::store::models::TransactionMode; 1],
     pub(crate) expected_cancelled: ExpectedPlanState,
     /// Whether planning the same command again takes the freed place with a new plan.
     pub(crate) expected_planned_anew: bool,
