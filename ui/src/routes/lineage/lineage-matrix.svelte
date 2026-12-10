@@ -259,11 +259,11 @@
 		flex: 1;
 		overflow: auto;
 	}
-	/* The matrix sits in the middle of the canvas; past the canvas it scrolls, its names staying put. */
+	/* The matrix starts just under the key, centred across the canvas; past the canvas it scrolls, its names staying put. */
 	.grid {
 		display: grid;
 		gap: var(--gap);
-		margin: auto;
+		margin: 0 auto;
 		padding: var(--pad) calc(var(--pad) + var(--slant)) var(--pad) var(--pad);
 	}
 	.corner,
