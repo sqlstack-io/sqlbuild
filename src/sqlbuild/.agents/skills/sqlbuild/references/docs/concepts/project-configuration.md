@@ -418,8 +418,7 @@ ignore = ["SQLCLEAN001"]
 Configure built-in (`SQLCLEAN*`, `SQBR*`) and custom (`XSQBR*`) Rules in `sqlbuild_project.toml`
 only. Use `[[rules.rule_exceptions]]` (`rule`, `path`, `reason`, plus `relation`/optional `cte` for
 relation-level rules) and `[[rules.rule_ignores]]` (`paths`/`selectors`, `reason`). Inline
-`-- sqb: ignore` comments are rejected (`SQBRSUPPRESSION000`). See
-[Compiler-integrated Rules](rules.md).
+`-- sqb: ignore` is rejected (`SQBRSUPPRESSION000`); see [Compiler-integrated Rules](rules.md).
 
 ## Scopes
 
