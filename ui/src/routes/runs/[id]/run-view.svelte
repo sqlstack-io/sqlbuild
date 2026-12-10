@@ -34,7 +34,7 @@
 	import RunTree, { treeUi, type TreeUi } from './run-tree.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { blockedBy, memberOutcomes, rootCauses } from './utils/job-outcomes';
-	import { attentionKeys, jobTree, keysUnder, nodeNote, runTree, stateOfNode } from './utils/run-tree';
+	import { attentionKeys, FOLDERLESS_BELOW, jobTree, keysUnder, nodeNote, runTree, stateOfNode } from './utils/run-tree';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import RunHeader from './run-header.svelte';
 	import RunTabs from './run-tabs.svelte';
@@ -247,6 +247,8 @@
 			return;
 		}
 		if (!splitEl.clientHeight) return;
+		// A job big enough for folders is sized once the Catalog has grouped it, not from every node as a leaf.
+		if (nodes.length >= FOLDERLESS_BELOW && catalog.listing === undefined && !catalog.error) return;
 		sized = true;
 		// The tree's lines as it opens, closed by folder, and the Preparing line, each 27 px.
 		const rows = untrack(() => tree.length) + 1;

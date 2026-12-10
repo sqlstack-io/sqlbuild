@@ -191,7 +191,9 @@ test('a single job timeline draws rows bounded by its height for 500 and 3,500 n
 		const tree = page.getByTestId('run-tree');
 		await expect(tree.locator('.line').first()).toBeVisible({ timeout: 60_000 });
 		// A job's nodes in more than one folder open closed by folder; every folder is opened, so every node is a line.
-		// The last closed one first: opening it leaves the folders above it in view.
+		// The Catalog groups the nodes into folders once it is read, so the page settles first. The last closed
+		// folder opens first: opening it leaves the folders above it in view.
+		await settled(page);
 		const closed = tree.locator('.line.folder button.caret[aria-label^="Open"]');
 		while ((await closed.count()) > 0) await closed.last().click();
 		await settled(page);
