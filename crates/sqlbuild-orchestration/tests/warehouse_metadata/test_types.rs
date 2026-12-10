@@ -32,3 +32,32 @@ pub(crate) struct RedeliveredPageTestCase {
     /// The mirrored source ids, whether the last delivery applied anything, and whether the rows match a clean delivery's.
     pub(crate) expected_outcome: (Vec<String>, bool, bool),
 }
+
+/// One record of a history kind as its location delivers it, and the hash its location gives the typed record.
+pub(crate) struct RecordHashTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) kind: &'static str,
+    pub(crate) record: fn() -> Value,
+    /// The location's hash of the record as its typed struct.
+    pub(crate) typed_hash: fn(&Value) -> String,
+}
+
+/// What a reconcile of four janitor events sees, two of them stored before record hashes: the hashes held before and after the location sends one of those again, whether that delivery applied anything, the hashes after the first held one, whether removing one record applied, and the hashes and row count left.
+pub(crate) type ReconcileOutcome = (
+    Vec<String>,
+    bool,
+    Vec<String>,
+    Vec<String>,
+    bool,
+    Vec<String>,
+    u64,
+);
+
+/// A reconcile on one backend, and what it should see given the delivered records' hashes.
+pub(crate) struct ReconcileTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// From the hashes of the events a, b and c, in that order, what the reconcile sees.
+    pub(crate) expected_outcome: fn(&[String; 3]) -> ReconcileOutcome,
+}
