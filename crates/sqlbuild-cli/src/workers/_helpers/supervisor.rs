@@ -100,10 +100,12 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     child.terminate().await?;
                     worker.stopping = Some(Instant::now());
                 }
-                if worker
-                    .stopping
-                    .is_some_and(|at| at.elapsed() >= Duration::from_secs(60))
+                if state.force_cancel_requested
+                    || worker
+                        .stopping
+                        .is_some_and(|at| at.elapsed() >= Duration::from_secs(60))
                 {
+                    worker.forced |= state.force_cancel_requested;
                     child.kill().await?;
                     let exit = child.try_wait().await?;
                     worker.record_exit(exit);
@@ -125,6 +127,8 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                         .then_some((&state, worker.exit));
                     let reason: String = if worker.child.is_none() {
                         "worker launch preparation failed before a child started".into()
+                    } else if worker.forced {
+                        "the cancel was forced, so the worker was killed without waiting for it to stop".into()
                     } else if worker.recovered
                         && worker.stopping.is_none()
                         && state.cancel_requested_at.is_none()
@@ -261,6 +265,7 @@ impl Workers {
                     exit: None,
                     launch_failure: None,
                     recovered: false,
+                    forced: false,
                     group: None,
                 });
                 let worker = &mut self.active[index];

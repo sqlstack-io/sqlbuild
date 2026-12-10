@@ -39,14 +39,14 @@ export type TargetState = {
 };
 
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. */
-export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number };
+export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number; waitsFor?: string[] };
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
 export type FakeMemberRun = {
 	id: string;
 	jobKey: string;
 	cursor: number;
-	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run'>;
+	nodes: Record<string, 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'not_run' | 'cancelled'>;
 	queued?: boolean;
 	/** The project version it started on; the group's, 1, when unset. */
 	generation?: number;
@@ -60,6 +60,10 @@ export type FakeMemberRun = {
 	replaced?: boolean;
 	/** The job run has ended failed. */
 	failed?: boolean;
+	/** When a person asked to cancel this job run, which is still stopping. */
+	cancelRequestedAt?: string;
+	/** The job run has ended cancelled; `forced` when a person forced the cancel. */
+	cancelled?: { forced: boolean };
 	/** The job run has ended blocked, held back by this job's failed run; the server lists it under that job's root failures. */
 	blockedBy?: string;
 	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
@@ -120,6 +124,8 @@ export class FakeControl {
 	groupRun: FakeGroupRun | null = null;
 	/** Where a large group run's own model `i` is declared and what it reads; by default two shared directories and no reads. */
 	ownModels: { path: (i: number) => string; reads: (i: number) => number[] } | null = null;
+	/** What the signed-in person may do on every location; all of it unless a test takes some away. */
+	actions: string[] = [...ACTIONS];
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
@@ -222,6 +228,7 @@ export class FakeControl {
 		const path = url.pathname;
 		if (path === '/api/health') return this.#serverHealth(route);
 		if (path === '/api/control/runs/retry-member' && request.method() === 'POST') return this.#retryMember(route, request.postDataJSON() as Record<string, unknown>);
+		if (path === '/api/control/runs/cancel-member' && request.method() === 'POST') return this.#cancelMember(route, request.postDataJSON() as Record<string, unknown>);
 		if (path.endsWith('/node-errors') && request.method() === 'POST') {
 			// As the server: each asked node's error, in the order asked; a node no run reported has none.
 			const asked = (request.postDataJSON() as { nodes: { run_id: string; node_key: string }[] }).nodes;
@@ -237,8 +244,8 @@ export class FakeControl {
 				access: {
 					principal_id: '0190d1a0-0000-7000-8000-0000000000bb',
 					name: 'tester',
-					actions: ACTIONS,
-					locations: (Object.keys(LOCATIONS) as TargetName[]).map((name) => ({ location_id: LOCATIONS[name], name, target: 'dev', actions: ACTIONS }))
+					actions: this.actions,
+					locations: (Object.keys(LOCATIONS) as TargetName[]).map((name) => ({ location_id: LOCATIONS[name], name, target: 'dev', actions: this.actions }))
 				},
 				preferences: { job_graph_folders: false }
 			});
@@ -305,7 +312,7 @@ export class FakeControl {
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
-		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: [], reasons: [] })) : [];
+		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: [] })) : [];
 		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
@@ -449,12 +456,31 @@ export class FakeControl {
 		return {
 			run_id: run.id, location_id: LOCATIONS.shop, target: 'dev', snapshot_id: SNAPSHOT, snapshot_generation: (member && run.generation) || 1, git_revision: null, git_dirty: false, sqb_version: '0.0.0', image_id: null,
 			job_key: run.jobKey, kind: member ? 'job' : 'job_group', origin: 'manual', parent_run_id: member ? live.id : null, root_run_id: live.id, trigger_id: null, trigger_name: null, tick_id: null, rerun_of_run_id: (member && run.retry?.of) || null,
-			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && run.replaced ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: null,
-			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy) ? at : null, cancel_requested_at: member ? null : (live.cancelRequestedAt ?? null), node_counts_json: counts,
+			requested_by: member && run.retry?.automatic ? 'system:retry' : 'principal:tester', requester_name: member && run.retry?.automatic ? null : 'tester', priority: 0, rewrite_history: false, status: member && (run.replaced || run.cancelled) ? 'cancelled' : queued ? 'queued' : member && run.failed ? 'failed' : member && run.blockedBy ? 'blocked' : 'running', status_reason: member && run.cancelled?.forced ? 'the cancel was forced, so the worker was killed without waiting for it to stop' : null, cancel_forced: member && !!run.cancelled?.forced,
+			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: member && (run.failed || run.blockedBy || run.cancelled) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],
 			waiting_for: (member && run.waitingFor) || []
 		};
+	}
+
+	/**
+	 * As the server: a person's cancel of a job's latest attempt. A queued one ends at once, a running one keeps stopping
+	 * until the test moves it on; a force, only while a cancel is under way, ends it cancelled (forced).
+	 */
+	#cancelMember(route: Route, body: Record<string, unknown>) {
+		this.writes.push({ target: 'shop', path: '/runs/cancel-member', body, status: 200 });
+		const latest = this.groupRun?.members.filter((m) => m.jobKey === body.job_key).at(-1);
+		if (!latest || latest.failed || latest.cancelled || latest.replaced) return json(route, { error: `${body.job_key} already ended; only a queued or running member can be cancelled` }, 400);
+		if (body.force) {
+			if (!latest.cancelRequestedAt) return json(route, { error: 'only a run being cancelled can be forced; cancel it first' }, 400);
+			latest.cancelled = { forced: true };
+			for (const [key, status] of Object.entries(latest.nodes)) if (status === 'pending' || status === 'running') latest.nodes[key] = 'cancelled';
+		} else if (latest.queued) latest.cancelled = { forced: false };
+		else latest.cancelRequestedAt = new Date().toISOString();
+		this.moved(latest);
+		this.notify(`run:${latest.id}`);
+		return json(route, { applied: true });
 	}
 
 	/** As the server: the job's next attempt inside the group run under way, once its latest attempt has ended. */

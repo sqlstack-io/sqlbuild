@@ -230,6 +230,27 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             )
             .await
             .expect("cancel parent");
+            let forced = change_run(
+                store,
+                RunAuthority::Operator(&context),
+                &RunChangeRequest {
+                    event_id: Uuid::now_v7(),
+                    run_id: request.run_id,
+                    claim_id: None,
+                    change: RunChange::ForceCancelRequested {
+                        actor: context.actor.clone(),
+                        reason: "Force the group".into(),
+                    },
+                },
+            )
+            .await
+            .expect_err("a group run has no worker to force");
+            assert_eq!(
+                forced.to_string(),
+                "invalid control-plane data: a job group run has no worker to force; force the cancel of a member instead",
+                "{}",
+                test_case.description
+            );
             advance_groups(store, &lease, (&limits, scope))
                 .await
                 .expect("propagate cancellation");

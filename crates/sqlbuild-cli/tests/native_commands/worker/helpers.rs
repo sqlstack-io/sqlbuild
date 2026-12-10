@@ -24,7 +24,7 @@ use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_orchestration::worker::models::WorkerSession;
 use uuid::Uuid;
 
-use crate::admin_helpers::administer;
+use crate::admin_helpers::{administer, invoke_admin};
 use crate::helpers::isolated_binary;
 use crate::test_types::TestControl;
 use crate::worker::test_types::{LeaseCapture, WorkerControl};
@@ -218,6 +218,14 @@ pub(crate) fn cancel_worker(worker: WorkerControl, control: &mut TestControl) {
         "--reason",
         "Stop the orders build",
     ];
+    let forced_early = invoke_admin(control, &[&arguments[..], &["--force"]].concat());
+    assert!(!forced_early.status.success(), "a force needs a cancel");
+    assert!(
+        String::from_utf8_lossy(&forced_early.stderr)
+            .contains("only a run being cancelled can be forced; cancel it first"),
+        "{}",
+        String::from_utf8_lossy(&forced_early.stderr)
+    );
     let applied = administer(control, &arguments);
     assert_eq!(applied["run_id"], run_id);
     assert_eq!(applied["event_id"], event_id);
@@ -263,6 +271,34 @@ pub(crate) fn cancel_worker(worker: WorkerControl, control: &mut TestControl) {
     assert_eq!(
         claims, 1,
         "cancellation is not proof of physical termination"
+    );
+    let force_id = Uuid::now_v7().to_string();
+    let forced = administer(
+        control,
+        &[
+            "cancel-run",
+            &run_id,
+            "--event-id",
+            &force_id,
+            "--reason",
+            "The orders build ignores its cancel",
+            "--force",
+        ],
+    );
+    assert_eq!(forced["applied"], true);
+    let audited: (String, String) = connection
+        .query_row(
+            "SELECT json_extract(after_json, '$.forced'), json_extract(after_json, '$.reason') FROM sqb_security_audit WHERE event_id=?1 AND action='run.force_cancel_requested'",
+            [&force_id],
+            |row| Ok((row.get::<_, i64>(0)?.to_string(), row.get(1)?)),
+        )
+        .expect("forced cancel audit");
+    assert_eq!(
+        audited,
+        (
+            "1".to_owned(),
+            "The orders build ignores its cancel".to_owned()
+        )
     );
 }
 

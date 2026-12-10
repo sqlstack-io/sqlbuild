@@ -62,6 +62,10 @@ export type Run = {
 	origin: RunOrigin;
 	status: RunStatus;
 	statusReason: string | null;
+	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
+	cancelRequestedAt: Iso | null;
+	/** A person forced its cancel, so its worker was stopped without waiting for it. */
+	cancelForced: boolean;
 	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
 	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
@@ -349,6 +353,7 @@ export const SCHEDULER_FACTS = [
 	'recovered',
 	'worker_lost',
 	'cancel_requested',
+	'force_cancel_requested',
 	'terminated',
 	'member_retrying',
 	'retrying',

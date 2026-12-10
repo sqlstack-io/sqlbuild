@@ -182,6 +182,11 @@ export interface ApiClient extends PlatformApi {
 	/** Writes a `cancel_requested` fact; the scheduler then signals the worker. */
 	cancelRun(scope: Scope, runId: string): Promise<Run>;
 	/**
+	 * Cancels one job of a group run still under way: a queued job leaves the queue, a running one stops, and the jobs
+	 * after it are held back until it is retried. `force`, only while that cancel is under way, stops its worker at once.
+	 */
+	cancelGroupMember(scope: Scope, groupRunId: string, jobKey: string, force: boolean): Promise<void>;
+	/**
 	 * Retries a job of a group run still under way inside that group run: the job's next attempt, on the version
 	 * the group's jobs start on. Resolves to the attempt's run ID. The job's latest attempt must have ended.
 	 */
