@@ -1536,6 +1536,21 @@ class ConnectionFunctionsTestCase:
 
 
 @dataclass(frozen=True)
+class BuildFunctionsLevelTestCase:
+    """Where `build_functions` is set, the jobs, earlier builds, a command, and what it shows."""
+
+    description: str
+    target_settings: dict[str, str]
+    settings: str
+    jobs: dict[str, str]
+    earlier_builds: tuple[tuple[str, ...], ...]
+    command_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_present: tuple[str, ...]
+    expected_absent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class RunTestsLevelTestCase:
     """Where `run_tests` is set, a command, and what its output shows about SQL unit tests."""
 

@@ -7,6 +7,7 @@ use crate::warehouse_metadata::models::{
 };
 use chrono::{DateTime, Utc};
 use futures_util::future::BoxFuture;
+use sqlbuild_recall::records::models::RecallValue;
 use uuid::Uuid;
 
 pub(crate) struct ApiContractTestCase {
@@ -72,6 +73,15 @@ pub(crate) struct RecallDeliveryTestCase {
     pub(crate) expected_payload_fields: (i64, &'static str),
     /// The execution event's `duration_ms` and `row_count` as the target reads them.
     pub(crate) expected_promoted: (f64, i64),
+}
+
+/// A run in the first location waits for a node a run in location `holder_location` holds, and that location's copy of the waiting run's Recall.
+pub(crate) struct SchedulerDecisionDeliveryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) holder_location: usize,
+    /// The holder each copied decision names: the holder's run ID, or null across locations.
+    pub(crate) expected_holder: RecallValue,
 }
 
 pub(crate) struct ApiReadTestCase {

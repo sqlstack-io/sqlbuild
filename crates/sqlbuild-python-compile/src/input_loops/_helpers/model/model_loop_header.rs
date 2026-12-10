@@ -16,7 +16,7 @@ use sqlbuild_model_config::header_metadata::main::key_vocabulary::key_vocabulary
 use sqlbuild_model_config::header_metadata::main::merged_audit_identities::merged_audit_identities;
 use sqlbuild_model_config::header_metadata::main::parse_dynamic_columns::parse_dynamic_columns;
 use sqlbuild_model_config::header_metadata::main::parse_header_metadata::parse_header_metadata;
-use sqlbuild_model_config::header_metadata::models::ParsedColumn;
+use sqlbuild_model_config::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use sqlbuild_model_config::model_validation::models::ColumnMigration;
 use sqlbuild_model_config::types::NodeKind;
 
@@ -90,6 +90,7 @@ pub(crate) struct HeaderSchema<'py> {
     pub(crate) generated_usages: Vec<Bound<'py, PyAny>>,
     pub(crate) model_schema: Option<String>,
     pub(crate) fact: ModelSchemaFact,
+    pub(crate) keys: DeclaredKeys,
 }
 
 /// The attached header entry, raising the attachment's errors in its order.
@@ -271,6 +272,7 @@ pub(crate) fn header_schema<'py>(
             generated_usages: resolved.usages,
             model_schema: source.schema.map(|schema| schema.name.clone()),
             fact,
+            keys: declared_keys,
         }),
     })
 }

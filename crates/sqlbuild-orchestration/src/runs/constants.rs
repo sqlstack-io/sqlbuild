@@ -34,7 +34,7 @@ pub(crate) const RECALL_DELIVERY_TABLES: [sqlbuild_recall::schema::models::Table
 pub(crate) const RECALL_DELIVERY_PAGE_ROWS: usize = 500;
 /// A delivery page stops adding rows once their text and bytes pass this size; it always holds at least one row.
 pub(crate) const RECALL_DELIVERY_PAGE_BYTES: usize = 2 * 1024 * 1024;
-/// Worker namespaces one delivery listing statement reads.
+/// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Manual requests derive their audit event ID from the run ID so retries find the original.
@@ -124,6 +124,13 @@ pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub(crate) const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
+/// The scheduler's decisions about a run's nodes and its worker, which its location copies into the target's Recall store with the worker's events.
+pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
+    NODES_HELD_BACK_EVENT,
+    NODE_WAITS_EVENT,
+    NODE_WAITS_CLEARED_EVENT,
+    "run_worker_lost",
+];
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;

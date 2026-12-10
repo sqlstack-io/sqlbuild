@@ -1,4 +1,5 @@
 pub(crate) mod exception_types;
+pub(crate) mod job_function_failures;
 pub(crate) mod job_work_failures;
 pub(crate) mod recorded_failures;
 pub(crate) mod relative_path;

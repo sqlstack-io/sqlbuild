@@ -94,6 +94,8 @@ pub(crate) const PLAN_READY_TITLE: &str = "Plan ready";
 pub(crate) const IGNORED_AUDIT_FAILURES_NOTICE: &str = "Audit failures won't stop this build";
 /// The plan line naming what turned SQL unit tests on or off.
 pub(crate) const SQL_TESTS_TITLE: &str = "SQL unit tests";
+/// The plan line naming what turned building functions on or off.
+pub(crate) const FUNCTIONS_TITLE: &str = "Functions";
 pub(crate) const FOOTER_SUCCESS_LABELS: [&str; 5] =
     ["PASS", "OK", "SYNC_PASS", "REFRESH_PASS", "UNCHANGED"];
 pub(crate) const FOOTER_WARNING_LABELS: [&str; 3] = ["WARN", "TOLERATED", "UNKNOWN"];

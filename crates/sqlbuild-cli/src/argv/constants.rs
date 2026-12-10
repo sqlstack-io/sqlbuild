@@ -78,7 +78,7 @@ pub(crate) const INT_CONVERTER: &str = "int";
 pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 187] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 188] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -147,6 +147,7 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 187] = [
     ("plan_from", NamespaceDefault::None),
     ("reload", NamespaceDefault::Bool(false)),
     ("run_tests", NamespaceDefault::Bool(true)),
+    ("build_functions", NamespaceDefault::Bool(true)),
     ("run_audits", NamespaceDefault::Bool(true)),
     ("ignore_audit_failures", NamespaceDefault::None),
     ("allow_snapshot_full_refresh", NamespaceDefault::Bool(false)),

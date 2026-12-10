@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods};
-use sqlbuild_core::command_output::main::short_invocation_id::short_invocation_id;
 use sqlbuild_recall::records::models::OutputStream;
 use sqlbuild_recall::schema::constants::VIEW_NAMES;
 use sqlbuild_recall::schema::main::ddl_statements::ddl_statements;
@@ -24,6 +23,7 @@ use sqlbuild_recall::store::main::query_store::query_store;
 use sqlbuild_recall::store::main::read_output_transcript::read_output_transcript;
 use sqlbuild_recall::store::main::resolve_invocation::resolve_invocation;
 use sqlbuild_recall::store::models::{OpenMode, SqliteStore};
+use sqlbuild_recall::transcript::main::output_note::output_note;
 
 use crate::bindings::_helpers::query_command::query::run_query_command;
 use crate::bindings::_helpers::recall::rendering::{QueryContext, render_result, render_schema};
@@ -480,42 +480,13 @@ fn run_output(py: Python<'_>, recall: &RecallRequest) -> PyResult<i32> {
         });
     store.close();
     let transcript = read.map_err(|error| store_failure(py, &error))?;
-    let invocation_id: &str = &transcript.invocation_id;
     let data: &[u8] = match recall.tail {
         Some(lines) => tail_lines(&transcript.data, usize::try_from(lines).unwrap_or(0)),
         None => &transcript.data,
     };
     write_stdout_bytes(py, data)?;
-    let mut problems: Vec<String> = Vec::new();
-    if transcript.missing_sequences > 0 {
-        problems.push(format!(
-            "{} chunk(s) missing ({})",
-            transcript.missing_sequences,
-            transcript.gap_reason.as_deref().unwrap_or("unexplained")
-        ));
-    }
-    if transcript.reported_drops > 0 {
-        problems.push(format!("{} chunk(s) dropped", transcript.reported_drops));
-    }
-    if transcript.filtered > 0 {
-        problems.push(format!("{} chunk(s) filtered", transcript.filtered));
-    }
-    if !transcript.flush_complete {
-        problems.push("delivery did not report a complete flush".to_owned());
-    }
-    match transcript.status.as_deref() {
-        Some("completed" | "failed" | "cancelled") | None => {}
-        Some(status) => problems.push(format!("the invocation is {status}")),
-    }
-    if !problems.is_empty() {
-        write_stderr(
-            py,
-            &format!(
-                "note: output of {} may be incomplete: {}\n",
-                short_invocation_id(invocation_id),
-                problems.join("; ")
-            ),
-        )?;
+    if let Some(note) = output_note(&transcript) {
+        write_stderr(py, &note)?;
     }
     Ok(0)
 }
