@@ -67,6 +67,8 @@ for (const ask of asks) {
 	// Written as the recording's location and request, so the replay's id mapping finds them.
 	const ours = (text) => replacements.reduce((out, [from, to]) => out.split(from).join(to), text.split(location).join(recordedLocation).split(id).join(recordedId));
 	const keep = (url, answer) => fresh.push({ method: 'GET', url: ours(url), ...answer, text: ours(answer.text) });
+	// The plans endpoint answers with the plan to read, which the page then polls.
+	fresh.push({ method: 'POST', url: ask.url, body: ask.body, status: posted.status, contentType: posted.headers.get('content-type') ?? 'application/json', text: ours(await posted.text()) });
 	keep(`${base}/${id}/summary`, summary);
 	const document = JSON.parse(summary.text).outcome.document ?? {};
 	if (document.error || !document.sections) throw new Error(`${ask.body.command.join(' ')} planned no summary: ${summary.text.slice(0, 400)}`);
@@ -88,9 +90,9 @@ for (const ask of asks) {
 	console.log(`Planned ${ask.body.command.join(' ')}: ${(document.sections ?? []).length} sections, ${models.size} diffs.`);
 }
 
-// The plan reads the page no longer makes go; every plan read is the fresh one.
+// The plan reads the page no longer makes go; every plan request and read is the fresh one.
 const planRead = /\/plans\/[^/?]+(\/(summary|rows|diff))?(\?|$)/;
-const kept = recording.responses.filter((r) => !(r.method === 'GET' && planRead.test(r.url)));
+const kept = recording.responses.filter((r) => !(r.method === 'GET' && planRead.test(r.url)) && !asks.includes(r));
 const responses = [...kept, ...fresh].sort((a, b) => a.url.localeCompare(b.url) || a.method.localeCompare(b.method));
 writeFileSync(path, gzipSync(`${JSON.stringify({ recordedAt: recording.recordedAt, responses })}\n`, { level: 9 }));
-console.log(`Recorded ${fresh.length} plan reads again; ${responses.length} responses in ${path}.`);
+console.log(`Recorded ${fresh.length} plan requests and reads again; ${responses.length} responses in ${path}.`);
