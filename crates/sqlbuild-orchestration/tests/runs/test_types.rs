@@ -1500,3 +1500,26 @@ pub(crate) struct GrantedTakeoverTestCase {
     /// The takeover the heartbeat granting `orders` names: its warehouse user and untagged statements.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }
+
+/// One step's store statements and the longest any of its writers held the writer lock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StepCost {
+    pub(crate) statements: usize,
+    pub(crate) hold: std::time::Duration,
+}
+
+/// A group run under way: the store's location, the group run, the scheduler's lease and the person who acts on it.
+pub(crate) struct Started {
+    pub(crate) location: Uuid,
+    pub(crate) group: Uuid,
+    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
+}
+
+/// The steps measured on a group of 50 nodes and one of 5,000, and how long any of them may hold the writer lock.
+pub(crate) struct CostBudgetTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_steps: &'static [&'static str],
+    pub(crate) expected_hold_within: std::time::Duration,
+}

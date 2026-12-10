@@ -1,0 +1,296 @@
+//! The store statements and the longest writer-lock hold of each scheduler step and heavy write on a job group, whatever its size.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::time::Duration;
+
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::execution::change_run::change_run;
+use crate::runs::main::execution::claim_next_run::claim_next_run;
+use crate::runs::main::requests::request_job_run::request_job_run;
+use crate::runs::main::requests::request_member_cancel::request_member_cancel;
+use crate::runs::main::requests::request_member_retry::request_member_retry;
+use crate::runs::models::{
+    CancelMemberRequest, JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
+};
+use crate::runs::tests::claim_helpers::finish;
+use crate::runs::tests::helpers::snapshot;
+use crate::runs::tests::test_types::{Started, StepCost};
+use crate::scheduler::main::renew_lease::renew_lease;
+use crate::scheduler::tests::contracts::helpers::acquire_lease;
+use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::snapshots::models::SnapshotInput;
+use crate::store::_helpers::statement_count::{LONGEST_HOLD, STATEMENTS};
+use crate::store::main::{
+    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
+};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::store::tests::store_test_types::Backend;
+
+/// The group's job key.
+const WIDE_GROUP: &str = "wide_job_group";
+
+/// The group's snapshot: `seed_job` builds `seed`, then `wide_job` builds `width` nodes reading it and is skipped when the seed fails.
+fn wide_group_snapshot(location: Uuid, width: usize) -> SnapshotInput {
+    let mut input = snapshot(location);
+    // The role fixture published the location's first generation.
+    input.generation = 2;
+    let model = input.nodes["customers"].clone();
+    input.nodes.insert("seed".into(), model.clone());
+    let wide: Vec<String> = (0..width).map(|index| format!("wide_{index:04}")).collect();
+    for key in &wide {
+        let mut node = model.clone();
+        node.definition["deps"] = json!(["seed"]);
+        input.nodes.insert(key.clone(), node);
+    }
+    let mut selection = wide.clone();
+    selection.push("seed".into());
+    input.documents.insert(
+        "jobs".into(),
+        json!({
+            "seed_job": {"description": "Load the seed", "selection": ["seed"]},
+            "wide_job": {"description": "Build every product", "selection": wide}
+        }),
+    );
+    input.documents.insert(
+        "groups".into(),
+        json!({WIDE_GROUP: {
+            "description": "Seed, then every product",
+            "selection": selection,
+            "jobs": {"seed_job": [], "wide_job": ["seed_job"]},
+            "dependency_failure": {"wide_job": "skip"}
+        }}),
+    );
+    input
+}
+
+/// `step`'s store statements and the longest any of its writers held the lock.
+async fn measured<T>(step: impl Future<Output = T>) -> (T, StepCost) {
+    STATEMENTS
+        .scope(
+            Cell::new(0),
+            LONGEST_HOLD.scope(Cell::new(Duration::ZERO), async {
+                let value = step.await;
+                let cost = StepCost {
+                    statements: STATEMENTS.with(Cell::get),
+                    hold: LONGEST_HOLD.with(Cell::get),
+                };
+                (value, cost)
+            }),
+        )
+        .await
+}
+
+/// Publish the group with `width` wide nodes for a fresh location and request its run, measured as `request a group run`, then admit it, measured as `admit the group`.
+async fn start(
+    store: &ControlStore,
+    width: usize,
+    costs: &mut BTreeMap<&'static str, StepCost>,
+) -> Started {
+    let roles = role_fixture(store).await;
+    publish_snapshot(store, &wide_group_snapshot(roles.location_id, width))
+        .await
+        .expect("publish");
+    let group = Uuid::now_v7();
+    let request = JobRunRequest {
+        run_id: group,
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    let (requested, cost) =
+        measured(request_job_run(store, (&roles.context, None), &request)).await;
+    requested.expect("request group");
+    costs.insert("request a group run", cost);
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    let started = Started {
+        location: roles.location_id,
+        group,
+        lease,
+        person: (roles.context, credentials(&roles.administrator)),
+    };
+    let ((), cost) = measured(advance(store, &started)).await;
+    costs.insert("admit the group", cost);
+    started
+}
+
+/// The scheduler renews its lease, outside any measured step, so a slow 5,000-node scenario keeps it.
+async fn renew(store: &ControlStore, started: &Started) {
+    renew_lease(store, &started.lease).await.expect("renew");
+}
+
+/// One scheduler pass over the location's groups.
+async fn advance(store: &ControlStore, started: &Started) {
+    advance_groups(
+        store,
+        &started.lease,
+        (&BTreeMap::new(), (started.location, "development")),
+    )
+    .await
+    .expect("advance groups");
+}
+
+/// The next member a worker claims.
+async fn claim(store: &ControlStore, started: &Started) -> RunClaim {
+    claim_next_run(store, &started.lease, &BTreeMap::new(), None)
+        .await
+        .expect("claim")
+        .expect("a member is claimable")
+}
+
+/// The worker running `claim` reports `change`.
+async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
+    change_run(
+        store,
+        RunAuthority::Worker {
+            run_id: claim.request.run_id,
+            claim_id: claim.claim_id,
+        },
+        &RunChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change,
+        },
+    )
+    .await
+    .expect("worker fact");
+}
+
+/// The wide member runs every node to `status` at once, so a wide member costs no more to set up than a narrow one, then ends as `outcome`.
+async fn run_wide(store: &ControlStore, started: &Started, (status, outcome): (&str, RunOutcome)) {
+    renew(store, started).await;
+    advance(store, started).await;
+    renew(store, started).await;
+    let wide = claim(store, started).await;
+    report(store, &wide, RunChange::Started).await;
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_run_nodes SET status=$2, rows_affected=1 WHERE run_id=$1 AND kind='node'",
+        vec![
+            Parameter::Id(wide.request.run_id),
+            Parameter::Text(status.into()),
+        ],
+    )
+    .await
+    .expect("every wide node ends");
+    commit(transaction).await.expect("commit");
+    report(
+        store,
+        &wide,
+        RunChange::Finished {
+            outcome,
+            reason: "synthetic member ended".into(),
+            reason_code: None,
+            exit_code: Some(1),
+        },
+    )
+    .await;
+}
+
+/// While the seed runs, a person cancels the queued wide member, then the group: `cancel a queued member` and `cancel the group`.
+async fn cancelling(
+    store: &ControlStore,
+    width: usize,
+    costs: &mut BTreeMap<&'static str, StepCost>,
+) {
+    let started = start(store, width, costs).await;
+    renew(store, &started).await;
+    let _seed = claim(store, &started).await;
+    let (context, person) = &started.person;
+    let cancel = CancelMemberRequest {
+        event_id: Uuid::now_v7(),
+        job_group_run_id: started.group,
+        job_key: "wide_job".into(),
+        reason: "The products feed is late".into(),
+        force: false,
+    };
+    let (cancelled, cost) =
+        measured(request_member_cancel(store, (context, *person), &cancel)).await;
+    cancelled.expect("cancel the wide member");
+    costs.insert("cancel a queued member", cost);
+    renew(store, &started).await;
+    let ((), cost) = measured(async {
+        change_run(
+            store,
+            RunAuthority::Operator(context),
+            &RunChangeRequest {
+                event_id: Uuid::now_v7(),
+                run_id: started.group,
+                claim_id: None,
+                change: RunChange::CancelRequested {
+                    actor: context.actor.clone(),
+                    reason: "Cancel the products".into(),
+                },
+            },
+        )
+        .await
+        .expect("cancel group");
+        advance(store, &started).await;
+    })
+    .await;
+    costs.insert("cancel the group", cost);
+}
+
+/// The wide member fails on every node, then a person retries it and the scheduler admits the retry: `retry a member` and `admit a member retry`.
+async fn retrying(
+    store: &ControlStore,
+    width: usize,
+    costs: &mut BTreeMap<&'static str, StepCost>,
+) {
+    let started = start(store, width, costs).await;
+    renew(store, &started).await;
+    let seed = claim(store, &started).await;
+    finish(store, &seed, (NodeOutcome::Success, RunOutcome::Success)).await;
+    run_wide(store, &started, ("failed", RunOutcome::Failed)).await;
+    let (context, person) = &started.person;
+    let retry = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: started.group,
+        job_key: "wide_job".into(),
+        scope: RetryMemberScope::UnfinishedNodes,
+        reason: "Retried from the web UI".into(),
+    };
+    let (retried, cost) = measured(request_member_retry(store, (context, *person), &retry)).await;
+    retried.expect("retry the wide member");
+    costs.insert("retry a member", cost);
+    renew(store, &started).await;
+    let ((), cost) = measured(advance(store, &started)).await;
+    costs.insert("admit a member retry", cost);
+}
+
+/// A migrated store of `backend`.
+async fn fresh(backend: Backend) -> crate::store::tests::store_test_types::TestStore {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    migrate_store(&fixture.store).await.expect("migrate");
+    fixture
+}
+
+/// Each step's cost on a fresh `backend` store per scenario, for a wide member of `width` nodes.
+pub(crate) async fn step_costs(backend: Backend, width: usize) -> BTreeMap<&'static str, StepCost> {
+    let mut costs: BTreeMap<&'static str, StepCost> = BTreeMap::new();
+    let fixture = fresh(backend).await;
+    cancelling(&fixture.store, width, &mut costs).await;
+    close_test_store(fixture).await;
+    let fixture = fresh(backend).await;
+    retrying(&fixture.store, width, &mut costs).await;
+    close_test_store(fixture).await;
+    costs
+}
