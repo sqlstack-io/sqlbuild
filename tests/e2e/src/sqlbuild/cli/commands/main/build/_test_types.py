@@ -1965,6 +1965,28 @@ class PythonFanOutBuild(NamedTuple):
     recalled_exporters: list[tuple[str, str]]
 
 
+ITEM_FAN_OUT_ITEMS: int = 8
+
+
+@dataclass(frozen=True)
+class PythonItemFanOutTestCase:
+    """An asset of `ITEM_FAN_OUT_ITEMS` sleeping items whose set allows them all at once."""
+
+    description: str
+    concurrency: int
+    items_read_a_model: bool
+    expected_most_at_once: int
+
+
+class PythonItemFanOutBuild(NamedTuple):
+    """How an item fan-out build went: its exit and output, and how its items ran."""
+
+    returncode: int
+    output: str
+    items_run: int
+    most_at_once: int
+
+
 @dataclass(frozen=True)
 class SourceLoadStartTestCase:
     """Two exports each feeding a managed source's loader, the second export slow."""
