@@ -774,3 +774,15 @@ CREATE TABLE sqb_effective_roles (
     resolved_grants_json TEXT NOT NULL,
     PRIMARY KEY (location_id, target, role_key)
 );
+CREATE INDEX sqb_warehouse_fingerprints_hash ON sqb_warehouse_fingerprints(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_freshness_hash ON sqb_warehouse_freshness(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_audit_results_hash ON sqb_warehouse_audit_results(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_janitor_events_hash ON sqb_warehouse_janitor_events(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_migrations_hash ON sqb_warehouse_migrations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_old_name_views_hash ON sqb_warehouse_old_name_views(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_microbatches_hash ON sqb_warehouse_microbatches(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_column_migrations_hash ON sqb_warehouse_column_migrations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_node_results_hash ON sqb_warehouse_node_results(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_consumption_hash ON sqb_warehouse_consumption(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_observations_hash ON sqb_warehouse_observations(location_id, target, record_hash);
+CREATE INDEX sqb_warehouse_resource_costs_hash ON sqb_warehouse_resource_costs(location_id, target, record_hash);

@@ -16,15 +16,3 @@ CREATE INDEX IF NOT EXISTS sqb_warehouse_observations_received ON sqb_warehouse_
 CREATE INDEX IF NOT EXISTS sqb_security_audit_attention ON sqb_security_audit((scope_json ->> 'location_id'), (scope_json ->> 'target'), (scope_json ->> 'key'), storage_id) WHERE action IN ('attention.acknowledged', 'attention.acknowledgement_withdrawn');
 CREATE INDEX IF NOT EXISTS recall_events_invocation_statements ON recall_events(invocation_id, storage_id, statement_id, event_type) WHERE statement_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS recall_events_invocation_resources ON recall_events(invocation_id, resource_id, resource_name, resource_kind) WHERE resource_name IS NOT NULL;
-CREATE INDEX IF NOT EXISTS sqb_warehouse_fingerprints_hash ON sqb_warehouse_fingerprints(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_freshness_hash ON sqb_warehouse_freshness(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_audit_results_hash ON sqb_warehouse_audit_results(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_janitor_events_hash ON sqb_warehouse_janitor_events(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_migrations_hash ON sqb_warehouse_migrations(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_old_name_views_hash ON sqb_warehouse_old_name_views(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_microbatches_hash ON sqb_warehouse_microbatches(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_column_migrations_hash ON sqb_warehouse_column_migrations(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_node_results_hash ON sqb_warehouse_node_results(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_consumption_hash ON sqb_warehouse_consumption(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_observations_hash ON sqb_warehouse_observations(location_id, target, record_hash);
-CREATE INDEX IF NOT EXISTS sqb_warehouse_resource_costs_hash ON sqb_warehouse_resource_costs(location_id, target, record_hash);
