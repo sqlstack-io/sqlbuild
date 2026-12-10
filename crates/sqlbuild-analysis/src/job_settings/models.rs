@@ -92,6 +92,8 @@ pub enum NodeConsumer {
     AuditEntries,
     /// The warehouse each node runs on.
     NodeWarehouses,
+    /// The user's own text in each node's statement tags.
+    NodeQueryTags,
 }
 
 /// What the jobs a selection names give each of its nodes.

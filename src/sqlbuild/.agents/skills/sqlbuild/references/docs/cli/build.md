@@ -67,6 +67,7 @@ the subcommand, except before `dbt` so `sqb dbt` forwards trailing `--project-di
 | `--manifest`, `--verbose`, `-v`, `--json` | Write `target/manifest.json`; show inline SQL; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server via [`sqb login`](login.md) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run this build on; overrides model, job, and `build_warehouse` warehouses and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--query-tag <text>` | Your own text in the tag of every statement this build's SQL nodes send; overrides model and job `query_tag` ([Adding your own text to a build's tags](../concepts/observability.md#adding-your-own-text-to-a-builds-tags)) |
 
 ## Building only what changed
 

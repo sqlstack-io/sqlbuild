@@ -14,7 +14,7 @@ pub const JOB_SETTING_CONFLICT_CODE: &str = "S027";
 /// How a conflict names a job's `[retry]` table.
 pub const RETRY_SETTING: &str = "[retry]";
 /// Every option of `sqb build`, in the parser's order, as a job setting.
-pub const JOB_SETTINGS: [JobSettingSpec; 58] = [
+pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
     JobSettingSpec {
         name: "help",
         options: &["-h", "--help"],
@@ -563,6 +563,16 @@ pub const JOB_SETTINGS: [JobSettingSpec; 58] = [
         whole_run: true,
         command_line: CommandLineValues::Any,
         consumer: Some(NodeConsumer::NodeWarehouses),
+        group: OneBuild,
+    },
+    JobSettingSpec {
+        name: "query_tag",
+        options: &["--query-tag"],
+        scope: Node,
+        python_nodes: false,
+        whole_run: false,
+        command_line: CommandLineValues::Any,
+        consumer: Some(NodeConsumer::NodeQueryTags),
         group: OneBuild,
     },
     JobSettingSpec {

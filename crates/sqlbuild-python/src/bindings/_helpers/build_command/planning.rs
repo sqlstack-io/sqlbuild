@@ -88,6 +88,7 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
             ),
             ("max_microbatches", field("max_microbatches")?),
             ("concurrency", field("concurrency")?),
+            ("query_tag", field("query_tag")?),
             ("selection_diagnostics", field("selection_diagnostics")?),
             ("plan_sql_tests", field("run_tests")?),
             (

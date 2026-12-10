@@ -4,6 +4,7 @@ pub mod job_override_fields;
 pub mod job_plan_fields;
 pub mod job_run_context;
 pub mod model_warehouses;
+pub mod node_query_tags;
 pub mod planned_job_settings;
 pub mod publish_execution_start;
 pub mod unbuilt_functions;

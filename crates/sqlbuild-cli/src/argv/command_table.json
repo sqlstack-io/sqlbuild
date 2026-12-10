@@ -3295,6 +3295,15 @@
        {
         "kind": "store",
         "options": [
+         "--query-tag"
+        ],
+        "dest": "query_tag",
+        "help": "text every warehouse statement of this build carries in its tag; overrides model and job query_tag",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
          "--project-dir",
          "--sqb-project-dir"
         ],

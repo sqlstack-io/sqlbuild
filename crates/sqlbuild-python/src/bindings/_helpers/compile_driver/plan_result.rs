@@ -9,6 +9,7 @@ use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 use sqlbuild_python_compile::compile_driver::main::jobs::model_warehouses::model_warehouses;
+use sqlbuild_python_compile::compile_driver::main::jobs::node_query_tags::node_query_tags;
 use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
 use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
 use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
@@ -192,8 +193,7 @@ pub(crate) fn pipeline_result<'py>(
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
         planned_job_settings((project, discovered), (options, cli_warehouse))?;
-    let unbuilt: UnbuiltFunctions =
-        unbuilt_functions(project, job_settings.as_ref(), options)?;
+    let unbuilt: UnbuiltFunctions = unbuilt_functions(project, job_settings.as_ref(), options)?;
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
         RecordId::PlannerSelection,
@@ -290,6 +290,11 @@ pub(crate) fn pipeline_result<'py>(
         with_unbuilt_functions(plan_output, &unbuilt)?,
         options,
     )?;
+    let query_tags = node_query_tags(
+        (project, discovered),
+        (&plan_output, options),
+        job_settings.as_ref(),
+    )?;
     let custom_materializations: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
@@ -319,6 +324,7 @@ pub(crate) fn pipeline_result<'py>(
         ),
     ];
     result_fields.extend(job_fields);
+    result_fields.push(("node_query_tags", query_tags.into_any()));
     new_record_with(py, RecordId::CompilePipelineResult, &result_fields)
 }
 

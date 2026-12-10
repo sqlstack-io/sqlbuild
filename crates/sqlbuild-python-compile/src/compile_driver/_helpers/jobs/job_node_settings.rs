@@ -343,6 +343,12 @@ impl PlannedJobSettings {
         Ok((limits, node_jobs))
     }
 
+    /// The `query_tag` a node's named jobs give it, when they give one.
+    pub(crate) fn query_tag(&self, key: &ObjectKey) -> Option<&str> {
+        self.value(key, node_setting(NodeConsumer::NodeQueryTags))?
+            .as_str()
+    }
+
     /// The warehouse a node's named job names, when one applies to it.
     pub(crate) fn warehouse(&self, key: &ObjectKey) -> Option<&str> {
         self.value(key, node_setting(NodeConsumer::NodeWarehouses))?;

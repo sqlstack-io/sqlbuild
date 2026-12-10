@@ -1860,3 +1860,23 @@ class InvocationQueryTagsTestCase:
     expected_invocation_tags: dict[str, str]
     # The models whose own statements name them as their resource.
     expected_resources: frozenset[str]
+
+
+@dataclass(frozen=True)
+class UserQueryTagTestCase:
+    description: str
+    # Each model's `query_tag` header value, by model name.
+    model_tags: dict[str, str]
+    # A job selecting orders with this `query_tag` in its [settings], when given.
+    job_tag: str | None
+    argv: tuple[str, ...]
+    # The `user` text each model's statements carry; None for none.
+    expected_users: dict[str, str | None]
+
+
+@dataclass(frozen=True)
+class BigQueryQueryTagCompileTestCase:
+    description: str
+    query_tag: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

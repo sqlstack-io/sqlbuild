@@ -139,6 +139,7 @@ job's nodes:
 | `build_functions` | Every function the job's selection holds, including those its models call; a build naming several jobs creates a function when any job holding it sets `true` |
 | `ignore_audit_failures` | Audits of the job's nodes (and singular audits whose referenced nodes all ignore failures) |
 | `warehouse` | Name of a warehouse of the build target, such as `"large"`, for the job's nodes; see [A job's own warehouse](../adapters/snowflake.md#a-jobs-own-warehouse) |
+| `query_tag` | Your own text in the tag of every statement the job's SQL nodes send; a model's own `query_tag` wins ([Adding your own text to a build's tags](../observability.md#adding-your-own-text-to-a-builds-tags)) |
 | `concurrency` | Concurrent node cap for that job; the build's overall limit is `max(configured, sum(job limits))` |
 | `[retry]` | Retry policy for the job's nodes |
 
