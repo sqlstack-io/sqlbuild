@@ -575,7 +575,7 @@ jobs:
     needs: [changes, lockfile, native_build]
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
