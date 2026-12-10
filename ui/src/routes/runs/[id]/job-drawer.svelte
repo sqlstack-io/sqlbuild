@@ -15,6 +15,10 @@
 	import { countsText, type TreeRow } from './utils/run-tree';
 	import { heldBy, rootFailed } from './utils/job-outcomes';
 	import { attemptFailure, failureLine } from '$lib/run/failure';
+	import Modal from '$lib/components/platform/modal.svelte';
+	import Button from '$lib/components/ui/button/button.svelte';
+	import { memberReach } from '$lib/lineage/member-graph';
+	import { latestAttempts } from './utils/members';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
 	// now, its slowest nodes), why it failed or was blocked, how its last runs went and how long it usually
@@ -82,6 +86,43 @@
 		return generation === null ? '' : `Project version ${generation}${at ? `, published ${formatStamp(at)}` : ''}`;
 	};
 	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? app.now) - Date.parse(run.startedAt) : null);
+
+	// Cancelling this job alone: a queued one leaves the queue, a running one stops, and the jobs after it wait until
+	// it is retried. Once its cancel is under way, forcing it stops its worker without waiting.
+	const live = $derived(!!run && isActiveRun(run.status));
+	const cancelling = $derived(live && !!run?.cancelRequestedAt);
+	const canCancel = $derived(app.can('run.cancel'));
+	let confirming = $state(false);
+	/** The jobs still to end in this run that wait for this one, directly or through others; null while being read. */
+	let heldBack = $state<string[] | null>(null);
+	let cancelError = $state<string | null>(null);
+	let forceArmed = $state(false);
+
+	async function openCancel() {
+		confirming = true;
+		heldBack = null;
+		cancelError = null;
+		const scope = app.scope;
+		const groupKey = view.detail?.run.jobKey;
+		const members = scope && groupKey ? ((await app.client.getJob(scope, groupKey).catch(() => null))?.groupMembers ?? []) : [];
+		const after = memberReach(members).down.get(jobKey) ?? new Set<string>();
+		const unended = new Set(latestAttempts(view.detail?.children ?? []).filter((r) => isActiveRun(r.status)).map((r) => r.jobKey));
+		heldBack = members.filter((m) => after.has(m.jobKey) && unended.has(m.jobKey)).map((m) => m.jobKey);
+	}
+
+	async function cancelJob() {
+		cancelError = await view.cancelMember(jobKey, false);
+		if (!cancelError) confirming = false;
+	}
+
+	async function forceCancel() {
+		if (!forceArmed) {
+			forceArmed = true;
+			return;
+		}
+		forceArmed = false;
+		cancelError = await view.cancelMember(jobKey, true);
+	}
 </script>
 
 <RunDrawer label="Job {jobKey} in this run" testid="job-detail" {onclose} bind:width>
@@ -92,12 +133,36 @@
 			{#if run?.snapshotGeneration != null}<span class="version" title={versionTitle(run.snapshotGeneration)}>v{run.snapshotGeneration}</span>{/if}
 			{#if run?.startedAt}<span title="Started {formatStamp(run.startedAt)}">{formatAgo(run.startedAt, app.now)}</span><span>{run.endedAt ? 'took' : 'running for'} {formatDuration(run.startedAt, run.endedAt, app.now)}</span>{/if}
 		</div>
+		{#if live && (cancelling || canCancel)}
+			<div class="cancel" data-testid="job-cancel">
+				{#if cancelling}
+					<span class="cancelling" title="Its running queries are being cancelled and its worker stopped">Cancelling…</span>
+					{#if canCancel}
+						<Button
+							size="sm"
+							variant={forceArmed ? 'destructive' : 'outline'}
+							disabled={view.busy !== null}
+							aria-busy={view.busy === 'cancel'}
+							title="Stops its worker now, without waiting for it; its write claims are released once it has exited"
+							onclick={forceCancel}
+							onblur={() => (forceArmed = false)}>{forceArmed ? 'Confirm force cancel' : 'Force cancel'}</Button
+						>
+					{/if}
+				{:else}
+					<Button size="sm" variant="outline" disabled={view.busy !== null} title="Stops this job only; the jobs after it wait until it is retried" onclick={openCancel}>Cancel job</Button>
+				{/if}
+			</div>
+			{#if cancelError && !confirming}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+		{/if}
 	{/snippet}
 	{#snippet actions()}
 		<a class="link" href={to(`/jobs/${jobKey}`)} title="Open the job: its runs, schedule and nodes">Job ↗</a>
 		<a class="link" href={to(`/runs/${job.runId}`)} title="Open this job group's run of {jobKey}, run {shortRunId(job.runId)}">Its run ↗</a>
 	{/snippet}
 	<InspectorSection title="In this run">
+		{#if run?.cancelForced}
+			<p class="said" data-testid="job-forced" title={run.statusReason ?? undefined}>Cancelled (forced)</p>
+		{/if}
 		{#if run?.failure}
 			<!-- Its latest attempt failed before any node could; the server says where and why. -->
 			<div class="error" data-testid="job-error">
@@ -210,7 +275,49 @@
 	{/if}
 </RunDrawer>
 
+<Modal open={confirming} title="Cancel {jobKey}?" description={run?.status === 'queued' ? 'It leaves the queue without starting.' : 'Its running queries are cancelled and its worker stops.'} onclose={() => (confirming = false)} testid="cancel-job-dialog">
+	{#if heldBack === null}
+		<p class="faint">Reading the jobs that wait for it…</p>
+	{:else if heldBack.length}
+		<p>These jobs are held back until {jobKey} is retried:</p>
+		<ul class="held" data-testid="cancel-held-back">
+			{#each heldBack as held (held)}<li>{held}</li>{/each}
+		</ul>
+	{:else}
+		<p class="faint">No other job in this run waits for it.</p>
+	{/if}
+	{#if cancelError}<p class="cancel-error" role="alert">{cancelError}</p>{/if}
+	{#snippet footer()}
+		<Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Keep it</Button>
+		<Button size="sm" variant="destructive" disabled={view.busy !== null} aria-busy={view.busy === 'cancel'} onclick={cancelJob}>Cancel job</Button>
+	{/snippet}
+</Modal>
+
 <style>
+	.cancel {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 8px;
+	}
+	.cancelling {
+		color: var(--muted-foreground);
+		font-size: 12px;
+		font-weight: 500;
+	}
+	.cancel-error {
+		margin-top: 6px;
+		color: var(--sb-error);
+		font-size: 12px;
+		overflow-wrap: anywhere;
+	}
+	.held {
+		margin: 6px 0 0;
+		padding-left: 18px;
+		list-style: disc;
+		font-family: var(--font-mono);
+		font-size: 12.5px;
+	}
 	.name {
 		font-family: var(--font-mono);
 		font-size: 14px;

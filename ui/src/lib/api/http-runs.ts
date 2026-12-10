@@ -207,6 +207,8 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		origin: wire.origin,
 		status: wire.status,
 		statusReason: wire.status_reason ?? null,
+		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
+		cancelForced: wire.cancel_forced ?? false,
 		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
@@ -303,7 +305,7 @@ function rowOf(run: Run, wire: Wire['RunRecord']): RunRow {
 		run,
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
-		cancelRequestedAt: isActiveRun(run.status) ? (wire.cancel_requested_at ?? null) : null,
+		cancelRequestedAt: run.cancelRequestedAt,
 		rerunFromFailureCount: UNFINISHED_NODE_STATUSES.reduce((sum, status) => sum + (wire.node_counts_json[status] ?? 0), 0)
 	};
 }
