@@ -13,7 +13,7 @@ const PERSON = 'principal:';
 
 /** The location's answer to a plan request: the plan, `sqb plan`'s own error, or a superseded plan. */
 /** A plan's failure as `sqb plan` prints it: the code and message, then the help line that carries the fix. */
-type PlanFailure = { code?: string; message?: string; help?: string | null };
+type PlanFailure = { code?: string; message?: string; help?: string | null; replaced_by?: { command: string[]; job?: { job_key: string; select?: string[]; exclude?: string[] } | null } };
 const planFailureText = ({ code, message, help }: PlanFailure) => [code, message].filter(Boolean).join(': ') + (help ? `\nhelp: ${help}` : '');
 
 /**
@@ -24,6 +24,11 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
 	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
+	const replaced = document.error?.replaced_by;
+	if (replaced) {
+		const job = replaced.job ? { jobKey: replaced.job.job_key, select: replaced.job.select ?? [], exclude: replaced.job.exclude ?? [] } : null;
+		return { plan: null, error: document.error!.message ?? 'Replaced by a newer plan', replacedBy: { command: replaced.command, job } };
+	}
 	if (document.error) return { plan: null, error: planFailureText(document.error) };
 	if (document.command === 'clone' || document.command === 'janitor') return workPlanOf(document as WireWorkPlan);
 	if (!document.members) return planOf(document as Partial<PlanDocument>);

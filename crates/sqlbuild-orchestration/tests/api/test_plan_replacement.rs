@@ -17,8 +17,8 @@ use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkProgress, LocationWorkResult};
 use crate::runs::main::requests::request_person_plan::request_person_plan;
-use crate::runs::models::{PlanAccepted, PlanRequest};
-use crate::runs::tests::helpers::{json_column, rows, snapshot};
+use crate::runs::models::PlanRequest;
+use crate::runs::tests::helpers::{json_column, republish_customers, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
@@ -34,23 +34,42 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
         PlanReplaceTestCase {
             description: "SQLite, a plan still queued replaced by another command",
             backend: Backend::Sqlite,
+            first_fresh: false,
             claimed: false,
+            republished: false,
+            expected_followed: true,
             replacement: (&["build", "customers"], false),
             expected_late_reports_fenced: None,
         },
         PlanReplaceTestCase {
-            description: "PostgreSQL, a plan the location took replaced by another command",
+            description: "PostgreSQL, a fresh plan the location took, followed by a plain request and replaced by another command",
             backend: Backend::Postgres,
+            first_fresh: true,
             claimed: true,
+            republished: false,
+            expected_followed: true,
             replacement: (&["build", "customers"], false),
             expected_late_reports_fenced: Some(true),
         },
         PlanReplaceTestCase {
             description: "SQLite, a plan the location took replaced by a fresh plan of its command",
             backend: Backend::Sqlite,
+            first_fresh: false,
             claimed: true,
+            republished: false,
+            expected_followed: true,
             replacement: (&["build", "orders"], true),
             expected_late_reports_fenced: Some(true),
+        },
+        PlanReplaceTestCase {
+            description: "PostgreSQL, a plan of an older publication replaced by the same command, then by another",
+            backend: Backend::Postgres,
+            first_fresh: false,
+            claimed: false,
+            republished: true,
+            expected_followed: false,
+            replacement: (&["build", "customers"], false),
+            expected_late_reports_fenced: None,
         },
     ];
     for test_case in test_cases {
@@ -72,9 +91,8 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             let location = create_location(store, "orders", "test-owner")
                 .await
                 .expect("location");
-            publish_snapshot(store, &snapshot(location))
-                .await
-                .expect("publish");
+            let mut published = snapshot(location);
+            publish_snapshot(store, &published).await.expect("publish");
             let poll = register_instance(store, location).await;
             let owner = (&context, admin);
             let mut people = Vec::new();
@@ -100,9 +118,18 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
                 .await
                 .map(|accepted| (accepted, request.request_id))
             };
-            let first = plan_request(&["build", "orders"]);
+            let first = PlanRequest {
+                fresh: test_case.first_fresh,
+                ..plan_request(&["build", "orders"])
+            };
             plan(viewer, first.clone()).await.expect("first plan");
             let claimed = claim_when(store, location, (&poll, test_case.claimed)).await;
+            OptionFuture::from(
+                test_case
+                    .republished
+                    .then(|| republish_customers(store, &mut published, 2)),
+            )
+            .await;
             let (followed, _) = plan(viewer, plan_request(&["build", "orders"]))
                 .await
                 .expect("same command");
@@ -147,23 +174,20 @@ fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_fo
             };
             assert_eq!(
                 (
-                    followed,
+                    (followed.applied, followed.request_id == first.request_id),
                     colleagues.applied && colleague_request != first.request_id,
                     replaced.applied,
                     matches!(&full, Err(ControlError::Invalid(message)) if message.contains("already waiting")),
                     first_plan().await,
                 ),
                 (
-                    PlanAccepted {
-                        applied: false,
-                        request_id: first.request_id
-                    },
+                    (!test_case.expected_followed, test_case.expected_followed),
                     true,
                     true,
                     true,
                     Some((json!("plan_replaced"), true)),
                 ),
-                "{description}: the same command follows the person's plan and no one else's; another replaces it, freeing its place in the full queue",
+                "{description}: planning the same command again follows the person's plan of the current publication and no one else's; another command replaces it, freeing its place in the full queue",
                 description = test_case.description
             );
             let progress = claimed.as_ref().map(|claimed| LocationWorkProgress {

@@ -1208,10 +1208,10 @@ export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocu
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
-	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string }
-	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
-	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string }
-	| { plan: null; members?: undefined; work?: undefined; error: string };
+	| { plan: PlanDocument; members?: undefined; work?: undefined; error: null; requestId?: string; replacedBy?: undefined }
+	| { plan: null; members: GroupPlanMember[]; work?: undefined; error: null; requestId: string; replacedBy?: undefined; /** Seconds from asking for the group's plan to its answer; absent from a server that doesn't report it. */ answeredSeconds?: number }
+	| { plan: null; members?: undefined; work: WorkPlan; error: null; requestId?: string; replacedBy?: undefined }
+	| { plan: null; members?: undefined; work?: undefined; error: string; /** The newer plan that replaced this one: its command, or the job run it plans. */ replacedBy?: { command: string[]; job: PlanJob | null } };
 
 /** One node a clone or janitor plan names and what its run would do to it: `clone`, `copy`, `recreate_view` or `recreate_function` for a clone, `archived`, `deleted`, `dropped`, `recorded` or `pruned` for a janitor. */
 export type PlannedNode = { node: string; action: string; origin?: string | null; destination?: string | null };

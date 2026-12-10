@@ -135,7 +135,11 @@ test('two tabs planning different commands: the later plan replaces the earlier,
 	const [first, second] = [await context.newPage(), await context.newPage()];
 	await ask(first, 'sqb build --select raw_orders stg_orders');
 	await ask(second, 'sqb build --select stg_payments');
-	await expect(first.getByTestId('adhoc-error')).toContainText('this plan was replaced', { timeout: 30_000 });
+	// The older tab says what happened to its plan and links to the newer one, with neither a spinner nor an error.
+	const replaced = first.getByTestId('plan-replaced');
+	await expect(replaced).toHaveText('Replaced by a newer plan. Open the newer plan', { timeout: 30_000 });
+	await expect(first.getByTestId('plan-loading')).toHaveCount(0);
+	await expect(first.getByTestId('adhoc-error')).toHaveCount(0);
 	resume();
 	await expect(second.getByRole('link', { name: 'stg_payments' })).toBeVisible({ timeout: 90_000 });
 	// The replaced tab doesn't plan again by itself, so the two tabs never take turns replacing each other.
@@ -144,4 +148,8 @@ test('two tabs planning different commands: the later plan replaces the earlier,
 		{ command: 'build --select raw_orders stg_orders', code: 'plan_replaced', claimed: false },
 		{ command: 'build --select stg_payments', code: '', claimed: true }
 	]);
+	// Its link opens the newer plan's command, which the location has answered.
+	await replaced.getByRole('link', { name: 'Open the newer plan' }).click();
+	await expect(first).toHaveURL(/\/plan\?cmd=sqb%20build%20--select%20stg_payments$/);
+	await expect(first.getByRole('link', { name: 'stg_payments' })).toBeVisible({ timeout: 30_000 });
 });

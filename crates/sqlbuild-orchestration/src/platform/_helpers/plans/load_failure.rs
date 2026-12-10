@@ -3,10 +3,8 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::platform::models::{
-    LocationHealth, LocationHealthObservation, LocationHealthReport, LocationWorkOutcome,
-    LocationWorkResult,
-};
+use crate::platform::_helpers::plans::plan_errors::plan_error_result;
+use crate::platform::models::{LocationHealth, LocationHealthObservation, LocationHealthReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -42,14 +40,10 @@ pub(crate) async fn fail_waiting_plans(
     error: Option<&str>,
 ) -> Result<ControlTransaction, ControlError> {
     let message = load_failure_message(error);
-    let result = LocationWorkResult {
-        claim_id: Uuid::nil(),
+    let result = plan_error_result(
         session_id,
-        outcome: LocationWorkOutcome::Plan {
-            document: json!({"error": {"code": LOAD_FAILED_CODE, "message": message}}),
-            diffs: Default::default(),
-        },
-    };
+        json!({"code": LOAD_FAILED_CODE, "message": message}),
+    );
     let now = transaction.now;
     let (transaction, _) = query(
         transaction,

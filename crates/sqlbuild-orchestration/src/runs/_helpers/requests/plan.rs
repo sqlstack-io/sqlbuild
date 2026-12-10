@@ -7,16 +7,13 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::platform::constants::{
-    LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, PLAN_QUEUE_LIMIT, PLAN_REPLACED_CODE,
-};
+use crate::platform::constants::{LOCATION_SILENCE_SECONDS, PLAN_EXPIRY_SECONDS, PLAN_QUEUE_LIMIT};
 use crate::platform::main::health::load_failure_refusal::load_failure_refusal;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::main::work::read_location_work::read_location_work;
-use crate::platform::models::{
-    LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult, StoredLocationWork,
-};
+use crate::platform::main::work::replace_plans::replace_plans;
+use crate::platform::models::{LocationWork, LocationWorkRequest, StoredLocationWork};
 use crate::runs::_helpers::requests::group_plan::frozen_plan;
 use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_SETTING};
 use crate::runs::models::{FrozenPlan, RunCommand};
@@ -113,7 +110,10 @@ pub(in crate::runs) async fn request_plan_in(
     let (transaction, _) = fail_stalled_work(transaction, Some((location_id, target))).await?;
     let (transaction, unfinished) =
         unfinished_plans(transaction, (location_id, target, &context.actor)).await?;
-    if let Some(followed) = unfinished.iter().find(|stored| follows(stored, request)) {
+    if let Some((followed, _)) = unfinished
+        .iter()
+        .find(|(stored, current)| *current && follows(stored, request))
+    {
         return Ok((
             transaction,
             PlanAccepted {
@@ -127,13 +127,9 @@ pub(in crate::runs) async fn request_plan_in(
             "SELECT \
              (SELECT COUNT(*) FROM sqb_location_instances i WHERE i.location_id=$1 AND i.target=$2 AND i.last_seen_at>=$3) AS live, \
              (SELECT COUNT(*) FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
-              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan') AS queued, \
-             (SELECT COUNT(*) FROM sqb_location_work w WHERE w.location_id=$1 AND w.target=$2 \
-              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan' \
-              AND w.requested_by=$5) AS mine",
+              AND w.completed_at IS NULL AND w.expires_at>$4 AND w.request_json->'work'->>'kind'='plan') AS queued",
             vec![Parameter::Id(location_id), Parameter::Text(target.to_owned()),
-                Parameter::Time(now - Duration::seconds(LOCATION_SILENCE_SECONDS)), Parameter::Time(now),
-                Parameter::Text(context.actor.clone())]).await?;
+                Parameter::Time(now - Duration::seconds(LOCATION_SILENCE_SECONDS)), Parameter::Time(now)]).await?;
     let count = |name: &str| rows.first().and_then(|row| row[name].as_i64()).unwrap_or(0);
     if count("live") == 0 {
         return Err(ControlError::Invalid(format!(
@@ -144,7 +140,7 @@ pub(in crate::runs) async fn request_plan_in(
     if let Some(refusal) = refusal {
         return Err(ControlError::Invalid(refusal));
     }
-    if count("queued") - count("mine") >= PLAN_QUEUE_LIMIT {
+    if count("queued") - unfinished.len() as i64 >= PLAN_QUEUE_LIMIT {
         return Err(ControlError::Invalid(format!(
             "{PLAN_QUEUE_LIMIT} plans are already waiting for this target; try again shortly"
         )));
@@ -170,7 +166,13 @@ pub(in crate::runs) async fn request_plan_in(
             job: request.job.clone(),
         },
     };
-    let transaction = replace_plans(transaction, &unfinished).await?;
+    let replaced: Vec<&StoredLocationWork> = unfinished.iter().map(|(stored, _)| stored).collect();
+    let transaction = replace_plans(
+        transaction,
+        &replaced,
+        json!({"command": request.command, "job": request.job}),
+    )
+    .await?;
     let transaction = enqueue_location_work(
         transaction,
         &context,
@@ -187,17 +189,20 @@ pub(in crate::runs) async fn request_plan_in(
     ))
 }
 
-/// The plans `actor` asked for on the target that have neither finished nor expired.
+/// The plans `actor` asked for on the target that have neither finished nor expired, each with whether it was frozen on the target's current publication.
 async fn unfinished_plans(
     transaction: ControlTransaction,
     (location_id, target, actor): (Uuid, &str, &str),
-) -> Result<(ControlTransaction, Vec<StoredLocationWork>), ControlError> {
+) -> Result<(ControlTransaction, Vec<(StoredLocationWork, bool)>), ControlError> {
     let now = transaction.now;
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT request_id FROM sqb_location_work WHERE location_id=$1 AND target=$2 \
-         AND completed_at IS NULL AND expires_at>$3 AND request_json->'work'->>'kind'='plan' \
-         AND requested_by=$4 ORDER BY requested_at, request_id",
+        "SELECT w.request_id, CASE WHEN w.snapshot_id=c.snapshot_id THEN 1 ELSE 0 END AS current \
+         FROM sqb_location_work w LEFT JOIN sqb_current_snapshots c \
+         ON c.location_id=w.location_id AND c.target=w.target \
+         WHERE w.location_id=$1 AND w.target=$2 AND w.completed_at IS NULL AND w.expires_at>$3 \
+         AND w.request_json->'work'->>'kind'='plan' AND w.requested_by=$4 \
+         ORDER BY w.requested_at, w.request_id",
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
@@ -212,7 +217,8 @@ async fn unfinished_plans(
             .map_err(|error| ControlError::Invalid(format!("invalid work identity: {error}")))?;
         let stored;
         (transaction, stored) = read_location_work(transaction, request_id).await?;
-        plans.extend(stored);
+        let current = row["current"].as_i64() == Some(1);
+        plans.extend(stored.map(|stored| (stored, current)));
     }
     Ok((transaction, plans))
 }
@@ -222,36 +228,4 @@ fn follows(stored: &StoredLocationWork, request: &PlanRequest) -> bool {
     matches!(&stored.record.request_json.work,
         LocationWork::Plan { command, fresh, job, .. }
             if *command == request.command && *job == request.job && (*fresh || !request.fresh))
-}
-
-/// Finish each plan with the replaced error, so a location that has not taken it never does and a late result from one that has is refused.
-async fn replace_plans(
-    transaction: ControlTransaction,
-    plans: &[StoredLocationWork],
-) -> Result<ControlTransaction, ControlError> {
-    let now = transaction.now;
-    let mut transaction = transaction;
-    for stored in plans {
-        let result = LocationWorkResult {
-            claim_id: Uuid::nil(),
-            session_id: stored.session_id.unwrap_or_else(Uuid::nil),
-            outcome: LocationWorkOutcome::Plan {
-                document: json!({"error": {"code": PLAN_REPLACED_CODE,
-                    "message": "you planned another command on this target, so this plan was replaced; plan it again to see it"}}),
-                diffs: Default::default(),
-            },
-        };
-        (transaction, _) = query(
-            transaction,
-            "UPDATE sqb_location_work SET result_json=$2, completed_at=$3 \
-             WHERE request_id=$1 AND completed_at IS NULL",
-            vec![
-                Parameter::Id(stored.record.request_json.request_id),
-                Parameter::Json(json!(result)),
-                Parameter::Time(now),
-            ],
-        )
-        .await?;
-    }
-    Ok(transaction)
 }
