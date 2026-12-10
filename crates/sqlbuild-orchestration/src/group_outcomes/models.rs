@@ -1,7 +1,9 @@
 //! What a group member learns of how its upstream members' nodes ended, and why the group ended.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
-use sqlbuild_core::execution_graph::models::{Outcome, SkipCause};
+use sqlbuild_core::execution_graph::models::{Outcome, SkipCause, Verdict};
 
 use crate::runs::models::RunStatus;
 
@@ -142,4 +144,35 @@ pub(crate) struct GroupReason {
     pub(crate) selects_nothing: Vec<String>,
     /// The warnings the group's nodes reported.
     pub(crate) warnings: i64,
+}
+
+/// For each node kept because a node above it skipped softly, the node that skip started from, so a node kept because of it names that start, in one build and across a group's members alike.
+#[derive(Debug, Default)]
+pub struct KeptRoots(HashMap<String, String>);
+
+impl KeptRoots {
+    /// Note that `node` was kept because of `root`, itself named by where its own skip started; a load names itself, as a build that finds its table missing holds its readers back because of it.
+    pub fn keep(&mut self, node: &str, root: &str) {
+        if !node.starts_with("source:") {
+            let start: String = self.start(root);
+            self.0.insert(node.to_owned(), start);
+        }
+    }
+
+    /// `verdict`, a kept one naming where the skip it keeps for started.
+    #[must_use]
+    pub fn name(&self, verdict: Verdict) -> Verdict {
+        match verdict {
+            Verdict::Keep { root } => Verdict::Keep {
+                root: self.start(&root),
+            },
+            other => other,
+        }
+    }
+
+    fn start(&self, root: &str) -> String {
+        self.0
+            .get(root)
+            .map_or_else(|| root.to_owned(), Clone::clone)
+    }
 }
