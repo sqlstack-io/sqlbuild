@@ -499,6 +499,56 @@ pub struct WarehouseRecordRemoval {
     pub hashes: Vec<String>,
 }
 
+/// A registered reader asks for the change tokens its target's state tables had after their last complete reads, so a restarted location still skips tables that haven't changed.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseScanTokenRead {
+    pub session_id: Uuid,
+    pub generation: i64,
+}
+
+/// One state table's change token after its last complete read, and what that read left in the mirror.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseScanToken {
+    pub location: WarehouseStateLocation,
+    pub kind: WarehouseHistoryKind,
+    pub recorded: WarehouseScanTokenState,
+}
+
+/// The change tokens of a target's state tables.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseScanTokens {
+    pub tokens: Vec<WarehouseScanToken>,
+}
+
+/// After a complete read of one state table, its change token; `None` when the read gave none, which forgets the table's token.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseScanTokenSave {
+    pub session_id: Uuid,
+    pub generation: i64,
+    pub location: WarehouseStateLocation,
+    pub kind: WarehouseHistoryKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<WarehouseScanTokenState>,
+}
+
+/// What a location records of a state table after a complete read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseScanTokenState {
+    pub token: String,
+    /// The read reconciled, so the mirror then held exactly the table's rows.
+    pub reconciled: bool,
+    /// The read delivered rows or read on top of mirrored rows, so an empty mirror lost rows.
+    pub delivered: bool,
+    /// The kind's mirrored row count the server reported after the read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<u64>,
+}
+
 /// A registered reader asks whether a run ended since its last synchronization began.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
