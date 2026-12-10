@@ -56,6 +56,7 @@ class NamedConnectionBehaviorTestCase:
     description: str
     expected_connection: dict[str, object]
     expected_error_fragment: str | None = None
+    role: str = "catalog"
 
 
 @dataclass(frozen=True)

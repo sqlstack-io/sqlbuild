@@ -13,21 +13,39 @@ from sqlbuild.executor.load_sessions.constants import (
     CLICKHOUSE_ADAPTER,
     POSTGRES_ADAPTER,
 )
-from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
+from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError, LoadSessionError
+from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 
 
 class LoadSession:
     """Runs SQLLoad's statements on its own connection and answers its queries as text."""
 
-    def __init__(self, *, adapter: BaseAdapter, connection: Any) -> None:
+    def __init__(
+        self,
+        *,
+        adapter: BaseAdapter,
+        connection: Any,
+        connection_config: dict[str, object] | None = None,
+    ) -> None:
         self._adapter: BaseAdapter = adapter
         self._connection: Any = connection
+        self._connection_config: dict[str, object] = connection_config or {}
         self._context: Context = copy_context()
 
     def execute(self, *, statement: str) -> None:
         """Run one statement as written; SQLLoad sends its own BEGIN, COMMIT and ROLLBACK."""
-        self._context.copy().run(self._adapter.execute, connection=self._connection, sql=statement)
+        try:
+            self._context.copy().run(
+                self._adapter.execute, connection=self._connection, sql=statement
+            )
+        except Exception as error:
+            refused: LoadPrivilegeError | None = privilege_failure(
+                error=error, connection_config=self._connection_config, table=None, sql=statement
+            )
+            if refused is None:
+                raise
+            raise refused from error
 
     def query_text(self, *, query: str) -> list[list[str | None]]:
         """Each row of `query`, every value as text and `None` for NULL."""

@@ -486,6 +486,7 @@ def _execute_ingress_loader(
                         result_store=runtime.result_store,
                         project_relations=runtime.project_relations,
                         loader_projects=runtime.loader_projects,
+                        loader_connection_config=runtime.loader_connection_config,
                         on_rows_written=callbacks.on_rows_written,
                     ),
                     statement_recorder=StatementRecorder(),

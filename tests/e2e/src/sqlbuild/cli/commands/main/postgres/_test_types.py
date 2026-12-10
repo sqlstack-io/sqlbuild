@@ -319,3 +319,12 @@ class PostgresSeedFileMockE2ETestCase:
     expected_rate: str
     expected_exit_code: int
     expected_text: str
+
+
+@dataclass(frozen=True)
+class PostgresLoaderConnectionE2ETestCase:
+    description: str
+    loaded_tables: tuple[str, ...]
+    built_tables: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]
+    unset_fragments: tuple[str, ...]

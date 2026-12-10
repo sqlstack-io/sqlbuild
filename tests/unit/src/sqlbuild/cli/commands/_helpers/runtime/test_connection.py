@@ -213,11 +213,21 @@ def test_given_named_connection_layers_when_resolving_then_uses_locked_precedenc
                 "user": "catalog-reader",
                 "warehouse": "catalog-warehouse",
             },
-        )
+            role="catalog",
+        ),
+        NamedConnectionBehaviorTestCase(
+            description="loader credentials never inherit writer fields",
+            expected_connection={
+                "account": "catalog-account",
+                "user": "catalog-reader",
+                "warehouse": "catalog-warehouse",
+            },
+            role="loader",
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_catalog_connection_when_resolving_then_only_its_own_named_layers_and_secrets_apply(
+def test_given_role_connection_when_resolving_then_only_its_own_named_layers_and_secrets_apply(
     test_case: NamedConnectionBehaviorTestCase,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -236,8 +246,8 @@ def test_given_catalog_connection_when_resolving_then_only_its_own_named_layers_
             targets={
                 "development": TargetConfig(
                     connection_name="writer",
-                    catalog_connection="catalog",
                     connection={"role": "writer-role"},
+                    **{f"{test_case.role}_connection": "catalog"},
                 )
             },
         ),
@@ -248,14 +258,22 @@ def test_given_catalog_connection_when_resolving_then_only_its_own_named_layers_
         ),
     )
     assert (
-        build_effective_connection_config(discovered_inputs=discovered, catalog=True)
+        build_effective_connection_config(discovered_inputs=discovered, role=test_case.role)
         == test_case.expected_connection
     )
     with pytest.raises(CompileInputError, match="SQLBUILD_MISSING_WRITER_PASSWORD"):
         build_effective_connection_config(discovered_inputs=discovered)
-    discovered.local_config.targets["development"] = LocalTargetConfig(catalog_connection="missing")
-    with pytest.raises(CompileInputError, match="catalog_connection: Unknown connection 'missing'"):
-        build_effective_connection_config(discovered_inputs=discovered, catalog=True)
+    discovered.local_config.targets["development"] = LocalTargetConfig(
+        **{f"{test_case.role}_connection": "missing"}
+    )
+    with pytest.raises(
+        CompileInputError, match=f"{test_case.role}_connection: Unknown connection 'missing'"
+    ):
+        build_effective_connection_config(discovered_inputs=discovered, role=test_case.role)
+    discovered.project_config.targets["development"] = TargetConfig(connection_name="writer")
+    discovered.local_config.targets["development"] = LocalTargetConfig()
+    with pytest.raises(CompileInputError, match="SQLBUILD_MISSING_WRITER_PASSWORD"):
+        build_effective_connection_config(discovered_inputs=discovered, role=test_case.role)
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ use sqlbuild_core::build_command::constants::{
 };
 use sqlbuild_core::build_command::models::PlanSafetyGates;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use crate::bindings::_helpers::build_command::defer_clone::run_defer_clone_boundary_prephase;
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
@@ -194,7 +195,7 @@ fn held_compile<'py>(
         &discovered,
         Some(native_field(options, "selected_target")?),
         None,
-        false,
+        ConnectionRole::Writer,
     )?
     .cast_into()?;
     let from_dbt_profile: bool = connection

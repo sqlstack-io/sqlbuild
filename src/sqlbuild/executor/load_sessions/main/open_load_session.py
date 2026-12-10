@@ -23,4 +23,8 @@ def open_load_session(
     connection = adapter.connect(dict(connection_config))
     if adapter.adapter_name == SNOWFLAKE_ADAPTER:
         getattr(connection, "raw_connection", connection).autocommit(True)
-    return LoadSession(adapter=adapter, connection=connection)
+    return LoadSession(
+        adapter=adapter,
+        connection=connection,
+        connection_config=connection_config,
+    )

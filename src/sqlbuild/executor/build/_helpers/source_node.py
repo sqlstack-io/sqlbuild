@@ -23,6 +23,7 @@ from sqlbuild.executor.load.main._persist_result import persist_loader_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.node_results.classes.direct_store import DirectNodeResultStore
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
+from sqlbuild.executor.scheduling.classes.session_warehouses import with_session_warehouse
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 
@@ -89,6 +90,14 @@ def execute_build_source_node(
             schema_prepared=schema_prepared,
             project_relations=runtime.project_relations,
             loader_projects=runtime.loader_projects,
+            loader_connection_config=(
+                None
+                if runtime.loader_connection_config is None
+                else with_session_warehouse(
+                    connection_config=runtime.loader_connection_config,
+                    warehouse=runtime.node_warehouses.get(key),
+                )
+            ),
             on_rows_written=callbacks.on_rows_written,
         ),
         statement_recorder=StatementRecorder(),

@@ -31,6 +31,8 @@ from sqlbuild.executor.load.models import (
     LoadExecutionResult,
     LoadRuntimeParams,
 )
+from sqlbuild.executor.load_sessions.main._load_connection import load_connection
+from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._node_error_code import node_error_code
 from sqlbuild.provider.main.runtime import invoke_with_providers
@@ -51,7 +53,7 @@ def execute_source_load(
     source_ref_entries: Mapping[str, SourceEntry] | None = None,
     on_progress: Callable[[str], None] | None = None,
 ) -> LoadExecutionResult:
-    """Run one loader: SQLLoad loads a write strategy's rows; without one it writes its table."""
+    """Run one loader through its target's load connection; SQLLoad writes strategy rows."""
 
     warnings: list[str] = []
     result: LoadExecutionResult = _execute_source_load(
@@ -106,27 +108,80 @@ def _execute_source_load(
     resource_kind: ExecutionResourceKind = load_resource_kind(source_entry)
     phase: str = LOADER_WRITE_PHASE
     try:
-        if not runtime.schema_prepared:
-            adapter.ensure_schema(
-                connection=connection,
-                database=source_entry.database,
-                schema=source_entry.schema,
-                statement_recorder=statement_recorder,
-            )
-        phase = LOADER_READ_PHASE
-        context: LoaderRunState = build_loader_run_state(
-            source_entry=source_entry,
-            loader_function=loader_function,
+        with load_connection(
             adapter=adapter,
             connection_config=connection_config,
             connection=connection,
-            destination=LoaderDestination(relation=destination_relation, name=destination_name),
-            runtime=runtime,
-            statement_recorder=statement_recorder,
-            ref_bindings=ref_bindings,
-            on_progress=on_progress,
-        )
-        if source_entry.write_strategy is not None:
+            loader_connection_config=runtime.loader_connection_config,
+        ) as (connection_config, connection):
+            if not runtime.schema_prepared:
+                adapter.ensure_schema(
+                    connection=connection,
+                    database=source_entry.database,
+                    schema=source_entry.schema,
+                    statement_recorder=statement_recorder,
+                )
+            phase = LOADER_READ_PHASE
+            context: LoaderRunState = build_loader_run_state(
+                source_entry=source_entry,
+                loader_function=loader_function,
+                adapter=adapter,
+                connection_config=connection_config,
+                connection=connection,
+                destination=LoaderDestination(relation=destination_relation, name=destination_name),
+                runtime=runtime,
+                statement_recorder=statement_recorder,
+                ref_bindings=ref_bindings,
+                on_progress=on_progress,
+            )
+            if source_entry.write_strategy is not None:
+                phase = LOADER_WRITE_PHASE
+                return run_on_engine(
+                    source_entry=source_entry,
+                    loader_function=loader_function,
+                    adapter=adapter,
+                    connection_config=connection_config,
+                    runtime=runtime,
+                    sqlbuild=context,
+                )
+            cursor: dict[str, object] = self_managed_cursor_read(
+                source_entry=source_entry,
+                runtime=runtime,
+                adapter=adapter,
+                connection=connection,
+                statement_recorder=statement_recorder,
+            )
+            with (
+                CostContext.resource_scope(
+                    resource_type="loader", resource_name=loader_function.name, phase="load"
+                ),
+                OperationLifecycle(operation_kind="loader", operation_name="managed_source_load"),
+            ):
+                returned: object = invoke_with_providers(
+                    function=loader_function.function,
+                    context=LoaderContext.from_read(
+                        {
+                            "table": loader_function.name,
+                            "source": loader_function.name,
+                            "cursor": cursor,
+                            "is_reload": runtime.is_reload,
+                        },
+                        logger=context.logger,
+                        sqlbuild=context,
+                    ),
+                    providers=runtime.providers,
+                )
+            early_result: LoadExecutionResult | None = interpret_loader_return(
+                raw_rows=returned,
+                source_entry=source_entry,
+                loader_function=loader_function,
+                destination_relation=destination_relation,
+                resource_kind=resource_kind,
+                statement_recorder=statement_recorder,
+                start=start,
+            )
+            if early_result is not None:
+                return early_result
             phase = LOADER_WRITE_PHASE
             return run_on_engine(
                 source_entry=source_entry,
@@ -135,60 +190,21 @@ def _execute_source_load(
                 connection_config=connection_config,
                 runtime=runtime,
                 sqlbuild=context,
+                returned=returned,
             )
-        cursor: dict[str, object] = self_managed_cursor_read(
-            source_entry=source_entry,
-            runtime=runtime,
-            adapter=adapter,
-            connection=connection,
-            statement_recorder=statement_recorder,
-        )
-        with (
-            CostContext.resource_scope(
-                resource_type="loader", resource_name=loader_function.name, phase="load"
-            ),
-            OperationLifecycle(operation_kind="loader", operation_name="managed_source_load"),
-        ):
-            returned: object = invoke_with_providers(
-                function=loader_function.function,
-                context=LoaderContext.from_read(
-                    {
-                        "table": loader_function.name,
-                        "source": loader_function.name,
-                        "cursor": cursor,
-                        "is_reload": runtime.is_reload,
-                    },
-                    logger=context.logger,
-                    sqlbuild=context,
-                ),
-                providers=runtime.providers,
-            )
-        early_result: LoadExecutionResult | None = interpret_loader_return(
-            raw_rows=returned,
-            source_entry=source_entry,
-            loader_function=loader_function,
-            destination_relation=destination_relation,
-            resource_kind=resource_kind,
-            statement_recorder=statement_recorder,
-            start=start,
-        )
-        if early_result is not None:
-            return early_result
-        phase = LOADER_WRITE_PHASE
-        return run_on_engine(
-            source_entry=source_entry,
-            loader_function=loader_function,
-            adapter=adapter,
-            connection_config=connection_config,
-            runtime=runtime,
-            sqlbuild=context,
-            returned=returned,
-        )
     except (Exception, asyncio.CancelledError) as error:
+        reported: BaseException = (
+            privilege_failure(
+                error=error,
+                connection_config=connection_config,
+                table=destination_relation,
+            )
+            or error
+        )
         return failed_result(
             LoadExecutionResult,
             reason=f"Loader {phase} failed",
-            error=error,
+            error=reported,
             code=node_error_code(error),
             phase=phase,
             source_name=source_entry.name,

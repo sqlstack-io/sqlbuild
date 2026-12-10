@@ -150,6 +150,7 @@ class PythonNodeRuntime:
     vars: dict[str, object]
     is_reload: bool
     target_config: TargetSettings | None = None
+    loader_connection_config: dict[str, object] | None = None
     default_database: str | None = None
     default_schema: str | None = None
     relation_targets: dict[SqlResourceRef, str] | None = None

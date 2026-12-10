@@ -1,4 +1,4 @@
-//! The layers a target's writer or catalog connection merges from, read off the loaded config objects.
+//! The layers a target's connection for one role merges from, read off the loaded config objects.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
@@ -6,21 +6,23 @@ use sqlbuild_config::effective::models::ConnectionLayers;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::contracts::_helpers::effective_config::{Key, Pairs, Value, named, optional_key, pairs};
+use crate::contracts::models::ConnectionRole;
 
-/// The selected connection's layers, and whether they are the catalog's own (no writer layers).
+/// The role's connection layers and whether they are its own; an unset role is the writer.
 pub(crate) fn connection_layers<'py>(
     (project_config, local_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     target_config: &Bound<'py, PyAny>,
-    catalog: bool,
+    role: ConnectionRole,
 ) -> PyResult<(ConnectionLayers<Key<'py>, Value<'py>>, bool)> {
-    let catalog_name = if catalog && !target_config.is_none() {
-        optional_key(&native_field(target_config, "catalog_connection")?)?
-    } else {
-        None
+    let role_name = match role.field() {
+        Some(field) if !target_config.is_none() => {
+            optional_key(&native_field(target_config, field)?)?
+        }
+        _ => None,
     };
-    let independent = catalog_name.is_some();
+    let independent = role_name.is_some();
     let target: Option<(Option<Key<'py>>, Pairs<'py>)> = if independent {
-        Some((catalog_name, Vec::new()))
+        Some((role_name, Vec::new()))
     } else if target_config.is_none() {
         None
     } else {
@@ -41,7 +43,7 @@ pub(crate) fn connection_layers<'py>(
     ))
 }
 
-/// A config file's top-level `[connection]`, which a catalog's own connection leaves out.
+/// A config file's top-level `[connection]`, which a role's own connection leaves out.
 fn writer_layer<'py>(config: &Bound<'py, PyAny>, independent: bool) -> PyResult<Pairs<'py>> {
     if independent {
         return Ok(Vec::new());
