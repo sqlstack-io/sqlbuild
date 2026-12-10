@@ -3,6 +3,7 @@
 use crate::planner_changes::main::plan_reference_renames::plan_reference_renames;
 use crate::planner_migrations::_helpers::column::column_objects::config;
 use crate::planner_migrations::_helpers::column::column_objects::replace;
+use crate::planner_migrations::_helpers::discovery::discovery_models::discovery_models;
 use crate::planner_migrations::_helpers::discovery::model_discovery::discover_model_migrations;
 use crate::planner_migrations::_helpers::planning::planning_origin::require_same_database;
 use crate::planner_migrations::_helpers::planning::planning_origin::resolve_origin;
@@ -14,6 +15,7 @@ use crate::planner_migrations::models::ModelMigrationDiscovery;
 use crate::planner_migrations::models::ModelMigrationPlanning;
 use crate::planner_migrations::models::ModelMigrationRequest;
 use crate::planner_phases::main::inputs::runtime_field::runtime_field;
+use crate::planner_warehouse::constants::MIGRATE_FROM_CONFIG_KEY;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyString, PyTuple};
 use sqlbuild_analysis::planner_identity::constants::MODEL_RESOURCE;
@@ -29,17 +31,15 @@ use sqlbuild_python_front::model_config::main::config::config_node_of::config_no
 use sqlbuild_python_front::model_config::main::config::config_value::config_value;
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
-use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
 
-const MIGRATE_FROM_KEY: &str = "migrate_from";
 const MIGRATE_FORCE_KEY: &str = "migrate_force";
 
 fn declared<'py>(item: &Bound<'py, PyAny>) -> PyResult<Option<ModelMigrationRequest<'py>>> {
     let py = item.py();
     let values = model_values(item)?;
-    let origin = config_value(py, &values, MIGRATE_FROM_KEY)?;
+    let origin = config_value(py, &values, MIGRATE_FROM_CONFIG_KEY)?;
     if !origin.is_instance_of::<PyString>() {
         return Ok(None);
     }
@@ -88,11 +88,10 @@ pub(crate) fn discover<'py>(
     let runtime = phase.runtime.clone();
     let scope = phase.scope.clone();
     let snapshot = phase.snapshot.clone();
+    let (ordered, declaring, graph) = discovery_models(&runtime)?;
     let mut declared_requests: Vec<ModelMigrationRequest<'py>> = Vec::new();
-    for item in
-        compiled_models(&runtime_field(&runtime, |runtime| &runtime.project)?)?.try_iter()?
-    {
-        if let Some(request) = declared(&item?)? {
+    for item in &declaring {
+        if let Some(request) = declared(item)? {
             declared_requests.push(request);
         }
     }
@@ -111,16 +110,19 @@ pub(crate) fn discover<'py>(
             origin_model,
         });
     }
-    discover_model_migrations(DiscoveryRequest {
-        manual_requests: manual_migration_requests(&scope)?,
-        runtime,
-        scope,
-        snapshot,
-        declarations,
-        state: state.clone(),
-        project_schemas: schemas.clone(),
-        fingerprints: fingerprints.clone(),
-    })
+    discover_model_migrations(
+        DiscoveryRequest {
+            manual_requests: manual_migration_requests(&scope)?,
+            runtime,
+            scope,
+            snapshot,
+            declarations,
+            state: state.clone(),
+            project_schemas: schemas.clone(),
+            fingerprints: fingerprints.clone(),
+        },
+        (ordered, graph),
+    )
 }
 
 pub(crate) fn finish<'py>(
