@@ -387,7 +387,7 @@ def test_given_an_asset_reading_two_assets_when_building_then_their_outcomes_dec
     build: FailedUpstreamBuild = run_failed_upstream_build(
         tmp_path=tmp_path,
         files=asset_case_files("join"),
-        command=("--no-color", "build", "--select", "+asset:combined_feed"),
+        command=("--no-color", "build", "--concurrency", "1", "--select", "+asset:combined_feed"),
         env=test_case.env,
     )
 
