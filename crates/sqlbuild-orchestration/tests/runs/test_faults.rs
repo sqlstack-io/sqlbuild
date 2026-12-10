@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
@@ -168,10 +169,14 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                     .expect("successor reconciles the existing claim")
             );
             assert!(
-                !heartbeat_run(store, (input.run_id, claim.claim_id))
-                    .await
-                    .expect("workers remain alive through scheduler failover")
-                    .cancel_requested
+                !heartbeat_run(
+                    store,
+                    (input.run_id, claim.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("workers remain alive through scheduler failover")
+                .cancel_requested
             );
             close_test_store(fixture).await;
         });

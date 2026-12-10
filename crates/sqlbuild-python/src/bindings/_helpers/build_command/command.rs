@@ -222,7 +222,23 @@ fn run_within_limits(
             ("remediation", native_field(&limits, "remediation")?),
         ],
     )?;
-    let exit_code: i32 = within(&deadline, |_| run_with_providers(&context))?;
+    let exit_code: i32 = within(&deadline, |_| {
+        if let Some(worker) = &context.worker {
+            let enforced: bool = native_field(
+                &context.get("adapter")?,
+                "warehouse_enforces_build_deadline",
+            )?
+            .extract()?;
+            worker.record_warehouse_deadline(
+                py,
+                (
+                    native_field(&limits, "max_duration_seconds")?.extract()?,
+                    enforced,
+                ),
+            )?;
+        }
+        run_with_providers(&context)
+    })?;
     if context.worker.is_none() {
         let _ = request_location_sync(&context);
     }

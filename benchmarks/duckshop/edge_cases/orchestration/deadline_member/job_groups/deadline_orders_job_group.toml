@@ -1,0 +1,10 @@
+# The marts member starts by 02:00 London time the night after the 22:00 run, reading what staging has committed.
+# The schedule gives start_by its zone and starts in 2099, so no test run depends on the time of day.
+name = "deadline_orders_job_group"
+description = "Build staging, then marts by a deadline."
+jobs = ["marts_layer_job", "staging_layer_job"]
+schedule = { cron = "0 22 * * *", timezone = "Europe/London", starts_at = "2099-01-01T00:00:00Z" }
+
+[dependencies.marts_layer_job]
+on_failure = "run"
+start_by = "02:00"

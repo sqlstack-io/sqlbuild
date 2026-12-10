@@ -222,6 +222,7 @@ def test_given_a_reader_when_querying_then_pinned_settings_apply_unless_it_may_n
                     ("integration", "Nullable(String)"),
                     ("integration_job", "Nullable(String)"),
                     ("integration_run_id", "Nullable(String)"),
+                    ("integration_group_run_id", "Nullable(String)"),
                     ("integration_retry", "Nullable(Int64)"),
                 ),
                 (("sql_unavailable_reason", "Nullable(String)"),),

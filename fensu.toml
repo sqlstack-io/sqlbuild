@@ -1451,8 +1451,8 @@ paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_p
 reason = "Each person run read hands its own read (events of some types, statements up to a limit, ignored audit failures) to run_read, which finds the run and authorizes it in one read transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_root_failures.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
-reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its root failures, its lineage) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
+paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_member_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/read_person_lost_run_blocks.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_root_failures.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs"]
+reason = "Each person run listing hands its own read (the run's nodes, its member runs' nodes, its root failures, its lineage, its lost-run blocks) to person_run_read, which authorizes the run and reads in that transaction; only the delegating call shape is alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_check_evidence.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_run_statement_sql.rs"]
@@ -1968,6 +1968,7 @@ construction_required = [
     "Action=A permission is live only when a route requires it; role tables and classifiers do not count.",
 ]
 exceptions = [
+    "ConfirmedFrom::Ui=Serde builds it from the web UI's confirmation, which sends `ui`.",
     "InaccessibleReason=Wire enum that serde builds from Python scope records.",
     "RunReasonCode::Other=Serde builds it from a reason code a newer release wrote.",
     "ScopeDiagnosticCode=Wire enum that serde builds from Python scope diagnostics.",

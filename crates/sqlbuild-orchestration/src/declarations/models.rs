@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::runs::models::{RunCommand, RunWork};
+use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::sensors::models::{SensorDefinition, SensorResume};
 use crate::store::errors::ControlError;
 
@@ -280,6 +281,9 @@ pub struct JobGroupDefinition {
     /// Each member whose `[dependencies] on_failure` is not `partial`, with its policy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependency_failure: BTreeMap<String, DependencyFailure>,
+    /// Each member that starts by a deadline whether or not the members it runs after have ended; only members under `on_failure = "run"`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub start_by: BTreeMap<String, StartBy>,
     /// Whether every member runs the version the group run started on; otherwise each member runs the newest published version when it starts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pin_version: bool,
@@ -293,6 +297,56 @@ impl JobGroupDefinition {
             .get(member)
             .copied()
             .unwrap_or_default()
+    }
+
+    /// The first member whose `start_by` can't be honoured: it names no member, its member doesn't run regardless of failures, or its time or zone is not valid.
+    #[must_use]
+    pub fn unusable_start_by(&self) -> Option<&str> {
+        self.start_by
+            .iter()
+            .find(|(member, start_by)| {
+                !self.jobs.contains_key(*member)
+                    || self.member_dependency_failure(member) != DependencyFailure::Run
+                    || start_by.first_after(DateTime::UNIX_EPOCH).is_err()
+            })
+            .map(|(member, _)| member.as_str())
+    }
+
+    /// When `member` stops waiting for the members it runs after, in a group run a schedule or sensor started for `started_for`; `None` when it always waits, and an error when its `start_by` is no valid time and zone.
+    pub fn member_deadline(
+        &self,
+        member: &str,
+        started_for: DateTime<Utc>,
+    ) -> Result<Option<DateTime<Utc>>, ControlError> {
+        self.start_by
+            .get(member)
+            .map(|start_by| start_by.first_after(started_for))
+            .transpose()
+    }
+}
+
+/// The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StartBy {
+    /// The time of day, as `HH:MM`.
+    pub time: String,
+    /// The time zone the time is read in, such as `Europe/London`.
+    pub timezone: String,
+}
+
+impl StartBy {
+    /// The first moment after `start` that the clock in the zone reads this time, by the rule a cron schedule follows on a night the clocks change: a time that occurs twice counts the second time, and a time the clocks skip counts when they skip it; an error when the time or zone is not valid.
+    pub fn first_after(&self, start: DateTime<Utc>) -> Result<DateTime<Utc>, ControlError> {
+        let time = chrono::NaiveTime::parse_from_str(&self.time, "%H:%M").map_err(|error| {
+            ControlError::Invalid(format!("start_by time '{}': {error}", self.time))
+        })?;
+        let daily = Schedule::Cron {
+            expression: format!("{} {} * * *", time.minute(), time.hour()),
+            timezone: self.timezone.clone(),
+        };
+        next_schedule_time(&daily, start)?
+            .ok_or_else(|| ControlError::Invalid("a daily time has no next occurrence".into()))
     }
 }
 
@@ -498,6 +552,9 @@ pub struct JobMember {
     pub waits_for: BTreeSet<String>,
     /// Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member.
     pub reasons: Vec<WaitReason>,
+    /// When it starts whether or not the members it waits for have ended; `None` when it always waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_by: Option<StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]

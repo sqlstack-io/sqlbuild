@@ -2,14 +2,18 @@
 
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::runs::constants::{UNREPORTED_END_KEYS, WAREHOUSE_USER_KEY};
+use crate::lost_runs::models::Takeover;
+use crate::runs::constants::{
+    DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, UNREPORTED_END_KEYS, WAREHOUSE_DEADLINE_KEY,
+    WAREHOUSE_USER_KEY,
+};
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
-    Takeover,
 };
 use crate::runs::tests::claim_helpers::{node_finished, report};
 use crate::runs::tests::helpers::{request, snapshot};
@@ -19,7 +23,8 @@ use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ControlStore;
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// A migrated store with a published snapshot, the scheduler lease, and the location and snapshot.
 pub(crate) async fn setup(store: &ControlStore) -> (SchedulerLease, (Uuid, Uuid)) {
@@ -150,17 +155,36 @@ pub(crate) fn worker_cancelled(_: &RunClaim) -> (Vec<RunChange>, Vec<(&'static s
     (vec![cancelled()], Vec::new())
 }
 
-/// The takeover of `orders` from `lost`, by `owner`'s warehouse user and untagged statements; none without an owner.
-pub(crate) fn expected(lost: &RunClaim, owner: Option<(&str, u32)>) -> Vec<Takeover> {
-    owner
-        .map(|(user, untagged)| Takeover {
-            run_id: lost.request.run_id,
-            node_keys: BTreeSet::from(["orders".to_owned()]),
-            warehouse_user: Some(user.to_owned()),
-            untagged_statements: untagged,
-        })
-        .into_iter()
-        .collect()
+/// The takeover of `orders` from `lost`, by `owner`'s warehouse user and untagged statements, clearing the default `stale_claim_timeout` after `lost` ended; none without an owner.
+pub(crate) async fn expected(
+    store: &ControlStore,
+    lost: &RunClaim,
+    owner: Option<(&str, u32)>,
+) -> Vec<Takeover> {
+    let Some((user, untagged)) = owner else {
+        return Vec::new();
+    };
+    vec![Takeover {
+        run_id: lost.request.run_id,
+        node_keys: BTreeSet::from(["orders".to_owned()]),
+        warehouse_user: Some(user.to_owned()),
+        untagged_statements: untagged,
+        clears_at: ended_at(store, lost.request.run_id).await
+            + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+    }]
+}
+
+/// When the scheduler ended `run`.
+pub(crate) async fn ended_at(store: &ControlStore, run: Uuid) -> DateTime<Utc> {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Read).await.expect("begin"),
+        "SELECT ended_at FROM sqb_runs WHERE run_id=$1",
+        vec![Parameter::Id(run)],
+    )
+    .await
+    .expect("ended_at");
+    commit(transaction).await.expect("commit");
+    serde_json::from_value(rows[0]["ended_at"].clone()).expect("ended")
 }
 
 /// Another run builds each of `rebuilt` cleanly, after the first run ended.
@@ -186,4 +210,144 @@ pub(crate) async fn rebuild(
             report(store, &rebuild, change).await;
         }
     }
+}
+
+/// A run that fails `orders` with `R015`, as a worker does when the lost run that started it can't be confirmed stopped, and ends.
+pub(crate) async fn failed_for_lost_run(
+    store: &ControlStore,
+    (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
+) -> RunClaim {
+    let blocked = start_run(store, lease, &request(scope, 4, 0, &["orders"])).await;
+    let failed = RunChange::NodeFinished {
+        node_key: "orders".into(),
+        outcome: NodeOutcome::Failed,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: Some("R015".into()),
+        skipped_because_of: None,
+        error_message: Some("orders wasn't written: run 1 may still write it".into()),
+        phase: None,
+        action: None,
+        warnings: Vec::new(),
+        soft_skip: false,
+    };
+    for change in [
+        failed,
+        RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: "orders wasn't written".into(),
+            reason_code: Some(RunReasonCode::RunRefused),
+            exit_code: Some(1),
+        },
+    ] {
+        report(store, &blocked, change).await;
+    }
+    blocked
+}
+
+/// The run's worker reports that its warehouse stops every statement it sends at `at`; with no `at`, it reports nothing.
+pub(crate) async fn warehouse_deadline(
+    store: &ControlStore,
+    claim: &RunClaim,
+    at: Option<DateTime<Utc>>,
+) {
+    let reported: Vec<RunChangeRequest> = at
+        .map(|at| RunChangeRequest {
+            event_id: Uuid::new_v5(&claim.claim_id, WAREHOUSE_DEADLINE_KEY.as_bytes()),
+            run_id: claim.request.run_id,
+            claim_id: Some(claim.claim_id),
+            change: RunChange::WarehouseDeadline { at },
+        })
+        .into_iter()
+        .collect();
+    change_run_batch(
+        store,
+        (
+            RunAuthority::Worker {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id,
+            },
+            &reported,
+        ),
+        None,
+    )
+    .await
+    .expect("warehouse deadline");
+}
+
+/// The roles fixture's location with the takeover snapshot published, its support person viewing only, and the scheduler lease.
+pub(crate) async fn role_setup(
+    store: &ControlStore,
+) -> (
+    SchedulerLease,
+    (Uuid, Uuid),
+    crate::credentials::tests::test_types::RoleFixture,
+) {
+    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
+
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let mut input = snapshot(roles.location_id);
+    input.generation = 2;
+    input.documents.insert(
+        "roles".into(),
+        serde_json::json!({SUPPORT_ROLE: {
+            "description": "Answer order questions",
+            "grants": crate::runs::tests::retry_helpers::view_only(),
+        }}),
+    );
+    let published = publish_snapshot(store, &input).await.expect("snapshot");
+    let lease = acquire_lease(store, (Uuid::now_v7(), None))
+        .await
+        .expect("elect")
+        .expect("leader");
+    (lease, (roles.location_id, published.snapshot_id), roles)
+}
+
+/// Who confirmed `run`'s statements stopped, from where, and the nodes it cleared, read from the run's events; none when nobody did.
+pub(crate) async fn confirmation(
+    store: &ControlStore,
+    run: Uuid,
+) -> Option<(
+    String,
+    crate::lost_runs::models::ConfirmedFrom,
+    BTreeSet<String>,
+)> {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Read).await.expect("begin"),
+        "SELECT payload FROM recall_events WHERE invocation_id=$1 AND event_type=$2",
+        vec![
+            Parameter::Text(format!("scheduler/{run}")),
+            Parameter::Text("run_statements_confirmed_stopped".into()),
+        ],
+    )
+    .await
+    .expect("confirmation");
+    commit(transaction).await.expect("commit");
+    let stored: serde_json::Value = rows.first()?["payload"].clone();
+    let payload: serde_json::Value = stored
+        .as_str()
+        .map(|text| serde_json::from_str(text).expect("payload"))
+        .unwrap_or(stored);
+    let Some(RunChange::StatementsConfirmedStopped {
+        actor,
+        from,
+        node_keys,
+        ..
+    }) = RunChange::stored(&payload).expect("stored")
+    else {
+        return None;
+    };
+    Some((actor, from, node_keys))
+}
+
+/// The roles fixture's administrator.
+pub(crate) fn administrator(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+    crate::credentials::tests::role_helpers::credentials(&roles.administrator)
+}
+
+/// The roles fixture's person who may only view.
+pub(crate) fn viewer(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+    roles.member_id
 }

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::group_outcomes::models::JobGroupRootFailure;
+use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -457,10 +458,14 @@ fn given_a_running_member_a_person_cancels_when_its_dependents_react_then_each_p
 
             let mut launched = BTreeMap::new();
             for (job, claim) in claim_ready(store, &started).await {
-                let execution = run_execution(store, (claim.request.run_id, claim.claim_id))
-                    .await
-                    .expect("execution")
-                    .expect("claimed");
+                let execution = run_execution(
+                    store,
+                    (claim.request.run_id, claim.claim_id),
+                    StaleClaimTimeout::default(),
+                )
+                .await
+                .expect("execution")
+                .expect("claimed");
                 let skipped = crate::runs::tests::helpers::core_skips(store, &execution).await;
                 report(store, &claim, RunChange::Started).await;
                 for (node, cause) in &skipped {
