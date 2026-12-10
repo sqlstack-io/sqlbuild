@@ -1,6 +1,9 @@
 """A server whose control database can't be reached answers health, liveness and API errors with the real cause."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
@@ -9,6 +12,7 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     ServerOutageTestCase,
+    ServerPoolSizeTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
     control_database_row,
@@ -18,6 +22,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     outage_server,
     postgres_database,
     wait_for_health,
+    write_server_config,
 )
 
 DNS_REASON: str = "Can't reach the control database: control-db.invalid doesn't resolve (DNS)"
@@ -131,3 +136,53 @@ def test_given_a_control_database_that_comes_back_when_asked_then_health_recover
             "unknown api path": (404, "no such API endpoint"),
             "ready": True,
         }, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ServerPoolSizeTestCase(
+            description="a set pool size larger than the database allows",
+            database_connections=100_000,
+            expected_exit_code=1,
+            expected_message=(
+                "[server] database_connections is 100000, but the control database allows "
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_pool_size_the_control_database_cannot_give_when_the_server_starts_then_it_stops_naming_both(
+    test_case: ServerPoolSizeTestCase, tmp_path: Path
+) -> None:
+    configuration: Path = tmp_path / "server.toml"
+    write_server_config(
+        configuration, {"server": {"database_connections": test_case.database_connections}}
+    )
+    environment: dict[str, str] = os.environ.copy()
+    environment.pop("SQLBUILD_PLATFORM_WEBHOOK_URL", None)
+    environment.pop("SQLBUILD_SECURITY_AUDIT_WEBHOOK_URL", None)
+    environment["XDG_STATE_HOME"] = str(tmp_path / "state")
+    with postgres_database() as database:
+        environment["SQLBUILD_CONTROL_DATABASE_URL"] = database
+        started: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("sqb")),
+                "server",
+                "--config",
+                str(configuration),
+                "--port",
+                "0",
+                "--no-scheduler",
+            ],
+            cwd=tmp_path,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    assert (started.returncode, test_case.expected_message in started.stderr) == (
+        test_case.expected_exit_code,
+        True,
+    ), f"{test_case.description}: {started.stderr}"
