@@ -24,16 +24,17 @@ class LostRunStatements:
         self._target: str = target
 
     def user(self) -> str | None:
-        """The warehouse user the target connects as; `None` when adapter or warehouse can't say.
+        """The user the target connects as; `None` when the adapter can't say or can't connect."""
 
-        A warehouse that can't be opened here fails the build's own connection, which reports it.
-        """
-
+        config: dict[str, object] = self._config()
         try:
-            with self._connection() as connection:
-                return self._adapter._warehouse_user(connection=connection)
+            connection: Any = self._adapter.connect(config)
         except Exception:
             return None
+        try:
+            return self._adapter._warehouse_user(connection=connection)
+        finally:
+            self._adapter.close(connection)
 
     def cancel(self, *, run_id: str, principal: str | None, untagged_statements: int) -> str | None:
         """Why run `run_id`'s statements couldn't be confirmed stopped; `None` once they are."""
@@ -53,13 +54,15 @@ class LostRunStatements:
 
     @contextmanager
     def _connection(self) -> Iterator[Any]:
-        config: dict[str, object] = resolve_target_connection_config(
-            discovered_inputs=self._discovered_inputs,
-            project_dir=self._project_dir,
-            target_name=self._target,
-        )
-        connection: Any = self._adapter.connect(config)
+        connection: Any = self._adapter.connect(self._config())
         try:
             yield connection
         finally:
             self._adapter.close(connection)
+
+    def _config(self) -> dict[str, object]:
+        return resolve_target_connection_config(
+            discovered_inputs=self._discovered_inputs,
+            project_dir=self._project_dir,
+            target_name=self._target,
+        )

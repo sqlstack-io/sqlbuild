@@ -1636,6 +1636,12 @@ reason = "Each in-place column rename must re-read live columns immediately befo
 
 [[targets.python.rule_exceptions]]
 rule = "FFH005"
+path = "src/sqlbuild/adapter/contract/classes/lost_run_statements.py"
+symbols = ["LostRunStatements.user"]
+reason = "A warehouse this connection can't open also fails the build's own connection, which reports the real failure; without a recorded user, a later takeover of the run fails closed."
+
+[[targets.python.rule_exceptions]]
+rule = "FFH005"
 path = "src/sqlbuild/rule_engine/classes/module_state_monitor.py"
 symbols = ["ModuleStateMonitor._snapshot"]
 reason = "A failed shared snapshot only disables the shortcut; exact per-rule fingerprints then run and keep their own failure behavior, so no snapshot error may fail a Rules run."
