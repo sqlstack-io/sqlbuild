@@ -1500,3 +1500,38 @@ pub(crate) struct GrantedTakeoverTestCase {
     /// The takeover the heartbeat granting `orders` names: its warehouse user and untagged statements.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }
+
+/// A group whose seed member ends as `seed`, then whose wide member runs every one of its nodes `wide_runs` times: once after a seed that succeeded, never after one that failed, when the group skips it.
+pub(crate) struct GroupFinishCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The seed member's node outcome and run outcome.
+    pub(crate) seed: (NodeOutcome, RunOutcome),
+    pub(crate) wide_runs: usize,
+    pub(crate) expected_group: RunStatus,
+    /// The longest the scheduler may take to end the widest group.
+    pub(crate) expected_within: std::time::Duration,
+}
+
+/// What an ended group run stores of its nodes.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupFinishSummary {
+    pub(crate) status: RunStatus,
+    /// Each group node's status, by node.
+    pub(crate) statuses: Vec<(String, String)>,
+    pub(crate) counts: BTreeMap<String, i64>,
+    /// Whether each group node holds its member node's outcome, rows, error code and skip cause.
+    pub(crate) copies_members: bool,
+    /// The group nodes without a stored finish or an end time.
+    pub(crate) unfinished: usize,
+    /// The error text and phase the group's `wide_0001` node reads from its stored finish.
+    pub(crate) failure: (Option<String>, Option<String>),
+}
+
+/// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+pub(crate) struct GroupFinishRowsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+}
