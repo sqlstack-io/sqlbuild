@@ -4,6 +4,7 @@ pub mod ingest_catalog;
 pub mod ingest_column_migrations;
 pub mod ingest_consumption;
 pub mod ingest_fingerprints;
+pub mod ingest_history;
 pub mod ingest_janitor_events;
 pub mod ingest_microbatches;
 pub mod ingest_migrations;

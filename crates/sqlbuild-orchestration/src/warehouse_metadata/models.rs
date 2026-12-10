@@ -467,6 +467,38 @@ pub struct WarehouseWatermarkRead {
     pub kind: WarehouseHistoryKind,
 }
 
+/// A registered reader asks which record hashes the mirror of one state table holds, in hash order after `after`, so a reconcile uploads only records the server lacks.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseRecordHashRead {
+    pub session_id: Uuid,
+    pub generation: i64,
+    pub location: WarehouseStateLocation,
+    pub kind: WarehouseHistoryKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+
+/// One page of the record hashes a state table's mirror holds; `next` continues the read while more remain.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseRecordHashes {
+    pub hashes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+/// After a complete read of one state table, the hashes it no longer holds: the server removes those rows and any row of the table that still has no hash, which the read would have uploaded had it still been there.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WarehouseRecordRemoval {
+    pub session_id: Uuid,
+    pub generation: i64,
+    pub location: WarehouseStateLocation,
+    pub kind: WarehouseHistoryKind,
+    pub hashes: Vec<String>,
+}
+
 /// A registered reader asks whether a run ended since its last synchronization began.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

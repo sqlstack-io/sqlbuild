@@ -164,7 +164,9 @@ use crate::api::_helpers::resources::{
     changed_builds::report,
     warehouse_metadata::statistics_due,
     warehouse_metadata::sync_due,
-    warehouse_metadata::watermark
+    warehouse_metadata::watermark,
+    warehouse_metadata::record_hashes,
+    warehouse_metadata::record_removal
 ))]
 pub(crate) struct ControlApi;
 

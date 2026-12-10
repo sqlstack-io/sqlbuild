@@ -9,28 +9,17 @@ use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
 use crate::credentials::models::TokenIdentity;
 use crate::store::models::ControlStore;
-use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
-use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
-use crate::warehouse_metadata::main::ingest::ingest_column_migrations::ingest_column_migrations;
-use crate::warehouse_metadata::main::ingest::ingest_consumption::ingest_consumption;
-use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
-use crate::warehouse_metadata::main::ingest::ingest_janitor_events::ingest_janitor_events;
-use crate::warehouse_metadata::main::ingest::ingest_microbatches::ingest_microbatches;
-use crate::warehouse_metadata::main::ingest::ingest_migrations::ingest_migrations;
-use crate::warehouse_metadata::main::ingest::ingest_node_results::ingest_node_results;
-use crate::warehouse_metadata::main::ingest::ingest_observations::ingest_observations;
-use crate::warehouse_metadata::main::ingest::ingest_old_name_views::ingest_old_name_views;
-use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
-use crate::warehouse_metadata::main::ingest::ingest_source_freshness::ingest_source_freshness;
-use crate::warehouse_metadata::main::ingest::ingest_statistics::ingest_statistics;
+use crate::warehouse_metadata::main::ingest::ingest_history::ingest_history;
 use crate::warehouse_metadata::main::location_reads::read_preview_copy::read_preview_copy;
 use crate::warehouse_metadata::main::location_reads::read_statistics_due::read_statistics_due;
 use crate::warehouse_metadata::main::location_reads::read_sync_due::read_sync_due;
 use crate::warehouse_metadata::main::location_reads::read_watermark::read_watermark;
+use crate::warehouse_metadata::main::reconcile::read_record_hashes::read_record_hashes;
+use crate::warehouse_metadata::main::reconcile::remove_records::remove_records;
 use crate::warehouse_metadata::models::{
     MetadataBatch, PreviewCopy, PreviewCopyRead, StatisticsDueRead, StatisticsRead,
-    WarehouseHistoryKind, WarehouseSyncDue, WarehouseSyncDueRead, WarehouseSyncResponse,
-    WarehouseWatermarkRead,
+    WarehouseRecordHashRead, WarehouseRecordHashes, WarehouseRecordRemoval, WarehouseSyncDue,
+    WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
 };
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata", operation_id = "report_metadata",
@@ -46,26 +35,7 @@ pub(crate) async fn report(
 ) -> Result<Json<WarehouseSyncResponse>, ApiError> {
     require_location(&identity, location_id)?;
     let scope = (location_id, target.as_str());
-    let response = match batch.kind {
-        WarehouseHistoryKind::Fingerprints => ingest_fingerprints(&store, scope, &batch).await,
-        WarehouseHistoryKind::SourceFreshness => {
-            ingest_source_freshness(&store, scope, &batch).await
-        }
-        WarehouseHistoryKind::AuditResults => ingest_audit_results(&store, scope, &batch).await,
-        WarehouseHistoryKind::JanitorEvents => ingest_janitor_events(&store, scope, &batch).await,
-        WarehouseHistoryKind::Migrations => ingest_migrations(&store, scope, &batch).await,
-        WarehouseHistoryKind::OldNameViews => ingest_old_name_views(&store, scope, &batch).await,
-        WarehouseHistoryKind::Microbatches => ingest_microbatches(&store, scope, &batch).await,
-        WarehouseHistoryKind::ColumnMigrations => {
-            ingest_column_migrations(&store, scope, &batch).await
-        }
-        WarehouseHistoryKind::NodeResults => ingest_node_results(&store, scope, &batch).await,
-        WarehouseHistoryKind::Consumption => ingest_consumption(&store, scope, &batch).await,
-        WarehouseHistoryKind::Observations => ingest_observations(&store, scope, &batch).await,
-        WarehouseHistoryKind::ResourceCosts => ingest_resource_costs(&store, scope, &batch).await,
-        WarehouseHistoryKind::Catalog => ingest_catalog(&store, scope, &batch).await,
-        WarehouseHistoryKind::Statistics => ingest_statistics(&store, scope, &batch).await,
-    }?;
+    let response = ingest_history(&store, scope, &batch).await?;
     Ok(Json(response))
 }
 
@@ -139,5 +109,39 @@ pub(crate) async fn preview_copy(
     require_location(&identity, location_id)?;
     Ok(Json(
         read_preview_copy(&store, (location_id, &target), &request).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/record-hashes",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseRecordHashRead,
+    responses((status = 200, body = WarehouseRecordHashes), (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
+        (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
+pub(crate) async fn record_hashes(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Json(request): Json<WarehouseRecordHashRead>,
+) -> Result<Json<WarehouseRecordHashes>, ApiError> {
+    require_location(&identity, location_id)?;
+    Ok(Json(
+        read_record_hashes(&store, (location_id, &target), &request).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata/record-removal",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = WarehouseRecordRemoval,
+    responses((status = 200, body = WarehouseSyncResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
+        (status = 409, description = "Reader generation fenced")), security(("bearer" = [])))]
+pub(crate) async fn record_removal(
+    State(store): State<ControlStore>,
+    Extension(identity): Extension<TokenIdentity>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Json(request): Json<WarehouseRecordRemoval>,
+) -> Result<Json<WarehouseSyncResponse>, ApiError> {
+    require_location(&identity, location_id)?;
+    Ok(Json(
+        remove_records(&store, (location_id, &target), &request).await?,
     ))
 }

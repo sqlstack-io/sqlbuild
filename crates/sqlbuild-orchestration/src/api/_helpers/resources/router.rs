@@ -60,6 +60,14 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             post(warehouse_metadata::watermark),
         )
         .route(
+            "/api/locations/{location_id}/targets/{target}/metadata/record-hashes",
+            post(warehouse_metadata::record_hashes),
+        )
+        .route(
+            "/api/locations/{location_id}/targets/{target}/metadata/record-removal",
+            post(warehouse_metadata::record_removal),
+        )
+        .route(
             "/api/locations/{location_id}/targets/{target}/snapshots",
             get(snapshots::current).post(snapshots::publish),
         )

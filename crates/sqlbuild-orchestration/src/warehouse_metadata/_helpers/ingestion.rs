@@ -16,14 +16,21 @@ use crate::warehouse_metadata::models::{
 
 pub(crate) async fn begin_ingestion(
     store: &ControlStore,
+    scope: (Uuid, &str),
+    session: (Uuid, i64),
+) -> Result<ControlTransaction, ControlError> {
+    begin_fenced(store, scope, session, TransactionMode::Write).await
+}
+
+/// A transaction of `mode` for the location's registered reader of the current generation, which is fenced otherwise.
+pub(crate) async fn begin_fenced(
+    store: &ControlStore,
     (location_id, target): (Uuid, &str),
     (session_id, generation): (Uuid, i64),
+    mode: TransactionMode,
 ) -> Result<ControlTransaction, ControlError> {
-    let transaction = require_instance(
-        begin(store, TransactionMode::Write).await?,
-        (location_id, session_id, target),
-    )
-    .await?;
+    let transaction =
+        require_instance(begin(store, mode).await?, (location_id, session_id, target)).await?;
     let (transaction, rows) = query(
         transaction,
         "SELECT s.snapshot_id FROM sqb_current_snapshots c JOIN sqb_snapshots s ON s.snapshot_id=c.snapshot_id \
@@ -178,6 +185,21 @@ pub(crate) async fn commit_ingestion(
         applied,
         mirrored_records,
     })
+}
+
+/// Give a mirrored row from before record hashes the hash of the record its location just sent for the same source row, so the next reconcile finds it held; a row that has a hash keeps it, and its record is not rewritten.
+pub(crate) async fn fill_record_hash(
+    transaction: ControlTransaction,
+    table: &str,
+    (event_id, hash): (Uuid, &str),
+) -> Result<ControlTransaction, ControlError> {
+    let (transaction, _) = query(
+        transaction,
+        &format!("UPDATE {table} SET record_hash=$2 WHERE event_id=$1 AND record_hash IS NULL"),
+        vec![Parameter::Id(event_id), Parameter::Text(hash.into())],
+    )
+    .await?;
+    Ok(transaction)
 }
 
 /// Every record of a scan page must come from the scanned physical namespace.
