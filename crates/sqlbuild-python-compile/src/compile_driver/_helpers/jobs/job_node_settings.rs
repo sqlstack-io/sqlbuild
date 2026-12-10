@@ -179,7 +179,7 @@ fn unattached_audit_reads(
     Ok(reads)
 }
 
-fn strings(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+pub(crate) fn strings(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     value.try_iter()?.map(|item| item?.extract()).collect()
 }
 
