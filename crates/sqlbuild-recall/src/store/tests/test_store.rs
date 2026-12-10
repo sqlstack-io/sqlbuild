@@ -1,12 +1,16 @@
 use crate::records::main::invocation_row::invocation_row;
 use crate::records::models::{InvocationContext, OutputStream, RecallValue};
+use crate::schema::constants::RECALL_SCHEMA_VERSION;
 use crate::store::_helpers::truncation::truncation_note;
 use crate::store::errors::StoreErrorKind;
 use crate::store::main::chosen_invocation::chosen_invocation;
 use crate::store::main::describe_store::describe_store;
+use crate::store::main::ensure_sqlite_schema::ensure_sqlite_schema;
+use crate::store::main::open_sqlite_store::open_sqlite_store;
 use crate::store::main::query_store::query_store;
 use crate::store::main::read_output_transcript::read_output_transcript;
 use crate::store::main::resolve_invocation::resolve_invocation;
+use crate::store::models::OpenMode;
 use crate::store::tests::helpers::{
     NOW, chunk, envelope, error_kind, new_store, newer_schema_store, rows, shifted, write,
 };
@@ -16,7 +20,7 @@ use crate::store::tests::helpers::{
 };
 use crate::store::tests::test_types::{
     ChosenInvocationTestCase, NewerSchemaTestCase, QueryTestCase, ResolveInvocationTestCase,
-    TranscriptTestCase, TruncationNoteTestCase,
+    TranscriptTestCase, TruncationNoteTestCase, UpgradedViewTestCase,
 };
 #[cfg(unix)]
 use crate::store::tests::test_types::{LockedDirectoryTestCase, QuarantineTestCase};
@@ -305,4 +309,91 @@ fn given_an_ambiguous_prefix_when_chosen_then_the_message_lists_the_candidates()
             test_case.description
         );
     }
+}
+
+#[test]
+fn given_a_store_at_schema_7_when_ensured_then_the_invocations_view_reads_the_group_run() {
+    let (directory, store) = new_store();
+    write(
+        &store,
+        &[
+            invocation_row(
+                &envelope("member", &shifted(-20)),
+                &InvocationContext {
+                    external_context: Some(
+                        r#"{"integration":{"name":"sqlbuild","run_id":"r2","group_run_id":"g1","retry_number":2}}"#
+                            .to_owned(),
+                    ),
+                    ..InvocationContext::default()
+                },
+            ),
+            invocation_row(
+                &envelope("alone", &shifted(-10)),
+                &InvocationContext {
+                    external_context: Some(
+                        r#"{"integration":{"name":"sqlbuild","run_id":"r3"}}"#.to_owned(),
+                    ),
+                    ..InvocationContext::default()
+                },
+            ),
+        ],
+    );
+    store
+        .connection
+        .execute_batch(
+            "DELETE FROM recall_meta WHERE component = 'schema' AND key = 'schema_version'; \
+             DROP VIEW invocations; \
+             CREATE VIEW invocations AS SELECT invocation_id FROM recall_invocations",
+        )
+        .expect("the fixture SQL runs");
+    write(
+        &store,
+        &[crate::records::main::meta_row::meta_row(
+            &envelope("older", &shifted(-30)),
+            ("schema", "schema_version", "7"),
+            &shifted(-30),
+        )],
+    );
+    drop(store);
+    let path = directory.path().join("logs/recall.sqlite3");
+    let reopened = open_sqlite_store(&path, OpenMode::ReadWrite).expect("the store opens");
+    ensure_sqlite_schema(&reopened, &envelope("upgrade", NOW), NOW)
+        .expect("the schema can be ensured");
+    let test_cases = [
+        UpgradedViewTestCase {
+            description: "a group member's invocation names its group run and retry",
+            invocation_id: "member",
+            expected_row: vec![RecallValue::Text("g1".to_owned()), RecallValue::Integer(2)],
+        },
+        UpgradedViewTestCase {
+            description: "an invocation outside a group names neither",
+            invocation_id: "alone",
+            expected_row: vec![RecallValue::Null, RecallValue::Null],
+        },
+    ];
+
+    for test_case in test_cases {
+        assert_eq!(
+            rows(
+                &reopened,
+                &format!(
+                    "SELECT integration_group_run_id, integration_retry FROM invocations \
+                     WHERE invocation_id = '{}'",
+                    test_case.invocation_id
+                ),
+            ),
+            vec![test_case.expected_row],
+            "{}",
+            test_case.description
+        );
+    }
+    assert_eq!(
+        rows(
+            &reopened,
+            "SELECT MAX(CAST(value AS INTEGER)) FROM recall_meta \
+             WHERE component = 'schema' AND key = 'schema_version'",
+        ),
+        vec![vec![RecallValue::Integer(RECALL_SCHEMA_VERSION)]],
+        "the upgrade records this build's schema version"
+    );
 }

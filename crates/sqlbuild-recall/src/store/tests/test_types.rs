@@ -79,3 +79,10 @@ pub(crate) struct TruncationNoteTestCase {
     pub(crate) kept: (u64, u64),
     pub(crate) expected_note: &'static str,
 }
+
+/// One invocation of a store upgraded from schema 7, and its group run and retry as the recreated view reads them.
+pub(super) struct UpgradedViewTestCase {
+    pub(super) description: &'static str,
+    pub(super) invocation_id: &'static str,
+    pub(super) expected_row: Vec<RecallValue>,
+}
