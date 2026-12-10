@@ -53,13 +53,40 @@ fn given_reads_that_never_reach_the_warehouse_when_retrying_then_they_wait_at_mo
 
 #[test]
 fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_by_itself() {
-    let test_cases = [ServerRecoveryTestCase {
-        description: "the page and its health report fail twice, then the server answers",
-        statuses: &[503, 503, 503, 503],
-        attempts: 3,
-        expected_failing: vec![true, true, false],
-        expected_line: "Run history sync recovered after 0 min; 1 page caught up.\n",
-    }];
+    const BUSY: (u16, Option<&str>) = (503, Some("pool_exhausted"));
+    let test_cases = [
+        ServerRecoveryTestCase {
+            description: "the page and its health report fail twice, then the server answers",
+            answers: &[(503, None), (503, None), (503, None), (503, None)],
+            attempts: 3,
+            expected_attempts: vec![(30, true), (30, true), (0, false)],
+            expected_outcome: (
+                true,
+                Some("Run history sync recovered after 0 min; 1 page caught up.\n"),
+            ),
+        },
+        ServerRecoveryTestCase {
+            description: "a busy control database is waited out with the same page and never reported failing",
+            answers: &[BUSY, BUSY, BUSY],
+            attempts: 4,
+            expected_attempts: vec![(5, false), (10, false), (20, false), (0, false)],
+            expected_outcome: (true, None),
+        },
+        ServerRecoveryTestCase {
+            description: "a control database still busy after five waits fails the delivery as before",
+            answers: &[BUSY, BUSY, BUSY, BUSY, BUSY, BUSY],
+            attempts: 6,
+            expected_attempts: vec![
+                (5, false),
+                (10, false),
+                (20, false),
+                (40, false),
+                (60, false),
+                (30, true),
+            ],
+            expected_outcome: (false, None),
+        },
+    ];
     for test_case in test_cases {
         let directory = tempfile::tempdir().expect("temporary directory");
         let ((options, _), (_, poll), mut state) = published_location(directory.path(), false);
@@ -67,7 +94,7 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
             .enable_all()
             .build()
             .expect("runtime");
-        let (url, _) = runtime.block_on(answering_server(test_case.statuses));
+        let (url, _) = runtime.block_on(answering_server(test_case.answers));
         let client =
             connect_location_work((&url, "token"), options.location_id).expect("work client");
         state.pending = Some(LocationMetadataPage {
@@ -81,8 +108,7 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
             },
             next_source_after: None,
         });
-        let mut waits: Vec<u64> = Vec::new();
-        let mut failing: Vec<bool> = Vec::new();
+        let mut attempts: Vec<(u64, bool)> = Vec::new();
         for _ in 0..test_case.attempts {
             state = runtime
                 .block_on(deliver_metadata_page(
@@ -93,27 +119,30 @@ fn given_a_server_that_fails_then_answers_when_delivering_then_the_sync_resumes_
                 ))
                 .expect("no control error")
                 .expect("not stopped");
-            waits.push(
+            attempts.push((
                 state
                     .next_at
                     .saturating_duration_since(Instant::now())
-                    .as_secs(),
-            );
-            failing.push(state.streak.failing_since.is_some());
+                    .as_secs_f64()
+                    .ceil() as u64,
+                state.streak.failing_since.is_some(),
+            ));
             state.next_at = Instant::now();
         }
         assert_eq!(
             (
-                waits.iter().all(|wait| *wait <= 60),
-                failing,
-                state.pending.is_none(),
-                state.take_recovery_line(Utc::now()),
+                attempts,
+                (
+                    state.pending.is_none(),
+                    state.take_recovery_line(Utc::now())
+                ),
             ),
             (
-                true,
-                test_case.expected_failing,
-                true,
-                Some(test_case.expected_line.to_owned()),
+                test_case.expected_attempts,
+                (
+                    test_case.expected_outcome.0,
+                    test_case.expected_outcome.1.map(str::to_owned)
+                ),
             ),
             "{}",
             test_case.description
