@@ -28,6 +28,8 @@ class ItemPoolCapTestCase:
     meet: int
     expected_connections: int
     expected_most_at_once: int
+    plain: tuple[str, ...] = ()
+    concurrency: int = 1
 
 
 @dataclass(frozen=True)

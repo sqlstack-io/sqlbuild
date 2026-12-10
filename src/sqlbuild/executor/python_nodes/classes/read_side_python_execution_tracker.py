@@ -16,7 +16,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind, PythonNodeStatus, SkipMode
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
-from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set
+from sqlbuild.executor.python_nodes._helpers.discovered_items import pool_limits
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
@@ -58,16 +58,10 @@ class ReadSidePythonExecutionTracker:
         self._on_node_complete: Callable[[object], None] | None = on_node_complete
         self._on_asset_start: Callable[[str], None] | None = on_asset_start
         self._on_node_cancelled: Callable[[str], None] | None = on_node_cancelled
-        self._parallel: dict[str, tuple[str, int]] = {}
-        name: str
-        for name in selected_python_names:
-            selected: DiscoveredPythonNode = python_graph.nodes_by_name[name]
-            limited: tuple[str, int] | None = parallel_set(
-                discovered=None if selected.asset is None else selected.asset.discovered,
-                runtime=runtime,
-            )
-            if limited is not None:
-                self._parallel[name] = limited
+        self._parallel: dict[str, tuple[str, int]] = pool_limits(
+            nodes=(python_graph.nodes_by_name[name] for name in selected_python_names),
+            runtime=runtime,
+        )
         self._result_store: Any | None = (
             runtime.result_store
             if runtime.result_store is not None
@@ -124,7 +118,7 @@ class ReadSidePythonExecutionTracker:
         return tuple(finalized_results)
 
     def dispatch_ready_python_nodes(self) -> None:
-        """Run every ready node, items with `max_parallel` side by side, reporting each at once."""
+        """Run every ready node, those the pool may run side by side at once, reporting each."""
 
         progressed: bool = True
         while progressed:
@@ -151,6 +145,7 @@ class ReadSidePythonExecutionTracker:
 
     def _run_parallel_items(self) -> None:
         DiscoveredItemPool(
+            limits=self._parallel,
             runtime=self._runtime,
             run_state=self._run_state,
             verdicts=self._verdicts,
@@ -161,7 +156,7 @@ class ReadSidePythonExecutionTracker:
                 started=self._on_asset_start,
                 cancelled=self._on_node_cancelled,
             ),
-        ).run(thread_limit=sum(dict(self._parallel.values()).values()))
+        ).run()
 
     def _ready_items(self) -> tuple[ExecutablePythonNode, ...]:
         return tuple(

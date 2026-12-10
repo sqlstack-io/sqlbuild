@@ -1928,6 +1928,16 @@ class BlockedAssetBuild(NamedTuple):
 
 
 @dataclass(frozen=True)
+class PythonFanOutBuildTestCase:
+    """A root feeding independent sleeping assets, built at one `concurrency`."""
+
+    description: str
+    concurrency: int
+    expected_most_at_once: int
+    expected_fan_out_at_most_seconds: float
+
+
+@dataclass(frozen=True)
 class LiveLogBuildTestCase:
     description: str
     expected_live_line: str
