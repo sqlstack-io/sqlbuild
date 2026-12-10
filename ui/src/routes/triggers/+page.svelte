@@ -48,7 +48,7 @@
 			if (!matchesAny(kindSet, t.kind)) return false;
 			if (!matchesState(t)) return false;
 			const q = query.trim().toLowerCase();
-			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.description}`.toLowerCase().includes(q);
+			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.selection.join(' ')} ${t.description}`.toLowerCase().includes(q);
 		})
 	);
 
