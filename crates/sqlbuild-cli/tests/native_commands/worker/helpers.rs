@@ -444,6 +444,7 @@ pub(crate) fn launched_run(
         created: None,
         starts: 0,
         running: false,
+        inspect_down: false,
     }));
     let listener = runtime
         .block_on(async { tokio::net::UnixListener::bind(&socket).expect("container API socket") });
@@ -602,6 +603,34 @@ pub(crate) fn finish_while_cancel_ends_launch(harness: &LaunchHarness) {
     });
     let_inspects(harness, UNHELD);
     std::thread::sleep(Duration::from_secs(3));
+}
+
+/// While the container API can't inspect the worker container, the worker runs its whole run in the container a lost start answer started; the scheduler must keep watching that container once the API answers again, and the container then stops.
+pub(crate) fn finish_while_inspection_fails(harness: &LaunchHarness) {
+    let run = harness.run_id.to_string();
+    assert!(
+        wait_until(harness, |harness| retries(&harness.connection, &run) > 0),
+        "the launch never waited"
+    );
+    harness
+        .docker
+        .lock()
+        .expect("container API state")
+        .inspect_down = true;
+    play_worker(harness);
+    std::thread::sleep(Duration::from_secs(3));
+    let inspected: usize = {
+        let mut docker = harness.docker.lock().expect("container API state");
+        docker.inspect_down = false;
+        docker.inspects
+    };
+    assert!(
+        wait_until(harness, |harness| {
+            harness.docker.lock().expect("container API state").inspects > inspected
+        }),
+        "the scheduler stopped watching the running container of a run that ended while its launch waited"
+    );
+    harness.docker.lock().expect("container API state").running = false;
 }
 
 /// Wait until the scheduler has inspected the worker container `count` times.
@@ -808,17 +837,25 @@ async fn inspect_container(State(docker): State<Arc<Mutex<FakeDocker>>>) -> Resp
     let running = docker.running;
     let status: &str =
         ["created", "exited", "running"][usize::from(docker.starts > 0) + usize::from(running)];
-    docker.created.clone().map_or_else(
-        || StatusCode::NOT_FOUND.into_response(),
-        |created| {
-            axum::Json(json!({
-                "Config": {"Labels": created["Labels"]},
-                "Image": created["Image"],
-                "State": {"Running": running, "Status": status, "ExitCode": 0},
-            }))
-            .into_response()
-        },
-    )
+    docker
+        .created
+        .clone()
+        .filter(|_| !docker.inspect_down)
+        .map_or_else(
+            || {
+                [StatusCode::NOT_FOUND, StatusCode::SERVICE_UNAVAILABLE]
+                    [usize::from(docker.inspect_down)]
+                .into_response()
+            },
+            |created| {
+                axum::Json(json!({
+                    "Config": {"Labels": created["Labels"]},
+                    "Image": created["Image"],
+                    "State": {"Running": running, "Status": status, "ExitCode": 0},
+                }))
+                .into_response()
+            },
+        )
 }
 
 /// The next status `answers` holds for a request, or `otherwise` once it runs out.

@@ -14,7 +14,7 @@ use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use uuid::Uuid;
 
-use crate::workers::_helpers::supervisor::{publish, publish_end, terminal};
+use crate::workers::_helpers::supervisor::{publish, publish_end};
 use crate::workers::models::{
     ClaimedWorker, LaunchFailure, LaunchRetry, Relaunch, WorkerChild, WorkerExit, Workers,
 };
@@ -152,7 +152,7 @@ impl LaunchRetry {
 }
 
 impl Workers {
-    /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once. A run that started, or whose container runs or ran, goes to monitoring instead. Whether the run ended, so its worker is dropped.
+    /// Launch the waiting run at `index` once its back-off ends; a cancel ends it as cancelled at once unless its worker ended it first. A run that started or ended, or whose container runs or ran, goes to monitoring instead, which drops the worker only once it sees the container stopped, so a container a lost start answer started is never left unwatched. Whether the run ended, so its worker is dropped.
     pub(in crate::workers) async fn relaunch(
         &mut self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -172,15 +172,11 @@ impl Workers {
         let Some(WorkerChild::Docker(child)) = &worker.child else {
             return Ok(false);
         };
-        if (past_launch(state.status) && !terminal(state.status))
+        if past_launch(state.status)
             || matches!(child.try_wait().await, Ok(None | Some(WorkerExit::Code(_))))
         {
             worker.hand_over();
             return Ok(false);
-        }
-        if terminal(state.status) {
-            worker.relaunch = None;
-            return Ok(true);
         }
         if state.cancel_requested_at.is_some() {
             if let Err(error) = publish_end(
@@ -197,9 +193,12 @@ impl Workers {
                 ),
             )
             .await
-                && !refused_as(store, worker.claim.request.run_id, &error, terminal).await?
             {
-                return Err(error);
+                if !refused_as(store, worker.claim.request.run_id, &error, past_launch).await? {
+                    return Err(error);
+                }
+                worker.hand_over();
+                return Ok(false);
             }
             worker.relaunch = None;
             return Ok(true);

@@ -2,7 +2,8 @@
 
 use crate::worker::helpers::{
     UNHELD, cancel_waiting_launch, finish_before_start_answers, finish_launched_run,
-    finish_while_cancel_ends_launch, finish_while_launch_gives_up, launched_run, leave_launch,
+    finish_while_cancel_ends_launch, finish_while_inspection_fails, finish_while_launch_gives_up,
+    launched_run, leave_launch,
 };
 use crate::worker::test_types::LaunchRetryTestCase;
 
@@ -101,6 +102,17 @@ fn given_a_container_api_that_fails_when_a_run_launches_then_the_launch_waits_an
             retry: SLOW,
             drive: finish_while_cancel_ends_launch,
             expected_outcome: ("cancelled", Some("cancelled"), 1, 0, false),
+        },
+        LaunchRetryTestCase {
+            description: "a worker that runs its whole run in the container a lost start answer started, while the API can't inspect that container, leaves the run as it reported and stays watched until the container stops",
+            inspect: &[],
+            create: &[],
+            start: &[500],
+            prompt_starts: 9,
+            prompt_inspects: UNHELD,
+            retry: SLOW,
+            drive: finish_while_inspection_fails,
+            expected_outcome: ("success", None, 1, 1, false),
         },
     ];
     for test_case in test_cases {

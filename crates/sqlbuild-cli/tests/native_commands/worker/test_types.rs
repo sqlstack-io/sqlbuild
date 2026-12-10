@@ -43,6 +43,8 @@ pub(crate) struct FakeDocker {
     pub(crate) created: Option<serde_json::Value>,
     pub(crate) starts: usize,
     pub(crate) running: bool,
+    /// Inspects of the worker container answer 503 while set, as an API that can't observe it.
+    pub(crate) inspect_down: bool,
 }
 
 pub(crate) struct LaunchRetryTestCase {
