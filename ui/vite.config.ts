@@ -3,7 +3,23 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-const BITS_CORE = /\/node_modules\/(bits-ui\/dist\/(internal|bits\/utilities|bits\/menu)\/|@floating-ui\/|svelte-toolbelt\/|runed\/|tabbable\/|style-to-object\/|inline-style-parser\/)/;
+// The modules of bits-ui's shared layers, and the libraries they use, that every page loads through the layout's menus.
+const BITS_CORE = new RegExp(
+	'/node_modules/(' +
+		[
+			'bits-ui/dist/bits/utilities/(floating-layer|popper-layer|focus-scope|portal|config|dismissible-layer|escape-layer|text-selection-layer|is-using-keyboard|scroll-lock)/',
+			'bits-ui/dist/bits/menu/(utils|menu\\.svelte)\\.js',
+			'bits-ui/dist/internal/floating-svelte/',
+			'bits-ui/dist/internal/(attrs|kbd-constants|locale|get-directional-keys|is|roving-focus-group|animations-complete|presence-manager\\.svelte|noop|create-id|events|debounce|elements|dom|focus|tabbable|arrays|box-auto-reset\\.svelte|dom-typeahead\\.svelte|use-id|shared-state\\.svelte|body-scroll-lock\\.svelte)\\.js',
+			'@floating-ui/',
+			'svelte-toolbelt/',
+			'runed/',
+			'tabbable/',
+			'style-to-object/',
+			'inline-style-parser/'
+		].join('|') +
+		')'
+);
 
 // `SQB_SERVER_URL` proxies `/api` to a running `sqb server` during development.
 // The server only accepts browser sessions from its configured HTTPS origin, so
@@ -16,8 +32,8 @@ export default defineConfig(({ mode }) => {
 	const user = env.SQB_SERVER_USER;
 	return {
 		plugins: [tailwindcss(), sveltekit()],
-		// The layout's menus load bits-ui's shared layers on every page. Kept in one file, a page that uses only some
-		// of them, such as a dialog, doesn't split them into another file every page then loads.
+		// Kept in one file, a page that uses only some of the shared layers, such as a modal, doesn't split them into
+		// another file every page then loads. Only these modules: a wider match pulls what they reach onto every page.
 		build: { rollupOptions: { output: { manualChunks: (id: string) => (BITS_CORE.test(id) ? 'bits-ui' : undefined) } } },
 		test: { include: ['src/**/*.test.ts'], environment: 'node' },
 		server: target
