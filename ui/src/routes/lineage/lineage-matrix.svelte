@@ -43,10 +43,12 @@
 				<ChevronRightIcon size={13} class="sep" />
 				<span>{named(drill.row)} × {named(drill.col)}</span>
 			</nav>
-			<span class="faint">{plural(drill.cell.links.length, 'link')}</span>
+			<span class="faint">{plural(drill.cell.links.length, 'link')}. Rows: {named(drill.row)}, reading columns: {named(drill.col)}.</span>
+			<span class="faint key"><span class="dot-key">·</span> no link</span>
 			<Button variant="outline" size="bar" onclick={() => onshow(keysOf(drill!.cell))}>Show these on the graph</Button>
 		{:else}
 			<span class="faint">Rows read from columns. <span class="warn">⚠</span> above the diagonal is a loop.</span>
+			<span class="faint key"><span class="dot-key">·</span> no link</span>
 			{#each [...open].sort() as f (f)}
 				<span class="chip"><FolderOpenIcon size={12} />{folderLabel(f)}<button aria-label="Close {folderLabel(f)}" title="Close {folderLabel(f)}" onclick={() => close(f)}><XIcon size={12} /></button></span>
 			{/each}
@@ -56,7 +58,13 @@
 		<table>
 			<thead>
 				<tr>
-					<th class="corner"></th>
+					<th class="corner">
+						{#if drill}
+							<!-- Which folder is on each axis: its nodes read across, the nodes they read up the columns. -->
+							<span class="axis cols">{named(drill.col)} →</span>
+							<span class="axis rows">{named(drill.row)} ↓</span>
+						{/if}
+					</th>
 					{#each matrix.cols as col (col.id)}
 						<th class="col" title={col.folder ? `Open ${named(col)}` : `Open ${col.id} on the graph`}>
 							<button onclick={() => pick(col)}><span>{named(col)}</span></button>
@@ -113,6 +121,28 @@
 	}
 	.warn {
 		color: var(--sb-warning);
+	}
+	/* The dot's key stays on one line, apart from the sentence before it. */
+	.key {
+		white-space: nowrap;
+	}
+	.dot-key {
+		padding: 0 2px;
+		font-weight: 700;
+	}
+	th.corner {
+		vertical-align: bottom;
+	}
+	.axis {
+		display: block;
+		padding: 0 12px 6px;
+		color: var(--muted-foreground);
+		font-size: 11.5px;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	.axis.cols {
+		text-align: right;
 	}
 	.crumbs {
 		display: flex;

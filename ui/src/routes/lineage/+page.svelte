@@ -55,16 +55,33 @@
 	import { MULTI_SELECT_KEY, pickNode } from '$lib/selection/graph-pick';
 
 	let browserOpen = $state(false);
-	/** Graph or Matrix; `?view=matrix` opens on the matrix. */
-	let view = $state<'graph' | 'matrix'>(page.url.searchParams.get('view') === 'matrix' ? 'matrix' : 'graph');
+	/** Graph or Matrix, as the URL says: `?view=matrix` is the matrix. */
+	const viewOf = (url: URL) => (url.searchParams.get('view') === 'matrix' ? 'matrix' : 'graph');
+	let view = $state<'graph' | 'matrix'>(viewOf(page.url));
+	// Back, Forward and a shared link land on the view their URL names.
+	$effect(() => {
+		const linked = viewOf(page.url);
+		untrack(() => {
+			if (linked !== view) view = linked;
+		});
+	});
+	/** Switches the view, as a new history entry, so Back returns to the view before. */
+	async function setView(next: 'graph' | 'matrix') {
+		view = next;
+		if (viewOf(page.url) === next) return;
+		const url = new URL(page.url);
+		if (next === 'matrix') url.searchParams.set('view', 'matrix');
+		else url.searchParams.delete('view');
+		await goto(url, { noScroll: true, keepFocus: true });
+	}
 	/** The matrix's "Show these on the graph": the graph, selecting exactly those nodes. */
 	async function showOnGraph(keys: string[]) {
-		view = 'graph';
+		await setView('graph');
 		await setSelect(keys.map(shortName).join(' '));
 	}
 	/** A node picked in the matrix: the graph, with the node selected and its lineage lit. */
 	async function openOnGraph(key: string) {
-		view = 'graph';
+		await setView('graph');
 		await tick();
 		await revealNode(key);
 	}
@@ -696,7 +713,7 @@
 	details={{ open: inspectorOpen, toggle: details.toggle }}
 >
 	{#snippet start()}
-		<SegmentedFilter label="Lineage view" bind:value={view} options={[{ value: 'graph', label: 'Graph' }, { value: 'matrix', label: 'Matrix', title: 'Folder × folder dependency counts' }]} />
+		<SegmentedFilter label="Lineage view" value={view} onselect={setView} options={[{ value: 'graph', label: 'Graph' }, { value: 'matrix', label: 'Matrix', title: 'Folder × folder dependency counts' }]} />
 	{/snippet}
 	{#snippet middle()}
 		{#if selectionLabel}
@@ -709,9 +726,10 @@
 	{/snippet}
 	{#snippet end()}
 		<div class="status-summary">
-			{#each [['ok', 'var(--sb-success)', 'last build succeeded'], ['warn', 'var(--sb-warning)', 'last build warned'], ['stale', 'var(--sb-stale)', 'stale'], ['fail', 'var(--sb-error)', 'last build failed']] as [st, c, label] (st)}
+			<!-- Each count names what it counts; a node that needs building also counts by its last build. -->
+			{#each [['ok', 'var(--sb-success)', 'last build succeeded', 'succeeded'], ['warn', 'var(--sb-warning)', 'last build warned', 'warned'], ['stale', 'var(--sb-stale)', 'need building', 'need building'], ['fail', 'var(--sb-error)', 'last build failed', 'failed']] as [st, c, label, word] (st)}
 				{@const n = catalogNodes.filter((c) => (st === 'stale' ? !!c.stale?.length : cardStatus(c) === st)).length}
-				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}</span>{/if}
+				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}<span class="word">{word}</span></span>{/if}
 			{/each}
 		</div>
 	{/snippet}
@@ -891,6 +909,10 @@
 	.status-summary i {
 		width: 7px;
 		height: 7px;
+	}
+	.status-summary .word {
+		margin-left: 1px;
+		font-weight: 400;
 	}
 	.sb-flow :global(.svelte-flow__controls) {
 		box-shadow: none;
