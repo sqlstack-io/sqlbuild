@@ -412,6 +412,7 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         identity_status,
         source_diff,
         dependency_diff,
+        skip_reason: native_field(entry, "skip_reason")?.extract()?,
     })
 }
 

@@ -22,6 +22,8 @@ use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::warehouse_access::models::{KeptOutputs, SkipOrigin};
+use sqlbuild_python_front::declared_targets::main::off_target_nodes::off_target_nodes;
+use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -70,6 +72,8 @@ struct GraphParts {
     checks: Vec<(String, String)>,
     gates: Vec<(String, String, bool)>,
     any_of: Vec<String>,
+    /// The targets of each Python node that does not exist on the build's target, by name.
+    off_target: HashMap<String, Vec<String>>,
 }
 
 /// The one decision of whether each node of a build runs, given what its upstream nodes did.
@@ -83,15 +87,17 @@ pub(crate) struct BuildVerdicts {
     planned: HashSet<String>,
     /// The graph ids a Python node's result records to: a loader's source loads, else its own node.
     python_ids: HashMap<String, Vec<String>>,
+    /// The targets of each Python node that does not exist on the build's target, by name.
+    off_target: HashMap<String, Vec<String>>,
     /// What the nodes it keeps last produced: whether it stands, and where their skips started; a build that reads sources sets it.
     pub(crate) kept: KeptOutputs,
 }
 
 impl BuildVerdicts {
-    /// The verdicts over `plan`'s SQL nodes and, given `python`, its Python nodes and loader gates, holding also each node `upstream` names, so `seed` can record them.
+    /// The verdicts over `plan`'s SQL nodes and, given `python`, its Python nodes and loader gates on the build's target, holding also each node `upstream` names, so `seed` can record them.
     pub(crate) fn build(
         plan: &Bound<'_, PyAny>,
-        python: Option<(&Bound<'_, PyAny>, &LoaderGates)>,
+        python: Option<(&Bound<'_, PyAny>, &LoaderGates, Option<&str>)>,
         upstream: &[UpstreamOutcome],
     ) -> PyResult<Self> {
         let mut parts: GraphParts = GraphParts::default();
@@ -130,8 +136,8 @@ impl BuildVerdicts {
                 .push(source);
         }
         planned.retain(|id| !id.starts_with("source:") || loaded.contains(id));
-        if let Some((graph, loader_gates)) = python {
-            (python_ids, parts) = python_parts(graph, loader_gates, python_ids, parts)?;
+        if let Some((graph, loader_gates, target)) = python {
+            (python_ids, parts) = python_parts(graph, (loader_gates, target), python_ids, parts)?;
         }
         for entry in native_field(plan, "load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
@@ -148,11 +154,11 @@ impl BuildVerdicts {
         Ok(Self::from_parts(parts, (sql_ids, planned), python_ids))
     }
 
-    /// The verdicts over the Python graph `graph` alone.
-    pub(crate) fn python_only(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
+    /// The verdicts over the Python graph `graph` alone, on the target `target`.
+    pub(crate) fn python_only(graph: &Bound<'_, PyAny>, target: Option<&str>) -> PyResult<Self> {
         let (python_ids, parts) = python_parts(
             graph,
-            &LoaderGates::new(),
+            (&LoaderGates::new(), target),
             HashMap::new(),
             GraphParts::default(),
         )?;
@@ -181,6 +187,7 @@ impl BuildVerdicts {
             sql_ids,
             planned,
             python_ids,
+            off_target: parts.off_target,
             kept: KeptOutputs::default(),
         }
     }
@@ -350,7 +357,18 @@ impl BuildVerdicts {
     /// The verdicts over a Python graph alone, for a command that runs its nodes without a build plan.
     #[staticmethod]
     fn for_python(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
-        Self::python_only(graph)
+        Self::python_only(graph, None)
+    }
+
+    /// Why the Python node `name` does not run because it does not exist on the build's target, recording it as not run; `None` when it exists here.
+    fn off_target(&self, name: &str) -> PyResult<Option<String>> {
+        let Some(targets) = self.off_target.get(name) else {
+            return Ok(None);
+        };
+        for id in ids_of(&self.python_ids, name) {
+            self.record_id(&id, Outcome::NotRun)?;
+        }
+        Ok(Some(off_target_reason(targets)))
     }
 
     /// Record a Python node's or an ingress load's result as it completes.
@@ -437,13 +455,14 @@ impl BuildVerdicts {
     }
 }
 
-/// `parts` with the Python graph's nodes, their SQL and Python upstreams, and the loaders' gates.
+/// `parts` with the Python graph's nodes, their SQL and Python upstreams, the loaders' gates, and the nodes not on `target`.
 fn python_parts(
     graph: &Bound<'_, PyAny>,
-    loader_gates: &LoaderGates,
+    (loader_gates, target): (&LoaderGates, Option<&str>),
     mut python_ids: HashMap<String, Vec<String>>,
     mut parts: GraphParts,
 ) -> PyResult<(HashMap<String, Vec<String>>, GraphParts)> {
+    parts.off_target = off_target_nodes(graph, target)?;
     let mut sql_reads: Vec<(String, String)> = Vec::new();
     for node in native_field(graph, "nodes")?.try_iter()? {
         let node: Bound<'_, PyAny> = node?;

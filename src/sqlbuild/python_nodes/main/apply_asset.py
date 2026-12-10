@@ -42,10 +42,12 @@ def apply_asset(  # noqa: PLR0913
     column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild asset metadata to a Python function."""
 
     discovered_by: str | None = _discover_name(for_each)
+    declared: tuple[str, ...] = _declared_targets(for_each=for_each, targets=tuple(targets))
     normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
@@ -63,6 +65,7 @@ def apply_asset(  # noqa: PLR0913
             column_lineage=normalize_column_lineage(column_lineage),
             retry=retry,
             for_each=discovered_by,
+            targets=declared,
         )
         return attach_definition(
             function=inner,
@@ -82,3 +85,22 @@ def _discover_name(for_each: Callable[..., object] | None) -> str | None:
     if definition is None:
         raise PythonNodeDiscoveryError("for_each takes a function decorated with @discover")
     return definition.name
+
+
+def _declared_targets(
+    *, for_each: Callable[..., object] | None, targets: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The asset's targets: a `for_each` asset that names none exists only where its set does."""
+
+    definition: DiscoverDefinition | None = (
+        read_discover_definition(for_each) if for_each is not None else None
+    )
+    if definition is None or not definition.targets:
+        return targets
+    outside: list[str] = [name for name in targets if name not in definition.targets]
+    if outside:
+        raise PythonNodeDiscoveryError(
+            f"for_each set {definition.name} exists only on {', '.join(definition.targets)}, "
+            f"not on {', '.join(outside)}"
+        )
+    return targets or definition.targets

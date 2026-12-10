@@ -7,4 +7,5 @@ pub mod reject_invalid_loaders;
 pub mod reject_invalid_loads;
 pub mod reject_invalid_project_configuration;
 pub mod reject_unknown_job_warehouses;
+pub mod reject_unknown_targets;
 pub mod session_warehouse_support;

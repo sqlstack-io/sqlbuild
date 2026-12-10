@@ -1427,6 +1427,10 @@ paths = ["src/sqlbuild/executor/auditing/_helpers/result_projection.py", "src/sq
 reason = "The audit result publisher and the clone item runner each store their own keyword inputs and start empty result state; only the constructor shape is alike."
 
 [[dupes.allowlist]]
+paths = ["scripts/compiler_differential/classes/analysis_features.py", "scripts/compiler_differential/classes/discovery_features.py", "src/sqlbuild/executor/python_nodes/classes/discovered_item_pool.py"]
+reason = "The differential feature writers and the Python node pool each store their own keyword inputs and start empty state; only the constructor shape is alike."
+
+[[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/run/_helpers/execution/results.py", "src/sqlbuild/executor/run/_helpers/materializations/custom.py"]
 reason = "Both finish a lifecycle through write_fingerprint_or_failure; what remains alike is the success ModelExecutionResult, which a table builds with its row counts and a custom materialization without them."
 

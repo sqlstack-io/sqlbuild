@@ -971,6 +971,7 @@ const R_DISCOVERED_LOADER_FUNCTION: RecordSpec = RecordSpec {
         FieldSpec::new("description", FieldDefault::None),
         FieldSpec::new("connection", FieldDefault::None),
         FieldSpec::new("settings", FieldDefault::EmptyDict),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
         FieldSpec {
             name: "identity",
@@ -996,6 +997,7 @@ const R_DISCOVERED_ASSET_FUNCTION: RecordSpec = RecordSpec {
         FieldSpec::new("columns", FieldDefault::EmptyTuple),
         FieldSpec::new("column_lineage", FieldDefault::None),
         FieldSpec::new("retry", FieldDefault::None),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
         FieldSpec {
             name: "identity",
@@ -1016,6 +1018,7 @@ const R_DISCOVERED_DISCOVER_FUNCTION: RecordSpec = RecordSpec {
         FieldSpec::required("name"),
         FieldSpec::required("function"),
         FieldSpec::new("check_every_seconds", FieldDefault::None),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
     ],
 };
@@ -1036,6 +1039,7 @@ const R_DISCOVERED_CHECK_FUNCTION: RecordSpec = RecordSpec {
         FieldSpec::new("group", FieldDefault::None),
         FieldSpec::new("description", FieldDefault::None),
         FieldSpec::new("meta", FieldDefault::None),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
         FieldSpec {
             name: "identity",

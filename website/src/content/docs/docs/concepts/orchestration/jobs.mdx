@@ -51,7 +51,7 @@ cpus = 2
 | `description` | Yes | Shown on the job's page |
 | `select` | Yes (except janitor jobs) | Nodes the job builds or clones |
 | `exclude` | No | Nodes removed from `select` |
-| `targets` | No | Targets the job exists in (all targets when omitted) |
+| `targets` | No | Targets the job exists in (all targets when omitted); an unknown name fails compile with D017 |
 | `owner` | No | Shown on the job's page and in the job list |
 | `overlap` | No | `queue` (default) or `skip`; see [Overlap and retries](#overlap-and-retries) |
 | `pools` | No | Pool slots the job takes, such as `{ warehouse_heavy = 1 }`; see [Pools](/docs/concepts/concurrency#jobs-sharing-something-else-pools) |
