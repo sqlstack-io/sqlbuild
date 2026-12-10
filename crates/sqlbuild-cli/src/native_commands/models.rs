@@ -41,6 +41,7 @@ pub(crate) enum ControlAdmin {
         event_id: Uuid,
         run_id: Uuid,
         reason: String,
+        force: bool,
     },
     ChangeTrigger {
         event_id: Uuid,

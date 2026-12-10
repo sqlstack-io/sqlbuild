@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::runs::constants::{CANCEL_REQUESTED_EVENT, NODES_PER_STATEMENT};
+use crate::runs::constants::{
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_PER_STATEMENT,
+};
 use crate::runs::models::{RunChange, RunChangeRequest, RunRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -15,20 +17,23 @@ pub(crate) struct Cancellation {
     pub(crate) actor: String,
     pub(crate) name: Option<String>,
     pub(crate) reason: String,
+    /// Whether a person forced the cancel; the actor and reason are then the force's.
+    pub(crate) forced: bool,
 }
 
 impl Cancellation {
-    /// `cancelled by <name, else actor>: <reason>`.
+    /// `cancelled by <name, else actor>: <reason>`, `cancelled (forced) by …` once forced.
     pub(crate) fn by(&self) -> String {
         format!(
-            "cancelled by {}: {}",
+            "cancelled{} by {}: {}",
+            if self.forced { " (forced)" } else { "" },
             self.name.as_deref().unwrap_or(&self.actor),
             self.reason
         )
     }
 }
 
-/// The cancel request of each of `run_ids` that has one, by run; a run takes only its first.
+/// The cancel request of each of `run_ids` that has one, by run; a run takes only its first, or the first force of it.
 pub(crate) async fn cancellations(
     mut transaction: ControlTransaction,
     run_ids: &[Uuid],
@@ -37,16 +42,18 @@ pub(crate) async fn cancellations(
         .iter()
         .map(|run_id| format!("scheduler/{run_id}"))
         .collect();
-    let mut requested: BTreeMap<Uuid, (String, String)> = BTreeMap::new();
+    let mut requested: BTreeMap<Uuid, (String, String, bool)> = BTreeMap::new();
     for chunk in invocations.chunks(NODES_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({}) ORDER BY storage_id",
-                Parameter::placeholders(2..=chunk.len() + 1)
+                "SELECT payload FROM recall_events WHERE event_type IN ($1, $2) AND invocation_id IN ({}) ORDER BY storage_id",
+                Parameter::placeholders(3..=chunk.len() + 2)
             ),
-            std::iter::once(Parameter::Text(CANCEL_REQUESTED_EVENT.into()))
+            [CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT]
+                .map(|event| Parameter::Text(event.into()))
+                .into_iter()
                 .chain(chunk.iter().cloned().map(Parameter::Text))
                 .collect(),
         )
@@ -59,13 +66,24 @@ pub(crate) async fn cancellations(
             };
             let request: RunChangeRequest = serde_json::from_value(payload["change"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            if let RunChange::CancelRequested { actor, reason } = request.change {
-                requested.entry(request.run_id).or_insert((actor, reason));
+            match request.change {
+                RunChange::CancelRequested { actor, reason } => {
+                    requested
+                        .entry(request.run_id)
+                        .or_insert((actor, reason, false));
+                }
+                RunChange::ForceCancelRequested { actor, reason } => {
+                    let earlier = requested.get(&request.run_id);
+                    if !earlier.is_some_and(|(_, _, forced)| *forced) {
+                        requested.insert(request.run_id, (actor, reason, true));
+                    }
+                }
+                _ => {}
             }
         }
     }
     let mut people: BTreeSet<Uuid> = BTreeSet::new();
-    for (actor, _) in requested.values() {
+    for (actor, _, _) in requested.values() {
         if let Some(principal) = actor.strip_prefix("principal:") {
             people.insert(principal.parse().map_err(|error: uuid::Error| {
                 ControlError::Invalid(format!("cancel actor {actor} is not a principal: {error}"))
@@ -95,7 +113,7 @@ pub(crate) async fn cancellations(
     }
     let found: BTreeMap<Uuid, Cancellation> = requested
         .into_iter()
-        .map(|(run_id, (actor, reason))| {
+        .map(|(run_id, (actor, reason, forced))| {
             let name = names.get(&actor).cloned();
             (
                 run_id,
@@ -103,6 +121,7 @@ pub(crate) async fn cancellations(
                     actor,
                     name,
                     reason,
+                    forced,
                 },
             )
         })
@@ -129,6 +148,7 @@ pub(crate) async fn with_cancellations(
             run.cancelled_by = Some(cancellation.actor);
             run.canceller_name = cancellation.name;
             run.cancel_reason = Some(cancellation.reason);
+            run.cancel_forced = cancellation.forced;
         }
     }
     Ok(transaction)

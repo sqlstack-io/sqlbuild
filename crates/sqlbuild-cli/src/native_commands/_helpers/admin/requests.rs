@@ -77,14 +77,17 @@ pub(crate) async fn request_cancellation(
     store: &ControlStore,
     context: &AuditContext,
     (event_id, run_id, reason): (Uuid, Uuid, String),
+    force: bool,
 ) -> Result<AdminDone, ControlError> {
+    let actor: String = context.actor.clone();
     let request = RunChangeRequest {
         event_id,
         run_id,
         claim_id: None,
-        change: RunChange::CancelRequested {
-            actor: context.actor.clone(),
-            reason,
+        change: if force {
+            RunChange::ForceCancelRequested { actor, reason }
+        } else {
+            RunChange::CancelRequested { actor, reason }
         },
     };
     Ok(AdminDone::CancelRequested {

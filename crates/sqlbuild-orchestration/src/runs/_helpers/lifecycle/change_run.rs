@@ -57,9 +57,12 @@ pub(crate) async fn change_run_in(
         _ => origin,
     };
     let mut transaction = publish_change(transaction, (request, &state), origin).await?;
-    if let (RunAuthority::Operator(context), RunChange::CancelRequested { reason, .. }) =
-        (authority, &request.change)
+    if let (
+        RunAuthority::Operator(context),
+        RunChange::CancelRequested { reason, .. } | RunChange::ForceCancelRequested { reason, .. },
+    ) = (authority, &request.change)
     {
+        let forced: bool = matches!(request.change, RunChange::ForceCancelRequested { .. });
         let mut rows;
         (transaction, rows) = query(
             transaction,
@@ -71,11 +74,18 @@ pub(crate) async fn change_run_in(
         transaction = append_audit(
             transaction,
             context,
-            (request.event_id, "run.cancel_requested"),
+            (
+                request.event_id,
+                if forced {
+                    "run.force_cancel_requested"
+                } else {
+                    "run.cancel_requested"
+                },
+            ),
             (
                 json!({"location_id": after["location_id"], "target": after["target"], "run_id": request.run_id}),
                 json!({"status": state.status, "cancel_requested_at": state.cancel_requested_at}),
-                json!({"status": after["status"], "cancel_requested_at": after["cancel_requested_at"], "reason": reason}),
+                json!({"status": after["status"], "cancel_requested_at": after["cancel_requested_at"], "forced": forced, "reason": reason}),
             ),
         )
         .await?;

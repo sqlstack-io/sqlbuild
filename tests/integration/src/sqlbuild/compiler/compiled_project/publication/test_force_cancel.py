@@ -122,7 +122,12 @@ def claims(run: StubbornRun) -> list[tuple[Any, ...]]:
         ForceCancelTestCase(
             "a forced cancel kills a worker that ignores the cancel, then releases its claims",
             expected_force_response=(200, {"applied": True}),
-            expected_end=[("cancelled", f"cancelled (forced) by orders-admin: {FORCE_REASON}")],
+            expected_end=[
+                (
+                    "cancelled",
+                    "the cancel was forced, so the worker was killed without waiting for it to stop",
+                )
+            ],
         ),
     ],
     ids=lambda case: case.description,
