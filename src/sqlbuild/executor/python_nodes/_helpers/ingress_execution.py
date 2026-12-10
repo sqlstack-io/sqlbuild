@@ -31,7 +31,7 @@ from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult, LoadRuntimeParams
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
-from sqlbuild.executor.python_nodes._helpers.discovered_items import parallel_set, shares_warehouse
+from sqlbuild.executor.python_nodes._helpers.discovered_items import pool_limits, shares_warehouse
 from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
     try_write_python_node_identity_fingerprint,
 )
@@ -203,18 +203,11 @@ def _item_concurrency(
         Callable[..., LifecycleNodeResult],
     ],
 ) -> LifecycleConcurrency | None:
-    """How ingress runs discovered items and loaders beside each other; `None` when none may."""
+    """How ingress runs Python nodes and loaders beside each other; `None` when none may."""
 
-    parallel: dict[str, tuple[str, int]] = {}
-    lifecycle_node: LifecycleExecutionNode
-    for lifecycle_node in nodes:
-        discovered_node: DiscoveredPythonNode = python_graph.nodes_by_name[lifecycle_node.name]
-        limited: tuple[str, int] | None = parallel_set(
-            discovered=None if discovered_node.asset is None else discovered_node.asset.discovered,
-            runtime=runtime,
-        )
-        if limited is not None:
-            parallel[lifecycle_node.name] = limited
+    parallel: dict[str, tuple[str, int]] = pool_limits(
+        nodes=(python_graph.nodes_by_name[node.name] for node in nodes), runtime=runtime
+    )
     loader_runtime, execute = loaders
     loader_names: frozenset[str] = (
         frozenset(
@@ -250,6 +243,7 @@ def _item_concurrency(
             )
 
         DiscoveredItemPool(
+            limits=parallel,
             runtime=runtime,
             run_state=run_state,
             verdicts=results.verdicts,
@@ -265,7 +259,7 @@ def _item_concurrency(
                 started=callbacks.on_asset_start,
                 cancelled=callbacks.on_node_cancelled,
             ),
-        ).run(thread_limit=sum(dict(parallel.values()).values()))
+        ).run()
 
     def run_ready(progress: LifecycleProgress) -> None:
         if progress.ready[0] in loader_names:
