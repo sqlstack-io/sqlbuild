@@ -280,6 +280,23 @@ GROUP_PROJECT_FILES: dict[str, str] = {
     ),
 }
 
+SOURCED_GROUP_FILES: dict[str, str] = {
+    "sql/sources/raw.yml": (
+        "sources:\n  - name: raw_orders_table\n    description: Raw orders as loaded.\n"
+        "    table: raw_orders\n    columns:\n      - name: id\n        type: INTEGER\n"
+    ),
+    "sql/models/sourced_orders.sql": (
+        "MODEL (description 'Orders from the source.', materialized table);\n"
+        'SELECT id FROM __source("raw_orders_table")\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders and the band function."\n'
+        'select = "kind:function orders sourced_orders"\n[settings]\nwarehouse = "ORDERS_WH"\n'
+    ),
+}
+"""A source over the built seed table, read by a model the orders job adds, so its plan checks
+source bindings."""
+
 UNBUILT_GROUP_FILES: dict[str, str] = {
     "sql/models/late_orders.sql": (
         "MODEL (description 'Orders that arrived late.', materialized table);\n"

@@ -30,6 +30,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     JOB_PROJECT_FILES,
     LOADER_PROJECT_FILES,
     REPORTS_PROJECT_FILES,
+    SOURCED_GROUP_FILES,
     STAGED_CUSTOMERS_FILES,
     UNBUILT_GROUP_FILES,
     WAREHOUSE_HOOK,
@@ -415,6 +416,11 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
     assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run
 
 
+SHARED_ONCE: dict[str, int] = {"migration_discoveries": 1, "project_shape_builds": 0}
+"""A group plan's shared work when its members plan: one migration discovery, and no source, so no
+shapes to build."""
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -432,6 +438,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_member_errors=[None, None, None, None],
             project_jobs=4,
             expected_gate_builds=1,
+            expected_shared_work=SHARED_ONCE,
         ),
         GroupPreviewTestCase(
             description="a narrowed group previews only the members the narrowing keeps",
@@ -442,6 +449,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_member_errors=[None],
             project_jobs=4,
             expected_gate_builds=1,
+            expected_shared_work=SHARED_ONCE,
         ),
         GroupPreviewTestCase(
             description="a later stage counts what the member it waits for builds first",
@@ -455,6 +463,7 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_member_errors=[None, None],
             project_jobs=5,
             expected_gate_builds=1,
+            expected_shared_work=SHARED_ONCE,
         ),
         GroupPreviewTestCase(
             description="a later stage whose builder is narrowed away still misses it",
@@ -465,6 +474,23 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
             expected_member_errors=["S301"],
             project_jobs=5,
             expected_gate_builds=0,
+            expected_shared_work=dict.fromkeys(SHARED_ONCE, 0),
+        ),
+        GroupPreviewTestCase(
+            description="members checking source bindings build the project's shapes once",
+            command=("build", "--select", "job_group:nightly_job_group"),
+            unbuilt=SOURCED_GROUP_FILES,
+            expected_cli_error="S027",
+            expected_members=[
+                ("seeds_job", 0, ["raw_orders"], None),
+                ("orders_job", 1, ["orders", "sourced_orders"], "ORDERS_WH"),
+                ("refunds_job", 1, ["refunds"], "REFUNDS_WH"),
+                ("reports_job", 2, ["order_summary"], None),
+            ],
+            expected_member_errors=[None, None, None, None],
+            project_jobs=4,
+            expected_gate_builds=1,
+            expected_shared_work={**SHARED_ONCE, "project_shape_builds": 1},
         ),
     ],
     ids=lambda case: case.description,
@@ -497,6 +523,11 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
     assert resolutions <= test_case.project_jobs + len(work), work
     assert (resolutions > 0) == (test_case.expected_gate_builds > 0), work
     assert gate_builds == test_case.expected_gate_builds, work
+    shared: dict[str, int] = dict.fromkeys(test_case.expected_shared_work, 0)
+    for counts in work:
+        for name in shared:
+            shared[name] += counts.get(name, 0)
+    assert shared == test_case.expected_shared_work, work
 
 
 TWO_GROUP_FILES: dict[str, str] = {
