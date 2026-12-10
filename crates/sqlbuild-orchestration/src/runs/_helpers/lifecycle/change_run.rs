@@ -52,14 +52,32 @@ pub(crate) async fn change_run_in(
         validate_change(&state, request)?;
         transaction = check_finish(transaction, request).await?;
     }
+    if matches!(request.change, RunChange::ForceCancelRequested { .. }) {
+        let group;
+        (transaction, group) = query(
+            transaction,
+            "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
+            vec![Parameter::Id(request.run_id)],
+        )
+        .await?;
+        if !group.is_empty() {
+            return Err(ControlError::Invalid(
+                "a job group run has no worker to force; force the cancel of a member instead"
+                    .into(),
+            ));
+        }
+    }
     let origin = match authority {
         RunAuthority::Scheduler(lease) => lease.origin.as_deref().or(origin),
         _ => origin,
     };
     let mut transaction = publish_change(transaction, (request, &state), origin).await?;
-    if let (RunAuthority::Operator(context), RunChange::CancelRequested { reason, .. }) =
-        (authority, &request.change)
+    if let (
+        RunAuthority::Operator(context),
+        RunChange::CancelRequested { reason, .. } | RunChange::ForceCancelRequested { reason, .. },
+    ) = (authority, &request.change)
     {
+        let forced: bool = matches!(request.change, RunChange::ForceCancelRequested { .. });
         let mut rows;
         (transaction, rows) = query(
             transaction,
@@ -71,11 +89,18 @@ pub(crate) async fn change_run_in(
         transaction = append_audit(
             transaction,
             context,
-            (request.event_id, "run.cancel_requested"),
+            (
+                request.event_id,
+                if forced {
+                    "run.force_cancel_requested"
+                } else {
+                    "run.cancel_requested"
+                },
+            ),
             (
                 json!({"location_id": after["location_id"], "target": after["target"], "run_id": request.run_id}),
                 json!({"status": state.status, "cancel_requested_at": state.cancel_requested_at}),
-                json!({"status": after["status"], "cancel_requested_at": after["cancel_requested_at"], "reason": reason}),
+                json!({"status": after["status"], "cancel_requested_at": after["cancel_requested_at"], "forced": forced, "reason": reason}),
             ),
         )
         .await?;

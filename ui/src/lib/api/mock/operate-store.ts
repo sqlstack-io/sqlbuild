@@ -248,12 +248,11 @@ export class MockOperate {
 		const rows: RunRow[] = page.map(({ rec, view }) => {
 			const nodes = this.#nodesOf(rec, now);
 			const done = nodes.filter((n) => n.status !== 'pending' && n.status !== 'running').length;
-			const cancel = rec.script.cancel;
 			return {
 				run: view,
 				progress: { done, total: nodes.length },
 				waits: view.status === 'queued' ? (waits.get(view.id) ?? []) : [],
-				cancelRequestedAt: cancel && !cancel.terminatedAt ? cancel.requestedAt : null,
+				cancelRequestedAt: view.cancelRequestedAt,
 				rerunFromFailureCount: nodes.filter(unfinished).length
 			};
 		});
@@ -765,6 +764,39 @@ export class MockOperate {
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
 
+	/**
+	 * As the server: a person's cancel of a job of a group run under way, its latest attempt. A queued one ends at once;
+	 * a running one stops as a run does. `force`, only while that cancel is under way, stops its worker at once.
+	 */
+	cancelGroupMember(scope: Scope, groupRunId: string, jobKey: string, force: boolean): Promise<void> {
+		this.#need('run.cancel');
+		const group = this.#require(groupRunId);
+		const member = this.#children(group)
+			.filter((c) => c.run.jobKey === jobKey)
+			.reduce<RunRecord | null>((a, b) => (!a || (b.run.memberAttempt ?? 1) > (a.run.memberAttempt ?? 1) ? b : a), null);
+		if (!member) throw new ApiError(`${jobKey} is not a member of this job group run`, 400);
+		if (isTerminal(member.run.status)) throw new ApiError(`${jobKey} already ended ${member.run.status}; only a queued or running member can be cancelled`, 400);
+		const now = Date.now();
+		const cancel = member.script.cancel;
+		if (force) {
+			if (!cancel) throw new ApiError('only a run being cancelled can be forced; cancel it first', 400);
+			cancel.sigkillAt = cancel.terminatedAt = new Date(now).toISOString();
+			cancel.exitCode = 137;
+			member.run.cancelForced = true;
+			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
+		} else if (!cancel) {
+			const requestedAt = new Date(now).toISOString();
+			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			if (!member.run.startedAt) {
+				member.script.cancel.terminatedAt = requestedAt;
+				this.#finish(member, now, 'cancelled', `Cancelled by ${this.#ctx.user().displayName} before it started`);
+			}
+		}
+		this.#emit(member);
+		this.#emit(group);
+		return this.#ctx.reply(undefined);
+	}
+
 	launchJob(scope: Scope, key: string, options: JobLaunchOptions & { fullRefresh?: boolean } = {}): Promise<Run> {
 		this.#need('job.run');
 		const job = jobDef(key);
@@ -1046,6 +1078,7 @@ export class MockOperate {
 		run.nodeCounts = countNodes(nodes);
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
+		run.cancelRequestedAt = rec.script.cancel && !rec.script.cancel.terminatedAt ? rec.script.cancel.requestedAt : null;
 		run.cost = null;
 		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
 			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
@@ -1269,6 +1302,8 @@ export class MockOperate {
 				origin: spec.origin,
 				status: 'queued',
 				statusReason: null,
+				cancelRequestedAt: null,
+				cancelForced: false,
 				failure: null,
 				jobKey: spec.jobKey,
 				parentRunId: spec.parent ?? null,

@@ -36,6 +36,7 @@ pub(super) fn worker_leading(group: u32) -> ClaimedWorker {
         exit: None,
         launch_failure: None,
         recovered: false,
+        forced: false,
         group: Some(group),
     }
 }

@@ -234,6 +234,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                             run_id: source_id,
                             event_id: Uuid::now_v7(),
                             reason: "Stop before worker launch".into(),
+                            force: false,
                         };
                         let can_cancel = test_case.role != BuiltinRole::Viewer;
                         for expected in [true, false] {
@@ -329,6 +330,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                             run_id: adhoc.run_id,
                             event_id: Uuid::now_v7(),
                             reason: "Stop ad-hoc source".into(),
+                            force: false,
                         }),
                     )
                     .await

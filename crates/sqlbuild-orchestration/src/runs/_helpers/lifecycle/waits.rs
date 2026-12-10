@@ -91,7 +91,7 @@ pub(crate) async fn queue_states(
     Ok(transaction)
 }
 
-/// Set what each listed run waits to write, in one statement for the scope however many nodes wait.
+/// Set what each listed run waits to write and the run and job holding it, in one statement for the scope however many nodes wait.
 pub(crate) async fn node_waits(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -99,7 +99,8 @@ pub(crate) async fn node_waits(
 ) -> Result<ControlTransaction, ControlError> {
     let order = transaction.byte_order("w.node_key");
     let (transaction, rows) = query(transaction,
-        &format!("SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder \
+        &format!("SELECT w.run_id, w.node_key, CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN c.run_id END AS holder, \
+         CASE WHEN h.location_id=r.location_id AND h.target=r.target THEN h.job_key END AS holder_job \
          FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
          JOIN sqb_write_claims c ON c.target=w.target AND c.node_key=w.node_key JOIN sqb_runs h ON h.run_id=c.run_id \
          WHERE r.location_id=$1 AND r.target=$2 ORDER BY w.run_id, {order}"),
@@ -109,6 +110,7 @@ pub(crate) async fn node_waits(
         waits.entry(row.run_id).or_default().push(NodeWait {
             node_key: row.node_key,
             run_id: row.holder,
+            job_key: row.holder_job,
         });
     }
     for run in runs.iter_mut() {

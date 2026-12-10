@@ -1,0 +1,40 @@
+{
+  "description": "A nightly group stages customers, then builds orders, and retries once when it fails; staging also retries once inside the group run. When staging and its retry both fail, the group run fails and its own retry starts a new group run. There staging fails once more and still gets its one retry, since only its retries in that group run count; a person can't retry orders while its first try there is still queued.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": [
+        "customers"
+      ],
+      "on_failure": {
+        "retries": 1,
+        "retry_delay_seconds": 0
+      }
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": [
+        "customers",
+        "orders"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      },
+      "on_failure": {
+        "retries": 1,
+        "retry_delay_seconds": 0
+      }
+    }
+  }
+}

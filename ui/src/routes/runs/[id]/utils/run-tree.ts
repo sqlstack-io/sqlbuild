@@ -5,7 +5,7 @@
 
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
-import { nodeLabel } from '$lib/operate/labels';
+import { describeWait, nodeLabel, type WaitPart } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
@@ -458,9 +458,25 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 	return out;
 }
 
-/** A ready job's words beside its row: a retry and how many of its last attempt's nodes failed, its place in the queue, and since when. */
+/**
+ * A ready job's words beside its row, each run they name linked: a retry and how many of its last attempt's nodes
+ * failed, what the scheduler says holds it back, its place in the queue, and since when.
+ */
+export function queueParts(q: QueuedJob, run: Run, now: number): WaitPart[] {
+	// Mid-line, a wait's leading word is lower-case; a pool's name leads its wait and keeps its case.
+	const waits = q.waits.map((w) => {
+		const [first, ...rest] = describeWait(w);
+		return w.kind === 'pool_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
+	});
+	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits, ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
+	return facts.flatMap((parts, i) => (i ? [{ text: ' · ' }, ...parts] : parts));
+}
+
+/** `queueParts` as one plain line, for tooltips. */
 export function queueNote(q: QueuedJob, run: Run, now: number): string {
-	return [q.retry && `retry · ${plural(q.retry.failed, 'failed node')}`, q.position !== null && `#${q.position}`, `queued ${formatClock(run.queuedAt, now)}`].filter(Boolean).join(' · ');
+	return queueParts(q, run, now)
+		.map((p) => p.text)
+		.join('');
 }
 
 /** One drawn line of the tree: a row at its depth, and whether it is open. */

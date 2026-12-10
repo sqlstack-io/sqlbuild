@@ -11,8 +11,9 @@ use crate::credentials::models::Action;
 use crate::declarations::models::PoolSlots;
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::runs::constants::{
-    CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
-    SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_USER_EVENT,
+    CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, NODES_HELD_BACK_EVENT,
+    RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::{CommandPlanner, PreparedPublication};
 use crate::snapshots::models::WriterNode;
@@ -341,6 +342,9 @@ pub struct CancelRunRequest {
     pub run_id: Uuid,
     pub event_id: Uuid,
     pub reason: String,
+    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
 }
 
 /// A person's cancel of a member job inside its group run, while the member is still queued or running.
@@ -351,6 +355,9 @@ pub struct CancelMemberRequest {
     pub job_group_run_id: Uuid,
     pub job_key: String,
     pub reason: String,
+    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
+    #[serde(default)]
+    pub force: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -403,6 +410,9 @@ pub struct RunRecord {
     /// The reason given with the cancel; null until a cancel is requested.
     #[serde(default)]
     pub cancel_reason: Option<String>,
+    /// Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancel_forced: bool,
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
@@ -476,6 +486,9 @@ pub struct RunRecord {
 pub struct NodeWait {
     pub node_key: String,
     pub run_id: Option<Uuid>,
+    /// The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_key: Option<String>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -1221,6 +1234,12 @@ pub enum RunChange {
         #[serde(default)]
         reason: String,
     },
+    /// A person forces a cancel already in progress: the server kills the run's worker now rather than after its grace period, and releases its claims only once it has exited.
+    ForceCancelRequested {
+        actor: String,
+        #[serde(default)]
+        reason: String,
+    },
     /// The server confirmed the run's worker stopped or vanished without finishing it; each node it was still building fails with the lost-worker code and this as its record. Only the scheduler publishes it, just before `Finished`.
     WorkerLost {
         /// The claim the worker held, its identity on the server.
@@ -1314,6 +1333,7 @@ impl RunChange {
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
+            Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
@@ -1435,6 +1455,7 @@ pub(crate) struct WaitingNode {
     pub(crate) run_id: Uuid,
     pub(crate) node_key: String,
     pub(crate) holder: Option<Uuid>,
+    pub(crate) holder_job: Option<String>,
 }
 
 /// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.
@@ -1606,6 +1627,9 @@ pub(crate) struct ClaimMetadata {
 pub struct RunObservation {
     pub status: RunStatus,
     pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
+    #[serde(default)]
+    pub force_cancel_requested: bool,
     pub claimed_at: Option<DateTime<Utc>>,
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     pub observed_at: DateTime<Utc>,

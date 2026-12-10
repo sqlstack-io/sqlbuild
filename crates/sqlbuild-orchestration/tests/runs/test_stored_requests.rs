@@ -132,6 +132,7 @@ fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim
                     run_id: rerun.run_id,
                     event_id: Uuid::now_v7(),
                     reason: "Stop the rerun".into(),
+                    force: false,
                 }),
             )
             .await

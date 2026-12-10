@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::runs::constants::FORCE_CANCEL_REQUESTED_EVENT;
 use crate::runs::models::RunObservation;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
@@ -14,11 +15,26 @@ pub async fn observe_run(
     let transaction = begin(store, TransactionMode::Read).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction, "SELECT r.status, r.cancel_requested_at, r.claimed_at, r.last_heartbeat_at, $2 AS observed_at FROM sqb_runs r WHERE r.run_id=$1", vec![Parameter::Id(run_id), Parameter::Time(now)]).await?;
-    let state = decode_row(
+    let mut state: RunObservation = decode_row(
         rows.into_iter()
             .next()
             .ok_or_else(|| ControlError::Invalid("launched run is missing".into()))?,
     )?;
+    let transaction = if state.cancel_requested_at.is_some() {
+        let (transaction, forced) = query(
+            transaction,
+            "SELECT 1 FROM recall_events WHERE invocation_id=$1 AND event_type=$2 LIMIT 1",
+            vec![
+                Parameter::Text(format!("scheduler/{run_id}")),
+                Parameter::Text(FORCE_CANCEL_REQUESTED_EVENT.into()),
+            ],
+        )
+        .await?;
+        state.force_cancel_requested = !forced.is_empty();
+        transaction
+    } else {
+        transaction
+    };
     commit(transaction).await?;
     Ok(state)
 }

@@ -103,6 +103,7 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
                 event_id: event,
                 run_id: run,
                 applied: true,
+                forced: false,
             },
             expected_line: Some(
                 "Requested cancellation of run 00000000-0000-0000-0000-00000000000a (00000000-0000-0000-0000-00000000000c)",
@@ -115,9 +116,23 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
                 event_id: event,
                 run_id: run,
                 applied: false,
+                forced: false,
             },
             expected_line: Some(
                 "Cancellation of run 00000000-0000-0000-0000-00000000000a (00000000-0000-0000-0000-00000000000c) was already requested; nothing changed",
+            ),
+            expected_stdout: "",
+        },
+        AdminTextTestCase {
+            description: "a forced cancel",
+            done: AdminDone::CancelRequested {
+                event_id: event,
+                run_id: run,
+                applied: true,
+                forced: true,
+            },
+            expected_line: Some(
+                "Forced the cancel of run 00000000-0000-0000-0000-00000000000a (00000000-0000-0000-0000-00000000000c); its worker is killed now",
             ),
             expected_stdout: "",
         },
