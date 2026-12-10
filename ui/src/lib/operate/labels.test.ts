@@ -32,14 +32,15 @@ describe('operate labels are short facts', () => {
 		);
 	});
 
-	it('words a started run’s node waits with each holder, never naming a run elsewhere', () => {
+	it('words a started run’s node waits with each holder and its job, never naming a run elsewhere', () => {
 		const waits = [
-			{ nodeKey: 'model:orders', runId: 'run-7f3a' },
+			{ nodeKey: 'model:orders', runId: 'run-7f3a', jobKey: 'orders_refresh_job' },
+			{ nodeKey: 'model:returns', runId: 'run-9c1e', jobKey: null },
 			{ nodeKey: 'model:customers', runId: null }
 		];
-		expect(describeNodeWaits(waits).map((p) => p.text).join('')).toBe('Waiting for model:orders (run 7f3a), model:customers (a run elsewhere)');
-		expect(describeNodeWaits(waits).filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/model:orders', '/runs/run-7f3a', '/catalog/model:customers']);
-		expect(nodeWaitTechnical(waits)).toBe('write claim on model:orders held by run-7f3a\nwrite claim on model:customers held by another location or target');
+		expect(describeNodeWaits(waits).map((p) => p.text).join('')).toBe('Waiting for model:orders (run 7f3a, orders_refresh_job), model:returns (run 9c1e), model:customers (a run elsewhere)');
+		expect(describeNodeWaits(waits).filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/model:orders', '/runs/run-7f3a', '/catalog/model:returns', '/runs/run-9c1e', '/catalog/model:customers']);
+		expect(nodeWaitTechnical(waits)).toBe('write claim on model:orders held by run-7f3a (job orders_refresh_job)\nwrite claim on model:returns held by run-9c1e\nwrite claim on model:customers held by another location or target');
 	});
 
 	it('names policies and sensor kinds in a word or two', () => {

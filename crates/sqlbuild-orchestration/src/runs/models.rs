@@ -476,6 +476,9 @@ pub struct RunRecord {
 pub struct NodeWait {
     pub node_key: String,
     pub run_id: Option<Uuid>,
+    /// The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_key: Option<String>,
 }
 
 /// A queued run's place in claim order within its location and target, and what holds it back.
@@ -1402,6 +1405,7 @@ pub(crate) struct WaitingNode {
     pub(crate) run_id: Uuid,
     pub(crate) node_key: String,
     pub(crate) holder: Option<Uuid>,
+    pub(crate) holder_job: Option<String>,
 }
 
 /// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.

@@ -113,7 +113,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     retry_group_member,
     round_trip_loader_files,
     run_and_node_status,
-    run_event_order,
+    run_event_times,
     run_failure_alerts,
     run_write_set,
     running_statement,
@@ -4190,6 +4190,8 @@ def test_given_an_audit_with_a_result_per_batch_when_a_worker_builds_then_its_ch
 
 # How long a run may take to start waiting for a node another run holds.
 HELD_NODE_SECONDS: float = 30.0
+# How soon a run waiting for a node starts writing it once the holder releases it: a few grant polls.
+HANDOFF_SECONDS: float = 10.0
 # Ingress's loader chain behind an asset with no upstream: ingress alone writes `fetch_steps`.
 HELD_SOURCE_FILES: dict[str, str] = INGRESS_LOADER_FILES | {
     "python/nodes/ready/asset.py": (
@@ -4239,6 +4241,29 @@ HELD_SOURCE_FILES: dict[str, str] = INGRESS_LOADER_FILES | {
             "SELECT step FROM raw_steps",
             [(1,)],
         ),
+        HeldNodeRunTestCase(
+            "a build creates a function its model calls only once the run holding it releases it",
+            WorkerExecutionTestCase(
+                "a scheduled build beside a held function",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(23,)],
+                files={
+                    "sql/functions/sql/order_double.sql": Path(
+                        "benchmarks/duckshop/edge_cases/orchestration/member_retry_functions/"
+                        "order_double.sql"
+                    ).read_text(),
+                    "sql/models/held_function_orders.sql": Path(
+                        "benchmarks/duckshop/edge_cases/orchestration/held_function_orders.sql"
+                    ).read_text(),
+                },
+            ),
+            ["build", "--select", "held_function_orders"],
+            "udf:order_double",
+            "SELECT amount FROM held_function_orders",
+            [(46,)],
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -4260,6 +4285,7 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
                 "snapshot_id": current_snapshot(worker.api, "development")["record"]["snapshot_id"],
             },
             node=test_case.held_node,
+            job_key="orders_refresh_job",
         )
         report_worker_change(worker.api, holder, {"kind": "started"})
         run_id: str = request_adhoc(worker, test_case.adhoc)
@@ -4278,17 +4304,21 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
             worker.api, holder, {"kind": "claims_released", "node_keys": [test_case.held_node]}
         )
         run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
-        order: list[str] = run_event_order(
+        events: list[tuple[str, datetime]] = run_event_times(
             worker.control_store,
             run_id,
             frozenset({"run_node_waits", "run_node_waits_cleared", "resource_attempt_started"}),
         )
-    assert waiting["waiting_for"] == [{"node_key": test_case.held_node, "run_id": holder.run_id}]
+    order: list[str] = [event_type for event_type, _ in events]
+    assert waiting["waiting_for"] == [
+        {"node_key": test_case.held_node, "run_id": holder.run_id, "job_key": "orders_refresh_job"}
+    ]
     assert polled, worker.log.read_text()
     assert held == ("running", "pending"), held
     assert run["status"] == "success", worker.log.read_text()
     assert order[:2] == ["run_node_waits", "run_node_waits_cleared"], order
     assert "resource_attempt_started" in order[2:], order
+    assert (events[2][1] - events[1][1]).total_seconds() < HANDOFF_SECONDS, events
     assert (
         duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
         == test_case.expected_rows
