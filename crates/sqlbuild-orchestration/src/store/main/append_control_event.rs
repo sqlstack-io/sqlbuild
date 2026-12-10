@@ -1,6 +1,6 @@
 //! Sequence scheduler and platform facts inside the caller's serialized transaction.
 
-use crate::store::_helpers::control_events::{event_row, next_sequence};
+use crate::store::_helpers::recall_rows::{event_row, next_sequence};
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::models::{ControlEvent, ControlTransaction, RecallAppendOutcome};

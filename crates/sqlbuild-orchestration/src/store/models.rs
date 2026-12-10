@@ -11,6 +11,7 @@ use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
+use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::errors::ControlError;
 
@@ -226,6 +227,14 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
+    /// Append many new facts of one invocation in a fixed number of statements, however many there are: each event's storage ID, in the order given. Every event belongs to `invocation_id` and is new: one the store already holds is an error, since a retried fact is appended one at a time with its conflict evidence.
+    pub(crate) async fn append_control_events(
+        self,
+        (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
+    ) -> Result<(Self, Vec<i64>), ControlError> {
+        append_events(self, (invocation_id, events)).await
+    }
+
     /// Whether the store is PostgreSQL, for the few reads written differently there.
     pub(crate) fn is_postgres(&self) -> bool {
         matches!(self.connection, Some(Connection::Postgres(_)))
