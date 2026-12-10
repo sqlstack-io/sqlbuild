@@ -46,9 +46,9 @@ executable = "/usr/local/bin/sqb"
 | `[[launchers.docker]]` | `location`, `target`, `server_url`, `max_workers`, `socket`, `location_container`, `executable`, optional `run`, `pool_caps` |
 | `[[launchers.local]]` | `location`, `target`, `server_url`, `max_workers`, absolute `project_dir` and `executable`, optional `pool_caps` |
 
-`database_connections` caps the server's PostgreSQL connections. The default grows with the
-launchers' `max_workers`, and is lowered to what the database's `max_connections` leaves the server; a
-value you set that the database can't give stops start-up with an error naming both.
+`database_connections` sets the size of the server's PostgreSQL connection pool. The default grows
+with the launchers' `max_workers` and is lowered to fit the database's `max_connections` less its
+reserved connections. A value you set that doesn't fit stops start-up with an error naming both.
 
 Create each launcher's location with `sqb admin create-location <name>` before starting the server.
 Workers load their target's [env file](/docs/concepts/project-configuration#env-file) at start-up;
