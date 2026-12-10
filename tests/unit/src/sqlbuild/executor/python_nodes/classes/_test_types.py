@@ -48,6 +48,13 @@ class ItemPoolPlaceholderTestCase:
 
 
 @dataclass(frozen=True)
+class ItemPoolLoneAssetTestCase:
+    description: str
+    concurrency: int
+    expected_connections: int
+
+
+@dataclass(frozen=True)
 class ItemPoolSerialTestCase:
     description: str
     max_parallel: int | None

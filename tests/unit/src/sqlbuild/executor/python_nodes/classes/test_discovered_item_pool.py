@@ -20,6 +20,7 @@ from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     ItemPoolCapTestCase,
     ItemPoolFailureTestCase,
     ItemPoolIgnoredCancelTestCase,
+    ItemPoolLoneAssetTestCase,
     ItemPoolMidSubmitTestCase,
     ItemPoolOrderTestCase,
     ItemPoolPlaceholderTestCase,
@@ -245,17 +246,32 @@ def test_given_no_parallelism_when_running_then_items_run_one_by_one_on_the_call
         assert probe.seen_before["c"] == frozenset({"a", "b"})
 
 
-def test_given_one_ready_plain_asset_when_the_read_side_dispatches_then_it_opens_no_connection() -> (
-    None
-):
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ItemPoolLoneAssetTestCase(
+            description="one ready asset at concurrency 4",
+            concurrency=4,
+            expected_connections=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_one_ready_plain_asset_when_the_read_side_dispatches_then_it_opens_no_connection(
+    test_case: ItemPoolLoneAssetTestCase,
+) -> None:
     probe: ItemProbe = ItemProbe()
     adapter: ItemPoolTestAdapter = ItemPoolTestAdapter()
 
     _ = run_read_side(
-        graph=item_graph((), plain=("export_a",)), adapter=adapter, probe=probe, concurrency=4
+        graph=item_graph((), plain=("export_a",)),
+        adapter=adapter,
+        probe=probe,
+        concurrency=test_case.concurrency,
     )
 
-    assert (adapter.connections, probe.threads) == (0, {threading.get_ident()})
+    assert adapter.connections == test_case.expected_connections
+    assert probe.threads == {threading.get_ident()}
 
 
 @pytest.mark.parametrize(

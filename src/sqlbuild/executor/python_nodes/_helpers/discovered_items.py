@@ -59,12 +59,7 @@ def _string_keyed(value: object) -> dict[str, object]:
 def pool_limits(
     *, nodes: Iterable[DiscoveredPythonNode], runtime: PythonNodeRuntime
 ) -> dict[str, tuple[str, int]]:
-    """Each node the item pool runs beside others, with what it counts against and that limit.
-
-    A discovered item counts against its set's `max_parallel`. Any other Python node counts against
-    the run's `concurrency`, shared with every such node. Loaders, items without `max_parallel`, and
-    every node on a warehouse another connection can't reach run serially.
-    """
+    """Each pooled node's limit: an item's set and `max_parallel`, other assets `concurrency`."""
 
     limits: dict[str, tuple[str, int]] = {}
     plain: bool = runtime.max_concurrency > 1 and shares_warehouse(runtime)

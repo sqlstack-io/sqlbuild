@@ -40,12 +40,7 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
 
 
 class DiscoveredItemPool:
-    """One connection and result store per running node, each result recorded as it finishes.
-
-    `limits` gives each node the pool may run what it counts against and how many of those may run
-    at once: a discovered item its set and `max_parallel`, any other Python node the run's
-    `concurrency`.
-    """
+    """One connection and result store per running node, each within its limit in `limits`."""
 
     def __init__(
         self,

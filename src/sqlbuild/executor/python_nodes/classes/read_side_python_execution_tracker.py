@@ -145,8 +145,7 @@ class ReadSidePythonExecutionTracker:
         )
 
     def _pooled(self, node_name: str) -> bool:
-        """Whether `node_name` runs in the pool: a plain asset only beside another ready one, as
-        each dispatch opens the pool's connections anew."""
+        """Whether `node_name` runs in the pool; a plain asset only beside another ready node."""
 
         limited: tuple[str, int] | None = self._parallel.get(node_name)
         if limited is None:
