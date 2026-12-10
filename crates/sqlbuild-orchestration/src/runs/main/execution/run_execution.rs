@@ -57,13 +57,12 @@ pub async fn run_execution(
     let (transaction, upstream_outcomes) =
         upstream_outcomes(transaction, &metadata.request_json).await?;
     let (transaction, waiting_nodes) = waiting_nodes(transaction, run_id).await?;
-    let (transaction, takeovers) =
-        held_takeovers(
-            transaction,
-            (&metadata.request_json, stale_claim_timeout),
-            &waiting_nodes,
-        )
-        .await?;
+    let (transaction, takeovers) = held_takeovers(
+        transaction,
+        (&metadata.request_json, stale_claim_timeout),
+        &waiting_nodes,
+    )
+    .await?;
     let (transaction, job_group_key) = job_group_key(transaction, &metadata.request_json).await?;
     let (transaction, mut documents) = read_snapshot_documents(
         transaction,

@@ -370,6 +370,25 @@ impl ConfirmedFrom {
     }
 }
 
+/// Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LostRunBlock {
+    /// The lost run.
+    pub run_id: Uuid,
+    pub node_keys: BTreeSet<String>,
+    /// When the nodes clear by themselves.
+    pub clears_at: DateTime<Utc>,
+}
+
+/// What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LostRunBlocks {
+    /// Each lost run still blocking nodes this run failed with `R015`.
+    pub blocked_by: Vec<LostRunBlock>,
+    /// The nodes this lost run still blocks; null when it blocks none.
+    pub blocking: Option<LostRunBlock>,
+}
+
 /// The nodes a confirmation cleared, and whether it was new; a replay clears nothing more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ConfirmedStopped {

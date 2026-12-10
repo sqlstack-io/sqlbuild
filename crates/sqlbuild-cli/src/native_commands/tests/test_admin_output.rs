@@ -110,6 +110,30 @@ fn given_an_admin_result_when_printed_without_json_then_one_line_names_what_was_
             expected_stdout: "",
         },
         AdminTextTestCase {
+            description: "a lost run confirmed stopped",
+            done: AdminDone::StoppedConfirmed {
+                run_id: run,
+                applied: true,
+                node_keys: ["orders".to_owned(), "customers".to_owned()].into(),
+            },
+            expected_line: Some(
+                "Confirmed run 00000000-0000-0000-0000-00000000000a's warehouse statements stopped and cleared customers, orders",
+            ),
+            expected_stdout: "",
+        },
+        AdminTextTestCase {
+            description: "a repeated confirmation",
+            done: AdminDone::StoppedConfirmed {
+                run_id: run,
+                applied: false,
+                node_keys: ["orders".to_owned()].into(),
+            },
+            expected_line: Some(
+                "Run 00000000-0000-0000-0000-00000000000a's warehouse statements were already confirmed stopped; nothing changed",
+            ),
+            expected_stdout: "",
+        },
+        AdminTextTestCase {
             description: "a repeated cancellation",
             done: AdminDone::CancelRequested {
                 event_id: event,

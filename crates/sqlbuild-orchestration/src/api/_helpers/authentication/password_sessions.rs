@@ -333,6 +333,10 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_reads::run_events),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
+            get(crate::api::_helpers::resources::person_reads::lost_run_blocks),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/cost",
             get(crate::api::_helpers::resources::person_reads::cost_summary),
         )

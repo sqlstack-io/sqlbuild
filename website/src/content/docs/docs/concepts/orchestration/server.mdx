@@ -38,7 +38,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `slow_request_ms` (`1000`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days` |
 | `[output]` | `store`, `max_bytes_per_run` |
 | `[oidc]` | `origin`, `issuer`, `client_id`, `identities`, optional `client_secret_env`, `certificate_authority`, `groups_claim`, `group_roles` |
@@ -207,12 +207,35 @@ warehouse_heavy = 1
   its in-flight nodes `cancelled`.
 - **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
   run to write one of those nodes first cancels the lost run's statements, found by their run tag
-  and warehouse user. If the warehouse can't confirm they stopped, for example because the
-  credentials can't list that user's statements, that node fails (`R015`) without writing, the
-  message says why, and the run stops. Runs that take over no such node never look.
+  and warehouse user. Runs that take over no such node never look. When the warehouse can't confirm
+  they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
 - **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
   immediate exit.
+
+### Clear a lost run's block
+
+When the warehouse can't confirm a lost run's statements stopped, for example because the
+credentials can't list that user's statements, a run that writes one of its nodes fails that node
+with `R015` without writing it, and stops. The message says why and when the block clears.
+
+The block always clears by itself:
+
+| The lost run's warehouse | Block clears |
+| --- | --- |
+| BigQuery, with `max_duration` set, which stops every job at that deadline itself | 5 minutes after that deadline |
+| Anything else | `stale_claim_timeout` after the run was marked lost (default `30m`) |
+
+To clear it sooner, check the warehouse's query history, then confirm the statements stopped. This
+clears every node the lost run blocks, and records who confirmed it, why, and from where:
+
+```bash
+sqb admin confirm-stopped 0193f0c2-7d4e-7a51-9b2e-5a1c3f8d9e10 --reason "Query history shows nothing running"
+```
+
+In the UI, **Confirm stopped** appears on the lost run's page and on a run that failed for it, for
+anyone with `run.cancel`. It lists the nodes it clears and stays disabled until you type the run's
+ID. A statement still running when you confirm can overwrite what the next run writes.
 
 ## Health and platform events
 

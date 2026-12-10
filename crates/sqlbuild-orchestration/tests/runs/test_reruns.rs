@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::runs::models::StaleClaimTimeout;
 use crate::credentials::models::AuditContext;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run, requests::request_rerun::request_rerun,
 };
+use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RerunRequest, RunAuthority, RunChange, RunChangeRequest, RunOrigin,
     RunOutcome, RunStatus, RunWindow,
@@ -360,12 +360,14 @@ fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_ret
                         claim.request.window,
                         Some(RunWindow::Integer { start: -3, end: 11 })
                     );
-                    run_execution(store, (claim.request.run_id, claim.claim_id), StaleClaimTimeout::default())
-                        .await
-                        .expect(
-                            "a member reads its execution though a job it runs after was left out",
-                        )
-                        .expect("claimed");
+                    run_execution(
+                        store,
+                        (claim.request.run_id, claim.claim_id),
+                        StaleClaimTimeout::default(),
+                    )
+                    .await
+                    .expect("a member reads its execution though a job it runs after was left out")
+                    .expect("claimed");
                     selected.extend(claim.request.selection.iter().cloned());
                     succeed(store, &claim).await;
                 }

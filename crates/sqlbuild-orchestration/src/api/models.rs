@@ -57,6 +57,7 @@ use crate::api::_helpers::resources::{
     person_reads::node_states,
     person_reads::node_runs,
     person_reads::run_events,
+    person_reads::lost_run_blocks,
     person_reads::run_statements,
     person_run_follow::follow_run,
     person_reads::run_ignored_audits,

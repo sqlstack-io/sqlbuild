@@ -34,8 +34,8 @@ use crate::runs::main::requests::request_person_run::request_person_run;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocRunRequest, CancelMemberRequest, CancelRunRequest,
-    ConfirmStoppedRequest, ConfirmedStopped,
-    JobRunRequest, PersonRunRequest, RerunRequest, RetryMemberRequest, RunListing,
+    ConfirmStoppedRequest, ConfirmedStopped, JobRunRequest, PersonRunRequest, RerunRequest,
+    RetryMemberRequest, RunListing,
 };
 use crate::runs::types::{CommandPlanner, RunsListing};
 use crate::store::errors::ControlError;

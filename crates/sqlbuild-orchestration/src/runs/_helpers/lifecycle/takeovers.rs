@@ -7,11 +7,14 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
-    NODE_WAITS_EVENT, NODES_PER_STATEMENT, STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS,
-    UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_KEY, WAREHOUSE_DEADLINE_MARGIN_SECONDS,
-    WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
+    LOST_RUN_STATEMENTS_ERROR_CODE, NODE_WAITS_EVENT, NODES_PER_STATEMENT,
+    STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_DEADLINE_KEY, WAREHOUSE_DEADLINE_MARGIN_SECONDS, WAREHOUSE_USER_KEY,
+    WORKER_LOST_ERROR_CODE,
 };
-use crate::runs::models::{NodeWait, RunChange, RunRequest, StaleClaimTimeout, Takeover};
+use crate::runs::models::{
+    LostRunBlock, LostRunBlocks, NodeWait, RunChange, RunRequest, StaleClaimTimeout, Takeover,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -64,7 +67,16 @@ async fn takeovers(
     nodes: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
     let (transaction, unstarted) = unstarted(transaction, run_id, nodes).await?;
-    let (transaction, mut left) = left_running(transaction, (run_id, target), &unstarted).await?;
+    lost_writers(transaction, (run_id, target, limit), &unstarted).await
+}
+
+/// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node; never one a person confirmed stopped.
+async fn lost_writers(
+    transaction: ControlTransaction,
+    (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
+    nodes: &BTreeSet<String>,
+) -> Result<(ControlTransaction, Vec<Takeover>), ControlError> {
+    let (transaction, mut left) = left_running(transaction, (run_id, target), nodes).await?;
     let (transaction, ended) =
         recorded(transaction, left.keys().copied(), &UNREPORTED_END_KEYS).await?;
     let (mut transaction, confirmed) = recorded(
@@ -87,6 +99,66 @@ async fn takeovers(
         });
     }
     Ok((transaction, found))
+}
+
+/// The lost runs still blocking the nodes run `run_id` on `target`, or one of its members, failed with `R015`, and, when it is a lost run itself, the nodes it still blocks; a block whose age limit has passed is left out.
+pub(crate) async fn lost_run_blocks(
+    transaction: ControlTransaction,
+    (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
+) -> Result<(ControlTransaction, LostRunBlocks), ControlError> {
+    let now = transaction.now;
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT node_key FROM sqb_run_nodes WHERE kind='node' AND error_code=$2 \
+         AND (run_id=$1 OR run_id IN (SELECT run_id FROM sqb_runs WHERE parent_run_id=$1))",
+        vec![
+            Parameter::Id(run_id),
+            Parameter::Text(LOST_RUN_STATEMENTS_ERROR_CODE.into()),
+        ],
+    )
+    .await?;
+    let failed: BTreeSet<String> = rows
+        .iter()
+        .filter_map(|row| Some(row.get("node_key")?.as_str()?.to_owned()))
+        .collect();
+    let (transaction, writers) =
+        lost_writers(transaction, (run_id, target, limit), &failed).await?;
+    let blocked_by: Vec<LostRunBlock> = writers
+        .into_iter()
+        .filter(|writer| writer.clears_at > now)
+        .map(|writer| LostRunBlock {
+            run_id: writer.run_id,
+            node_keys: writer.node_keys,
+            clears_at: writer.clears_at,
+        })
+        .collect();
+    let (transaction, ended) =
+        recorded(transaction, std::iter::once(run_id), &UNREPORTED_END_KEYS).await?;
+    let (mut transaction, confirmed) = recorded(
+        transaction,
+        std::iter::once(run_id),
+        &[STATEMENTS_CONFIRMED_STOPPED_KEY],
+    )
+    .await?;
+    let mut blocking: Option<LostRunBlock> = None;
+    if ended.contains(&run_id) && !confirmed.contains(&run_id) {
+        let (node_keys, owner);
+        (transaction, node_keys) = blocked_nodes(transaction, (run_id, target)).await?;
+        (transaction, owner) = statement_owner(transaction, run_id).await?;
+        let clears_at = owner.clears_at(limit)?;
+        blocking = (!node_keys.is_empty() && clears_at > now).then_some(LostRunBlock {
+            run_id,
+            node_keys,
+            clears_at,
+        });
+    }
+    Ok((
+        transaction,
+        LostRunBlocks {
+            blocked_by,
+            blocking,
+        },
+    ))
 }
 
 /// Those of `nodes` the run has not started, including any it has yet to plan.

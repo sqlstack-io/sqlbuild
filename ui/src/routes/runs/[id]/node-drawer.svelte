@@ -5,6 +5,7 @@
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunDrawer from './run-drawer.svelte';
+	import LostRunBlocks from './lost-run-blocks.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
@@ -129,6 +130,7 @@
 						{#if n.errorLocation}<div class="faint mono">{n.errorLocation.file}{n.errorLocation.line != null ? `:${n.errorLocation.line}` : ''}</div>{/if}
 					</div>
 				{/if}
+				{#if n.errorCode === 'R015'}<LostRunBlocks runId={n.runId} status="failed" node={key} />{/if}
 				<div class="status-top"><StatusLabel tone={nodeStatusTone[n.status]} label={STATUS[n.status] ?? n.status} /></div>
 				<div class="stats">
 					<div><span>Duration</span><b>{n.startedAt ? `${formatDuration(n.startedAt, n.endedAt, app.now)}${n.status === 'running' ? ' so far' : ''}` : '—'}</b></div>

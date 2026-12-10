@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::change_run_batch::change_run_batch;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::runs::main::listings::list_runs::list_runs;
+use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
 };
@@ -207,10 +207,14 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
             assert!(!follower.leader);
             assert_eq!(follower.unresponsive, 0);
             assert!(
-                !heartbeat_run(store, (silent.request.run_id, silent.claim_id), StaleClaimTimeout::default())
-                    .await
-                    .expect("worker recovers")
-                    .cancel_requested
+                !heartbeat_run(
+                    store,
+                    (silent.request.run_id, silent.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("worker recovers")
+                .cancel_requested
             );
             assert_eq!(
                 list_runs(store, (location, "development"), 100)
@@ -266,10 +270,14 @@ fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_
                 .expect("a run writing a held node is admitted");
             assert_eq!(waiting.request.run_id, Uuid::from_u128(5));
             assert_eq!(
-                heartbeat_run(store, (waiting.request.run_id, waiting.claim_id), StaleClaimTimeout::default())
-                    .await
-                    .expect("waiting heartbeat")
-                    .waiting_nodes,
+                heartbeat_run(
+                    store,
+                    (waiting.request.run_id, waiting.claim_id),
+                    StaleClaimTimeout::default()
+                )
+                .await
+                .expect("waiting heartbeat")
+                .waiting_nodes,
                 std::collections::BTreeSet::from(["orders".to_owned()]),
                 "write claims remain held after heartbeat loss and takeover"
             );

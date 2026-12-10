@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::runs::models::StaleClaimTimeout;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
@@ -12,6 +11,7 @@ use crate::runs::main::{
     execution::claim_next_run::claim_next_run, execution::run_execution::run_execution,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
 };
+use crate::runs::models::StaleClaimTimeout;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, QueueWait, RunAuthority, RunChange, RunChangeRequest, RunOutcome,
     RunStatus,
@@ -191,10 +191,14 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
             assert_eq!(second.request.snapshot_id, published.snapshot_id);
             assert_eq!(second.request.selection, ["orders".to_owned()].into());
             assert_eq!(second.request.write_set, second.request.selection);
-            let execution = run_execution(store, (second.request.run_id, second.claim_id), StaleClaimTimeout::default())
-                .await
-                .expect("execution")
-                .expect("pinned");
+            let execution = run_execution(
+                store,
+                (second.request.run_id, second.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("pinned");
             assert!(execution.upstream_outcomes.is_empty());
             assert_eq!(
                 execution.claim.job_group_key.as_deref(),

@@ -52,6 +52,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::LOST_RUN_STATEMENTS_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
 use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
@@ -95,9 +96,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use uuid::Uuid;
 
-use crate::project_snapshot::constants::{
-    GRANT_POLL, LOST_RUN_STATEMENTS_CODE, MISSING_SECRET_CODE,
-};
+use crate::project_snapshot::constants::{GRANT_POLL, MISSING_SECRET_CODE};
 
 /// A data-only publication; this object never contains adapters, connections or user callables.
 #[pyclass(frozen, module = "sqlbuild._native")]
@@ -622,18 +621,20 @@ impl WorkerBuild {
                     "{key} wasn't written: run {lost} ended without its worker stopping its statements, which may still write it, and {reason}. \
                      The block clears at {clears}; to clear it sooner, check the warehouse, then run `sqb admin confirm-stopped {lost} --reason \"...\"` or use Confirm stopped on the run's page",
                     lost = takeover.run_id,
-                    clears = takeover.clears_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    clears = takeover
+                        .clears_at
+                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 );
                 self.complete(
                     py,
                     key,
                     Completion {
-                        error_code: Some(LOST_RUN_STATEMENTS_CODE.to_owned()),
+                        error_code: Some(LOST_RUN_STATEMENTS_ERROR_CODE.to_owned()),
                         error_message: Some(message.clone()),
                         ..Completion::of(NodeOutcome::Failed)
                     },
                 )?;
-                self.refuse(&format!("{message} ({LOST_RUN_STATEMENTS_CODE})"))?;
+                self.refuse(&format!("{message} ({LOST_RUN_STATEMENTS_ERROR_CODE})"))?;
                 return Err(PyRuntimeError::new_err(message));
             }
         }

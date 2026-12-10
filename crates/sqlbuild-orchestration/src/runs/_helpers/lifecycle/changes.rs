@@ -110,8 +110,8 @@ pub(crate) fn validate_authority(
                         | RunChange::AuditFailuresIgnored { .. }
                         | RunChange::WarehouseUser { .. }
                         | RunChange::UntaggedStatements { .. }
-                | RunChange::WarehouseDeadline { .. }
-                | RunChange::LostRunBlockCleared { .. }
+                        | RunChange::WarehouseDeadline { .. }
+                        | RunChange::LostRunBlockCleared { .. }
                         | RunChange::SinkDeliveries { .. }
                         | RunChange::NodesHeldBack { .. }
                         | RunChange::Finished {
@@ -183,8 +183,8 @@ pub(crate) fn validate_change(
         | RunChange::AuditFailuresIgnored { .. }
         | RunChange::WarehouseUser { .. }
         | RunChange::UntaggedStatements { .. }
-                | RunChange::WarehouseDeadline { .. }
-                | RunChange::LostRunBlockCleared { .. }
+        | RunChange::WarehouseDeadline { .. }
+        | RunChange::LostRunBlockCleared { .. }
         | RunChange::SinkDeliveries { .. }
         | RunChange::NodesHeldBack { .. } => {
             matches!(state.status, Running | Unresponsive)

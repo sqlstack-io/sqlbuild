@@ -103,14 +103,20 @@ pub(crate) fn summary_line(done: &AdminDone) -> Option<String> {
             applied: true,
             node_keys,
         } => format!(
-            "Confirmed run {run_id}'s warehouse statements stopped; cleared {} blocked node(s)",
-            node_keys.len()
+            "Confirmed run {run_id}'s warehouse statements stopped and cleared {}",
+            node_keys
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         AdminDone::StoppedConfirmed {
             run_id,
             applied: false,
             ..
-        } => format!("Run {run_id}'s warehouse statements were already confirmed stopped; nothing changed"),
+        } => format!(
+            "Run {run_id}'s warehouse statements were already confirmed stopped; nothing changed"
+        ),
         AdminDone::TriggerChanged {
             event_id,
             trigger_id,

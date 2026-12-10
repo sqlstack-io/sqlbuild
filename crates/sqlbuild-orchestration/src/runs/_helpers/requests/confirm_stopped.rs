@@ -68,7 +68,10 @@ pub(crate) async fn confirm_stopped_by(
             "confirming a run's statements stopped needs a reason".into(),
         ));
     }
-    let event_id = Uuid::new_v5(&claim_id(run_id), STATEMENTS_CONFIRMED_STOPPED_KEY.as_bytes());
+    let event_id = Uuid::new_v5(
+        &claim_id(run_id),
+        STATEMENTS_CONFIRMED_STOPPED_KEY.as_bytes(),
+    );
     let (transaction, previous) = query(
         transaction,
         "SELECT payload FROM recall_events WHERE event_id=$1",

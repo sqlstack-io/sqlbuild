@@ -149,6 +149,8 @@ pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration:
 
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+/// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
+pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
 /// The code a node fails with when its provider is missing secrets.
 pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";

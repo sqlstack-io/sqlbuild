@@ -4,19 +4,22 @@ use std::collections::BTreeSet;
 
 use chrono::{Duration, Utc};
 
-use crate::runs::models::StaleClaimTimeout;
-use crate::runs::main::execution::heartbeat_run::heartbeat_run;
+use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::credentials;
+use crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;
+use crate::runs::main::execution::heartbeat_run::heartbeat_run;
 use crate::runs::main::execution::run_execution::run_execution;
+use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use crate::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
-use crate::runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
+use crate::runs::models::StaleClaimTimeout;
+use crate::runs::models::{ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks};
 use crate::runs::tests::claim_helpers::keys;
 use crate::runs::tests::helpers::request;
 use crate::runs::tests::monitor_helpers::start_run;
 use crate::runs::tests::takeover_helpers::{
-    abandoned_then_killed, confirmation, end, ended_at, expected, killed_after_cancel,
-    lost_worker, rebuild, role_setup, setup, started_orders, warehouse_deadline,
-    worker_cancelled,
+    abandoned_then_killed, confirmation, end, ended_at, expected, failed_for_lost_run,
+    killed_after_cancel, lost_worker, rebuild, role_setup, setup, started_orders,
+    warehouse_deadline, worker_cancelled,
 };
 use crate::runs::tests::test_types::{
     ClearsAt, ClearsAtTestCase, ConfirmStoppedTestCase, GrantedTakeoverTestCase, TakeoverTestCase,
@@ -116,10 +119,14 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             end(store, (&lease, &first), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
             let later = start_run(store, &lease, &request(scope, 3, 0, &["orders"])).await;
-            let execution = run_execution(store, (later.request.run_id, later.claim_id), StaleClaimTimeout::default())
-                .await
-                .expect("execution")
-                .expect("claimed");
+            let execution = run_execution(
+                store,
+                (later.request.run_id, later.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("execution")
+            .expect("claimed");
             assert_eq!(
                 execution.takeovers,
                 expected(store, &first, test_case.expected_takeover).await,
@@ -174,9 +181,13 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
             let holder = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
             started_orders(store, &holder).await;
             let waiter = start_run(store, &lease, &request(scope, 2, 0, &["orders"])).await;
-            let waiting = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id), StaleClaimTimeout::default())
-                .await
-                .expect("heartbeat while held");
+            let waiting = heartbeat_run(
+                store,
+                (waiter.request.run_id, waiter.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("heartbeat while held");
             assert_eq!(
                 (waiting.waiting_nodes, waiting.takeovers),
                 (keys(test_case.expected_while_held), Vec::new()),
@@ -184,9 +195,13 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
                 test_case.description
             );
             end(store, (&lease, &holder), test_case.ending).await;
-            let granted = heartbeat_run(store, (waiter.request.run_id, waiter.claim_id), StaleClaimTimeout::default())
-                .await
-                .expect("heartbeat once granted");
+            let granted = heartbeat_run(
+                store,
+                (waiter.request.run_id, waiter.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("heartbeat once granted");
             assert_eq!(
                 (granted.waiting_nodes, granted.takeovers),
                 (
@@ -346,6 +361,25 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             started_orders(store, &lost).await;
             end(store, (&lease, &lost), test_case.ending).await;
             rebuild(store, (&lease, scope), test_case.rebuilt).await;
+            let blocked = failed_for_lost_run(store, (&lease, scope)).await;
+            let blocks = |run: uuid::Uuid| {
+                read_person_lost_run_blocks(
+                    store,
+                    (&roles.context, credentials(&roles.administrator)),
+                    (scope.0, "development", run),
+                    (DefaultRole::None, StaleClaimTimeout::default()),
+                )
+            };
+            let before = (
+                blocks(lost.request.run_id)
+                    .await
+                    .expect("read")
+                    .expect("run"),
+                blocks(blocked.request.run_id)
+                    .await
+                    .expect("read")
+                    .expect("run"),
+            );
             let person = if test_case.view_only {
                 roles.member_id
             } else {
@@ -396,6 +430,41 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             .await
             .expect("replay");
             let orders = BTreeSet::from(["orders".to_owned()]);
+            let block = LostRunBlock {
+                run_id: lost.request.run_id,
+                node_keys: orders.clone(),
+                clears_at: ended_at(store, lost.request.run_id).await
+                    + Duration::seconds(DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS),
+            };
+            let after = (
+                blocks(lost.request.run_id)
+                    .await
+                    .expect("read")
+                    .expect("run"),
+                blocks(blocked.request.run_id)
+                    .await
+                    .expect("read")
+                    .expect("run"),
+            );
+            assert_eq!(
+                (before, after),
+                (
+                    (
+                        LostRunBlocks {
+                            blocked_by: Vec::new(),
+                            blocking: Some(block.clone())
+                        },
+                        LostRunBlocks {
+                            blocked_by: vec![block],
+                            blocking: None
+                        },
+                    ),
+                    (LostRunBlocks::default(), LostRunBlocks::default()),
+                ),
+                "{:?}: {}: the lost run's page and the run it failed both offer the block until it is confirmed",
+                test_case.backend,
+                test_case.description
+            );
             assert_eq!(
                 (
                     (confirmed.applied, &confirmed.node_keys),

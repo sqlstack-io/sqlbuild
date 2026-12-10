@@ -212,6 +212,40 @@ pub(crate) async fn rebuild(
     }
 }
 
+/// A run that fails `orders` with `R015`, as a worker does when the lost run that started it can't be confirmed stopped, and ends.
+pub(crate) async fn failed_for_lost_run(
+    store: &ControlStore,
+    (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
+) -> RunClaim {
+    let blocked = start_run(store, lease, &request(scope, 4, 0, &["orders"])).await;
+    let failed = RunChange::NodeFinished {
+        node_key: "orders".into(),
+        outcome: NodeOutcome::Failed,
+        rows_affected: None,
+        table_rows: None,
+        no_change_reason: None,
+        error_code: Some("R015".into()),
+        skipped_because_of: None,
+        error_message: Some("orders wasn't written: run 1 may still write it".into()),
+        phase: None,
+        action: None,
+        warnings: Vec::new(),
+        soft_skip: false,
+    };
+    for change in [
+        failed,
+        RunChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: "orders wasn't written".into(),
+            reason_code: Some(RunReasonCode::RunRefused),
+            exit_code: Some(1),
+        },
+    ] {
+        report(store, &blocked, change).await;
+    }
+    blocked
+}
+
 /// The run's worker reports that its warehouse stops every statement it sends at `at`.
 pub(crate) async fn warehouse_deadline(store: &ControlStore, claim: &RunClaim, at: DateTime<Utc>) {
     change_run_batch(
@@ -237,7 +271,11 @@ pub(crate) async fn warehouse_deadline(store: &ControlStore, claim: &RunClaim, a
 /// The roles fixture's location with the takeover snapshot published, its support person viewing only, and the scheduler lease.
 pub(crate) async fn role_setup(
     store: &ControlStore,
-) -> (SchedulerLease, (Uuid, Uuid), crate::credentials::tests::test_types::RoleFixture) {
+) -> (
+    SchedulerLease,
+    (Uuid, Uuid),
+    crate::credentials::tests::test_types::RoleFixture,
+) {
     use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
 
     migrate_store(store).await.expect("migrate");

@@ -196,6 +196,12 @@ export type RunRow = {
 	rerunFromFailureCount: number;
 };
 
+/** Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or someone confirms its statements stopped. */
+export type LostRunBlock = { runId: string; nodeKeys: string[]; clearsAt: Iso };
+
+/** What a run's page offers to confirm stopped: the lost runs still blocking nodes this run failed with R015, and the nodes this run, if lost, still blocks. */
+export type LostRunBlocks = { blockedBy: LostRunBlock[]; blocking: LostRunBlock | null };
+
 /** A run whose stored record the server couldn't read: listings name it in its place, by its id, when it was queued and why. */
 export type UnreadableRun = { id: string; queuedAt: Iso; error: string };
 
