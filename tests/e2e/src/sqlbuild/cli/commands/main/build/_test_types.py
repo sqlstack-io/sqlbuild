@@ -822,6 +822,17 @@ class ConcurrentMicrobatchBehaviorE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MicrobatchCommentsE2ETestCase:
+    """A described concurrent microbatch model rebuilt as built, or as an older release left it."""
+
+    description: str
+    # Prepares the database for the rebuild and returns the generation history should keep.
+    before_rebuild: Callable[[Path], str]
+    expected_partition_counts: list[tuple[str, int]]
+    expected_comments: dict[str, object]
+
+
+@dataclass(frozen=True)
 class StatelessSerialMicrobatchE2ETestCase:
     """Expected stateless serial behavior for one project capability setting."""
 

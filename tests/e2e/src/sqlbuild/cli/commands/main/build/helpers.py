@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import re
 import signal
@@ -14,6 +15,7 @@ from itertools import takewhile
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, NamedTuple
+from uuid import uuid4
 
 import duckdb
 
@@ -2912,3 +2914,44 @@ def build_succeeds(project_dir: Path) -> None:
         command=("--no-color", "build"), project_dir=project_dir
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def recorded_microbatch_generation(db_path: Path) -> str:
+    """The one generation the microbatch ledger records."""
+
+    rows: list[tuple[Any, ...]] = query_duckdb(
+        db_path=db_path,
+        sql="SELECT DISTINCT physical_generation_id FROM main._sqlbuild_microbatches",
+    )
+    assert len(rows) == 1, rows
+    return str(rows[0][0])
+
+
+def rewind_orders_to_marker_release(db_path: Path) -> str:
+    """Leave `orders`' microbatch state as releases with a generation marker comment did.
+
+    Moves every ledger event to a fresh generation, puts that generation's marker in the table
+    comment, and drops the comments hash from recorded fingerprints; returns the generation.
+    """
+
+    generation: str = uuid4().hex
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(db_path))
+    try:
+        connection.execute(
+            "UPDATE main._sqlbuild_microbatches SET physical_generation_id = ?", [generation]
+        )
+        connection.execute(f"COMMENT ON TABLE main.orders IS 'sqlbuild-generation:{generation}:'")
+        event_id: str
+        encoded: str
+        for event_id, encoded in connection.execute(
+            "SELECT event_id, metadata_json_b64 FROM main._sqlbuild_fingerprints"
+        ).fetchall():
+            metadata: dict[str, Any] = json.loads(base64.b64decode(encoded))
+            metadata.pop("comments_hash", None)
+            connection.execute(
+                "UPDATE main._sqlbuild_fingerprints SET metadata_json_b64 = ? WHERE event_id = ?",
+                [base64.b64encode(json.dumps(metadata).encode()).decode(), event_id],
+            )
+    finally:
+        connection.close()
+    return generation
