@@ -391,7 +391,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             };
             let result = confirm_statements_stopped(
                 store,
-                (&roles.context, person),
+                (&roles.context, Some(person)),
                 (lost.request.run_id, &confirm),
             )
             .await;
@@ -424,7 +424,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             let confirmed = result.expect("confirmed");
             let replayed = confirm_statements_stopped(
                 store,
-                (&roles.context, credentials(&roles.administrator)),
+                (&roles.context, Some(credentials(&roles.administrator))),
                 (lost.request.run_id, &confirm),
             )
             .await

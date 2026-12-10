@@ -7,7 +7,7 @@ use sqlbuild_orchestration::platform::main::work::location_work::location_work;
 use sqlbuild_orchestration::platform::main::work::request_location_work::request_location_work;
 use sqlbuild_orchestration::platform::models::LocationWorkRequest;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
-use sqlbuild_orchestration::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped_as_owner;
+use sqlbuild_orchestration::runs::main::requests::confirm_statements_stopped::confirm_statements_stopped;
 use sqlbuild_orchestration::runs::main::requests::request_job_run::request_job_run;
 use sqlbuild_orchestration::runs::main::requests::request_rerun::request_rerun;
 use sqlbuild_orchestration::runs::models::{
@@ -106,7 +106,7 @@ pub(crate) async fn confirm_stopped(
         reason,
         from: ConfirmedFrom::Cli,
     };
-    let confirmed = confirm_statements_stopped_as_owner(store, context, (run_id, &request)).await?;
+    let confirmed = confirm_statements_stopped(store, (context, None), (run_id, &request)).await?;
     Ok(AdminDone::StoppedConfirmed {
         run_id,
         applied: confirmed.applied,

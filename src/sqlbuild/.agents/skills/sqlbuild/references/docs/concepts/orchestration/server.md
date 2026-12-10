@@ -247,7 +247,7 @@ sqb admin confirm-stopped 0193f0c2-7d4e-7a51-9b2e-5a1c3f8d9e10 --reason "Query h
 
 In the UI, **Confirm stopped** appears on the lost run's page and on a run that failed for it, for
 anyone with `run.cancel`. It lists the nodes it clears and stays disabled until you type the run's
-ID. A statement still running when you confirm can overwrite what the next run writes.
+short ID and a reason. A statement still running when you confirm can overwrite what the next run writes.
 
 ## Health and platform events
 

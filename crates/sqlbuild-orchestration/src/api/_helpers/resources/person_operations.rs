@@ -221,7 +221,7 @@ pub(crate) async fn confirm_stopped(
     Json(request): Json<ConfirmStoppedRequest>,
 ) -> Result<Json<ConfirmedStopped>, ApiError> {
     Ok(Json(
-        confirm_statements_stopped(&store, (&context, principal), (run_id, &request)).await?,
+        confirm_statements_stopped(&store, (&context, Some(principal)), (run_id, &request)).await?,
     ))
 }
 

@@ -1,58 +1,31 @@
-//! A person confirms a lost run's warehouse statements stopped, which clears every node it still blocks, recorded on the run and in the audit log.
+//! A person, or the control-store owner, confirms a lost run's warehouse statements stopped, which clears every node it still blocks, recorded on the run and in the audit log.
 
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
-use crate::runs::_helpers::requests::permissions::authorize_execution;
+use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
 use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS};
-use crate::runs::models::{
-    ConfirmStoppedRequest, ConfirmedStopped, RunChange, RunChangeRequest, RunRequest,
-};
+use crate::runs::models::{ConfirmStoppedRequest, ConfirmedStopped, RunChange, RunChangeRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// A person's confirmation, authorized as cancelling run `run_id`: refused unless the scheduler ended it as lost and it still blocks a node. A replay returns the nodes the first confirmation cleared.
+/// A confirmation that run `run_id`'s statements stopped: a person's is authorized as cancelling the run, and omitting the person is only for trusted callers that own the control store. Refused unless the scheduler ended the run as lost and it still blocks a node. A replay returns the nodes the first confirmation cleared.
 pub(crate) async fn confirm_stopped_in(
     transaction: ControlTransaction,
-    credentials: (&AuditContext, Uuid),
+    (context, credentials): (&AuditContext, Option<Uuid>),
     (run_id, request): (Uuid, &ConfirmStoppedRequest),
 ) -> Result<(ControlTransaction, ConfirmedStopped), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT request_json, location_id, target FROM sqb_runs WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let Some(row) = rows.into_iter().next() else {
-        authorize_person(
-            transaction,
-            credentials,
-            &PermissionScope::action(Action::RunCancel, None),
-            DefaultRole::None,
-        )
-        .await?;
-        return Err(ControlError::Invalid("run does not exist".into()));
+    let (transaction, context) = match credentials {
+        Some(principal) => authorize_run_cancel(transaction, (context, principal), run_id).await?,
+        None => (transaction, context.clone()),
     };
-    let frozen: RunRequest = serde_json::from_value(row["request_json"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, context) =
-        authorize_execution(transaction, credentials, (&frozen, Action::RunCancel)).await?;
-    confirm_stopped_by(transaction, &context, (run_id, request)).await
-}
-
-/// `context`'s confirmation, already authorized, that run `run_id`'s statements stopped; the control-store owner's needs no person check.
-pub(crate) async fn confirm_stopped_by(
-    transaction: ControlTransaction,
-    context: &AuditContext,
-    (run_id, request): (Uuid, &ConfirmStoppedRequest),
-) -> Result<(ControlTransaction, ConfirmedStopped), ControlError> {
+    let context = &context;
     let (transaction, rows) = query(
         transaction,
         "SELECT request_json, location_id, target FROM sqb_runs WHERE run_id=$1",
