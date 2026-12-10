@@ -501,9 +501,17 @@ pub(crate) fn run_read_side_dependencies<'py>(
     if !read_side_names.is_truthy()? {
         return Ok(PyTuple::empty(py).into_any());
     }
+    let target: Option<String> = native_field(
+        &native_field(&inputs.pipeline_result, "project")?,
+        "effective_target_name",
+    )?
+    .extract()?;
     let verdicts: Bound<'py, BuildVerdicts> = match &inputs.verdicts {
         Some(verdicts) => verdicts.clone(),
-        None => Bound::new(py, BuildVerdicts::python_only(&inputs.python_graph)?)?,
+        None => Bound::new(
+            py,
+            BuildVerdicts::python_only(&inputs.python_graph, target.as_deref())?,
+        )?,
     };
     let tracker: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::CreateReadSidePythonExecutionTracker)?,

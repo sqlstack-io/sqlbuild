@@ -430,8 +430,15 @@ fn run_checks<'py>(
         &host_entry(py, ExecutorHost::IngressCallbacks)?,
         &[("use_color", native_field(invocation, "use_color")?)],
     )?;
-    let verdicts: Bound<'py, BuildVerdicts> =
-        Bound::new(py, BuildVerdicts::python_only(&prepared.python_graph)?)?;
+    let target: Option<String> = native_field(
+        &native_field(&prepared.pipeline, "project")?,
+        "effective_target_name",
+    )?
+    .extract()?;
+    let verdicts: Bound<'py, BuildVerdicts> = Bound::new(
+        py,
+        BuildVerdicts::python_only(&prepared.python_graph, target.as_deref())?,
+    )?;
     let ingress: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::ExecuteIngressPythonLoaderNodes)?,
         &[

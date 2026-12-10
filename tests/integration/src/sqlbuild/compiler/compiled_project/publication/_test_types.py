@@ -296,7 +296,7 @@ class GroupExecutionTestCase(WorkerExecutionTestCase):
 class IntendedSkipGroupTestCase:
     description: str
     backend: Literal["sqlite", "postgres"]
-    # How the feed member's gate skips itself: "hard" or "soft".
+    # How the feed member's gate skips itself: "hard", "soft", or "targets" off its targets.
     mode: str
     # The group's status once it ends.
     expected_group: str

@@ -238,7 +238,11 @@ def _execute_one_python_check(
         if result.failed:
             lifecycle.failed()
         elif result.skip_mode is not None:
-            lifecycle.skipped(skip_code="fan_in", skip_mode=result.skip_mode.value)
+            # Only a check off its targets skips hard; an upstream hard skip is a warning.
+            lifecycle.skipped(
+                skip_code="explicit" if result.skip_mode == SkipMode.HARD else "fan_in",
+                skip_mode=result.skip_mode.value,
+            )
         elif blocked is None:
             identity: PythonNodeIdentity | None = python_graph.nodes_by_name[
                 check_function.name
@@ -315,8 +319,17 @@ def _require_upstream_results(
 def _blocked_check_result(
     *, check: DiscoveredCheckFunction, verdicts: BuildVerdicts
 ) -> PythonCheckExecutionResult | None:
-    """The result of a check its upstream keeps from running: an error, a soft skip or a warning."""
+    """Why a check does not run: a hard skip off its targets, or an error, soft skip or warning."""
 
+    off_target: str | None = verdicts.off_target(check.name)
+    if off_target is not None:
+        return PythonCheckExecutionResult(
+            node_name=check.name,
+            passed=False,
+            severity=check.severity,
+            message=off_target,
+            skip_mode=SkipMode.HARD,
+        )
     skip: tuple[str, str, bool] | None = verdicts.skip_check(check.name)
     if skip is None:
         return None

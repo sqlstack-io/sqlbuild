@@ -4345,6 +4345,8 @@ def test_given_a_node_another_run_holds_when_a_run_writing_it_starts_then_it_wri
             ("PostgreSQL", "postgres", "hard"),
             ("SQLite", "sqlite", "soft"),
             ("PostgreSQL", "postgres", "soft"),
+            ("SQLite", "sqlite", "targets"),
+            ("PostgreSQL", "postgres", "targets"),
         )
     ],
     ids=lambda case: case.description,

@@ -27,6 +27,7 @@ def apply_check(
     group: str | None = None,
     description: str | None = None,
     meta: dict[str, object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild check metadata to a Python function."""
 
@@ -44,6 +45,7 @@ def apply_check(
             group=group,
             description=resolve_description(function=inner, description=description),
             meta=meta,
+            targets=tuple(targets),
         )
         return attach_definition(
             function=inner,

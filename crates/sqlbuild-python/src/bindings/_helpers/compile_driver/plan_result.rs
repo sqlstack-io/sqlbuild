@@ -307,6 +307,7 @@ pub(crate) fn pipeline_result<'py>(
                 ("plan_output", plan_output),
                 ("run_selection", run_selection),
                 ("selected_python_node_names", selected_python_node_names),
+                ("target", native_field(project, "effective_target_name")?),
             ],
         )?),
     )?;

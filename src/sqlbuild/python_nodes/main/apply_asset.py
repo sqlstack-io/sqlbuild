@@ -42,6 +42,7 @@ def apply_asset(  # noqa: PLR0913
     column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
+    targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply SQLBuild asset metadata to a Python function."""
 
@@ -63,6 +64,7 @@ def apply_asset(  # noqa: PLR0913
             column_lineage=normalize_column_lineage(column_lineage),
             retry=retry,
             for_each=discovered_by,
+            targets=tuple(targets),
         )
         return attach_definition(
             function=inner,
