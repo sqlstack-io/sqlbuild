@@ -8,18 +8,10 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 
+use crate::compile_driver::constants::TARGETED_NODE_FIELDS;
 use crate::contracts::main::configured_target_names::configured_target_names;
-use crate::contracts::main::unknown_target::unknown_target;
+use crate::declared_targets::main::unknown_target::unknown_target;
 use crate::discovery::main::sources::orchestration_failure::orchestration_failure;
-
-/// The discovered-input field holding each kind of Python node that may declare `targets`, and the decorator naming it.
-const NODE_FIELDS: [(&str, &str); 5] = [
-    ("loader_functions", "loader"),
-    ("asset_functions", "asset"),
-    ("for_each_assets", "asset"),
-    ("check_functions", "check"),
-    ("discover_functions", "discover"),
-];
 
 /// D017 naming each job and job group in `inventory`, at its name, whose `targets` names an unknown target; else D011 naming each such Python node in `inputs`, by file and name.
 pub fn reject_unknown_targets(
@@ -57,7 +49,7 @@ pub fn reject_unknown_targets(
         }
     }
     let mut failures: Vec<String> = Vec::new();
-    for (field, kind) in NODE_FIELDS {
+    for (field, kind) in TARGETED_NODE_FIELDS {
         for node in native_field(inputs, field)?.try_iter()? {
             let node: Bound<'_, PyAny> = node?;
             let targets: Vec<String> = native_field(&node, "targets")?.extract()?;

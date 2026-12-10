@@ -18,8 +18,10 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
+use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_front::contracts::main::off_target_nodes::off_target_nodes;
+use sqlbuild_python_front::declared_targets::main::off_target_nodes::off_target_nodes;
+use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 
 const SKIPPED_UPSTREAM_CODE: &str = "P501";
@@ -49,10 +51,7 @@ impl<'py> NodeKinds<'py> {
 /// `python_graph.upstream_deps` as names.
 fn upstream_names(graph: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<String>>> {
     let mut upstream: HashMap<String, Vec<String>> = HashMap::new();
-    for item in native_field(graph, "upstream_deps")?
-        .call_method0("items")?
-        .try_iter()?
-    {
+    for item in mapping_items(&native_field(graph, "upstream_deps")?)?.try_iter()? {
         let item: Bound<'_, PyAny> = item?;
         let names: Vec<String> = item
             .get_item(1)?
@@ -179,7 +178,7 @@ fn skip_reason(
     upstream: &HashMap<String, Vec<String>>,
 ) -> Option<String> {
     if let Some(targets) = off.get(name) {
-        return Some(format!("not on this target (only {})", targets.join(", ")));
+        return Some(off_target_reason(targets));
     }
     let mut held: Vec<String> = upstream_closure(name, upstream);
     held.sort();

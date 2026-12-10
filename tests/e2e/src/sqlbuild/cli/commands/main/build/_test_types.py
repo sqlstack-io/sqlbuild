@@ -1939,6 +1939,15 @@ class DeclaredTargetsBuildTestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredTargetsRoundTripTestCase:
+    """A build on `target` of a prod-only loader that loads after an asset, inside the SQL build."""
+
+    description: str
+    target: str
+    expected_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorWindowFloorTestCase:
     description: str
     select: tuple[str, ...]

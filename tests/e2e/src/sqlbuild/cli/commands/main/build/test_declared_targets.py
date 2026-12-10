@@ -12,6 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DeclaredTargetsBuildTestCase,
     DeclaredTargetsCompileTestCase,
     DeclaredTargetsPlanTestCase,
+    DeclaredTargetsRoundTripTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -23,6 +24,92 @@ _PROJECT: str = (
 )
 _ORDERS: str = "MODEL (description 'Orders.');\nSELECT 1 AS order_id\n"
 _UNKNOWN: str = r"targets names unknown target 'prdo'; the project's targets are dev, prod"
+_RAN: str = (
+    "from pathlib import Path\n\n\n"
+    "def ran(name: str) -> None:\n"
+    "    with (Path(__file__).parents[2] / 'runs.txt').open('a') as runs:\n"
+    "        runs.write(name + '\\n')\n"
+)
+_RUN_NODES: dict[str, str] = {
+    "python/nodes/ran.py": _RAN,
+    "python/nodes/crm/push/asset.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.refs import model\n\n\n"
+        '@asset(targets=["prod"], depends_on=model("orders"))\n'
+        "def push_to_crm(ctx):\n"
+        '    """Push orders to the CRM."""\n'
+        '    ran("push_to_crm")\n'
+    ),
+    "python/nodes/crm/notify/asset.py": (
+        "from python.nodes.crm.push.asset import push_to_crm\n"
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset(depends_on=[push_to_crm])\n"
+        "def notify_crm(ctx):\n"
+        '    """Tell the CRM a push finished."""\n'
+        '    ran("notify_crm")\n'
+    ),
+    "python/nodes/crm/export/asset.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.refs import model\n\n\n"
+        '@asset(depends_on=model("orders"))\n'
+        "def export_orders(ctx):\n"
+        '    """Export orders on every target."""\n'
+        '    ran("export_orders")\n'
+    ),
+    "python/nodes/crm/accounts/asset.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.discovery import Discovered, Item, discover\n\n\n"
+        '@discover(targets=["prod"])\n'
+        "def crm_accounts() -> Discovered:\n"
+        '    """CRM accounts, which only production reaches."""\n'
+        '    ran("crm_accounts")\n'
+        '    return Discovered(items=[Item(id="a")])\n\n\n'
+        "@asset(for_each=crm_accounts)\n"
+        "def sync_account(ctx):\n"
+        '    """Sync one CRM account."""\n'
+        '    ran("sync_account")\n'
+    ),
+    "python/nodes/loaders/crm/loader.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        '@loader(write_strategy="replace", targets=["prod"])\n'
+        "def crm_contacts(ctx):\n"
+        '    """CRM contacts."""\n'
+        '    ran("crm_contacts")\n'
+        '    return [{"contact_id": 1}]\n'
+    ),
+    "sql/sources/crm.yml": (
+        "sources:\n  - name: crm_contacts\n    description: Contacts.\n    managed: true\n"
+    ),
+    "sql/models/contacts.sql": (
+        "MODEL (description 'Contacts.', materialized table);\n"
+        'SELECT contact_id FROM __source("crm_contacts")\n'
+    ),
+    "python/nodes/crm/checks.py": (
+        "from python.nodes.ran import ran\n"
+        "from sqlbuild.checks import check\n"
+        "from sqlbuild.refs import model\n\n\n"
+        '@check(targets=["prod"], depends_on=model("orders"))\n'
+        "def crm_accepts_orders(ctx):\n"
+        '    """The CRM accepts every order."""\n'
+        '    ran("crm_accepts_orders")\n'
+        "    return True\n"
+    ),
+}
+_ROUND_TRIP_LOADER: str = (
+    "from python.nodes.crm.export.asset import export_orders\n"
+    "from python.nodes.ran import ran\n"
+    "from sqlbuild.loaders import loader\n\n\n"
+    '@loader(write_strategy="replace", targets=["prod"], depends_on=[export_orders])\n'
+    "def crm_contacts(ctx):\n"
+    '    """CRM contacts, loaded after the export reaches the CRM."""\n'
+    '    ran("crm_contacts")\n'
+    '    return [{"contact_id": 1}]\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -192,84 +279,6 @@ def test_given_prod_only_python_nodes_when_planning_then_other_targets_show_them
         assert not re.search(pattern, output), output
 
 
-_RAN: str = (
-    "from pathlib import Path\n\n\n"
-    "def ran(name: str) -> None:\n"
-    "    with (Path(__file__).parents[2] / 'runs.txt').open('a') as runs:\n"
-    "        runs.write(name + '\\n')\n"
-)
-_RUN_NODES: dict[str, str] = {
-    "python/nodes/ran.py": _RAN,
-    "python/nodes/crm/push/asset.py": (
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.assets import asset\n"
-        "from sqlbuild.refs import model\n\n\n"
-        '@asset(targets=["prod"], depends_on=model("orders"))\n'
-        "def push_to_crm(ctx):\n"
-        '    """Push orders to the CRM."""\n'
-        '    ran("push_to_crm")\n'
-    ),
-    "python/nodes/crm/notify/asset.py": (
-        "from python.nodes.crm.push.asset import push_to_crm\n"
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.assets import asset\n\n\n"
-        "@asset(depends_on=[push_to_crm])\n"
-        "def notify_crm(ctx):\n"
-        '    """Tell the CRM a push finished."""\n'
-        '    ran("notify_crm")\n'
-    ),
-    "python/nodes/crm/export/asset.py": (
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.assets import asset\n"
-        "from sqlbuild.refs import model\n\n\n"
-        '@asset(depends_on=model("orders"))\n'
-        "def export_orders(ctx):\n"
-        '    """Export orders on every target."""\n'
-        '    ran("export_orders")\n'
-    ),
-    "python/nodes/crm/accounts/asset.py": (
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.assets import asset\n"
-        "from sqlbuild.discovery import Discovered, Item, discover\n\n\n"
-        '@discover(targets=["prod"])\n'
-        "def crm_accounts() -> Discovered:\n"
-        '    """CRM accounts, which only production reaches."""\n'
-        '    ran("crm_accounts")\n'
-        '    return Discovered(items=[Item(id="a")])\n\n\n'
-        "@asset(for_each=crm_accounts)\n"
-        "def sync_account(ctx):\n"
-        '    """Sync one CRM account."""\n'
-        '    ran("sync_account")\n'
-    ),
-    "python/nodes/loaders/crm/loader.py": (
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.loaders import loader\n\n\n"
-        '@loader(write_strategy="replace", targets=["prod"])\n'
-        "def crm_contacts(ctx):\n"
-        '    """CRM contacts."""\n'
-        '    ran("crm_contacts")\n'
-        '    return [{"contact_id": 1}]\n'
-    ),
-    "sql/sources/crm.yml": (
-        "sources:\n  - name: crm_contacts\n    description: Contacts.\n    managed: true\n"
-    ),
-    "sql/models/contacts.sql": (
-        "MODEL (description 'Contacts.', materialized table);\n"
-        'SELECT contact_id FROM __source("crm_contacts")\n'
-    ),
-    "python/nodes/crm/checks.py": (
-        "from python.nodes.ran import ran\n"
-        "from sqlbuild.checks import check\n"
-        "from sqlbuild.refs import model\n\n\n"
-        '@check(targets=["prod"], depends_on=model("orders"))\n'
-        "def crm_accepts_orders(ctx):\n"
-        '    """The CRM accepts every order."""\n'
-        '    ran("crm_accepts_orders")\n'
-        "    return True\n"
-    ),
-}
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -341,24 +350,24 @@ def test_given_prod_only_python_nodes_when_building_then_other_targets_never_run
     assert tuple(sorted(runs_file.read_text().split())) == test_case.expected_runs, output
 
 
-_ROUND_TRIP_LOADER: str = (
-    "from python.nodes.crm.export.asset import export_orders\n"
-    "from python.nodes.ran import ran\n"
-    "from sqlbuild.loaders import loader\n\n\n"
-    '@loader(write_strategy="replace", targets=["prod"], depends_on=[export_orders])\n'
-    "def crm_contacts(ctx):\n"
-    '    """CRM contacts, loaded after the export reaches the CRM."""\n'
-    '    ran("crm_contacts")\n'
-    '    return [{"contact_id": 1}]\n'
-)
-
-
 @pytest.mark.parametrize(
-    ("target", "expected_runs"),
-    [("dev", ("export_orders",)), ("prod", ("crm_contacts", "export_orders"))],
+    "test_case",
+    [
+        DeclaredTargetsRoundTripTestCase(
+            description="on dev the prod-only loader never runs",
+            target="dev",
+            expected_runs=("export_orders",),
+        ),
+        DeclaredTargetsRoundTripTestCase(
+            description="on prod the loader runs after the asset",
+            target="prod",
+            expected_runs=("crm_contacts", "export_orders"),
+        ),
+    ],
+    ids=lambda case: case.description,
 )
 def test_given_a_prod_only_loader_after_an_asset_when_building_then_other_targets_never_run_it(
-    tmp_path: Path, target: str, expected_runs: tuple[str, ...]
+    tmp_path: Path, test_case: DeclaredTargetsRoundTripTestCase
 ) -> None:
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
@@ -377,9 +386,9 @@ def test_given_a_prod_only_loader_after_an_asset_when_building_then_other_target
     runs_file: Path = project_dir / "runs.txt"
     runs_file.touch()
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build", "--target", target), project_dir=project_dir
+        command=("--no-color", "build", "--target", test_case.target), project_dir=project_dir
     )
     output: str = result.stdout + result.stderr
 
     assert result.returncode == 0, output
-    assert tuple(sorted(runs_file.read_text().split())) == expected_runs, output
+    assert tuple(sorted(runs_file.read_text().split())) == test_case.expected_runs, output

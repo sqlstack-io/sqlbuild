@@ -1,6 +1,6 @@
 //! Each discover function's set for one compile: placeholders, saved sets, or a live call.
 
-use crate::contracts::main::off_target::off_target;
+use crate::declared_targets::main::off_target::off_target;
 use chrono::Utc;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;

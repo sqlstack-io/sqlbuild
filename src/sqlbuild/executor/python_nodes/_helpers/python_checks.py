@@ -238,7 +238,6 @@ def _execute_one_python_check(
         if result.failed:
             lifecycle.failed()
         elif result.skip_mode is not None:
-            # Only a check off its targets skips hard; an upstream hard skip is a warning.
             lifecycle.skipped(
                 skip_code="explicit" if result.skip_mode == SkipMode.HARD else "fan_in",
                 skip_mode=result.skip_mode.value,

@@ -40,10 +40,7 @@ def asset(  # noqa: PLR0913
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Mark a Python function as a SQLBuild asset.
-
-    `for_each` makes one node per discovered item; `targets` names the only targets it exists on.
-    """
+    """Mark a function as an asset; `for_each` makes one per item, `targets` limits its targets."""
 
     return apply_asset(
         function=function,

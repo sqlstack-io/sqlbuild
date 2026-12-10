@@ -67,6 +67,7 @@ from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
     own_failure_or_recorded,
     record_build_load_result,
+    verdict_load_skip,
 )
 from sqlbuild.executor.build._helpers.model_timeouts import (
     model_timeout_policy,
@@ -87,7 +88,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
     _dispatch_model,
     _model_execution_resource_kind,
 )
-from sqlbuild.executor.build._helpers.skipped_node import skipped_node_result
+from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
@@ -120,7 +121,6 @@ from sqlbuild.executor.functions.main._register_python_function import register_
 from sqlbuild.executor.functions.main._unbuilt_functions import unbuilt_functions_reason
 from sqlbuild.executor.load.main._build_execution_indexes import build_load_execution_indexes
 from sqlbuild.executor.load.main._resource_kind import load_resource_kind
-from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
@@ -1253,17 +1253,11 @@ class BuildScheduler:
             if _resource_result_failed(result):
                 lifecycle.failed(error_code=None if result.failure is None else result.failure.code)
             elif getattr(result, "status", None) == ExecutionStatus.SKIPPED:
-                # A load skipped with no upstream cause skipped itself, as off its targets.
-                own: bool = (
-                    key.resource_type == CompiledResourceType.SOURCE
-                    and getattr(result, "skipped_because_of", None) is None
-                )
-                lifecycle.skipped(
-                    skip_code="explicit" if own else "scheduler",
-                    skip_mode=getattr(getattr(result, "skip_mode", None), "value", None),
-                    cause=None
-                    if own
-                    else self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
+                record_skip(
+                    lifecycle=lifecycle,
+                    key=key,
+                    result=result,
+                    cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
                 )
             return result
 
@@ -1424,18 +1418,11 @@ class BuildScheduler:
     def _execute_source_node(
         self, *, key: CompiledObjectKey, connection: Any
     ) -> LoadExecutionResult:
-        source: SourceEntry = self._plan.source_map[key.name]
-        off_target: str | None = (
-            None if source.loader is None else self._verdicts.off_target(source.loader)
+        skipped: LoadExecutionResult | None = verdict_load_skip(
+            source=self._plan.source_map[key.name], key=key, verdicts=self._verdicts
         )
-        if off_target is not None:
-            return skipped_load_result(source=source, reason=off_target, mode=SkipMode.HARD)
-        skip: tuple[str, str, str] | None = self._verdicts.skip(key)
-        if skip is not None:
-            return dataclasses.replace(
-                skipped_load_result(source=source, reason=skip[0], mode=SkipMode(skip[1])),
-                skipped_because_of=skip[2],
-            )
+        if skipped is not None:
+            return skipped
         return execute_build_source_node(
             key=key,
             plan=self._plan,

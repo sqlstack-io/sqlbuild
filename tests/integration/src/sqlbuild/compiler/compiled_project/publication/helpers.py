@@ -3242,23 +3242,24 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
     loads and models rows behind it beside events; orders and totals members read the gated
     model, and orders also reads events. `all_job` builds every node at once, as one member
     would."""
-    gate: str = (
-        "from sqlbuild.assets import asset\n\n\n"
-        "@asset\n"
-        "def gate_feed(ctx):\n"
-        '    """A feed that only production has."""\n'
-        f'    return ctx.skip(reason="production only", mode="{mode}")\n'
-    )
-    project: dict[str, str] = {}
-    if mode == "targets":
-        gate = (
+    gate: str = {
+        "targets": (
             "from sqlbuild.assets import asset\n\n\n"
             '@asset(targets=["production"])\n'
             "def gate_feed(ctx):\n"
             '    """A feed that only production has."""\n'
             '    raise AssertionError("gate_feed ran on a target it is not declared for")\n'
         )
-        project = {
+    }.get(
+        mode,
+        "from sqlbuild.assets import asset\n\n\n"
+        "@asset\n"
+        "def gate_feed(ctx):\n"
+        '    """A feed that only production has."""\n'
+        f'    return ctx.skip(reason="production only", mode="{mode}")\n',
+    )
+    project: dict[str, str] = {
+        "targets": {
             "sqlbuild_project.toml": (
                 'name = "orders"\nadapter = "duckdb"\n'
                 '[connections.local]\ndatabase = "warehouse.duckdb"\n'
@@ -3266,6 +3267,7 @@ def intended_skip_group_files(mode: str) -> dict[str, str]:
                 '[targets.production]\nschema = "prod"\n'
             )
         }
+    }.get(mode, {})
     loaders: str = (
         "from python.nodes.assets.gate_feed.asset import gate_feed\n"
         "from sqlbuild.loaders import loader\n\n\n"

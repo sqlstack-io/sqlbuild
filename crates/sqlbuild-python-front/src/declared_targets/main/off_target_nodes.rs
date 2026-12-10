@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::contracts::main::off_target::off_target;
+use crate::declared_targets::main::off_target::off_target;
 
 /// Each node of `graph` whose `targets` leaves out `target`, with those targets.
 pub fn off_target_nodes(

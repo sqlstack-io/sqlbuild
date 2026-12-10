@@ -47,7 +47,7 @@ def apply_asset(  # noqa: PLR0913
     """Apply SQLBuild asset metadata to a Python function."""
 
     discovered_by: str | None = _discover_name(for_each)
-    declared: tuple[str, ...] = _declared_targets(for_each, tuple(targets))
+    declared: tuple[str, ...] = _declared_targets(for_each=for_each, targets=tuple(targets))
     normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
@@ -88,7 +88,7 @@ def _discover_name(for_each: Callable[..., object] | None) -> str | None:
 
 
 def _declared_targets(
-    for_each: Callable[..., object] | None, targets: tuple[str, ...]
+    *, for_each: Callable[..., object] | None, targets: tuple[str, ...]
 ) -> tuple[str, ...]:
     """The asset's targets: a `for_each` asset that names none exists only where its set does."""
 

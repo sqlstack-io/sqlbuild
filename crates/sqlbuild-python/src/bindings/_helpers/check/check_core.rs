@@ -25,6 +25,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 
 const MISSING_RELATION_CODE: &str = "C682";
 const MODEL_KIND: &str = "model";
@@ -501,11 +502,7 @@ pub(crate) fn run_read_side_dependencies<'py>(
     if !read_side_names.is_truthy()? {
         return Ok(PyTuple::empty(py).into_any());
     }
-    let target: Option<String> = native_field(
-        &native_field(&inputs.pipeline_result, "project")?,
-        "effective_target_name",
-    )?
-    .extract()?;
+    let target: Option<String> = pipeline_target(&inputs.pipeline_result)?;
     let verdicts: Bound<'py, BuildVerdicts> = match &inputs.verdicts {
         Some(verdicts) => verdicts.clone(),
         None => Bound::new(

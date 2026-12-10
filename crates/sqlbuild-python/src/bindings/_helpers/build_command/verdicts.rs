@@ -22,7 +22,8 @@ use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::warehouse_access::models::{KeptOutputs, SkipOrigin};
-use sqlbuild_python_front::contracts::main::off_target_nodes::off_target_nodes;
+use sqlbuild_python_front::declared_targets::main::off_target_nodes::off_target_nodes;
+use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
 use sqlbuild_python_project::compiled_project::constants::{HARD_SKIP_MODE, SOFT_SKIP_MODE};
 
 const SUCCESS_STATUS: &str = "success";
@@ -71,6 +72,8 @@ struct GraphParts {
     checks: Vec<(String, String)>,
     gates: Vec<(String, String, bool)>,
     any_of: Vec<String>,
+    /// The targets of each Python node that does not exist on the build's target, by name.
+    off_target: HashMap<String, Vec<String>>,
 }
 
 /// The one decision of whether each node of a build runs, given what its upstream nodes did.
@@ -84,8 +87,8 @@ pub(crate) struct BuildVerdicts {
     planned: HashSet<String>,
     /// The graph ids a Python node's result records to: a loader's source loads, else its own node.
     python_ids: HashMap<String, Vec<String>>,
-    /// Why each Python node that does not exist on the build's target is not run, by name.
-    off_target: HashMap<String, String>,
+    /// The targets of each Python node that does not exist on the build's target, by name.
+    off_target: HashMap<String, Vec<String>>,
     /// What the nodes it keeps last produced: whether it stands, and where their skips started; a build that reads sources sets it.
     pub(crate) kept: KeptOutputs,
 }
@@ -133,10 +136,8 @@ impl BuildVerdicts {
                 .push(source);
         }
         planned.retain(|id| !id.starts_with("source:") || loaded.contains(id));
-        let mut off_target: HashMap<String, String> = HashMap::new();
         if let Some((graph, loader_gates, target)) = python {
-            (python_ids, parts) = python_parts(graph, loader_gates, python_ids, parts)?;
-            off_target = off_target_reasons(graph, target)?;
+            (python_ids, parts) = python_parts(graph, (loader_gates, target), python_ids, parts)?;
         }
         for entry in native_field(plan, "load_entries")?.try_iter()? {
             let entry: Bound<'_, PyAny> = entry?;
@@ -150,32 +151,28 @@ impl BuildVerdicts {
         parts.nodes.extend(sql_ids.iter().cloned());
         let seeded = upstream.iter().flat_map(UpstreamOutcome::keys);
         parts.nodes.extend(seeded);
-        Ok(Self::from_parts(
-            parts,
-            (sql_ids, planned),
-            (python_ids, off_target),
-        ))
+        Ok(Self::from_parts(parts, (sql_ids, planned), python_ids))
     }
 
     /// The verdicts over the Python graph `graph` alone, on the target `target`.
     pub(crate) fn python_only(graph: &Bound<'_, PyAny>, target: Option<&str>) -> PyResult<Self> {
         let (python_ids, parts) = python_parts(
             graph,
-            &LoaderGates::new(),
+            (&LoaderGates::new(), target),
             HashMap::new(),
             GraphParts::default(),
         )?;
         Ok(Self::from_parts(
             parts,
             (HashSet::new(), HashSet::new()),
-            (python_ids, off_target_reasons(graph, target)?),
+            python_ids,
         ))
     }
 
     fn from_parts(
         parts: GraphParts,
         (sql_ids, planned): (HashSet<String>, HashSet<String>),
-        (python_ids, off_target): (HashMap<String, Vec<String>>, HashMap<String, String>),
+        python_ids: HashMap<String, Vec<String>>,
     ) -> Self {
         let graph: ExecutionGraph = execution_graph(
             parts.nodes,
@@ -190,7 +187,7 @@ impl BuildVerdicts {
             sql_ids,
             planned,
             python_ids,
-            off_target,
+            off_target: parts.off_target,
             kept: KeptOutputs::default(),
         }
     }
@@ -359,20 +356,19 @@ impl BuildVerdicts {
 
     /// The verdicts over a Python graph alone, for a command that runs its nodes without a build plan.
     #[staticmethod]
-    #[pyo3(signature = (graph, target=None))]
-    fn for_python(graph: &Bound<'_, PyAny>, target: Option<&str>) -> PyResult<Self> {
-        Self::python_only(graph, target)
+    fn for_python(graph: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Self::python_only(graph, None)
     }
 
     /// Why the Python node `name` does not run because it does not exist on the build's target, recording it as not run; `None` when it exists here.
     fn off_target(&self, name: &str) -> PyResult<Option<String>> {
-        let Some(reason) = self.off_target.get(name) else {
+        let Some(targets) = self.off_target.get(name) else {
             return Ok(None);
         };
         for id in ids_of(&self.python_ids, name) {
             self.record_id(&id, Outcome::NotRun)?;
         }
-        Ok(Some(reason.clone()))
+        Ok(Some(off_target_reason(targets)))
     }
 
     /// Record a Python node's or an ingress load's result as it completes.
@@ -459,13 +455,14 @@ impl BuildVerdicts {
     }
 }
 
-/// `parts` with the Python graph's nodes, their SQL and Python upstreams, and the loaders' gates.
+/// `parts` with the Python graph's nodes, their SQL and Python upstreams, the loaders' gates, and the nodes not on `target`.
 fn python_parts(
     graph: &Bound<'_, PyAny>,
-    loader_gates: &LoaderGates,
+    (loader_gates, target): (&LoaderGates, Option<&str>),
     mut python_ids: HashMap<String, Vec<String>>,
     mut parts: GraphParts,
 ) -> PyResult<(HashMap<String, Vec<String>>, GraphParts)> {
+    parts.off_target = off_target_nodes(graph, target)?;
     let mut sql_reads: Vec<(String, String)> = Vec::new();
     for node in native_field(graph, "nodes")?.try_iter()? {
         let node: Bound<'_, PyAny> = node?;
@@ -513,20 +510,6 @@ fn python_parts(
         }
     }
     Ok((python_ids, parts))
-}
-
-/// Why each node of `graph` that does not exist on `target` does not run, by name.
-fn off_target_reasons(
-    graph: &Bound<'_, PyAny>,
-    target: Option<&str>,
-) -> PyResult<HashMap<String, String>> {
-    Ok(off_target_nodes(graph, target)?
-        .into_iter()
-        .map(|(name, targets)| {
-            let reason: String = format!("not on this target (only {})", targets.join(", "));
-            (name, reason)
-        })
-        .collect())
 }
 
 /// A verdict as `skip` words it: `hard` when held back, `soft` when what the node last produced stands, with the graph id of the node whose outcome decided it.
