@@ -1960,6 +1960,21 @@ class SourceLoadStartTestCase:
 
     description: str
     exports_read_a_model: bool
+    expected_first_load_before_slow_export_ended: bool
+
+
+SOURCE_LOAD_SLOW_SECONDS: float = 2.0
+
+
+class SourceLoadStartBuild(NamedTuple):
+    """When each load started against its exports: its exit, output and timeline marks."""
+
+    returncode: int
+    output: str
+    marks: dict[tuple[str, str], float]
+    first_load_waited_for_its_export: bool
+    first_load_before_slow_export_ended: bool
+    second_load_waited_for_its_export: bool
 
 
 @dataclass(frozen=True)

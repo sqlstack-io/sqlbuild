@@ -22,6 +22,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     DECLARED_ORDER_SOURCE_COLUMNS,
     FAN_OUT_EXPORTS,
     FAN_OUT_SLEEP_SECONDS,
+    SOURCE_LOAD_SLOW_SECONDS,
     BlockedAssetBuild,
     ChangedBuildStep,
     ChangedFailedBuildOutcome,
@@ -29,6 +30,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ChangedWarehouse,
     DeferCloneBuildE2ETestCase,
     PythonFanOutBuild,
+    SourceLoadStartBuild,
     WarehouseRoundTripE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
@@ -2968,4 +2970,92 @@ def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> Pytho
         },
         logged_exporters=sorted(re.findall(r"asset\s+(\S+)\s+log\s+exporting (\S+)", output)),
         recalled_exporters=_recalled_exporters(project_dir),
+    )
+
+
+def _source_load_export(index: int, *, seconds: float, reads_model: bool) -> str:
+    """An export that marks its start and end around a sleep of `seconds`."""
+
+    return (
+        "import time\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.assets import asset\n"
+        "from sqlbuild.refs import model\n\n\n"
+        + {True: '@asset(depends_on=model("base_orders"))\n', False: "@asset()\n"}[reads_model]
+        + f"def export_{index}(ctx):\n"
+        f'    """Upload order file {index}."""\n'
+        f'    mark("export_{index}", "start")\n'
+        f"    time.sleep({seconds})\n"
+        f'    mark("export_{index}", "end")\n'
+    )
+
+
+def _source_load_loader(index: int) -> str:
+    """A loader of source `orders_<index>`, after export `index`, that marks its start."""
+
+    return (
+        f"from python.nodes.exports.export_{index}.asset import export_{index}\n"
+        "from python.nodes.timeline import mark\n"
+        "from sqlbuild.loaders import loader\n\n\n"
+        f'@loader(write_strategy="replace", depends_on=[export_{index}])\n'
+        f"def orders_{index}(ctx):\n"
+        f'    """Orders from file {index}."""\n'
+        f'    mark("orders_{index}", "start")\n'
+        f'    return [{{"order_id": {index}}}]\n'
+    )
+
+
+def run_source_load_start(*, tmp_path: Path, reads_model: bool) -> SourceLoadStartBuild:
+    """Build two exports, the second slow, each feeding a source, and time the loads."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="shop",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
+                '[targets.dev]\nschema = "main"\n\n'
+                f"[settings]\nallow_warehouse_round_trips = {str(reads_model).lower()}\n"
+            ),
+            "python/nodes/timeline.py": _FAN_OUT_TIMELINE,
+            "python/nodes/exports/export_1/asset.py": _source_load_export(
+                1, seconds=0, reads_model=reads_model
+            ),
+            "python/nodes/exports/export_2/asset.py": _source_load_export(
+                2, seconds=SOURCE_LOAD_SLOW_SECONDS, reads_model=reads_model
+            ),
+            "python/nodes/loaders/orders_1/loader.py": _source_load_loader(1),
+            "python/nodes/loaders/orders_2/loader.py": _source_load_loader(2),
+            "sql/sources/orders.yml": (
+                "sources:\n"
+                "  - name: orders_1\n    description: Orders from file 1.\n    managed: true\n"
+                "  - name: orders_2\n    description: Orders from file 2.\n    managed: true\n"
+            ),
+            "sql/models/base_orders.sql": (
+                "MODEL (description 'Orders the exports read.', materialized table);\n"
+                "SELECT 1 AS order_id\n"
+            ),
+            "sql/models/all_orders.sql": (
+                "MODEL (description 'Orders from every file.', materialized table);\n"
+                'SELECT order_id FROM __source("orders_1")\n'
+                'UNION ALL SELECT order_id FROM __source("orders_2")\n'
+            ),
+        },
+    )
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--concurrency", "4"), project_dir=project_dir
+    )
+    marks: dict[tuple[str, str], float] = {}
+    for line in (project_dir / "timeline.txt").read_text().splitlines():
+        name, event, at = line.split()
+        marks[(name, event)] = float(at)
+    return SourceLoadStartBuild(
+        returncode=result.returncode,
+        output=result.stdout + result.stderr,
+        marks=marks,
+        first_load_waited_for_its_export=marks[("orders_1", "start")] >= marks[("export_1", "end")],
+        first_load_before_slow_export_ended=marks[("orders_1", "start")]
+        < marks[("export_2", "end")],
+        second_load_waited_for_its_export=marks[("orders_2", "start")]
+        >= marks[("export_2", "end")],
     )

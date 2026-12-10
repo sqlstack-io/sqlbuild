@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from dataclasses import replace
@@ -114,6 +114,7 @@ class DiscoveredItemPool:
                 copy_context().run,
                 self._run_into,
                 future=future,
+                run=self._callbacks.run or run_ready_python_node,
                 node=node,
                 upstream_results=upstream,
                 verdicts=self._verdicts,
@@ -128,6 +129,7 @@ class DiscoveredItemPool:
     def _run_into(
         *,
         future: Future[PythonNodeExecutionResult],
+        run: Callable[..., PythonNodeExecutionResult],
         **arguments: Any,
     ) -> None:
         """Run one item into `future`, tracked before it was submitted, unless it was cancelled."""
@@ -135,7 +137,7 @@ class DiscoveredItemPool:
         if not future.set_running_or_notify_cancel():
             return
         try:
-            future.set_result(run_ready_python_node(**arguments))
+            future.set_result(run(**arguments))
         except BaseException as error:
             future.set_exception(error)
 
