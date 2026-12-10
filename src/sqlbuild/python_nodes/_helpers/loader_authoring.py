@@ -22,6 +22,7 @@ def loader(
     destination: str | None = None,
     columns: Sequence[LoaderColumnSpec | SourceColumnEntry] = (),
     description: str | None = None,
+    targets: Sequence[str] = (),
     **settings: object,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Mark a function as a SQLBuild source loader; `settings` are SQLLoad's table options."""
@@ -34,6 +35,7 @@ def loader(
         destination=destination,
         columns=columns,
         description=description,
+        targets=targets,
         settings=settings,
     )
 

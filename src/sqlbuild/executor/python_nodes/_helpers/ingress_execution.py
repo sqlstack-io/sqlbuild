@@ -16,6 +16,7 @@ from sqlbuild._native import (
     DiscoveredPythonNode,
     PythonNodeGraph,
     PythonSqlRunLifecyclePlan,
+    SkipOrigin,
     SourceEntry,
     output_node_scope,
 )
@@ -272,6 +273,15 @@ def _verdict_skip(
 ) -> LifecycleNodeResult | None:
     """The skipped result of `node` when the build's verdicts keep it from running."""
 
+    off_target: str | None = verdicts.off_target(node.name)
+    if off_target is not None:
+        return LifecycleNodeResult(
+            name=node.name,
+            kind=node.kind,
+            status=LifecycleNodeStatus.SKIPPED,
+            skip_reason=off_target,
+            skip_mode=SkipMode.HARD,
+        )
     skip: tuple[str, str, str] | None = verdicts.skip_node(node.name)
     if skip is None:
         return None
@@ -566,11 +576,12 @@ def _record_scheduler_skips(
                             result=skipped_result,
                             run_id=run_id,
                         )
-                    lifecycle.skipped(
-                        skip_code="scheduler",
-                        skip_mode=skip_mode.value,
-                        cause=results.verdicts.skip_cause(f"source:{source_entry.name}"),
+                    code, cause = _scheduler_skip(
+                        result=result,
+                        resource_id=f"source:{source_entry.name}",
+                        verdicts=results.verdicts,
                     )
+                    lifecycle.skipped(skip_code=code, skip_mode=skip_mode.value, cause=cause)
                 if callbacks.on_node_complete is not None:
                     callbacks.on_node_complete(skipped_result)
             continue
@@ -591,15 +602,24 @@ def _record_scheduler_skips(
                     skipped_because_of=result.skipped_because_of,
                 )
                 results.record_python_result(name=result.name, result=skipped_node)
-                lifecycle.skipped(
-                    skip_code="scheduler",
-                    skip_mode=skip_mode.value,
-                    cause=results.verdicts.skip_cause(
-                        f"{discovered_node.kind.value}:{discovered_node.name}"
-                    ),
+                code, cause = _scheduler_skip(
+                    result=result,
+                    resource_id=f"{discovered_node.kind.value}:{discovered_node.name}",
+                    verdicts=results.verdicts,
                 )
+                lifecycle.skipped(skip_code=code, skip_mode=skip_mode.value, cause=cause)
             if callbacks.on_node_complete is not None:
                 callbacks.on_node_complete(skipped_node)
+
+
+def _scheduler_skip(
+    *, result: LifecycleNodeResult, resource_id: str, verdicts: BuildVerdicts
+) -> tuple[str, SkipOrigin | None]:
+    """The skip code and cause of a verdicts skip; with no upstream, it is the node's own."""
+
+    if result.skipped_because_of is None:
+        return "explicit", None
+    return "scheduler", verdicts.skip_cause(resource_id)
 
 
 def _to_executable_python_node(node: DiscoveredPythonNode) -> ExecutablePythonNode:

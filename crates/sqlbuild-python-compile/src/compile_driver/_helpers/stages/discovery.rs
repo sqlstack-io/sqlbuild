@@ -299,7 +299,7 @@ pub(crate) fn assembled_inputs<'py>(
         ),
         secret_policy,
     )?;
-    let discovered: Bound<'py, PyAny> = with_discovered_sets(&discovered)?;
+    let discovered: Bound<'py, PyAny> = with_discovered_sets(&discovered, target.as_deref())?;
     host_entry(py, UserCodeHost::ValidateDiscoveredInputs)?.call1((&discovered,))?;
     configure_discovered_event_exporters(&discovered)?;
     Ok(discovered)

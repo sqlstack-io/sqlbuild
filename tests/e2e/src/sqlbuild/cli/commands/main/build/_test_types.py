@@ -1919,6 +1919,46 @@ class DiscoveredNodesE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DeclaredTargetsCompileTestCase:
+    """A project whose file at `path` holds `source`, compiled on its default target."""
+
+    description: str
+    path: str
+    source: str
+    expected_exit_code: int
+    expected_output_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsPlanTestCase:
+    """A plan of the project's prod-only Python nodes on `target`."""
+
+    description: str
+    target: str
+    expected_output_patterns: tuple[str, ...]
+    unexpected_output_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsBuildTestCase:
+    """A build with `flags` of prod-only nodes, a dependent, and an asset on every target."""
+
+    description: str
+    flags: tuple[str, ...]
+    expected_output_patterns: tuple[str, ...]
+    expected_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DeclaredTargetsRoundTripTestCase:
+    """A build on `target` of a prod-only loader that loads after an asset, inside the SQL build."""
+
+    description: str
+    target: str
+    expected_runs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CursorWindowFloorTestCase:
     description: str
     select: tuple[str, ...]

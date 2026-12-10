@@ -113,6 +113,7 @@ class LoaderDefinition:
     destination: str | None = None
     columns: tuple[SourceColumnEntry, ...] = ()
     description: str | None = None
+    targets: tuple[str, ...] = ()
     settings: Mapping[str, object] = field(default_factory=dict)
 
     @property
@@ -149,6 +150,7 @@ class DiscoverDefinition:
 
     name: str
     check_every: str | None = None
+    targets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -206,6 +208,7 @@ class AssetDefinition:
     column_lineage: dict[str, tuple[ColumnLineageRef, ...]] | None = None
     retry: RetryPolicy | None = None
     for_each: str | None = None
+    targets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -219,6 +222,7 @@ class CheckDefinition:
     group: str | None = None
     description: str | None = None
     meta: dict[str, object] | None = None
+    targets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -66,6 +66,7 @@ const NODE_KINDS: [NodeKind; 3] = [
             "description",
             "connection",
             "settings",
+            "targets",
         ],
     },
     NodeKind {
@@ -84,6 +85,7 @@ const NODE_KINDS: [NodeKind; 3] = [
             "column_lineage",
             "retry",
             "for_each",
+            "targets",
         ],
     },
     NodeKind {
@@ -99,6 +101,7 @@ const NODE_KINDS: [NodeKind; 3] = [
             "group",
             "description",
             "meta",
+            "targets",
         ],
     },
 ];
@@ -367,6 +370,7 @@ fn discover_function<'py>(
             ("name", name.clone()),
             ("function", function.clone()),
             ("check_every_seconds", seconds.into_bound_py_any(py)?),
+            ("targets", native_field(read, "targets")?),
             ("provider_usages", provider_usages(function, providers)?),
         ],
     )

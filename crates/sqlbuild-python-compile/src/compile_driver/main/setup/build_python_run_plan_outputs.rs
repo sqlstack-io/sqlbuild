@@ -2,6 +2,7 @@
 
 use crate::compile_driver::_helpers::setup::python_plan_entries::NodeKinds;
 use crate::compile_driver::_helpers::setup::python_plan_entries::node_graph;
+use crate::compile_driver::_helpers::setup::python_plan_entries::off_target_loader_warnings;
 use crate::compile_driver::_helpers::setup::python_plan_entries::plan_entries;
 use crate::compile_driver::_helpers::setup::python_plan_entries::skipped_ingress_warnings;
 use crate::compile_driver::main::setup::publish_plan_summary::publish_plan_summary;
@@ -34,7 +35,7 @@ pub fn build_python_run_plan_outputs<'py>(
                 "run_selection",
                 "selected_python_node_names",
             ],
-            &[],
+            &["target"],
         ),
     )?;
     let plan_output: Bound<'py, PyAny> = arguments.value("plan_output")?;
@@ -54,8 +55,12 @@ pub fn build_python_run_plan_outputs<'py>(
     }
     let graph: Bound<'py, PyAny> = node_graph(&arguments.value("discovered_inputs")?)?;
     let kinds: NodeKinds<'py> = NodeKinds::load(py)?;
-    let plan_output: Bound<'py, PyAny> =
-        with_ingress_warnings(py, (&plan_output, &run_selection), (&graph, &kinds))?;
+    let target: Option<String> = arguments.value("target")?.extract()?;
+    let plan_output: Bound<'py, PyAny> = with_ingress_warnings(
+        py,
+        (&plan_output, &run_selection),
+        (&graph, &kinds, target.as_deref()),
+    )?;
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
         RecordId::PythonSqlRunSelection,
@@ -69,7 +74,10 @@ pub fn build_python_run_plan_outputs<'py>(
     let entries: Bound<'py, PyTuple> = plan_entries(
         &lifecycle,
         (&graph, &kinds),
-        &native_field(&plan_output, "python_identity_fingerprints")?,
+        (
+            &native_field(&plan_output, "python_identity_fingerprints")?,
+            target.as_deref(),
+        ),
     )?;
     publish_plan_summary(&plan_output, entries.as_any())?;
     new_record_with(
@@ -83,11 +91,11 @@ pub fn build_python_run_plan_outputs<'py>(
     )
 }
 
-/// `plan_output` with the warnings about ingress nodes `run_selection` skips added after its own.
+/// `plan_output` with the warnings about ingress nodes `run_selection` skips, and loaders not on `target`, added after its own.
 fn with_ingress_warnings<'py>(
     py: Python<'py>,
     (plan_output, run_selection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
-    (graph, kinds): (&Bound<'py, PyAny>, &NodeKinds<'py>),
+    (graph, kinds, target): (&Bound<'py, PyAny>, &NodeKinds<'py>, Option<&str>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut warnings: Vec<Bound<'py, PyAny>> = native_field(plan_output, "warnings")?
         .try_iter()?
@@ -97,6 +105,7 @@ fn with_ingress_warnings<'py>(
         run_selection,
         (graph, kinds),
     )?);
+    warnings.extend(off_target_loader_warnings(plan_output, graph, target)?);
     replaced(
         plan_output,
         &[("warnings", PyTuple::new(py, warnings)?.into_any())],

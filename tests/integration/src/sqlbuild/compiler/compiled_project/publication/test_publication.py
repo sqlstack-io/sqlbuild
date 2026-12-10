@@ -90,9 +90,11 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
             ]
         }
         | {
-            # DuckShop's edge-case jobs take these pools, which its project file declares.
+            # DuckShop's edge-case jobs take these pools and name the edge target, which its project file declares.
             "sqlbuild_project.toml": PUBLISHABLE_FILES["sqlbuild_project.toml"]
-            + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n",
+            + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
+            + f'\n[targets.{json.dumps(test_case.target)}]\nschema = "main"\n'
+            + '\n[targets.edge]\nschema = "main"\n',
             "sql/models/orders.sql": PUBLISHABLE_FILES["sql/models/orders.sql"].replace(
                 "MODEL (", "MODEL (tags ['edge_case'],", 1
             ),
@@ -111,6 +113,7 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
     project: CompiledProjectView = build_compiled_project(
         discovered_inputs=discovered,
         adapter=DuckDbAdapter(),
+        selected_target=test_case.target,
         resolved_connection={"database": "warehouse", "schema": "main"},
     )
     assert not any(item.severity == "error" for item in project.diagnostics)
@@ -138,6 +141,7 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
         changed: CompiledProjectView = build_compiled_project(
             discovered_inputs=discovered,
             adapter=DuckDbAdapter(),
+            selected_target=test_case.target,
             resolved_connection={"database": "warehouse", "schema": "main"},
         )
         next_snapshot: NativeOrchestrationSnapshot = build_orchestration_snapshot(
