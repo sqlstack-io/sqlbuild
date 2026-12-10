@@ -164,8 +164,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `concurrency` | Worker limit overriding `[settings] concurrency` ([Target concurrency](#target-concurrency)) |
 | `test_run_on`, `scenario_run_on` | `auto`, `local`, or `warehouse` (overrides `[settings]`) |
 | `ignore_audit_failures` | Overrides `[settings] ignore_audit_failures` ([Audits](audits.md#ignoring-audit-failures)) |
-| `run_tests` | Overrides `[settings] run_tests` for this target's builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
-| `build_functions` | Overrides `[settings] build_functions` for this target's builds ([Building without functions](../cli/build.md#building-without-functions)) |
+| `run_tests`, `build_functions` | Override `[settings]` for this target's builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests), [Building without functions](../cli/build.md#building-without-functions)) |
 | `plan_from` | `live` (default) or `synced_state` ([Planning from synced state](#planning-from-synced-state)) |
 | `pause_dynamic` | Keep Snowflake [dynamic models](models/dynamic.md) suspended between builds (default `false`) |
 | `env_file` | Replaces project `env_file` for this target ([Env file](#env-file)) |
