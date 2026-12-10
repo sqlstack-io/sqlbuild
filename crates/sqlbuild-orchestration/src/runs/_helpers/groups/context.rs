@@ -89,12 +89,17 @@ async fn started_by_person(
         vec![Parameter::Id(parent_id)],
     )
     .await?;
-    let attempts: BTreeMap<Uuid, MemberAttemptLink> = rows
-        .into_iter()
-        .filter_map(|row| decode_row::<MemberAttemptRow>(row).ok())
-        .map(|row| (row.request_json.run_id, row.request_json))
-        .collect();
-    let by_person = attempts
+    let mut attempts: BTreeMap<Uuid, MemberAttemptLink> = BTreeMap::new();
+    for row in rows {
+        match decode_row::<MemberAttemptRow>(row) {
+            Ok(row) => {
+                attempts.insert(row.request_json.run_id, row.request_json);
+            }
+            Err(ControlError::Invalid(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let by_person: BTreeSet<Uuid> = attempts
         .keys()
         .copied()
         .filter(|run_id| {
