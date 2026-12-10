@@ -655,6 +655,9 @@ pub(crate) struct MemberRetryBudgetTestCase {
     pub(crate) backend: Backend,
     /// The member fails once in the group run the group's own retry queued, after the first group run failed.
     pub(crate) in_group_retry: bool,
+    /// Whether the member's one retry succeeds.
+    pub(crate) retry_succeeds: bool,
+    pub(crate) expected_group: crate::runs::models::RunStatus,
 }
 
 pub(crate) struct GroupMemberRetryTestCase {

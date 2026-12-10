@@ -9,13 +9,17 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::{list_runs_in, run_family_in};
+use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     execution::run_execution::run_execution, listings::list_runs::list_runs,
     requests::request_job_run::request_job_run,
 };
 use crate::runs::models::RunListing;
-use crate::runs::models::{JobRunRequest, NodeOutcome, QueueWait, RunOutcome, RunStatus};
+use crate::runs::models::{
+    JobRunRequest, NodeOutcome, QueueWait, RetryMemberRequest, RetryMemberScope, RunOutcome,
+    RunStatus,
+};
 use crate::runs::tests::claim_helpers::{finish, wait_out_retry_delay};
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::retry_helpers::{
@@ -27,6 +31,7 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -485,32 +490,44 @@ fn given_a_group_run_that_fails_when_its_retry_policy_sweeps_then_each_retry_rer
 }
 
 #[test]
-fn given_a_member_with_one_retry_when_it_fails_once_in_a_group_run_then_it_retries_and_the_group_succeeds()
+fn given_a_member_with_one_retry_in_a_group_run_when_it_fails_once_then_only_its_own_retries_count_and_the_group_run_ends()
  {
     const FAILED: (NodeOutcome, RunOutcome) = (NodeOutcome::Failed, RunOutcome::Failed);
     const SUCCESS: (NodeOutcome, RunOutcome) = (NodeOutcome::Success, RunOutcome::Success);
-    let test_cases = [
-        MemberRetryBudgetTestCase {
-            description: "SQLite group run a person started",
-            backend: Backend::Sqlite,
-            in_group_retry: false,
-        },
-        MemberRetryBudgetTestCase {
-            description: "SQLite group run the group's own retry queued",
-            backend: Backend::Sqlite,
-            in_group_retry: true,
-        },
-        MemberRetryBudgetTestCase {
-            description: "PostgreSQL group run a person started",
-            backend: Backend::Postgres,
-            in_group_retry: false,
-        },
-        MemberRetryBudgetTestCase {
-            description: "PostgreSQL group run the group's own retry queued",
-            backend: Backend::Postgres,
-            in_group_retry: true,
-        },
-    ];
+    let mut test_cases = Vec::new();
+    for (backend, name) in [
+        (Backend::Sqlite, "SQLite"),
+        (Backend::Postgres, "PostgreSQL"),
+    ] {
+        for (in_group_retry, retry_succeeds, expected_group, what) in [
+            (
+                false,
+                true,
+                RunStatus::Success,
+                "a person's group run: the retry recovers",
+            ),
+            (
+                true,
+                true,
+                RunStatus::Success,
+                "the group's own retry: the member's retry recovers",
+            ),
+            (
+                true,
+                false,
+                RunStatus::Failed,
+                "the group's own retry: the member's retry fails too",
+            ),
+        ] {
+            test_cases.push(MemberRetryBudgetTestCase {
+                description: Box::leak(format!("{name}: {what}").into_boxed_str()),
+                backend,
+                in_group_retry,
+                retry_succeeds,
+                expected_group,
+            });
+        }
+    }
     let mut failures: Vec<String> = Vec::new();
     for test_case in test_cases {
         run(async {
@@ -525,22 +542,19 @@ fn given_a_member_with_one_retry_when_it_fails_once_in_a_group_run_then_it_retri
             let mut input = snapshot(location);
             input.nodes.get_mut("orders").expect("orders").definition["deps"] =
                 json!(["customers"]);
-            input.documents.insert(
-                "jobs".into(),
-                json!({
-                    "staging_job": {"description": "Stage customers", "selection": ["customers"],
-                        "on_failure": {"retries": 1, "retry_delay_seconds": 0}},
-                    "marts_job": {"description": "Build orders", "selection": ["orders"]}
-                }),
-            );
-            input.documents.insert(
-                "groups".into(),
-                json!({"nightly_job_group": {
-                    "description": "Stage then build orders", "selection": ["customers", "orders"],
-                    "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
-                    "on_failure": {"retries": 1, "retry_delay_seconds": 0}
-                }}),
-            );
+            let case: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(
+                    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("../../benchmarks/duckshop/edge_cases/orchestration")
+                        .join("group_retry_member_budget.json"),
+                )
+                .expect("DuckShop case"),
+            )
+            .expect("orchestration case");
+            input.documents.insert("jobs".into(), case["jobs"].clone());
+            input
+                .documents
+                .insert("groups".into(), case["groups"].clone());
             publish_snapshot(store, &input).await.expect("publish");
             let context = AuditContext {
                 actor: "test-operator".into(),
@@ -585,26 +599,55 @@ fn given_a_member_with_one_retry_when_it_fails_once_in_a_group_run_then_it_retri
                     .await
                     .expect("claim")
             };
+            let status = |run_id: Uuid| async move {
+                list_runs(store, scope, 100)
+                    .await
+                    .expect("runs")
+                    .runs
+                    .into_iter()
+                    .find(|record| record.run_id == run_id)
+                    .expect("listed")
+                    .status
+            };
             advance().await;
             let group = if test_case.in_group_retry {
-                // The first group run fails: staging fails, then its one retry fails too.
-                for _ in 0..2 {
-                    let staging = next().await.expect("staging ready");
-                    finish(store, &staging, FAILED).await;
+                // The first group run fails: staging and its one retry fail, and marts, held back, ends too.
+                for job in ["staging_job", "staging_job", "marts_job"] {
+                    let claim = next().await.expect("member ready");
+                    assert_eq!(claim.request.job_key.as_deref(), Some(job));
+                    finish(store, &claim, FAILED).await;
                     advance().await;
                 }
-                // Marts, held back by staging, ends without building, and the group run fails.
-                let marts = next().await.expect("marts claimed");
-                assert_eq!(marts.request.job_key.as_deref(), Some("marts_job"));
-                finish(store, &marts, FAILED).await;
-                advance().await;
-                let retry = Uuid::new_v5(&first_group, b"retry");
                 assert_eq!(
                     retries_of(store, first_group).await.len(),
                     1,
                     "{}: the failed group run queued its retry",
                     test_case.description
                 );
+                let retry = Uuid::new_v5(&first_group, b"retry");
+                // Marts's first try here is queued behind staging and was never retried: a person can't retry it.
+                let admin = bootstrap_user(store, &context, "orders-admin")
+                    .await
+                    .expect("administrator");
+                let refused = request_member_retry(
+                    store,
+                    (&context, admin),
+                    &RetryMemberRequest {
+                        run_id: Uuid::now_v7(),
+                        job_group_run_id: retry,
+                        job_key: "marts_job".into(),
+                        scope: RetryMemberScope::WholeJob,
+                        reason: "Retried from the web UI".into(),
+                    },
+                )
+                .await;
+                if !matches!(&refused, Err(ControlError::Invalid(message)) if message == "marts_job is still queued or running")
+                {
+                    failures.push(format!(
+                        "{}: a person's retry of marts's queued first try was {refused:?}",
+                        test_case.description
+                    ));
+                }
                 retry
             } else {
                 first_group
@@ -621,42 +664,52 @@ fn given_a_member_with_one_retry_when_it_fails_once_in_a_group_run_then_it_retri
             );
             finish(store, &staging, FAILED).await;
             advance().await;
-            let member_retry = rows(
+            let retried = rows(
                 store,
                 "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id=$2",
                 vec![Parameter::Id(group), Parameter::Id(staging.request.run_id)],
             )
+            .await
+            .len();
+            if retried == 1 {
+                let retry = next().await.expect("member retry ready");
+                assert_eq!(retry.request.member_attempt, Some(2));
+                finish(
+                    store,
+                    &retry,
+                    [FAILED, SUCCESS][usize::from(test_case.retry_succeeds)],
+                )
+                .await;
+                advance().await;
+                let after = rows(
+                    store,
+                    "SELECT run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id=$2",
+                    vec![Parameter::Id(group), Parameter::Id(retry.request.run_id)],
+                )
+                .await;
+                assert!(
+                    after.is_empty(),
+                    "{}: one retry is the member's whole budget",
+                    test_case.description
+                );
+            }
+            // Marts runs once staging has ended, building orders or holding it back.
+            let marts = next().await.expect("marts ready");
+            assert_eq!(marts.request.job_key.as_deref(), Some("marts_job"));
+            finish(
+                store,
+                &marts,
+                [FAILED, SUCCESS][usize::from(test_case.retry_succeeds && retried == 1)],
+            )
             .await;
-            if member_retry.is_empty() {
-                let runs = list_runs(store, scope, 100).await.expect("runs").runs;
-                let status = runs
-                    .iter()
-                    .find(|record| record.run_id == group)
-                    .map(|record| (record.status, record.status_reason.clone()));
+            advance().await;
+            let ended = status(group).await;
+            if (retried, ended) != (1, test_case.expected_group) {
                 failures.push(format!(
-                    "{}: staging failed once with retries = 1 and queued no retry; the group run is {status:?}",
+                    "{}: staging failed once with retries = 1 and queued {retried} retries; the group run ended {ended:?}",
                     test_case.description
                 ));
-                close_test_store(fixture).await;
-                return;
             }
-            let retried = next().await.expect("member retry ready");
-            assert_eq!(retried.request.member_attempt, Some(2));
-            finish(store, &retried, SUCCESS).await;
-            advance().await;
-            let marts = next().await.expect("marts ready");
-            finish(store, &marts, SUCCESS).await;
-            advance().await;
-            let runs = list_runs(store, scope, 100).await.expect("runs").runs;
-            assert_eq!(
-                runs.iter()
-                    .find(|record| record.run_id == group)
-                    .expect("group")
-                    .status,
-                RunStatus::Success,
-                "{}: the group succeeds once the member's retry does",
-                test_case.description
-            );
             close_test_store(fixture).await;
         });
     }
