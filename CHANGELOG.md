@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.336.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.336.0...v0.336.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* readers of a soft-skipped load run while its source table exists ([#2135](https://github.com/sqlstack-io/sqlbuild/issues/2135)) ([67c33a7](https://github.com/sqlstack-io/sqlbuild/commit/67c33a7b443fe7351d61738245f4485f53631348))
+
 ## [0.336.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.335.0...v0.336.0) (2026-12-10)
 
 

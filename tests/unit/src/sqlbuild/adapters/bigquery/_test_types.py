@@ -353,6 +353,7 @@ class BigQueryJobLabelsTestCase:
     run_id: str
     resource_name: str
     expected_labels: dict[str, str]
+    user_text: str | None = None
 
 
 @dataclass(frozen=True)

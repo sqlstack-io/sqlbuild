@@ -12,6 +12,7 @@ pub mod model_config_build;
 pub mod model_validation;
 pub mod name_patterns;
 pub mod path_defaults;
+pub mod query_tags;
 pub mod resource_identities;
 pub mod sql_tests;
 pub mod sql_values;

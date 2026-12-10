@@ -4,6 +4,7 @@ MODEL (
     carry no reason code, with every aggregate over those empty and all-missing groups
   """,
   tags [edge_case],
+  query_tag "edge-channel-reasons",
   columns (
     channel (type VARCHAR, nullable false, audits [not_null, unique]),
     lines (type INT),
