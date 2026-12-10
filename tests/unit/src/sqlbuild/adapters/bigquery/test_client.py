@@ -47,6 +47,7 @@ from sqlbuild.observability import (
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryConnectErrorTestCase,
     BigQueryDmlLifecycleTestCase,
@@ -1429,6 +1430,25 @@ def test_given_keyed_delta_in_a_cursor_window_when_bigquery_deletes_and_inserts_
             },
         ),
         BigQueryJobLabelsTestCase(
+            description="the user's query_tag is the unprefixed user label",
+            target="prod",
+            run_id="run-1",
+            resource_name="orders",
+            user_text="finance-team",
+            expected_labels={
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "prod",
+                "sqlbuild_job": "nightly",
+                "sqlbuild_invocation": "i-1",
+                "sqlbuild_run": "run-1",
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource": "orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+                "user": "finance-team",
+            },
+        ),
+        BigQueryJobLabelsTestCase(
             description="a value longer than 63 characters is cut to 63",
             target="prod",
             run_id="r" * 70,
@@ -1461,6 +1481,7 @@ def test_given_a_run_when_bigquery_submits_a_job_then_it_carries_sqlbuild_labels
             target=test_case.target,
             external_context={"integration": {"job_name": "nightly"}},
         ),
+        user_query_tag_scope(text=test_case.user_text),
         CostContext.scope(
             run_id=test_case.run_id, resource_type="model", resource_name=test_case.resource_name
         ),

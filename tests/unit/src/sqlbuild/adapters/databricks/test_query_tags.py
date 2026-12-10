@@ -11,6 +11,7 @@ from sqlbuild.observability import invocation_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.databricks._test_types import DatabricksQueryTagsTestCase
 
 
@@ -70,6 +71,23 @@ class _RawConnection:
             },
         ),
         DatabricksQueryTagsTestCase(
+            description="the user's own query_tag text travels as sqlbuild_user",
+            execute_options={},
+            user_query_tag="finance-nightly",
+            expected_query_tags={
+                "app": "sqlbuild",
+                "sqlbuild_command": "build",
+                "sqlbuild_target": "prod",
+                "sqlbuild_invocation_id": "i-1",
+                "sqlbuild_run_id": "run-1",
+                "sqlbuild_resource_type": "model",
+                "sqlbuild_resource_name": "orders",
+                "sqlbuild_phase": "execute",
+                "sqlbuild_attempt": "1",
+                "sqlbuild_user": "finance-nightly",
+            },
+        ),
+        DatabricksQueryTagsTestCase(
             description="query_tags the caller passed are kept",
             execute_options={"query_tags": {"team": "finance"}},
             expected_query_tags={"team": "finance"},
@@ -89,6 +107,7 @@ def test_given_a_run_when_databricks_executes_then_the_statement_carries_query_t
             args=SimpleNamespace(command="build"), target=test_case.target, external_context={}
         ),
         CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
+        user_query_tag_scope(text=test_case.user_query_tag),
     ):
         connection.cursor().execute("SELECT 1", **test_case.execute_options)
 

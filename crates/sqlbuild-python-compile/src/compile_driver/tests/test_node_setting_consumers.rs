@@ -15,6 +15,7 @@ fn given_every_node_setting_in_the_table_when_planning_then_a_consumer_applies_i
             NodeConsumer::TestEntries,
             NodeConsumer::AuditEntries,
             NodeConsumer::NodeWarehouses,
+            NodeConsumer::NodeQueryTags,
         ],
         expected_node_settings: JOB_SETTINGS
             .iter()

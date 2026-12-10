@@ -241,3 +241,4 @@ class DatabricksQueryTagsTestCase:
     execute_options: dict[str, object]
     expected_query_tags: dict[str, str]
     target: str = "prod"
+    user_query_tag: str | None = None
