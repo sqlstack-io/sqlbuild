@@ -378,6 +378,7 @@ pub(crate) fn member_cancel(
         job_group_run_id: group.group,
         job_key: job_key.into(),
         reason: reason.into(),
+        force: false,
     }
 }
 

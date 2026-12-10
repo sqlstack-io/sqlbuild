@@ -420,6 +420,11 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.cancelRun(scope, runId);
 	}
 
+	async cancelGroupMember(scope: Scope, groupRunId: string, jobKey: string, force: boolean): Promise<void> {
+		this.#location(scope);
+		return this.#operate.cancelGroupMember(scope, groupRunId, jobKey, force);
+	}
+
 	async retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
 		this.#location(scope);
 		return this.#operate.retryGroupMember(scope, groupRunId, jobKey, retry);

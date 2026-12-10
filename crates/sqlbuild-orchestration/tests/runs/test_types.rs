@@ -649,6 +649,26 @@ pub(crate) struct GroupDependencyTestCase {
     pub(crate) expected_inventory: MemberReaction,
 }
 
+/// A member with one retry that fails once in a group run a person started, or in the one the group's own retry queued.
+pub(crate) struct MemberRetryBudgetTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Group runs that fail before the one under test, each queuing the next as the group's own retry.
+    pub(crate) failed_group_runs: usize,
+    /// How the member's retry ends, and then the member held back behind it.
+    pub(crate) retry_outcome: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    pub(crate) marts_outcome: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::RunOutcome,
+    ),
+    /// Each member run claimed after the member's first try failed: its job and member attempt.
+    pub(crate) expected_claims: &'static [(&'static str, Option<u8>)],
+    pub(crate) expected_group: crate::runs::models::RunStatus,
+}
+
 pub(crate) struct GroupMemberRetryTestCase {
     /// How the member's node ended the attempt that retries.
     pub(crate) first_outcome: crate::runs::models::NodeOutcome,

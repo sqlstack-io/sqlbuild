@@ -446,7 +446,9 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 .expect("leader");
             let limits = BTreeMap::new();
             let nodes: Vec<&str> = names.iter().map(String::as_str).collect();
-            queue(store, &request(scope, 1, 0, &nodes)).await;
+            let mut refresh = request(scope, 1, 0, &nodes);
+            refresh.job_key = Some("orders_refresh_job".into());
+            queue(store, &refresh).await;
             let holder = claim_next_run(store, &lease, &limits, None)
                 .await
                 .expect("claim")
@@ -480,10 +482,11 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                     .iter()
                     .map(|node| NodeWait {
                         node_key: node.clone(),
-                        run_id: Some(holder.request.run_id)
+                        run_id: Some(holder.request.run_id),
+                        job_key: Some("orders_refresh_job".into()),
                     })
                     .collect::<Vec<_>>(),
-                "{}: every waited-for node names its holder",
+                "{}: every waited-for node names its holder and the holder's job",
                 test_case.description
             );
             let released = |node_keys: BTreeSet<String>| {
@@ -503,7 +506,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 last,
                 vec![NodeWait {
                     node_key: test_case.expected_last_node.into(),
-                    run_id: Some(holder.request.run_id)
+                    run_id: Some(holder.request.run_id),
+                    job_key: Some("orders_refresh_job".into()),
                 }],
                 "{}: released nodes are no longer waited for",
                 test_case.description
@@ -637,6 +641,7 @@ fn given_a_run_waiting_on_a_held_node_when_the_holder_releases_it_then_the_log_r
                         Some(vec![NodeWait {
                             node_key: "orders".into(),
                             run_id: test_case.expected_holder.map(Uuid::from_u128),
+                            job_key: None,
                         }])
                     ))
                     .to_vec(),
@@ -719,7 +724,8 @@ fn given_a_run_waiting_on_a_silent_holder_when_monitoring_then_only_the_holder_m
                 status(2).waiting_for,
                 vec![NodeWait {
                     node_key: "orders".into(),
-                    run_id: Some(holder.request.run_id)
+                    run_id: Some(holder.request.run_id),
+                    job_key: None,
                 }],
                 "{}: the waiting run still names the silent holder",
                 test_case.description

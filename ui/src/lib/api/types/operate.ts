@@ -62,6 +62,10 @@ export type Run = {
 	origin: RunOrigin;
 	status: RunStatus;
 	statusReason: string | null;
+	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
+	cancelRequestedAt: Iso | null;
+	/** A person forced its cancel, so its worker was stopped without waiting for it. */
+	cancelForced: boolean;
 	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
 	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
@@ -355,6 +359,7 @@ export const SCHEDULER_FACTS = [
 	'recovered',
 	'worker_lost',
 	'cancel_requested',
+	'force_cancel_requested',
 	'terminated',
 	'member_retrying',
 	'retrying',
@@ -774,8 +779,11 @@ export type GroupRootFailure = {
 // ---- queue ----
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
-/** A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null). */
-export type NodeWait = { nodeKey: string; runId: string | null };
+/**
+ * A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null).
+ * A run listing also names the holder's job (`jobKey`, null for a run of no job); the run's log doesn't.
+ */
+export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null };
 
 export type QueueWait =
 	/** Running runs of the same location and target hold the slots of a pool this run takes. */

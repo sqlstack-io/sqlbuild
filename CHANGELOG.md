@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.338.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.337.0...v0.338.0) (2026-12-10)
+
+
+### Features
+
+* add build_functions so one job creates functions and others only call them ([#2143](https://github.com/sqlstack-io/sqlbuild/issues/2143)) ([30acc66](https://github.com/sqlstack-io/sqlbuild/commit/30acc66f559a17d920c1805a85f02d2057a97ff2))
+* copy the scheduler decisions about a run into the target Recall store ([#2142](https://github.com/sqlstack-io/sqlbuild/issues/2142)) ([8f473b3](https://github.com/sqlstack-io/sqlbuild/commit/8f473b39f44af0f4380891e34623b542e96f0d74))
+* stop a lost run's warehouse statements before taking over its nodes ([#2136](https://github.com/sqlstack-io/sqlbuild/issues/2136)) ([d85ed76](https://github.com/sqlstack-io/sqlbuild/commit/d85ed760bba29c8d939be2480ad0bdb836f02ceb))
+* write declared primary and foreign keys on BigQuery tables ([#2139](https://github.com/sqlstack-io/sqlbuild/issues/2139)) ([9909c79](https://github.com/sqlstack-io/sqlbuild/commit/9909c790d9e9549015023262817ab10d8e7c71e5))
+
 ## [0.337.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.336.1...v0.337.0) (2026-12-10)
 
 

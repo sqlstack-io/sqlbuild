@@ -29,6 +29,7 @@ pub(crate) async fn cancel_person_run(
         transaction,
         &context,
         (request.run_id, request.event_id, &request.reason),
+        request.force,
     )
     .await?;
     commit(transaction).await?;
@@ -96,6 +97,7 @@ pub(crate) async fn cancel_member_in(
             transaction,
             &context,
             (attempt, request.event_id, &request.reason),
+            request.force,
         )
         .await;
     }
@@ -115,16 +117,20 @@ pub(crate) async fn cancel_member_in(
             request.event_id,
             &request.reason,
         ),
+        request.force,
     )
     .await
 }
 
-/// Publish `context`'s cancel of run `run_id` with its audit.
+/// Publish `context`'s cancel of run `run_id` with its audit; a forced one only while the run is already being cancelled.
 async fn request_cancel(
     transaction: ControlTransaction,
     context: &AuditContext,
     (run_id, event_id, reason): (Uuid, Uuid, &str),
+    force: bool,
 ) -> Result<(ControlTransaction, bool), ControlError> {
+    let actor: String = context.actor.clone();
+    let reason: String = reason.to_owned();
     change_run_in(
         transaction,
         (
@@ -133,9 +139,10 @@ async fn request_cancel(
                 run_id,
                 event_id,
                 claim_id: None,
-                change: RunChange::CancelRequested {
-                    actor: context.actor.clone(),
-                    reason: reason.to_owned(),
+                change: if force {
+                    RunChange::ForceCancelRequested { actor, reason }
+                } else {
+                    RunChange::CancelRequested { actor, reason }
                 },
             },
         ),

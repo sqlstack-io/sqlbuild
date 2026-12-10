@@ -2324,18 +2324,21 @@ class BigQueryAdapter(
             labels=job_labels(),
         )
         try:
+            job_config = connection.bounded_by_build_deadline(job_config)
             if self._layout_differs(
                 connection=connection, origin=origin_table, destination=destination_table
             ):
                 statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
                 connection.client.delete_table(destination_table, not_found_ok=True)
             statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
-            connection.client.copy_table(
-                origin_table,
-                destination_table,
-                job_config=job_config,
-                location=connection.location,
-            ).result()
+            connection.job_outcome(
+                connection.client.copy_table(
+                    origin_table,
+                    destination_table,
+                    job_config=job_config,
+                    location=connection.location,
+                )
+            )
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination, origin))
 
@@ -2779,12 +2782,14 @@ class BigQueryAdapter(
         )
         try:
             with file_path.open("rb") as seed_file:
-                connection.client.load_table_from_file(
-                    seed_file,
-                    self._strip_identifier_quotes(destination),
-                    job_config=job_config,
-                    location=connection.location,
-                ).result()
+                connection.job_outcome(
+                    connection.client.load_table_from_file(
+                        seed_file,
+                        self._strip_identifier_quotes(destination),
+                        job_config=connection.bounded_by_build_deadline(job_config),
+                        location=connection.location,
+                    )
+                )
         finally:
             invalidate_cached_relations(adapter=self, qualified_names=(destination,))
 

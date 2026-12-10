@@ -188,7 +188,7 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 	}
 }
 
-/** The nodes a started run waits to write as linkable facts, e.g. "Waiting for orders (run 7f3a), customers (run 9c1e)". */
+/** The nodes a started run waits to write as linkable facts, e.g. "Waiting for orders (run 7f3a, orders_refresh_job), customers (run 9c1e)". */
 export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
 	return [
 		{ text: 'Waiting for ' },
@@ -197,14 +197,14 @@ export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
 			{ text: w.nodeKey, href: `/catalog/${w.nodeKey}` },
 			{ text: ' (' },
 			w.runId ? runLink(w.runId) : { text: 'a run elsewhere' },
-			{ text: ')' }
+			{ text: w.runId && w.jobKey ? `, ${w.jobKey})` : ')' }
 		])
 	];
 }
 
 /** The scheduler's own account of each node wait, for tooltips and debugging. */
 export function nodeWaitTechnical(waits: NodeWait[]): string {
-	return waits.map((w) => `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}`).join('\n');
+	return waits.map((w) => `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}${w.runId && w.jobKey ? ` (job ${w.jobKey})` : ''}`).join('\n');
 }
 
 /** The wait as one plain line without links, for status lines and summaries. */

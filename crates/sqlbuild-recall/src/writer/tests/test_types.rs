@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::records::models::{OutputChunk, OutputStream, RecallRow, RecallValue, RowEnvelope};
@@ -171,15 +171,39 @@ impl RecallStoreOpener for PartialStore {
 pub(crate) struct EarlyBatchTestCase {
     pub(crate) description: &'static str,
     pub(crate) written_bytes: usize,
-    pub(crate) wait: Duration,
     pub(crate) expected_minimum_sent_bytes: usize,
     pub(crate) expected_dropped: u64,
 }
 
-/// A hosted store with a batch window far longer than any test, counting the output bytes it receives.
+/// What an [`OutputBytesStore`] has received: its inserts and the output bytes in them.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ReceivedOutput {
+    pub(crate) inserts: usize,
+    pub(crate) output_bytes: usize,
+}
+
+/// A hosted store with a batch window far longer than any test, counting the inserts and output bytes it receives.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OutputBytesStore {
-    pub(crate) received: Arc<Mutex<usize>>,
+    pub(crate) received: Arc<(Mutex<ReceivedOutput>, Condvar)>,
+}
+
+impl OutputBytesStore {
+    /// What the store has received once `done` holds, woken by each insert; after `bound` without it, what it has so far.
+    pub(crate) fn received_once(
+        &self,
+        bound: Duration,
+        done: impl Fn(&ReceivedOutput) -> bool,
+    ) -> ReceivedOutput {
+        let (received, inserted) = &*self.received;
+        let received = received
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *inserted
+            .wait_timeout_while(received, bound, |received| !done(received))
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+    }
 }
 
 impl RecallStore for OutputBytesStore {
@@ -192,10 +216,13 @@ impl RecallStore for OutputBytesStore {
                 _ => 0,
             })
             .sum();
-        *self
-            .received
+        let (received, inserted) = &*self.received;
+        let mut received = received
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) += bytes;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        received.inserts += 1;
+        received.output_bytes += bytes;
+        inserted.notify_all();
         Ok(InsertOutcome::default())
     }
 }

@@ -382,6 +382,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	claimed: 'info',
 	launched: 'info',
 	cancel_requested: 'warn',
+	force_cancel_requested: 'warn',
 	launch_failed: 'error',
 	unresponsive: 'warn',
 	recovered: 'debug',

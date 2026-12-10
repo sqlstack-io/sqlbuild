@@ -224,6 +224,7 @@ pub(crate) fn control_admin(namespace: &Namespace) -> Result<ControlAdmin, Contr
                     event_id,
                     run_id: id,
                     reason,
+                    force: flag(namespace, "admin_force"),
                 });
             }
             let kind = text(namespace, "admin_trigger_change")

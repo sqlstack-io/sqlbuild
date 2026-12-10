@@ -635,6 +635,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
 			return requireRun(scope, runId);
 		},
+		async cancelGroupMember(scope: Scope, groupRunId: string, jobKey: string, force: boolean): Promise<void> {
+			const reason = force ? 'Force cancelled from the web UI' : 'Cancelled from the web UI';
+			const body = { event_id: newRequestId(), job_group_run_id: groupRunId, job_key: jobKey, reason, force };
+			const { error, response } = await http.POST('/api/control/runs/cancel-member', { body, params: { header: { 'x-sqb-csrf': csrfToken(document.cookie) } } });
+			forgetPending();
+			if (response.status === 401) onUnauthorized();
+			if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+		},
 		async retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string> {
 			const runId = newRequestId();
 			const body = { run_id: runId, job_group_run_id: groupRunId, job_key: jobKey, scope: retry, reason: 'Retried from the web UI' };

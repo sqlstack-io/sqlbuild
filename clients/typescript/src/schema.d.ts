@@ -2425,6 +2425,8 @@ export interface components {
         CancelMemberRequest: {
             /** Format: uuid */
             event_id: string;
+            /** @description Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled. */
+            force?: boolean;
             /** Format: uuid */
             job_group_run_id: string;
             job_key: string;
@@ -2434,6 +2436,8 @@ export interface components {
         CancelRunRequest: {
             /** Format: uuid */
             event_id: string;
+            /** @description Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled. */
+            force?: boolean;
             reason: string;
             /** Format: uuid */
             run_id: string;
@@ -3959,6 +3963,8 @@ export interface components {
         };
         /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
         NodeWait: {
+            /** @description The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log. */
+            job_key?: string | null;
             node_key: string;
             /** Format: uuid */
             run_id?: string | null;
@@ -5293,6 +5299,11 @@ export interface components {
             kind: "cancel_requested";
             reason?: string;
         } | {
+            actor: string;
+            /** @enum {string} */
+            kind: "force_cancel_requested";
+            reason?: string;
+        } | {
             /** Format: int64 */
             exit_code?: number | null;
             /** @enum {string} */
@@ -5748,6 +5759,8 @@ export interface components {
          */
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
+            /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
+            cancel_forced?: boolean;
             /** @description The reason given with the cancel; null until a cancel is requested. */
             cancel_reason?: string | null;
             /** Format: date-time */

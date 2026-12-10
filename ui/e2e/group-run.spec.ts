@@ -250,14 +250,14 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test("a retry waiting for a worker shows under Next, marked and placed, a job waiting on upstream jobs folds away last, and the header and the log say so", async ({ page }) => {
+test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'publish_orders', 'report_orders'], 2);
 	const [running, failing, waiting, ready] = run.members;
 	fake.advance(running);
 	const [broken, held] = Object.keys(failing.nodes);
 	Object.assign(failing.nodes, { [broken]: 'failed', [held]: 'skipped' });
 	failing.failed = true;
-	// publish waits for load; report and the retry of stage only for a worker, the retry furthest back in the queue.
+	// publish waits for load; report for the warehouse pool load holds, and the retry of stage for nothing, furthest back in the queue.
 	Object.assign(waiting, { queued: true, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
 	Object.assign(ready, { queued: true, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [running.id] }] });
 	const again: FakeMemberRun = { id: `${failing.id.slice(0, -3)}999`, jobKey: 'stage_orders', cursor: 2, nodes: { [broken]: 'pending', [held]: 'pending' }, queued: true, retry: { of: failing.id, attempt: 2 }, waits: [] };
@@ -267,15 +267,18 @@ test("a retry waiting for a worker shows under Next, marked and placed, a job wa
 
 	const tree = page.getByTestId('run-tree');
 	const next = tree.locator('[data-row="fold:next"]');
-	await expect(next).toContainText('Next: waiting for a worker (2)', { timeout: 20_000 });
+	await expect(next).toContainText('Next to start (2)', { timeout: 20_000 });
 	await expect(next).toHaveAttribute('aria-expanded', 'true');
 	// Running, then the ready jobs with the retry first, then what ended, then the jobs waiting on upstream ones, folded.
-	await expect(tree.locator('.line .label')).toHaveText(['load_orders', 'Next: waiting for a worker (2)', 'stage_orders', 'report_orders', 'Waiting on upstream jobs (1)']);
+	await expect(tree.locator('.line .label')).toHaveText(['load_orders', 'Next to start (2)', 'stage_orders', 'report_orders', 'Waiting on upstream jobs (1)']);
 	await expect(tree.locator('[data-row="fold:upstream"]')).toHaveAttribute('aria-expanded', 'false');
 	const retry = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
 	await expect(retry.getByTestId('retry-mark')).toHaveText('retry');
 	await expect(retry).toContainText(/retry · 1 failed node · #3 · queued \d\d:\d\d/);
-	await expect(tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) })).toContainText(/#2 · queued \d\d:\d\d/);
+	// The scheduler's reason, linked to the run holding the pool; a slot wait only because the server says so.
+	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
+	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued \\d\\d:\\d\\d · `));
+	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
 	await expect(page.getByTestId('worker-strip')).toHaveText('Workers: 1 running');
 
 	const summary = page.getByTestId('run-summary');
@@ -312,6 +315,65 @@ test('a group run whose cancel was requested offers no Rerun, and its Cancel say
 	// The server says when, not who: the banner names no one rather than guess.
 	await expect(page.getByText(/Cancelling\. ?Cancel requested 30s ago\. Asking the run to stop…/).last()).toBeVisible();
 	await expect(page.getByTestId('rerun-menu')).toHaveCount(0);
+});
+
+/** A group run of four jobs: stage waits for load and mart for stage, report for nothing. */
+function chain(): { fake: FakeControl; run: FakeGroupRun } {
+	const job = (key: string, waitsFor: string[] = []) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, waitsFor });
+	const fake = new FakeControl({
+		shop: { jobs: [job('load_orders'), job('stage_orders', ['load_orders']), job('orders_mart', ['stage_orders']), job('report'), { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] }
+	});
+	return { fake, run: fake.startGroupRun(GROUP, 3) };
+}
+
+// Cancelling one job of a group run under way: the confirmation names the jobs held back until it is retried, the job
+// shows it is stopping, and only then can its cancel be forced, which stops it at once.
+test('Cancel job stops one job of a group run, names the jobs it holds back, and only a cancel under way can be forced', async ({ page }) => {
+	const { fake, run } = chain();
+	const load = run.members[0];
+	fake.advance(load);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByTestId('run-tree').getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+	const detail = page.getByTestId('job-detail');
+	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
+
+	await detail.getByRole('button', { name: 'Cancel job' }).click();
+	const dialog = page.getByTestId('cancel-job-dialog');
+	// Mart waits for load through stage; report waits for nothing, so it carries on.
+	await expect(dialog.getByTestId('cancel-held-back')).toHaveText(['stage_orders', 'orders_mart'].join(''));
+	await dialog.getByRole('button', { name: 'Cancel job' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/cancel-member').map((w) => [w.body.job_key, w.body.force])).toEqual([['load_orders', false]]);
+
+	await expect(detail.getByTestId('job-cancel')).toContainText('Cancelling…', { timeout: 20_000 });
+	const force = detail.getByRole('button', { name: 'Force cancel' });
+	await force.click();
+	await detail.getByRole('button', { name: 'Confirm force cancel' }).click();
+	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/cancel-member').map((w) => [w.body.job_key, w.body.force])).toEqual([
+		['load_orders', false],
+		['load_orders', true]
+	]);
+	await expect(detail.getByTestId('job-forced')).toHaveText('Cancelled (forced)', { timeout: 20_000 });
+	await expect(detail.getByTestId('job-forced')).toHaveAttribute('title', 'the cancel was forced, so the worker was killed without waiting for it to stop');
+	await expect(detail.getByTestId('job-running')).toHaveCount(0);
+	await expect(detail.getByTestId('job-cancel')).toHaveCount(0);
+});
+
+test("a person without run.cancel sees a job's cancel under way but can't cancel or force it", async ({ page }) => {
+	const { fake, run } = chain();
+	fake.actions = fake.actions.filter((a) => a !== 'run.cancel');
+	run.members[1].cancelRequestedAt = new Date(Date.now() - 10_000).toISOString();
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+	const detail = page.getByTestId('job-detail');
+	await expect(detail).toContainText('load_orders');
+	await expect(detail.getByTestId('job-cancel')).toHaveCount(0);
+	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
+	await expect(detail.getByTestId('job-cancel')).toHaveText('Cancelling…');
+	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
 });
 
 test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
@@ -355,20 +417,28 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
 });
 
-// A node held back by another run's write claim names that run and its job; a node only waiting to start says so.
+// A node held back by another run's write claim names that run and its job, whether the run is in this group run
+// or outside it, first so a narrow screen shows it; a node only waiting to start says so.
 test("a node waiting for another run's write claim names the holder on its timeline row", async ({ page }) => {
-	const { fake, run } = server(['load_orders', 'stage_orders'], 2);
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
 	const [holder, waiter] = run.members;
-	const [claimed, free] = Object.keys(waiter.nodes);
+	const [claimed, outside, free] = Object.keys(waiter.nodes);
+	const elsewhere = '7f3a12bc-0000-4000-8000-0000000000aa';
 	holder.nodes[Object.keys(holder.nodes)[0]] = 'running';
-	waiter.waitingFor = [{ node_key: claimed, run_id: holder.id }];
+	waiter.waitingFor = [
+		{ node_key: claimed, run_id: holder.id, job_key: 'load_orders' },
+		{ node_key: outside, run_id: elsewhere, job_key: 'orders_refresh_job' }
+	];
 	await fake.install(page);
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
 	await tree.getByRole('button', { name: 'Open stage_orders' }).click({ timeout: 20_000 });
 	const note = tree.locator(`[data-row$="${claimed}"] .note`);
-	await expect(note).toHaveText(`waiting for the claim, held by run ${holder.id.slice(0, 8)} (load_orders)`);
+	await expect(note).toHaveText(`claim held by run ${holder.id.slice(0, 8)} (load_orders)`);
 	await expect(note.getByRole('link')).toHaveAttribute('href', `/runs/${holder.id}`);
+	const held = tree.locator(`[data-row$="${outside}"] .note`);
+	await expect(held).toHaveText('claim held by run 7f3a12bc (orders_refresh_job)');
+	await expect(held.getByRole('link')).toHaveAttribute('href', `/runs/${elsewhere}`);
 	await expect(tree.locator(`[data-row$="${free}"] .note`)).toHaveText('ready · waiting to start');
 });
 

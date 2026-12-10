@@ -505,6 +505,7 @@ async fn hand_over(
                 cleared.entry(run_id).or_default().push(NodeWait {
                     node_key: node.to_owned(),
                     run_id: shares_location.then_some(from),
+                    job_key: None,
                 });
             }
             let places = Parameter::placeholders(2..=chunk.len() + 1);

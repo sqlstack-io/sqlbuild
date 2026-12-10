@@ -458,6 +458,22 @@ export function createRunDetailState(runId: string) {
 		}
 	}
 
+	/** Cancels a job of this group run, or forces the cancel under way; resolves to why the server refused, else null. */
+	async function cancelMember(jobKey: string, force: boolean): Promise<string | null> {
+		const scope = app.scope;
+		if (!scope || !run) return null;
+		busy = 'cancel';
+		try {
+			await app.client.cancelGroupMember(scope, run.id, jobKey, force);
+			detailRes.refresh();
+			return null;
+		} catch (e) {
+			return message(e);
+		} finally {
+			busy = null;
+		}
+	}
+
 	/** Runs this ended run's request again and opens the new run; a refusal says why here. */
 	async function rerun(fromFailure: boolean) {
 		const scope = app.scope;
@@ -717,7 +733,8 @@ export function createRunDetailState(runId: string) {
 		disarmCancel() {
 			cancelArmed = false;
 		},
-		cancel
+		cancel,
+		cancelMember
 	};
 }
 
