@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
-    NodeOutcome, RerunRequest, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -1381,4 +1381,30 @@ pub(crate) struct SkipRootsTestCase {
     )>,
     /// How orders_job ends once its worker runs as told.
     pub(crate) expected_orders: crate::runs::models::RunStatus,
+}
+
+/// How the first run to start `orders` ended: what its worker reported itself, then what the scheduler recorded under each event key.
+pub(crate) type LostRunEnding =
+    fn(&crate::runs::models::RunClaim) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>);
+
+/// A run that started `orders` and ended as `ending`, and the takeover a later run writing `orders` gets.
+pub(crate) struct TakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    /// The nodes other runs build cleanly, one run each, before the later run claims `orders`.
+    pub(crate) rebuilt: &'static [&'static str],
+    /// The takeover's warehouse user and untagged statements; `None` when there is none.
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}
+
+/// A run waiting for `orders` while a run that started it holds it, until that run ends as `ending`.
+pub(crate) struct GrantedTakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) ending: LostRunEnding,
+    /// What the waiting run waits for while the holder holds it.
+    pub(crate) expected_while_held: &'static [&'static str],
+    /// The takeover the heartbeat granting `orders` names: its warehouse user and untagged statements.
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
 }

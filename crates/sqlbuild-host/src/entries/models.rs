@@ -382,6 +382,7 @@ pub enum ExecutorHost {
     ResumeExpiredDynamicHolds,
     PlanLoads,
     HeldDynamicNames,
+    LostRunStatements,
 }
 
 impl ExecutorHost {

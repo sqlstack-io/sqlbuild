@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{HeartbeatResponse, RunChange, RunChangeRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -69,9 +70,12 @@ pub async fn heartbeat_run(
     }
     let waiting;
     (transaction, waiting) = waiting_nodes(transaction, run_id).await?;
+    let takeovers;
+    (transaction, takeovers) = granted_takeovers(transaction, (run_id, claim_id), &waiting).await?;
     commit(transaction).await?;
     Ok(HeartbeatResponse {
         cancel_requested: cancelled,
         waiting_nodes: waiting,
+        takeovers,
     })
 }
