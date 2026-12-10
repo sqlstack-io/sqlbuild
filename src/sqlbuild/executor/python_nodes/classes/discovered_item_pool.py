@@ -96,6 +96,9 @@ class DiscoveredItemPool:
         node: ExecutablePythonNode
         for node in self._callbacks.ready():
             raise_if_stopped()
+            # Every running node takes one of the build's slots, an item as well as a plain node.
+            if len(self._running) >= self._runtime.max_concurrency:
+                return
             if node.name in started:
                 continue
             limited: tuple[str, int] | None = self._limits.get(node.name)
