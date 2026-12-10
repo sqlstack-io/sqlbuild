@@ -1,10 +1,11 @@
 //! One page of a finished run's worker invocation, or the scheduler's decisions about it, as stored rows, for its location to copy into the target's Recall store.
 
+use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use uuid::Uuid;
 
 use crate::run_output::models::{RecallDeliveryCursor, RecallDeliveryPage};
 use crate::runs::_helpers::recall_delivery::page::{owned, read_page};
-use crate::runs::constants::{RECALL_DELIVERY_TABLES, SCHEDULER_INVOCATION_PREFIX};
+use crate::runs::constants::RECALL_DELIVERY_TABLES;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;

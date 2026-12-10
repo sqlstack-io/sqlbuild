@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 use sqlbuild_recall::records::constants::ORCHESTRATED_ORIGIN;
+use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::main::restore_relational_values::restore_relational_values;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
@@ -15,7 +16,6 @@ use crate::run_output::models::{RecallDeliveryCursor, RecallRecord};
 use crate::runs::_helpers::recall_delivery::listing::delivered_scheduler_events;
 use crate::runs::constants::{
     RECALL_DELIVERY_PAGE_BYTES, RECALL_DELIVERY_PAGE_ROWS, RECALL_DELIVERY_TABLES,
-    SCHEDULER_INVOCATION_PREFIX,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;

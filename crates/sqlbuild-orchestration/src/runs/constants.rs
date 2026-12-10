@@ -107,8 +107,6 @@ pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
     NODE_WAITS_CLEARED_EVENT,
     "run_worker_lost",
 ];
-/// The invocation the scheduler records a run's events under, followed by the run ID.
-pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 
 /// Prepared publications kept per location and target: the current snapshot and the one before it.
 pub(crate) const PUBLICATIONS_PER_TARGET: usize = 2;

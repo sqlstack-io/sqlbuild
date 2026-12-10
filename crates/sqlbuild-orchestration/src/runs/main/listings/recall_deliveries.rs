@@ -1,13 +1,13 @@
 //! The worker invocations of a location target's finished runs, and the scheduler's decisions about them, that the server still holds, for the location to copy into the target's Recall store.
 
 use chrono::{DateTime, Utc};
+use sqlbuild_recall::records::constants::SCHEDULER_INVOCATION_PREFIX;
 use uuid::Uuid;
 
 use crate::run_output::models::RecallDeliveryInvocation;
 use crate::runs::_helpers::recall_delivery::listing::{
     claimed_invocations, ended_runs, scheduler_decisions, worker_claims,
 };
-use crate::runs::constants::SCHEDULER_INVOCATION_PREFIX;
 use crate::runs::main::listings::runs_invocations::runs_invocations;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
