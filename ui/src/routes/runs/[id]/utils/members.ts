@@ -1,6 +1,6 @@
 // Group member attempts: a member the group retried has later attempts as sibling job runs.
 
-import type { QueueEntry, Run, RunNode, RunNodeStatus } from '$lib/api';
+import type { QueueEntry, QueueWait, Run, RunNode, RunNodeStatus } from '$lib/api';
 
 /** How many member jobs of a group run the group retried. */
 export function retriedMembers(children: readonly Run[]): number {
@@ -60,11 +60,12 @@ export function latestAttempts(children: readonly Run[]): Run[] {
 }
 
 /**
- * A queued job, as its group run's page shows it: whether it waits on upstream jobs (or its group run starting)
- * rather than only for a free worker, its place in the location's queue, and, for a retry, the attempt it retries
+ * A queued job, as its group run's page shows it: whether it waits on upstream jobs (or its group run starting),
+ * its place in the location's queue, what else the scheduler says holds it back (a full pool, an earlier run, its
+ * job already running, a retry delay; none when it starts once claimed), and, for a retry, the attempt it retries
  * and how many of that attempt's nodes failed.
  */
-export type QueuedJob = { upstream: boolean; position: number | null; retry: { prior: Run; failed: number } | null };
+export type QueuedJob = { upstream: boolean; position: number | null; retry: { prior: Run; failed: number } | null; waits: QueueWait[] };
 
 /**
  * The attempt that followed `run` in its job: the next attempt number, and of two with that number (a person's retry
@@ -99,7 +100,8 @@ export function queuedJobs(children: readonly Run[], nodes: readonly RunNode[], 
 			const entry = entries.get(run.id);
 			const before = prior.get(run.id);
 			const upstream = !entry || entry.waits.some((w) => w.kind === 'upstream_job' || w.kind === 'group_parent');
-			return [run.id, { upstream, position: entry?.position ?? null, retry: before ? { prior: before, failed: failed.get(before.id) ?? 0 } : null }];
+			const waits = (entry?.waits ?? []).filter((w) => w.kind !== 'upstream_job' && w.kind !== 'group_parent');
+			return [run.id, { upstream, position: entry?.position ?? null, retry: before ? { prior: before, failed: failed.get(before.id) ?? 0 } : null, waits }];
 		})
 	);
 }

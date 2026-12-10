@@ -67,7 +67,7 @@ export type FakeMemberRun = {
 	/** Rows a running node has written so far, as the server reports them, by node key. */
 	rowsSoFar?: Record<string, number>;
 	/** Nodes it waits to write while another run holds their write claims, as the server sends them. */
-	waitingFor?: { node_key: string; run_id: string | null }[];
+	waitingFor?: { node_key: string; run_id: string | null; job_key?: string | null }[];
 	/** While queued: what it waits on in the location's queue read, as the server sends it; nothing when unset. */
 	waits?: Record<string, unknown>[];
 };

@@ -3891,6 +3891,8 @@ export interface components {
         };
         /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
         NodeWait: {
+            /** @description The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log. */
+            job_key?: string | null;
             node_key: string;
             /** Format: uuid */
             run_id?: string | null;

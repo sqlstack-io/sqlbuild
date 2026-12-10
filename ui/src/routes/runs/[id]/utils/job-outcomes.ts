@@ -6,7 +6,7 @@ import { latestAttempts, type QueuedJob } from './members';
 /**
  * A job group's members by outcome, problems first, adding up to every job. A member the server marks blocked
  * failed nothing of its own: it skipped nodes because a node in another job didn't succeed. Once the queue is
- * read, a queued job is ready (waiting only for a free worker) or waiting on upstream jobs, never just queued.
+ * read, a queued job is ready (no upstream job holds it back) or waiting on upstream jobs, never just queued.
  */
 export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err' | 'run' | 'muted'; live?: boolean }[] = [
 	{ text: 'failed', of: ['failed'], tone: 'err' },
