@@ -13,7 +13,7 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { narrowingText, shortRunId } from '$lib/operate/labels';
+	import { narrowingText, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { parseCommand } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { ignoresAuditFailures, runKindLabel, runStatusTone } from '$lib/status';
@@ -45,7 +45,11 @@
 	const toneColor = { muted: 'var(--muted-foreground)', warn: 'var(--sb-warning)', error: 'var(--sb-error)', live: 'var(--sb-running)' };
 	const kindToken = (r: RunRow) => (r.run.kind === 'adhoc' ? 'adhoc' : r.run.kind);
 	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
-	const adhocWhat = (command: string[]) => parseCommand(command.join(' ')).select.join(' ') || command.slice(1).join(' ') || 'whole project';
+	/** An ad-hoc run's selectors in one line, or how many when they are many; the row's tooltip has the whole command. */
+	const adhocWhat = (command: string[]) => {
+		const select = parseCommand(command.join(' ')).select;
+		return select.length ? selectionSummary(select, 'selector').text : command.slice(1).join(' ') || 'whole project';
+	};
 </script>
 
 {#snippet chip(key: TokenKey, value: string, label: string, title: string)}

@@ -223,6 +223,7 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
+		settings: wire.settings ?? {},
 		command: wire.command ?? null,
 		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },
 		window: wire.window ? { start: String(wire.window.start), end: String(wire.window.end) } : null,

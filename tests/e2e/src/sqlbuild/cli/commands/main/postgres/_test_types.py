@@ -330,3 +330,13 @@ class PostgresLoaderConnectionE2ETestCase:
     expected_owner_roles: dict[str, int] = field(default_factory=dict)
     expected_rows: tuple[tuple[object, ...], ...] = ()
     expected_fragments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostgresWarehouseCommentsE2ETestCase:
+    """An incremental model's edited description, and the comments after each build."""
+
+    description: str
+    edited_description: str
+    expected_created: dict[str, object]
+    expected_edited: dict[str, object]

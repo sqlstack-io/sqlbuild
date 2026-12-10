@@ -614,8 +614,14 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks', { params: { path: runPath(scope, runId) } });
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			const block = (b: { run_id: string; node_keys: string[]; clears_at: string }): LostRunBlock => ({ runId: b.run_id, nodeKeys: b.node_keys, clearsAt: b.clears_at });
-			return { blockedBy: data.blocked_by.map(block), blocking: data.blocking ? block(data.blocking) : null };
+			return { blockedBy: data.blocked_by.map(toLostRunBlock), blocking: data.blocking ? toLostRunBlock(data.blocking) : null };
+		},
+		async listLostRunBlocks(scope: Scope): Promise<LostRunBlock[]> {
+			const { location_id, target } = runPath(scope, '');
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/lost-run-blocks', { params: { path: { location_id, target } } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return data.map(toLostRunBlock);
 		},
 		async confirmStopped(scope: Scope, runId: string, reason: string): Promise<string[]> {
 			const { data, error, response } = await http.POST('/api/control/runs/{run_id}/confirm-stopped', {
@@ -1833,6 +1839,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	const exclusive: Extract<keyof typeof implemented, Unavailable> extends never ? true : never = true;
 	void exclusive;
 	return Object.assign(implemented, unavailable) satisfies Required<ApiClient>;
+}
+
+/** A lost run's block as the server sends it. */
+function toLostRunBlock(b: Wire['LostRunBlock']): LostRunBlock {
+	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, warehouseUser: b.warehouse_user ?? null };
 }
 
 const isRefusalStatus = (status: number) => status === 401 || status === 403 || status === 404;

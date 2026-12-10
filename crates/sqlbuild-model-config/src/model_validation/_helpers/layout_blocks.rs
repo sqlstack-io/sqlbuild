@@ -445,22 +445,18 @@ fn owned_setting<N: AuthoredNode>(
     field: &str,
     name: &str,
 ) -> Check {
-    let owner: Option<&str> = OWNED_LAYOUT_SETTINGS
+    let owner = OWNED_LAYOUT_SETTINGS
         .iter()
-        .find(|(setting, _)| setting.eq_ignore_ascii_case(name))
-        .map(|(_, owner)| *owner);
+        .find(|owned| owned.setting.eq_ignore_ascii_case(name));
     match owner {
-        Some(owner) => Err(ValidationStop::Error(
+        Some(owned) => Err(ValidationStop::Error(
             block
                 .model
                 .config_error(format!(
-                    "{}.{field} is set by {owner}, not the layout block",
-                    block.name
+                    "{}.{field} is set by {}, not the layout block",
+                    block.name, owned.owner
                 ))
-                .with_help(model_header_help(
-                    "to set how long the table keeps its history",
-                    &format!("{owner} '7d'"),
-                )),
+                .with_help(model_header_help(owned.purpose, owned.example)),
         )),
         None => Ok(()),
     }

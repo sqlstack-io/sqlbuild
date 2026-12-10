@@ -6,7 +6,7 @@
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import ConfirmStoppedDialog from './confirm-stopped-dialog.svelte';
+	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';
 
 	// Nodes a lost run blocks because its warehouse statements may still write them: on the lost run's page, the
 	// nodes it still holds; on a run that failed for them, which lost run blocks them. Each clears by itself at

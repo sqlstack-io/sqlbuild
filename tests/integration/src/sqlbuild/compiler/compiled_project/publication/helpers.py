@@ -8,6 +8,7 @@ import fcntl
 import fnmatch
 import gzip
 import hashlib
+import itertools
 import json
 import os
 import pty
@@ -4577,3 +4578,16 @@ def version_skip_alerts(group: BlockedGroup) -> list[dict[str, Any]]:
         "WHERE event_type='platform_version_skipped' ORDER BY storage_id",
     )
     return [json.loads(row[0])["platform"] for row in rows]
+
+
+def dag_edges_within(
+    project: Path, nodes: set[str], dag_keys: dict[str, str]
+) -> set[tuple[str, str]]:
+    """`sqb dag`'s edges between `nodes`, its keys renamed by `dag_keys`."""
+    result: subprocess.CompletedProcess[str] = run_sqb(project, "--no-color", "dag", "--json")
+    assert result.returncode == 0, result.stdout + result.stderr
+    edges: set[tuple[str, str]] = {
+        (dag_keys.get(edge["from_id"], edge["from_id"]), dag_keys.get(edge["to_id"], edge["to_id"]))
+        for edge in json.loads(result.stdout)["edges"]
+    }
+    return edges & set(itertools.product(nodes, nodes))

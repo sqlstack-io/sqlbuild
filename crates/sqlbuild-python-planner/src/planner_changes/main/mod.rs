@@ -11,4 +11,5 @@ pub mod register_renames;
 pub mod replaces_incremental_relation;
 pub mod resolve_model_actions;
 pub mod scope_model_changes;
+pub mod without_comments_hash;
 pub mod without_declared_columns_hash;

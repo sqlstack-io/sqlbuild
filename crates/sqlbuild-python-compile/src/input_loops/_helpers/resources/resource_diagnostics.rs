@@ -12,6 +12,7 @@ use sqlbuild_analysis::compiled_project::main::text_position::text_position;
 use sqlbuild_analysis::compiled_project::models::TextPosition;
 use sqlbuild_analysis::contracts::main::join_helps::join_helps;
 use sqlbuild_analysis::contracts::main::snippet_help::snippet_help;
+use sqlbuild_analysis::resource_diagnostics::main::comment_too_long::comment_too_long;
 use sqlbuild_analysis::resource_diagnostics::main::cursor_lacks_inputs::cursor_lacks_inputs;
 use sqlbuild_analysis::resource_diagnostics::main::header_code_offset::header_code_offset;
 use sqlbuild_analysis::resource_diagnostics::main::header_help::header_help;
@@ -42,6 +43,7 @@ use sqlbuild_python_project::resource_views::types::SeedViews;
 
 const MISSING_DESCRIPTION_CODE: &str = "P010";
 const DESCRIPTION_LENGTH_CODE: &str = "P027";
+const COMMENT_LENGTH_CODE: &str = "C263";
 const CURSOR_WITHOUT_INPUTS_CODE: &str = "P011";
 const ORPHAN_FACTORY_CODE: &str = "C216";
 const AUDIT_FACTORIES_KEY: &str = "audit_factories";
@@ -176,6 +178,55 @@ impl<'py> Diagnostics<'_, 'py> {
     }
 }
 
+impl<'py> Diagnostics<'_, 'py> {
+    /// C263 for each description of `(kind, name)` and its lazily read `columns` the warehouse would refuse as a comment.
+    fn comment_lengths(
+        &self,
+        (kind, name, resource_type): (&str, &str, &str),
+        description: Option<&str>,
+        columns: impl FnOnce() -> PyResult<Option<Bound<'py, PyAny>>>,
+        location: impl Fn() -> PyResult<Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let Some(adapter) = self.settings.comment_adapter.as_deref() else {
+            return Ok(Vec::new());
+        };
+        let mut texts: Vec<(Option<String>, String)> = Vec::new();
+        if let Some(text) = description {
+            texts.push((None, text.to_owned()));
+        }
+        if let Some(columns) = columns()? {
+            for column in columns.try_iter()? {
+                let column: Bound<'py, PyAny> = column?;
+                let text: Option<String> = native_field(&column, "description")?.extract()?;
+                if let Some(text) = text {
+                    texts.push((Some(native_field(&column, "name")?.extract()?), text));
+                }
+            }
+        }
+        let mut found: Vec<Bound<'py, PyAny>> = Vec::new();
+        for (column, text) in &texts {
+            if let Some(message) =
+                comment_too_long(Some(adapter), (kind, name), column.as_deref(), text)
+            {
+                found.push(self.diagnostic(
+                    (COMMENT_LENGTH_CODE, "error"),
+                    (
+                        &message,
+                        Some(
+                            "shorten the description, or stop writing descriptions as warehouse \
+                             comments for the whole project with [settings] warehouse_comments = \
+                             false in sqlbuild_project.toml",
+                        ),
+                    ),
+                    (Some(resource_type), name),
+                    location()?,
+                )?);
+            }
+        }
+        Ok(found)
+    }
+}
+
 /// Orphaned factory warnings, missing descriptions and cursor errors of the owner's resources.
 pub(crate) fn resource_diagnostics<'py>(
     project: &NativeCompiledProject,
@@ -295,6 +346,20 @@ fn missing_descriptions<'py>(
             || diagnostics.header_location(&path, contents),
             &help,
         )?);
+        let columns = || -> PyResult<Option<Bound<'py, PyAny>>> {
+            Ok(match &record.schema {
+                Some(schema) => Some(schema.host.columns.project(py)?.into_any()),
+                None => None,
+            })
+        };
+        found.extend(
+            diagnostics
+                .comment_lengths(("model", &name, "model"), description, columns, || {
+                    diagnostics.header_location(&path, contents)
+                })?
+                .into_iter()
+                .map(Some),
+        );
     }
     for ScenarioDescriptionRow {
         name,
@@ -346,6 +411,17 @@ fn missing_descriptions<'py>(
             || diagnostics.yaml_location(&path, contents, &name),
             &yaml_help("seed", &name, &posix(&path)),
         )?);
+        found.extend(
+            diagnostics
+                .comment_lengths(
+                    ("seed", &name, "seed"),
+                    description.as_deref(),
+                    || Ok(Some(native_field(entry, "columns")?)),
+                    || diagnostics.yaml_location(&path, contents, &name),
+                )?
+                .into_iter()
+                .map(Some),
+        );
     }
     for source in project.sources() {
         found.push(source_description(diagnostics, source)?);

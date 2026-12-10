@@ -1,6 +1,7 @@
 // Labels and tones for the OPERATE area's vocabulary. Pure; no side effects.
 
 import { formatStamp } from '$lib/format/time';
+import { plural } from '$lib/format/plural';
 
 import type {
 	NodeAction,
@@ -356,6 +357,21 @@ export function clockTime(iso: string): string {
 /** The selectors a run of part of a job was narrowed with, as `sqb build` options. */
 export function narrowingText(narrowing: { select: string[]; exclude: string[] }): string {
 	return [narrowing.select.length ? `--select ${narrowing.select.join(' ')}` : '', narrowing.exclude.length ? `--exclude ${narrowing.exclude.join(' ')}` : ''].filter(Boolean).join(' ');
+}
+
+/** At most this many selectors, and this many characters of them, show in a run's title; longer selections show as a count. */
+const INLINE_SELECTORS = 3;
+const INLINE_SELECTION_CHARS = 60;
+
+/**
+ * A selection as one short line for a title: the selectors themselves when they are few and short, otherwise their
+ * count, such as `101 nodes`, with the whole list in `full` for a tooltip or a copy button. An empty one is the whole project.
+ */
+export function selectionSummary(selectors: readonly string[], one = 'node', many = `${one}s`): { text: string; full: string | null } {
+	const joined = selectors.join(' ');
+	if (!selectors.length) return { text: 'whole project', full: null };
+	if (selectors.length <= INLINE_SELECTORS && joined.length <= INLINE_SELECTION_CHARS) return { text: joined, full: null };
+	return { text: plural(selectors.length, one, many), full: joined };
 }
 
 /** A node key as a run shows it: `seed:countries` reads `countries`; the kind shows elsewhere, and the full key on hover. */

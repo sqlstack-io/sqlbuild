@@ -1,11 +1,12 @@
 // A group run as one tree: member jobs, then folders (the Catalog's folder grouping, chains of
 // single-child folders as one row), then nodes; a job under FOLDERLESS_BELOW nodes lists its nodes
-// directly. Every row rolls up the nodes under it. The tree is the timeline's left column and the
-// graph's filter; `visibleRows` flattens what is open into the rows a virtualised list draws. Pure.
+// directly. A single job's run is the same tree without the job level. Every row rolls up the nodes
+// under it. The tree is the timeline's left column and the graph's filter; `visibleRows` flattens what
+// is open into the rows a virtualised list draws. Pure.
 
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
 import { folderOf } from '$lib/lineage/catalog-graph';
-import { describeWait, nodeLabel, type WaitPart } from '$lib/operate/labels';
+import { describeWait, nodeActionLabel, nodeLabel, type WaitPart } from '$lib/operate/labels';
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
@@ -74,6 +75,22 @@ export function countsText(c: RowCounts, live: boolean, done = 'built'): string 
 	return [c.failed && `${c.failed} failed`, c.running && `${c.running} running`, c.not_run && `${c.not_run} not run`, c.skipped && `${c.skipped} skipped`, live && c.waiting && `${groupedCount(c.waiting)} waiting`, c.built && `${groupedCount(c.built)} ${done}`]
 		.filter(Boolean)
 		.join(' · ');
+}
+
+/**
+ * What a node with no bar says in its place: why it was skipped (`cause`, with its chain, else the node that failed),
+ * that it waits or was not run, or what a clone or janitor run did to it.
+ */
+export function nodeNote(n: RunNode, cause: string | null, live: boolean): string {
+	if (cause) return cause;
+	if (n.status === 'skipped' && n.skippedBecauseOf) {
+		const across = n.skippedBecauseOf.runId !== n.runId;
+		return `skipped: ${n.skippedBecauseOf.nodeKey} failed${across ? ` in ${n.skippedBecauseOf.jobKey ?? n.skippedBecauseOf.runId}` : ''}`;
+	}
+	if (n.status === 'pending') return live ? 'Waiting' : 'Not run';
+	if (n.status === 'not_run') return 'Not run';
+	if (n.status === 'cancelled') return 'Cancelled';
+	return (n.action ? nodeActionLabel[n.action] : null) ?? n.status;
 }
 
 /** The nodes under a row. */
@@ -216,7 +233,7 @@ type Folder = {
 };
 
 /** A job's rows as last built: its nodes in the order given, the folder each sits in, and the rows. */
-type JobRows = { nodes: RunNode[]; holder: Map<string, Folder> | null; root: Folder | null; rows: TreeRow[] };
+type JobRows = { nodes: readonly RunNode[]; holder: Map<string, Folder> | null; root: Folder | null; rows: TreeRow[] };
 
 /** Whether two lists hold the same node objects in the same order: one comparison per node. */
 function sameNodes(a: readonly RunNode[], b: readonly RunNode[]): boolean {
@@ -248,7 +265,7 @@ function underJob(top: TreeRow, c: TreeRow): TreeRow {
  * last built, a node whose object changed rebuilds only its row and the folders above it; the folders follow the
  * nodes' keys, so a new or departed node builds the job's rows afresh.
  */
-function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: () => ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
+function memberRows(runId: string, nodes: readonly RunNode[], catalog: ReadonlyMap<string, CatalogNode>, inProject: () => ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
 	if (nodes.length < FOLDERLESS_BELOW) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
 	if (held?.root && held.holder && sameKeys(held.nodes, nodes)) {
 		for (let i = 0; i < nodes.length; i++) {
@@ -265,7 +282,8 @@ function memberRows(runId: string, nodes: RunNode[], catalog: ReadonlyMap<string
 	const holder = new Map<string, Folder>();
 	for (const n of nodes) {
 		const c = catalog.get(n.nodeKey);
-		const parts = c ? folderOf(c).split('/').filter(Boolean) : [];
+		// A node the loaded Catalog has no file for, such as a relation a janitor run drops, sits under its schema.
+		const parts = c ? folderOf(c).split('/').filter(Boolean) : catalog.size ? nodeLabel(n.nodeKey).split('.').slice(-2, -1) : [];
 		// The selector's path is the file's directory; the Catalog's folder is its display name, the
 		// directory's last parts.
 		const dirParts = c && c.path.includes('/') ? c.path.slice(0, c.path.lastIndexOf('/')).split('/') : [];
@@ -381,6 +399,19 @@ function catalogMemo(catalog: ReadonlyMap<string, CatalogNode>) {
 	return memo;
 }
 
+/**
+ * A job's rows under its job row, and a single job's run without one: its folders, then nodes, or its nodes alone when
+ * it has few. A live update rebuilds the rows of the nodes it changed and the folders above them, and no others.
+ */
+export function jobTree(runId: string, nodes: readonly RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
+	const { inProject, rows: built } = catalogMemo(catalog);
+	const held = built.get(runId);
+	if (held && sameNodes(held.nodes, nodes)) return held.rows;
+	const rows = memberRows(runId, nodes, catalog, inProject, held);
+	built.set(runId, rows);
+	return rows.rows;
+}
+
 /** The group run's tree: one row per member job, by its latest attempt with its current nodes, running first, then failed, ended and queued. */
 export function runTree(members: readonly Run[], nodes: readonly RunNode[], catalog: ReadonlyMap<string, CatalogNode>): TreeRow[] {
 	// `nodes` are the run's current nodes (`currentNodes`), so a retried job's come from more than one attempt.
@@ -392,15 +423,8 @@ export function runTree(members: readonly Run[], nodes: readonly RunNode[], cata
 		if (own) own.push(n);
 		else byJob.set(job, [n]);
 	}
-	const { inProject, rows: built, rollups } = catalogMemo(catalog);
-	/** A job's rows: a live update rebuilds the rows of the nodes it changed and the folders above them, and no others. */
-	const rowsOf = (runId: string, own: RunNode[]) => {
-		const held = built.get(runId);
-		if (held && sameNodes(held.nodes, own)) return held.rows;
-		const rows = memberRows(runId, own, catalog, inProject, held);
-		built.set(runId, rows);
-		return rows.rows;
-	};
+	const { rows: built, rollups } = catalogMemo(catalog);
+	const rowsOf = (runId: string, own: RunNode[]) => jobTree(runId, own, catalog);
 	// One row per job: its latest attempt. Earlier attempts are in the job's panel. A job whose rows were read rolls
 	// up from them, which a live update rebuilds only where it moved; one never read rolls up from its nodes, again
 	// only once they change.

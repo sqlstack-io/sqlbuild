@@ -1,0 +1,96 @@
+"""E2E tests for the table and column comments a build writes from descriptions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    KeptCommentsE2ETestCase,
+    WarehouseCommentsE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    build_succeeds,
+    commented_incremental_sql,
+    comments_project,
+    duckdb_relation_comments,
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseCommentsE2ETestCase(
+            description="every described relation and column carries its description",
+            settings="",
+            expected_comments={
+                "orders_raw": "Raw orders.",
+                "orders_raw.id": "Order id.",
+                "orders_view": "Orders as a view.",
+                "orders_view.id": "View id.",
+                "orders_table": "Orders as a table.",
+                "orders_incremental": "Orders kept incrementally.",
+                "orders_incremental.id": "Incremental id.",
+                "orders_incremental.amount": "Amount in cents.",
+            },
+        ),
+        WarehouseCommentsE2ETestCase(
+            description="comments turned off write none",
+            settings="\n[settings]\nwarehouse_comments = false\n",
+            expected_comments={},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_descriptions_when_building_then_relations_carry_them_as_comments(
+    test_case: WarehouseCommentsE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = comments_project(tmp_path, test_case.settings)
+
+    build_succeeds(project_dir)
+
+    assert duckdb_relation_comments(project_dir) == test_case.expected_comments
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        KeptCommentsE2ETestCase(
+            description="an unchanged build keeps a hand-set comment; an edit replaces all",
+            edited_description="Orders, appended.",
+            expected_unchanged_note="Set elsewhere.",
+            expected_edited={
+                "orders_raw": "Raw orders.",
+                "orders_raw.id": "Order id.",
+                "orders_view": "Orders as a view.",
+                "orders_view.id": "View id.",
+                "orders_table": "Orders as a table.",
+                "orders_incremental": "Orders, appended.",
+                "orders_incremental.amount": "Amount in cents.",
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_kept_incremental_when_descriptions_change_then_only_changes_are_written(
+    test_case: KeptCommentsE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = comments_project(tmp_path, "")
+    build_succeeds(project_dir)
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / "warehouse.duckdb"))
+    connection.execute("COMMENT ON COLUMN orders_incremental.id IS 'Set elsewhere.'")
+    connection.close()
+
+    build_succeeds(project_dir)
+    unchanged: dict[str, object] = duckdb_relation_comments(project_dir)
+    (project_dir / "sql/models/orders_incremental.sql").write_text(
+        commented_incremental_sql(test_case.edited_description, "")
+    )
+    build_succeeds(project_dir)
+
+    assert unchanged["orders_incremental.id"] == test_case.expected_unchanged_note
+    assert duckdb_relation_comments(project_dir) == test_case.expected_edited
