@@ -1938,6 +1938,14 @@ class PythonFanOutBuildTestCase:
 
 
 @dataclass(frozen=True)
+class SourceLoadStartTestCase:
+    """Two exports each feeding a managed source's loader, the second export slow."""
+
+    description: str
+    exports_read_a_model: bool
+
+
+@dataclass(frozen=True)
 class LiveLogBuildTestCase:
     description: str
     expected_live_line: str
