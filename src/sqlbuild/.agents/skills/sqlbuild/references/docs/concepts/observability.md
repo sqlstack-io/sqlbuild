@@ -115,7 +115,7 @@ SQLBuild keeps what your connection settings already set:
 
 | Setting you set | What SQLBuild does |
 |-----------------|--------------------|
-| Snowflake `QUERY_TAG` in `session_parameters` | Keeps it under `user` in SQLBuild's tag, shortened if the tag would pass Snowflake's 2,000 characters |
+| Snowflake `QUERY_TAG` in `session_parameters` | Keeps it under `session` in SQLBuild's tag, shortened if the tag would pass Snowflake's 2,000 characters |
 | Postgres `application_name`, in the connection, `conninfo` or `PGAPPNAME` | Keeps it in front of `sqlbuild-<run>` |
 | ClickHouse `query_id` | Keeps it at the start of each ID |
 | ClickHouse `log_comment` | Leaves it in place of SQLBuild's tags |
@@ -123,6 +123,26 @@ SQLBuild keeps what your connection settings already set:
 BigQuery label values keep only lowercase letters, digits, `_` and `-`, up to 63 characters, and
 other characters become `_`. Databricks tag values are cut to 128 characters. Postgres limits
 `application_name` to 63 bytes, so SQLBuild shortens your part of it, never the run.
+
+### Adding your own text to a build's tags
+
+Set `query_tag` on a model, in a job's `[settings]`, or with `sqb build --query-tag`, and the
+statements that build each SQL node carry your text. Python nodes (assets, loaders and checks)
+don't carry it. `--query-tag` wins over a model's own `query_tag`, which wins over a job's. A SQL
+test carries the text only when every node it covers has the same one.
+
+| Warehouse | Where your text appears |
+|-----------|-------------------------|
+| Snowflake | `user` in `QUERY_TAG`, beside a session tag under `session` |
+| BigQuery | The `user` job label |
+| Databricks | The `sqlbuild_user` query tag |
+| ClickHouse | `user` in `log_comment` |
+| Postgres, SQL Server | Not shown; the session name only names the run |
+
+The text is at most 128 characters. On a BigQuery target it must also be a label value: lowercase
+letters a-z, digits, `_` and `-`, at most 63 characters. Text that breaks these rules fails with
+`C262`: a model's `query_tag` when the project compiles, a job's or `--query-tag` when the build
+plans.
 
 ## Failure semantics
 

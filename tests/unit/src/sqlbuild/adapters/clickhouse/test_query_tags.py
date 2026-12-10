@@ -12,6 +12,7 @@ from sqlbuild.observability import invocation_scope, run_scope
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
     ClickHouseCancelQuotingTestCase,
     ClickHouseInsertTagsTestCase,
@@ -65,6 +66,13 @@ _TAGS: dict[str, object] = {
             expected_log_comment=_TAGS,
         ),
         ClickHouseQueryTagTestCase(
+            description="the user's own query_tag text is in log_comment under user",
+            user_settings={},
+            user_query_tag="finance-nightly",
+            expected_query_id_prefix="sqlbuild-run_1-",
+            expected_log_comment={**_TAGS, "user": "finance-nightly"},
+        ),
+        ClickHouseQueryTagTestCase(
             description="a user's log_comment is kept, not replaced",
             user_settings={"log_comment": "team finance"},
             expected_query_id_prefix="sqlbuild-run_1-",
@@ -87,6 +95,7 @@ def test_given_a_run_when_clickhouse_runs_a_query_then_it_is_tagged_without_over
             args=SimpleNamespace(command="build"), target="prod", external_context={}
         ),
         CostContext.scope(run_id="run-1", resource_type="model", resource_name="orders"),
+        user_query_tag_scope(text=test_case.user_query_tag),
     ):
         connection.execute("SELECT 1")
         connection.execute("SELECT 2")

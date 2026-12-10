@@ -570,8 +570,10 @@ class TableLayoutTestCase:
 class SnowflakeSessionQueryTagTestCase:
     description: str
     session_parameters: dict[str, object]
-    # The first 20 characters of the `user` key of SQLBuild's tag; "" when it has none.
-    expected_user_prefix: str
+    # The first 20 characters of the `session` key of SQLBuild's tag; "" when it has none.
+    expected_session_prefix: str
+    user_text: str | None = None
+    expected_user: str = ""
 
 
 @dataclass(frozen=True)

@@ -210,6 +210,8 @@ _ORDERS_AND_TABLES_EXIST: tuple[str, tuple[str, ...]] = (
     "the loaded tables exist",
     (*_TABLES_EXIST[1], _ORDERS),
 )
+# A round-trip chain's first run: the source it reads is there, the tables it loads are not.
+_ORDERS_ONLY: tuple[str, tuple[str, ...]] = ("the loaded tables are missing", (_ORDERS,))
 # The unmanaged source a round-trip chain reads.
 _CHAIN_READS_ORDERS: tuple[str, ...] = ("raw_orders",)
 
@@ -231,8 +233,8 @@ _ALL_SUCCEED: tuple[str, dict[str, str], frozenset[str]] = (
     dict.fromkeys(("feeds_job", "rounds_job", "reports_job"), "success"),
     SKIP_DECISION_RAN,
 )
-# A round-trip chain loader soft-skips in the SQL stage, which keeps its source, so what reads it runs.
-_ROUND_TRIP_SUCCEEDS: tuple[str, dict[str, str], frozenset[str]] = (
+# The chain's loader soft-skips while its table is there, so what reads the table runs on it.
+_CHAIN_RUNS: tuple[str, dict[str, str], frozenset[str]] = (
     "success",
     _ALL_SUCCEED[1],
     SKIP_DECISION_RAN
@@ -243,11 +245,18 @@ _ROUND_TRIP_SUCCEEDS: tuple[str, dict[str, str], frozenset[str]] = (
         "model:chain_report",
     },
 )
-# A failed feed fails its member and blocks the members that read it.
+# A hard skip holds back everything behind the absent feed, whether or not the tables are there.
+_HARD_SKIPS: tuple[str, dict[str, str], frozenset[str]] = (
+    "success",
+    _ALL_SUCCEED[1],
+    frozenset({"asset:feed_present"}),
+)
+# A failed feed fails its member and blocks the members that read it, while the chain behind the
+# soft-skipped feed still reads its standing table.
 _FEED_FAILS: tuple[str, dict[str, str], frozenset[str]] = (
     "failed",
     {"feeds_job": "failed", "rounds_job": "blocked", "reports_job": "blocked"},
-    frozenset(),
+    frozenset({"model:chain_view", "asset:rounds_chain", "model:chain_report"}),
 )
 
 
@@ -800,7 +809,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("skipped", "asset:relay_export"),
+            expected_load=("skipped", "asset:export_orders"),
             expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
@@ -843,7 +852,7 @@ def test_given_a_load_whose_producer_another_member_s_failure_blocks_when_the_gr
             ).read_text(),
             expected_group="success",
             expected_marts="success",
-            expected_load=("skipped", "asset:relay_export"),
+            expected_load=("skipped", "asset:export_orders"),
             expected_loader_called=False,
             files={
                 "python/nodes/assets/relay_export/asset.py": Path(
@@ -4349,7 +4358,8 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
     "test_case",
     [
         SkipDecisionTestCase(
-            f"{name}, the chain's view in {view_member}, {when}",
+            f"{name}, {mode} skip, {'round-trip' if chain_reads else 'ingress'} chain, "
+            f"view in {view_member}, {when}",
             backend,
             setup_sql,
             view_member,
@@ -4358,49 +4368,44 @@ def test_given_a_member_node_that_skips_itself_on_purpose_when_other_members_rea
             expected_members=members,
             expected_ran=ran,
             chain_reads=chain_reads,
+            skip_mode=mode,
         )
-        for name, backend, view_member, (when, setup_sql), failing, (
-            group,
-            members,
-            ran,
-        ), chain_reads in (
-            ("SQLite", "sqlite", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
-            ("SQLite", "sqlite", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
-            ("SQLite", "sqlite", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
-            ("SQLite", "sqlite", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
-            ("SQLite", "sqlite", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
-            ("SQLite", "sqlite", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS, ()),
-            ("PostgreSQL", "postgres", "feeds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
-            ("PostgreSQL", "postgres", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
-            ("PostgreSQL", "postgres", "rounds_job", _TABLES_EXIST, (), _ALL_SUCCEED, ()),
-            ("PostgreSQL", "postgres", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
-            ("PostgreSQL", "postgres", "feeds_job", _VIEW_EXISTS, (), _ALL_SUCCEED, ()),
+        for (name, backend), (
+            mode,
+            view_member,
+            (when, setup_sql),
+            failing,
+            (group, members, ran),
+            chain_reads,
+        ) in product(
+            (("SQLite", "sqlite"), ("PostgreSQL", "postgres")),
             (
-                "PostgreSQL",
-                "postgres",
-                "feeds_job",
-                _PRESENT_FAILS,
-                ("present",),
-                _FEED_FAILS,
-                (),
-            ),
-            (
-                "SQLite",
-                "sqlite",
-                "feeds_job",
-                _ORDERS_AND_TABLES_EXIST,
-                (),
-                _ROUND_TRIP_SUCCEEDS,
-                _CHAIN_READS_ORDERS,
-            ),
-            (
-                "PostgreSQL",
-                "postgres",
-                "feeds_job",
-                _ORDERS_AND_TABLES_EXIST,
-                (),
-                _ROUND_TRIP_SUCCEEDS,
-                _CHAIN_READS_ORDERS,
+                ("soft", "feeds_job", _TABLES_EXIST, (), _CHAIN_RUNS, ()),
+                ("soft", "feeds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+                ("soft", "rounds_job", _TABLES_EXIST, (), _CHAIN_RUNS, ()),
+                ("soft", "rounds_job", _FIRST_RUN, (), _ALL_SUCCEED, ()),
+                ("soft", "feeds_job", _VIEW_EXISTS, (), _CHAIN_RUNS, ()),
+                ("soft", "feeds_job", _PRESENT_FAILS, ("present",), _FEED_FAILS, ()),
+                (
+                    "soft",
+                    "feeds_job",
+                    _ORDERS_AND_TABLES_EXIST,
+                    (),
+                    _CHAIN_RUNS,
+                    _CHAIN_READS_ORDERS,
+                ),
+                ("soft", "feeds_job", _ORDERS_ONLY, (), _ALL_SUCCEED, _CHAIN_READS_ORDERS),
+                ("hard", "feeds_job", _TABLES_EXIST, (), _HARD_SKIPS, ()),
+                ("hard", "feeds_job", _FIRST_RUN, (), _HARD_SKIPS, ()),
+                (
+                    "hard",
+                    "feeds_job",
+                    _ORDERS_AND_TABLES_EXIST,
+                    (),
+                    _HARD_SKIPS,
+                    _CHAIN_READS_ORDERS,
+                ),
+                ("hard", "feeds_job", _ORDERS_ONLY, (), _HARD_SKIPS, _CHAIN_READS_ORDERS),
             ),
         )
     ],
@@ -4414,6 +4419,7 @@ def test_given_a_group_and_one_build_of_the_same_nodes_when_upstream_nodes_skip_
         failing=test_case.failing,
         chain_reads=test_case.chain_reads,
         present_flag=tmp_path / "absent_feed_present",
+        skip_mode=test_case.skip_mode,
     )
 
     def setup(path: Path) -> None:

@@ -48,7 +48,8 @@ _OWN_ATTRIBUTES: frozenset[str] = frozenset(
         _SESSION_QUERY_TAG_ATTRIBUTE,
     }
 )
-_USER_TAG_KEY: str = "user"
+_SESSION_TAG_KEY: str = "session"
+_USER_GIVEN_KEYS: tuple[str, ...] = ("user",)
 _EXECUTEMANY_INTENT: str = "executemany"
 
 
@@ -317,28 +318,41 @@ def _with_query_tag(
     statement_id: str,
     session_query_tag: str | None,
 ) -> tuple[dict[str, Any], bool]:
-    """Tag the statement with SQLBuild's JSON, keeping the session's own tag under `user`."""
+    """Tag the statement with SQLBuild's JSON, the session's own tag kept under `session`."""
 
     tagged_kwargs: dict[str, Any] = dict(kwargs)
     statement_params: dict[str, str] = dict(tagged_kwargs.get("_statement_params") or {})
     if _QUERY_TAG_PARAMETER in statement_params:
         return tagged_kwargs, False
     tags: dict[str, object] = {**statement_tags(), "statement_id": statement_id, "v": 1}
-    user_tag: str = session_query_tag or ""
-    tag: str = _query_tag_json(tags=tags, user_tag=user_tag)
-    while len(tag) > QUERY_TAG_CHARACTERS and user_tag:
-        user_tag = user_tag[: max(0, len(user_tag) - (len(tag) - QUERY_TAG_CHARACTERS))]
-        tag = _query_tag_json(tags=tags, user_tag=user_tag)
-    statement_params[_QUERY_TAG_PARAMETER] = tag
+    given: dict[str, str] = {
+        key: str(tags.pop(key, None) or "") for key in _USER_GIVEN_KEYS if key in tags
+    }
+    given[_SESSION_TAG_KEY] = session_query_tag or ""
+    statement_params[_QUERY_TAG_PARAMETER] = _fitted_query_tag(tags=tags, given=given)
     tagged_kwargs["_statement_params"] = statement_params
     return tagged_kwargs, True
 
 
-def _query_tag_json(*, tags: dict[str, object], user_tag: str) -> str:
-    """SQLBuild's tag as compact JSON, with the session's own tag under `user` when it has one."""
+def _fitted_query_tag(*, tags: dict[str, object], given: dict[str, str]) -> str:
+    """The tag as compact JSON within Snowflake's limit, cutting user-given text, session first."""
+
+    kept: dict[str, str] = dict(given)
+    tag: str = _query_tag_json(tags=tags, given=kept)
+    for key in (_SESSION_TAG_KEY, *_USER_GIVEN_KEYS):
+        overflow: int = len(tag) - QUERY_TAG_CHARACTERS
+        if overflow <= 0:
+            break
+        kept[key] = kept.get(key, "")[: max(0, len(kept.get(key, "")) - overflow)]
+        tag = _query_tag_json(tags=tags, given=kept)
+    return tag
+
+
+def _query_tag_json(*, tags: dict[str, object], given: dict[str, str]) -> str:
+    """SQLBuild's tag as compact JSON, with each non-empty user-given text."""
 
     return json.dumps(
-        {**tags, **({_USER_TAG_KEY: user_tag} if user_tag else {})},
+        {**tags, **{key: text for key, text in given.items() if text}},
         separators=(",", ":"),
         sort_keys=True,
     )

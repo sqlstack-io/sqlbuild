@@ -12,6 +12,11 @@ nothing, so the model skips with `upstream bucket_orders was not run` and the bu
 
 `round_trip/` replaces `fetch_orders` with one that reads the model `orders`, so the loader is a
 warehouse round trip and its load waits on SQL; tests add `allow_warehouse_round_trips = true`.
+`audited/` adds to the round trip the model `order_ids`, which reads nothing, and an audit reading
+`bucket_orders`, `orders` and `order_ids`; neither model reads the other, so it runs at the end of
+the build. When
+`SKIP_FETCH` soft-skips the round trip on a first run, the table was never loaded, so the audit
+skips with `reads bucket_orders, which was not built` instead of querying a missing table.
 
 `every_kind/` puts one node of each kind that a build can run downstream of a failure: the model
 `broken_model` fails at run time and the asset `broken_asset` raises. A model, a scalar and a table

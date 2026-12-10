@@ -30,6 +30,7 @@ from sqlbuild.adapter.contract.types import (
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_tags_scope
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
     SnowflakeExpressionInferenceProfileTestCase,
@@ -1650,19 +1651,33 @@ def test_given_a_seed_replacing_its_table_when_loading_then_it_drops_only_the_ta
     "test_case",
     [
         SnowflakeSessionQueryTagTestCase(
-            description="a QUERY_TAG in session_parameters is kept under user in SQLBuild's tag",
+            description="a QUERY_TAG in session_parameters is kept under session in SQLBuild's tag",
             session_parameters={"query_tag": "team-finance"},
-            expected_user_prefix="team-finance",
+            expected_session_prefix="team-finance",
         ),
         SnowflakeSessionQueryTagTestCase(
-            description="without a session QUERY_TAG the tag has no user key",
+            description="without a session QUERY_TAG the tag has no session key",
             session_parameters={"TIMEZONE": "UTC"},
-            expected_user_prefix="",
+            expected_session_prefix="",
         ),
         SnowflakeSessionQueryTagTestCase(
             description="a long session QUERY_TAG is cut so the tag fits Snowflake's 2,000",
             session_parameters={"QUERY_TAG": "x" * 3000},
-            expected_user_prefix="x" * 20,
+            expected_session_prefix="x" * 20,
+        ),
+        SnowflakeSessionQueryTagTestCase(
+            description="the user's query_tag sits under user beside the session's tag",
+            session_parameters={"QUERY_TAG": "team-finance"},
+            user_text="nightly loads",
+            expected_session_prefix="team-finance",
+            expected_user="nightly loads",
+        ),
+        SnowflakeSessionQueryTagTestCase(
+            description="over 2,000 characters the session's tag is cut before the user's text",
+            session_parameters={"QUERY_TAG": "x" * 3000},
+            user_text="nightly loads",
+            expected_session_prefix="x" * 20,
+            expected_user="nightly loads",
         ),
     ],
     ids=lambda case: case.description,
@@ -1685,13 +1700,15 @@ def test_given_session_query_tag_when_executing_then_sqlbuild_tag_keeps_it(
         {"account": "acct", "user": "u", "session_parameters": test_case.session_parameters}
     )
 
-    connection.execute("SELECT 1")
+    with user_query_tag_scope(text=test_case.user_text):
+        connection.execute("SELECT 1")
 
     statement_params: Any = sent[-1]["_statement_params"]
     tag: dict[str, object] = json.loads(statement_params["QUERY_TAG"])
     assert len(statement_params["QUERY_TAG"]) <= 2000
     assert tag["app"] == "sqlbuild"
-    assert str(tag.get("user", ""))[:20] == test_case.expected_user_prefix
+    assert str(tag.get("session", ""))[:20] == test_case.expected_session_prefix
+    assert tag.get("user", "") == test_case.expected_user
 
 
 @pytest.mark.parametrize(

@@ -143,6 +143,7 @@ class ClickHouseQueryTagTestCase:
     user_settings: dict[str, object]
     expected_query_id_prefix: str
     expected_log_comment: dict[str, object] | None
+    user_query_tag: str | None = None
 
 
 @dataclass(frozen=True)

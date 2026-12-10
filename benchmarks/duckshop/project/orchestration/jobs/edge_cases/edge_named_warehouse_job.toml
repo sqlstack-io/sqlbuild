@@ -1,4 +1,5 @@
 # A job naming its warehouse: only the edge target defines the name, so the job is limited to it.
+# It also adds its own query tag text, which rpt_edge_channel_reasons replaces with its own.
 name = "edge_named_warehouse_job"
 description = "Refresh the edge-case models on the edge target's reporting warehouse."
 select = "tag:edge_case"
@@ -7,3 +8,4 @@ targets = ["edge"]
 [settings]
 run_tests = false
 warehouse = "edge_reports"
+query_tag = "edge-reports"

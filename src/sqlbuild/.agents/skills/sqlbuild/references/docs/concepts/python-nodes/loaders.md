@@ -248,8 +248,10 @@ def raw_account_metrics(ctx):
   project table names fails with `P008`; see
   [Hard-coded relation names](sql-references.md#hard-coded-relation-names)).
 - Read upstream assets via `ctx.result_of(...)`. If an upstream asset fails or hard-skips, the
-  loader and downstream models skip; if all upstream assets soft-skip, only the load skips so the
-  source keeps its existing data.
+  loader and downstream models skip. If all upstream assets soft-skip, only the load skips: the
+  source keeps its existing data and the models reading it run on that table, or skip with
+  `upstream <source> was not run` when the table doesn't exist yet. The same holds for a loader
+  that calls `ctx.skip(...)` itself.
 - Depending on an asset that reads SQL is a
   [warehouse round trip](overview.md#warehouse-round-trips) and requires
   `allow_warehouse_round_trips = true`.

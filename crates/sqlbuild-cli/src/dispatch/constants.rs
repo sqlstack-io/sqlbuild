@@ -128,7 +128,7 @@ pub(crate) const PLAN_ROUTE: Route = routed(
     REQUEST_KEYWORD_SHAPE,
 );
 
-const BUILD_FIELDS: [Field; 42] = [
+const BUILD_FIELDS: [Field; 43] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     same("no_cache"),
@@ -169,6 +169,7 @@ const BUILD_FIELDS: [Field; 42] = [
     JSON_OUTPUT_PATH,
     attr("event_output_path", "event_output"),
     same("max_microbatches"),
+    same("query_tag"),
     same("selection_diagnostics"),
     same("test_timeout"),
 ];

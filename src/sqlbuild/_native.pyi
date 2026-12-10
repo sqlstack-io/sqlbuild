@@ -6767,6 +6767,7 @@ class BuildCommandRequest(NativeRecord):
     event_output_path: Path | None
     no_cache: bool
     max_microbatches: int | None
+    query_tag: str | None
     selection_diagnostics: bool
     selector_files: tuple[SelectorFileSummary, ...]
     test_timeout: str | None
@@ -6814,6 +6815,7 @@ class BuildCommandRequest(NativeRecord):
         event_output_path: Path | None = None,
         no_cache: bool = False,
         max_microbatches: int | None = None,
+        query_tag: str | None = None,
         selection_diagnostics: bool = False,
         selector_files: tuple[SelectorFileSummary, ...] = (),
         test_timeout: str | None = None,
@@ -10386,6 +10388,7 @@ class CompilePipelineOptions(NativeRecord):
     verbose: bool
     max_microbatches: int | None
     concurrency: int | None
+    query_tag: str | None
     selection_diagnostics: bool
     plan_sql_tests: bool
     configured_run_tests: tuple[str, bool] | None
@@ -10418,6 +10421,7 @@ class CompilePipelineOptions(NativeRecord):
         verbose: bool = ...,
         max_microbatches: int | None = ...,
         concurrency: int | None = ...,
+        query_tag: str | None = ...,
         selection_diagnostics: bool = ...,
         plan_sql_tests: bool = ...,
         configured_run_tests: tuple[str, bool] | None = ...,
@@ -15570,6 +15574,7 @@ class CompilePipelineResult(NativeRecord):
     job_limits: dict[str, int]
     node_jobs: dict[CompiledObjectKey, tuple[str, ...]]
     node_warehouses: dict[CompiledObjectKey, str]
+    node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
     compile_seconds: float | None
     planning_seconds: float | None
@@ -15583,6 +15588,7 @@ class CompilePipelineResult(NativeRecord):
         job_limits: dict[str, int] = ...,
         node_jobs: dict[CompiledObjectKey, tuple[str, ...]] = ...,
         node_warehouses: dict[CompiledObjectKey, str] = ...,
+        node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
         compile_seconds: float | None = ...,
         planning_seconds: float | None = ...,
