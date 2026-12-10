@@ -182,7 +182,6 @@ class DatabricksAdapter(
 
     execution_duration_limit_seconds: ClassVar[int | None] = CANCELLABLE_DURATION_LIMIT_SECONDS
     statement_cancellation_is_asynchronous: ClassVar[bool] = True
-    statement_limit_excludes_queueing: ClassVar[bool] = True
     adapter_name: ClassVar[str] = BuiltinAdapter.DATABRICKS.value
     history_reads_wake_compute: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "databricks"

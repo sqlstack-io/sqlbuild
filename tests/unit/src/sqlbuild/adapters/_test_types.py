@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -181,7 +182,7 @@ class QueuedBackstopTestCase:
 
     description: str
     adapter_type: type
-    connection_type: type
+    connection_factory: Callable[[Any], Any]
     expected_server_limit_seconds: int
     expected_backstop_seconds: float
     expected_cut_off: bool
@@ -203,6 +204,16 @@ class BigQueryJobDeadlineTestCase:
     limit: str
     layouts_differ: bool
     expected_timeouts: list[int | None]
+    expected_deleted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class BigQueryProbeExpiryTestCase:
+    """A copy whose item limit runs out while it reads the destination's layout."""
+
+    description: str
+    layouts_differ: bool
+    expected_submitted: int
     expected_deleted: tuple[str, ...]
 
 

@@ -29,6 +29,7 @@ from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild.runtime.execution_limits.types import ItemKind
 from tests.unit.src.sqlbuild.adapters._test_types import (
     BigQueryJobDeadlineTestCase,
+    BigQueryProbeExpiryTestCase,
     BigQueryQueuedJobTestCase,
     BigQueryRefusedJobTestCase,
     QueuedBackstopTestCase,
@@ -36,6 +37,7 @@ from tests.unit.src.sqlbuild.adapters._test_types import (
 )
 from tests.unit.src.sqlbuild.adapters.bigquery.helpers import (
     JOB_LIMITS,
+    ExpiringProbeBigQueryJobClient,
     FakeBigQueryJobClient,
     run_bigquery_job,
 )
@@ -364,30 +366,81 @@ def test_given_an_expired_limit_when_copying_or_loading_then_nothing_is_submitte
 @pytest.mark.parametrize(
     "test_case",
     [
-        QueuedBackstopTestCase(
-            description="snowflake",
-            adapter_type=SnowflakeAdapter,
-            connection_type=_SnowflakeConnection,
-            expected_server_limit_seconds=1,
-            expected_backstop_seconds=31.0,
-            expected_cut_off=False,
+        BigQueryProbeExpiryTestCase(
+            description="a differently clustered destination is dropped, then still replaced",
+            layouts_differ=True,
+            expected_submitted=1,
+            expected_deleted=("example-project.marts.orders",),
         ),
-        QueuedBackstopTestCase(
-            description="databricks",
-            adapter_type=DatabricksAdapter,
-            connection_type=_DatabricksConnection,
-            expected_server_limit_seconds=1,
-            expected_backstop_seconds=31.0,
-            expected_cut_off=False,
+        BigQueryProbeExpiryTestCase(
+            description="a destination with the same layout is replaced in place",
+            layouts_differ=False,
+            expected_submitted=1,
+            expected_deleted=(),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_statement_queued_1s_then_running_half_a_second_under_a_1s_item_limit_when_the_backstop_watches_then_it_is_not_cut_off(
+def test_given_an_item_limit_running_out_while_probing_the_layout_when_copying_then_the_dropped_table_is_still_replaced(
+    test_case: BigQueryProbeExpiryTestCase, tmp_path: Path
+) -> None:
+    client: ExpiringProbeBigQueryJobClient = ExpiringProbeBigQueryJobClient(
+        layouts_differ=test_case.layouts_differ
+    )
+
+    with JOB_LIMITS["item"]():
+        run_bigquery_job(
+            operation="copy",
+            adapter=BigQueryAdapter(),
+            connection=_BigQueryConnection(client=client, location=None),
+            seed_path=tmp_path / "orders.csv",
+        )
+
+    assert (len(client.job_configs), tuple(client.deleted)) == (
+        test_case.expected_submitted,
+        test_case.expected_deleted,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QueuedBackstopTestCase(
+            description="snowflake",
+            adapter_type=SnowflakeAdapter,
+            connection_factory=_SnowflakeConnection,
+            expected_server_limit_seconds=1,
+            expected_backstop_seconds=31.0,
+            expected_cut_off=False,
+        ),
+        QueuedBackstopTestCase(
+            description="databricks SQL warehouse",
+            adapter_type=DatabricksAdapter,
+            connection_factory=lambda raw: _DatabricksConnection(
+                raw, http_path="/sql/1.0/warehouses/orders"
+            ),
+            expected_server_limit_seconds=1,
+            expected_backstop_seconds=31.0,
+            expected_cut_off=False,
+        ),
+        QueuedBackstopTestCase(
+            description="databricks cluster, which ignores STATEMENT_TIMEOUT, keeps the bare limit",
+            adapter_type=DatabricksAdapter,
+            connection_factory=lambda raw: _DatabricksConnection(
+                raw, http_path="sql/protocolv1/o/1/0101-orders"
+            ),
+            expected_server_limit_seconds=1,
+            expected_backstop_seconds=1.0,
+            expected_cut_off=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_statement_queued_1s_then_running_half_a_second_under_a_1s_item_limit_when_the_backstop_watches_then_only_a_limit_without_queueing_gives_grace(
     test_case: QueuedBackstopTestCase,
 ) -> None:
     raw: CancellableRawConnection = CancellableRawConnection()
-    connection: _SnowflakeConnection | _DatabricksConnection = test_case.connection_type(raw)
+    connection: _SnowflakeConnection | _DatabricksConnection = test_case.connection_factory(raw)
     policy: ItemTimeoutPolicy = ItemTimeoutPolicy(limit="1s", seconds=1, source="test")
 
     with item_deadline_scope(

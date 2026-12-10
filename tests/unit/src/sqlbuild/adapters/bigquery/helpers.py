@@ -17,6 +17,7 @@ from sqlbuild.adapter.contract.types import RetentionScope
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
 from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import (
     execution_deadline_scope,
 )
@@ -283,6 +284,14 @@ class FakeBigQueryJobClient(FakeBigQueryClient):
         del file, destination
         self.job_configs.append(kwargs["job_config"])
         return FakeBigQueryJob(self.rows)
+
+
+class ExpiringProbeBigQueryJobClient(FakeBigQueryJobClient):
+    """Job client whose table reads expire the current item's deadline mid-copy."""
+
+    def get_table(self, name: str) -> SimpleNamespace:
+        cast(ItemDeadline, current_item_deadline()).expire()
+        return super().get_table(name)
 
 
 class CountingColumnsBigQueryAdapter(BigQueryAdapter):

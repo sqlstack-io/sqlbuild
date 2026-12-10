@@ -13,11 +13,18 @@ from sqlbuild.adapters.bigquery.constants import (
     SELECT_STATEMENT_TYPE,
 )
 from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from sqlbuild.runtime.execution_limits.exceptions import (
+    ExecutionDurationLimitError,
+    ItemTimeoutError,
+)
 from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
 from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
     current_execution_deadline,
 )
 from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
+from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
+    enforce_execution_deadline,
+)
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
@@ -73,22 +80,29 @@ class _BigQueryConnection:
         )
 
     @staticmethod
-    def enforce_deadline() -> None:
-        """Refuse new work once the build's or the current item's deadline has passed."""
+    def bounded_by_build_deadline(job_config: Any) -> Any:
+        """Refuse a job past any deadline, else time it out at the build's, queueing included."""
 
         deadline: ExecutionDeadline | ItemDeadline | None = current_execution_deadline()
         if deadline is not None:
             deadline.enforce()
-
-    @classmethod
-    def bounded_by_build_deadline(cls, job_config: Any) -> Any:
-        """Refuse a job past any deadline, else time it out at the build's, queueing included."""
-
-        cls.enforce_deadline()
         build: ExecutionDeadline | None = current_build_deadline()
         if build is not None:
             job_config.job_timeout_ms = max(1, math.ceil(build.remaining_seconds * 1000))
         return job_config
+
+    @staticmethod
+    def job_outcome(job: Any) -> Any:
+        """A copy or load job's result; one BigQuery stopped at a deadline fails as that limit."""
+
+        try:
+            return job.result()
+        except Exception as error:
+            try:
+                enforce_execution_deadline(after_failure=True)
+            except (ExecutionDurationLimitError, ItemTimeoutError) as deadline_error:
+                raise deadline_error from error
+            raise
 
     def job_result(self, job: Any) -> Any:
         """Wait for a job while it is registered for cancellation at a deadline."""
