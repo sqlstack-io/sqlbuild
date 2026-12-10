@@ -1891,6 +1891,7 @@ class BuildVerdicts:
     def skip_cause(self, id: str) -> SkipOrigin | None: ...
     @staticmethod
     def for_python(graph: PythonNodeGraph) -> BuildVerdicts: ...
+    def off_target(self, name: str) -> str | None: ...
     def record_result(self, result: PythonNodeExecutionResult | LoadExecutionResult) -> None: ...
     def skip_node(self, name: str) -> tuple[str, str, str] | None: ...
     def not_run(self, name: str) -> tuple[str, str, str]: ...
@@ -10466,6 +10467,7 @@ class PythonPlanEntry(NativeRecord):
     current_metadata_json: str | None
     previous_metadata_json: str | None
     provider_usages: tuple[DiscoveredProviderUsage, ...]
+    skip_reason: str | None
     def __init__(
         self,
         name: str,
@@ -10477,6 +10479,7 @@ class PythonPlanEntry(NativeRecord):
         current_metadata_json: str | None = ...,
         previous_metadata_json: str | None = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
+        skip_reason: str | None = ...,
     ) -> None: ...
 
 class ClonePipelineOptions(NativeRecord):
@@ -13275,6 +13278,7 @@ class DiscoveredPythonNode(NativeRecord):
     group: str | None
     description: str | None
     meta: dict[str, object] | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     loader: DiscoveredPythonLoaderMetadata | None
     asset: DiscoveredPythonAssetMetadata | None
@@ -13293,6 +13297,7 @@ class DiscoveredPythonNode(NativeRecord):
         group: str | None = ...,
         description: str | None = ...,
         meta: dict[str, object] | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         loader: DiscoveredPythonLoaderMetadata | None = ...,
         asset: DiscoveredPythonAssetMetadata | None = ...,
@@ -15223,6 +15228,7 @@ class DiscoveredLoaderFunction(NativeRecord):
     description: str | None
     connection: str | None
     settings: dict[str, object]
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     def __init__(
@@ -15241,6 +15247,7 @@ class DiscoveredLoaderFunction(NativeRecord):
         description: str | None = ...,
         connection: str | None = ...,
         settings: dict[str, object] = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
     ) -> None: ...
@@ -15260,6 +15267,7 @@ class DiscoveredAssetFunction(NativeRecord):
     columns: tuple[SourceColumnEntry, ...]
     column_lineage: dict[str, tuple[ColumnLineageRef, ...]] | None
     retry: RetryPolicy | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     for_each: str | None
@@ -15278,6 +15286,7 @@ class DiscoveredAssetFunction(NativeRecord):
         columns: tuple[SourceColumnEntry, ...] = ...,
         column_lineage: dict[str, tuple[ColumnLineageRef, ...]] | None = ...,
         retry: RetryPolicy | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
         for_each: str | None = ...,
@@ -15292,6 +15301,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
     name: str
     function: Callable[..., object]
     check_every_seconds: int | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     def __init__(
         self,
@@ -15300,6 +15310,7 @@ class DiscoveredDiscoverFunction(NativeRecord):
         name: str,
         function: Callable[..., object],
         check_every_seconds: int | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
     ) -> None: ...
 
@@ -15316,6 +15327,7 @@ class DiscoveredCheckFunction(NativeRecord):
     group: str | None
     description: str | None
     meta: dict[str, object] | None
+    targets: tuple[str, ...]
     provider_usages: tuple[DiscoveredProviderUsage, ...]
     identity: PythonNodeIdentity | None
     def __init__(
@@ -15330,6 +15342,7 @@ class DiscoveredCheckFunction(NativeRecord):
         group: str | None = ...,
         description: str | None = ...,
         meta: dict[str, object] | None = ...,
+        targets: tuple[str, ...] = ...,
         provider_usages: tuple[DiscoveredProviderUsage, ...] = ...,
         identity: PythonNodeIdentity | None = ...,
     ) -> None: ...

@@ -148,7 +148,10 @@ class DiscoveredItemPool:
 
         if self._callbacks.started is None:
             return
-        if self._verdicts.skip_node(node.name) is None:
+        if (
+            self._verdicts.off_target(node.name) is None
+            and self._verdicts.skip_node(node.name) is None
+        ):
             self._callbacks.started(node.name)
 
     def _settle(

@@ -13,14 +13,22 @@ use crate::discovered_sets::_helpers::live_sets::resolved_sets;
 use crate::discovered_sets::_helpers::state::{SOURCE, USED};
 use crate::discovered_sets::models::DiscoverySource;
 
-/// `inputs` with each `for_each` asset as one asset per item of its set, or as its placeholder.
-pub fn with_discovered_sets<'py>(inputs: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+/// `inputs` with each `for_each` asset as one asset per item of its set, or as its placeholder; live discovery that names no target runs on `target`, the compile's.
+pub fn with_discovered_sets<'py>(
+    inputs: &Bound<'py, PyAny>,
+    target: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = inputs.py();
-    let source: DiscoverySource = SOURCE
+    let mut source: DiscoverySource = SOURCE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
         .unwrap_or_default();
+    if let DiscoverySource::Live(live) = &mut source
+        && live.target.is_none()
+    {
+        live.target = target.map(str::to_owned);
+    }
     let sets: DiscoveredSets = resolved_sets(inputs, &source)?;
     let assets: Vec<Bound<'py, PyAny>> =
         within_identity_pass(py, || expanded_assets(inputs, &sets))?;

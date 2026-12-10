@@ -989,7 +989,8 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
             files={
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
                 + "\n[pools]\norder_reporting = 3\n"
-                + "\n[targets.development.pools]\norder_reporting = 2\n",
+                + "\n[targets.development.pools]\norder_reporting = 2\n"
+                + '\n[targets.production]\nschema = "main"\n',
                 "orchestration/jobs/nightly_orders_job.toml": (
                     'name = "nightly_orders_job"\n'
                     'description = "Refresh order reporting."\n'
@@ -1473,8 +1474,10 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "  returns INTEGER,\n);\n\nticket_id + 1\n"
                 ),
                 "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
-                + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n",
+                + "\n[pools]\nedge_inventory_limit = 1\nedge_products_limit = 1\n"
+                + '\n[targets.development]\nschema = "main"\n\n[targets.edge]\nschema = "main"\n',
             },
+            selected_target="development",
             expected_jobs=(
                 "edge_functions_excluded_job",
                 "edge_functions_not_built_job",
@@ -1870,6 +1873,8 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             description="a deadline member declared for another target leaves no start_by",
             files={
                 **duckshop_orchestration("deadline_member"),
+                "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
+                + '\n[targets.development]\nschema = "main"\n\n[targets.production]\nschema = "main"\n',
                 "orchestration/jobs/marts_layer_job.toml": (
                     'name = "marts_layer_job"\ndescription = "Build the marts layer."\n'
                     'select = "tag:marts"\ntargets = ["production"]\n'
@@ -1887,6 +1892,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             expected_groups={"deadline_orders_job_group": {"staging_layer_job": []}},
             expected_schedules=("deadline_orders_job_group",),
             expected_start_by={"deadline_orders_job_group": None},
+            selected_target="development",
         ),
         SnapshotDiscoveryTestCase(
             description="a project without declarations has no job document",
@@ -1904,6 +1910,7 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
     project: CompiledProjectView = build_compiled_project(
         discovered_inputs=discovered,
         adapter=DuckDbAdapter(),
+        selected_target=test_case.selected_target,
         resolved_connection={"database": "warehouse", "schema": "main"},
     )
     publication: dict[str, Any] = json.loads(

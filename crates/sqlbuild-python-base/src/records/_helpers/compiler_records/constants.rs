@@ -432,6 +432,7 @@ const R_PYTHON_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("current_metadata_json", FieldDefault::None),
         FieldSpec::new("previous_metadata_json", FieldDefault::None),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
+        FieldSpec::new("skip_reason", FieldDefault::None),
     ],
 };
 const R_PYTHON_RUN_PLAN_OUTPUTS: RecordSpec = RecordSpec {
@@ -792,6 +793,7 @@ const R_DISCOVERED_PYTHON_NODE: RecordSpec = RecordSpec {
         FieldSpec::new("group", FieldDefault::None),
         FieldSpec::new("description", FieldDefault::None),
         FieldSpec::new("meta", FieldDefault::None),
+        FieldSpec::new("targets", FieldDefault::EmptyTuple),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
         FieldSpec::new("loader", FieldDefault::None),
         FieldSpec::new("asset", FieldDefault::None),

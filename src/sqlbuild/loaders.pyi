@@ -19,6 +19,7 @@ def loader(
     destination: str | None = None,
     columns: Sequence[LoaderColumnSpec | SourceColumnEntry] = (),
     description: str | None = None,
+    targets: Sequence[str] = (),
     **settings: object,
 ) -> Callable[[Callable[..., object]], Callable[..., object]]: ...
 def get_loader_definition(function: Callable[..., object]) -> LoaderDefinition | None: ...
