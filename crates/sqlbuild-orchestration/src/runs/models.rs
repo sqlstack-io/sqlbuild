@@ -427,6 +427,13 @@ pub struct RunRecord {
         deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_narrowing"
     )]
     pub narrowing: Option<RunNarrowing>,
+    /// The build-wide settings the run applies, its own then those its pinned jobs give, such as a job's warehouse; empty when it sets none.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "crate::runs::_helpers::lifecycle::narrowing::frozen_settings"
+    )]
+    pub settings: BTreeMap<String, serde_json::Value>,
     /// The cursor window a backfill processes; `None` for every other run.
     #[serde(
         default,

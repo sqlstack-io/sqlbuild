@@ -86,6 +86,8 @@ mod test_run_failure_event;
 mod test_run_family;
 #[path = "test_run_logs.rs"]
 mod test_run_logs;
+#[path = "test_run_page_reruns.rs"]
+mod test_run_page_reruns;
 #[path = "test_run_warehouses.rs"]
 mod test_run_warehouses;
 #[path = "test_selection.rs"]

@@ -199,6 +199,27 @@ pub(crate) struct RerunScopeTestCase {
     pub(crate) expected_launch: Result<bool, (u16, Option<&'static str>)>,
 }
 
+/// A rerun a person starts from a run's page, a build naming that run: the run it names, and what the new run records about its job and its source.
+pub(crate) struct RunPageRerunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) person: AdhocPerson,
+    /// The selection after `build`, with `{source}` standing for the source run's ID.
+    pub(crate) select: &'static str,
+    /// The run named: the job run, the ad-hoc run, or the first case's rerun.
+    pub(crate) source: RerunSource,
+    /// Whether the new run is a run of the source's job, with its settings and pools, linked to its source.
+    pub(crate) expected_of_the_job: bool,
+    pub(crate) expected_selection: &'static [&'static str],
+}
+
+/// Which run a run-page rerun names.
+#[derive(Clone, Copy)]
+pub(crate) enum RerunSource {
+    Job,
+    Adhoc,
+    Rerun,
+}
+
 /// A build naming a run still under way: what its dry run selects and what it reports the run had failed and skipped so far.
 pub(crate) struct RunSoFarTestCase {
     pub(crate) description: &'static str,

@@ -88,6 +88,8 @@ export type Run = {
 	memberAttempt: number | null;
 	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
 	narrowing: { select: string[]; exclude: string[] } | null;
+	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. */
+	settings: Record<string, unknown>;
 	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
 	command: string[] | null;
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */

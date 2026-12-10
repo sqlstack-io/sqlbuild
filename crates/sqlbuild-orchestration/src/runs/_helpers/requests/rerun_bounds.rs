@@ -126,6 +126,30 @@ pub(crate) fn rerun_fit(
     ))
 }
 
+/// The one past run `command`'s selectors name, when they name exactly one; a run named only in `--exclude` is not rerun, so doesn't count.
+pub(crate) fn rerun_source(command: &[String], past: &PastRuns) -> Option<Uuid> {
+    let mut selecting = true;
+    let mut named: BTreeSet<Uuid> = BTreeSet::new();
+    for token in command.iter().skip(1).map(String::as_str) {
+        match token {
+            "--select" | "-s" => selecting = true,
+            "--exclude" => selecting = false,
+            option if option.starts_with('-') => {}
+            term if selecting => named.extend(
+                run_ids(term)
+                    .into_iter()
+                    .filter_map(|written| past.get(written).map(|run| run.run_id)),
+            ),
+            _ => {}
+        }
+    }
+    let mut named = named.into_iter();
+    match (named.next(), named.next()) {
+        (Some(source), None) => Some(source),
+        _ => None,
+    }
+}
+
 /// A node key as reruns compare it: an audit by its name, whichever targets the run or the planner listed it under.
 fn compared(key: &str) -> &str {
     let Some(name) = key.strip_prefix(AUDIT_PREFIX) else {

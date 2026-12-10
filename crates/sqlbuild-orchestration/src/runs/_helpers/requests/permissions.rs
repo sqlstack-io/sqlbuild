@@ -82,7 +82,7 @@ pub(in crate::runs) fn job_denial(job: &str, reason: &str) -> String {
     format!("{reason}: applying job {job}'s settings needs job.run, as running the job does")
 }
 
-/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc.
+/// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. Rerunning an ad-hoc run through the rerun API also needs run.adhoc, and a person rerunning a job run under run.adhoc alone also needs job.run, as applying the job's settings does.
 pub(crate) fn execution_scopes(
     request: &RunRequest,
     executions: &[RunRequest],
@@ -111,6 +111,13 @@ pub(crate) fn execution_scopes(
     let mut scopes: Vec<ExecutionScope> = vec![(scope(action, nodes.clone()), None)];
     if action == Action::RunRerun && adhoc && request.rerun_of_run_id.is_some() {
         scopes.push((scope(Action::RunAdhoc, nodes.clone()), None));
+    }
+    if action == Action::RunAdhoc
+        && !adhoc
+        && request.rerun_of_run_id.is_some()
+        && let Some(job) = &request.job_key
+    {
+        scopes.push((scope(Action::JobRun, nodes.clone()), Some(job.clone())));
     }
     if launches && adhoc {
         for (name, job) in applying_jobs(request) {

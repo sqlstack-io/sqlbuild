@@ -1316,6 +1316,7 @@ export class MockOperate {
 				rerunOfRunId: spec.rerunOf ?? null,
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
+				settings: {},
 				command: spec.command ?? null,
 				work: { command: 'build', cloneFrom: null },
 				window: null,

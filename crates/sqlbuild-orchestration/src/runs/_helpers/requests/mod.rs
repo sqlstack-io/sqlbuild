@@ -3,6 +3,7 @@ pub(in crate::runs) mod cancel;
 pub(in crate::runs) mod group_plan;
 pub(in crate::runs) mod janitor_bounds;
 pub(in crate::runs) mod job;
+pub(in crate::runs) mod job_rerun;
 pub(in crate::runs) mod manual_job;
 pub(in crate::runs) mod manual_rerun;
 pub(in crate::runs) mod member_retry;
