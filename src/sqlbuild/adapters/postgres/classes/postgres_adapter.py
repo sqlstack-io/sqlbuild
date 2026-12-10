@@ -183,6 +183,9 @@ class PostgresAdapter(
         historical_insert=HistoricalSnapshotInsertStyle.WITH_INSERT,
     )
 
+    def supports_warehouse_comments(self) -> bool:
+        return True
+
     def create_sql_test_output(self, *, connection: Any, sql: str, name: str) -> str | None:
         """Store a unit test's output in a temporary table of one transaction, for poolers."""
 

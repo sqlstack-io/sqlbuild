@@ -1,5 +1,6 @@
 //! Public records of planner warehouse.
 
+use crate::planner_changes::main::without_comments_hash::without_comments_hash;
 use crate::planner_changes::main::without_declared_columns_hash::without_declared_columns_hash;
 use crate::planner_migrations::main::fingerprint::fingerprint;
 use crate::planner_migrations::main::migration_fingerprint_ref_names::migration_fingerprint_ref_names;
@@ -274,7 +275,8 @@ impl MigrationFingerprintCache {
         let metadata_json: String = args.value("metadata_json")?.extract()?;
         let ref_identities = &args.value("ref_identities")?;
         let dialect: Option<String> = args.value("dialect")?.extract()?;
-        let metadata_json: String = without_declared_columns_hash(&metadata_json);
+        let metadata_json: String =
+            without_comments_hash(&without_declared_columns_hash(&metadata_json));
         let definition = (query_sql.clone(), metadata_json.clone());
         let names = match self.ref_names.get(&definition) {
             Some(names) => names.clone(),

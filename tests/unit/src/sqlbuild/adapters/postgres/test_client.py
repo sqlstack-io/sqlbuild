@@ -6,7 +6,7 @@ import pytest
 
 from sqlbuild._native import FunctionArgument
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo, SchemaDiffResult
+from sqlbuild.adapter.contract.models import ColumnInfo, RelationComments, SchemaDiffResult
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.unit.src.sqlbuild.adapters.postgres._test_types import (
     PostgresAdapterDefaultsTestCase,
@@ -20,6 +20,7 @@ from tests.unit.src.sqlbuild.adapters.postgres._test_types import (
     PostgresRenderCreateFunctionTestCase,
     PostgresRenderCreateTableAsTestCase,
     PostgresRenderIdentifierTestCase,
+    PostgresRenderRelationCommentsTestCase,
     PostgresRenderRenameTestCase,
     PostgresRenderSourceFreshnessQueryTestCase,
     PostgresRenderSwapTestCase,
@@ -64,6 +65,50 @@ def test_given_table_target_when_rendering_create_then_postgres_drops_before_cre
     statements: tuple[str, ...] = adapter.render_create_table_as(
         destination=test_case.target,
         sql=test_case.sql,
+    )
+
+    assert statements == test_case.expected_statements
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresRenderRelationCommentsTestCase(
+            description="a created view gets only its described parts, quoted exactly",
+            comments=RelationComments(
+                is_view=True,
+                table="Bob's orders",
+                columns=(("OrderId", "The order."), ("amount", None)),
+                clears=False,
+            ),
+            expected_statements=(
+                "COMMENT ON VIEW public.orders IS 'Bob''s orders'",
+                "COMMENT ON COLUMN public.orders.\"OrderId\" IS 'The order.'",
+            ),
+        ),
+        PostgresRenderRelationCommentsTestCase(
+            description="a kept table also clears its undescribed parts",
+            comments=RelationComments(
+                is_view=False,
+                table=None,
+                columns=(("amount", None),),
+                clears=True,
+            ),
+            expected_statements=(
+                "COMMENT ON TABLE public.orders IS NULL",
+                'COMMENT ON COLUMN public.orders."amount" IS NULL',
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_relation_comments_when_rendering_then_postgres_comments_each_part(
+    test_case: PostgresRenderRelationCommentsTestCase,
+) -> None:
+    adapter: PostgresAdapter = PostgresAdapter()
+
+    statements: tuple[str, ...] = adapter.render_relation_comments(
+        destination="public.orders", comments=test_case.comments
     )
 
     assert statements == test_case.expected_statements

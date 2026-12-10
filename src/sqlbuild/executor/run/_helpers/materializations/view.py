@@ -32,6 +32,7 @@ from sqlbuild.executor.run._helpers.execution.results import (
     build_skipped_result,
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
+from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run.exceptions import FingerprintWriteError
@@ -56,6 +57,13 @@ def execute_view_entry(
             connection=context.connection,
             entry=context.entry,
             target_qualified=target_qualified,
+            statement_recorder=statement_recorder,
+        )
+        write_model_comments(
+            context=context,
+            relation=target_qualified,
+            is_view=True,
+            created=True,
             statement_recorder=statement_recorder,
         )
 

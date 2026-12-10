@@ -5902,6 +5902,7 @@ def build_seed_command_plan(
     scope: PlannerScope,
     relations: PlannerRelationsContext,
     fingerprints: dict[str, Fingerprint] | None = None,
+    column_dialect: str | None = None,
 ) -> PlanOutput: ...
 def read_selected_seed_fingerprints(
     *, reads: WarehouseReads, seeds: tuple[CompiledSeedView, ...]
@@ -6377,6 +6378,7 @@ def origin_reference_names(
     dialect: str | None,
 ) -> dict[str, str] | None: ...
 def with_declared_columns_hash(*, metadata_json: str, declared_columns_hash: str) -> str: ...
+def without_comments_hash(metadata_json: str) -> str: ...
 def without_declared_columns_hash(metadata_json: str) -> str: ...
 def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | None) -> str: ...
 def baselined_model_definition_hash(
@@ -14263,6 +14265,9 @@ class ModelPlanEntry(NativeRecord):
     merge_exclude_columns: tuple[str, ...]
     declared_primary_key: tuple[str, ...]
     declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
+    table_comment: str | None
+    column_comments: tuple[tuple[str, str | None], ...]
+    comments_changed: bool
     snapshot_strategy: str | None
     updated_at_column: str | None
     check_columns: tuple[str, ...]
@@ -14363,6 +14368,9 @@ class ModelPlanEntry(NativeRecord):
         merge_exclude_columns: tuple[str, ...] = ...,
         declared_primary_key: tuple[str, ...] = ...,
         declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
+        table_comment: str | None = ...,
+        column_comments: tuple[tuple[str, str | None], ...] = ...,
+        comments_changed: bool = ...,
         snapshot_strategy: str | None = ...,
         updated_at_column: str | None = ...,
         check_columns: tuple[str, ...] = ...,
@@ -14444,6 +14452,8 @@ class SeedPlanEntry(NativeRecord):
     fingerprint_metadata_json: str
     action: PlanAction
     reason: PlanReason
+    table_comment: str | None
+    column_comments: tuple[tuple[str, str | None], ...]
     def __init__(
         self,
         key: CompiledObjectKey,
@@ -14457,6 +14467,8 @@ class SeedPlanEntry(NativeRecord):
         fingerprint_metadata_json: str = ...,
         action: PlanAction = ...,
         reason: PlanReason = ...,
+        table_comment: str | None = ...,
+        column_comments: tuple[tuple[str, str | None], ...] = ...,
     ) -> None: ...
 
 class LoadPlanEntry(NativeRecord):

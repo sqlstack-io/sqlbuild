@@ -1046,3 +1046,35 @@ def prepare_postgres_preserve_project(
             "python/adapters/postgres_costs.py": adapter_source,
         },
     )
+
+
+def commented_postgres_incremental_sql(description: str) -> str:
+    """An incremental model over `orders_raw` whose mixed-case `Amount` column is described."""
+
+    return (
+        f'MODEL (description "{description}",\n'
+        "  materialized incremental,\n"
+        "  incremental_strategy append,\n"
+        "  cursor order_id,\n"
+        "  cursor_type integer,\n"
+        "  cursor_inputs (orders_raw order_id),\n"
+        '  columns (Amount (description "Amount in cents.")),\n'
+        ");\n\n"
+        'SELECT order_id, Amount, note FROM __ref("orders_raw")\n'
+    )
+
+
+def postgres_relation_comments(*, schema_name: str, config: dict[str, object]) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `schema_name`, with its comment."""
+
+    rows: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=(
+            "SELECT concat_ws('.', c.relname, a.attname), d.description FROM pg_description d"
+            " JOIN pg_class c ON c.oid = d.objoid"
+            " JOIN pg_namespace n ON n.oid = c.relnamespace"
+            " LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid"
+            f" WHERE n.nspname = '{schema_name}' AND c.relname NOT LIKE '\\_%'"
+        ),
+        config=config,
+    )
+    return {str(row[0]): row[1] for row in rows}

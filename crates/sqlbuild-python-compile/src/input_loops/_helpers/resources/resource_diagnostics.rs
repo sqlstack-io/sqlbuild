@@ -12,10 +12,10 @@ use sqlbuild_analysis::compiled_project::main::text_position::text_position;
 use sqlbuild_analysis::compiled_project::models::TextPosition;
 use sqlbuild_analysis::contracts::main::join_helps::join_helps;
 use sqlbuild_analysis::contracts::main::snippet_help::snippet_help;
+use sqlbuild_analysis::resource_diagnostics::main::comment_too_long::comment_too_long;
 use sqlbuild_analysis::resource_diagnostics::main::cursor_lacks_inputs::cursor_lacks_inputs;
 use sqlbuild_analysis::resource_diagnostics::main::header_code_offset::header_code_offset;
 use sqlbuild_analysis::resource_diagnostics::main::header_help::header_help;
-use sqlbuild_analysis::resource_diagnostics::main::comment_too_long::comment_too_long;
 use sqlbuild_analysis::resource_diagnostics::main::missing_description::missing_description;
 use sqlbuild_analysis::resource_diagnostics::main::yaml_help::yaml_help;
 use sqlbuild_analysis::resource_diagnostics::models::{CursorModel, HeaderHelp};
@@ -179,8 +179,7 @@ impl<'py> Diagnostics<'_, 'py> {
 }
 
 impl<'py> Diagnostics<'_, 'py> {
-    /// C263 for each description of `(kind, name)` and its `columns` the warehouse would refuse as
-    /// a comment, when builds write comments.
+    /// C263 for each description of `(kind, name)` and its `columns` the warehouse would refuse as a comment.
     fn comment_lengths(
         &self,
         (kind, name, resource_type): (&str, &str, &str),

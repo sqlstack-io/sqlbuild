@@ -4,9 +4,7 @@ use crate::resource_diagnostics::constants::{
     BIGQUERY_ADAPTER, BIGQUERY_COLUMN_DESCRIPTION_CHARACTERS, BIGQUERY_TABLE_DESCRIPTION_CHARACTERS,
 };
 
-/// Why `adapter` would refuse `text` as the comment of `(kind, name)`, or of its `column`, if it would.
-///
-/// Only BigQuery documents a limit; it counts characters, not bytes.
+/// Why `adapter` would refuse `text` as the comment of `(kind, name)` or its `column`; BigQuery's limits count characters.
 #[must_use]
 pub fn comment_too_long(
     adapter: Option<&str>,

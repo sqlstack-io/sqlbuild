@@ -2808,3 +2808,107 @@ def declared_keys_project(tmp_path: Path, customer_rows: str, order_rows: str) -
             + "\n",
         },
     )
+
+
+_COMMENTS_PROJECT_TOML: str = dedent(
+    """
+    name = "comments_project"
+    adapter = "duckdb"
+
+    [connection]
+    database = "warehouse.duckdb"
+    """
+).strip()
+_COMMENTS_SEED_YAML: str = (
+    "seeds:\n"
+    "  - name: orders_raw\n"
+    "    description: Raw orders.\n"
+    "    columns:\n"
+    "      - name: id\n"
+    "        type: INTEGER\n"
+    "        description: Order id.\n"
+    "      - name: amount\n"
+    "        type: INTEGER\n"
+)
+
+
+def commented_incremental_sql(description: str, id_column: str) -> str:
+    """An incremental model over the `orders_raw` seed, declaring `id_column` before `amount`."""
+
+    return (
+        dedent(
+            f"""
+        MODEL (description "{description}",
+          materialized incremental,
+          incremental_strategy append,
+          cursor id,
+          cursor_type integer,
+          cursor_inputs (
+            orders_raw id,
+          ),
+          columns (
+            {id_column}
+            amount (description "Amount in cents."),
+          ),
+        );
+
+        SELECT id, amount FROM __seed("orders_raw")
+        """
+        ).strip()
+        + "\n"
+    )
+
+
+def comments_project(tmp_path: Path, settings: str) -> Path:
+    """A DuckDB project with a described seed, view, table and incremental model."""
+
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="comments_project",
+        repo_files={
+            "sqlbuild_project.toml": f"{_COMMENTS_PROJECT_TOML}\n{settings}",
+            "sql/seeds/schema.yml": _COMMENTS_SEED_YAML,
+            "sql/seeds/orders_raw.csv": "id,amount\n1,10\n2,20\n",
+            "sql/models/orders_view.sql": (
+                'MODEL (description "Orders as a view.", materialized view,'
+                ' columns (id (description "View id.")));\n\n'
+                'SELECT id FROM __seed("orders_raw")\n'
+            ),
+            "sql/models/orders_table.sql": (
+                'MODEL (description "Orders as a table.", materialized table);\n\n'
+                'SELECT id, amount FROM __seed("orders_raw")\n'
+            ),
+            "sql/models/orders_incremental.sql": commented_incremental_sql(
+                "Orders kept incrementally.", 'id (description "Incremental id."),'
+            ),
+        },
+    )
+
+
+def duckdb_relation_comments(project_dir: Path) -> dict[str, object]:
+    """Each commented relation and `relation.column` in `main`, with its comment."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(
+        str(project_dir / "warehouse.duckdb"), read_only=True
+    )
+    try:
+        rows: list[tuple[str, str]] = connection.execute(
+            "SELECT table_name, comment FROM duckdb_tables()"
+            " WHERE schema_name = 'main' AND comment IS NOT NULL"
+            " UNION ALL SELECT view_name, comment FROM duckdb_views()"
+            " WHERE schema_name = 'main' AND NOT internal AND comment IS NOT NULL"
+            " UNION ALL SELECT table_name || '.' || column_name, comment FROM duckdb_columns()"
+            " WHERE schema_name = 'main' AND comment IS NOT NULL"
+        ).fetchall()
+    finally:
+        connection.close()
+    return dict(rows)
+
+
+def build_succeeds(project_dir: Path) -> None:
+    """Run `sqb build` and fail the test with its output unless it succeeds."""
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

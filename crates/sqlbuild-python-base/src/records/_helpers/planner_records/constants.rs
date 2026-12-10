@@ -628,6 +628,9 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("merge_exclude_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("declared_primary_key", FieldDefault::EmptyTuple),
         FieldSpec::new("declared_foreign_keys", FieldDefault::EmptyTuple),
+        FieldSpec::new("table_comment", FieldDefault::None),
+        FieldSpec::new("column_comments", FieldDefault::EmptyTuple),
+        FieldSpec::new("comments_changed", FieldDefault::False),
         FieldSpec::new("snapshot_strategy", FieldDefault::None),
         FieldSpec::new("updated_at_column", FieldDefault::None),
         FieldSpec::new("check_columns", FieldDefault::EmptyTuple),
@@ -712,6 +715,8 @@ const R_SEED_PLAN_ENTRY: RecordSpec = RecordSpec {
             "reason",
             FieldDefault::NativeMember(RecordId::PlanReason, "FIRST_RUN"),
         ),
+        FieldSpec::new("table_comment", FieldDefault::None),
+        FieldSpec::new("column_comments", FieldDefault::EmptyTuple),
     ],
 };
 const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {

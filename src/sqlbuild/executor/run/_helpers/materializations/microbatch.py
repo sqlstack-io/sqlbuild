@@ -89,6 +89,7 @@ from sqlbuild.executor.run._helpers.execution.results import (
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.staging import create_intermediate_table
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
@@ -3171,6 +3172,14 @@ def _apply_microbatch_dml(
                     else staged_rows
                     if staged_rows is not None
                     else _count_microbatch_delta_rows(context=context, targets=targets)
+                )
+            if completed_batches == 0:
+                write_model_comments(
+                    context=context,
+                    relation=targets.target_qualified,
+                    is_view=False,
+                    created=is_full_refresh,
+                    statement_recorder=state.statement_recorder,
                 )
     except Exception as exc:
         return build_failed_result(

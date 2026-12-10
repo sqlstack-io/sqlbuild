@@ -4,12 +4,12 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;
-use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
 use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_attachments::audits::constants::BUILTIN_AUDITS;
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost, UserCodeHost};
+use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_rules::lint_text::constants::{DEFAULT_LINE_WIDTH, DEFAULT_MAX_DESCRIPTION_LINES};
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
@@ -601,8 +601,11 @@ pub(crate) fn diagnostic_settings<'py>(
 /// The project's adapter when builds write descriptions as warehouse comments, else `None`.
 fn comment_adapter<'py>(discovered: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let project_config: Bound<'py, PyAny> = native_field(discovered, "project_config")?;
-    let writes: bool = native_field(&native_field(&project_config, "settings")?, "warehouse_comments")?
-        .is_truthy()?;
+    let writes: bool = native_field(
+        &native_field(&project_config, "settings")?,
+        "warehouse_comments",
+    )?
+    .is_truthy()?;
     if !writes {
         return Ok(discovered.py().None().into_bound(discovered.py()));
     }

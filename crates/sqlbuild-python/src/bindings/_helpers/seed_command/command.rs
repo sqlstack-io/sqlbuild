@@ -293,7 +293,10 @@ fn compile_seeds<'py>(
         &project,
         &scope,
         &native_field(&context, "relations")?,
-        Some(fingerprints),
+        (
+            Some(fingerprints),
+            native_field(invocation, "adapter_name")?.extract()?,
+        ),
     )?;
     build_static_pipeline_result(
         py,

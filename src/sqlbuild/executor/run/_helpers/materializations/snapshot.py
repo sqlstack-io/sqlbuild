@@ -54,6 +54,7 @@ from sqlbuild.executor.run._helpers.execution.results import (
 )
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 from sqlbuild.executor.run._helpers.execution.table_config import model_output_config
+from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
 from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     promote_full_refresh_rebuild,
     resolve_full_refresh_relations,
@@ -314,6 +315,27 @@ def execute_snapshot_entry(  # noqa: PLR0915
         if promotion_failure is not None:
             return promotion_failure
 
+    if full_refresh_relations is None and target_exists:
+        try:
+            write_model_comments(
+                context=context,
+                relation=target_qualified,
+                is_view=False,
+                created=False,
+                statement_recorder=statement_recorder,
+            )
+        except Exception as exc:
+            return build_failed_result(
+                entry=context.entry,
+                phase=ExecutionPhase.DML,
+                error=exc,
+                staging_relation=delta_qualified,
+                promoted_relation=target_qualified,
+                warnings=warnings,
+                audit_results=audit_results,
+                statement_recorder=statement_recorder,
+            )
+
     post_hook_outcome: PostHookPhaseOutcome = run_post_hook_phase(
         context=context,
         warnings=warnings,
@@ -417,6 +439,13 @@ def _apply_snapshot_phase(
                 check_columns=check_columns,
                 statement_recorder=statement_recorder,
             )
+            write_model_comments(
+                context=context,
+                relation=full_refresh_relations.rebuild_qualified,
+                is_view=False,
+                created=True,
+                statement_recorder=statement_recorder,
+            )
         target_exists: bool = cached_relation_exists(
             adapter=context.adapter,
             connection=context.connection,
@@ -433,6 +462,13 @@ def _apply_snapshot_phase(
                 delta_qualified=delta_qualified,
                 delta_columns=delta_columns,
                 check_columns=check_columns,
+                statement_recorder=statement_recorder,
+            )
+            write_model_comments(
+                context=context,
+                relation=target_qualified,
+                is_view=False,
+                created=True,
                 statement_recorder=statement_recorder,
             )
         elif full_refresh_relations is None:

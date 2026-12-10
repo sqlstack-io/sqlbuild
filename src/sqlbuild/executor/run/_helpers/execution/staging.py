@@ -4,11 +4,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild._native import Fingerprint
+from sqlbuild._native import Fingerprint, ModelPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
+from sqlbuild.executor.run._helpers.execution.results import build_failed_result
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
-from sqlbuild.executor.run.models import ModelMaterializationContext
+from sqlbuild.executor.run._helpers.materializations.comments import write_model_comments
+from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
+from sqlbuild.executor.run.models import (
+    ModelExecutionResult,
+    ModelMaterializationContext,
+    TableLifecycleState,
+    TableTargets,
+)
+from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationAttributes,
     OperationLifecycle,
@@ -72,3 +83,55 @@ def create_intermediate_table(
         config=config,
         statement_recorder=statement_recorder,
     )
+
+
+def finish_staging(
+    *,
+    context: ModelMaterializationContext,
+    targets: TableTargets,
+    state: TableLifecycleState,
+    declared_columns: tuple[ColumnInfo, ...],
+) -> ModelExecutionResult | None:
+    """Give the staging relation its declared types and comments, or the failure that stops it."""
+
+    entry: ModelPlanEntry = context.entry
+    phase: ExecutionPhase = ExecutionPhase.TYPE_ENFORCEMENT
+    try:
+        if entry.type_enforcement and declared_columns:
+            with diagnostics_context(
+                sqlbuild_phase="type_enforcement", sqlbuild_action_name="rebuild_staging"
+            ):
+                enforce_types_staged(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    staging_qualified=targets.staging_qualified,
+                    staging_database=targets.target_database,
+                    staging_schema=targets.target_schema,
+                    staging_table=targets.staging_table,
+                    declared_columns=declared_columns,
+                    table_config={
+                        "table_type": entry.table_type,
+                        "physical_storage": entry.physical_storage,
+                        "change_tracking": bool(entry.dynamic_readers),
+                    },
+                    statement_recorder=state.statement_recorder,
+                )
+        phase = ExecutionPhase.STAGING
+        write_model_comments(
+            context=context,
+            relation=targets.staging_qualified,
+            is_view=False,
+            created=True,
+            statement_recorder=state.statement_recorder,
+        )
+    except Exception as exc:
+        return build_failed_result(
+            entry=entry,
+            phase=phase,
+            error=exc,
+            staging_relation=targets.staging_qualified,
+            warnings=state.warnings,
+            audit_results=state.audit_results,
+            statement_recorder=state.statement_recorder,
+        )
+    return None

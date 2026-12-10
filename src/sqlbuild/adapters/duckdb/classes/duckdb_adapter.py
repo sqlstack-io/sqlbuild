@@ -28,6 +28,9 @@ class DuckDbAdapter(
     def supports_concurrent_microbatch_dml(self) -> bool:
         return True
 
+    def supports_warehouse_comments(self) -> bool:
+        return True
+
     def physical_relation_generation(
         self,
         *,

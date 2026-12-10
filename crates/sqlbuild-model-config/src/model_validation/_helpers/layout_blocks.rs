@@ -447,16 +447,16 @@ fn owned_setting<N: AuthoredNode>(
 ) -> Check {
     let owner = OWNED_LAYOUT_SETTINGS
         .iter()
-        .find(|(setting, ..)| setting.eq_ignore_ascii_case(name));
+        .find(|owned| owned.setting.eq_ignore_ascii_case(name));
     match owner {
-        Some((_, owner, purpose, example)) => Err(ValidationStop::Error(
+        Some(owned) => Err(ValidationStop::Error(
             block
                 .model
                 .config_error(format!(
-                    "{}.{field} is set by {owner}, not the layout block",
-                    block.name
+                    "{}.{field} is set by {}, not the layout block",
+                    block.name, owned.owner
                 ))
-                .with_help(model_header_help(purpose, example)),
+                .with_help(model_header_help(owned.purpose, owned.example)),
         )),
         None => Ok(()),
     }

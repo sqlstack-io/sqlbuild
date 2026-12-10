@@ -396,6 +396,7 @@ Global feature toggles under `[settings]`:
 | `ignore_audit_failures` | `false` | Continue past failing audits (recorded as `fail`) |
 | `run_tests` | `true` | Run SQL unit tests in builds ([Skipping SQL unit tests](../cli/build.md#skipping-sql-unit-tests)) |
 | `record_run_host` | `true` | Store hostname in `_sqlbuild_runs` ([Run records](../cli/build.md#run-records)) |
+| `warehouse_comments` | `true` | Project file only; write model, seed and snapshot descriptions to the warehouse as table and column comments. `false` writes none, for teams whose catalog tool owns comments ([Descriptions](models/configuration.md#descriptions)) |
 
 ### Unit test and scenario limits
 

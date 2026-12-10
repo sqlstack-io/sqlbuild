@@ -72,5 +72,6 @@ pub fn plan_model<'py>(
         ),
         change_result,
         protect_full_refresh: true,
+        warehouse_comments: false,
     })
 }

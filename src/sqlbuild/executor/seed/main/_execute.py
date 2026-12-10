@@ -8,6 +8,7 @@ from typing import Any
 from sqlbuild._native import SeedPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import RelationComments
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
@@ -54,6 +55,18 @@ def execute_seed(
             replace=True,
             statement_recorder=statement_recorder,
         )
+        if adapter.supports_warehouse_comments():
+            adapter.write_relation_comments(
+                connection=connection,
+                destination=target_qualified,
+                comments=RelationComments(
+                    is_view=False,
+                    table=seed_entry.table_comment,
+                    columns=seed_entry.column_comments,
+                    clears=False,
+                ),
+                statement_recorder=statement_recorder,
+            )
         warnings: tuple[str, ...] = write_seed_fingerprint(
             seed_entry=seed_entry,
             adapter=adapter,
