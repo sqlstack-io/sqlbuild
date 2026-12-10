@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { setInUiExplanation } from '../utils';
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
-	import { TriggerChanges, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
+	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '$lib/components/page-body.svelte';
 	import { to } from '$lib/paths';
@@ -42,7 +42,13 @@
 	const asks = $derived(needsResumeChoice(paused));
 	const cleared = () => (reason = '');
 	// A sensor's changes wait for its full read, which says whether turning it on must ask about missed events first.
-	const held = $derived(changes.busy || (!isSchedule && !full));
+	const waiting = $derived(!isSchedule && !full);
+	const held = $derived(changes.busy || waiting);
+	const switchTitle = $derived.by(() => {
+		if (!app.can('trigger.toggle')) return app.refusal("You don't have permission to pause or turn on schedules and sensors (trigger.toggle)");
+		if (waiting) return res.error ? "Couldn't read the sensor's state, so it can't be turned on or off yet" : "Reading the sensor's state";
+		return t?.state === 'running' ? 'Pause: stop starting runs' : 'Turn on';
+	});
 
 	function change(action: string, send: ChangeSender, state: TriggerState) {
 		const turnsOn = state === 'running';
@@ -65,14 +71,8 @@
 
 <AppTopbar title="Triggers" subject={t ? `${t.name} · Trigger` : 'Trigger'}>
 	{#if t}
-		{#if app.can('trigger.toggle')}<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason for the change" />{/if}
 		{#if t.state !== t.defaultState}
 			<GatedButton size="bar" requires="trigger.toggle" busy={held} onclick={resetDefault}>Reset to code ({t.defaultState === 'running' ? 'on' : 'paused'})</GatedButton>
-		{/if}
-		{#if t.state === 'running'}
-			<GatedButton size="bar" requires="trigger.toggle" busy={held} onclick={() => setState('paused')}>Pause</GatedButton>
-		{:else}
-			<GatedButton size="bar" requires="trigger.toggle" variant="default" busy={held} onclick={() => setState('running')}>Turn on</GatedButton>
 		{/if}
 	{/if}
 </AppTopbar>
@@ -82,9 +82,20 @@
 		<a href={to(`/triggers`)} class="back">← Schedules and sensors</a>
 		{#if t}<span class="font-display text-[17px] font-semibold">{t.name}</span>{/if}
 		{#if t}
+			<span title={switchTitle}>
+				<button
+					class="sb-toggle"
+					class:on={t.state === 'running'}
+					disabled={!app.can('trigger.toggle') || waiting}
+					aria-busy={changePending(id) || (waiting && !res.error)}
+					onclick={() => changePending(id) || setState(t!.state === 'running' ? 'paused' : 'running')}
+					aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
+				></button>
+			</span>
 			<span class="sb-status" style:--tone={t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'}><span></span>{t.state === 'running' ? 'on' : 'paused'}</span>
 			{#if t.state !== t.defaultState}<span class="faint" title={setInUiExplanation(t)}>Set in UI</span>{/if}
 			<span class="faint" title={triggerKindHelp[t.kind]}>· {triggerKindLabel[t.kind]} · {t.cadence}</span>
+			{#if app.can('trigger.toggle')}<input class="reason" bind:value={reason} placeholder="Why? (saved in the history)" aria-label="Reason for the change" />{/if}
 		{/if}
 	</div>
 	{#if res.error}<div class="msg err">Couldn't load this: {res.error}</div>{:else if res.data === null}<div class="msg">No schedule or sensor <code>{id}</code> in {app.location?.name}.</div>{/if}
@@ -172,12 +183,12 @@
 					</dl>
 				{/if}
 
-				<h3>Last run</h3>
-				{#if t.lastRun}
-					<p><i class="dot" style:background={runStatusTone[t.lastRun.status]}></i><a class="mono" href={to(`/runs/${t.lastRun.id}`)} title={t.lastRun.id}>{shortRunId(t.lastRun.id)}</a> <span class="faint">{runStatusLabel[t.lastRun.status]}{t.lastRun.startedAt ? ` · ${formatAgo(t.lastRun.startedAt, app.now)}` : ''}</span></p>
+				<h3>Recent runs</h3>
+				{#each t.recentRuns as run (run.id)}
+					<p><i class="dot" style:background={runStatusTone[run.status]}></i><a class="mono" href={to(`/runs/${run.id}`)} title={run.id}>{shortRunId(run.id)}</a> <span class="faint">{runStatusLabel[run.status]}{run.startedAt ? ` · ${formatAgo(run.startedAt, app.now)}` : ''}</span></p>
 				{:else}
 					<p class="faint">No runs yet.</p>
-				{/if}
+				{/each}
 
 				{#if full?.stateHistory}
 				<h3>On/off history</h3>
@@ -215,7 +226,8 @@
 	}
 	.reason {
 		width: 200px;
-		height: 32px;
+		height: 28px;
+		margin-left: auto;
 		padding: 0 9px;
 		border: 1px solid var(--border);
 		border-radius: 2px;

@@ -98,6 +98,8 @@ test('turning a schedule on in the UI fires a real run, and resetting it to code
 	const runId = (await server.runs()).find((r) => r.job_key === 'tick_job')!.run_id;
 	const tickRun = page.locator('table').getByRole('link', { name: runId.slice(0, 8) });
 	await expect(tickRun).toBeVisible({ timeout: 30_000 });
+	// The page lists the schedule's runs, each linked.
+	await expect(page.locator('aside.rail').getByRole('link', { name: runId.slice(0, 8) })).toHaveAttribute('href', new RegExp(`/runs/${runId}$`));
 
 	await server.until('the scheduled run to end', async () => !['queued', 'launched', 'running'].includes((await server.status(runId)) ?? 'queued'));
 	const ended = (await server.runs()).find((r) => r.run_id === runId)!;
@@ -226,7 +228,7 @@ test("a person's own pause or turn-on shows at once on every page, even while th
 	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
 	const state = page.locator('.head .sb-status');
 	await expect(state).toHaveText('paused', { timeout: 30_000 });
-	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await page.getByRole('button', { name: `Turn on ${name}`, exact: true }).click();
 	await expect(state).toHaveText('on');
 	await page.getByRole('button', { name: /Reset to code/ }).click();
 	await expect(state).toHaveText('paused');
@@ -306,7 +308,7 @@ test("a change made on a trigger's page stays shown while the page's full read i
 	// The page's read after the change never answers; the list, read again on the change's signal, does.
 	await page.route(/\/triggers\/[^/]+\/ticks(\?|$)/, () => new Promise<void>(() => {}));
 	const written = page.waitForResponse('**/api/control/triggers/batch');
-	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await page.getByRole('button', { name: `Turn on ${name}`, exact: true }).click();
 	await written;
 	await page.waitForTimeout(2_000);
 	await expect(state).toHaveText('on');

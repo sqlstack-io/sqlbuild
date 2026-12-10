@@ -65,6 +65,13 @@ describe('trigger mapping', () => {
 		expect(toTrigger(daily, [child, group], null).lastRun?.id).toBe('r-group');
 	});
 
+	it("lists a trigger's own five newest runs, newest first, without group children or other triggers' runs", () => {
+		const own = (id: string) => run(id, 'orders', 't-daily');
+		const child = { ...own('r-child'), parentRunId: 'r1' } as Run;
+		const runs = [own('r1'), child, run('r-other', 'orders', 't-other'), own('r2'), own('r3'), own('r4'), own('r5'), own('r6')];
+		expect(toTrigger(daily, runs, null).recentRuns.map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+	});
+
 	it('reports lateness from evaluation time and hides sensor parts the server lacks', () => {
 		const tick = toTick({ tick_id: 'k1', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T06:00:00Z', evaluated_at: '2026-11-07T06:02:30Z', outcome: 'requested', run_id: 'r-new' });
 		expect([tick.lateBySeconds, tick.activeRunId]).toEqual([150, null]);
