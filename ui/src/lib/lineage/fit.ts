@@ -79,7 +79,17 @@ type FitOptions = {
 	 * centres its columns, and a view on it shows only lines passing by.
 	 */
 	start?: Rect | null;
+	/**
+	 * The first card inside `focus` (see `firstCard`). A focus larger than the view would show only its
+	 * top-left corner, which in a box of folders can hold nothing but its title, so the view starts on this card instead.
+	 */
+	inside?: Rect | null;
 };
+
+/** Whether `rect` at `zoom` is too large to show whole, `ANCHOR_MARGIN` from the edges of a `width` by `height` view. */
+export function outgrows(rect: Rect, zoom: number, width: number, height: number): boolean {
+	return rect.width * zoom > width - 2 * ANCHOR_MARGIN || rect.height * zoom > height - 2 * ANCHOR_MARGIN;
+}
 
 /**
  * Fits `bounds` into a `width` by `height` view: the whole graph centred, no closer than `maxZoom`.
@@ -87,7 +97,7 @@ type FitOptions = {
  * centred on `focus` when given, else from its top-left, and never panned past its own edges, so
  * the view always starts on cards and the person pans or zooms from there.
  */
-export function fitViewport(bounds: Rect, width: number, height: number, { padding = 0.08, maxZoom = 1, minZoom = READABLE_ZOOM, focus = null, start = null }: FitOptions = {}): Viewport {
+export function fitViewport(bounds: Rect, width: number, height: number, { padding = 0.08, maxZoom = 1, minZoom = READABLE_ZOOM, focus = null, start = null, inside = null }: FitOptions = {}): Viewport {
 	const [padX, padY] = [width * padding, height * padding];
 	const fits = (marginX: number, marginY: number) => Math.min(maxZoom, (width - 2 * marginX) / Math.max(1, bounds.width), (height - 2 * marginY) / Math.max(1, bounds.height));
 	let whole = fits(padX, padY);
@@ -98,6 +108,9 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 		return { zoom: whole, x: width / 2 - (bounds.x + bounds.width / 2) * whole, y: height / 2 - (bounds.y + bounds.height / 2) * whole };
 	}
 	const zoom = minZoom;
+	// Along an axis where the focus box is larger than the view, the view starts on its first card; along
+	// one where it fits, the box stays centred and whole.
+	const [overX, overY] = [!!focus && !!inside && focus.width * zoom > width - 2 * ANCHOR_MARGIN, !!focus && !!inside && focus.height * zoom > height - 2 * ANCHOR_MARGIN];
 	/** The offset along one axis: centred on the focus, else the start card at the view's start, kept within the graph's edges where the graph is larger than the view. */
 	const axis = (start: number, size: number, view: number, pad: number, centre: number | null, first: number | null) => {
 		const wanted = centre !== null ? view / 2 - centre * zoom : pad - (first ?? start) * zoom;
@@ -108,7 +121,7 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 	};
 	// The card the view starts on (the focus, else the start card) stays wholly in view, `ANCHOR_MARGIN`
 	// from the edges; one larger than the view shows its top-left.
-	const anchor = focus ?? start;
+	const [anchorX, anchorY] = [overX ? inside : (focus ?? start), overY ? inside : (focus ?? start)];
 	const keep = (offset: number, from: number, size: number, view: number) => {
 		const [lo, hi] = [from * zoom + offset, (from + size) * zoom + offset];
 		if (hi - lo > view - 2 * ANCHOR_MARGIN) return ANCHOR_MARGIN - from * zoom;
@@ -116,9 +129,9 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 		if (hi > view - ANCHOR_MARGIN) return offset - (hi - (view - ANCHOR_MARGIN));
 		return offset;
 	};
-	const x = axis(bounds.x, bounds.width, width, padX, focus ? focus.x + focus.width / 2 : null, start?.x ?? null);
-	const y = axis(bounds.y, bounds.height, height, padY, focus ? focus.y + focus.height / 2 : null, start?.y ?? null);
-	return anchor ? { zoom, x: keep(x, anchor.x, anchor.width, width), y: keep(y, anchor.y, anchor.height, height) } : { zoom, x, y };
+	const x = axis(bounds.x, bounds.width, width, padX, focus && !overX ? focus.x + focus.width / 2 : null, (overX ? inside : start)?.x ?? null);
+	const y = axis(bounds.y, bounds.height, height, padY, focus && !overY ? focus.y + focus.height / 2 : null, (overY ? inside : start)?.y ?? null);
+	return { zoom, x: anchorX ? keep(x, anchorX.x, anchorX.width, width) : x, y: anchorY ? keep(y, anchorY.y, anchorY.height, height) : y };
 }
 
 /** The largest box among `items`, the cluster a large graph's view starts on; null when there is no box. */
