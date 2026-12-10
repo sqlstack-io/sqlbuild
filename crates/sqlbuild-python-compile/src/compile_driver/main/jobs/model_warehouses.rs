@@ -14,29 +14,16 @@ use sqlbuild_python_front::contracts::main::expanded_named_warehouse::expanded_n
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::target_warehouse_names::target_warehouse_names;
-use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
-use sqlbuild_python_project::planner_phases::main::config_str::config_str;
 
+use crate::compile_driver::_helpers::jobs::model_settings::model_settings;
 use crate::compile_driver::types::NamedWarehouse;
-
-/// Each model that names its own warehouse, with the name.
-fn named_models(project: &Bound<'_, PyAny>) -> PyResult<Vec<(ObjectKey, String)>> {
-    let mut named: Vec<(ObjectKey, String)> = Vec::new();
-    for model in native_field(project, "models")?.try_iter()? {
-        let model: Bound<'_, PyAny> = model?;
-        if let Some(name) = config_str(&model, MODEL_WAREHOUSE_KEY)? {
-            named.push((native_key(&native_field(&model, "key")?)?, name));
-        }
-    }
-    Ok(named)
-}
 
 /// Each model's own `warehouse` by key: its name, and the warehouse it means on the build target's `[targets.<target>.warehouses]`, expanded (`C261` for a name the target does not define), or why it is not applied when the adapter has no session warehouse.
 pub fn model_warehouses(
     (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
 ) -> PyResult<BTreeMap<ObjectKey, NamedWarehouse>> {
     let py = project.py();
-    let named: Vec<(ObjectKey, String)> = named_models(project)?;
+    let named: Vec<(ObjectKey, String)> = model_settings(project, MODEL_WAREHOUSE_KEY)?;
     let mut warehouses: BTreeMap<ObjectKey, NamedWarehouse> = BTreeMap::new();
     if named.is_empty() {
         return Ok(warehouses);

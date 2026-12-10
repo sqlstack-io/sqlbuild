@@ -108,7 +108,7 @@ pub(crate) const FORBIDDEN_STATEMENT_PAYLOAD_FIELDS: [&str; 8] = [
     "statement_sql",
 ];
 
-pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 58] = [
+pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 59] = [
     "adapter",
     "attached_column_name",
     "attached_target_kind",
@@ -118,6 +118,7 @@ pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 58] = [
     "audit_description",
     "audit_name",
     "batch_kind",
+    "because_of",
     "binding_key",
     "command",
     "configured_batch_size",
@@ -207,6 +208,12 @@ pub(crate) const JSON_PAYLOAD_FIELDS: [&str; 3] = ["audit_meta", "evidence", "th
 pub const RESOURCE_SKIP_CODES: [&str; 4] = ["dependency", "explicit", "fan_in", "scheduler"];
 
 pub const RESOURCE_SKIP_MODES: [&str; 2] = ["hard", "soft"];
+
+/// How the node a skip started from ended: it failed, or it was not run.
+pub(crate) const SKIP_ROOT_KINDS: [&str; 2] = ["failure", "skipped"];
+
+/// The fields a skip event's `root` may hold.
+pub(crate) const SKIP_ROOT_FIELDS: [&str; 3] = ["job_key", "kind", "node_key"];
 
 pub const HOOK_PHASES: [&str; 2] = ["post_hooks", "pre_hooks"];
 
@@ -825,11 +832,13 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 24] = [
         ],
         allowed_payload: &[
             "attempt_number",
+            "because_of",
             "duration_ms",
             "plan_action",
             "plan_reason_code",
             "resource_kind",
             "resource_name",
+            "root",
             "skip_code",
             "skip_mode",
         ],

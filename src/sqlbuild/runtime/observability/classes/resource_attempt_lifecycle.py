@@ -6,6 +6,7 @@ import re
 import time
 from contextlib import ExitStack
 from types import TracebackType
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from sqlbuild._native import RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES
@@ -25,6 +26,9 @@ from sqlbuild.runtime.observability.constants import RESOURCE_ATTEMPT_SKIPPED_EV
 from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
 from sqlbuild.runtime.observability.models import ExecutionIdentity
 from sqlbuild.runtime.observability.types import JSONValue
+
+if TYPE_CHECKING:
+    from sqlbuild._native import SkipOrigin
 
 _ERROR_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
@@ -114,8 +118,14 @@ class ResourceAttemptLifecycle:
             payload["error_code"] = safe_error_code
         self._publish_terminal(event_type="resource_attempt_failed", payload=payload)
 
-    def skipped(self, *, skip_code: str, skip_mode: str | None = None) -> None:
-        """Publish one bounded logical skip terminal without retaining its user reason."""
+    def skipped(
+        self,
+        *,
+        skip_code: str,
+        skip_mode: str | None = None,
+        cause: SkipOrigin | None = None,
+    ) -> None:
+        """Publish one bounded logical skip terminal, naming where it started but not its reason."""
 
         if skip_code not in RESOURCE_SKIP_CODES:
             raise ObservabilityValidationError("skip_code must be a catalogued value")
@@ -125,6 +135,16 @@ class ResourceAttemptLifecycle:
         payload["skip_code"] = skip_code
         if skip_mode is not None:
             payload["skip_mode"] = skip_mode
+        if cause is not None:
+            root: dict[str, JSONValue] = {
+                "node_key": cause.root,
+                "kind": "failure" if cause.failed else "skipped",
+            }
+            if cause.job_key is not None:
+                root["job_key"] = cause.job_key
+            payload["root"] = root
+            if cause.because_of is not None:
+                payload["because_of"] = cause.because_of
         self._publish_terminal(event_type=RESOURCE_ATTEMPT_SKIPPED_EVENT, payload=payload)
 
     def __exit__(

@@ -940,6 +940,19 @@ def control_query(
     return {True: on_sqlite, False: on_postgres}[database.startswith("sqlite://")]()
 
 
+def recalled_skip_causes(database: str, resource_name: str) -> list[tuple[object, object]]:
+    """Each recalled skip of `resource_name`, as (the upstream it read, where its skip started)."""
+
+    rows: list[tuple[Any, ...]] = control_query(
+        database,
+        "SELECT CAST(payload AS TEXT) FROM recall_events "
+        "WHERE event_type='resource_attempt_skipped' AND resource_name=?",
+        resource_name,
+    )
+    payloads: list[dict[str, object]] = [json.loads(payload) for (payload,) in rows]
+    return [(payload.get("because_of"), payload.get("root")) for payload in payloads]
+
+
 @contextmanager
 def postgres_database() -> Iterator[str]:
     """A throwaway PostgreSQL control store."""

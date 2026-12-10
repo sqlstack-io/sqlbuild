@@ -116,6 +116,7 @@ class BuildRuntimeParams:
     job_limits: Mapping[str, int] = field(default_factory=dict)
     node_jobs: Mapping[CompiledObjectKey, tuple[str, ...]] = field(default_factory=dict)
     node_warehouses: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
+    node_query_tags: Mapping[CompiledObjectKey, str] = field(default_factory=dict)
     write_claims: WriteClaims | None = None
 
 

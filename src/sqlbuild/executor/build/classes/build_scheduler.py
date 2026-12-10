@@ -173,6 +173,7 @@ from sqlbuild.runtime.execution_limits.types import ItemKind
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
+from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 
@@ -861,6 +862,7 @@ class BuildScheduler:
         try:
             with (
                 output_node_scope(f"{key.resource_type}:{key.name}"),
+                user_query_tag_scope(text=self._runtime.node_query_tags.get(key)),
                 CostContext.scope(
                     run_id=self._run_id,
                     resource_type=str(key.resource_type),
@@ -1215,6 +1217,7 @@ class BuildScheduler:
         ) as lifecycle:
             with (
                 output_node_scope(f"{key.resource_type}:{key.name}"),
+                user_query_tag_scope(text=self._runtime.node_query_tags.get(key)),
                 CostContext.scope(
                     run_id=self._run_id,
                     resource_type=str(key.resource_type),
@@ -1250,10 +1253,10 @@ class BuildScheduler:
             if _resource_result_failed(result):
                 lifecycle.failed(error_code=None if result.failure is None else result.failure.code)
             elif getattr(result, "status", None) == ExecutionStatus.SKIPPED:
-                skip_mode: object = getattr(result, "skip_mode", None)
                 lifecycle.skipped(
                     skip_code="scheduler",
-                    skip_mode=getattr(skip_mode, "value", None),
+                    skip_mode=getattr(getattr(result, "skip_mode", None), "value", None),
+                    cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
                 )
             return result
 
@@ -1966,6 +1969,7 @@ class BuildScheduler:
             lifecycle.skipped(
                 skip_code="scheduler",
                 skip_mode=getattr(skip_mode, "value", None),
+                cause=self._verdicts.skip_cause(self._canonical_resource_id(key=key)),
             )
         if isinstance(result, ModelExecutionResult):
             self._model_results.append(result)

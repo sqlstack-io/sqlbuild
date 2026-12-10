@@ -1,5 +1,5 @@
 use crate::lifecycle_events::main::validate_known_event::validate_known_event;
-use crate::lifecycle_events::tests::helpers::{event, int, text};
+use crate::lifecycle_events::tests::helpers::{event, int, skipped, text};
 use crate::lifecycle_events::tests::test_types::ValidateTestCase;
 
 #[test]
@@ -36,6 +36,36 @@ fn given_lifecycle_event_when_validating_then_first_contract_violation_is_report
             description: "uncatalogued operation adapter",
             event: event("operation_started", vec![("adapter", text("other"))]),
             expected_result: Err("adapter must be a catalogued value"),
+        },
+        ValidateTestCase {
+            description: "skip naming the upstream it read and a root in another member's job",
+            event: skipped(vec![
+                ("node_key", text("model:orders")),
+                ("kind", text("failure")),
+                ("job_key", text("nightly")),
+            ]),
+            expected_result: Ok(()),
+        },
+        ValidateTestCase {
+            description: "skip root of an uncatalogued kind",
+            event: skipped(vec![
+                ("node_key", text("model:orders")),
+                ("kind", text("cancelled")),
+            ]),
+            expected_result: Err(
+                "root must hold a node_key, a catalogued kind and at most a job_key",
+            ),
+        },
+        ValidateTestCase {
+            description: "skip root carrying a field beyond its node, kind and job",
+            event: skipped(vec![
+                ("node_key", text("model:orders")),
+                ("kind", text("skipped")),
+                ("reason", text("upstream orders was not run")),
+            ]),
+            expected_result: Err(
+                "root must hold a node_key, a catalogued kind and at most a job_key",
+            ),
         },
         ValidateTestCase {
             description: "valid run start",

@@ -20,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     FailedUpstreamSkipE2ETestCase,
     NodeKindRegistryTestCase,
     ReadSideFailureE2ETestCase,
+    RecalledSkipCauseE2ETestCase,
     SoftSkippedLoadAuditE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
@@ -29,6 +30,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     every_kind_project_files,
     failed_upstream_project_files,
     listed_failed_upstream_selection,
+    recalled_skip_causes,
     run_failed_upstream_build,
     run_read_side_build,
 )
@@ -37,6 +39,8 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, tab
 _FETCH_FAILS: tuple[tuple[str, str], ...] = (("FAIL_FETCH", "1"),)
 _LOAD_FAILS: tuple[tuple[str, str], ...] = (("FAIL_LOAD", "1"),)
 _FETCH_SKIPS: tuple[tuple[str, str], ...] = (("SKIP_FETCH", "1"),)
+_FETCH_FAILED: dict[str, str] = {"node_key": "asset:fetch_orders", "kind": "failure"}
+_FETCH_SKIPPED: dict[str, str] = {"node_key": "asset:fetch_orders", "kind": "skipped"}
 _ALL_CALLS: tuple[str, ...] = (
     "bucket_orders",
     "bucket_totals",
@@ -194,6 +198,55 @@ def test_given_a_load_soft_skipped_on_a_first_run_when_building_then_audits_read
     assert build.result.returncode == 0, output
     assert all(fragment in output for fragment in test_case.expected_fragments), output
     assert "does not exist" not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecalledSkipCauseE2ETestCase(
+            description="every node below a failed asset names its own upstream and the asset",
+            env=_FETCH_FAILS,
+            build_fails=True,
+            expected_causes={
+                "asset:clean_orders": ("asset:fetch_orders", _FETCH_FAILED),
+                "asset:stage_orders": ("asset:clean_orders", _FETCH_FAILED),
+                "source:bucket_orders": ("asset:stage_orders", _FETCH_FAILED),
+                "source:bucket_totals": ("source:bucket_orders", _FETCH_FAILED),
+                "model:orders_from_bucket": ("source:bucket_orders", _FETCH_FAILED),
+            },
+        ),
+        RecalledSkipCauseE2ETestCase(
+            description="kept nodes name where the soft skip began; a model over the load, the load",
+            env=_FETCH_SKIPS,
+            build_fails=False,
+            expected_causes={
+                "asset:stage_orders": ("asset:clean_orders", _FETCH_SKIPPED),
+                "source:bucket_orders": ("asset:stage_orders", _FETCH_SKIPPED),
+                "model:orders_from_bucket": (
+                    "source:bucket_orders",
+                    {"node_key": "source:bucket_orders", "kind": "skipped"},
+                ),
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_skipped_nodes_when_building_then_recall_names_each_upstream_and_root(
+    tmp_path: Path, test_case: RecalledSkipCauseE2ETestCase
+) -> None:
+    build: FailedUpstreamBuild = run_failed_upstream_build(
+        tmp_path=tmp_path,
+        files=failed_upstream_project_files(round_trip=False),
+        command=("--no-color", "build"),
+        env=test_case.env,
+    )
+
+    output: str = build.result.stdout + build.result.stderr
+    assert (build.result.returncode != 0) == test_case.build_fails, output
+    recalled: dict[str, tuple[object, object]] = recalled_skip_causes(project_dir=build.project_dir)
+    assert {
+        resource_id: recalled.get(resource_id) for resource_id in test_case.expected_causes
+    } == test_case.expected_causes, recalled
 
 
 @pytest.mark.parametrize(

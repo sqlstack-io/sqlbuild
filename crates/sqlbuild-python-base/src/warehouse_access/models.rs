@@ -21,9 +21,11 @@ use rusqlite::Connection;
 use rusqlite::OpenFlags;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
-use sqlbuild_core::execution_graph::models::{Outcome, Verdict};
+use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
-use sqlbuild_orchestration::group_outcomes::models::{KeptRoots, UpstreamOutcome};
+use sqlbuild_orchestration::group_outcomes::models::{
+    HeldBackNode, SkipStart, SkipStarts, UpstreamOutcome,
+};
 use sqlbuild_state::execution_history::constants::MEMORY_PATH;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::MutexGuard;
 use std::sync::PoisonError;
 
 #[pyclass(frozen, module = "sqlbuild._native", name = "_HistorySqliteConnection")]
@@ -259,13 +262,27 @@ impl SqliteCursor {
     }
 }
 
+/// Where the skip of a node that does not run started, as its skip event records it.
+#[pyclass(frozen, get_all, module = "sqlbuild._native")]
+#[derive(Debug)]
+pub struct SkipOrigin {
+    /// The node the skip started from, by graph id such as `model:orders`.
+    pub root: String,
+    /// The job of the upstream member that root belongs to; none for a node of this build.
+    pub job_key: Option<String>,
+    /// Whether the root failed rather than was not run.
+    pub failed: bool,
+    /// The direct upstream the node read its verdict from; none when the node is the root.
+    pub because_of: Option<String>,
+}
+
 /// What the nodes a build keeps last produced: whether it still stands, so that a soft skip of a node lets its readers run, and where the skip each was kept for started. A load stands while the warehouse holds its source's relation, each read once when first needed; any other node's output stands.
 #[derive(Debug, Default)]
 pub struct KeptOutputs {
     /// The adapter, its connection config and the plan's sources by name; none for a command without a plan, which takes every load's relation as missing.
     warehouse: Option<(Py<PyAny>, Py<PyAny>, Py<PyDict>)>,
     known: Mutex<HashMap<String, bool>>,
-    roots: Mutex<KeptRoots>,
+    starts: Mutex<SkipStarts>,
 }
 
 impl KeptOutputs {
@@ -282,7 +299,7 @@ impl KeptOutputs {
                 sources.unbind(),
             )),
             known: Mutex::new(HashMap::new()),
-            roots: Mutex::default(),
+            starts: Mutex::default(),
         })
     }
 
@@ -300,9 +317,18 @@ impl KeptOutputs {
         upstream: &[UpstreamOutcome],
         selected: &BTreeSet<String>,
     ) -> PyResult<Vec<UpstreamOutcome>> {
-        let (seeds, roots) = standing_seeds(upstream, selected, |id| self.stands(id))?;
-        *self.roots.lock().unwrap_or_else(PoisonError::into_inner) = roots;
+        let (seeds, starts) = standing_seeds(upstream, selected, |id| self.stands(id))?;
+        *self.starts() = starts;
         Ok(seeds)
+    }
+
+    /// Note the member job of the root each node the seeds hold back traces to.
+    pub fn held(&self, held: &[HeldBackNode]) {
+        self.starts().held(held);
+    }
+
+    fn starts(&self) -> MutexGuard<'_, SkipStarts> {
+        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// How the node `id`, which a build doesn't run, ends under `verdict`: kept, noting where the skip it keeps for started, or not run.
@@ -310,19 +336,29 @@ impl KeptOutputs {
         let Verdict::Keep { root } = verdict else {
             return Outcome::NotRun;
         };
-        self.roots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .keep(id, root);
+        self.starts().keep(id, root);
         Outcome::Kept
+    }
+
+    /// Where the skip of `node` in `graph`, given `outcomes`, started; none when it runs.
+    pub fn origin(
+        &self,
+        graph: &ExecutionGraph,
+        outcomes: &Outcomes,
+        node: &str,
+    ) -> Option<SkipOrigin> {
+        let start: SkipStart = self.starts().origin(graph, outcomes, node)?;
+        Some(SkipOrigin {
+            root: start.root,
+            job_key: start.job_key,
+            failed: start.failed,
+            because_of: start.because_of,
+        })
     }
 
     /// `verdict`, a kept one naming where the skip it keeps for started.
     pub fn name(&self, verdict: Verdict) -> Verdict {
-        self.roots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .name(verdict)
+        self.starts().name(verdict)
     }
 
     /// Whether what the node `id`, a graph id such as `source:orders`, last produced still stands; a loader, or a source the plan doesn't name, has no relation to ask about.

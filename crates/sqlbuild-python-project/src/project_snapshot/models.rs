@@ -411,7 +411,6 @@ impl WorkerBuild {
             .iter()
             .map(|node| {
                 let root: &str = &node.root.node_key;
-                let name: &str = root.split_once(':').map_or(root, |(_, name)| name);
                 let cause: SkipCause = match node.root.kind {
                     HeldBackKind::Failure => SkipCause::Failed,
                     HeldBackKind::Skipped => SkipCause::NotRun,
@@ -419,7 +418,7 @@ impl WorkerBuild {
                 (
                     node.node_key.clone(),
                     root.to_owned(),
-                    skip_reason(name, cause),
+                    skip_reason(root, cause),
                 )
             })
             .collect();

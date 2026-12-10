@@ -390,6 +390,8 @@ class SiblingAssetLoadTestCase:
     staging_select: str = "stg_orders export_orders"
     # asset:relay_export in staging_job, as (status, the node it was skipped because of).
     expected_relay: list[tuple[str, str | None]] = field(default_factory=list)
+    # The loader's skip events in Recall, as (the upstream it read, where its skip started).
+    expected_recalled_load: list[tuple[object, object]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

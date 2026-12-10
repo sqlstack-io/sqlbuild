@@ -576,7 +576,11 @@ def _record_scheduler_skips(
                             result=skipped_result,
                             run_id=run_id,
                         )
-                    lifecycle.skipped(skip_code="scheduler", skip_mode=skip_mode.value)
+                    lifecycle.skipped(
+                        skip_code="scheduler",
+                        skip_mode=skip_mode.value,
+                        cause=results.verdicts.skip_cause(f"source:{source_entry.name}"),
+                    )
                 if callbacks.on_node_complete is not None:
                     callbacks.on_node_complete(skipped_result)
             continue
@@ -597,7 +601,13 @@ def _record_scheduler_skips(
                     skipped_because_of=result.skipped_because_of,
                 )
                 results.record_python_result(name=result.name, result=skipped_node)
-                lifecycle.skipped(skip_code="scheduler", skip_mode=skip_mode.value)
+                lifecycle.skipped(
+                    skip_code="scheduler",
+                    skip_mode=skip_mode.value,
+                    cause=results.verdicts.skip_cause(
+                        f"{discovered_node.kind.value}:{discovered_node.name}"
+                    ),
+                )
             if callbacks.on_node_complete is not None:
                 callbacks.on_node_complete(skipped_node)
 

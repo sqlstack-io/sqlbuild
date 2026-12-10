@@ -33,6 +33,8 @@ use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
 };
 use crate::model_validation::types::Check;
+use crate::query_tags::constants::{QUERY_TAG_ERROR_CODE, QUERY_TAG_KEY};
+use crate::query_tags::main::query_tag_problem::query_tag_problem;
 use crate::types::{AuthoredNode, NodeKind};
 
 const MIGRATE_FROM_KEY: &str = "migrate_from";
@@ -536,6 +538,22 @@ fn unknown_form<N: AuthoredNode>(config: &ConfigView<'_, N>, forms: &[String]) -
         "{REFRESH_KEY} takes exactly one form, such as refresh (lag 1h); got: {}",
         forms.join(", ")
     ))
+}
+
+/// Check that `query_tag` is text the project's warehouse keeps whole (`C262`).
+pub(crate) fn check_model_query_tag<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
+) -> Check {
+    let Some(text) = config.string(QUERY_TAG_KEY)? else {
+        return Ok(());
+    };
+    match query_tag_problem(&text, project.adapter.as_deref()) {
+        None => Ok(()),
+        Some(problem) => Err(ValidationStop::Error(
+            config.config_error(problem).with_code(QUERY_TAG_ERROR_CODE),
+        )),
+    }
 }
 
 /// Check that `warehouse` is a name every target defining warehouse names defines (`C261`).

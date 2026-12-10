@@ -3,7 +3,11 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use sqlbuild_core::execution_graph::models::{Outcome, SkipCause, Verdict};
+use sqlbuild_core::execution_graph::main::because_of::because_of;
+use sqlbuild_core::execution_graph::main::verdict::verdict;
+use sqlbuild_core::execution_graph::models::{
+    ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
+};
 
 use crate::runs::models::RunStatus;
 
@@ -146,17 +150,52 @@ pub(crate) struct GroupReason {
     pub(crate) warnings: i64,
 }
 
-/// For each node kept because a node above it skipped softly, the node that skip started from, so a node kept because of it names that start, in one build and across a group's members alike.
+/// Where the skips a build records started: for each node kept because a node above it skipped softly, the node that skip started from, so a node kept because of it names that start, in one build and across a group's members alike; and the upstream member job the skip or keep of each seeded, held or kept node traces to.
 #[derive(Debug, Default)]
-pub struct KeptRoots(HashMap<String, String>);
+pub struct SkipStarts {
+    roots: HashMap<String, String>,
+    jobs: HashMap<String, String>,
+}
 
-impl KeptRoots {
-    /// Note that `node` was kept because of `root`, itself named by where its own skip started; a load names itself, as a build that finds its table missing holds its readers back because of it.
+/// Where the skip of one node that does not run started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkipStart {
+    /// The node the skip started from, by graph id such as `model:orders`.
+    pub root: String,
+    /// The job of the upstream member that root belongs to; none for a node of this build.
+    pub job_key: Option<String>,
+    /// Whether the root failed rather than was not run.
+    pub failed: bool,
+    /// The direct upstream the node read its verdict from; none when the node is the root.
+    pub because_of: Option<String>,
+}
+
+impl SkipStarts {
+    /// Note that `node` was kept because of `root`, itself named by where its own skip started, and traces to the member job `root` does; a load names itself, as a build that finds its table missing holds its readers back because of it.
     pub fn keep(&mut self, node: &str, root: &str) {
+        if let Some(job) = self.job(root) {
+            self.jobs.insert(node.to_owned(), job);
+        }
         if !node.starts_with("source:") {
             let start: String = self.start(root);
-            self.0.insert(node.to_owned(), start);
+            self.roots.insert(node.to_owned(), start);
         }
+    }
+
+    /// Note the member job of the root each of the `seeds` a member's build records traces to.
+    pub(crate) fn seeded(&mut self, seeds: &[UpstreamOutcome]) {
+        self.jobs = seeds
+            .iter()
+            .filter_map(|seed| Some((seed.node_key.clone(), seed.root.as_ref()?.job_key.clone()?)))
+            .collect();
+    }
+
+    /// Note the member job of the root each node the seeds hold back traces to.
+    pub fn held(&mut self, held: &[HeldBackNode]) {
+        self.jobs.extend(
+            held.iter()
+                .filter_map(|node| Some((node.node_key.clone(), node.root.job_key.clone()?))),
+        );
     }
 
     /// `verdict`, a kept one naming where the skip it keeps for started.
@@ -170,9 +209,39 @@ impl KeptRoots {
         }
     }
 
+    /// Where the skip of `node` in `graph`, given `outcomes`, started; none when it runs.
+    #[must_use]
+    pub fn origin(
+        &self,
+        graph: &ExecutionGraph,
+        outcomes: &Outcomes,
+        node: &str,
+    ) -> Option<SkipStart> {
+        let raw: Verdict = verdict(graph, outcomes, node);
+        let job_key: Option<String> = self.job(node).or_else(|| match &raw {
+            Verdict::Keep { root } => self.job(root),
+            _ => None,
+        });
+        let (root, failed) = match self.name(raw) {
+            Verdict::Run => return None,
+            Verdict::Skip { root, cause } => (root, cause == SkipCause::Failed),
+            Verdict::Keep { root } => (root, false),
+        };
+        Some(SkipStart {
+            root,
+            job_key,
+            failed,
+            because_of: because_of(graph, outcomes, node),
+        })
+    }
+
     fn start(&self, root: &str) -> String {
-        self.0
+        self.roots
             .get(root)
             .map_or_else(|| root.to_owned(), Clone::clone)
+    }
+
+    fn job(&self, id: &str) -> Option<String> {
+        self.jobs.get(id).cloned()
     }
 }
