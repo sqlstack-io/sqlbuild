@@ -41,6 +41,10 @@ pub(crate) const DEPENDENCY_FAILURE_KEY: &str = "on_failure";
 pub(crate) const DEPENDENCY_FAILURE_VALUES: [&str; 3] = ["partial", "skip", "run"];
 /// The member `[dependencies.<member>]` setting for the latest time it starts, whether or not the jobs it depends on have ended.
 pub(crate) const START_BY_KEY: &str = "start_by";
+/// A `start_by` hour is below this.
+pub(crate) const HOURS_IN_A_DAY: u8 = 24;
+/// A `start_by` minute is below this.
+pub(crate) const MINUTES_IN_AN_HOUR: u8 = 60;
 /// The fewest and most runs `retry.attempts` allows, the first run included.
 pub const ATTEMPTS_RANGE: (u8, u8) = (2, 11);
 /// The shortest and longest `retry.delay_seconds`, a day.

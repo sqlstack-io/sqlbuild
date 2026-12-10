@@ -1,8 +1,9 @@
-# The marts member starts at most 2h30m after the group run starts, reading what staging has committed.
+# The marts member starts by 02:00 London time the night after the 22:00 run, reading what staging has committed.
 name = "deadline_orders_job_group"
 description = "Build staging, then marts by a deadline."
 jobs = ["marts_layer_job", "staging_layer_job"]
+schedule = { cron = "0 22 * * *", timezone = "Europe/London" }
 
 [dependencies.marts_layer_job]
 on_failure = "run"
-start_by = "2h30m"
+start_by = "02:00"

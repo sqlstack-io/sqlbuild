@@ -1,11 +1,14 @@
 //! Group membership and failure policy from the parent's publication; a retried member counts once, and a member whose stored request doesn't decode counts by its own columns.
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
-use crate::runs::models::{JobGroupContext, JobGroupRun, UnreadableMember};
+use crate::runs::models::{
+    GroupRunStart, JobGroupContext, JobGroupRun, RunOrigin, UnreadableMember,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
@@ -15,7 +18,7 @@ pub(crate) async fn load_group(
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
     let (transaction, rows) = query(transaction,
-        "SELECT r.request_json, r.queued_at, r.started_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
+        "SELECT r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
          WHERE r.run_id=$1 AND r.kind='group'",
         vec![Parameter::Id(parent_id)]).await?;
     let parent: JobGroupRun = decode_row(
@@ -43,6 +46,17 @@ pub(crate) async fn load_group(
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
     let definitions = frozen.take(parent.request_json.snapshot_id);
     let definitions = definitions?;
+    let has_deadlines = parent
+        .request_json
+        .job_key
+        .as_ref()
+        .and_then(|name| definitions.groups.get(name))
+        .is_some_and(|group| !group.start_by.is_empty());
+    let (transaction, started_for) = if has_deadlines {
+        started_for(transaction, parent_id).await?
+    } else {
+        (transaction, None)
+    };
     Ok((
         transaction,
         JobGroupContext {
@@ -50,6 +64,40 @@ pub(crate) async fn load_group(
             children,
             unreadable,
             definitions,
+            started_for,
         },
     ))
+}
+
+/// When a schedule or sensor had the group run `run_id` start: the time its schedule tick was due, or failing that when it was queued, as a sensor's run is queued when the sensor asks for it. An automatic retry takes the time of the run it retries, so it keeps that run's deadlines; `None` for any other run, which a person started.
+async fn started_for(
+    mut transaction: ControlTransaction,
+    mut run_id: Uuid,
+) -> Result<(ControlTransaction, Option<DateTime<Utc>>), ControlError> {
+    loop {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            "SELECT r.request_json, r.queued_at, t.scheduled_for FROM sqb_runs r \
+             LEFT JOIN sqb_ticks t ON t.tick_id=r.tick_id WHERE r.run_id=$1",
+            vec![Parameter::Id(run_id)],
+        )
+        .await?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok((transaction, None));
+        };
+        let start: GroupRunStart = decode_row(row)?;
+        let request = &start.request_json;
+        match (request.retry, request.rerun_of_run_id, request.origin) {
+            (Some(_), Some(source), _) => run_id = source,
+            (None, _, RunOrigin::Schedule) => {
+                return Ok((
+                    transaction,
+                    Some(start.scheduled_for.unwrap_or(start.queued_at)),
+                ));
+            }
+            (None, _, RunOrigin::Sensor) => return Ok((transaction, Some(start.queued_at))),
+            _ => return Ok((transaction, None)),
+        }
+    }
 }

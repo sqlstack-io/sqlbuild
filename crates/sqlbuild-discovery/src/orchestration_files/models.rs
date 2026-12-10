@@ -53,20 +53,24 @@ pub enum DependencyFailure {
     Run,
 }
 
-/// When a group member stops waiting for the jobs it depends on and starts anyway.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StartBy {
-    /// This many seconds after the group run starts.
-    After { seconds: u64 },
+/// The time of day a group member stops waiting for the jobs it depends on and starts anyway, in a group run a schedule or sensor started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartBy {
+    /// 0 to 23.
+    pub hour: u8,
+    /// 0 to 59.
+    pub minute: u8,
+    /// The zone written after the time; `None` reads the time in the zone of the group's schedule.
+    pub timezone: Option<String>,
 }
 
 /// One level of a group's `[dependencies]`: the group default or one member's override.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DependencySettings {
     pub wait_for: Option<WaitFor>,
     pub on_failure: Option<DependencyFailure>,
-    /// A member's latest start; only a member override sets it.
-    pub start_by: Option<StartBy>,
+    /// A member's latest start, where its value is written; only a member override sets it.
+    pub start_by: Option<Positioned<StartBy>>,
 }
 
 /// A group's `[dependencies]` table: defaults, and per-member overrides keyed by job name.

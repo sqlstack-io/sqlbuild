@@ -1461,11 +1461,16 @@ pub(crate) struct ChangingRun {
 pub(crate) struct JobGroupRun {
     pub(crate) request_json: RunRequest,
     pub(crate) queued_at: DateTime<Utc>,
-    /// When the group run started; read only for the group itself.
-    #[serde(default)]
-    pub(crate) started_at: Option<DateTime<Utc>>,
     #[serde(flatten)]
     pub(crate) state: ChangingRun,
+}
+
+/// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
+#[derive(Debug, Deserialize)]
+pub(crate) struct GroupRunStart {
+    pub(crate) request_json: RunRequest,
+    pub(crate) queued_at: DateTime<Utc>,
+    pub(crate) scheduled_for: Option<DateTime<Utc>>,
 }
 
 /// A queued top-level run and the limits it takes when admitted, in queue order.
@@ -1502,6 +1507,8 @@ pub(crate) struct JobGroupContext {
     /// The members whose stored request doesn't.
     pub(crate) unreadable: Vec<UnreadableMember>,
     pub(crate) definitions: crate::declarations::models::Definitions,
+    /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
+    pub(crate) started_for: Option<DateTime<Utc>>,
 }
 
 impl JobGroupContext {

@@ -6535,13 +6535,12 @@ export interface components {
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
         };
-        /** @description When a group member starts whether or not the members it runs after have ended. */
+        /** @description The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started. */
         StartBy: {
-            /** @description This many seconds after the group run starts. */
-            after: {
-                /** Format: int64 */
-                seconds: number;
-            };
+            /** @description The time of day, as `HH:MM`. */
+            time: string;
+            /** @description The time zone the time is read in, such as `Europe/London`. */
+            timezone: string;
         };
         StartedLogin: {
             browser_code: string;

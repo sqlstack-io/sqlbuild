@@ -10,10 +10,11 @@ use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome,
 };
+use crate::runs::models::{RunOrigin, RunRequest};
 use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::models::ControlStore;
+use crate::store::models::{ControlStore, Parameter};
 use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::models::Table;
@@ -293,7 +294,7 @@ fn dependency_group_input(
     input
 }
 
-/// The dependency group, with marts_job running regardless of failures and starting by `start_by`.
+/// The dependency group, scheduled daily, with marts_job running regardless of failures and starting by `start_by`.
 pub(crate) async fn publish_start_by_group(
     store: &ControlStore,
     location: uuid::Uuid,
@@ -308,7 +309,116 @@ pub(crate) async fn publish_start_by_group(
     );
     input.documents.get_mut("groups").expect("groups")["nightly_job_group"]["start_by"] =
         serde_json::json!({"marts_job": start_by});
+    input.documents.insert(
+        "triggers".into(),
+        serde_json::json!({"nightly": {"description": "Build nightly", "job_key": "nightly_job_group",
+            "schedule": {"kind": "cron", "expression": "0 6 * * *", "timezone": "UTC"}, "default_status": "paused"}}),
+    );
     publish_snapshot(store, &input).await.expect("publish");
+}
+
+/// Queue the nightly group run as `origin` started it, due `due_minutes_ago` (a schedule's run with its tick), rerun once when `rerun` is set (`true` for its automatic retry, `false` for a person's rerun), and return the run whose members are claimed.
+pub(crate) async fn queue_start_by_group(
+    store: &ControlStore,
+    location: Uuid,
+    (origin, due_minutes_ago, rerun): (RunOrigin, i64, Option<bool>),
+) -> Uuid {
+    let context = crate::credentials::models::AuditContext {
+        actor: "test-operator".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let first = Uuid::now_v7();
+    crate::runs::main::requests::request_job_run::request_job_run(
+        store,
+        (&context, None),
+        &crate::runs::models::JobRunRequest {
+            run_id: first,
+            location_id: location,
+            target: "development".into(),
+            job_key: "nightly_job_group".into(),
+            reason: "Build the nightly group".into(),
+            priority: 0,
+            window: None,
+            full_refresh: false,
+            select: Vec::new(),
+            exclude: Vec::new(),
+        },
+    )
+    .await
+    .expect("request group");
+    let trigger =
+        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
+            .await
+            .expect("triggers")[0]
+            .trigger_id;
+    crate::store::main::write::write(store, |transaction| async move {
+        let due = transaction.now - chrono::TimeDelta::minutes(due_minutes_ago);
+        let (mut transaction, rows) = crate::store::main::query::query(
+            transaction,
+            "SELECT request_json FROM sqb_runs WHERE run_id=$1",
+            vec![Parameter::Id(first)],
+        )
+        .await?;
+        let mut request: RunRequest =
+            serde_json::from_value(rows[0]["request_json"].clone()).expect("request");
+        request.origin = origin;
+        request.trigger_id = (origin != RunOrigin::Manual).then_some(trigger);
+        request.tick_id = (origin == RunOrigin::Schedule).then_some(Uuid::now_v7());
+        for tick in request.tick_id.into_iter() {
+            (transaction, _) = crate::store::main::query::query(
+                transaction,
+                "INSERT INTO sqb_ticks (tick_id, trigger_id, scheduled_for, evaluated_at, epoch, outcome, run_id) \
+                 VALUES ($1,$2,$3,$3,1,'requested',$4)",
+                vec![Parameter::Id(tick), Parameter::Id(trigger), Parameter::Time(due), Parameter::Id(first)],
+            )
+            .await?;
+        }
+        (transaction, _) = crate::store::main::query::query(
+            transaction,
+            "UPDATE sqb_runs SET origin=$1, trigger_id=$2, tick_id=$3, queued_at=$4, request_json=$5 WHERE run_id=$6",
+            vec![
+                Parameter::Text(origin.as_str().into()),
+                Parameter::OptionalId(request.trigger_id),
+                Parameter::OptionalId(request.tick_id),
+                Parameter::Time(due),
+                Parameter::Json(serde_json::to_value(&request).expect("json")),
+                Parameter::Id(first),
+            ],
+        )
+        .await?;
+        let mut claimed = first;
+        for automatic in rerun.into_iter() {
+            let now = transaction.now;
+            (transaction, _) = crate::store::main::query::query(
+                transaction,
+                "UPDATE sqb_runs SET status='failed', ended_at=$1 WHERE run_id=$2 OR parent_run_id=$2",
+                vec![Parameter::Time(now), Parameter::Id(first)],
+            )
+            .await?;
+            claimed = Uuid::now_v7();
+            let again = RunRequest {
+                run_id: claimed,
+                root_run_id: claimed,
+                origin: RunOrigin::Rerun,
+                trigger_id: None,
+                tick_id: None,
+                rerun_of_run_id: Some(first),
+                chain_run_id: Some(first),
+                retry: automatic.then_some(crate::runs::models::RunRetry {
+                    attempt: 1,
+                    not_before: now,
+                }),
+                ..request.clone()
+            };
+            transaction =
+                crate::runs::main::requests::queue_run::queue_run(transaction, &again).await?;
+        }
+        Ok((transaction, claimed))
+    })
+    .await
+    .expect("start the group run")
 }
 
 /// Run each dependent the failed staging job left runnable, then read the ones the group ended.

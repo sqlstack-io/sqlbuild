@@ -1386,10 +1386,14 @@ pub(crate) struct SkipRootsTestCase {
 pub(crate) struct StartByTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// marts_job's published `start_by`.
-    pub(crate) start_by: serde_json::Value,
-    /// How long before now the group run started.
-    pub(crate) started_minutes_ago: i64,
+    /// What started the group run.
+    pub(crate) origin: RunOrigin,
+    /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) rerun: Option<bool>,
+    /// How long before now the group run was due: its tick's time, or when it was queued.
+    pub(crate) due_minutes_ago: i64,
+    /// marts_job's `start_by`, this many minutes from now, written in UTC.
+    pub(crate) start_by_minutes_from_now: i64,
     /// The members claimable while staging_job, which marts_job reads from, has not ended, sorted.
     pub(crate) expected_claimed: Vec<&'static str>,
 }

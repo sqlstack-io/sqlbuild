@@ -62,7 +62,7 @@ pub(crate) fn group_child_waits(
     {
         return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
-    if past_start_by(group, name, now) {
+    if past_start_by(group, name, now)? {
         return Ok(Vec::new());
     }
     let waits: Vec<QueueWait> = group
@@ -77,20 +77,26 @@ pub(crate) fn group_child_waits(
     Ok(waits)
 }
 
-/// Whether `name`'s `start_by` deadline in `group`'s run has passed at `now`, so it no longer waits for the members it runs after.
-pub(crate) fn past_start_by(group: &JobGroupContext, name: &str, now: DateTime<Utc>) -> bool {
-    let (Some(parent), Some(started_at)) = (
+/// Whether `name`'s `start_by` deadline in `group`'s run has passed at `now`, so it no longer waits for the members it runs after; never in a run a person started.
+pub(crate) fn past_start_by(
+    group: &JobGroupContext,
+    name: &str,
+    now: DateTime<Utc>,
+) -> Result<bool, ControlError> {
+    let (Some(parent), Some(started_for)) = (
         group.parent.request_json.job_key.as_ref(),
-        group.parent.started_at,
+        group.started_for,
     ) else {
-        return false;
+        return Ok(false);
     };
-    group
+    let deadline: Option<DateTime<Utc>> = group
         .definitions
         .groups
         .get(parent)
-        .and_then(|declaration| declaration.member_deadline(name, started_at))
-        .is_some_and(|deadline| deadline <= now)
+        .map(|declaration| declaration.member_deadline(name, started_for))
+        .transpose()?
+        .flatten();
+    Ok(deadline.is_some_and(|deadline| deadline <= now))
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
@@ -178,10 +184,11 @@ pub(crate) async fn upstream_outcomes(
         attempts.push((job.to_owned(), run_id, status));
     }
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
+    let past_deadline = past_start_by(&group, name, now)?;
     if let Some(job) = upstream
         .iter()
         .find(|job| !ran.contains(**job))
-        .filter(|_| !past_start_by(&group, name, now))
+        .filter(|_| !past_deadline)
     {
         return Err(ControlError::Invalid(format!(
             "{name} runs after {job}, which has not ended"

@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::runs::models::{RunCommand, RunWork};
+use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::sensors::models::{SensorDefinition, SensorResume};
 use crate::store::errors::ControlError;
 
@@ -298,30 +299,42 @@ impl JobGroupDefinition {
             .unwrap_or_default()
     }
 
-    /// When `member` stops waiting for the members it runs after, in a group run that started at `started_at`; `None` when it always waits.
-    #[must_use]
+    /// When `member` stops waiting for the members it runs after, in a group run a schedule or sensor started for `started_for`; `None` when it always waits, and an error when its `start_by` is no valid time and zone.
     pub fn member_deadline(
         &self,
         member: &str,
-        started_at: DateTime<Utc>,
-    ) -> Option<DateTime<Utc>> {
-        match self.start_by.get(member)? {
-            StartBy::After { seconds } => match i64::try_from(*seconds) {
-                Ok(seconds) => {
-                    started_at.checked_add_signed(chrono::TimeDelta::try_seconds(seconds)?)
-                }
-                Err(_) => None,
-            },
-        }
+        started_for: DateTime<Utc>,
+    ) -> Result<Option<DateTime<Utc>>, ControlError> {
+        self.start_by
+            .get(member)
+            .map(|start_by| start_by.first_after(started_for))
+            .transpose()
     }
 }
 
-/// When a group member starts whether or not the members it runs after have ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum StartBy {
-    /// This many seconds after the group run starts.
-    After { seconds: u64 },
+/// The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StartBy {
+    /// The time of day, as `HH:MM`.
+    pub time: String,
+    /// The time zone the time is read in, such as `Europe/London`.
+    pub timezone: String,
+}
+
+impl StartBy {
+    /// The first moment after `start` that the clock in the zone reads this time, by the rule a cron schedule follows on a night the clocks change: a time that occurs twice counts the second time, and a time the clocks skip counts when they skip it; an error when the time or zone is not valid.
+    pub fn first_after(&self, start: DateTime<Utc>) -> Result<DateTime<Utc>, ControlError> {
+        let time = chrono::NaiveTime::parse_from_str(&self.time, "%H:%M").map_err(|error| {
+            ControlError::Invalid(format!("start_by time '{}': {error}", self.time))
+        })?;
+        let daily = Schedule::Cron {
+            expression: format!("{} {} * * *", time.minute(), time.hour()),
+            timezone: self.timezone.clone(),
+        };
+        next_schedule_time(&daily, start)?
+            .ok_or_else(|| ControlError::Invalid("a daily time has no next occurrence".into()))
+    }
 }
 
 /// One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects.

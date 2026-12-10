@@ -1797,8 +1797,11 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                     "staging_layer_job": [],
                 }
             },
+            expected_schedules=("deadline_orders_job_group",),
             expected_start_by={
-                "deadline_orders_job_group": {"marts_layer_job": {"after": {"seconds": 9000}}}
+                "deadline_orders_job_group": {
+                    "marts_layer_job": {"time": "02:00", "timezone": "Europe/London"}
+                }
             },
         ),
         SnapshotDiscoveryTestCase(

@@ -13,15 +13,15 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    self as files, FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
-    OrchestrationInventory, RunFile, ScheduleSource,
+    FilePosition, InitialStatus, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
+    ScheduleSource,
 };
 use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
     DeclaredAt, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
-    ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration, TriggerDefinition, TriggerStatus,
+    ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
@@ -36,6 +36,7 @@ use sqlbuild_python_base::orchestration_reads::main::imported_declarations::impo
 use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 use sqlbuild_python_base::orchestration_reads::models::ImportedDeclarations;
+use sqlbuild_python_front::discovery::main::sources::member_deadlines::member_deadlines;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
@@ -59,20 +60,6 @@ fn job_work(work: &JobWorkFile) -> JobWork {
             keep_in_use: janitor.keep_in_use,
         }),
     }
-}
-
-/// Each member's `[dependencies.<member>] start_by`.
-fn member_deadlines(dependencies: &JobGroupDependencies) -> BTreeMap<String, StartBy> {
-    dependencies
-        .members
-        .iter()
-        .filter_map(|(member, settings)| {
-            let start_by = match settings.start_by? {
-                files::StartBy::After { seconds } => StartBy::After { seconds },
-            };
-            Some((member.clone(), start_by))
-        })
-        .collect()
 }
 
 /// Where a TOML job or group is declared: its file and the line of its `name`.
@@ -390,7 +377,15 @@ pub(crate) fn compile_declarations(
                 wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
-                start_by: member_deadlines(&group.dependencies),
+                start_by: member_deadlines(
+                    &group.dependencies,
+                    run.schedule
+                        .as_ref()
+                        .map(|schedule| schedule.timezone.value.as_str()),
+                )
+                .map_err(|(_, message)| {
+                    PyValueError::new_err(format!("job group {name}: {message}"))
+                })?,
                 pin_version: group.pin_version,
             },
         );
