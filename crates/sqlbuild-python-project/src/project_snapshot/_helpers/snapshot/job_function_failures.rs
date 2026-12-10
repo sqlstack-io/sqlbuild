@@ -2,8 +2,8 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyString;
-use sqlbuild_analysis::job_settings::main::job_named_functions::job_named_functions;
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_analysis::job_settings::main::job_named_functions::job_named_functions;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
@@ -22,11 +22,14 @@ pub(crate) fn job_function_failures(
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    let configured: Option<(String, bool)> = configured_build_functions(
-        discovered_inputs,
-        PyString::new(discovered_inputs.py(), target).as_any(),
-    )?
-    .extract()?;
+    let py = discovered_inputs.py();
+    let selected_target = if target.is_empty() {
+        py.None().into_bound(py)
+    } else {
+        PyString::new(py, target).into_any()
+    };
+    let configured: Option<(String, bool)> =
+        configured_build_functions(discovered_inputs, &selected_target)?.extract()?;
     let mut failures: Vec<String> = Vec::new();
     for (path, job) in &inventory.jobs {
         let Some(select) = job.select.as_ref() else {

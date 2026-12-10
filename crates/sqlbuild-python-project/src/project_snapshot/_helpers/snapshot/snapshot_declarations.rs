@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::path::Path;
 
+use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::PyString;
 use serde_json::Value;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_cli::argv::main::job_settings_arguments::job_settings_arguments;
@@ -213,9 +213,9 @@ fn job_concurrency(
 pub(crate) fn compile_declarations(
     py: Python<'_>,
     mut input: SnapshotInput,
-    ((project_dir, graph, selected), (concurrency, discovered_inputs)): (
+    ((project_dir, graph, selected), (concurrency, (discovered_inputs, effective_target))): (
         (&Path, &ProjectGraph, &ProjectSelection),
-        (ResolvedConcurrency, &Bound<'_, PyAny>),
+        (ResolvedConcurrency, (&Bound<'_, PyAny>, Option<&str>)),
     ),
     (inventory, declarations): (&OrchestrationInventory, Vec<Bound<'_, PyAny>>),
 ) -> PyResult<SnapshotInput> {
@@ -294,12 +294,10 @@ pub(crate) fn compile_declarations(
     let pool_limits: PoolLimits = load_pool_limits(&project_config_paths(project_dir))
         .map_err(|_| PyValueError::new_err("cannot read [pools] of sqlbuild_project.toml"))?;
     let limits: &BTreeMap<String, u32> = pool_limits.on(&input.target);
-    let builds_functions: bool = configured_build_functions(
-        discovered_inputs,
-        PyString::new(py, &input.target).as_any(),
-    )?
-    .extract::<Option<(String, bool)>>()?
-    .is_none_or(|(_, builds)| builds);
+    let builds_functions: bool =
+        configured_build_functions(discovered_inputs, &effective_target.into_pyobject(py)?)?
+            .extract::<Option<(String, bool)>>()?
+            .is_none_or(|(_, builds)| builds);
     let mut jobs: BTreeMap<String, JobDefinition> = BTreeMap::new();
     let mut triggers: BTreeMap<String, TriggerDefinition> = BTreeMap::new();
     let mut calendar_requests: Vec<CalendarRequest> = Vec::new();

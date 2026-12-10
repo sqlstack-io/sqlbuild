@@ -256,6 +256,8 @@ impl TargetSettingsValues {
 #[derive(Debug)]
 pub struct PlannedJobSettings {
     pub(crate) settings: NodeJobSettings,
+    /// Each function a named job's selection holds, with the job that decides whether the build creates it and its `build_functions`.
+    pub(crate) function_jobs: BTreeMap<ObjectKey, (String, bool)>,
     /// The named jobs that set `ignore_audit_failures = true` for nodes they select.
     pub(crate) ignoring_jobs: Vec<String>,
     /// The named jobs that set `full_refresh = true` for models they select.

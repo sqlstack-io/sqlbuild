@@ -1430,6 +1430,20 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             expected_selections={"marts_layer_job": ("model:orders",)},
         ),
         SnapshotDiscoveryTestCase(
+            description="a job turning functions on under a project false keeps the function it calls",
+            files={
+                "orchestration/jobs/marts_layer_job.toml": duckshop_orchestration(
+                    "functions_job_layers"
+                )["orchestration/jobs/marts_layer_job.toml"]
+                + "\n[settings]\nbuild_functions = true\n",
+                **_LAYERED_FUNCTION_FILES,
+                "sqlbuild_project.toml": TYPE_PROOF_FILES["sqlbuild_project.toml"]
+                + "\n[settings]\nbuild_functions = false\n",
+            },
+            expected_jobs=("marts_layer_job",),
+            expected_selections={"marts_layer_job": ("model:orders", "udf:order_cents")},
+        ),
+        SnapshotDiscoveryTestCase(
             description="with functions on, the marts job still creates the function it calls",
             files={
                 "orchestration/jobs/marts_layer_job.toml": duckshop_orchestration(

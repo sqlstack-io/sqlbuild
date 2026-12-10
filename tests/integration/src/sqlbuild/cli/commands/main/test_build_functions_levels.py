@@ -20,7 +20,15 @@ _FUNCTIONS_JOB: str = (
     "[settings]\nbuild_functions = true\n"
 )
 _MART_JOB: str = 'name = "mart_job"\ndescription = "The mart."\nselect = "mart"\n'
-_JOBS: dict[str, str] = {"functions_job": _FUNCTIONS_JOB, "mart_job": _MART_JOB}
+_QUIET_MART_JOB: str = (
+    'name = "quiet_mart_job"\ndescription = "The mart, without functions."\nselect = "mart"\n\n'
+    "[settings]\nbuild_functions = false\n"
+)
+_JOBS: dict[str, str] = {
+    "functions_job": _FUNCTIONS_JOB,
+    "mart_job": _MART_JOB,
+    "quiet_mart_job": _QUIET_MART_JOB,
+}
 _EVERYTHING: tuple[str, ...] = ("build",)
 
 
@@ -36,17 +44,21 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             command_args=("build", "--verbose", "--target", "prod", "--select", "mart"),
             expected_exit_code=0,
             expected_present=("functions    off (target prod)", "Completed successfully"),
-            expected_absent=("udf__tax",),
+            expected_absent=("udf__tax START",),
         ),
         BuildFunctionsLevelTestCase(
             description="another target keeps creating them by default",
             target_settings={"prod": "build_functions = false"},
             settings="",
             jobs=_JOBS,
-            earlier_builds=(),
+            earlier_builds=(_EVERYTHING,),
             command_args=("build", "--verbose", "--select", "mart"),
             expected_exit_code=0,
-            expected_present=("functions    on (default)", "udf__tax", "Completed successfully"),
+            expected_present=(
+                "functions    on (default)",
+                "udf__tax START",
+                "Completed successfully",
+            ),
             expected_absent=("Functions:",),
         ),
         BuildFunctionsLevelTestCase(
@@ -54,7 +66,7 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             target_settings={"prod": "build_functions = false"},
             settings="",
             jobs=_JOBS,
-            earlier_builds=(),
+            earlier_builds=(_EVERYTHING,),
             command_args=("plan", "--target", "prod", "--select", "mart"),
             expected_exit_code=0,
             expected_present=("Functions: off (target prod)",),
@@ -75,8 +87,65 @@ _EVERYTHING: tuple[str, ...] = ("build",)
                 "job:functions_job",
             ),
             expected_exit_code=0,
-            expected_present=("functions    on (job functions_job)", "udf__rate", "udf__tax"),
+            expected_present=(
+                "functions    on (job functions_job)",
+                "udf__rate START",
+                "udf__tax START",
+            ),
             expected_absent=("target prod)",),
+        ),
+        BuildFunctionsLevelTestCase(
+            description="a job turning functions off leaves out those its models call",
+            target_settings={},
+            settings="",
+            jobs=_JOBS,
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--verbose", "--select", "job:quiet_mart_job"),
+            expected_exit_code=0,
+            expected_present=("functions    off (job quiet_mart_job)", "Completed successfully"),
+            expected_absent=("udf__tax START",),
+        ),
+        BuildFunctionsLevelTestCase(
+            description="a job turning functions on creates those its models call",
+            target_settings={"prod": "build_functions = false"},
+            settings="",
+            jobs={
+                **_JOBS,
+                "mart_job": _MART_JOB + "\n[settings]\nbuild_functions = true\n",
+            },
+            earlier_builds=(("build", "--select", "staging"),),
+            command_args=("build", "--verbose", "--target", "prod", "--select", "job:mart_job"),
+            expected_exit_code=0,
+            expected_present=(
+                "functions    off (target prod), on (job mart_job)",
+                "udf__tax START",
+                "Completed successfully",
+            ),
+            expected_absent=("udf__rate START",),
+        ),
+        BuildFunctionsLevelTestCase(
+            description="a job the target leaves functions out of is not refused",
+            target_settings={"prod": "build_functions = false"},
+            settings="",
+            jobs=_JOBS,
+            earlier_builds=(_EVERYTHING,),
+            command_args=("build", "--target", "prod", "--select", "job:mart_job"),
+            expected_exit_code=0,
+            expected_present=("Completed successfully",),
+            expected_absent=("--select names functions", "udf__tax"),
+        ),
+        BuildFunctionsLevelTestCase(
+            description="a function selected beside a job is refused when the target leaves it out",
+            target_settings={"prod": "build_functions = false"},
+            settings="",
+            jobs=_JOBS,
+            earlier_builds=(),
+            command_args=("build", "--target", "prod", "--select", "job:mart_job udf__rate"),
+            expected_exit_code=1,
+            expected_present=(
+                "--select names functions udf__rate but build_functions is false (target prod)",
+            ),
+            expected_absent=("Completed successfully",),
         ),
         BuildFunctionsLevelTestCase(
             description="--no-functions beats a target that turns them on",
@@ -87,7 +156,7 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             command_args=("build", "--verbose", "--no-functions", "--select", "mart"),
             expected_exit_code=0,
             expected_present=("functions    off (--no-functions)", "Completed successfully"),
-            expected_absent=("udf__tax",),
+            expected_absent=("udf__tax START",),
         ),
         BuildFunctionsLevelTestCase(
             description="--no-functions with functions selected builds nothing and is not refused",
@@ -109,7 +178,7 @@ _EVERYTHING: tuple[str, ...] = ("build",)
             command_args=("build", "--verbose", "--target", "prod", "--select", "mart"),
             expected_exit_code=0,
             expected_present=("functions    off (project settings)", "Completed successfully"),
-            expected_absent=("udf__tax",),
+            expected_absent=("udf__tax START",),
         ),
         BuildFunctionsLevelTestCase(
             description="a model calling a function no build created names the setting",

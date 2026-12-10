@@ -39,6 +39,8 @@ use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
+/// The command whose builds take the configured `build_functions`; load and review builds create the functions they need.
+const BUILD_COMMAND: &str = "build";
 
 /// Clone out-of-selection boundaries from the defer-clone origin before planning.
 pub(crate) fn run_defer_clone_prephase(context: &BuildContext<'_>) -> PyResult<()> {
@@ -98,10 +100,14 @@ fn request_options<'py>(context: &BuildContext<'py>) -> PyResult<Bound<'py, PyAn
             ("build_functions", field("build_functions")?),
             (
                 "configured_build_functions",
-                configured_build_functions(
-                    &context.get("discovered_inputs")?,
-                    &field("selected_target")?,
-                )?,
+                if context.command_name()? == BUILD_COMMAND {
+                    configured_build_functions(
+                        &context.get("discovered_inputs")?,
+                        &field("selected_target")?,
+                    )?
+                } else {
+                    py.None().into_bound(py)
+                },
             ),
             (
                 "ignore_audit_failures",

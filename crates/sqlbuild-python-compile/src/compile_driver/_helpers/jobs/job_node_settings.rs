@@ -22,6 +22,7 @@ use sqlbuild_analysis::job_settings::models::{
 use sqlbuild_core::cli_text::models::WarehousePlacement;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 
+use crate::compile_driver::_helpers::jobs::build_functions_sources::function_jobs;
 use crate::compile_driver::_helpers::jobs::named_warehouses::named_warehouses_metadata;
 use crate::compile_driver::main::setup::project_graph::project_graph;
 use crate::compile_driver::models::PlannedJobSettings;
@@ -224,8 +225,14 @@ pub(crate) fn planned_job_settings(
         Ok(ResolvedJobSettings {
             nodes: Some(settings),
             declared,
+            named,
             ..
         }) => Ok(Some(PlannedJobSettings {
+            function_jobs: function_jobs(
+                selection.graph(),
+                (&declared, &named),
+                node_setting(NodeConsumer::FunctionEntries),
+            ),
             ignoring_jobs: jobs_setting(
                 &settings,
                 &declared,
@@ -482,22 +489,16 @@ impl PlannedJobSettings {
         })
     }
 
-    /// Whether the build creates `function` and what decided it: the job that selects it, else the configuration.
+    /// Whether the build creates `function` and what decided it: a named job whose selection holds it, else the configuration.
     pub(crate) fn decides_function(
         &self,
         function: &ObjectKey,
         configured: Option<&(String, bool)>,
     ) -> (bool, Option<String>) {
-        let Some(value) = self.value(function, node_setting(NodeConsumer::FunctionEntries)) else {
-            return configured_decision(configured);
-        };
-        let job: &String = self
-            .settings
-            .node_jobs
-            .get(function)
-            .and_then(|jobs| jobs.first())
-            .unwrap_or(&function.1);
-        (value != &Value::Bool(false), Some(format!("job {job}")))
+        match self.function_jobs.get(function) {
+            Some((job, builds)) => (*builds, Some(format!("job {job}"))),
+            None => configured_decision(configured),
+        }
     }
 
     /// The audited node's `ignore_audit_failures`, or for a singular audit, its read nodes' together.
