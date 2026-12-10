@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.339.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.338.0...v0.339.0) (2026-12-10)
+
+
+### Features
+
+* cancel or force cancel one job of a group run ([#2144](https://github.com/sqlstack-io/sqlbuild/issues/2144)) ([75e6326](https://github.com/sqlstack-io/sqlbuild/commit/75e6326a5d64d9097bd4ba27f0cc5ab5f04ad5c3))
+* **ui:** say what a waiting node or job waits for, from the scheduler ([#2148](https://github.com/sqlstack-io/sqlbuild/issues/2148)) ([24d86e1](https://github.com/sqlstack-io/sqlbuild/commit/24d86e18c3b4ec6ecacb01d181c9e5e06dec1ca5))
+
+
+### Bug Fixes
+
+* a member's retries count only its own retries in its group run ([#2147](https://github.com/sqlstack-io/sqlbuild/issues/2147)) ([9846956](https://github.com/sqlstack-io/sqlbuild/commit/9846956590247038e93f4de29ce5c0f959f07f4d))
+* stop BigQuery copy and load jobs at max_duration, and give Databricks item limits queue grace ([#2150](https://github.com/sqlstack-io/sqlbuild/issues/2150)) ([c0bac78](https://github.com/sqlstack-io/sqlbuild/commit/c0bac7885a19645b6f26d0c42c421fe2b4f9aa38))
+
 ## [0.338.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.337.0...v0.338.0) (2026-12-10)
 
 
