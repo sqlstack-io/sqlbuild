@@ -2950,9 +2950,7 @@ def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> Pytho
     intervals: dict[str, tuple[float, float]] = _fan_out_intervals(
         (project_dir / "timeline.txt").read_text()
     )
-    exports: list[tuple[float, float]] = [
-        intervals.get(name, (0.0, 0.0)) for name in FAN_OUT_EXPORTS
-    ]
+    exports: list[tuple[float, float]] = [intervals[name] for name in FAN_OUT_EXPORTS]
     upstream_of: dict[str, str] = {
         "notify_export_1": "export_1",
         **{True: {}, False: dict.fromkeys(FAN_OUT_EXPORTS, "orders")}[reads_model],
@@ -2963,7 +2961,7 @@ def run_fan_out(*, tmp_path: Path, concurrency: int, reads_model: bool) -> Pytho
         most_at_once=_most_at_once(intervals),
         fan_out_seconds=max(end for _, end in exports) - min(start for start, _ in exports),
         upstream_gaps={
-            name: intervals.get(name, (0.0, 0.0))[0] - intervals.get(upstream, (0.0, 0.0))[1]
+            name: intervals[name][0] - intervals[upstream][1]
             for name, upstream in upstream_of.items()
         },
         logged_exporters=sorted(re.findall(r"asset\s+(\S+)\s+log\s+exporting (\S+)", output)),
