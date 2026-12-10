@@ -1,5 +1,6 @@
 //! Static plans for commands that do not build models, and direct seed identity reads.
 
+use crate::planner_entries::_helpers::entries::comments::seed_comments;
 use crate::planner_entries::_helpers::entries::values::{none, planner_model, planner_type};
 use crate::planner_entries::_helpers::plans::plan_output::{
     function_entry, selected_test_entries, test_selected,
@@ -225,13 +226,38 @@ pub(crate) fn build_test_command_plan<'py>(
 }
 
 /// Project selected direct seed work and canonical identities.
-#[pyfunction]
-#[pyo3(signature = (*, project, scope, relations, fingerprints = None))]
+#[pyfunction(name = "build_seed_command_plan")]
+#[pyo3(signature = (**kwargs))]
+pub(crate) fn build_seed_command_plan_binding<'py>(
+    py: Python<'py>,
+    kwargs: Option<Bound<'py, PyDict>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let args = KeywordArguments::read(
+        py,
+        "build_seed_command_plan",
+        kwargs,
+        (
+            &["project", "scope", "relations"],
+            &["fingerprints", "column_dialect"],
+        ),
+    )?;
+    build_seed_command_plan(
+        &args.value("project")?,
+        &args.value("scope")?,
+        &args.value("relations")?,
+        (
+            Some(args.value("fingerprints")?),
+            args.value("column_dialect")?.extract()?,
+        ),
+    )
+}
+
+/// Project selected direct seed work and canonical identities from `(fingerprints, column_dialect)`.
 pub(crate) fn build_seed_command_plan<'py>(
     project: &Bound<'py, PyAny>,
     scope: &Bound<'py, PyAny>,
     relations: &Bound<'py, PyAny>,
-    fingerprints: Option<Bound<'py, PyAny>>,
+    (fingerprints, column_dialect): (Option<Bound<'py, PyAny>>, Option<String>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = project.py();
     let existing = match fingerprints {
@@ -260,10 +286,14 @@ pub(crate) fn build_seed_command_plan<'py>(
         } else {
             "NO_CHANGE"
         };
+        let [table_comment, column_comments] =
+            seed_comments(project, &seed, column_dialect.as_deref())?;
         entries.push(planner_model(
             py,
             RecordId::SeedPlanEntry,
             &[
+                table_comment,
+                column_comments,
                 ("key", sqlbuild_python_project::resource_views::main::seed_reads::key::key(&seed)?),
                 ("name", sqlbuild_python_project::resource_views::main::seed_reads::name::name(&seed)?),
                 ("destination", sqlbuild_python_project::resource_views::main::seed_reads::destination::destination(&seed)?),

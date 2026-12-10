@@ -105,42 +105,34 @@ print(later.execute(sql["query"]).fetchall()[0][0])
     "test_case",
     [
         PhysicalRelationGenerationTestCase(
-            description="generation marker survives reads and changes after recreation",
-            expected_stable=True,
-            expected_recreated_distinct=True,
+            description="no generation and the description comment is left alone",
+            table_comment="Daily orders",
+            expected_generation=None,
+            expected_comment="Daily orders",
         )
     ],
     ids=lambda case: case.description,
 )
-def test_given_duckdb_relation_when_recreated_then_generation_identity_changes(
+def test_given_duckdb_relation_when_generation_read_then_none_and_comment_kept(
     test_case: PhysicalRelationGenerationTestCase,
     adapter: DuckDbAdapter,
     connection: Any,
 ) -> None:
     connection.execute("CREATE TABLE main.generation_target (id INTEGER)")
-    initial: str | None = adapter.physical_relation_generation(
-        connection=connection,
-        database=None,
-        schema="main",
-        name="generation_target",
-    )
-    repeated: str | None = adapter.physical_relation_generation(
-        connection=connection,
-        database=None,
-        schema="main",
-        name="generation_target",
-    )
-    connection.execute("DROP TABLE main.generation_target")
-    connection.execute("CREATE TABLE main.generation_target (id INTEGER)")
-    recreated: str | None = adapter.physical_relation_generation(
-        connection=connection,
-        database=None,
-        schema="main",
-        name="generation_target",
-    )
+    connection.execute(f"COMMENT ON TABLE main.generation_target IS '{test_case.table_comment}'")
 
-    assert (initial == repeated) is test_case.expected_stable
-    assert (initial != recreated) is test_case.expected_recreated_distinct
+    generation: str | None = adapter.physical_relation_generation(
+        connection=connection,
+        database=None,
+        schema="main",
+        name="generation_target",
+    )
+    comment: object = connection.execute(
+        "SELECT comment FROM duckdb_tables() WHERE table_name = 'generation_target'"
+    ).fetchone()[0]
+
+    assert generation == test_case.expected_generation
+    assert comment == test_case.expected_comment
 
 
 @pytest.mark.parametrize(

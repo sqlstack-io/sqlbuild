@@ -103,3 +103,16 @@ pub struct ColumnMigration {
     pub name: String,
     pub migrate_from: Option<String>,
 }
+
+/// A table setting another model key owns, and the help that points to that key.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnedSetting {
+    /// The layout-block setting the model key owns.
+    pub setting: &'static str,
+    /// The model key that sets it.
+    pub owner: &'static str,
+    /// What the owning key does, as the help says it.
+    pub purpose: &'static str,
+    /// The header entry the help shows.
+    pub example: &'static str,
+}

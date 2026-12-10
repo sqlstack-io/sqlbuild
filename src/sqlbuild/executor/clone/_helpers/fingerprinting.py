@@ -19,6 +19,7 @@ from sqlbuild._native import (
     SeedPlanEntry,
     baselined_model_definition_hash,
     read_latest_fingerprints,
+    without_comments_hash,
     write_fingerprints,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -147,6 +148,7 @@ def _collect_entry_fingerprints(
                 target_database=destination_entry.destination.database,
                 target_schema=destination_entry.destination.schema,
                 target_name=destination_entry.destination.name,
+                metadata_json=without_comments_hash(fingerprint.metadata_json),
                 run_id=run_id,
                 ts=datetime.now(tz=UTC),
             )

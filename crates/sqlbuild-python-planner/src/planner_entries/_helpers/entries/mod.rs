@@ -1,3 +1,4 @@
+pub(crate) mod comments;
 pub(crate) mod contexts;
 pub(crate) mod declared_keys;
 pub(crate) mod getters;

@@ -1,6 +1,7 @@
 //! Per-model plan entries from resolved change results and warehouse snapshot facts.
 
 use crate::planner_changes::main::replaces_incremental_relation::replaces_incremental_relation;
+use crate::planner_entries::_helpers::entries::comments::planned_comments;
 use crate::planner_entries::_helpers::entries::declared_keys::{
     PlannedKeys, audit_only_note, key_fields, planned_keys,
 };
@@ -103,6 +104,8 @@ pub(crate) struct ModelPlanRequest<'a, 'py> {
     pub(crate) overrides: (Bound<'py, PyAny>, Bound<'py, PyAny>),
     pub(crate) change_result: Bound<'py, PyAny>,
     pub(crate) protect_full_refresh: bool,
+    /// Whether built relations carry the model's descriptions as comments.
+    pub(crate) warehouse_comments: bool,
 }
 
 /// Build a model plan entry and its warnings from a resolved change result.
@@ -213,6 +216,22 @@ pub(crate) fn plan_model_from_change<'py>(
         invocation_time: reads.invocation_time.clone(),
         declared_keys: key_fields(py, &keys)?,
     })?;
+    let column_dialect: Option<String> =
+        native_field(&request.snapshot, "column_dialect")?.extract()?;
+    let [table_comment, column_comments, comments_changed, metadata] = planned_comments(
+        model,
+        &request.change_result,
+        (request.warehouse_comments, column_dialect.as_deref()),
+    )?;
+    let entry = replaced(
+        &entry,
+        &[
+            ("table_comment", table_comment),
+            ("column_comments", column_comments),
+            ("comments_changed", comments_changed),
+            ("fingerprint_metadata_json", metadata),
+        ],
+    )?;
     let bounds = if range.is_truthy()? {
         range
     } else {
@@ -475,6 +494,7 @@ pub(crate) fn plan_entries<'py>(
         native_field(&project, "external_sql_reference_resolver")?,
     )?;
     let sql_analysis_enabled = native_field(&settings, "sql_analysis")?.is_truthy()?;
+    let warehouse_comments = native_field(&settings, "warehouse_comments")?.is_truthy()?;
     let skip = planner_type(py, RecordId::PlanAction, "SKIP")?;
     let microbatch = enum_member(py, RecordId::IncrementalMode, "MICROBATCH")?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
@@ -506,6 +526,7 @@ pub(crate) fn plan_entries<'py>(
                     change_result: native_field(&resolved, "change")?,
                     protect_full_refresh: !freshness_blocked.contains(name)?
                         && !external_blocked.contains(name)?,
+                    warehouse_comments,
                 })
             },
         );
