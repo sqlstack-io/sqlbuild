@@ -4,7 +4,7 @@ use crate::orchestration_files::_helpers::read_group_file::read_group_file;
 use crate::orchestration_files::_helpers::read_job_file::read_job_file;
 use crate::orchestration_files::models::{
     DependencyFailure, DependencySettings, InitialStatus, JanitorFile, JobGroupDependencies,
-    JobWorkFile, Overlap, RetryPolicy, ScheduleFile, ScheduleSource, WaitFor,
+    JobWorkFile, Overlap, RetryPolicy, ScheduleFile, ScheduleSource, StartBy, WaitFor,
 };
 use crate::orchestration_files::tests::helpers::{at, group_members, written};
 use crate::orchestration_files::tests::test_types::{
@@ -437,12 +437,14 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                 defaults: DependencySettings {
                     wait_for: Some(WaitFor::Job),
                     on_failure: Some(DependencyFailure::Run),
+                    start_by: None,
                 },
                 members: [(
                     "partner_export_job".to_owned(),
                     DependencySettings {
                         wait_for: None,
                         on_failure: Some(DependencyFailure::Skip),
+                        start_by: None,
                     },
                 )]
                 .into(),
@@ -455,6 +457,7 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                 defaults: DependencySettings {
                     wait_for: None,
                     on_failure: Some(DependencyFailure::Partial),
+                    start_by: None,
                 },
                 members: [].into(),
             }),
@@ -479,8 +482,67 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
             description: "an unknown override key",
             dependencies: "[dependencies.orders_job]\nretries = 2\n",
             expected_dependencies: Err((
-                "unknown dependencies.orders_job key 'retries'; expected `wait_for` or `on_failure`",
+                "unknown dependencies.orders_job key 'retries'; expected `wait_for`, `on_failure` or `start_by`",
                 at(6, 1),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "a member that runs regardless starts by a duration",
+            dependencies: "[dependencies.orders_job]\non_failure = \"run\"\nstart_by = \"1h30m\"\n",
+            expected_dependencies: Ok(JobGroupDependencies {
+                defaults: DependencySettings::default(),
+                members: [(
+                    "orders_job".to_owned(),
+                    DependencySettings {
+                        wait_for: None,
+                        on_failure: Some(DependencyFailure::Run),
+                        start_by: Some(StartBy::After { seconds: 5_400 }),
+                    },
+                )]
+                .into(),
+            }),
+        },
+        GroupDependenciesTestCase {
+            description: "start_by takes the group's run policy written after it",
+            dependencies: "[dependencies.orders_job]\nstart_by = \"3h\"\n\n[dependencies]\non_failure = \"run\"\n",
+            expected_dependencies: Ok(JobGroupDependencies {
+                defaults: DependencySettings {
+                    wait_for: None,
+                    on_failure: Some(DependencyFailure::Run),
+                    start_by: None,
+                },
+                members: [(
+                    "orders_job".to_owned(),
+                    DependencySettings {
+                        start_by: Some(StartBy::After { seconds: 10_800 }),
+                        ..DependencySettings::default()
+                    },
+                )]
+                .into(),
+            }),
+        },
+        GroupDependenciesTestCase {
+            description: "start_by under another failure policy names the member",
+            dependencies: "[dependencies.orders_job]\nstart_by = \"3h\"\n",
+            expected_dependencies: Err((
+                "dependencies.orders_job.start_by needs on_failure = \"run\", as orders_job may start before the jobs it depends on end",
+                at(6, 1),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "start_by that is no duration",
+            dependencies: "[dependencies.orders_job]\non_failure = \"run\"\nstart_by = \"soon\"\n",
+            expected_dependencies: Err((
+                "start_by must be a duration after the group run starts, such as \"3h\" or \"90m\"",
+                at(7, 12),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "a time of day is not available yet",
+            dependencies: "[dependencies.orders_job]\non_failure = \"run\"\nstart_by = \"00:05\"\n",
+            expected_dependencies: Err((
+                "start_by = \"00:05\" is not supported yet; a time of day is planned, so use a duration after the group run starts, such as \"3h\", for now",
+                at(7, 12),
             )),
         },
         GroupDependenciesTestCase {

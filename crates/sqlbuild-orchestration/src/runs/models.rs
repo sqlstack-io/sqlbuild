@@ -1461,6 +1461,9 @@ pub(crate) struct ChangingRun {
 pub(crate) struct JobGroupRun {
     pub(crate) request_json: RunRequest,
     pub(crate) queued_at: DateTime<Utc>,
+    /// When the group run started; read only for the group itself.
+    #[serde(default)]
+    pub(crate) started_at: Option<DateTime<Utc>>,
     #[serde(flatten)]
     pub(crate) state: ChangingRun,
 }

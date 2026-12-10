@@ -1382,3 +1382,14 @@ pub(crate) struct SkipRootsTestCase {
     /// How orders_job ends once its worker runs as told.
     pub(crate) expected_orders: crate::runs::models::RunStatus,
 }
+
+pub(crate) struct StartByTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// marts_job's published `start_by`.
+    pub(crate) start_by: serde_json::Value,
+    /// How long before now the group run started.
+    pub(crate) started_minutes_ago: i64,
+    /// Whether marts_job is claimable beside staging_job, which it reads from and which has not ended.
+    pub(crate) expected_starts_early: bool,
+}

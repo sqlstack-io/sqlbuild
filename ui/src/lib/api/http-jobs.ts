@@ -250,7 +250,7 @@ function groupMembersOf(members: Wire['JobMember'][]): JobGroupMember[] {
 		stageOf.set(m.job_key, stage);
 		// The server reports the waits, not whether lineage or `after` caused each one.
 		const reasons = (m.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node }));
-		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons };
+		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons, startByAfterSeconds: m.start_by?.after.seconds ?? null };
 	});
 }
 

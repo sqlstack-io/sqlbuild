@@ -111,6 +111,8 @@
 	const selectedMember = $derived(memberSelection && !memberSelection.node ? memberSelection.member : null);
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
+	/** How long after the group run starts the selected member stops waiting, as `start_by` sets it; null when it always waits. */
+	const memberStartBy = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember)?.startByAfterSeconds ?? null);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
 	const latest = $derived(runs[0] ?? null);
@@ -289,6 +291,9 @@
 								{/each}
 							{:else}
 								<p class="faint">Doesn't wait for another job in this group.</p>
+							{/if}
+							{#if memberStartBy !== null}
+								<p class="start-by">Starts {formatDuration(new Date(0).toISOString(), new Date(memberStartBy * 1000).toISOString(), 0)} after the group run starts at the latest, even if these jobs are still running.</p>
 							{/if}
 						</InspectorSection>
 						<InspectorSection title="Last run">

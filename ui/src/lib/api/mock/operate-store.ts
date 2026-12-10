@@ -122,6 +122,8 @@ import {
 } from './run-detail';
 
 const MIN = 60_000;
+/** Members that start by a deadline in a group run, as `[dependencies.<member>] start_by` sets it, in seconds after the group starts. */
+const MEMBER_START_BY: Record<string, number> = { 'nightly_all/reporting_exports': 3 * 3600 };
 
 function plainTick(t: TickRecord): Tick {
 	const { triggerName, ...tick } = t;
@@ -1479,7 +1481,7 @@ export class MockOperate {
 			stage.set(m, s);
 			return s;
 		};
-		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[] }));
+		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startByAfterSeconds: MEMBER_START_BY[`${key}/${m}`] ?? null }));
 		// Published as the server publishes them: node by node, from the snapshot's lineage.
 		const info = new Map(job.members.map((m) => [m, { nodeCount: null, lastRun: null, nodes: jobNodes(m) }]));
 		const links = memberLinks(members, info, SNAPSHOT_NODES as unknown as CatalogNode[]);

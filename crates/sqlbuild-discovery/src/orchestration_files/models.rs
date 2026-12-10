@@ -53,11 +53,20 @@ pub enum DependencyFailure {
     Run,
 }
 
+/// When a group member stops waiting for the jobs it depends on and starts anyway.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartBy {
+    /// This many seconds after the group run starts.
+    After { seconds: u64 },
+}
+
 /// One level of a group's `[dependencies]`: the group default or one member's override.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DependencySettings {
     pub wait_for: Option<WaitFor>,
     pub on_failure: Option<DependencyFailure>,
+    /// A member's latest start; only a member override sets it.
+    pub start_by: Option<StartBy>,
 }
 
 /// A group's `[dependencies]` table: defaults, and per-member overrides keyed by job name.

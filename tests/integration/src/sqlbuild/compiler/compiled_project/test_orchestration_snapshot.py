@@ -1042,6 +1042,48 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
     assert second["nodes"] == first["nodes"]
 
 
+def test_given_a_member_with_start_by_when_publishing_then_its_group_carries_the_deadline(
+    tmp_path: Path,
+) -> None:
+    write_files(
+        project_dir=tmp_path,
+        files=TYPE_PROOF_FILES
+        | duckshop_orchestration("deadline_member")
+        | {
+            "sql/models/stg_orders.sql": (
+                "MODEL (description 'Staged orders.', tags [staging]);\n"
+                "SELECT CAST(1 AS INTEGER) AS order_id\n"
+            ),
+            "sql/models/orders.sql": (
+                "MODEL (description 'Typed orders.', tags [marts]);\n"
+                'SELECT order_id FROM __ref("stg_orders")\n'
+            ),
+        },
+    )
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        selected_target=None,
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+
+    group: dict[str, Any] = json.loads(
+        compile_snapshot(
+            project=project,
+            metadata_json=json.dumps(METADATA),
+            project_dir=tmp_path,
+            discovered_inputs=discovered,
+        ).to_json()
+    )["documents"]["groups"]["deadline_orders_job_group"]
+
+    assert (group["jobs"], group["dependency_failure"], group["start_by"]) == (
+        {"marts_layer_job": ["staging_layer_job"], "staging_layer_job": []},
+        {"marts_layer_job": "run"},
+        {"marts_layer_job": {"after": {"seconds": 9000}}},
+    )
+
+
 @pytest.mark.parametrize(
     "test_case",
     [

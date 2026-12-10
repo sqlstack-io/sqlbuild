@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
@@ -29,15 +30,17 @@ pub(crate) async fn child_waits(
     let Some(parent_id) = request.parent_run_id else {
         return Ok((transaction, Vec::new()));
     };
+    let now = transaction.now;
     let (transaction, group) = load_group(transaction, parent_id).await?;
-    let waits = group_child_waits(&group, request)?;
+    let waits = group_child_waits(&group, request, now)?;
     Ok((transaction, waits))
 }
 
-/// What holds `request`, a child of `group`, back, from the group already loaded.
+/// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running.
 pub(crate) fn group_child_waits(
     group: &JobGroupContext,
     request: &RunRequest,
+    now: DateTime<Utc>,
 ) -> Result<Vec<QueueWait>, ControlError> {
     let parent_id = group.parent.request_json.run_id;
     let name = request
@@ -59,6 +62,9 @@ pub(crate) fn group_child_waits(
     {
         return Ok(vec![QueueWait::GroupParent { run_id: parent_id }]);
     }
+    if past_start_by(group, name, now) {
+        return Ok(Vec::new());
+    }
     let waits: Vec<QueueWait> = group
         .members()
         .filter(|member| dependencies.contains(member.job_key) && !member.status.is_terminal())
@@ -69,6 +75,22 @@ pub(crate) fn group_child_waits(
         })
         .collect();
     Ok(waits)
+}
+
+/// Whether `name`'s `start_by` deadline in `group`'s run has passed at `now`, so it no longer waits for the members it runs after.
+pub(crate) fn past_start_by(group: &JobGroupContext, name: &str, now: DateTime<Utc>) -> bool {
+    let (Some(parent), Some(started_at)) = (
+        group.parent.request_json.job_key.as_ref(),
+        group.parent.started_at,
+    ) else {
+        return false;
+    };
+    group
+        .definitions
+        .groups
+        .get(parent)
+        .and_then(|declaration| declaration.member_deadline(name, started_at))
+        .is_some_and(|deadline| deadline <= now)
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
@@ -105,7 +127,7 @@ pub(crate) fn member_dependencies<'a>(group: &'a JobGroupContext, name: &str) ->
         .unwrap_or_default()
 }
 
-/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended.
+/// How every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group. Each node is read from the latest attempt of its upstream job that recorded it and had ended when this run was claimed, as a retry or resume reruns only part of a job, so a retry that starts later changes nothing here; only upstream jobs with a member in this group run count, and one with no such attempt is refused rather than read in part, as a member is claimed only once every member it runs after has ended, unless its `start_by` deadline passed, when it reads what those members have committed.
 pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
@@ -156,7 +178,11 @@ pub(crate) async fn upstream_outcomes(
         attempts.push((job.to_owned(), run_id, status));
     }
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
-    if let Some(job) = upstream.iter().find(|job| !ran.contains(**job)) {
+    if let Some(job) = upstream
+        .iter()
+        .find(|job| !ran.contains(**job))
+        .filter(|_| !past_start_by(&group, name, now))
+    {
         return Err(ControlError::Invalid(format!(
             "{name} runs after {job}, which has not ended"
         )));

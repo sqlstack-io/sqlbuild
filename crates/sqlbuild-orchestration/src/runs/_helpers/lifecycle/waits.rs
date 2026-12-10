@@ -61,7 +61,7 @@ pub(crate) async fn queue_states(
                 (transaction, group) = load_group(transaction, parent_id).await?;
                 entry.insert(group);
             }
-            waits = group_child_waits(&groups[&parent_id], request)?;
+            waits = group_child_waits(&groups[&parent_id], request, transaction.now)?;
         }
         if let Some(retry) = request.retry.filter(|_| !request.due(transaction.now)) {
             waits.push(QueueWait::RetryDelay {

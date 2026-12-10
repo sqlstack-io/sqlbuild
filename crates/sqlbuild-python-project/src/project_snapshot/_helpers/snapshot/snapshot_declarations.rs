@@ -13,15 +13,15 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, InitialStatus, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
-    ScheduleSource,
+    self as files, FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
+    OrchestrationInventory, RunFile, ScheduleSource,
 };
 use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
     DeclaredAt, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
-    ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
+    ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 
@@ -62,6 +62,20 @@ fn job_work(work: &JobWorkFile) -> JobWork {
 }
 
 /// Where a TOML job or group is declared: its file and the line of its `name`.
+/// Each member's `[dependencies.<member>] start_by`.
+fn member_deadlines(dependencies: &JobGroupDependencies) -> BTreeMap<String, StartBy> {
+    dependencies
+        .members
+        .iter()
+        .filter_map(|(member, settings)| {
+            let start_by = match settings.start_by? {
+                files::StartBy::After { seconds } => StartBy::After { seconds },
+            };
+            Some((member.clone(), start_by))
+        })
+        .collect()
+}
+
 fn file_site(path: &str, position: FilePosition) -> Option<DeclaredAt> {
     Some(DeclaredAt {
         path: path.to_owned(),
@@ -376,6 +390,7 @@ pub(crate) fn compile_declarations(
                 wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
+                start_by: member_deadlines(&group.dependencies),
                 pin_version: group.pin_version,
             },
         );

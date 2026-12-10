@@ -254,8 +254,18 @@ pub(crate) async fn claim_exactly(
 pub(crate) async fn publish_dependency_group(
     store: &ControlStore,
     location: uuid::Uuid,
-    (dependency_failure, failed_config): (&serde_json::Value, &serde_json::Value),
+    policies: (&serde_json::Value, &serde_json::Value),
 ) {
+    publish_snapshot(store, &dependency_group_input(location, policies))
+        .await
+        .expect("publish");
+}
+
+/// The dependency group's snapshot: staging_job, then marts_job and inventory_job reading its node.
+fn dependency_group_input(
+    location: uuid::Uuid,
+    (dependency_failure, failed_config): (&serde_json::Value, &serde_json::Value),
+) -> crate::snapshots::models::SnapshotInput {
     let mut input = crate::runs::tests::helpers::snapshot(location);
     input
         .nodes
@@ -280,9 +290,25 @@ pub(crate) async fn publish_dependency_group(
         "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
         "dependency_failure": dependency_failure
     }}));
-    crate::snapshots::main::publication::publish_snapshot::publish_snapshot(store, &input)
-        .await
-        .expect("publish");
+    input
+}
+
+/// The dependency group, with marts_job running regardless of failures and starting by `start_by`.
+pub(crate) async fn publish_start_by_group(
+    store: &ControlStore,
+    location: uuid::Uuid,
+    start_by: &serde_json::Value,
+) {
+    let mut input = dependency_group_input(
+        location,
+        (
+            &serde_json::json!({"marts_job": "run"}),
+            &serde_json::json!({}),
+        ),
+    );
+    input.documents.get_mut("groups").expect("groups")["nightly_job_group"]["start_by"] =
+        serde_json::json!({"marts_job": start_by});
+    publish_snapshot(store, &input).await.expect("publish");
 }
 
 /// Run each dependent the failed staging job left runnable, then read the ones the group ended.

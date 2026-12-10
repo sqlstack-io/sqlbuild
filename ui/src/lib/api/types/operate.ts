@@ -1311,6 +1311,8 @@ export type JobGroupMember = {
 	stage: number;
 	/** Node-level reasons for its waits, as the snapshot records them; every member's is empty in a snapshot published before they were recorded. */
 	reasons: WaitReason[];
+	/** Seconds after the group run starts when it starts whether or not the jobs it waits for have ended; absent or null when it always waits. */
+	startByAfterSeconds?: number | null;
 };
 
 export type JobDetail = Job & {

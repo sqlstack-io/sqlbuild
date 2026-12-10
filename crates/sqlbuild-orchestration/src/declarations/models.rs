@@ -280,6 +280,9 @@ pub struct JobGroupDefinition {
     /// Each member whose `[dependencies] on_failure` is not `partial`, with its policy.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependency_failure: BTreeMap<String, DependencyFailure>,
+    /// Each member that starts by a deadline whether or not the members it runs after have ended; only members under `on_failure = "run"`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub start_by: BTreeMap<String, StartBy>,
     /// Whether every member runs the version the group run started on; otherwise each member runs the newest published version when it starts.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pin_version: bool,
@@ -294,6 +297,27 @@ impl JobGroupDefinition {
             .copied()
             .unwrap_or_default()
     }
+
+    /// When `member` stops waiting for the members it runs after, in a group run that started at `started_at`; `None` when it always waits.
+    #[must_use]
+    pub fn member_deadline(
+        &self,
+        member: &str,
+        started_at: DateTime<Utc>,
+    ) -> Option<DateTime<Utc>> {
+        match self.start_by.get(member)? {
+            StartBy::After { seconds } => started_at
+                .checked_add_signed(chrono::TimeDelta::seconds(i64::try_from(*seconds).ok()?)),
+        }
+    }
+}
+
+/// When a group member starts whether or not the members it runs after have ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum StartBy {
+    /// This many seconds after the group run starts.
+    After { seconds: u64 },
 }
 
 /// One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects.
@@ -498,6 +522,9 @@ pub struct JobMember {
     pub waits_for: BTreeSet<String>,
     /// Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member.
     pub reasons: Vec<WaitReason>,
+    /// When it starts whether or not the members it waits for have ended; `None` when it always waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_by: Option<StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]

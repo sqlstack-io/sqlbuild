@@ -6,16 +6,18 @@ use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
 use crate::orchestration_files::_helpers::reading::{error_at, toml_error};
+use sqlbuild_model_config::model_validation::main::fixed_duration_seconds::fixed_duration_seconds;
+
 use crate::orchestration_files::constants::{
-    DEPENDENCIES_KEY, DEPENDENCY_FAILURE_KEY, DEPENDENCY_FAILURE_VALUES, WAIT_FOR_KEY,
-    WAIT_FOR_VALUES,
+    DEPENDENCIES_KEY, DEPENDENCY_FAILURE_KEY, DEPENDENCY_FAILURE_VALUES, START_BY_KEY,
+    WAIT_FOR_KEY, WAIT_FOR_VALUES,
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{
-    DependencyFailure, DependencySettings, JobGroupDependencies, WaitFor,
+    DependencyFailure, DependencySettings, JobGroupDependencies, StartBy, WaitFor,
 };
 
-/// The group's `[dependencies]`, each override naming one of `members`; defaults when absent.
+/// The group's `[dependencies]`, each override naming one of `members`; defaults when absent. A member's `start_by` needs its `on_failure`, its own or the group's, to be `run`.
 pub(crate) fn group_dependencies(
     text: &str,
     members: &BTreeSet<String>,
@@ -26,6 +28,7 @@ pub(crate) fn group_dependencies(
     };
     let entries = as_table(text, written, DEPENDENCIES_KEY)?;
     let mut dependencies = JobGroupDependencies::default();
+    let mut deadlines: Vec<(&str, usize)> = Vec::new();
     for (key, value) in entries {
         let name: &str = key.get_ref();
         if [WAIT_FOR_KEY, DEPENDENCY_FAILURE_KEY].contains(&name) {
@@ -44,12 +47,17 @@ pub(crate) fn group_dependencies(
         let mut overrides = DependencySettings::default();
         for (key, value) in as_table(text, value, &format!("{DEPENDENCIES_KEY}.{name}"))? {
             let setting_name: &str = key.get_ref();
+            if setting_name == START_BY_KEY {
+                overrides.start_by = Some(start_by(text, value)?);
+                deadlines.push((name, key.span().start));
+                continue;
+            }
             if ![WAIT_FOR_KEY, DEPENDENCY_FAILURE_KEY].contains(&setting_name) {
                 return Err(error_at(
                     text,
                     key.span().start,
                     format!(
-                        "unknown dependencies.{name} key '{setting_name}'; expected `{WAIT_FOR_KEY}` or `{DEPENDENCY_FAILURE_KEY}`"
+                        "unknown dependencies.{name} key '{setting_name}'; expected `{WAIT_FOR_KEY}`, `{DEPENDENCY_FAILURE_KEY}` or `{START_BY_KEY}`"
                     ),
                 ));
             }
@@ -57,7 +65,54 @@ pub(crate) fn group_dependencies(
         }
         dependencies.members.insert(name.to_owned(), overrides);
     }
+    for (member, position) in deadlines {
+        let on_failure = dependencies.members[member]
+            .on_failure
+            .or(dependencies.defaults.on_failure);
+        if on_failure != Some(DependencyFailure::Run) {
+            return Err(error_at(
+                text,
+                position,
+                format!(
+                    "dependencies.{member}.{START_BY_KEY} needs {DEPENDENCY_FAILURE_KEY} = \"run\", as {member} may start before the jobs it depends on end"
+                ),
+            ));
+        }
+    }
     Ok(dependencies)
+}
+
+/// A member's `start_by`: a duration after the group run starts, such as `"3h"`, or a time of day.
+fn start_by(text: &str, value: &Spanned<DeValue<'_>>) -> Result<StartBy, FileError> {
+    let written: Option<&str> = value.get_ref().as_str();
+    if let Some(time) = written.filter(|written| written.contains(':')) {
+        return clock_start_by(text, (time, value.span().start));
+    }
+    written
+        .and_then(fixed_duration_seconds)
+        .and_then(|seconds| u64::try_from(seconds).ok())
+        .filter(|seconds| *seconds > 0)
+        .map(|seconds| StartBy::After { seconds })
+        .ok_or_else(|| {
+            error_at(
+                text,
+                value.span().start,
+                format!(
+                    "{START_BY_KEY} must be a duration after the group run starts, such as \"3h\" or \"90m\""
+                ),
+            )
+        })
+}
+
+/// A `start_by` time of day, such as `"00:05"`.
+fn clock_start_by(text: &str, (time, position): (&str, usize)) -> Result<StartBy, FileError> {
+    Err(error_at(
+        text,
+        position,
+        format!(
+            "{START_BY_KEY} = \"{time}\" is not supported yet; a time of day is planned, so use a duration after the group run starts, such as \"3h\", for now"
+        ),
+    ))
 }
 
 fn as_table<'a, 'i>(

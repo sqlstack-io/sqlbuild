@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -18,17 +19,22 @@ use crate::runs::main::{
 };
 use crate::runs::models::RunChange;
 use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome, RunStatus};
-use crate::runs::tests::claim_helpers::{finish, member_reactions, publish_dependency_group};
+use crate::runs::tests::claim_helpers::{
+    finish, member_reactions, publish_dependency_group, publish_start_by_group,
+};
 use crate::runs::tests::helpers::core_decision;
 use crate::runs::tests::retry_helpers::{
     claim_ready, report, run_record, start_group_case, view_only,
 };
-use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase};
+use crate::runs::tests::test_types::{ChainNode, SkipRootsTestCase, StartByTestCase};
 use crate::runs::tests::test_types::{
     GroupDependencyTestCase, MemberReaction, MemberRetryScopeTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
+use crate::store::main::write::write;
+use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
@@ -643,4 +649,110 @@ fn given_an_upstream_member_retried_in_part_when_a_member_resumes_then_it_still_
         });
     }
     assert_eq!(completed, 2, "both backends run");
+}
+
+#[test]
+fn given_a_member_with_start_by_when_its_upstream_still_runs_at_the_deadline_then_it_starts_anyway()
+{
+    let test_cases = [
+        StartByTestCase {
+            description: "SQLite: before the deadline the member waits for the job it reads from",
+            backend: Backend::Sqlite,
+            start_by: json!({"after": {"seconds": 3600}}),
+            started_minutes_ago: 30,
+            expected_starts_early: false,
+        },
+        StartByTestCase {
+            description: "SQLite: past the deadline the member starts while its upstream runs",
+            backend: Backend::Sqlite,
+            start_by: json!({"after": {"seconds": 3600}}),
+            started_minutes_ago: 90,
+            expected_starts_early: true,
+        },
+        StartByTestCase {
+            description: "PostgreSQL: past the deadline the member starts while its upstream runs",
+            backend: Backend::Postgres,
+            start_by: json!({"after": {"seconds": 3600}}),
+            started_minutes_ago: 90,
+            expected_starts_early: true,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            publish_start_by_group(store, location, &test_case.start_by).await;
+            let context = AuditContext {
+                actor: "test-operator".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let group = Uuid::now_v7();
+            request_job_run(
+                store,
+                (&context, None),
+                &JobRunRequest {
+                    run_id: group,
+                    location_id: location,
+                    target: "development".into(),
+                    job_key: "nightly_job_group".into(),
+                    reason: "Build the nightly group".into(),
+                    priority: 0,
+                    window: None,
+                    full_refresh: false,
+                    select: Vec::new(),
+                    exclude: Vec::new(),
+                },
+            )
+            .await
+            .expect("request group");
+            let lease = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let limits = BTreeMap::new();
+            let scope = (location, "development");
+            advance_groups(store, &lease, (&limits, scope))
+                .await
+                .expect("start group");
+            let minutes = test_case.started_minutes_ago;
+            write(store, |transaction| async move {
+                let started = transaction.now - TimeDelta::minutes(minutes);
+                query(
+                    transaction,
+                    "UPDATE sqb_runs SET started_at=$1 WHERE run_id=$2",
+                    vec![Parameter::Time(started), Parameter::Id(group)],
+                )
+                .await
+            })
+            .await
+            .expect("backdate the group run");
+            let mut claimed: Vec<String> = Vec::new();
+            while let Some(claim) = claim_next_run(store, &lease, &limits, Some(scope))
+                .await
+                .expect("claim a member")
+            {
+                claimed.extend(claim.request.job_key.clone());
+            }
+            claimed.sort();
+            let expected: Vec<String> = if test_case.expected_starts_early {
+                vec!["marts_job".to_owned(), "staging_job".to_owned()]
+            } else {
+                vec!["staging_job".to_owned()]
+            };
+            assert_eq!(
+                claimed, expected,
+                "{}: staging_job is still running; inventory_job, without start_by, always waits",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
 }
