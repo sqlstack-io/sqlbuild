@@ -560,11 +560,29 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             );
             assert_eq!(
                 (
-                    (confirmed.applied, &confirmed.node_keys),
-                    (replayed.applied, &replayed.node_keys),
+                    (
+                        confirmed.applied,
+                        confirmed
+                            .node_keys
+                            .iter()
+                            .map(String::as_str)
+                            .collect::<Vec<_>>()
+                    ),
+                    (
+                        replayed.applied,
+                        replayed
+                            .node_keys
+                            .iter()
+                            .map(String::as_str)
+                            .collect::<Vec<_>>()
+                    ),
                     execution.takeovers,
                 ),
-                ((true, &cleared), (false, &cleared), Vec::new()),
+                (
+                    (true, test_case.expected_cleared.to_vec()),
+                    (false, test_case.expected_cleared.to_vec()),
+                    Vec::new()
+                ),
                 "{:?}: {}: cleared once, and the later run takes nothing over",
                 test_case.backend,
                 test_case.description

@@ -2,17 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::lost_runs::main::block_clears_at::block_clears_at;
 use crate::lost_runs::models::Takeover;
 use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::constants::{
     LOST_RUN_STATEMENTS_ERROR_CODE, NODE_WAITS_EVENT, NODES_PER_STATEMENT,
     STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS, UNTAGGED_STATEMENTS_EVENT,
-    WAREHOUSE_DEADLINE_KEY, WAREHOUSE_DEADLINE_MARGIN_SECONDS, WAREHOUSE_USER_KEY,
-    WORKER_LOST_ERROR_CODE,
+    WAREHOUSE_DEADLINE_KEY, WAREHOUSE_USER_KEY, WORKER_LOST_ERROR_CODE,
 };
 use crate::runs::models::{NodeWait, RunChange, RunRequest};
 use crate::store::errors::ControlError;
@@ -314,18 +314,12 @@ struct StatementOwner {
 }
 
 impl StatementOwner {
-    /// Where the warehouse enforced a deadline, its margin past it, but never before the run ended; else `limit` after the run ended.
+    /// When its block clears by itself under `limit`.
     fn clears_at(&self, limit: StaleClaimTimeout) -> Result<DateTime<Utc>, ControlError> {
         let ended_at = self
             .ended_at
             .ok_or_else(|| ControlError::Invalid("a lost run has no end time".into()))?;
-        Ok(match self.warehouse_deadline {
-            Some(deadline) => deadline
-                .checked_add_signed(Duration::seconds(WAREHOUSE_DEADLINE_MARGIN_SECONDS))
-                .unwrap_or(DateTime::<Utc>::MAX_UTC)
-                .max(ended_at),
-            None => limit.after(ended_at),
-        })
+        Ok(block_clears_at(ended_at, self.warehouse_deadline, limit))
     }
 }
 
