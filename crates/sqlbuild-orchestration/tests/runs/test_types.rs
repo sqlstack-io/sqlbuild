@@ -1578,6 +1578,15 @@ pub(crate) struct FinishedGroupNodeTestCase {
 }
 
 /// A group whose wide member reports `reports` before it ends or the group is cancelled, and what the group stores once it ends.
+pub(crate) struct GroupCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) reports: Vec<RunChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+    /// Whether the scheduler asks the running member to cancel once its group is cancelled.
+    pub(crate) expected_member_asked: bool,
+}
+
 pub(crate) struct GroupFinishRowsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
