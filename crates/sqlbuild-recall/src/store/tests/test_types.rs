@@ -4,11 +4,9 @@ use crate::store::models::{MaintenanceOutcome, StoreObservation};
 
 pub(crate) struct FirstOpenTestCase {
     pub(crate) description: &'static str,
-    /// Writers opening the same new store file at once.
-    pub(crate) openers: usize,
-    /// New store files, each opened by every opener.
-    pub(crate) rounds: usize,
-    pub(crate) expected_failures: Vec<String>,
+    /// How long another connection holds the new file's write lock while the store opens.
+    pub(crate) held_for: std::time::Duration,
+    pub(crate) expected_open: Result<(), String>,
 }
 
 pub(crate) struct ProjectionTestCase {

@@ -316,30 +316,24 @@ pub(crate) fn quarantine_after(race: QuarantineRace) -> (bool, usize, bool) {
     )
 }
 
-/// Open each of `rounds` new store files for writing from `openers` threads at once, as two processes that record into one project do when neither has created its store yet; the errors of the opens that failed.
-pub(crate) fn concurrent_first_opens((openers, rounds): (usize, usize)) -> Vec<String> {
-    let mut failed = Vec::new();
-    for _ in 0..rounds {
-        let directory = TempDir::new().expect("store directory");
-        let path = directory.path().join("logs").join("recall.sqlite3");
-        let start = std::sync::Barrier::new(openers);
-        std::thread::scope(|scope| {
-            let opens: Vec<_> = (0..openers)
-                .map(|_| {
-                    scope.spawn(|| {
-                        start.wait();
-                        open_sqlite_store(&path, OpenMode::ReadWrite).map(drop)
-                    })
-                })
-                .collect();
-            failed.extend(
-                opens
-                    .into_iter()
-                    .map(|open| open.join().expect("opener thread"))
-                    .filter_map(Result::err)
-                    .map(|error| error.to_string()),
-            );
+/// Open a new store file for writing while another connection, as another process creating the same store, holds its write lock for `held_for`; the open's error, if it failed.
+pub(crate) fn first_open_while_another_writes(held_for: std::time::Duration) -> Result<(), String> {
+    let directory = TempDir::new().expect("store directory");
+    let path = directory.path().join("recall.sqlite3");
+    let other = rusqlite::Connection::open(&path).expect("the other connection");
+    other
+        .execute_batch("PRAGMA auto_vacuum = INCREMENTAL; BEGIN IMMEDIATE")
+        .expect("the other connection creates the file and takes its write lock");
+    std::thread::scope(|scope| {
+        let open = scope.spawn(|| {
+            open_sqlite_store(&path, OpenMode::ReadWrite)
+                .map(drop)
+                .map_err(|error| error.to_string())
         });
-    }
-    failed
+        std::thread::sleep(held_for);
+        other
+            .execute_batch("COMMIT")
+            .expect("the other connection releases the write lock");
+        open.join().expect("opener thread")
+    })
 }
