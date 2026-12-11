@@ -144,6 +144,10 @@ jobs:
       contents: read
     outputs:
       files: ${{ steps.files.outputs.files }}
+      cli-wheels: ${{ steps.files.outputs.cli-wheels }}
+      wheels: ${{ steps.files.outputs.wheels }}
+      cli-sdist: ${{ steps.files.outputs.cli-sdist }}
+      sdist: ${{ steps.files.outputs.sdist }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -199,11 +203,20 @@ jobs:
               exit 1
             fi
           done
-          # One entry per file: its name and the artifact that holds it.
-          printf '%s\n' "${files[@]}" \
+          # One entry per file, naming the artifact that holds it, in all and by upload stage.
+          entries="$(printf '%s\n' "${files[@]}" \
             | jq -R -s -c 'split("\n") | map(select(length > 0) | split("/")
-                | {artifact: .[1], file: .[2]})' \
-            | sed 's/^/files=/' >> "${GITHUB_OUTPUT}"
+                | {artifact: .[1], file: .[2]})')"
+          stage() { jq -c --arg prefix "$1" --arg suffix "$2" \
+            'map(select((.file | startswith($prefix)) and (.file | endswith($suffix))))' \
+            <<< "${entries}"; }
+          {
+            echo "files=${entries}"
+            echo "cli-wheels=$(stage sqlbuild_cli- .whl)"
+            echo "wheels=$(stage sqlbuild- .whl)"
+            echo "cli-sdist=$(stage sqlbuild_cli- .tar.gz)"
+            echo "sdist=$(stage sqlbuild- .tar.gz)"
+          } >> "${GITHUB_OUTPUT}"
       # PyPI stops at the first file it rejects, after the files before it are already public, so
       # every distribution is checked against the file and project size limits before any is
       # uploaded.
@@ -221,24 +234,30 @@ jobs:
   # refuses to start beside an attestation an earlier attempt left, so each attempt gets this job's
   # one file and a retry removes the attestation first. A file PyPI already lists, from an earlier
   # run or attempt, is neither signed nor uploaded again.
-  pypi:
+  #
+  # While the stages run, PyPI lists a partial release, so they go in the order that leaves an
+  # installer the least to trip over, each starting only once every file of the stage before it
+  # is up: sqlbuild requires sqlbuild-cli at the same version, so sqlbuild-cli's wheels go first,
+  # then sqlbuild's wheels; the sdists go last, cli first, so nobody gets a source build that needs
+  # Rust while their platform's wheel is still missing. The four jobs share one definition.
+  pypi-cli-wheels:
     name: Publish ${{ matrix.file }}
     needs:
       - release-tag
       - check
     runs-on: ubuntu-24.04
     environment: pypi
-    permissions:
+    permissions: &publish-permissions
       contents: read
       id-token: write
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.check.outputs.files) }}
-    env:
+        include: ${{ fromJSON(needs.check.outputs.cli-wheels) }}
+    env: &publish-env
       TAG: ${{ needs.release-tag.outputs.tag }}
       FILE: ${{ matrix.file }}
-    steps:
+    steps: &publish-steps
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-tag.outputs.tag }}
@@ -322,12 +341,63 @@ jobs:
           packages-dir: upload
           skip-existing: true
 
+  pypi-wheels:
+    name: Publish ${{ matrix.file }}
+    needs:
+      - release-tag
+      - check
+      - pypi-cli-wheels
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions: *publish-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.wheels) }}
+    env: *publish-env
+    steps: *publish-steps
+
+  pypi-cli-sdist:
+    name: Publish ${{ matrix.file }}
+    needs:
+      - release-tag
+      - check
+      - pypi-wheels
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions: *publish-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.cli-sdist) }}
+    env: *publish-env
+    steps: *publish-steps
+
+  pypi-sdist:
+    name: Publish ${{ matrix.file }}
+    needs:
+      - release-tag
+      - check
+      - pypi-cli-sdist
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions: *publish-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.check.outputs.sdist) }}
+    env: *publish-env
+    steps: *publish-steps
+
   verify:
     name: Check PyPI lists every distribution
     needs:
       - release-tag
       - check
-      - pypi
+      - pypi-cli-wheels
+      - pypi-wheels
+      - pypi-cli-sdist
+      - pypi-sdist
     if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -355,7 +425,10 @@ jobs:
       - release-tag
       - distributions
       - check
-      - pypi
+      - pypi-cli-wheels
+      - pypi-wheels
+      - pypi-cli-sdist
+      - pypi-sdist
       - verify
     if: ${{ failure() }}
     runs-on: ubuntu-24.04
