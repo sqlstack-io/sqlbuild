@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 from datetime import UTC, datetime
-from itertools import islice
+from itertools import islice, pairwise
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
@@ -212,8 +212,10 @@ def test_given_development_when_reloaded_and_restarted_then_local_scope_and_paus
             )
             assert f"snapshot:{identity}" in islice(
                 (
-                    json.loads(line[6:])["topic"]
-                    for line in filter(lambda line: line.startswith(b"data: "), stream)
+                    json.loads(data[6:])["topic"]
+                    for _, data in filter(
+                        lambda pair: pair[0] == b"event: changed\n", pairwise(stream)
+                    )
                 ),
                 100,
             )
