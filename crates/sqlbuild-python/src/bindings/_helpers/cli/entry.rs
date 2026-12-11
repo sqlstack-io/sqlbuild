@@ -1008,10 +1008,7 @@ fn execute_parsed_invocation<'py>(
         };
         if let Some((what, error)) = failed {
             write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
-            worker.refuse(&format!(
-                "{what} ({}); the worker log has its error",
-                error.get_type(py).name()?
-            ))?;
+            worker.refuse(&format!("{what}: {}", failure_reason(error)))?;
         }
         let code = match &finished {
             Ok(()) => exit_status.unwrap_or(1),

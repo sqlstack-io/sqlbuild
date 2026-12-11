@@ -1416,6 +1416,10 @@ paths = ["scripts/fensu_policy/rules/canonical_operations.py", "scripts/fensu_po
 reason = "node_failure_record and raw_driver_execution_boundary follow the shared custom-rule shape: scope and path gates, one parsed tree, one fault per call a helper finds; the calls each rejects are different."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/sensors/_helpers/events/sources.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/_helpers/ingestion.rs"]
+reason = "was_delivered reads whether a sensor already handled a source event and fill_record_hash updates a mirrored row's record hash; only the one-statement query call is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-config/src/project/_helpers/targets.rs"]
 reason = "target_policies accepts one of the confirmation policies and group_warehouses a warehouse name from the target's map; only the per-key string field loop is alike."
 
@@ -2233,6 +2237,12 @@ rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_long_writer_hold.rs"
+symbols = ["log_long_writer_hold"]
+reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

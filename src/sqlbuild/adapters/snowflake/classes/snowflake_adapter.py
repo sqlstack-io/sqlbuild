@@ -186,8 +186,10 @@ from sqlbuild.adapters.snowflake.constants import (
     CREDIT_PRICE_CACHE_DIR,
     CURRENT_DATABASE_ATTRIBUTE,
     DEFAULT_RATE_SOURCE,
+    EXPIRED_LOGIN_ERRNO,
     EXTERNAL_BROWSER_AUTHENTICATOR,
     FIXED_POINT_RESULT_TYPE,
+    INTERACTIVE_AUTHENTICATORS,
     MAX_STATEMENT_TIMEOUT_SECONDS,
     MFA_AUTHENTICATOR,
     OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR,
@@ -269,7 +271,15 @@ class SnowflakeAdapter(
     max_identifier_length: ClassVar[int] = 255
     supports_session_warehouse: ClassVar[bool] = True
     connection_routing_keys: ClassVar[frozenset[str]] = frozenset(
-        {"source", "profile", "target", "project_dir", "profiles_dir", "configured_warehouse"}
+        {
+            "source",
+            "profile",
+            "target",
+            "project_dir",
+            "profiles_dir",
+            "configured_warehouse",
+            "load_method",
+        }
     )
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
@@ -2142,6 +2152,7 @@ class SnowflakeAdapter(
                 ),
                 None,
             ),
+            reopen_config=None if authenticator in INTERACTIVE_AUTHENTICATORS else dict(config),
         )
         self._initialize_session(
             connection=connection,
@@ -2150,6 +2161,7 @@ class SnowflakeAdapter(
             database=database,
             schema=schema,
         )
+        connection.session_changed = False
         return connection
 
     def _execute(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
@@ -2171,8 +2183,58 @@ class SnowflakeAdapter(
         return self._execute_statement(connection=connection, sql=fallback_sql)
 
     def _execute_statement(self, *, connection: _SnowflakeConnection, sql: str) -> Any:
+        """Run `sql`, again on a reopened login when the login expired before Snowflake took it."""
+
         log_sql(logger=_LOGGER, sql=sql)
+        try:
+            return connection.execute(sql)
+        except Exception as error:
+            if not _expired_before_reaching(connection=connection, sql=sql, error=error):
+                raise
+        self._reopen(connection)
+        StatementLifecycle.discard_failed_attempt()
         return connection.execute(sql)
+
+    def _reopen(self, connection: _SnowflakeConnection) -> None:
+        """Log in again with `connection`'s settings and return its session to where it was."""
+
+        expired: Any = connection.raw_connection
+        context: tuple[Any, ...] = (
+            expired.role,
+            expired.warehouse,
+            expired.database,
+            expired.schema,
+        )
+        connection.reopened(self.connect(dict(connection.reopen_config or {})).raw_connection)
+        statement: str
+        for statement in self._context_statements(connection=connection, context=context):
+            log_sql(logger=_LOGGER, sql=statement)
+            _ = connection.execute(statement)
+        _LOGGER.warning(
+            "The Snowflake login expired during the run; SQLBuild logged in again with the same "
+            "settings and ran the statement once more."
+        )
+
+    def _context_statements(
+        self, *, connection: _SnowflakeConnection, context: tuple[Any, ...]
+    ) -> list[str]:
+        """The `USE` statements that move the reopened session to the expired one's `context`."""
+
+        role, warehouse, database, schema = context
+        session: Any = connection.raw_connection
+        statements: list[str] = []
+        if role and role != session.role:
+            statements.append(f"USE ROLE {self.render_exact_identifier(role)}")
+        if warehouse and warehouse != session.warehouse:
+            statements.append(f"USE WAREHOUSE {self.render_exact_identifier(warehouse)}")
+        if database and schema and (database, schema) != (session.database, session.schema):
+            statements.append(
+                f"USE SCHEMA {self.render_exact_identifier(database)}."
+                f"{self.render_exact_identifier(schema)}"
+            )
+        elif database and not schema and database != session.database:
+            statements.append(f"USE DATABASE {self.render_exact_identifier(database)}")
+        return statements
 
     def query(self, *, connection: Any, sql: str, limit: int | None) -> QueryResult:
         """Execute SQL and return normalized rows for ad hoc query output."""
@@ -4744,3 +4806,11 @@ class SnowflakeAdapter(
             return cursor.fetchone() is not None
         finally:
             cursor.close()
+
+
+def _expired_before_reaching(
+    *, connection: _SnowflakeConnection, sql: str, error: BaseException
+) -> bool:
+    """Whether `error` is an expired login that may run `sql` again on a new login."""
+
+    return getattr(error, "errno", None) == EXPIRED_LOGIN_ERRNO and connection.reopenable(sql)

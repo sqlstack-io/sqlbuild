@@ -9,8 +9,9 @@ use crate::store::errors::ControlError;
 use crate::store::main::{compress::compress, query::query, store_source_text::store_source_text};
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
-    outside_scan, scoped_event_id, validate_fields,
+    fill_record_hash, outside_scan, scoped_event_id, validate_fields,
 };
+use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseFingerprintRecord};
 
 pub(crate) fn validate_batch(
@@ -86,6 +87,7 @@ pub(crate) async fn insert_fingerprint(
         ),
         &source_event_id,
     )?;
+    let hash: String = record_hash(record)?;
     let existing;
     (transaction, existing) = query(
         transaction,
@@ -94,6 +96,8 @@ pub(crate) async fn insert_fingerprint(
     )
     .await?;
     if !existing.is_empty() {
+        transaction =
+            fill_record_hash(transaction, "sqb_warehouse_fingerprints", (event_id, &hash)).await?;
         return Ok((transaction, event_id, false));
     }
     let definition_text_hash = sha256_hex(record.definition.as_bytes());
@@ -112,12 +116,12 @@ pub(crate) async fn insert_fingerprint(
     .await?;
     let inserted;
     (transaction, inserted) = query(transaction,
-    "INSERT INTO sqb_warehouse_fingerprints (event_id,location_id,target,source_event_id,observed_at,definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name,target_database,target_schema,target_name) \
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
+    "INSERT INTO sqb_warehouse_fingerprints (event_id,location_id,target,source_event_id,observed_at,definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name,target_database,target_schema,target_name,record_hash) \
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
     vec![Parameter::Id(event_id), Parameter::Id(location_id), Parameter::Text(target.into()),
         Parameter::Text(source_event_id), Parameter::Time(record.ts), Parameter::Text(definition_text_hash),
         Parameter::Json(record_json), Parameter::Time(received_at), Parameter::OptionalText(record.state_database.clone()), Parameter::Text(record.state_schema.clone()),
         Parameter::Text(record.node_type.clone()), Parameter::Text(record.node_name.clone()), Parameter::OptionalText(record.target_database.clone()),
-        Parameter::OptionalText(record.target_schema.clone()), Parameter::OptionalText(record.target_name.clone())]).await?;
+        Parameter::OptionalText(record.target_schema.clone()), Parameter::OptionalText(record.target_name.clone()), Parameter::Text(hash)]).await?;
     Ok((transaction, event_id, !inserted.is_empty()))
 }

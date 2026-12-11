@@ -3,9 +3,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::{DateTime, TimeZone, Utc};
-use serde_json::json;
+use serde_json::{Value, json};
 
-use sqlbuild_orchestration::warehouse_metadata::models::{MetadataBatch, WarehouseStateLocation};
+use sqlbuild_orchestration::warehouse_metadata::constants::RECORD_HASH_PAGE;
+use sqlbuild_orchestration::warehouse_metadata::models::{
+    MetadataBatch, WarehouseHistoryKind, WarehouseStateLocation,
+};
 use uuid::Uuid;
 
 use crate::argv::main::namespace_defaults::namespace_defaults;
@@ -14,12 +17,15 @@ use crate::argv::models::{ArgvOutcome, ArgvSettings};
 use crate::native_commands::_helpers::command::argv_host::NativeArgvHost;
 use crate::native_commands::_helpers::command::paths::location_watch;
 use crate::native_commands::_helpers::location::execution::{
-    acknowledge_metadata_page, settle_publication,
+    acknowledge_metadata_page, close_metadata_reader, settle_publication,
 };
+use crate::native_commands::_helpers::location::history_reconcile::load_scan_tokens;
 use crate::native_commands::_helpers::location::plan_reuse::remember_plan;
+use crate::native_commands::main::_location_metadata::sync_location_metadata;
 use crate::native_commands::models::{
     LocationMetadataPage, LocationMetadataSync, LocationServe, PlanKey, PlanReuse, PlanToKeep,
 };
+use crate::native_commands::tests::test_types::{FakeControl, FakeServer};
 use crate::native_commands::types::LocationPlan;
 use sqlbuild_orchestration::platform::main::work::connect_location_work::connect_location_work;
 use sqlbuild_orchestration::platform::models::{
@@ -436,6 +442,184 @@ pub(super) fn through_scripted_runtime<T>(
         );
         planned
     })
+}
+
+/// A janitor event of `one_location()`'s state table, as a location's reader returns it.
+pub(super) fn state_event(event_id: &str) -> Value {
+    json!({
+        "state_database": "analytics", "state_schema": "state", "event_id": event_id,
+        "schema_version": 1, "event_type": "archive", "occurred_at": "2026-02-03T04:05:06Z",
+        "run_id": "cleanup-run", "relation_database": "analytics", "relation_schema": "state",
+        "relation_type": "BASE TABLE", "original_name": "orders",
+        "original_qualified_name": "analytics.state.orders", "archive_name": "_sqb_archive_orders",
+        "archive_qualified_name": "analytics.state._sqb_archive_orders",
+        "archived_at": "2026-01-02T03:04:05Z",
+    })
+}
+
+/// A control server that answers reconcile requests from `control`, records every other request and accepts it.
+pub(super) fn current_control(
+    control: std::sync::Arc<std::sync::Mutex<FakeControl>>,
+) -> axum::Router {
+    let metadata = "/api/locations/{location}/targets/{target}/metadata";
+    axum::Router::new()
+        .route(
+            &format!("{metadata}/record-hashes"),
+            axum::routing::post(held_hashes_page),
+        )
+        .route(
+            &format!("{metadata}/scan-tokens"),
+            axum::routing::post(kept_tokens),
+        )
+        .route(
+            &format!("{metadata}/watermark"),
+            axum::routing::post(|| async { axum::Json(json!("2026-02-03T04:05:06Z")) }),
+        )
+        .fallback(accept_request)
+        .with_state(control)
+}
+
+/// A control server older than its location: it records every request and knows none of the reconcile requests.
+pub(super) fn older_control(
+    control: std::sync::Arc<std::sync::Mutex<FakeControl>>,
+) -> axum::Router {
+    axum::Router::new()
+        .fallback(
+            |state: axum::extract::State<std::sync::Arc<std::sync::Mutex<FakeControl>>>,
+             uri: axum::http::Uri,
+             body: axum::body::Bytes| async move {
+                drop(accept_request(state, uri, body).await);
+                axum::http::StatusCode::NOT_FOUND
+            },
+        )
+        .with_state(control)
+}
+
+/// One page of the held hashes after the request's cursor.
+async fn held_hashes_page(
+    axum::extract::State(control): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<FakeControl>>,
+    >,
+    axum::Json(read): axum::Json<Value>,
+) -> axum::Json<Value> {
+    let control = control.lock().expect("fake control");
+    let after: String = read["after"].as_str().unwrap_or_default().to_owned();
+    let page: Vec<String> = control
+        .held
+        .iter()
+        .filter(|hash| **hash > after)
+        .take(RECORD_HASH_PAGE + 1)
+        .cloned()
+        .collect();
+    let next: Option<String> =
+        (page.len() > RECORD_HASH_PAGE).then(|| page[RECORD_HASH_PAGE - 1].clone());
+    axum::Json(json!({
+        "hashes": page.into_iter().take(RECORD_HASH_PAGE).collect::<Vec<_>>(),
+        "next": next,
+    }))
+}
+
+/// The change tokens the server keeps.
+async fn kept_tokens(
+    axum::extract::State(control): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<FakeControl>>,
+    >,
+) -> axum::Json<Value> {
+    axum::Json(json!({"tokens": control.lock().expect("fake control").tokens.clone()}))
+}
+
+/// Record a request and accept it.
+async fn accept_request(
+    axum::extract::State(control): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<FakeControl>>,
+    >,
+    uri: axum::http::Uri,
+    body: axum::body::Bytes,
+) -> axum::Json<Value> {
+    control.lock().expect("fake control").requests.push((
+        uri.path().to_owned(),
+        serde_json::from_slice(&body).unwrap_or(Value::Null),
+    ));
+    axum::Json(json!({"applied": true}))
+}
+
+/// A published location whose reader answers its reads with `pages` in turn, and its sink checks with no sinks, synced `reads` times against `server` holding `control`, from its janitor events: the sync, what the server was sent, and the reads the reader got.
+pub(super) fn reconciling_sync(
+    (server, control): (FakeServer, FakeControl),
+    (pages, reads): (&[Value], usize),
+) -> (LocationMetadataSync, Vec<(String, Value)>, Vec<Value>) {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let ((options, _), (_, poll), mut state) = published_location(directory.path(), false);
+    let reader = tempfile::tempdir().expect("reader directory");
+    pages.iter().enumerate().for_each(|(index, page)| {
+        std::fs::write(
+            reader.path().join(format!("page-{index}.json")),
+            format!("{page}\n"),
+        )
+        .expect("page");
+    });
+    let script = reader.path().join("reader");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nn=0\nwhile read line; do case \"$line\" in *sink_deliveries*) \
+             echo '{{\"sinks\":[]}}';; *) printf '%s\\n' \"$line\" >> '{0}/reads'; \
+             cat \"{0}/page-$n.json\"; n=$((n+1));; esac; done\n",
+            reader.path().display()
+        ),
+    )
+    .expect("reader script");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    std::fs::set_permissions(&script, permissions).expect("executable");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let control = std::sync::Arc::new(std::sync::Mutex::new(control));
+    let application = server(control.clone());
+    let url: String = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("local port");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        drop(tokio::spawn(async move {
+            axum::serve(listener, application).await
+        }));
+        url
+    });
+    let client = connect_location_work((&url, "token"), options.location_id).expect("work client");
+    let watch = location_watch(directory.path());
+    state.index = WarehouseHistoryKind::ALL
+        .iter()
+        .position(|kind| *kind == WarehouseHistoryKind::JanitorEvents)
+        .expect("kind is listed");
+    state.reconcile = true;
+    state.watermark_loaded = false;
+    let (state, _) = runtime.block_on(load_scan_tokens(state, (&client, &poll), &options.target));
+    let state = (0..reads).fold(state, |state, _| {
+        let mut state = runtime
+            .block_on(sync_location_metadata(
+                state,
+                (&options, &script, &watch),
+                (&client, &poll),
+                std::future::pending(),
+            ))
+            .expect("no control error")
+            .expect("not stopped");
+        state.next_at = tokio::time::Instant::now();
+        state
+    });
+    let state = runtime
+        .block_on(close_metadata_reader(state))
+        .expect("reader closes");
+    let requests = std::mem::take(&mut control.lock().expect("fake control").requests);
+    let read_lines: Vec<Value> = std::fs::read_to_string(reader.path().join("reads"))
+        .unwrap_or_default()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("read request"))
+        .collect();
+    (state, requests, read_lines)
 }
 
 /// A published location's sync, past its first plan, after `attempts` deliveries of one pending page to a server answering `answers`, then `{"applied": applied}`: the state, and after each attempt the seconds until the next one, rounded up, and whether the sync was failing.
