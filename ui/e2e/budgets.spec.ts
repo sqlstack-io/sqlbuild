@@ -429,14 +429,12 @@ test('Checks: second visit with thousands of checks, then scrolling the list', a
 	await nav('Overview').click();
 	await page.waitForLoadState('networkidle');
 	await frames(page, 4);
-	judge(
-		'Checks second visit',
-		await cost(page, cdp, ROW, async () => {
-			await nav('Checks').click();
-			await page.locator(ROW).first().waitFor();
-		}),
-		BUDGETS['Checks second visit']
-	);
+	const visit = await cost(page, cdp, ROW, async () => {
+		await nav('Checks').click();
+		await page.locator(ROW).first().waitFor();
+	});
+	// About 1,700 relayouts when the Overview's work has finished, about 2,800 when it lands in the gesture.
+	judge('Checks second visit', visit, BUDGETS[visit.relayouts > 2_200 ? 'Checks second visit, Overview late' : 'Checks second visit']);
 	judge('Checks list scroll', await cost(page, cdp, ROW, () => scroll(page, '.sb-table-scroll', 40, () => 400)), BUDGETS['Checks list scroll']);
 });
 
@@ -591,8 +589,8 @@ test('Overview and folder view on a 10,000-node project', async ({ page, browser
 // run, at either rate. A few counts still move a little: forced updates on the 10K tree scroll (21–24),
 // as a frame may land between a write and the read that would force it, and the elements an animation
 // restyled on a few 10K steps (one or two of them can finish before the trace ends). Each budget is the
-// highest count seen plus 2. The Checks second visit renders more at 6× (restyles 57 against 79,
-// relayouts 1,715 against 2,789), so it reports those two and budgets the rest. A regression that costs
+// highest count seen plus 2. The Checks second visit renders more when the Overview's late work lands in
+// it (restyles 63 against 85, relayouts 1,720 against 2,783), so it has a budget for each path. A regression that costs
 // one more render per frame adds 35 to 45 DOM changes to every gesture; a style write per card on each
 // zoom step restyles every card on every step; a whole-page restyle touches thousands of elements in one
 // recalculation; an animation left running raises `animated`; windowing switched off draws 5,000 rows
@@ -646,12 +644,18 @@ const BUDGETS: Record<string, Budget> = {
 	'Lineage Expand all': { restyles: 9690, relayouts: 42080, forced: 2, widest: 19340, animations: 339, animated: 86, mutations: 9710, nodes: 61450, head: 143, drawn: 600, reads: 0, calls: 10_480_000, layout: 0 },
 	'Lineage overview drag-pan': { restyles: 50, relayouts: 2, forced: 3, widest: 52, animations: 2, animated: 2, mutations: 46, nodes: 3267, head: 143, drawn: 16, reads: 0 },
 	// One listChecks read (filter counts come from it), 20 rows drawn: 72 row insertions and each new
-	// cell's classes written once, the rest the navigation. Measured restyles 57 (79 at 6×), relayouts
-	// 1,715 (2,789), forced 3, widest 986, animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage
-	// collection finds them). Calls 290,983 (327,138 at 6×, where the Overview's late work lands in the
-	// gesture): the shell's problem banner picks its lead in one pass over the thousands of open problems,
-	// where sorting them cost 880,000. Widest 991: the filter help icon, +3, 11 Dec.
-	'Checks second visit': { forced: 5, widest: 991, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 330_500 },
+	// cell's classes written once, the rest the navigation. Measured restyles 57–63, forced 3, widest 986,
+	// animated 3, mutations 238–256, 3,203–3,633 nodes (as garbage collection finds them). The shell's
+	// problem banner picks its lead in one pass over the thousands of open problems, where sorting them
+	// cost 880,000 calls. Widest 991: the filter help icon, +3, 11 Dec. Calls 290,232–294,976 and
+	// relayouts 1,709–1,720 over 61 CI runs, 2–11 Dec.
+	'Checks second visit': { relayouts: 1_722, forced: 5, widest: 991, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 296_000 },
+	// The same gesture when the Overview's late work lands in it: on a slow runner, or when the CPU is
+	// throttled. The late work adds about 1,100 relayouts and 36,000 calls; restyles 85. Calls 331,092 and
+	// relayouts 2,783 on the one CI run of 62 that took this path, 11 Dec, which the single budget for both
+	// paths (330,500) failed. Locally 331,090 with 2,783 relayouts on 7 of 8 runs at 2×, 3× and 6×; the
+	// eighth, at 6×, measured 388,949. CI judges these budgets at 1×.
+	'Checks second visit, Overview late': { forced: 5, widest: 991, animations: 2, animated: 5, mutations: 276, nodes: 3676, head: 131, drawn: 24, reads: 1, calls: 332_000 },
 	// 40 scroll steps of 400 px: the window keeps 29 rows (the view and 8 either side); each step swaps
 	// rows in and out (1,822 insertions and removals), gives only the new rows' cells their classes and
 	// sets the two spacers' heights (78). Rewriting every drawn cell's classes on each step costs about
