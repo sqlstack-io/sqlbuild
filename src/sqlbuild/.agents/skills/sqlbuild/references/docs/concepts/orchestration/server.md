@@ -410,6 +410,7 @@ first (older releases cannot open a migrated schema):
 5. Upgrade and restart every code location so each republishes on the new release.
 6. Resume schedules and sensors.
 
-Running a worker or location newer than the server fails with an upgrade prompt. A worker older than
-the server refuses job and group runs, and other runs that use newer request fields, until its
-location is upgraded, so upgrade every code location straight after the server.
+Running a worker or location newer than the server fails with an upgrade prompt, and a newer
+location stops its warehouse history sync with `upgrade the server before its locations`. A worker
+older than the server refuses job and group runs, and other runs that use newer request fields, until
+its location is upgraded, so upgrade every code location straight after the server.
