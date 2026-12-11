@@ -9,7 +9,6 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import XIcon from '@lucide/svelte/icons/x';
-	import CircleHelpIcon from '@lucide/svelte/icons/circle-question-mark';
 	import * as Popover from '$lib/components/ui/popover';
 	import { cn } from '$lib/utils';
 	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
@@ -144,9 +143,7 @@
 		/>
 		<!-- The placeholder stays short enough to show whole; the longer help opens on hover or a tap. -->
 		<Popover.Root>
-			<Popover.Trigger openOnHover openDelay={150} closeDelay={200} class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'sb-help')} aria-label="How to select nodes">
-				<CircleHelpIcon />
-			</Popover.Trigger>
+			<Popover.Trigger openOnHover openDelay={150} closeDelay={200} class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'sb-help')} aria-label="How to select nodes"></Popover.Trigger>
 			<Popover.Content class="sb-help-pop" side="bottom" align="start" sideOffset={4}>
 				Type a node's name, paste a selection in sqb syntax, such as <code>tag:finance</code>, or pick nodes below.
 			</Popover.Content>
@@ -230,8 +227,21 @@
 			flex: 1 1 240px;
 		}
 	}
+	/* The ? is drawn in CSS, not an icon's SVG: every element in the bar adds to each restyle on the pages that use it. */
 	:global(.sb-help) {
 		color: var(--sb-text-faint);
+	}
+	:global(.sb-help)::before {
+		display: grid;
+		width: 14px;
+		height: 14px;
+		place-items: center;
+		border: 1.5px solid currentColor;
+		border-radius: 50%;
+		content: '?';
+		font-size: 9.5px;
+		font-weight: 700;
+		line-height: 1;
 	}
 	:global(.sb-help:hover),
 	:global(.sb-help[data-state='open']) {
