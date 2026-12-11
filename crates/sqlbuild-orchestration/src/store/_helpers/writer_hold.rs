@@ -34,6 +34,8 @@ pub(crate) async fn record_long_hold(
     if !long {
         return Ok(transaction);
     }
+    #[cfg(test)]
+    let counted = crate::store::_helpers::statement_count::statements_so_far();
     let transaction = refresh_clock(transaction).await?;
     let ended_at: DateTime<Utc> = transaction.now;
     let (transaction, _) = query(
@@ -42,6 +44,8 @@ pub(crate) async fn record_long_hold(
         vec![Parameter::Time(ended_at)],
     )
     .await?;
+    #[cfg(test)]
+    crate::store::_helpers::statement_count::restore_statements(counted);
     Ok(transaction)
 }
 
