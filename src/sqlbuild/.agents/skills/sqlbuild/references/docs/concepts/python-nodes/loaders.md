@@ -333,6 +333,25 @@ warehouse refuses a load for privileges, the error names the role, the table and
 to read the raw tables but not write them. DuckDB and MotherDuck reject `loader_connection`: they
 load through the build's own database connection.
 
+### Checked before the run
+
+`sqb plan` and `sqb build` check, before any node runs, that the load identity (`loader_connection`,
+or `connection` without it) can write what each planned SQLLoad load and loader needs: create a new
+table in its schema, and on an existing table `INSERT`, plus `DELETE` for `delete_insert` and
+`merge`, `UPDATE` for `merge`, and ownership for `replace`. A load the identity definitely can't
+write fails with `N011` before it starts, naming the role, the table and the missing privilege; its
+downstream is blocked and other nodes run. `sqb plan` lists the refusal under the load.
+
+| Warehouse | What decides |
+| --- | --- |
+| PostgreSQL | One catalog query for every destination. |
+| Snowflake | The database's information schema, read once. A table without the `_SQLLOAD_LOAD_ID` column also needs ownership, since SQLLoad adds it. |
+| BigQuery, ClickHouse, DuckDB, MotherDuck | Not checked; the warehouse's own error names what is missing. |
+
+When the catalog can't decide, the load goes ahead. On Snowflake that is the case with secondary
+roles in use, a schema the role can't see, or a grant to a database role that could cover what is
+missing.
+
 ## Limitations
 
 Loaders are supported on DuckDB, MotherDuck, PostgreSQL, Snowflake, BigQuery, and ClickHouse.

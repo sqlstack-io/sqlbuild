@@ -248,6 +248,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N007` | An upstream the node reads is outside this run and has never built successfully. Build both with `--select +<node>`. |
 | `N008` | `sqb clone` found the origin relation is a view where the project builds a table. Build it in the origin target first. |
 | `N010` | The model directly calls a function the build excludes or doesn't create under `build_functions = false`, and the function doesn't exist in the warehouse. Build the function first, or run the job that builds functions. |
+| `N011` | The load identity can't write the load's destination, as its catalog shows before the run: the message names the role, the table and the missing privilege ([Checked before the run](../concepts/python-nodes/loaders.md#checked-before-the-run)). |
 
 One code is a build warning rather than a node failure. It appears under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as a warning diagnostic in Recall:
