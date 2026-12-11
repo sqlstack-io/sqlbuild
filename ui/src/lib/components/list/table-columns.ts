@@ -18,7 +18,29 @@ export type TableColumn = {
 	title?: string;
 	/** A class for the column's header and body cells, for a page's own styling. */
 	class?: string;
+	/** A column the reader can widen or narrow by its header's edge; see ColumnResize. */
+	resize?: ColumnResize;
 };
+
+/**
+ * A resizable column. It opens as wide as the longest of `fit` needs, up to `cap`; a width the reader drags
+ * to is remembered in this browser under `key` and wins from then on, until a double-click on the edge fits
+ * the column again. Widths stay between `min` and `max`.
+ */
+export type ColumnResize = {
+	key: string;
+	/** The texts the column shows, to fit it to the longest. */
+	fit: readonly string[];
+	min: number;
+	cap: number;
+	max: number;
+};
+
+/** A column's width while it is resized: the remembered width, else the fitted one, held to its limits. */
+export function resizedWidth(resize: ColumnResize, saved: number | null, fitted: number | null): number {
+	if (saved !== null) return Math.round(Math.min(resize.max, Math.max(resize.min, saved)));
+	return Math.round(Math.min(resize.cap, Math.max(resize.min, fitted ?? resize.min)));
+}
 
 /** Below this width every list scrolls sideways rather than squeezing its columns; defined once for every list. */
 export const TABLE_MIN_WIDTH = 880;

@@ -1,9 +1,10 @@
 <script lang="ts" generics="T">
 	import { untrack, type Snippet } from 'svelte';
+	import { browser } from '$app/environment';
 	import type { Resource } from '$lib/state/resource.svelte';
 	import LoadRow from './load-row.svelte';
 	import { createVirtualRows } from './virtual-rows.svelte';
-	import { WINDOW_ABOVE, cellClasses, tableMinWidth, type TableColumn } from './table-columns';
+	import { WINDOW_ABOVE, cellClasses, resizedWidth, tableMinWidth, type ColumnResize, type TableColumn } from './table-columns';
 
 	// The one list table. Every list uses it, so they all fit the page (scrolling sideways only below
 	// one minimum width), keep a sticky header lined up with the rows, draw only the rows in view above
@@ -28,7 +29,8 @@
 		overscan = 8,
 		onwindow,
 		after,
-		emptyRow
+		emptyRow,
+		pinned
 	}: {
 		columns: TableColumn[];
 		rows: readonly T[];
@@ -57,7 +59,108 @@
 		after?: Snippet;
 		/** Drawn instead of the shared loading and empty rows when the list is empty. */
 		emptyRow?: Snippet;
+		/** An embedded list's header stays in view as its page scrolls, this many pixels below the page's top,
+		 *  as under a toolbar pinned there too. A list too wide for its panel scrolls sideways instead. */
+		pinned?: number;
 	} = $props();
+
+	// ---- resizable columns: fitted to their longest text, or as wide as the reader dragged them ----
+	let dragged = $state<Record<string, number | null>>({});
+	let fitted = $state<Record<string, number>>({});
+	function savedWidth(r: ColumnResize): number | null {
+		if (r.key in dragged) return dragged[r.key];
+		const n = browser ? Number(localStorage.getItem(r.key)) : NaN;
+		return n > 0 ? n : null;
+	}
+	let wrapWidth = $state(0);
+	// Only a list that fits its columns to its panel watches the panel's width, and only once it is drawn.
+	const watchesWidth = $derived(pinned !== undefined || columns.some((c) => c.resize));
+	function panelWidth(el: HTMLElement) {
+		if (!watchesWidth) return;
+		const ro = new ResizeObserver(() => (wrapWidth = el.clientWidth));
+		ro.observe(el);
+		return () => ro.disconnect();
+	}
+	// The panel's room for the resizable columns once the others have their least. Within it the header can pin;
+	// past it the list would scroll sideways, so wanted widths give way in proportion, down to their least.
+	const room = $derived(wrapWidth ? wrapWidth - tableMinWidth(columns.filter((c) => !c.resize), 0) : Infinity);
+	/** The columns with each resizable one's width in pixels. */
+	const sized = $derived.by(() => {
+		if (!columns.some((c) => c.resize)) return columns;
+		const w = columns.map((c) => (c.resize ? resizedWidth(c.resize, savedWidth(c.resize), fitted[c.id] ?? null) : 0));
+		let over = w.reduce((a, b) => a + b, 0) - room;
+		// Fitted columns give way first, then ones the reader dragged before, and the one being resized last, so it
+		// follows the pointer; each gives in proportion to what it has above its least.
+		const order = (r: ColumnResize) => (savedWidth(r) === null ? 0 : r.key === resizing ? 2 : 1);
+		for (const pass of [0, 1, 2]) {
+			const give = columns.flatMap((c, i) => (c.resize && order(c.resize) === pass ? [i] : []));
+			const spare = give.reduce((sum, i) => sum + w[i] - columns[i].resize!.min, 0);
+			if (over <= 0 || spare <= 0) continue;
+			const share = Math.min(1, over / spare);
+			for (const i of give) w[i] -= (w[i] - columns[i].resize!.min) * share;
+			over -= Math.min(over, spare);
+		}
+		return columns.map((c, i) => (c.resize ? { ...c, width: `${Math.floor(w[i])}px` } : c));
+	});
+	/** The widest a resizable column can be with the list still fitting: the others give way down to their least. */
+	const widest = (r: ColumnResize) => Math.min(r.max, room - columns.reduce((sum, c) => sum + (c.resize && c.resize.key !== r.key ? c.resize.min : 0), 0));
+	/** The column last resized by drag or key. */
+	let resizing = $state<string | null>(null);
+	function setWidth(r: ColumnResize, w: number) {
+		resizing = r.key;
+		const width = Math.round(Math.max(r.min, Math.min(widest(r), w)));
+		dragged[r.key] = width;
+		localStorage.setItem(r.key, String(width));
+	}
+	/** Forgets the dragged width, so the column fits its longest text again. */
+	function fitAgain(r: ColumnResize) {
+		dragged[r.key] = null;
+		localStorage.removeItem(r.key);
+	}
+	let drag: { r: ColumnResize; x: number; w: number } | null = null;
+	function onresizekey(e: KeyboardEvent, r: ColumnResize, w: number) {
+		const step = e.shiftKey ? 64 : 16;
+		if (e.key === 'ArrowLeft') setWidth(r, w - step);
+		else if (e.key === 'ArrowRight') setWidth(r, w + step);
+		else if (e.key === 'Enter') fitAgain(r);
+		else return;
+		e.preventDefault();
+	}
+	let tableEl = $state<HTMLTableElement>();
+	let canvas: HTMLCanvasElement | undefined;
+	const hasRows = $derived(rows.length > 0);
+	// Fitted again once the page's fonts load, as a name measured in a stand-in font comes out the wrong width.
+	let fontsLoaded = $state(false);
+	$effect(() => void document.fonts.ready.then(() => (fontsLoaded = true)));
+	// Measured in the font of a drawn cell, with its padding.
+	$effect(() => {
+		const el = tableEl;
+		const want = columns.flatMap((c, i) => (c.resize ? [{ c, i, fit: c.resize.fit }] : []));
+		if (!el || !want.length || !hasRows) return;
+		void fontsLoaded;
+		const ctx = (canvas ??= document.createElement('canvas')).getContext('2d');
+		const drawn = [...(el.tBodies[0]?.rows ?? [])].filter((tr) => tr.cells.length === columns.length);
+		if (!ctx || !drawn.length) return;
+		const next: Record<string, number> = {};
+		for (const { c, i, fit } of want) {
+			// The first cell that shows a name, for its font; else the column's first cell.
+			const cell = drawn.find((tr) => tr.cells[i].querySelector('.mid'))?.cells[i] ?? drawn[0].cells[i];
+			const style = getComputedStyle(cell);
+			const inner = cell.querySelector<HTMLElement>('.mid') ?? cell;
+			// Not the `font` shorthand: it reads empty when a font property it can't express is set, such as tabular figures.
+			const f = getComputedStyle(inner);
+			ctx.font = `${f.fontStyle} ${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;
+			// A long list measures only its longest names: in a monospaced font they are the widest.
+			let most = 0;
+			if (fit.length > 200) for (const t of fit) if (t.length > most) most = t.length;
+			let text = 0;
+			let measured = 0;
+			for (const t of fit) if (t.length >= most - 4 && measured++ < 200) text = Math.max(text, ctx.measureText(t).width);
+			next[c.id] = Math.ceil(text + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight) + 2);
+		}
+		const now = untrack(() => fitted);
+		if (Object.keys(next).some((k) => next[k] !== now[k])) fitted = { ...now, ...next };
+	});
 
 	const isWindowed = $derived(rows.length > windowAbove);
 	// Rows drawn, and the height they took: the average sizes the spacers for rows not drawn. It is the
@@ -72,7 +175,11 @@
 	const last = $derived(isWindowed ? win.last : rows.length);
 	const shown = $derived(rows.slice(first, last));
 	$effect(() => onwindow?.({ first, last }));
-	const minWidth = $derived(tableMinWidth(columns, embedded ? 0 : undefined));
+	const minWidth = $derived(tableMinWidth(sized, embedded ? 0 : undefined));
+	// A box that scrolls sideways is the one a sticky header sticks to, so a pinned header needs a list that
+	// fits, as resizable columns make room to: then nothing is lost by clipping it sideways rather than scrolling it.
+	// A panel too narrow for every column's least, as on a phone, scrolls sideways with its header unpinned.
+	const pins = $derived(embedded && pinned !== undefined && wrapWidth >= minWidth);
 	/** Each column's cell classes, worked out once per set of columns rather than for every cell drawn. */
 	const columnClasses = $derived(columns.map(cellClasses));
 	// A plain resource-like state for lists that load some other way.
@@ -142,15 +249,45 @@
 	const scroller = (el: HTMLElement) => (embedded ? win.attachWithin(el) : win.attach(el));
 </script>
 
-<div class="sb-table-scroll" class:embedded {@attach scroller}>
-	<table class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
+<div class="sb-table-scroll" class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller}>
+	<table bind:this={tableEl} class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
 		<colgroup>
-			{#each columns as c (c.id)}<col style:width={c.width} />{/each}
+			{#each sized as c (c.id)}<col style:width={c.width} />{/each}
 		</colgroup>
 		<thead>
 			<tr>
-				{#each columns as c (c.id)}
-					<th class={[c.class, c.align === 'right' && 'num']} title={c.title}>{#if head && !c.label}{@render head(c)}{:else}{c.label}{/if}</th>
+				{#each sized as c (c.id)}
+					<th class={[c.class, c.align === 'right' && 'num']} title={c.title} aria-label={c.resize ? c.label : undefined}
+						>{#if head && !c.label}{@render head(c)}{:else}{c.label}{/if}{#if c.resize}
+							{@const r = c.resize}
+							{@const w = Number.parseFloat(c.width!)}
+							<!-- The column's edge: drag it or use the arrow keys; a double-click fits it to its longest name again. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+							<div
+								class="col-resize"
+								role="separator"
+								aria-orientation="vertical"
+								aria-label="{c.label} column width"
+								aria-valuemin={r.min}
+								aria-valuemax={Math.max(r.min, widest(r))}
+								aria-valuenow={w}
+								tabindex="0"
+								title="Drag to resize; double-click to fit the names"
+								data-testid="col-resize-{c.id}"
+								onkeydown={(e) => onresizekey(e, r, w)}
+								ondblclick={() => fitAgain(r)}
+								onpointerdown={(e) => {
+									if (e.button !== 0) return;
+									e.currentTarget.setPointerCapture(e.pointerId);
+									drag = { r, x: e.clientX, w };
+								}}
+								onpointermove={(e) => drag && setWidth(drag.r, drag.w + e.clientX - drag.x)}
+								onpointerup={() => (drag = null)}
+								onpointercancel={() => (drag = null)}
+								onlostpointercapture={() => (drag = null)}
+							></div>
+						{/if}</th
+					>
 				{/each}
 			</tr>
 		</thead>
@@ -177,6 +314,41 @@
 		flex: none;
 		overflow-x: auto;
 		overflow-y: visible;
+	}
+	/* Clipped, not scrolled: the header then sticks to the page's scroller, under the page's own pinned toolbar. */
+	.sb-table-scroll.embedded.pins {
+		overflow-x: clip;
+	}
+	.pins th {
+		top: var(--pin-top);
+	}
+	/* Inside the header cell, which clips what spills past it; the line marks the column's right edge. */
+	.col-resize {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 1;
+		width: 9px;
+		cursor: col-resize;
+		touch-action: none;
+	}
+	.col-resize::after {
+		position: absolute;
+		top: 8px;
+		right: 0;
+		bottom: 8px;
+		width: 1px;
+		background: var(--border);
+		content: '';
+	}
+	.col-resize:hover::after,
+	.col-resize:focus-visible::after {
+		width: 2px;
+		background: var(--primary);
+	}
+	.col-resize:focus-visible {
+		outline: none;
 	}
 	.sb-table {
 		width: 100%;

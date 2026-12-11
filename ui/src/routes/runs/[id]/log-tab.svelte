@@ -3,6 +3,8 @@
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import DataTable from '$lib/components/list/data-table.svelte';
+	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
+	import { sameList } from '$lib/components/list/middle-truncate';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { to } from '$lib/paths';
@@ -269,19 +271,40 @@
 		}
 		if (read.length) untrack(() => onshownfailures(read));
 	});
+	// The names the Node column fits: each part's longest few, read again only for the parts a live update moved,
+	// and the same list while they are the same, so the columns stay as they are.
+	const longestOf = new WeakMap<Set<string>, string[]>();
+	function longest(names: Set<string>): string[] {
+		let kept = longestOf.get(names);
+		if (kept) return kept;
+		let most = 0;
+		for (const t of names) if (t.length > most) most = t.length;
+		kept = [];
+		for (const t of names) if (t.length >= most - 4 && kept.length < 20) kept.push(t);
+		longestOf.set(names, kept);
+		return kept;
+	}
+	let nodeFit: string[] = [];
+	let jobFit: string[] = [];
+	const nodeNames = $derived((nodeFit = sameList(nodeFit, [...new Set(facets.flatMap((f) => longest(f.nodes)))])));
+	// Job names are few, and not monospaced: the column fits them all, not only the longest.
+	const jobNames = $derived((jobFit = sameList(jobFit, grouped ? valuesOf((f) => f.jobs) : [])));
 	const logColumns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
 		{ id: 'time', label: 'Time', width: '206px' },
-		{ id: 'node', label: 'Node', width: grouped ? '280px' : '230px' },
+		// Names fit the column up to a cap, cut in the middle past it; the reader can drag either column wider.
+		{ id: 'node', label: 'Node', resize: { key: 'sqlbuild.log.node', fit: nodeNames, min: 120, cap: 420, max: 900 } },
 		// A group run's member job, its own column: a link to that job's run.
-		...(grouped ? [{ id: 'job', label: 'Job', width: '170px' }] : []),
+		...(grouped ? [{ id: 'job', label: 'Job', resize: { key: 'sqlbuild.log.job', fit: jobNames, min: 100, cap: 280, max: 600 } }] : []),
 		...(printed ? [] : [{ id: 'tag', label: '', width: '78px' }]),
-		{ id: 'what', label: 'What happened', minWidth: 300, truncate: false }
+		{ id: 'what', label: printed ? 'Message' : 'Event', minWidth: 300, truncate: false }
 	]);
+	// The table's header pins right under this toolbar as the log scrolls.
+	let headHeight = $state(0);
 </script>
 
 <!-- Controls right after what they act on, from the left: what to show, then narrow it. -->
-<div class="log-head">
+<div class="log-head" bind:clientHeight={headHeight}>
 <div class="filters">
 	{#if hasOutput}
 		<SegmentedFilter
@@ -336,7 +359,7 @@
 </div>
 </div>
 
-<DataTable class="static compact log" embedded columns={logColumns} rows={shown} key={(e) => e.id} onwindow={(r) => {
+<DataTable class="static compact log" embedded pinned={headHeight} columns={logColumns} rows={shown} key={(e) => e.id} onwindow={(r) => {
 		if (r.first !== drawn.first || r.last !== drawn.last) drawn = r;
 	}} empty={entryCount ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
 	{#snippet row(e)}
@@ -347,14 +370,15 @@
 					{#if e.nodeKey && onnode}<a
 							class="node-link"
 							href="?node={encodeURIComponent(e.nodeKey)}"
+							aria-label={nodeLabel(e.nodeKey)}
 							onclick={(ev) => {
 								ev.preventDefault();
 								onnode(e.nodeKey!);
-							}}>{nodeLabel(e.nodeKey)}</a
-						>{:else}{e.nodeKey ? nodeLabel(e.nodeKey) : '—'}{/if}
+							}}><MiddleTruncate text={nodeLabel(e.nodeKey)} title={null} /></a
+						>{:else if e.nodeKey}<MiddleTruncate text={nodeLabel(e.nodeKey)} title={null} />{:else}—{/if}
 				</td>
 				{#if grouped}
-					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}">{memberOf(e.runId)}</a>{:else if e.jobKey}<span class="member">{e.jobKey}</span>{/if}</td>
+					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={to(`/runs/${e.runId}`)} aria-label={memberOf(e.runId)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}"><MiddleTruncate text={memberOf(e.runId)!} title={null} /></a>{:else if e.jobKey}<span class="member"><MiddleTruncate text={e.jobKey} /></span>{/if}</td>
 				{/if}
 				{#if !printed}<td class="tagcell">{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}</td>{/if}
 				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => {
