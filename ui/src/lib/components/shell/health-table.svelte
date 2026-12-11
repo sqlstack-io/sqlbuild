@@ -33,9 +33,10 @@
 				<td title={formatStamp(part.since)}>{part.since ? `${formatClock(part.since, app.now)} · ${formatAgo(part.since, app.now)}` : '—'}</td>
 				<td class="reason">
 					{part.reason ?? '—'}
-					{#if detail && (detail.host || detail.errorChain.length || detail.requestIds.length)}
+					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
 						<div class="detail" data-testid="health-detail">
 							{#if detail.host}<div>Host <code>{detail.host}</code></div>{/if}
+							{#if detail.writerHold}<div data-testid="writer-hold">Writing now: {detail.writerHold}</div>{/if}
 							{#each detail.errorChain as cause, i (i)}<div><code>{cause}</code></div>{/each}
 							{#if detail.requestIds.length}<div>Requests {#each detail.requestIds as id (id)}<code>{id}</code> {/each}</div>{/if}
 						</div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, jobTree, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
@@ -267,6 +267,18 @@ describe('visibleRows', () => {
 
 	it('narrows to a search, keeping the ancestors of what matches', () => {
 		expect(labels(visibleRows(tree, view({ search: 'stg_49' })))).toEqual(['big_job', '  core/staging', '    stg_49']);
+	});
+
+	it('keeps for the graph and the log the nodes the tree shows: under a job or folder the search names, and only those in a state', () => {
+		expect(narrowedKeys(tree, { search: 'stg_49', state: null, selected: null })).toEqual(['model:stg_49']);
+		// A job's name holds the search: every node of that job, and none of the other job.
+		expect(narrowedKeys(tree, { search: 'small_j', state: null, selected: null })).toEqual(['model:a', 'model:b', 'model:c']);
+		// A folder's name holds it: that folder's nodes, with a state on top only the failed one.
+		expect(narrowedKeys(tree, { search: 'marts', state: null, selected: null })).toHaveLength(10);
+		expect(narrowedKeys(tree, { search: 'marts', state: 'failed', selected: null })).toEqual(['model:mart_failed']);
+		// The tree shows the same nodes under a job its search names.
+		const open = new Set(['j:small']);
+		expect(labels(visibleRows(tree, view({ search: 'small_j', open })))).toEqual(['small_job', '  a', '  b', '  c']);
 	});
 });
 

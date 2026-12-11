@@ -38,8 +38,8 @@ use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
 use crate::workers::models::{
-    ClaimedWorker, DockerWorker, Launcher, LocalLauncher, LocalSpawn, WorkerChild, WorkerExit,
-    Workers,
+    ClaimedWorker, DockerWorker, LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
+    WorkerExit, Workers,
 };
 
 impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
@@ -76,8 +76,16 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 renew_lease(store, lease).await?;
                 renewed = Instant::now();
             }
+            let mut state = observe_run(store, self.active[index].claim.request.run_id).await?;
+            if self.active[index].relaunch.is_some() {
+                if let Some(lease) = lease
+                    && self.relaunch((store, lease), index, &state).await?
+                {
+                    self.active.swap_remove(index);
+                }
+                continue;
+            }
             let worker = &mut self.active[index];
-            let mut state = observe_run(store, worker.claim.request.run_id).await?;
             if let Some(child) = worker.child.as_mut() {
                 let exit = child.try_wait().await?;
                 worker.record_exit(exit);
@@ -87,14 +95,21 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
             {
                 let now = state.observed_at;
                 let not_started = matches!(state.status, RunStatus::Queued | RunStatus::Launched)
-                    && state
-                        .claimed_at
-                        .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2));
+                    && worker.relaunched_at.map_or_else(
+                        || {
+                            state
+                                .claimed_at
+                                .is_some_and(|claimed| now - claimed > TimeDelta::minutes(2))
+                        },
+                        |launched| launched.elapsed() > Duration::from_secs(120),
+                    );
                 let silent = state.last_heartbeat_at.is_some_and(|last| {
                     (now - last)
                         .to_std()
                         .is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
-                });
+                }) && worker
+                    .relaunched_at
+                    .is_none_or(|launched| launched.elapsed() > WORKER_SILENCE_LIMIT);
                 if (state.cancel_requested_at.is_some() || not_started || silent)
                     && worker.stopping.is_none()
                 {
@@ -268,6 +283,8 @@ impl Workers {
                     recovered: false,
                     forced: false,
                     group: None,
+                    relaunch: None,
+                    relaunched_at: None,
                 });
                 let worker = &mut self.active[index];
                 let claim = &worker.claim;
@@ -354,7 +371,7 @@ impl Workers {
                     None => {
                         if let (Launcher::Docker(location), Some(WorkerChild::Docker(child))) =
                             (location, &worker.child)
-                            && let Err(error) = child
+                            && let Err(failure) = child
                                 .launch(
                                     (store, location),
                                     claim,
@@ -363,9 +380,26 @@ impl Workers {
                                 )
                                 .await
                         {
-                            worker.launch_failure = Some("docker_launch_failed");
-                            worker.publish_launch_failure(store, lease).await?;
-                            return Err(error);
+                            match failure {
+                                LaunchFailure::Unavailable(reason) => {
+                                    if worker
+                                        .wait_to_launch(
+                                            (store, lease),
+                                            &location.launch_retry,
+                                            (&credential.bearer, reason),
+                                        )
+                                        .await?
+                                    {
+                                        self.active.swap_remove(index);
+                                    }
+                                    break;
+                                }
+                                LaunchFailure::Failed(error) => {
+                                    worker.launch_failure = Some("docker_launch_failed");
+                                    worker.publish_launch_failure(store, lease).await?;
+                                    return Err(error);
+                                }
+                            }
                         }
                         Ok(())
                     }

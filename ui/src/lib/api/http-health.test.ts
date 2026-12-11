@@ -47,9 +47,9 @@ describe('health mapping', () => {
 		});
 	});
 
-	it('keeps where the database is, each cause and the failed requests for administrators', () => {
+	it('keeps where the database is, each cause, the failed requests and the long writer for administrators', () => {
 		expect(
-			toHealthDetails({ components: [{ component: 'control_database', host: 'db.internal:5432', error_chain: ['failed to lookup address information'], request_ids: ['req-1'] }] })
-		).toEqual([{ component: 'control_database', locationId: null, host: 'db.internal:5432', errorChain: ['failed to lookup address information'], requestIds: ['req-1'] }]);
+			toHealthDetails({ components: [{ component: 'control_database', host: 'db.internal:5432', error_chain: ['failed to lookup address information'], request_ids: ['req-1'], writer_hold: '/api/runs/{run_id}/events has held the writer lock for 12 s' }] })
+		).toEqual([{ component: 'control_database', locationId: null, host: 'db.internal:5432', errorChain: ['failed to lookup address information'], requestIds: ['req-1'], writerHold: '/api/runs/{run_id}/events has held the writer lock for 12 s' }]);
 	});
 });

@@ -591,3 +591,14 @@ class SnowflakeRenderRelationCommentsTestCase:
     description: str
     comments: RelationComments
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeExpiredLoginTestCase:
+    description: str
+    extra_config: dict[str, object]
+    earlier_statements: tuple[str, ...]
+    statement: str
+    expiries: tuple[str, ...]
+    expected_logins: int
+    expected_last_login_sql: tuple[str, ...]

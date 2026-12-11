@@ -1,6 +1,7 @@
 //! Test-only counts of the store statements and transactions one task issues.
 
 use std::cell::{Cell, RefCell};
+use std::time::Duration;
 
 use crate::store::models::TransactionMode;
 
@@ -9,6 +10,10 @@ tokio::task_local! {
     pub(crate) static STATEMENTS: Cell<usize>;
     /// The transactions begun so far by a task that records them, in order, by mode.
     pub(crate) static TRANSACTIONS: RefCell<Vec<TransactionMode>>;
+    /// The longest a writer of a task that records them held the writer lock before it committed.
+    pub(crate) static LONGEST_HOLD: Cell<Duration>;
+    /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
+    pub(crate) static DECODED: Cell<usize>;
 }
 
 /// Count one statement when the current task counts them.
@@ -16,7 +21,30 @@ pub(crate) fn count_statement() {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
 }
 
+/// The statements counted so far, so a writer recording its own long hold can leave that bookkeeping out with `restore_statements`: it runs only when a step ran slowly, so counting it would make a count depend on time.
+pub(crate) fn statements_so_far() -> Result<usize, impl std::error::Error> {
+    STATEMENTS.try_with(Cell::get)
+}
+
+/// Set the count back to `counted`, from `statements_so_far`; a task that doesn't count statements has nothing to set.
+pub(crate) fn restore_statements<E>(counted: Result<usize, E>) {
+    let Ok(counted) = counted else {
+        return;
+    };
+    let _ = STATEMENTS.try_with(|count| count.set(counted));
+}
+
+/// Count `nodes` decoded definitions when the current task counts them.
+pub(crate) fn count_decoded(nodes: usize) {
+    let _ = DECODED.try_with(|count| count.set(count.get() + nodes));
+}
+
 /// Record one transaction when the current task records them.
 pub(crate) fn note_transaction(mode: TransactionMode) {
     let _ = TRANSACTIONS.try_with(|begun| begun.borrow_mut().push(mode));
+}
+
+/// Record how long a committing writer held the lock when the current task records holds.
+pub(crate) fn note_hold(held: Duration) {
+    let _ = LONGEST_HOLD.try_with(|longest| longest.set(longest.get().max(held)));
 }

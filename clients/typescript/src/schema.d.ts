@@ -2750,6 +2750,8 @@ export interface components {
             /** Format: uuid */
             location_id?: string | null;
             request_ids: string[];
+            /** @description The control database's writer held longer than a location's progress ping interval in this server, such as `/api/locations/{location_id}/targets/{target}/metadata has held the writer lock for 12 s`. */
+            writer_hold?: string | null;
         };
         /** @description One component as anyone may see it: its state, since when, and a short reason. */
         ComponentHealth: {
@@ -4500,6 +4502,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description The plan a request is answered by: a new one, or the requester's unfinished plan of the same command, which it follows instead. */
+        PlanAccepted: {
+            /** @description Whether the request queued a new plan; false when it follows the plan it names, or repeats an earlier request. */
+            applied: boolean;
+            /**
+             * Format: uuid
+             * @description The plan to read the result of.
+             */
+            request_id: string;
+        };
         /** @description A planned model's diff text, stored beside its plan document. */
         PlanDiffRead: components["schemas"]["PlanModelDiff"] & {
             model: string;
@@ -5309,6 +5321,14 @@ export interface components {
             /** @enum {string} */
             kind: "launch_failed";
         } | {
+            /** Format: int32 */
+            attempt: number;
+            /** @enum {string} */
+            kind: "launch_retrying";
+            /** Format: int32 */
+            max_attempts: number;
+            reason: string;
+        } | {
             /** @enum {string} */
             kind: "started";
         } | {
@@ -5845,7 +5865,7 @@ export interface components {
          * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
             /** @description Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's. */
             cancel_forced?: boolean;
@@ -9667,12 +9687,13 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The plan to read: a new one, or the person's unfinished plan of the same command */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MutationResponse"];
+                    "application/json": components["schemas"]["PlanAccepted"];
                 };
             };
             400: {

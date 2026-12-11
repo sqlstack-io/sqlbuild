@@ -585,6 +585,5 @@ NODE_FAILURE_OWNER_PATHS: frozenset[str] = frozenset(
     {
         "src/sqlbuild/executor/scheduling/_helpers/failed_results.py",
         "src/sqlbuild/executor/scheduling/main/_failed_result.py",
-        "src/sqlbuild/executor/scheduling/main/_failure_record.py",
     }
 )

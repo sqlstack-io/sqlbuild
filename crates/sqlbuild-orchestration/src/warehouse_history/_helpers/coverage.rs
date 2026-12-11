@@ -8,6 +8,7 @@ use sqlbuild_cursor::algebra::main::normalize_timestamp_text::normalize_timestam
 use sqlbuild_cursor::algebra::main::parse_integer_text::parse_integer_text;
 use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime, SortKey};
 use sqlbuild_model_config::model_validation::main::parse_iso_timestamp::parse_iso_timestamp;
+use sqlbuild_state::microbatches::constants::PENDING_GENERATION_PREFIX;
 use sqlbuild_state::microbatches::main::project_coverage::project_coverage;
 use sqlbuild_state::microbatches::models::{
     BoundInterval, CompletionFact, CoverageProjection, CursorBound, TextInterval,
@@ -264,7 +265,7 @@ fn batches(
     ))
 }
 
-/// Coverage of the model's newest recorded relation and generation, or `None` when none is tracked.
+/// Coverage of the model's newest recorded relation and generation, or `None` when none is tracked; a full refresh's pending generation is never the current one, since its rebuild has not been promoted.
 pub(crate) async fn microbatch_coverage(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -273,7 +274,11 @@ pub(crate) async fn microbatch_coverage(
     let (transaction, history): (ControlTransaction, Vec<WarehouseMicrobatchRecord>) = records(transaction,
         "SELECT record_json AS record FROM sqb_warehouse_microbatches WHERE location_id=$1 AND target=$2 AND model_name=$3",
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Text(model.into())]).await?;
-    let Some(current) = newest(history.iter()) else {
+    let Some(current) = newest(history.iter().filter(|record| {
+        !record
+            .physical_generation_id
+            .starts_with(PENDING_GENERATION_PREFIX)
+    })) else {
         return Ok((transaction, None));
     };
     let scope: Vec<&WarehouseMicrobatchRecord> = history
