@@ -44,7 +44,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 /**
  * A `fetch` for the server client that replays `load()`'s recording. A GET matches its path and
  * query; failing that, the same non-time query values; failing that, the same values apart from
- * page size. Anything else, such as a node the recording doesn't hold, has no recording.
+ * page size, then apart from the event types a run's log asks for. Anything else, such as a node the recording doesn't hold, has no recording.
  * A read sent as POST matches its path and body apart from ids, and later reads of the ids it
  * chose are answered for the recorded ones.
  */
@@ -87,17 +87,22 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 		// a different node_key is a different item and must not borrow another item's answer.
 		const timeless = (q: [string, string][]) => JSON.stringify(q.filter(([, value]) => !isTime(value)));
 		const sizeless = (q: [string, string][]) => JSON.stringify(q.filter(([key, value]) => key !== 'limit' && !isTime(value)));
+		// A run's log asks for the event types the UI knows now; the recording answers with those it was recorded with.
+		const typeless = (q: [string, string][]) => JSON.stringify(q.filter(([key, value]) => key !== 'limit' && key !== 'event_types' && !isTime(value)));
 		const gets = responses.filter((r) => r.method === 'GET' && r.parsed.pathname === path);
 		const found =
 			gets.find((r) => JSON.stringify(sortedQuery(r.parsed)) === JSON.stringify(query)) ??
 			gets.find((r) => timeless(sortedQuery(r.parsed)) === timeless(query)) ??
-			gets.find((r) => sizeless(sortedQuery(r.parsed)) === sizeless(query));
+			gets.find((r) => sizeless(sortedQuery(r.parsed)) === sizeless(query)) ??
+			gets.find((r) => typeless(sortedQuery(r.parsed)) === typeless(query));
 		if (found) return answer(found);
 		const family = /^(.*\/runs)\/([^/]+)\/family$/.exec(path);
 		if (family) {
 			const [, runsPath, around] = family;
 			const listing = responses.find((r) => r.method === 'GET' && r.parsed.pathname === runsPath && !r.parsed.searchParams.has('queued') && !r.parsed.searchParams.has('before_run_id'));
-			const runs = listing ? runsAround(JSON.parse(listing.text) as RunRow[], around) : [];
+			// The runs list comes as `{ runs }`; recordings made before it did hold the array alone.
+			const listed = listing ? (JSON.parse(listing.text) as RunRow[] | { runs: RunRow[] }) : [];
+			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
 		return json(404, { message: 'This demo has no recording of this page.' });

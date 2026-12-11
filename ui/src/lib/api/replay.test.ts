@@ -48,6 +48,15 @@ describe('demo replay', () => {
 		expect(await (await get(fetch, '/api/nothing-recorded')).json()).toEqual({ message: 'This demo has no recording of this page.' });
 	});
 
+	it("answers a run's log read whatever event types it asks for, but only for that run and cursor", async () => {
+		const follow = (run: string, query: string) => `/api/l/runs/${run}/follow?${query}`;
+		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', follow('a', 'event_types=node_log&events_limit=5000'), { events: ['a'] })] }), () => now);
+		// A UI that knows more event types than the recording still reads the run's log.
+		expect(await (await get(fetch, follow('a', 'event_types=node_log%2Crun_force_cancel_requested&events_limit=5000'))).json()).toEqual({ events: ['a'] });
+		expect((await get(fetch, follow('b', 'event_types=node_log&events_limit=5000'))).status).toBe(404);
+		expect((await get(fetch, follow('a', 'event_types=node_log&events_limit=5000&events_after=9'))).status).toBe(404);
+	});
+
 	it('lists a run with its group, job runs and reruns from the recorded listing, as the server does', async () => {
 		const at = '2026-11-13T11:00:00.000Z';
 		const runs = [
@@ -56,7 +65,7 @@ describe('demo replay', () => {
 			{ run_id: 'other', queued_at: at },
 			{ run_id: 'group', queued_at: at }
 		];
-		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', '/api/l/runs?limit=1000', runs), ok('GET', '/api/l/runs?queued=true&limit=1000', [])] }), () => now);
+		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', '/api/l/runs?limit=1000', { runs, unreadable: [] }), ok('GET', '/api/l/runs?queued=true&limit=1000', { runs: [], unreadable: [] })] }), () => now);
 		const ids = async (url: string) => ((await (await get(fetch, url)).json()) as { run_ids: string[] }).run_ids;
 		expect(await ids('/api/l/runs/group/family')).toEqual(['rerun', 'member', 'group']);
 		expect(await ids('/api/l/runs/member/family')).toEqual(['member', 'group']);
