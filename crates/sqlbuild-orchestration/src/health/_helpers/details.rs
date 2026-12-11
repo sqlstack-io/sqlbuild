@@ -6,15 +6,9 @@ use crate::health::models::{
 };
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 
-/// The failing components' details, read from memory only; callers decide who may read them.
+/// The failing components' details, read from memory only, with the control database's long writer hold when this process has one: `(operation, held for)`; callers decide who may read them.
 #[must_use]
-pub(crate) fn health_details(health: &ServerHealth) -> HealthDetails {
-    health_details_holding(health, None)
-}
-
-/// The failing components' details, with the control database's long writer hold when this process has one: `(operation, held for)`.
-#[must_use]
-pub(crate) fn health_details_holding(
+pub(crate) fn health_details(
     health: &ServerHealth,
     holder: Option<(String, std::time::Duration)>,
 ) -> HealthDetails {

@@ -3,7 +3,7 @@
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use crate::health::_helpers::details::health_details_holding;
+use crate::health::_helpers::details::health_details;
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestTimings, ServerHealth};
 use crate::store::constants::WRITER_LOCK_KEYS;
@@ -115,7 +115,7 @@ fn given_a_writer_serving_a_route_when_it_holds_the_lock_then_the_server_names_t
             let held: Option<(String, Duration)> = store.writer_holder().expect("holder");
             let health = ServerHealth::new("1.0.0", false);
             let detail = |held_for: u64| {
-                health_details_holding(
+                health_details(
                     &health,
                     held.clone()
                         .map(|(operation, _)| (operation, Duration::from_secs(held_for))),
