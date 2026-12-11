@@ -51,7 +51,7 @@
 			if (!matchesAny(kindSet, t.kind)) return false;
 			if (!matchesState(t)) return false;
 			const q = query.trim().toLowerCase();
-			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.description}`.toLowerCase().includes(q);
+			return !q || `${t.name} ${t.jobKey ?? ''} ${t.cadence} ${t.selection.join(' ')} ${t.description}`.toLowerCase().includes(q);
 		})
 	);
 
@@ -198,7 +198,7 @@
 									aria-busy={changePending(t.id)}
 									onclick={(e) => {
 										e.stopPropagation();
-										if (!changePending(t.id)) setStates([t.id], t.state === 'running' ? 'paused' : 'running');
+										setStates([t.id], t.state === 'running' ? 'paused' : 'running');
 									}}
 									aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 								></button>

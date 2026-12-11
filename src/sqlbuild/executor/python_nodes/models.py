@@ -418,3 +418,4 @@ class DiscoveredItemCallbacks:
     complete: OwnedResultCallback
     started: Callable[[str], None] | None = None
     cancelled: Callable[[str], None] | None = None
+    run: Callable[..., PythonNodeExecutionResult] | None = None

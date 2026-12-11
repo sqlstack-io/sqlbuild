@@ -1400,6 +1400,8 @@ export type Trigger = {
 	jobKey: string | null;
 	/** Human-readable cadence or condition. */
 	cadence: string;
+	/** What a sensor's condition selects; `cadence` only counts them above three. Empty for schedules and conditions without a selection. */
+	selection: string[];
 	cron: string | null;
 	timezone: string | null;
 	/** State declared in code. */
@@ -1412,6 +1414,8 @@ export type Trigger = {
 	/** A sensor's newest tick: the call its own page lists first. */
 	lastSensorTick: SensorEvaluation | null;
 	lastRun: RunRef | null;
+	/** Its own newest runs, newest first, up to five, from the runs listed. */
+	recentRuns: RunRef[];
 	sourceFile: string | null;
 	/** Code changed since the last evaluation (sensors). */
 	definitionChanged: boolean;

@@ -1626,10 +1626,11 @@ export class MockOperate {
 		const rt = this.#runtime(scope, def.name);
 		const id = triggerId(def.name);
 		const lastTick = this.#ticksOf(def.name)[0] ?? null;
-		const lastRunRec = this.#records
+		const own = this.#records
 			.filter((r) => r.run.triggerId === id && !r.run.parentRunId)
-			.sort((a, b) => b.run.queuedAt.localeCompare(a.run.queuedAt))[0];
-		const lastRun = lastRunRec ? this.#view(lastRunRec, scope) : null;
+			.sort((a, b) => b.run.queuedAt.localeCompare(a.run.queuedAt))
+			.slice(0, 5)
+			.map(({ run }) => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt }));
 		const isSchedule = def.kind === 'cron_schedule' || def.kind === 'calendar_schedule';
 		const next = isSchedule && rt.state === 'running' ? (this.#upcoming(def.name, Date.now() + 40 * 1440 * MIN, 1)[0] ?? null) : null;
 		const calendarLow = def.kind === 'calendar_schedule' && this.#fx.calendar.storedUntil - Date.now() < 7 * 1440 * MIN;
@@ -1642,6 +1643,7 @@ export class MockOperate {
 			description: def.description,
 			jobKey: def.jobKey,
 			cadence: def.cadence,
+			selection: [],
 			cron: def.kind === 'cron_schedule' ? (this.#fx.crons[def.name] ?? null) : null,
 			timezone: isSchedule ? 'UTC' : null,
 			defaultState: def.defaultState,
@@ -1649,7 +1651,8 @@ export class MockOperate {
 			nextDueAt: next ? new Date(next).toISOString() : null,
 			lastTick: lastTick ? plainTick(lastTick) : null,
 			lastSensorTick: isSchedule ? null : (structuredClone(this.#fx.evaluations[def.name]?.[0]) ?? null),
-			lastRun: lastRun ? { id: lastRun.id, status: lastRun.status, startedAt: lastRun.startedAt, endedAt: lastRun.endedAt } : null,
+			lastRun: own[0] ?? null,
+			recentRuns: own,
 			sourceFile: def.sourceFile,
 			definitionChanged: !!def.definitionChanged,
 			warning: calendarLow
