@@ -121,11 +121,28 @@ pub(crate) struct ControlTransaction {
     pub(crate) seen_hold: std::time::Duration,
 }
 
-/// This process's turn to write one control store, and the time its gate reports the turn taken until it drops.
+/// This process's turn to write one control store, and the holder its gate reports until it drops.
 #[derive(Debug)]
 pub(crate) struct WriterTurn {
     pub(crate) _turn: tokio::sync::OwnedMutexGuard<()>,
-    pub(crate) _taken: std::sync::Arc<std::time::Instant>,
+    pub(crate) _holder: std::sync::Arc<WriterHolder>,
+}
+
+/// What holds a turn on the writer gate, and since when; a hold longer than a location's progress ping interval is logged with both when the turn ends.
+#[derive(Debug)]
+pub(crate) struct WriterHolder {
+    /// The API route the writer serves, or `background work`.
+    pub(crate) operation: String,
+    pub(crate) taken: std::time::Instant,
+}
+
+impl Drop for WriterHolder {
+    fn drop(&mut self) {
+        let held: std::time::Duration = self.taken.elapsed();
+        if held > crate::platform::constants::WORK_PROGRESS_INTERVAL {
+            crate::health::main::log_long_writer_hold::log_long_writer_hold(&self.operation, held);
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -207,6 +224,13 @@ impl Connection {
 }
 
 impl ControlStore {
+    /// The operation holding this process's turn to write the store, and for how long; `None` while no writer has it.
+    pub(crate) fn writer_holder(
+        &self,
+    ) -> Result<Option<(String, std::time::Duration)>, ControlError> {
+        crate::store::_helpers::writer_gate::current_writer(self)
+    }
+
     /// A PostgreSQL store's host, port, database and options (such as its schema), or a SQLite store's file.
     pub(crate) fn identity(&self) -> String {
         match self {

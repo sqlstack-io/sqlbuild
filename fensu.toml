@@ -2231,6 +2231,12 @@ reason = "A read the control database stopped at its statement limit fails only 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
+path = "crates/sqlbuild-orchestration/src/health/main/log_long_writer_hold.rs"
+symbols = ["log_long_writer_hold"]
+reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
 path = "crates/sqlbuild-orchestration/src/health/main/_log_slow_request.rs"
 symbols = ["log_slow_request"]
 reason = "A request that reaches the server's slow-request limit has been answered or abandoned by then; the server log is where operators see which route was slow, for whom, and whether snapshot decodes or control store statements took the time. It logs the path without its query string, so no secret or SQL reaches the log."

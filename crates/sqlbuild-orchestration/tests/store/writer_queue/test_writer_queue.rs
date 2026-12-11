@@ -1,14 +1,18 @@
 //! While one writer holds the writer lock, more writers than the pool has connections queue without taking one, so reads, and with them health, still get a connection.
 
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use crate::health::_helpers::details::health_details_holding;
+use crate::health::main::within_request::within_request;
+use crate::health::models::{RequestTimings, ServerHealth};
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::writer_queue::test_types::WriterQueueTestCase;
+use crate::store::tests::writer_queue::test_types::{WriterHolderTestCase, WriterQueueTestCase};
 
 #[test]
 fn given_a_writer_holding_the_lock_when_more_writers_than_connections_wait_then_a_read_still_gets_a_connection()
@@ -64,6 +68,68 @@ fn given_a_writer_holding_the_lock_when_more_writers_than_connections_wait_then_
             }
             assert_eq!(
                 (read_served, writers_committed),
+                test_case.expected_outcome,
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_writer_serving_a_route_when_it_holds_the_lock_then_the_server_names_that_route_as_the_holder()
+ {
+    let route = "/api/locations/{location_id}/targets/{target}/metadata";
+    let expected_detail = Some(format!("{route} has held the writer lock for 6 s"));
+    let test_cases = [
+        WriterHolderTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            route,
+            expected_outcome: (Some(route.to_owned()), expected_detail.clone(), None, false),
+        },
+        WriterHolderTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            route,
+            expected_outcome: (Some(route.to_owned()), expected_detail.clone(), None, false),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
+            *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(test_case.route.to_owned());
+            let holder = within_request(timings, begin(store, TransactionMode::Write))
+                .await
+                .expect("the writer takes the lock");
+            let held: Option<(String, Duration)> = store.writer_holder().expect("holder");
+            let health = ServerHealth::new("1.0.0", false);
+            let detail = |held_for: u64| {
+                health_details_holding(
+                    &health,
+                    held.clone()
+                        .map(|(operation, _)| (operation, Duration::from_secs(held_for))),
+                )
+                .components[0]
+                    .writer_hold
+                    .clone()
+            };
+            let (long, short) = (detail(6), detail(1));
+            commit(holder).await.expect("the writer commits");
+            assert_eq!(
+                (
+                    held.map(|(operation, _)| operation),
+                    long,
+                    short,
+                    store.writer_holder().expect("holder").is_some(),
+                ),
                 test_case.expected_outcome,
                 "{}",
                 test_case.description
