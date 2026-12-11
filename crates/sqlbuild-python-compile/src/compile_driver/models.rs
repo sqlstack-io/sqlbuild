@@ -1,7 +1,7 @@
 //! Public records of compile driver.
 
 use crate::compile_driver::_helpers::setup::model_free_locations::{
-    kept_loader_schema, model_free_locations,
+    kept_schema, model_free_locations,
 };
 use crate::compile_driver::_helpers::setup::targets::planner_error;
 use crate::compile_driver::types::{NamedWarehouse, OwnTableLocation};
@@ -96,6 +96,7 @@ pub struct TargetSettingsValues {
     pub(crate) database: Option<String>,
     pub(crate) schema: Option<String>,
     pub(crate) loader_schema: Option<String>,
+    pub(crate) default_schema: Option<String>,
 }
 
 impl TargetSettingsValues {
@@ -134,12 +135,29 @@ impl TargetSettingsValues {
     ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
         model_free_locations(
             (database.clone(), schema.clone()),
-            self.loader_schema(),
+            self.default_schema.as_deref(),
             adapter,
         )
     }
 
-    /// Where SQLBuild keeps its own `tables` for the target: as `node_locations` picks, else its loader schema; raises S105 when neither names one.
+    /// Loaders' `(database, schema)` for their own bookkeeping: their `loader_schema`, which defaults to the target's.
+    pub fn loader_locations<'py>(
+        &self,
+        adapter: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+        let py: Python<'py> = adapter.py();
+        let schema: Option<&str> = kept_schema(self.loader_schema());
+        model_free_locations(
+            (
+                self.database.as_deref().into_bound_py_any(py)?,
+                schema.into_bound_py_any(py)?,
+            ),
+            None,
+            adapter,
+        )
+    }
+
+    /// Where SQLBuild keeps its own `tables` for the target: as `node_locations` picks; raises S105 when it names none.
     pub fn own_table_locations<'py>(
         &self,
         adapter: &Bound<'py, PyAny>,
@@ -181,12 +199,6 @@ impl TargetSettingsValues {
         if !schema.is_none() {
             return Ok(Ok((database, schema)));
         }
-        if let Some(loader_schema) = kept_loader_schema(self.loader_schema()) {
-            return Ok(Ok((
-                database,
-                PyString::new(adapter.py(), loader_schema).into_any(),
-            )));
-        }
         Ok(Err(OwnTablesRefusal {
             message: target_error_message(&TargetError::UnplacedOwnTables {
                 target: self.name.clone(),
@@ -201,14 +213,14 @@ impl TargetSettingsValues {
                      sqlbuild_project.toml:\n            \
                      default_target = \"dev\"\n\n            \
                      [targets.dev]\n            \
-                     loader_schema = \"my_schema\""
+                     default_schema = \"my_schema\""
                         .to_owned()
                 },
                 |target| {
                     format!(
                         "to keep SQLBuild's own tables in a schema, set this in sqlbuild_project.toml:\n            \
                          [targets.{target}]\n            \
-                         loader_schema = \"my_schema\""
+                         default_schema = \"my_schema\""
                     )
                 },
             ),
@@ -236,6 +248,10 @@ impl TargetSettingsValues {
                 ("database", located(&self.database)?),
                 ("schema", located(&self.schema)?),
                 ("loader_schema", located(&self.loader_schema)?),
+                (
+                    "default_schema",
+                    self.default_schema.as_deref().into_bound_py_any(py)?,
+                ),
                 ("database_preserved", preserved(&self.database)),
                 ("schema_preserved", preserved(&self.schema)),
             ],

@@ -1,7 +1,7 @@
-//! The schema a `preserve` target keeps Python node results in.
+//! The schema a `preserve` target keeps asset and check results in.
 
 use crate::compile_driver::_helpers::setup::expanded_loader_namespace::expanded_loader_namespace;
-use crate::compile_driver::_helpers::setup::model_free_locations::kept_loader_schema;
+use crate::compile_driver::_helpers::setup::model_free_locations::kept_schema;
 use crate::compile_driver::_helpers::setup::targets::planner_error;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
@@ -15,15 +15,19 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The discovered inputs' Python node functions, each kind of which keeps node results.
 const PYTHON_NODE_FIELDS: [&str; 3] = ["loader_functions", "asset_functions", "check_functions"];
+/// The Python node kinds whose results go to the target's `default_schema`; loaders' go to `loader_schema`.
+const DEFAULT_SCHEMA_NODE_FIELDS: [&str; 2] = ["asset_functions", "check_functions"];
 
-/// Raise when a `preserve` target has Python nodes but no usable loader schema, after `effective_vars`, to keep their results in.
+/// Raise when a `preserve` target has assets or checks but no usable `default_schema`, after `effective_vars`, to keep their results in.
 pub(crate) fn require_node_results_schema(
     discovered: &Bound<'_, PyAny>,
     (target_name, target_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     effective_vars: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let loader_schema: Option<String> = resolved_loader_schema(target_config, effective_vars)?;
-    if kept_loader_schema(loader_schema.as_deref()).is_some() || python_node_count(discovered)? == 0
+    let default_schema: Option<String> =
+        resolved_target_schema(target_config, "default_schema", effective_vars)?;
+    if kept_schema(default_schema.as_deref()).is_some()
+        || node_count(discovered, &DEFAULT_SCHEMA_NODE_FIELDS)? == 0
     {
         return Ok(());
     }
@@ -33,19 +37,20 @@ pub(crate) fn require_node_results_schema(
         target_error_message(&TargetError::PreservedNodeResults(target.clone())),
         PRESERVED_NODE_RESULTS_CODE,
         Some(format!(
-            "to keep Python node results in a schema, set this in sqlbuild_project.toml:\n            \
+            "to keep asset and check results in a schema, set this in sqlbuild_project.toml:\n            \
              [targets.{target}]\n            \
-             loader_schema = \"my_schema\""
+             default_schema = \"my_schema\""
         )),
     ))
 }
 
-/// The target's `loader_schema` as runtime resolves it: vars expanded, `None` when it cannot resolve outside a model.
-fn resolved_loader_schema(
+/// The target's schema `field` as runtime resolves it: vars expanded, `None` when it cannot resolve outside a model.
+pub(crate) fn resolved_target_schema(
     target_config: &Bound<'_, PyAny>,
+    field: &str,
     effective_vars: &Bound<'_, PyAny>,
 ) -> PyResult<Option<String>> {
-    let Some(schema) = optional_text(&native_field(target_config, "loader_schema")?)? else {
+    let Some(schema) = optional_text(&native_field(target_config, field)?)? else {
         return Ok(None);
     };
     let py = target_config.py();
@@ -65,7 +70,12 @@ fn resolved_loader_schema(
 
 /// How many loaders, assets and checks the project declares in Python.
 pub(crate) fn python_node_count(discovered: &Bound<'_, PyAny>) -> PyResult<usize> {
-    PYTHON_NODE_FIELDS
+    node_count(discovered, &PYTHON_NODE_FIELDS)
+}
+
+/// How many Python nodes of the kinds `fields` names the project declares.
+fn node_count(discovered: &Bound<'_, PyAny>, fields: &[&str]) -> PyResult<usize> {
+    fields
         .iter()
         .map(|field| native_field(discovered, field)?.len())
         .sum()

@@ -176,11 +176,11 @@ A skipped node skips everything downstream of it, and each of those names the sa
 Node results persist in `_sqlbuild_node_results` across runs so `ctx.result_of` works even when an
 upstream is not re-selected:
 
-| Target `schema` | Results table schema |
-| --- | --- |
-| Explicit schema (e.g. `analytics`) | That schema in the target's database |
-| `preserve` | The target's `loader_schema` (required; missing fails with `S105`) |
-| Unset or templated (`${CTX:...}`) | Adapter default schema (`main`, `public`, etc.) |
+| Node | Target `schema` | Results table schema |
+| --- | --- | --- |
+| Loader | Any | The target's `loader_schema` (else `schema`), written through `loader_connection` when set |
+| Asset or check | Explicit schema (e.g. `analytics`) | That schema in the target's database |
+| Asset or check | `preserve` or `${CTX:...}` | The target's `default_schema` (required for `preserve`; missing fails with `S105`), else the adapter default schema (`main`, `public`, etc.) |
 
 ## Selection and lifecycle
 

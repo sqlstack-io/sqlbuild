@@ -65,6 +65,13 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
     },
     TargetField {
         group: None,
+        name: "default_schema",
+        rule: MergeRule::Overlay {
+            decided_by: &["default_schema"],
+        },
+    },
+    TargetField {
+        group: None,
         name: "defer_sources_to",
         rule: MergeRule::Overlay {
             decided_by: &["defer_sources_to"],

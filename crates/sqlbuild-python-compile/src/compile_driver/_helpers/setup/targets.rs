@@ -2,6 +2,7 @@
 
 use crate::compile_driver::_helpers::setup::expanded_loader_namespace::expanded_loader_namespace;
 use crate::compile_driver::_helpers::setup::managed_write_schema::managed_write_schema;
+use crate::compile_driver::_helpers::setup::node_results::resolved_target_schema;
 use crate::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_front::contracts::models::ConnectionRole;
@@ -446,11 +447,14 @@ pub(crate) fn target_settings<'py>(
         Err(error) if error.is_instance_of::<PyException>(py) => None,
         Err(error) => return Err(error),
     };
+    let default_schema: Option<String> =
+        resolved_target_schema(&target_config, "default_schema", effective_vars)?;
     Ok(TargetSettingsValues {
         name: target_name.extract()?,
         database,
         schema,
         loader_schema,
+        default_schema,
     })
 }
 

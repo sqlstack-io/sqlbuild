@@ -50,8 +50,8 @@ pub fn target_error_message(error: &TargetError) -> String {
         ),
         TargetError::PreservedNodeResults(target) => format!(
             "Target '{target}' keeps each model's own schema, so it has no schema for the \
-             results of loaders, assets and checks. Set targets.{target}.loader_schema; \
-             Python node results are kept there."
+             results of assets and checks. Set targets.{target}.default_schema; SQLBuild \
+             keeps their results and its own tables there."
         ),
         TargetError::UnplacedOwnTables {
             target: None,
@@ -61,7 +61,7 @@ pub fn target_error_message(error: &TargetError) -> String {
         } => format!(
             "No target is selected, and the {adapter} adapter has no default schema, so SQLBuild \
              has no schema for its {tables}. Run with --target, or set default_target in \
-             sqlbuild_project.toml, naming a target with a schema or loader_schema; SQLBuild \
+             sqlbuild_project.toml, naming a target with a schema or default_schema; SQLBuild \
              keeps its own tables there."
         ),
         TargetError::UnplacedOwnTables {
@@ -71,7 +71,7 @@ pub fn target_error_message(error: &TargetError) -> String {
             schema,
         } => format!(
             "Target '{target}' {}, and the {adapter} adapter has no default schema, so SQLBuild \
-             has no schema for its {tables}. Add loader_schema = \"...\" to [targets.{target}] in \
+             has no schema for its {tables}. Add default_schema = \"...\" to [targets.{target}] in \
              sqlbuild_project.toml; SQLBuild keeps its own tables there.",
             match schema.as_deref() {
                 Some(PRESERVE_TARGET_VALUE) => format!(
