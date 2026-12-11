@@ -1479,6 +1479,10 @@ paths = ["crates/sqlbuild-orchestration/src/declarations/main/published_job.rs",
 reason = "Each reads one row by location, target and job key: the published job, decoded with its snapshot named when it no longer decodes, and the run a skip overlap yields to. Only the keyed one-row query shape is alike."
 
 [[dupes.allowlist]]
+paths = ["crates/sqlbuild-orchestration/src/platform/main/health/record_release_refusal.rs", "crates/sqlbuild-orchestration/src/platform/main/health/record_work_refusal.rs"]
+reason = "Both hand their own repeat-window query, parameters and audit facts to the shared record_location_refusal; a release refusal is keyed by the client release, a work refusal by target and needs a published or checked-in target. Only the call shape is alike."
+
+[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/platform/models.rs", "crates/sqlbuild-orchestration/src/runs/models.rs"]
 reason = "PlatformEvent::event_type and RunChange::event_type each name their own enum's stored event types, one arm per variant; only the variant-to-string match shape is alike."
 
