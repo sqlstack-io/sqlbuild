@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { RealServer } from './server';
 
 // Two `sqb server` processes on one PostgreSQL control database: the first leads the scheduler, the second stands
@@ -13,6 +13,17 @@ test.describe.configure({ mode: 'serial' });
 let server: RealServer;
 
 const sql = (text: string) => server.query(text).trim();
+
+/**
+ * Clicks a control that changes a trigger and waits for the server to save the change. Switches move before the
+ * server answers, so without this the test's end or a restarted server can cancel the change, and the next test
+ * finds the schedule in the wrong state.
+ */
+async function saved(page: Page, control: Locator): Promise<void> {
+	const answer = page.waitForResponse('**/api/control/triggers/batch');
+	await control.click();
+	expect((await answer).ok(), 'the server saved the change').toBe(true);
+}
 
 test.beforeAll(async () => {
 	test.setTimeout(300_000);
@@ -96,7 +107,7 @@ test('a schedule time that falls while no server leads ticks once, late, and no 
 	const row = page.getByRole('row').filter({ hasText: 'tick_job' });
 	await row.getByRole('link', { name: 'tick_job' }).first().click();
 	await page.getByLabel('Reason for the change').fill('Scheduler failover test');
-	await page.getByRole('button', { name: 'Turn on' }).click();
+	await saved(page, page.getByRole('button', { name: 'Turn on' }));
 	await expect(page.locator('.head .sb-status')).toHaveText('on');
 
 	const trigger = sql(`SELECT trigger_id FROM sqb_triggers WHERE name = 'tick_job' AND removed_in_snapshot_id IS NULL`);
@@ -152,7 +163,7 @@ test('a schedule time that falls while no server leads ticks once, late, and no 
 	// The tick log, read through the new leader, links the late tick to its run.
 	await page.reload();
 	await expect(page.locator('table').getByRole('link', { name: gapRun.slice(0, 8) })).toBeVisible({ timeout: 30_000 });
-	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await saved(page, page.getByRole('button', { name: /Reset to code/ }));
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
 });
 
@@ -162,7 +173,7 @@ test('several schedule times that fall while no server leads tick once, recordin
 	const row = page.getByRole('row').filter({ hasText: 'tick_job' });
 	await row.getByRole('link', { name: 'tick_job' }).first().click();
 	await page.getByLabel('Reason for the change').fill('Scheduler outage test');
-	await page.getByRole('button', { name: 'Turn on' }).click();
+	await saved(page, page.getByRole('button', { name: 'Turn on' }));
 	await expect(page.locator('.head .sb-status')).toHaveText('on');
 
 	const trigger = sql(`SELECT trigger_id FROM sqb_triggers WHERE name = 'tick_job' AND removed_in_snapshot_id IS NULL`);
@@ -211,7 +222,7 @@ test('several schedule times that fall while no server leads tick once, recordin
 	await page.reload();
 	const caught = page.locator('table tr').filter({ has: page.getByRole('link', { name: caughtRun.slice(0, 8) }) });
 	await expect(caught).toContainText(`${covers} missed times`, { timeout: 30_000 });
-	await page.getByRole('button', { name: /Reset to code/ }).click();
+	await saved(page, page.getByRole('button', { name: /Reset to code/ }));
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
 	await server.until('the scheduled runs to end', async () => (await server.runs()).every((r) => ended(r.status)), 180_000);
 });

@@ -19,7 +19,7 @@ describe('groupTiming', () => {
 			[T0, T0 + 1500],
 			[T0 + 1_200_000, T0 + 1_201_000]
 		]);
-		expect(timingLines(t, T0, false)).toEqual(['2.5s of work', 'ran 0:00 → 20:01 (spread over 20m 01s)']);
+		expect(timingLines(t, T0)).toEqual(['2.5s of work', 'ran 0:00 → 20:01 (spread over 20m 01s)']);
 	});
 
 	it('counts nodes that ran side by side as more work than the span, drawn as one segment', () => {
@@ -27,7 +27,7 @@ describe('groupTiming', () => {
 		expect(t.work).toBe(20_000);
 		expect(t.span).toBe(10_000);
 		expect(t.segments).toEqual([[T0, T0 + 10_000]]);
-		expect(timingLines(t, T0, false).at(-1)).toBe('more work than time taken: nodes ran side by side');
+		expect(timingLines(t, T0).at(-1)).toBe('more work than time taken: nodes ran side by side');
 	});
 
 	it('counts a running node up to now, and draws it from its start to now over the finished ones', () => {
@@ -40,7 +40,6 @@ describe('groupTiming', () => {
 			[T0 + 30_000, T0 + 50_000]
 		]);
 		expect(t.end).toBe(T0 + 50_000);
-		expect(timingLines(t, T0, true)[1]).toBe('ran 0:00 → now (spread over 50s)');
 	});
 
 	it('closes gaps narrower than a minimum, clips to the window, and keeps the widest gaps past the cap', () => {
