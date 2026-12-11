@@ -281,23 +281,16 @@ slow_request method=GET route=/api/control/locations/{location_id}/targets/{targ
 | `decoded_nodes`, `decoded_mib` | Nodes of whole snapshots this request decoded, and their compressed size; a snapshot already decoded and cached counts nothing |
 | `store_statements`, `store_ms` | Control database statements the request ran, failed ones included, and their total time; waiting for a connection and committing aren't counted |
 
-The server also records each API request that takes `server_request_threshold_ms` (default `1000`)
-or longer in Recall's `server_requests` view in its control database, with the same fields and the
-server's ID, so slow requests can be counted and compared after the log has rotated. Each row also
-names the first whole snapshot the request read and its target. Query it with the control
-database's own client, such as `sqlite3` or `psql`:
+The server also stores each request of at least `server_request_threshold_ms` (default `1000`)
+as a row of Recall's `server_requests` view in its control database, with the same fields, the
+server's ID and the snapshot and target it read. Query it with `sqlite3` or `psql`:
 
 ```sql
-SELECT route, count(*) AS requests, max(duration_ms) AS slowest_ms, sum(decode_wait_ms) AS waited_ms
-FROM server_requests
-WHERE requested_at >= '2026-12-01'
-GROUP BY route
-ORDER BY slowest_ms DESC;
+SELECT route, count(*), max(duration_ms) FROM server_requests GROUP BY route ORDER BY 3 DESC;
 ```
 
-Recording never slows or fails a request. When the control database refuses rows or requests
-arrive faster than they can be stored, the server drops them and logs
-`server_requests_dropped records=<n> total=<n> reason=<why>`.
+Recording never slows or fails a request. Rows the database refuses, or that arrive faster than it
+stores them, are dropped and logged as `server_requests_dropped records=<n> total=<n> reason=<why>`.
 
 ### Receive platform events
 
