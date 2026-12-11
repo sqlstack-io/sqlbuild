@@ -1,4 +1,4 @@
-"""Observe group completion, including cancellation, presumed failure and runs of part of the group."""
+"""Observe group completion: cancellation, presumed failure and runs of part of the group."""
 
 from sqlbuild.orchestration import RunEventKind, RunRequest, RunScope, run_event, sensor
 
